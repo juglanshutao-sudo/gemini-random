@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MiniVM Time-Travel Debugger (P16)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --good:#10b981; --warn:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-rows:54px 1fr 74px; height:100vh; }
+  header { background:var(--panel); border-bottom:1px solid var(--border); padding:0 16px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { font-size:15px; margin:0; }
+  .toolbar { display:flex; gap:8px; align-items:center; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600; cursor:pointer; }
+  button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
+  main { display:grid; grid-template-columns:1.1fr 0.9fr 1fr; gap:10px; padding:10px; overflow:hidden; }
+  .pane { background:var(--panel); border:1px solid var(--border); border-radius:10px; display:flex; flex-direction:column; overflow:hidden; }
+  .pane h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; padding:9px 12px; border-bottom:1px solid var(--border); background:#0b1222; }
+  textarea { flex:1; background:#070d1a; color:#f8fafc; border:none; padding:12px; font-family:ui-monospace,monospace; font-size:13px; line-height:1.5; resize:none; outline:none; }
+  .list { flex:1; overflow-y:auto; padding:8px; font-family:ui-monospace,monospace; font-size:12px; }
+  .ins { padding:3px 7px; border-radius:4px; display:flex; justify-content:space-between; }
+  .ins.active { background:rgba(56,189,248,0.22); color:#fff; border-left:3px solid var(--accent); }
+  .kv { padding:4px 8px; border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; }
+  .kv.changed { background:rgba(16,185,129,0.16); color:#6ee7b7; }
+  footer { background:var(--panel); border-top:1px solid var(--border); padding:10px 16px; display:flex; flex-direction:column; gap:6px; }
+  .scrub-row { display:flex; align-items:center; gap:12px; font-family:ui-monospace,monospace; font-size:12px; }
+  input[type=range] { flex:1; accent-color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MiniVM Time-Travel Debugger (P16)</h1>
+  <div class="toolbar">
+    <select id="preset">
+      <option value="fib">Recursive Fibonacci(6)</option>
+      <option value="gcd">Euclidean GCD(48, 18)</option>
+      <option value="fact">Iterative Factorial(6)</option>
+    </select>
+    <button id="btnCompile" class="primary">Compile & Trace</button>
+    <button id="btnBack">◀ Step Back</button>
+    <button id="btnFwd">Step Fwd ▶</button>
+  </div>
+</header>
+<main>
+  <div class="pane">
+    <h2>MiniLang Source Code</h2>
+    <textarea id="editor" spellcheck="false"></textarea>
+  </div>
+  <div class="pane">
+    <h2>Bytecode Disassembly</h2>
+    <div id="codeList" class="list"></div>
+  </div>
+  <div class="pane">
+    <h2>Call Stack, Locals Diff & Stdout</h2>
+    <div id="statePane" class="list"></div>
+  </div>
+</main>
+<footer>
+  <div class="scrub-row">
+    <span id="tickLabel">Tick 0 / 0</span>
+    <input id="scrubber" type="range" min="0" max="0" value="0" />
+    <span id="statusLabel">Ready</span>
+  </div>
+</footer>
+<script>
+(() => {
+  const PRESETS = {
+    fib: `fn fib(n) {\n  if (n <= 1) { return n; }\n  return fib(n - 1) + fib(n - 2);\n}\nlet ans = fib(6);\nprint(ans);`,
+    gcd: `let a = 48;\nlet b = 18;\nwhile (b != 0) {\n  let t = b;\n  b = a % b;\n  a = t;\n}\nprint(a);`,
+    fact: `let n = 6;\nlet acc = 1;\nwhile (n > 1) {\n  acc = acc * n;\n  n = n - 1;\n}\nprint(acc);`
+  };
+  const KEYWORDS = new Set(['let','if','else','while','fn','return','print']);
+
+  function tokenize(src) {
+    const re = /(\d+)|([A-Za-z_][A-Za-z0-9_]*)|(==|!=|<=|>=|[+\-*/%<>=])|([(){},;])|(\/\/[^\n]*)|([ \t\r\n]+)/gy;
+    const out = []; let line = 1, m;
+    while ((m = re.exec(src)) !== null) {
+      if (m[6]) { line += (m[6].match(/\n/g)||[]).length; continue; }
+      if (m[5]) continue;
+      if (m[1]) out.push({k:'NUM', v:m[1], line});
+      else if (m[2]) out.push({k: KEYWORDS.has(m[2]) ? m[2].toUpperCase() : 'ID', v:m[2], line});
+      else if (m[3]) out.push({k:'OP', v:m[3], line});
+      else if (m[4]) out.push({k:m[4], v:m[4], line});
+    }
+    out.push({k:'EOF', v:'', line});
+    return out;
+  }
+
+  function parse(toks) {
+    let i = 0;
+    const peek = () => toks[i];
+    const eat = (k, v) => {
+      const t = peek();
+      if (t.k !== k || (v && t.v !== v)) throw new Error(`Expected ${k} ${v||''} at line ${t.line}, got ${t.v}`);
+      i++; return t;
+    };
+    const block = () => { eat('{'); const a=[]; while (peek().k !== '}') a.push(stmt()); eat('}'); return a; };
+    const expr = () => cmp();
+    const cmp = () => { let n = add(); while (peek().k==='OP' && ['==','!=','<','<=','>','>='].includes(peek().v)) { const op=eat('OP').v; n={t:'bin',op,l:n,r:add()}; } return n; };
+    const add = () => { let n = mul(); while (peek().k==='OP' && ['+','-'].includes(peek().v)) { const op=eat('OP').v; n={t:'bin',op,l:n,r:mul()}; } return n; };
+    const mul = () => { let n = parseUnary(); while (peek().k==='OP' && ['*','/','%'].includes(peek().v)) { const op=eat('OP').v; n={t:'bin',op,l:n,r:parseUnary()}; } return n; };
+    const parseUnary = () => { if (peek().k==='OP' && peek().v==='-') { eat('OP','-'); return {t:'neg', e:parseUnary()}; } return prim(); };
+    const prim = () => {
+      const t = peek();
+      if (t.k==='NUM') { eat('NUM'); return {t:'num', v:Number(t.v)}; }
+      if (t.k==='ID') {
+        const name = eat('ID').v;
+        if (peek().k==='(') {
+          eat('('); const args=[];
+          if (peek().k!==')') { args.push(expr()); while (peek().k===',') { eat(','); args.push(expr()); } }
+          eat(')'); return {t:'call', name, args};
+        }
+        return {t:'var', name};
+      }
+      if (t.k==='(') { eat('('); const e=expr(); eat(')'); return e; }
+      throw new Error(`Unexpected ${t.v} at line ${t.line}`);
+    };
+    const stmt = () => {
+      const t = peek();
+      if (t.k==='LET') { eat('LET'); const name=eat('ID').v; eat('OP','='); const e=expr(); eat(';'); return {t:'let',name,e,line:t.line}; }
+      if (t.k==='PRINT') { eat('PRINT'); eat('('); const e=expr(); eat(')'); eat(';'); return {t:'print',e,line:t.line}; }
+      if (t.k==='RETURN') { eat('RETURN'); const e=expr(); eat(';'); return {t:'ret',e,line:t.line}; }
+      if (t.k==='IF') { eat('IF'); eat('('); const c=expr(); eat(')'); const th=block(); let el=[]; if (peek().k==='ELSE'){eat('ELSE'); el=block();} return {t:'if',c,th,el,line:t.line}; }
+      if (t.k==='WHILE') { eat('WHILE'); eat('('); const c=expr(); eat(')'); return {t:'while',c,b:block(),line:t.line}; }
+      if (t.k==='FN') { eat('FN'); const name=eat('ID').v; eat('('); const p=[]; if (peek().k!==')'){p.push(eat('ID').v); while(peek().k===','){eat(','); p.push(eat('ID').v);}} eat(')'); return {t:'fn',name,p,b:block(),line:t.line}; }
+      if (t.k==='ID' && toks[i+1].k==='OP' && toks[i+1].v==='=') { const name=eat('ID').v; eat('OP','='); const e=expr(); eat(';'); return {t:'let',name,e,line:t.line}; }
+      const e=expr(); eat(';'); return {t:'expr',e,line:t.line};
+    };
+    const out=[]; while (peek().k!=='EOF') out.push(stmt()); return out;
+  }
+
+  function compile(ast) {
+    const code = [], funcs = {};
+    const emit = (op, arg, line) => { code.push({op, arg, line}); return code.length-1; };
+    const cExpr = (e, ln) => {
+      if (e.t==='num') emit('PUSH', e.v, ln);
+      else if (e.t==='var') emit('LOAD', e.name, ln);
+      else if (e.t==='neg') { cExpr(e.e, ln); emit('NEG', null, ln); }
+      else if (e.t==='bin') { cExpr(e.l, ln); cExpr(e.r, ln); emit('BINOP', e.op, ln); }
+      else if (e.t==='call') { e.args.forEach(a => cExpr(a, ln)); emit('CALL', [e.name, e.args.length], ln); }
+    };
+    const cStmt = (s) => {
+      if (s.t==='let') { cExpr(s.e, s.line); emit('STORE', s.name, s.line); }
+      else if (s.t==='print') { cExpr(s.e, s.line); emit('PRINT', null, s.line); }
+      else if (s.t==='ret') { cExpr(s.e, s.line); emit('RET', null, s.line); }
+      else if (s.t==='expr') { cExpr(s.e, s.line); emit('POP', null, s.line); }
+      else if (s.t==='if') {
+        cExpr(s.c, s.line); const jz = emit('JZ', 0, s.line);
+        s.th.forEach(cStmt);
+        if (s.el.length) { const jmp = emit('JMP', 0, s.line); code[jz].arg = code.length; s.el.forEach(cStmt); code[jmp].arg = code.length; }
+        else code[jz].arg = code.length;
+      } else if (s.t==='while') {
+        const top = code.length; cExpr(s.c, s.line); const jz = emit('JZ', 0, s.line);
+        s.b.forEach(cStmt); emit('JMP', top, s.line); code[jz].arg = code.length;
+      }
+    };
+    ast.filter(s => s.t!=='fn').forEach(cStmt);
+    emit('HALT', null, 0);
+    ast.filter(s => s.t==='fn').forEach(fn => {
+      funcs[fn.name] = { entry: code.length, params: fn.p };
+      fn.b.forEach(cStmt);
+      emit('PUSH', 0, fn.line); emit('RET', null, fn.line);
+    });
+    return { code, funcs };
+  }
+
+  function traceRun(code, funcs) {
+    let ip = 0, stack = [], frames = [{fn:'<main>', ret:-1, loc:{}}], stdout = [], halted = false;
+    const snap = (t) => ({ tick:t, ip, stack:[...stack], frames:frames.map(f=>({fn:f.fn, ret:f.ret, loc:{...f.loc}})), stdout:[...stdout], halted });
+    const history = [snap(0)];
+    for (let t=1; t<=3000 && !halted; t++) {
+      const ins = code[ip++];
+      const loc = frames[frames.length-1].loc;
+      if (ins.op==='PUSH') stack.push(ins.arg);
+      else if (ins.op==='POP') stack.pop();
+      else if (ins.op==='LOAD') stack.push(ins.arg in loc ? loc[ins.arg] : frames[0].loc[ins.arg]);
+      else if (ins.op==='STORE') loc[ins.arg] = stack.pop();
+      else if (ins.op==='NEG') stack.push(-stack.pop());
+      else if (ins.op==='BINOP') {
+        const b=stack.pop(), a=stack.pop();
+        const m = {'+':a+b,'-':a-b,'*':a*b,'/':(b===0?(()=>{throw new Error('Division by zero');})():Math.trunc(a/b)),'%':(b===0?(()=>{throw new Error('Modulo by zero');})():((a%b)+Math.abs(b))%Math.abs(b)),'==':+(a===b),'!=':+(a!==b),'<':+(a<b),'<=':+(a<=b),'>':+(a>b),'>=':+(a>=b)};
+        stack.push(m[ins.arg]);
+      } else if (ins.op==='JZ') { if (stack.pop()===0) ip = ins.arg; }
+      else if (ins.op==='JMP') ip = ins.arg;
+      else if (ins.op==='PRINT') stdout.push(stack.pop());
+      else if (ins.op==='CALL') {
+        const [name, argc] = ins.arg, fn = funcs[name];
+        const vals = []; for (let k=0;k<argc;k++) vals.unshift(stack.pop());
+        const nloc = {}; fn.params.forEach((p, idx) => nloc[p] = vals[idx]);
+        frames.push({fn:name, ret:ip, loc:nloc}); ip = fn.entry;
+      } else if (ins.op==='RET') {
+        if (frames.length <= 1) throw new Error('Top-level return outside function');
+        const rv = stack.pop(); const f = frames.pop(); ip = f.ret; stack.push(rv);
+      } else if (ins.op==='HALT') { halted = true; ip--; }
+      history.push(snap(t));
+    }
+    return history;
+  }
+
+  const editor = document.getElementById('editor');
+  const codeList = document.getElementById('codeList');
+  const statePane = document.getElementById('statePane');
+  const scrubber = document.getElementById('scrubber');
+  const tickLabel = document.getElementById('tickLabel');
+  const statusLabel = document.getElementById('statusLabel');
+  let compiled = null, history = [], curTick = 0;
+
+  function renderTick(t) {
+    curTick = Math.max(0, Math.min(t, history.length-1));
+    scrubber.value = curTick;
+    const s = history[curTick];
+    const prev = curTick > 0 ? history[curTick-1] : null;
+    tickLabel.textContent = `Tick ${curTick} / ${history.length-1}`;
+    statusLabel.textContent = s.halted ? 'HALTED' : `IP=${s.ip} (${compiled.code[s.ip]?.op||''})`;
+
+    codeList.innerHTML = compiled.code.map((ins, idx) =>
+      `<div class="ins ${idx===s.ip?'active':''}"><span>${String(idx).padStart(3,'0')}: ${ins.op} ${ins.arg!==null?JSON.stringify(ins.arg):''}</span><span style="color:#64748b">L${ins.line}</span></div>`
+    ).join('');
+
+    const curLoc = s.frames[s.frames.length-1].loc;
+    const prevLoc = prev ? prev.frames[prev.frames.length-1].loc : {};
+    const locRows = Object.keys(curLoc).map(k => {
+      const chg = prevLoc[k] !== curLoc[k];
+      return `<div class="kv ${chg?'changed':''}"><span>${k}</span><span>${curLoc[k]}</span></div>`;
+    }).join('') || '<div class="kv"><span style="color:#64748b">(no locals)</span></div>';
+
+    statePane.innerHTML = `
+      <div style="color:#38bdf8;margin-bottom:4px">CALL STACK (${s.frames.length})</div>
+      ${s.frames.map(f => `<div class="kv"><span>${f.fn}</span><span style="color:#94a3b8">ret=${f.ret}</span></div>`).join('')}
+      <div style="color:#38bdf8;margin:10px 0 4px">ACTIVE LOCALS (green = changed this tick)</div>
+      ${locRows}
+      <div style="color:#38bdf8;margin:10px 0 4px">OPERAND STACK</div>
+      <div class="kv"><span>[${s.stack.join(', ')}]</span></div>
+      <div style="color:#10b981;margin:10px 0 4px">STDOUT</div>
+      <div class="kv"><span>[${s.stdout.join(', ')}]</span></div>
+    `;
+  }
+
+  function runAll() {
+    try {
+      const ast = parse(tokenize(editor.value));
+      compiled = compile(ast);
+      history = traceRun(compiled.code, compiled.funcs);
+      scrubber.max = history.length - 1;
+      renderTick(0);
+    } catch (e) {
+      statusLabel.textContent = 'Error: ' + e.message;
+    }
+  }
+
+  document.getElementById('preset').addEventListener('change', (e) => { editor.value = PRESETS[e.target.value]; runAll(); });
+  document.getElementById('btnCompile').addEventListener('click', runAll);
+  document.getElementById('btnBack').addEventListener('click', () => renderTick(curTick - 1));
+  document.getElementById('btnFwd').addEventListener('click', () => renderTick(curTick + 1));
+  scrubber.addEventListener('input', () => renderTick(parseInt(scrubber.value, 10)));
+
+  editor.value = PRESETS.fib;
+  runAll();
+})();
+</script>
+</body>
+</html>

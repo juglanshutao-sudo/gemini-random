@@ -1,0 +1,67 @@
+{
+  "slot": "P12",
+  "project_id": "gray-scott-bifurcation--gem7f4a--p12",
+  "batch_id": "20261230-gem-7f4a",
+  "name": "Gray-Scott Bifurcation Atlas",
+  "category": "F",
+  "category_name": "工程与科研",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "research_conclusion": "仅部分获得支持",
+  "hypothesis": "Adaptive spatial-frequency boundary sampling in (F,k) parameter space achieves higher phase-boundary localization F1 and phase accuracy per compute budget than uniform grid sweeps, while higher-order integrators extend CFL stability.",
+  "status": "已完成",
+  "current_stage": "V3",
+  "independent_review_count": 3,
+  "summary": "Exploratory numerical PDE study of 2D Gray-Scott reaction-diffusion phase boundaries comparing Uniform vs Balanced Adaptive sampling across 3 seeds and Forward Euler vs Heun RK2 vs RK4 CFL stability.",
+  "references": [
+    {
+      "name": "Pearson (1993) Science",
+      "url": "https://www.science.org/doi/10.1126/science.261.5118.189",
+      "how_checked": "Canonical (F,k) parameter range & pattern taxonomy",
+      "gap": "256x256 long-time runs vs our 32x32-64x64 rapid parameter sweep"
+    },
+    {
+      "name": "Karl Sims Reaction-Diffusion Tutorial",
+      "url": "https://www.karlsims.com/rd.html",
+      "how_checked": "9-point isotropic Laplacian stencil",
+      "gap": "Documented 0.3x continuous Laplacian scaling explicitly per V2 review"
+    },
+    {
+      "name": "Ready Reaction-Diffusion Simulator",
+      "url": "https://github.com/GollyGang/ready",
+      "how_checked": "Numerical solver verification reference",
+      "gap": "GPU speed vs our reproducible Python/NumPy quantitative experiment harness"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "goal": "Implement vectorized 9-point Gray-Scott PDE solver and spectral entropy classifier",
+      "changes": "Built gray_scott_lab.py and initial 16x16 sweep",
+      "verification": "256-point sweep ran in 23.37s; uniform F1=0.7583 vs naive adaptive F1=0.6872",
+      "remaining": "3-reviewer exploratory audit"
+    },
+    {
+      "stage": "V1",
+      "goal": "Render canonical pattern plates and phase atlas visualization",
+      "changes": "Generated evidence/phase_atlas_plates.png and experiment_results.json",
+      "verification": "Visual inspection via view_file confirmed clear Turing patterns & extinction cliff",
+      "remaining": "Independent 3-reviewer V2 audit"
+    },
+    {
+      "stage": "V2",
+      "goal": "Resolve all flaws caught by Independent Reviewers #1, #2, and #3",
+      "changes": "Extended CFL sweep to dt=1.0..10.5 with RK4 + L2 accuracy vs dt=0.25 ref; replaced inverted pure-entropy threshold with spatio-temporal classifier (rfft2 + temporal_delta); added boundary-inclusive [0,5,10,15] balanced adaptive sampler across 3 seeds",
+      "verification": "Euler/RK2 diverged at dt=8.0 while RK4 stayed stable through dt=9.5 (L2=0.0641); canonical Mitosis/Coral/Worms all classified accurately",
+      "remaining": "Synthesize honest partial-support conclusion"
+    },
+    {
+      "stage": "V3",
+      "goal": "Multi-seed ablation and honest scientific verdict",
+      "changes": "Ran 3-seed comparison (seeds 1, 7, 42) and generated evidence/phase_atlas_v3.png + experiment_results_v3.json",
+      "verification": "Balanced Adaptive beat Uniform on Phase Accuracy (0.8672 vs 0.8555) across all 3 seeds, while Uniform retained slight Boundary F1 edge (0.7402 vs 0.7193) -> honest label: 仅部分获得支持",
+      "remaining": "Future 32x32+ fine-grid study"
+    }
+  ],
+  "review_summary": "3 independent reviewers (Problem/Literature, Method/Code, Reproduction/Counterexamples) audited P12. Major classifier inversion, CFL range gap, and exploration-collapse flaws were all fixed and re-verified."
+}

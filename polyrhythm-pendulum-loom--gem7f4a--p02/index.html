@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Polyrhythm Pendulum Loom — Coupled Oscillator Audio-Visual Studio</title>
+<style>
+  :root { --bg:#08090e; --panel:#111420; --line:#252c44; --text:#edf2ff; --muted:#93a0c2; --accent:#a78bfa; --teal:#2dd4bf; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:grid; grid-template-columns:300px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { margin:0; font-size:1.1rem; letter-spacing:0.03em; }
+  .sub { margin:3px 0 0; font-size:0.78rem; color:var(--muted); line-height:1.4; }
+  .sec { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .sec h2 { margin:0; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  button, select { background:#181d30; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 9px; font-size:0.78rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:#2a224d; border-color:var(--accent); }
+  label.sl { display:flex; flex-direction:column; gap:2px; font-size:0.78rem; }
+  label.sl .r { display:flex; justify-content:space-between; }
+  label.sl .v { color:var(--teal); font-family:ui-monospace,monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  main { display:grid; grid-template-rows:1.15fr 0.85fr; background:#05060a; position:relative; }
+  canvas { width:100%; height:100%; display:block; }
+  #loomCanvas { border-top:1px solid var(--line); }
+  .hud { position:absolute; top:12px; right:14px; background:rgba(10,12,20,0.82); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:0.75rem; font-family:ui-monospace,monospace; display:flex; gap:14px; }
+  .hud strong { color:var(--teal); }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>POLYRHYTHM PENDULUM LOOM</h1>
+    <p class="sub">RK4 coupled nonlinear pendulum synthesizer &amp; phase-portrait tapestry loom with Web Audio &amp; WAV export.</p>
+  </div>
+  <div class="sec">
+    <h2>Presets</h2>
+    <div class="grid2">
+      <button id="p-wave" class="active" onclick="loadPreset('wave')">Harmonic Wave</button>
+      <button id="p-chaos" onclick="loadPreset('chaos')">Coupled Chaos</button>
+      <button id="p-poly" onclick="loadPreset('poly')">3:4:5 Polyrhythm</button>
+      <button id="p-zen" onclick="loadPreset('zen')">Pentatonic Drift</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>Physics &amp; Scale</h2>
+    <label class="sl"><div class="r"><span>Pendulum Count</span><span class="v" id="v-n">8</span></div><input id="s-n" type="range" min="3" max="14" step="1" value="8" /></label>
+    <label class="sl"><div class="r"><span>Spring Coupling (k)</span><span class="v" id="v-k">0.35</span></div><input id="s-k" type="range" min="0" max="2.5" step="0.05" value="0.35" /></label>
+    <label class="sl"><div class="r"><span>Damping (γ)</span><span class="v" id="v-d">0.008</span></div><input id="s-d" type="range" min="0" max="0.08" step="0.002" value="0.008" /></label>
+    <label class="sl"><div class="r"><span>Gravity (g)</span><span class="v" id="v-g">9.8</span></div><input id="s-g" type="range" min="3" max="20" step="0.2" value="9.8" /></label>
+    <select id="sel-scale">
+      <option value="pentatonic">C Minor Pentatonic</option>
+      <option value="lydian">F Lydian Shimmer</option>
+      <option value="hirajoshi">Hirajoshi (Japanese)</option>
+      <option value="whole">Whole Tone Dream</option>
+    </select>
+  </div>
+  <div class="sec">
+    <h2>Audio &amp; Export</h2>
+    <div class="grid2">
+      <button id="btn-audio" onclick="toggleAudio()">Enable Audio</button>
+      <button id="btn-pause" onclick="togglePause()">Pause</button>
+      <button onclick="pluckAll()">Re-Pluck All</button>
+      <button onclick="clearLoom()">Clear Loom</button>
+      <button onclick="exportWAV()">Export 4s WAV</button>
+      <button onclick="exportPNG()">Export Tapestry PNG</button>
+    </div>
+  </div>
+</aside>
+<main>
+  <canvas id="pendCanvas"></canvas>
+  <canvas id="loomCanvas"></canvas>
+  <div class="hud">
+    <span>Energy: <strong id="h-energy">0.00</strong></span>
+    <span>Triggers: <strong id="h-trig">0</strong></span>
+    <span>Audio: <strong id="h-aud">Muted</strong></span>
+  </div>
+</main>
+<script>
+const pCanvas = document.getElementById('pendCanvas');
+const pCtx = pCanvas.getContext('2d');
+const lCanvas = document.getElementById('loomCanvas');
+const lCtx = lCanvas.getContext('2d');
+
+const SCALES = {
+  pentatonic: [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27, 29, 31],
+  lydian: [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23],
+  hirajoshi: [0, 2, 3, 7, 8, 12, 14, 15, 19, 20, 24, 26, 27, 31],
+  whole: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26]
+};
+
+const state = {
+  n: 8, k: 0.35, damping: 0.008, g: 9.8, scale: 'pentatonic',
+  theta: [], omega: [], lengths: [], prevTheta: [], flash: [],
+  triggers: 0, simTime: 0, paused: false, audioOn: false
+};
+let audioCtx = null;
+
+function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+function initPendulums(mode = 'wave') {
+  state.theta = []; state.omega = []; state.lengths = []; state.prevTheta = []; state.flash = [];
+  for (let i = 0; i < state.n; i++) {
+    let L = 0.65 + i * 0.14;
+    let th = 1.05;
+    if (mode === 'poly') {
+      const freq = 0.45 + i * 0.09;
+      L = state.g / Math.pow(2 * Math.PI * freq, 2);
+      th = 1.15;
+    } else if (mode === 'chaos') {
+      L = 0.7 + (i % 3) * 0.35;
+      th = (i % 2 === 0 ? 1.55 : -1.25);
+    } else if (mode === 'zen') {
+      L = 1.0 + i * 0.18;
+      th = 0.75 + i * 0.04;
+    }
+    state.lengths.push(Math.max(0.25, L));
+    state.theta.push(th);
+    state.prevTheta.push(th);
+    state.omega.push(0);
+    state.flash.push(0);
+  }
+  state.triggers = 0;
+  state.simTime = 0;
+  clearLoom();
+}
+
+function deriv(theta, omega) {
+  const n = theta.length;
+  const dth = omega.slice();
+  const dom = new Array(n);
+  for (let i = 0; i < n; i++) {
+    let couple = 0;
+    if (i > 0) couple += state.k * (theta[i - 1] - theta[i]);
+    if (i < n - 1) couple += state.k * (theta[i + 1] - theta[i]);
+    dom[i] = -(state.g / state.lengths[i]) * Math.sin(theta[i]) - state.damping * omega[i] + couple;
+  }
+  return [dth, dom];
+}
+
+function rk4Step(dt) {
+  const n = state.theta.length;
+  const th0 = state.theta, om0 = state.omega;
+  state.prevTheta = th0.slice();
+  const [k1t, k1o] = deriv(th0, om0);
+  const t2 = th0.map((v, i) => v + 0.5 * dt * k1t[i]);
+  const o2 = om0.map((v, i) => v + 0.5 * dt * k1o[i]);
+  const [k2t, k2o] = deriv(t2, o2);
+  const t3 = th0.map((v, i) => v + 0.5 * dt * k2t[i]);
+  const o3 = om0.map((v, i) => v + 0.5 * dt * k2o[i]);
+  const [k3t, k3o] = deriv(t3, o3);
+  const t4 = th0.map((v, i) => v + dt * k3t[i]);
+  const o4 = om0.map((v, i) => v + dt * k3o[i]);
+  const [k4t, k4o] = deriv(t4, o4);
+
+  for (let i = 0; i < n; i++) {
+    state.theta[i] += (dt / 6) * (k1t[i] + 2 * k2t[i] + 2 * k3t[i] + k4t[i]);
+    state.omega[i] += (dt / 6) * (k1o[i] + 2 * k2o[i] + 2 * k3o[i] + k4o[i]);
+    // Zero-crossing trigger
+    if ((state.prevTheta[i] < 0 && state.theta[i] >= 0) || (state.prevTheta[i] > 0 && state.theta[i] <= 0)) {
+      state.flash[i] = 1.0;
+      state.triggers++;
+      playVoice(i, Math.min(1, Math.abs(state.omega[i]) / 4.5));
+    }
+    state.flash[i] *= 0.92;
+  }
+  state.simTime += dt;
+}
+
+function totalEnergy() {
+  let E = 0;
+  for (let i = 0; i < state.n; i++) {
+    const L = state.lengths[i];
+    E += 0.5 * L * L * state.omega[i] * state.omega[i] + state.g * L * (1 - Math.cos(state.theta[i]));
+    if (i > 0) E += 0.5 * state.k * Math.pow(state.theta[i] - state.theta[i - 1], 2);
+  }
+  return E;
+}
+
+function playVoice(idx, velocity) {
+  if (!state.audioOn || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  const scale = SCALES[state.scale] || SCALES.pentatonic;
+  const freq = midiToFreq(48 + scale[idx % scale.length]);
+  const osc = audioCtx.createOscillator();
+  const mod = audioCtx.createOscillator();
+  const modGain = audioCtx.createGain();
+  const amp = audioCtx.createGain();
+  osc.type = 'sine';
+  mod.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, now);
+  mod.frequency.setValueAtTime(freq * 2, now);
+  modGain.gain.setValueAtTime(freq * 0.6 * velocity, now);
+  modGain.gain.exponentialRampToValueAtTime(0.5, now + 0.35);
+  amp.gain.setValueAtTime(0.0001, now);
+  amp.gain.linearRampToValueAtTime(0.08 * Math.max(0.2, velocity), now + 0.01);
+  amp.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+  mod.connect(modGain).connect(osc.frequency);
+  osc.connect(amp).connect(audioCtx.destination);
+  osc.start(now); mod.start(now);
+  osc.stop(now + 0.68); mod.stop(now + 0.68);
+}
+
+function toggleAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  state.audioOn = !state.audioOn;
+  document.getElementById('btn-audio').textContent = state.audioOn ? 'Mute Audio' : 'Enable Audio';
+  document.getElementById('h-aud').textContent = state.audioOn ? 'Live FM' : 'Muted';
+}
+
+function togglePause() {
+  state.paused = !state.paused;
+  document.getElementById('btn-pause').textContent = state.paused ? 'Resume' : 'Pause';
+}
+
+function pluckAll() {
+  for (let i = 0; i < state.n; i++) state.omega[i] += (i % 2 === 0 ? 1.8 : -1.8);
+}
+
+function clearLoom() {
+  lCtx.fillStyle = '#05060a';
+  lCtx.fillRect(0, 0, lCanvas.width, lCanvas.height);
+}
+
+function loadPreset(name) {
+  document.querySelectorAll('[id^="p-"]').forEach(b => b.classList.remove('active'));
+  const b = document.getElementById('p-' + name);
+  if (b) b.classList.add('active');
+  if (name === 'wave') { state.n = 10; state.k = 0.05; state.damping = 0.002; state.scale = 'pentatonic'; }
+  if (name === 'chaos') { state.n = 8; state.k = 1.45; state.damping = 0.004; state.scale = 'whole'; }
+  if (name === 'poly') { state.n = 9; state.k = 0.25; state.damping = 0.001; state.scale = 'lydian'; }
+  if (name === 'zen') { state.n = 7; state.k = 0.45; state.damping = 0.012; state.scale = 'hirajoshi'; }
+  syncUI();
+  initPendulums(name);
+}
+
+function syncUI() {
+  document.getElementById('s-n').value = state.n; document.getElementById('v-n').textContent = state.n;
+  document.getElementById('s-k').value = state.k; document.getElementById('v-k').textContent = state.k.toFixed(2);
+  document.getElementById('s-d').value = state.damping; document.getElementById('v-d').textContent = state.damping.toFixed(3);
+  document.getElementById('s-g').value = state.g; document.getElementById('v-g').textContent = state.g.toFixed(1);
+  document.getElementById('sel-scale').value = state.scale;
+}
+
+function resize() {
+  pCanvas.width = pCanvas.parentElement.clientWidth;
+  pCanvas.height = Math.floor(pCanvas.parentElement.clientHeight * 0.575);
+  lCanvas.width = lCanvas.parentElement.clientWidth;
+  lCanvas.height = Math.floor(lCanvas.parentElement.clientHeight * 0.425);
+  clearLoom();
+}
+
+function draw() {
+  if (!state.paused) {
+    for (let s = 0; s < 2; s++) rk4Step(1 / 120);
+  }
+  const W = pCanvas.width, H = pCanvas.height;
+  pCtx.fillStyle = 'rgba(5,6,10,0.28)';
+  pCtx.fillRect(0, 0, W, H);
+
+  const px = W * 0.5, py = 36;
+  const maxL = Math.max(...state.lengths);
+  const scalePx = (H - 80) / maxL;
+
+  // Vertical strike axis
+  pCtx.strokeStyle = 'rgba(148,163,184,0.18)';
+  pCtx.setLineDash([4, 4]);
+  pCtx.beginPath(); pCtx.moveTo(px, py); pCtx.lineTo(px, H - 16); pCtx.stroke();
+  pCtx.setLineDash([]);
+
+  const bobs = [];
+  for (let i = 0; i < state.n; i++) {
+    const hue = (i / state.n) * 260 + 180;
+    const bx = px + Math.sin(state.theta[i]) * state.lengths[i] * scalePx;
+    const by = py + Math.cos(state.theta[i]) * state.lengths[i] * scalePx;
+    bobs.push({ x: bx, y: by, hue });
+    pCtx.strokeStyle = `hsla(${hue},75%,65%,0.35)`;
+    pCtx.lineWidth = 1.4;
+    pCtx.beginPath(); pCtx.moveTo(px, py); pCtx.lineTo(bx, by); pCtx.stroke();
+  }
+  // Coupling springs
+  if (state.k > 0.01) {
+    pCtx.strokeStyle = 'rgba(167,139,250,0.45)';
+    pCtx.lineWidth = 1.2;
+    pCtx.beginPath();
+    bobs.forEach((b, i) => i === 0 ? pCtx.moveTo(b.x, b.y) : pCtx.lineTo(b.x, b.y));
+    pCtx.stroke();
+  }
+  bobs.forEach((b, i) => {
+    const r = 6 + state.flash[i] * 7;
+    pCtx.fillStyle = `hsl(${b.hue},90%,${60 + state.flash[i] * 30}%)`;
+    pCtx.beginPath(); pCtx.arc(b.x, b.y, r, 0, Math.PI * 2); pCtx.fill();
+  });
+
+  // Phase-space tapestry loom (scroll left + draw ribbons)
+  const LW = lCanvas.width, LH = lCanvas.height;
+  lCtx.fillStyle = 'rgba(5,6,10,0.015)';
+  lCtx.fillRect(0, 0, LW, LH);
+  const cx = LW * 0.5, cy = LH * 0.5;
+  for (let i = 0; i < state.n; i++) {
+    const hue = (i / state.n) * 260 + 180;
+    const x = cx + (state.theta[i] / 2.2) * (LW * 0.44);
+    const y = cy - (state.omega[i] / 5.5) * (LH * 0.44);
+    lCtx.fillStyle = `hsla(${hue},90%,65%,0.75)`;
+    lCtx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
+  }
+
+  document.getElementById('h-energy').textContent = totalEnergy().toFixed(2);
+  document.getElementById('h-trig').textContent = state.triggers;
+  requestAnimationFrame(draw);
+}
+
+// Offline 4-second WAV synthesizer export
+function exportWAV() {
+  const sr = 22050, dur = 4.0, samples = Math.floor(sr * dur);
+  const buf = new Float32Array(samples);
+  const scale = SCALES[state.scale] || SCALES.pentatonic;
+  // Clone state and simulate 4 seconds offline
+  const th = state.theta.slice(), om = state.omega.slice();
+  const dt = 1 / 240, totalSteps = Math.floor(dur / dt);
+  const events = [];
+  for (let step = 0; step < totalSteps; step++) {
+    const prev = th.slice();
+    const [d1t, d1o] = deriv(th, om);
+    for (let i = 0; i < th.length; i++) {
+      th[i] += dt * d1t[i];
+      om[i] += dt * d1o[i];
+      if ((prev[i] < 0 && th[i] >= 0) || (prev[i] > 0 && th[i] <= 0)) {
+        events.push({ t: step * dt, freq: midiToFreq(48 + scale[i % scale.length]), vel: Math.min(1, Math.abs(om[i]) / 4.5) });
+      }
+    }
+  }
+  for (const ev of events) {
+    const start = Math.floor(ev.t * sr);
+    const len = Math.min(samples - start, Math.floor(0.55 * sr));
+    for (let j = 0; j < len; j++) {
+      const t = j / sr;
+      const env = Math.exp(-t * 6.5) * ev.vel * 0.14;
+      buf[start + j] += env * Math.sin(2 * Math.PI * ev.freq * t + 0.6 * Math.sin(4 * Math.PI * ev.freq * t));
+    }
+  }
+  const wav = new ArrayBuffer(44 + samples * 2);
+  const v = new DataView(wav);
+  const ws = (off, str) => { for (let i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i)); };
+  ws(0, 'RIFF'); v.setUint32(4, 36 + samples * 2, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  ws(36, 'data'); v.setUint32(40, samples * 2, true);
+  for (let i = 0; i < samples; i++) {
+    const s = Math.max(-1, Math.min(1, buf[i]));
+    v.setInt16(44 + i * 2, s * 32767, true);
+  }
+  const a = document.createElement('a');
+  a.download = 'polyrhythm-pendulum-loom.wav';
+  a.href = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+  a.click();
+}
+
+function exportPNG() {
+  const a = document.createElement('a');
+  a.download = 'pendulum-phase-tapestry.png';
+  a.href = lCanvas.toDataURL('image/png');
+  a.click();
+}
+
+['s-n', 's-k', 's-d', 's-g'].forEach(id => {
+  document.getElementById(id).addEventListener('input', e => {
+    const val = parseFloat(e.target.value);
+    if (id === 's-n') { state.n = Math.round(val); initPendulums('wave'); }
+    if (id === 's-k') state.k = val;
+    if (id === 's-d') state.damping = val;
+    if (id === 's-g') state.g = val;
+    syncUI();
+  });
+});
+document.getElementById('sel-scale').addEventListener('change', e => { state.scale = e.target.value; });
+window.addEventListener('resize', resize);
+resize();
+loadPreset('wave');
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

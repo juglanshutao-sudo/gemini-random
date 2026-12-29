@@ -1,0 +1,67 @@
+{
+  "slot": "P15",
+  "project_id": "lsm-kv-lab--gem7f4a--p15",
+  "batch_id": "20261230-gem-7f4a",
+  "name": "LSM-KV Lab",
+  "category": "G",
+  "category_name": "基础系统",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "research_conclusion": "仅部分获得支持",
+  "hypothesis": "Leveled Compaction incurs >1.25x higher Write Amplification than Tiered Compaction while achieving lower Space Amplification and lower p99 point-read latency, except under Zipfian skew where MemTable coalescing narrows both WA and SA gaps.",
+  "status": "已完成",
+  "current_stage": "V3",
+  "independent_review_count": 3,
+  "summary": "From-scratch durable LSM-Tree storage engine (CRC32 WAL, MemTable, SSTables, Bloom filters, range scan) experimentally comparing Leveled vs Tiered Compaction across 3 seeds on Uniform and Zipfian workloads.",
+  "references": [
+    {
+      "name": "RocksDB",
+      "url": "https://github.com/facebook/rocksdb",
+      "how_checked": "Leveled vs Universal compaction architecture",
+      "gap": "Adopted RocksDB minimal-overlap Leveled victim selection in V3; single-threaded Python vs C++"
+    },
+    {
+      "name": "LevelDB",
+      "url": "https://github.com/google/leveldb",
+      "how_checked": "WAL + MemTable + SSTable layout",
+      "gap": "Compact educational binary format with manifest-before-WAL-truncate durability"
+    },
+    {
+      "name": "RUM Conjecture / Monkey",
+      "url": "https://github.com/codecrafters-io/build-your-own-x",
+      "how_checked": "WA/SA/RA trade-off framework",
+      "gap": "Empirically quantified WA/SA/Bloom-skip trade-offs across Uniform vs Zipfian workloads"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "goal": "Build working WAL + MemTable + SSTable + Bloom filter engine with Leveled & Tiered compaction",
+      "changes": "Implemented lsm_kv.py and durability/scan unit tests",
+      "verification": "2 unit tests passed (0.019s)",
+      "remaining": "Run compaction benchmark"
+    },
+    {
+      "stage": "V1",
+      "goal": "Run Uniform vs Zipfian compaction benchmark and plot WA/SA/p99",
+      "changes": "Implemented benchmark.py; generated compaction_comparison.png",
+      "verification": "Uniform Leveled WA=5.18 vs Tiered 3.45; SA=1.24 vs 2.68",
+      "remaining": "Independent 3-reviewer V2 audit"
+    },
+    {
+      "stage": "V2",
+      "goal": "Fix critical bugs caught by Independent Reviewers #1, #2, and #3",
+      "changes": "Fixed Tiered tombstone resurrection (l>=lvl+1), WAL tail truncation on recovery, manifest-before-WAL-truncate durability ordering, CRC32 over klen/vlen, and in-range odd-key Bloom negative lookups",
+      "verification": "1500-op put/delete fuzz test passed with 0 resurrections on BOTH strategies; multi-restart WAL corruption test passed",
+      "remaining": "V3 RocksDB victim selection & 3-seed benchmark"
+    },
+    {
+      "stage": "V3",
+      "goal": "Reduce Leveled WA via minimal-overlap victim selection and run 3-seed mixed-delete benchmark",
+      "changes": "Added minimal-overlap victim picker, sparse-index range_scan, 8% deletes, and 3-seed (42,99,137) benchmark",
+      "verification": "Uniform Leveled WA dropped 5.18->4.783±0.015 vs Tiered 3.613±0.005; SA 1.524 vs 2.617; Bloom filters skipped 1808-2458 probes (~1.1% FP). Honest conclusion: 仅部分获得支持",
+      "remaining": "Optional block cache for larger-than-RAM benchmarks"
+    }
+  ],
+  "review_summary": "3 independent reviewers caught critical Tiered tombstone resurrection, WAL tail truncation bug, manifest ordering, and Bloom benchmark bypass; all fixed and verified via 1500-op fuzzing and 3-seed benchmarks."
+}

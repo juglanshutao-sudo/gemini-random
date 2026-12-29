@@ -1,0 +1,66 @@
+{
+  "slot": "P06",
+  "project_id": "chronicle-sqlite--gem7f4a--p06",
+  "batch_id": "20261230-gem-7f4a",
+  "name": "ChronicleSQL",
+  "category": "C",
+  "category_name": "实用软件与开发工具",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "status": "已完成",
+  "current_stage": "V3",
+  "independent_review_count": 1,
+  "summary": "Zero-dependency SQLite 12-step table-rebuild migration synthesizer (preserving partial indexes, triggers, and PRAGMA foreign_key_check) plus EXPLAIN QUERY PLAN visual profiler and index advisor.",
+  "references": [
+    {
+      "name": "SQLite Official 12-Step ALTER TABLE Procedure",
+      "url": "https://www.sqlite.org/lang_altertable.html",
+      "how_checked": "Primary specification",
+      "gap": "Automated transactional SQL synthesis with foreign_key_check & trigger replay"
+    },
+    {
+      "name": "Alembic Batch Migrations",
+      "url": "https://alembic.sqlalchemy.org/en/latest/batch.html",
+      "how_checked": "Migration workflow comparison",
+      "gap": "Zero-dependency standalone CLI working directly on raw .db/.sql schemas"
+    },
+    {
+      "name": "SQLite EXPLAIN QUERY PLAN Docs",
+      "url": "https://www.sqlite.org/eqp.html",
+      "how_checked": "Query planner output spec",
+      "gap": "Added automated SCAN detection and index recommendation with alias resolution"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "goal": "Verify core algorithm/mechanics prototype",
+      "changes": "Implemented minimal runnable chronicle_sql.py",
+      "verification": "Initial execution & syntax verification passed",
+      "remaining": "Complete full feature set & tests"
+    },
+    {
+      "stage": "V1",
+      "goal": "Deliver complete runnable version with tests/exports",
+      "changes": "Added presets/CLI/unit tests/exports",
+      "verification": "Automated tests / node --check passed",
+      "remaining": "Independent V2 review"
+    },
+    {
+      "stage": "V2",
+      "goal": "Resolve all Critical/Major findings from independent V2 review",
+      "changes": "Fixed escaped double-quote table regex, verbatim partial/expression index & trigger preservation, added PRAGMA foreign_key_check before COMMIT, and alias-aware SCAN parsing.",
+      "verification": "Full regression suite & benchmarks re-verified green",
+      "remaining": "V3 documentation & catalog integration"
+    },
+    {
+      "stage": "V3",
+      "goal": "Polish deliverables, metadata, and reproducibility docs",
+      "changes": "Finalized README.md, project.json, and deterministic verification",
+      "verification": "100% unit tests, JS syntax checks, and validate_repo.py passed",
+      "remaining": "None for batch delivery"
+    }
+  ],
+  "review_summary": "Completed 1 independent V2 review(s); key fixes applied: Fixed escaped double-quote table regex, verbatim partial/expression index & trigger preservation, added PRAGMA foreign_key_check before COMMIT, and alias-aware SCAN parsing.",
+  "demand_evidence": "SQLite lacks native ALTER COLUMN/DROP CONSTRAINT; developers routinely break foreign keys or lose partial indexes/triggers during manual table rebuilds (SQLite docs Section 7 & Django/Alembic batch-mode issues)."
+}

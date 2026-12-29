@@ -1,0 +1,66 @@
+{
+  "slot": "P05",
+  "project_id": "diffscope-cli--gem7f4a--p05",
+  "batch_id": "20261230-gem-7f4a",
+  "name": "DiffScope",
+  "category": "C",
+  "category_name": "实用独立软件",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "demand_evidence": "CI/CD pipelines and backend teams routinely break downstream clients when JSON payloads, OpenAPI specs, CSV feeds, or SQLite schemas change silently (column drops, nullable->NOT NULL, required param additions, key renames). Existing tools are single-format (oasdiff for OpenAPI only, jd for JSON only, daff for CSV only).",
+  "status": "已完成",
+  "current_stage": "V3",
+  "independent_review_count": 1,
+  "summary": "Multi-format semantic structural diff & breaking-change auditor for JSON, OpenAPI, CSV, and SQLite schemas with CI exit codes (0/1/2) and interactive HTML audit reports.",
+  "references": [
+    {
+      "name": "oasdiff",
+      "url": "https://github.com/Tufin/oasdiff",
+      "how_checked": "Docs & rule comparison",
+      "gap": "Full OpenAPI $ref/YAML support vs our zero-dependency Python JSON/OpenAPI/CSV/SQLite auditor"
+    },
+    {
+      "name": "jd (JSON diff)",
+      "url": "https://github.com/josephburnett/jd",
+      "how_checked": "Structural diff semantics",
+      "gap": "RFC 6902 patch generation vs our severity-classified breaking-change audit + rename detection"
+    },
+    {
+      "name": "daff",
+      "url": "https://github.com/paulfitz/daff",
+      "how_checked": "Tabular diff design",
+      "gap": "LCS row alignment vs our primary-key & schema breaking-change audit"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "goal": "Verify recursive JSON/OpenAPI/CSV/SQLite structural diffing and severity classification",
+      "changes": "Implemented diffscope.py core diff engines and CLI",
+      "verification": "4 initial unit tests passed (0.005s)",
+      "remaining": "Independent V2 edge-case audit"
+    },
+    {
+      "stage": "V1",
+      "goal": "Add interactive HTML filterable audit report and CI --fail-on-breaking exit code 2",
+      "changes": "Added render_html_report and JSON/HTML export flags",
+      "verification": "End-to-end SQLite CLI test exited 2 and generated valid HTML/JSON",
+      "remaining": "Independent V2 review"
+    },
+    {
+      "stage": "V2",
+      "goal": "Fix all 7 edge-case bugs found by Independent Reviewer #1",
+      "changes": "Fixed header-only CSV fieldnames, duplicate/None PK handling, --format openapi override, OpenAPI boolean required: false->true, parameter alignment by (in,name), k_sim>=0.50 floor, SQLite PK/FK/DEFAULT/index-body diffing, and pre-escape HTML truncation",
+      "verification": "5 unit tests including all V2 regression cases passed (0.004s)",
+      "remaining": "None blocking"
+    },
+    {
+      "stage": "V3",
+      "goal": "Align OpenAPI integer->number widening consistency and tooltip inspection for truncated HTML cells",
+      "changes": "Unified widening warning semantics and added full-value hover tooltips in HTML report",
+      "verification": "All 5 unit tests pass cleanly",
+      "remaining": "Optional YAML OpenAPI parser when PyYAML is available"
+    }
+  ],
+  "review_summary": "Independent Reviewer #1 identified 7 real edge-case bugs; all 7 fixed and covered by regression unit tests."
+}

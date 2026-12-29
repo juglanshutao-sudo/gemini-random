@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Swarm MPC Arena — Interactive Replay & Live Simulator (P13)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:300px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#0b1222; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  select, input[type=range] { width:100%; background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:6px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:7px; padding:8px 10px; font-weight:600; cursor:pointer; }
+  button.sec { background:#1e293b; border:1px solid #334155; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi { font-family:ui-monospace,monospace; font-size:12px; color:#cbd5e1; line-height:1.6; }
+  main { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:12px; }
+  canvas { width:100%; height:100%; max-width:760px; max-height:760px; background:#090f1d; border:1px solid var(--border); border-radius:12px; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Swarm MPC Arena</h1>
+    <div class="sub">Decentralized Multi-Robot Collision Avoidance Lab (P13)</div>
+  </div>
+  <div class="card">
+    <h2>Scenario & Controller</h2>
+    <select id="scenSelect">
+      <option value="antipodal_circle">Antipodal Circle (8 Robots)</option>
+      <option value="narrow_doorway">Narrow Doorway (6 Robots)</option>
+      <option value="crossing_corridors">Crossing Corridors (8 Robots)</option>
+    </select>
+    <select id="ctrlSelect">
+      <option value="sampling_mpc">Short-Horizon Sampling-MPC</option>
+      <option value="rvo_lite">RVO-lite (Velocity Obstacle)</option>
+      <option value="apf">Artificial Potential Field (APF)</option>
+    </select>
+    <label style="font-size:12px;color:var(--muted)">Observation Noise σ: <span id="sigVal">0.00</span></label>
+    <input id="sigSlider" type="range" min="0" max="0.12" step="0.02" value="0.00" />
+    <div class="row">
+      <button id="btnPlay">Pause</button>
+      <button id="btnReset" class="sec">Reset</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Live Episode Metrics</h2>
+    <div class="kpi" id="metricsBox">Step: 0<br>Collisions: 0<br>Min Clearance: --<br>Reached: 0 / 8</div>
+  </div>
+</aside>
+<main>
+  <canvas id="arena" width="720" height="720"></canvas>
+</main>
+<script>
+(() => {
+  const R = 0.28, MAX_V = 1.2, DT = 0.1, GOAL_TOL = 0.22;
+  const COLORS = ['#38bdf8','#10b981','#f59e0b','#f43f5e','#a78bfa','#fb7185','#2dd4bf','#facc15'];
+  const canvas = document.getElementById('arena');
+  const ctx = canvas.getContext('2d');
+  const scenEl = document.getElementById('scenSelect');
+  const ctrlEl = document.getElementById('ctrlSelect');
+  const sigEl = document.getElementById('sigSlider');
+  const sigVal = document.getElementById('sigVal');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnReset = document.getElementById('btnReset');
+  const metricsBox = document.getElementById('metricsBox');
+
+  const CANDS = [[0,0]];
+  for (const sp of [0.55*MAX_V, MAX_V]) {
+    for (let k=0; k<12; k++) {
+      const a = 2*Math.PI*k/12;
+      CANDS.push([sp*Math.cos(a), sp*Math.sin(a)]);
+    }
+  }
+
+  let running = true, st = null;
+
+  function distSeg(px, py, w) {
+    const vx = w[2]-w[0], vy = w[3]-w[1];
+    const wx = px-w[0], wy = py-w[1];
+    const c1 = vx*wx + vy*wy;
+    if (c1 <= 0) return [Math.hypot(px-w[0], py-w[1]), w[0], w[1]];
+    const c2 = vx*vx + vy*vy;
+    if (c2 <= c1) return [Math.hypot(px-w[2], py-w[3]), w[2], w[3]];
+    const t = c1/c2, qx = w[0]+t*vx, qy = w[1]+t*vy;
+    return [Math.hypot(px-qx, py-qy), qx, qy];
+  }
+
+  function reset() {
+    const sc = scenEl.value;
+    let pos = [], goals = [], walls = [];
+    if (sc === 'antipodal_circle') {
+      for (let i=0; i<8; i++) {
+        const a = 2*Math.PI*i/8;
+        pos.push([3.2*Math.cos(a), 3.2*Math.sin(a)]);
+        goals.push([-3.2*Math.cos(a), -3.2*Math.sin(a)]);
+      }
+    } else if (sc === 'narrow_doorway') {
+      pos = [[-3,-0.9],[-3,0],[-3,0.9],[3,-0.9],[3,0],[3,0.9]];
+      goals = [[3,-0.9],[3,0],[3,0.9],[-3,-0.9],[-3,0],[-3,0.9]];
+      walls = [[0,0.78,0,3.6],[0,-3.6,0,-0.78]];
+    } else {
+      pos = [[-3.2,-0.9],[-3.2,-0.3],[-3.2,0.3],[-3.2,0.9],[-0.9,-3.2],[-0.3,-3.2],[0.3,-3.2],[0.9,-3.2]];
+      goals = [[3.2,-0.9],[3.2,-0.3],[3.2,0.3],[3.2,0.9],[-0.9,3.2],[-0.3,3.2],[0.3,3.2],[0.9,3.2]];
+    }
+    st = {
+      pos, goals, walls,
+      vel: pos.map(() => [0,0]),
+      trails: pos.map(p => [[p[0], p[1]]]),
+      step: 0, collisions: 0, minClr: 99,
+    };
+  }
+
+  function gauss() {
+    let u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
+  }
+
+  function stepSim() {
+    const n = st.pos.length;
+    const sigma = parseFloat(sigEl.value);
+    const ctrl = ctrlEl.value;
+    const obsP = st.pos.map(p => [p[0]+gauss()*sigma, p[1]+gauss()*sigma]);
+    const obsV = st.vel.map(v => [v[0]+gauss()*sigma*0.5, v[1]+gauss()*sigma*0.5]);
+    const nextV = [];
+
+    for (let i=0; i<n; i++) {
+      const pi = obsP[i], gi = st.goals[i];
+      const dG = Math.hypot(gi[0]-pi[0], gi[1]-pi[1]);
+      if (dG < GOAL_TOL) { nextV.push([0,0]); continue; }
+
+      if (ctrl === 'apf') {
+        let fx = 1.35*(gi[0]-pi[0])/dG, fy = 1.35*(gi[1]-pi[1])/dG;
+        for (let j=0; j<n; j++) if (j!==i) {
+          const dx = pi[0]-obsP[j][0], dy = pi[1]-obsP[j][1], d = Math.hypot(dx,dy);
+          const clr = d - 2*R;
+          if (clr < 1.45) {
+            const mag = Math.min(4.5, 0.95*(1/Math.max(clr,0.06)-1/1.45)/Math.max(clr,0.06));
+            fx += mag*dx/Math.max(d,1e-6); fy += mag*dy/Math.max(d,1e-6);
+          }
+        }
+        for (const w of st.walls) {
+          const [d,qx,qy] = distSeg(pi[0],pi[1],w);
+          const clr = d - R;
+          if (clr < 0.9) {
+            const mag = Math.min(4.0, 0.7*(1/Math.max(clr,0.05)-1/0.9));
+            fx += mag*(pi[0]-qx)/Math.max(d,1e-6); fy += mag*(pi[1]-qy)/Math.max(d,1e-6);
+          }
+        }
+        const sp = Math.hypot(fx,fy);
+        nextV.push(sp > MAX_V ? [fx*MAX_V/sp, fy*MAX_V/sp] : [fx,fy]);
+      } else {
+        let best = [0,0], bestC = 1e18;
+        const vPref = [(gi[0]-pi[0])/dG*Math.min(MAX_V,dG/DT), (gi[1]-pi[1])/dG*Math.min(MAX_V,dG/DT)];
+        for (const vc of CANDS) {
+          let cost = 0;
+          if (ctrl === 'rvo_lite') {
+            cost = Math.hypot(vc[0]-vPref[0], vc[1]-vPref[1]);
+            const safeR = 2*R + 0.06;
+            for (let j=0; j<n; j++) if (j!==i) {
+              const rx = obsP[j][0]-pi[0], ry = obsP[j][1]-pi[1];
+              const rvx = (2*vc[0]-obsV[i][0])-obsV[j][0], rvy = (2*vc[1]-obsV[i][1])-obsV[j][1];
+              const a = rvx*rvx+rvy*rvy, b = -2*(rx*rvx+ry*rvy), c = rx*rx+ry*ry-safeR*safeR;
+              if (c <= 0) { cost += 120; continue; }
+              if (a > 1e-6) {
+                const disc = b*b - 4*a*c;
+                if (disc >= 0) {
+                  const th = (-b - Math.sqrt(disc))/(2*a);
+                  if (th >= 0 && th <= 2.2) cost += 22/(th+0.12);
+                }
+              }
+            }
+            for (const w of st.walls) {
+              const [d] = distSeg(pi[0]+vc[0]*0.4, pi[1]+vc[1]*0.4, w);
+              if (d < R+0.08) cost += 80 + 30/Math.max(d,0.05);
+            }
+          } else {
+            for (let h=1; h<=8; h++) {
+              const t = h*0.15, px = pi[0]+vc[0]*t, py = pi[1]+vc[1]*t;
+              cost += 1.4*Math.hypot(gi[0]-px, gi[1]-py)/8;
+              for (let j=0; j<n; j++) if (j!==i) {
+                const d = Math.hypot(px-(obsP[j][0]+obsV[j][0]*t), py-(obsP[j][1]+obsV[j][1]*t));
+                if (d < 2*R) cost += 200;
+                else if (d < 2*R+0.45) cost += 14*Math.exp(-4.2*(d-2*R));
+              }
+              for (const w of st.walls) {
+                const [dw] = distSeg(px,py,w);
+                if (dw < R+0.02) cost += 220;
+                else if (dw < R+0.25) cost += 12*Math.exp(-6*(dw-R));
+              }
+            }
+            cost += 0.22*Math.hypot(vc[0]-obsV[i][0], vc[1]-obsV[i][1]);
+            const cross = (gi[0]-pi[0])*vc[1] - (gi[1]-pi[1])*vc[0];
+            if (cross < 0) cost -= 0.05;
+          }
+          if (cost < bestC) { bestC = cost; best = vc; }
+        }
+        nextV.push(best);
+      }
+    }
+
+    st.vel = nextV;
+    let stepCol = false;
+    for (let i=0; i<n; i++) {
+      st.pos[i][0] += st.vel[i][0]*DT;
+      st.pos[i][1] += st.vel[i][1]*DT;
+      st.trails[i].push([st.pos[i][0], st.pos[i][1]]);
+      if (st.trails[i].length > 260) st.trails[i].shift();
+    }
+    for (let i=0; i<n; i++) {
+      for (let j=i+1; j<n; j++) {
+        const clr = Math.hypot(st.pos[i][0]-st.pos[j][0], st.pos[i][1]-st.pos[j][1]) - 2*R;
+        if (clr < st.minClr) st.minClr = clr;
+        if (clr < 0) stepCol = true;
+      }
+      for (const w of st.walls) {
+        const [d] = distSeg(st.pos[i][0], st.pos[i][1], w);
+        if (d - R < st.minClr) st.minClr = d - R;
+        if (d - R < 0) stepCol = true;
+      }
+    }
+    if (stepCol) st.collisions++;
+    st.step++;
+  }
+
+  function render() {
+    const W = canvas.width, H = canvas.height;
+    ctx.fillStyle = '#090f1d';
+    ctx.fillRect(0, 0, W, H);
+    const toPx = (x, y) => [W/2 + x*(W/8.2), H/2 - y*(H/8.2)];
+    const sc = W/8.2;
+
+    // Grid
+    ctx.strokeStyle = 'rgba(148,163,184,0.1)';
+    ctx.lineWidth = 1;
+    for (let g=-4; g<=4; g++) {
+      const [x1,y1] = toPx(g,-4), [x2,y2] = toPx(g,4);
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      const [a1,b1] = toPx(-4,g), [a2,b2] = toPx(4,g);
+      ctx.beginPath(); ctx.moveTo(a1,b1); ctx.lineTo(a2,b2); ctx.stroke();
+    }
+
+    // Walls
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 6;
+    for (const w of st.walls) {
+      const [x1,y1] = toPx(w[0],w[1]), [x2,y2] = toPx(w[2],w[3]);
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    }
+
+    let reached = 0;
+    for (let i=0; i<st.pos.length; i++) {
+      const col = COLORS[i % COLORS.length];
+      const [gx,gy] = toPx(st.goals[i][0], st.goals[i][1]);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(gx, gy, 8, 0, Math.PI*2); ctx.stroke();
+
+      ctx.strokeStyle = col + '88';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      st.trails[i].forEach((pt, idx) => {
+        const [tx,ty] = toPx(pt[0], pt[1]);
+        if (idx===0) ctx.moveTo(tx,ty); else ctx.lineTo(tx,ty);
+      });
+      ctx.stroke();
+
+      const [px,py] = toPx(st.pos[i][0], st.pos[i][1]);
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, R*sc, 0, Math.PI*2); ctx.fill();
+      if (Math.hypot(st.pos[i][0]-st.goals[i][0], st.pos[i][1]-st.goals[i][1]) < GOAL_TOL) reached++;
+    }
+
+    metricsBox.innerHTML = `Step: ${st.step}<br>Collision Steps: ${st.collisions}<br>Min Clearance: ${st.minClr.toFixed(3)} m<br>Reached: ${reached} / ${st.pos.length}`;
+  }
+
+  let tick = 0;
+  function loop() {
+    if (running && tick % 2 === 0 && st.step < 240) stepSim();
+    tick++;
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  scenEl.addEventListener('change', reset);
+  ctrlEl.addEventListener('change', reset);
+  sigEl.addEventListener('input', () => sigVal.textContent = parseFloat(sigEl.value).toFixed(2));
+  btnReset.addEventListener('click', reset);
+  btnPlay.addEventListener('click', () => { running = !running; btnPlay.textContent = running ? 'Pause' : 'Resume'; });
+
+  reset();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

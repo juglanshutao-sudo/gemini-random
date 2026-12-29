@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NodeGraph Shader Bench — Procedural Texture & PBR Material Studio</title>
+<style>
+  :root { --bg:#090b10; --panel:#131722; --line:#273046; --text:#e8eef8; --muted:#91a0be; --accent:#22d3ee; --orange:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:grid; grid-template-columns:340px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { margin:0; font-size:1.1rem; }
+  .sub { margin:4px 0 0; font-size:0.78rem; color:var(--muted); line-height:1.4; }
+  .sec { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .sec h2 { margin:0; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  button, select { background:#1a2133; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 9px; font-size:0.78rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:#123447; border-color:var(--accent); }
+  .node-card { background:#101522; border:1px solid var(--line); border-radius:8px; padding:9px; font-size:0.78rem; display:flex; flex-direction:column; gap:5px; }
+  .node-card strong { color:var(--accent); }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  main { display:grid; grid-template-columns:1fr 340px; padding:20px; gap:18px; overflow:auto; align-items:start; }
+  .preview-grid { display:grid; grid-template-columns:repeat(2,minmax(220px,1fr)); gap:14px; }
+  .tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px; }
+  .tile h3 { margin:0 0 8px; font-size:0.8rem; color:var(--muted); }
+  canvas { width:100%; aspect-ratio:1/1; display:block; border-radius:6px; background:#000; }
+  pre { background:#0d111a; border:1px solid var(--line); border-radius:10px; padding:12px; font-size:0.74rem; font-family:ui-monospace,monospace; overflow:auto; max-height:80vh; margin:0; color:#bae6fd; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>NODEGRAPH SHADER BENCH</h1>
+    <p class="sub">Procedural tileable PBR texture DAG with Perlin FBM, Voronoi cells, Sobel normal-map derivation, PNG &amp; GLSL export.</p>
+  </div>
+  <div class="sec">
+    <h2>Material Presets</h2>
+    <div class="grid2">
+      <button id="m-basalt" class="active" onclick="loadMat('basalt')">Volcanic Basalt</button>
+      <button id="m-marble" onclick="loadMat('marble')">Veined Marble</button>
+      <button id="m-cells" onclick="loadMat('cells')">Organic Scales</button>
+      <button id="m-circuit" onclick="loadMat('circuit')">Hammered Copper</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>DAG Parameters</h2>
+    <div class="node-card">
+      <strong>Node 1 · Tileable FBM</strong>
+      <label>Frequency: <span id="v-f1">4</span><input id="s-f1" type="range" min="2" max="12" step="1" value="4" /></label>
+      <label>Octaves: <span id="v-oct">4</span><input id="s-oct" type="range" min="1" max="6" step="1" value="4" /></label>
+    </div>
+    <div class="node-card">
+      <strong>Node 2 · Tileable Voronoi</strong>
+      <label>Cell Grid: <span id="v-vc">6</span><input id="s-vc" type="range" min="2" max="14" step="1" value="6" /></label>
+    </div>
+    <div class="node-card">
+      <strong>Node 3 · Blend &amp; Normal</strong>
+      <label>Blend (FBM ↔ Voronoi): <span id="v-bl">0.45</span><input id="s-bl" type="range" min="0" max="1" step="0.05" value="0.45" /></label>
+      <label>Normal Strength: <span id="v-ns">4.5</span><input id="s-ns" type="range" min="0.5" max="10" step="0.5" value="4.5" /></label>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>Export</h2>
+    <div class="grid2">
+      <button onclick="exportPNG('c-albedo','albedo.png')">Export Albedo PNG</button>
+      <button onclick="exportPNG('c-normal','normal.png')">Export Normal PNG</button>
+      <button onclick="exportGLSL()">Export GLSL</button>
+      <button onclick="exportDAG()">Export DAG JSON</button>
+    </div>
+  </div>
+</aside>
+<main>
+  <div class="preview-grid">
+    <div class="tile"><h3>Height / Displacement (Seamless)</h3><canvas id="c-height" width="192" height="192"></canvas></div>
+    <div class="tile"><h3>Albedo Color Ramp</h3><canvas id="c-albedo" width="192" height="192"></canvas></div>
+    <div class="tile"><h3>Sobel Tangent Normal Map</h3><canvas id="c-normal" width="192" height="192"></canvas></div>
+    <div class="tile"><h3>2×2 Seamless Lit Tiling Check</h3><canvas id="c-tiled" width="192" height="192"></canvas></div>
+  </div>
+  <div>
+    <h3 style="margin:0 0 8px;font-size:0.82rem;color:#91a0be;">Generated GLSL Fragment Shader</h3>
+    <pre id="glsl-out"></pre>
+  </div>
+</main>
+<script>
+const S = 192;
+const cfg = { freq: 4, octaves: 4, vorCells: 6, blend: 0.45, normalStr: 4.5, palette: [[18,22,30],[74,85,104],[245,158,11]] };
+
+function hash2(x, y, period) {
+  const px = ((x % period) + period) % period;
+  const py = ((y % period) + period) % period;
+  const h = Math.sin(px * 127.1 + py * 311.7) * 43758.5453123;
+  return h - Math.floor(h);
+}
+
+function tileValueNoise(u, v, period) {
+  const x = u * period, y = v * period;
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy, period), b = hash2(ix + 1, iy, period);
+  const c = hash2(ix, iy + 1, period), d = hash2(ix + 1, iy + 1, period);
+  return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+}
+
+function tileFBM(u, v, basePeriod, octaves) {
+  let val = 0, amp = 0.5, norm = 0, p = basePeriod;
+  for (let o = 0; o < octaves; o++) {
+    val += amp * tileValueNoise(u, v, p);
+    norm += amp; amp *= 0.5; p *= 2;
+  }
+  return val / norm;
+}
+
+function tileVoronoi(u, v, cells) {
+  const x = u * cells, y = v * cells;
+  const ix = Math.floor(x), iy = Math.floor(y);
+  let minD = 99;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx, cy = iy + dy;
+      const rx = hash2(cx, cy, cells), ry = hash2(cx + 37, cy + 91, cells);
+      const d = Math.hypot((cx + rx) - x, (cy + ry) - y);
+      if (d < minD) minD = d;
+    }
+  }
+  return Math.min(1, minD);
+}
+
+function lerpColor(pal, t) {
+  const u = Math.max(0, Math.min(1, t));
+  if (u < 0.5) {
+    const k = u * 2;
+    return [0,1,2].map(i => pal[0][i] * (1 - k) + pal[1][i] * k);
+  }
+  const k = (u - 0.5) * 2;
+  return [0,1,2].map(i => pal[1][i] * (1 - k) + pal[2][i] * k);
+}
+
+function evaluateDAG() {
+  const H = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const f = tileFBM(u, v, cfg.freq, cfg.octaves);
+      const vor = tileVoronoi(u, v, cfg.vorCells);
+      H[y * S + x] = f * (1 - cfg.blend) + vor * cfg.blend;
+    }
+  }
+
+  const chCtx = document.getElementById('c-height').getContext('2d');
+  const caCtx = document.getElementById('c-albedo').getContext('2d');
+  const cnCtx = document.getElementById('c-normal').getContext('2d');
+  const ctCtx = document.getElementById('c-tiled').getContext('2d');
+
+  const hImg = chCtx.createImageData(S, S);
+  const aImg = caCtx.createImageData(S, S);
+  const nImg = cnCtx.createImageData(S, S);
+  const tImg = ctCtx.createImageData(S, S);
+
+  const sampleH = (x, y) => H[(((y % S) + S) % S) * S + (((x % S) + S) % S)];
+
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = (y * S + x) * 4;
+      const h = H[y * S + x];
+      const hv = Math.round(h * 255);
+      hImg.data[i] = hImg.data[i+1] = hImg.data[i+2] = hv; hImg.data[i+3] = 255;
+
+      const col = lerpColor(cfg.palette, h);
+      aImg.data[i] = col[0]; aImg.data[i+1] = col[1]; aImg.data[i+2] = col[2]; aImg.data[i+3] = 255;
+
+      // Sobel tangent normal
+      const gx = (sampleH(x+1,y-1)+2*sampleH(x+1,y)+sampleH(x+1,y+1)) - (sampleH(x-1,y-1)+2*sampleH(x-1,y)+sampleH(x-1,y+1));
+      const gy = (sampleH(x-1,y+1)+2*sampleH(x,y+1)+sampleH(x+1,y+1)) - (sampleH(x-1,y-1)+2*sampleH(x,y-1)+sampleH(x+1,y-1));
+      let nx = -gx * cfg.normalStr, ny = -gy * cfg.normalStr, nz = 1.0;
+      const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+      nImg.data[i] = (nx * 0.5 + 0.5) * 255; nImg.data[i+1] = (ny * 0.5 + 0.5) * 255; nImg.data[i+2] = (nz * 0.5 + 0.5) * 255; nImg.data[i+3] = 255;
+    }
+  }
+  chCtx.putImageData(hImg, 0, 0);
+  caCtx.putImageData(aImg, 0, 0);
+  cnCtx.putImageData(nImg, 0, 0);
+
+  // 2x2 tiled diffuse lit preview
+  const lx = 0.52, ly = -0.48, lz = 0.70;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const sx = (x * 2) % S, sy = (y * 2) % S;
+      const si = (sy * S + sx) * 4, di = (y * S + x) * 4;
+      const nx = nImg.data[si] / 127.5 - 1, ny = nImg.data[si+1] / 127.5 - 1, nz = nImg.data[si+2] / 127.5 - 1;
+      const diff = Math.max(0.18, nx * lx + ny * ly + nz * lz);
+      tImg.data[di] = Math.min(255, aImg.data[si] * diff);
+      tImg.data[di+1] = Math.min(255, aImg.data[si+1] * diff);
+      tImg.data[di+2] = Math.min(255, aImg.data[si+2] * diff);
+      tImg.data[di+3] = 255;
+    }
+  }
+  ctCtx.putImageData(tImg, 0, 0);
+
+  document.getElementById('glsl-out').textContent = emitGLSL();
+}
+
+function emitGLSL() {
+  return `// Auto-generated by NodeGraph Shader Bench (P09)
+precision highp float;
+uniform vec2 u_resolution;
+const float FBM_FREQ = ${cfg.freq.toFixed(1)};
+const int FBM_OCTAVES = ${cfg.octaves};
+const float VOR_CELLS = ${cfg.vorCells.toFixed(1)};
+const float BLEND = ${cfg.blend.toFixed(2)};
+const float NORMAL_STR = ${cfg.normalStr.toFixed(2)};
+
+float hash2(vec2 p, float per) {
+  p = mod(p, per);
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+// Combine tileable FBM(${cfg.freq}, oct=${cfg.octaves}) + Voronoi(${cfg.vorCells}) with mix=${cfg.blend.toFixed(2)}
+float tileValueNoise(vec2 uv, float freq) {
+  vec2 p = uv * freq;
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = hash2(mod(i, freq));
+  float b = hash2(mod(i + vec2(1.0, 0.0), freq));
+  float c = hash2(mod(i + vec2(0.0, 1.0), freq));
+  float d = hash2(mod(i + vec2(1.0, 1.0), freq));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float tileFBM(vec2 uv, float freq, int oct) {
+  float v = 0.0, amp = 0.5, f = freq;
+  for (int k = 0; k < 6; k++) {
+    if (k >= oct) break;
+    v += amp * tileValueNoise(uv, f);
+    f *= 2.0; amp *= 0.5;
+  }
+  return v;
+}
+float tileVoronoi(vec2 uv, float cells) {
+  vec2 p = uv * cells;
+  vec2 n = floor(p);
+  vec2 f = fract(p);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 cell = mod(n + g + cells, cells);
+      vec2 o = vec2(hash2(cell), hash2(cell + vec2(37.0, 91.0)));
+      vec2 r = g + o - f;
+      md = min(md, length(r));
+    }
+  }
+  return clamp(md, 0.0, 1.0);
+}
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  float h = mix(tileFBM(uv, FBM_FREQ, FBM_OCT), tileVoronoi(uv, VOR_CELLS), BLEND);
+  float eps = 1.0 / 256.0;
+  float hx = mix(tileFBM(uv + vec2(eps, 0.0), FBM_FREQ, FBM_OCT), tileVoronoi(uv + vec2(eps, 0.0), VOR_CELLS), BLEND) - h;
+  float hy = mix(tileFBM(uv + vec2(0.0, eps), FBM_FREQ, FBM_OCT), tileVoronoi(uv + vec2(0.0, eps), VOR_CELLS), BLEND) - h;
+  vec3 N = normalize(vec3(-hx * 16.0, -hy * 16.0, 1.0));
+  vec3 L = normalize(vec3(0.52, -0.48, 0.70));
+  float diff = max(0.18, dot(N, L));
+  gl_FragColor = vec4(vec3(h * diff), 1.0);
+}`;
+}
+
+function loadMat(name) {
+  document.querySelectorAll('[id^="m-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('m-' + name).classList.add('active');
+  if (name === 'basalt') Object.assign(cfg, { freq:4, octaves:4, vorCells:6, blend:0.45, normalStr:5.0, palette:[[18,22,30],[74,85,104],[245,158,11]] });
+  if (name === 'marble') Object.assign(cfg, { freq:3, octaves:5, vorCells:4, blend:0.15, normalStr:2.5, palette:[[30,41,59],[203,213,225],[248,250,252]] });
+  if (name === 'cells') Object.assign(cfg, { freq:4, octaves:3, vorCells:9, blend:0.80, normalStr:6.5, palette:[[6,78,59],[16,185,129],[167,243,208]] });
+  if (name === 'circuit') Object.assign(cfg, { freq:6, octaves:4, vorCells:8, blend:0.55, normalStr:5.5, palette:[[69,26,3],[180,83,9],[253,186,116]] });
+  syncUI(); evaluateDAG();
+}
+
+function syncUI() {
+  document.getElementById('s-f1').value = cfg.freq; document.getElementById('v-f1').textContent = cfg.freq;
+  document.getElementById('s-oct').value = cfg.octaves; document.getElementById('v-oct').textContent = cfg.octaves;
+  document.getElementById('s-vc').value = cfg.vorCells; document.getElementById('v-vc').textContent = cfg.vorCells;
+  document.getElementById('s-bl').value = cfg.blend; document.getElementById('v-bl').textContent = cfg.blend.toFixed(2);
+  document.getElementById('s-ns').value = cfg.normalStr; document.getElementById('v-ns').textContent = cfg.normalStr.toFixed(1);
+}
+
+['s-f1','s-oct','s-vc','s-bl','s-ns'].forEach(id => {
+  document.getElementById(id).addEventListener('input', e => {
+    const v = parseFloat(e.target.value);
+    if (id==='s-f1') cfg.freq = Math.round(v);
+    if (id==='s-oct') cfg.octaves = Math.round(v);
+    if (id==='s-vc') cfg.vorCells = Math.round(v);
+    if (id==='s-bl') cfg.blend = v;
+    if (id==='s-ns') cfg.normalStr = v;
+    syncUI(); evaluateDAG();
+  });
+});
+
+function exportPNG(id, fn) { const a = document.createElement('a'); a.download = fn; a.href = document.getElementById(id).toDataURL('image/png'); a.click(); }
+function exportGLSL() { const a = document.createElement('a'); a.download = 'material.frag'; a.href = URL.createObjectURL(new Blob([emitGLSL()], { type:'text/plain' })); a.click(); }
+function exportDAG() { const a = document.createElement('a'); a.download = 'material-dag.json'; a.href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type:'application/json' })); a.click(); }
+
+loadMat('basalt');
+</script>
+</body>
+</html>
