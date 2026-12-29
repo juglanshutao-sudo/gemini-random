@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><title>Tidal-Lock Orbital Tug — 轨道救援拖船</title>
+<style>
+  :root { --bg:#080c14; --panel:#111827; --ink:#e5e7eb; --muted:#9ca3af; --acc:#38bdf8; --warn:#f59e0b; --ok:#34d399; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; display:grid; grid-template-columns:280px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid #1f2937; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:18px; }
+  .kpi { background:#0b1120; border:1px solid #1f2937; border-radius:8px; padding:9px; font-size:12px; display:flex; justify-content:space-between; }
+  .kpi strong { font-family:ui-monospace,monospace; color:var(--acc); }
+  button, select { background:#1f2937; color:var(--ink); border:1px solid #374151; border-radius:8px; padding:8px; cursor:pointer; font-size:13px; }
+  button.primary { background:var(--acc); color:#081018; font-weight:700; border-color:var(--acc); }
+  canvas { width:100%; height:100%; display:block; cursor:crosshair; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.45; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Tidal-Lock Orbital Tug</h1>
+  <select id="missionSel"></select>
+  <div class="kpi"><span>燃料预算 Δv</span><strong id="kFuel">0</strong></div>
+  <div class="kpi"><span>偏心率 e</span><strong id="kEcc">0.000</strong></div>
+  <div class="kpi"><span>当前半径 r</span><strong id="kRad">0</strong></div>
+  <div class="kpi"><span>系绳状态</span><strong id="kTether">未捕获</strong></div>
+  <div class="kpi"><span>任务状态</span><strong id="kState">就绪</strong></div>
+  <div style="display:flex;gap:8px;">
+    <button id="btnPause" class="primary" style="flex:1">开始 / 暂停</button>
+    <button id="btnReset" style="flex:1">重置</button>
+  </div>
+  <button id="btnTether">切换磁力系绳 (T)</button>
+  <div class="hint">在画布上<strong>从拖船附近拖拽</strong>设定脉冲推进向量（红色为受剩余燃料限幅的实际 Δv），实时预览 RK4 转移轨道弧。接近失控载荷（橙色）后按 <b>T</b> 开启磁力系绳，将其稳定拖入绿色目标轨道带即可通关。</div>
+</aside>
+<canvas id="c"></canvas>
+<script src="src/orbital_engine.js"></script>
+<script>
+const MISSIONS = [
+  { name: "M1 · 低轨捕获入坞", rTug: 130, rPay: 190, targetMin: 175, targetMax: 215, fuel: 45 },
+  { name: "M2 · 高轨霍曼转移", rTug: 115, rPay: 245, targetMin: 225, targetMax: 265, fuel: 55 },
+  { name: "M3 · 偏心残骸回收", rTug: 150, rPay: 210, targetMin: 120, targetMax: 155, fuel: 60 },
+  { name: "M4 · 燃料极限救援", rTug: 120, rPay: 220, targetMin: 140, targetMax: 175, fuel: 36 },
+  { name: "M5 · 逆向相位拦截", rTug: 185, rPay: 135, targetMin: 215, targetMax: 255, fuel: 65 },
+  { name: "M6 · 深井紧急拖带", rTug: 95,  rPay: 260, targetMin: 150, targetMax: 185, fuel: 70 },
+];
+const sel = document.getElementById('missionSel');
+MISSIONS.forEach((m,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=m.name; sel.appendChild(o); });
+
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+let tug, pay, fuel, tethered, running, holdTime, statusText, dragStart = null, dragCur = null, curMission = 0;
+
+function loadMission(idx) {
+  curMission = idx; const m = MISSIONS[idx];
+  tug = [m.rTug, 0, 0, Math.sqrt(MU / m.rTug)];
+  pay = [-m.rPay, 0, 0, -Math.sqrt(MU / m.rPay)];
+  fuel = m.fuel; tethered = false; running = false; holdTime = 0; statusText = "待命 (拖拽规划推进)";
+}
+loadMission(0);
+
+function resize() { canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio; }
+window.addEventListener('resize', resize); resize();
+sel.onchange = e => loadMission(+e.target.value);
+document.getElementById('btnPause').onclick = () => { running = !running; statusText = running ? "轨道飞行中" : "已暂停"; };
+document.getElementById('btnReset').onclick = () => loadMission(curMission);
+function toggleTether() {
+  const dist = Math.hypot(tug[0]-pay[0], tug[1]-pay[1]);
+  if (!tethered && dist < 48) { tethered = true; statusText = "系绳已锁定载荷！"; }
+  else if (tethered) { tethered = false; statusText = "系绳已释放"; }
+}
+document.getElementById('btnTether').onclick = toggleTether;
+window.addEventListener('keydown', e => { if (e.key.toLowerCase()==='t') toggleTether(); if (e.code==='Space'){ e.preventDefault(); running=!running; } });
+
+function screenToWorld(cx, cy) {
+  const rect = canvas.getBoundingClientRect();
+  return [(cx - rect.left - rect.width/2), (cy - rect.top - rect.height/2)];
+}
+canvas.onpointerdown = e => { dragStart = screenToWorld(e.clientX, e.clientY); dragCur = dragStart; };
+canvas.onpointermove = e => { if (dragStart) dragCur = screenToWorld(e.clientX, e.clientY); };
+canvas.onpointerup = () => {
+  if (dragStart && dragCur) {
+    let dvx = (dragCur[0] - dragStart[0]) * 0.16, dvy = (dragCur[1] - dragStart[1]) * 0.16;
+    const mag = Math.hypot(dvx, dvy);
+    if (mag > 0.4 && fuel > 0) {
+      const clamped = Math.min(mag, fuel);
+      tug[2] += (dvx / mag) * clamped; tug[3] += (dvy / mag) * clamped;
+      fuel = Math.max(0, fuel - clamped);
+      running = true; statusText = "推进点火完成";
+    }
+  }
+  dragStart = dragCur = null;
+};
+
+function frame() {
+  const m = MISSIONS[curMission];
+  if (running) {
+    const dt = 0.035;
+    tug = rk4Step(tug, dt); pay = rk4Step(pay, dt);
+    if (tethered) {
+      // Spring-damper equal-and-opposite magnetic tether
+      const dx = pay[0]-tug[0], dy = pay[1]-tug[1], dist = Math.hypot(dx, dy) || 1;
+      if (dist > 28) {
+        const k = 1.6 * (dist - 28), ux = dx/dist, uy = dy/dist;
+        tug[2] += ux * k * dt * 0.6; tug[3] += uy * k * dt * 0.6;
+        pay[2] -= ux * k * dt * 0.4; pay[3] -= uy * k * dt * 0.4;
+      }
+      // Velocity damping along tether
+      tug[2] += (pay[2]-tug[2])*0.04; tug[3] += (pay[3]-tug[3])*0.04;
+      pay[2] += (tug[2]-pay[2])*0.04; pay[3] += (tug[3]-pay[3])*0.04;
+    }
+    const rPay = Math.hypot(pay[0], pay[1]);
+    if (Math.hypot(tug[0], tug[1]) < 42 || rPay < 42) { running = false; statusText = "坠毁 — 请重置任务"; }
+    else if (tethered && rPay >= m.targetMin && rPay <= m.targetMax) {
+      holdTime += dt;
+      if (holdTime > 2.5) { running = false; statusText = "任务通关！(载荷稳定入轨)"; }
+    } else holdTime = Math.max(0, holdTime - dt*0.5);
+  }
+
+  const el = orbitalElements(tug);
+  document.getElementById('kFuel').textContent = fuel.toFixed(1);
+  document.getElementById('kEcc').textContent = el.e.toFixed(3);
+  document.getElementById('kRad').textContent = el.r.toFixed(1);
+  document.getElementById('kTether').textContent = tethered ? "已锁定" : (Math.hypot(tug[0]-pay[0], tug[1]-pay[1])<48 ? "可按T捕获" : "未捕获");
+  document.getElementById('kState').textContent = statusText;
+
+  const W = canvas.width, H = canvas.height, dpr = devicePixelRatio;
+  ctx.clearRect(0,0,W,H); ctx.save(); ctx.translate(W/2, H/2); ctx.scale(dpr, dpr);
+  // Target orbital band
+  ctx.strokeStyle = 'rgba(52,211,153,0.22)'; ctx.lineWidth = (m.targetMax - m.targetMin);
+  ctx.beginPath(); ctx.arc(0,0,(m.targetMin+m.targetMax)/2,0,Math.PI*2); ctx.stroke();
+  // Planet
+  ctx.fillStyle = '#1e3a8a'; ctx.beginPath(); ctx.arc(0,0,40,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 2; ctx.stroke();
+  // Predicted RK4 arc (including live drag burn preview)
+  let previewState = tug.slice();
+  if (dragStart && dragCur) {
+    let dvx = (dragCur[0]-dragStart[0])*0.16, dvy = (dragCur[1]-dragStart[1])*0.16, mag = Math.hypot(dvx,dvy);
+    if (mag > 0.4 && fuel > 0) { const cl = Math.min(mag, fuel); previewState[2]+=(dvx/mag)*cl; previewState[3]+=(dvy/mag)*cl; }
+  }
+  const arc = predictArc(previewState, 0.04, 180);
+  ctx.strokeStyle = dragStart ? '#f59e0b' : 'rgba(56,189,248,0.45)'; ctx.lineWidth = 1.5; ctx.setLineDash([4,4]);
+  ctx.beginPath(); arc.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke(); ctx.setLineDash([]);
+  // Tether line
+  if (tethered) { ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(tug[0],tug[1]); ctx.lineTo(pay[0],pay[1]); ctx.stroke(); }
+  // Tug & Payload
+  ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(tug[0],tug[1],6,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fb923c'; ctx.beginPath(); ctx.arc(pay[0],pay[1],7,0,Math.PI*2); ctx.fill();
+  // Drag burn vector
+  if (dragStart && dragCur) {
+    ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(tug[0], tug[1]); ctx.lineTo(tug[0]+(dragCur[0]-dragStart[0]), tug[1]+(dragCur[1]-dragStart[1])); ctx.stroke();
+  }
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>
