@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kalman & EKF Sensor Fusion Studio (P14)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:290px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:7px; padding:8px; font-weight:600; cursor:pointer; }
+  main { display:flex; align-items:center; justify-content:center; padding:12px; }
+  canvas { width:100%; height:100%; background:#080e1c; border:1px solid var(--border); border-radius:12px; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>EKF Sensor Fusion Studio</h1>
+    <div class="sub">2D Unicycle Odometry + GPS Extended Kalman Filter</div>
+  </div>
+  <div class="card">
+    <h2>Sensor Noise Controls</h2>
+    <label>GPS Noise σ (m) <span id="gpsVal">0.85</span></label>
+    <input id="gpsSlider" type="range" min="0.1" max="2.0" step="0.05" value="0.85" />
+    <label>Odom Gyro Noise σ <span id="gyrVal">0.05</span></label>
+    <input id="gyrSlider" type="range" min="0.0" max="0.20" step="0.01" value="0.05" />
+    <button id="btnReset">Reset Trajectory</button>
+  </div>
+  <div class="card">
+    <h2>Live RMSE Telemetry</h2>
+    <div id="hud" style="font-family:ui-monospace,monospace;font-size:12px;color:#cbd5e1;line-height:1.7">GPS RMSE: --<br>Dead-Reckon RMSE: --<br>EKF Fusion RMSE: --</div>
+    <div style="font-size:11px;color:var(--muted)">White = Ground Truth | Red dots = Raw GPS | Amber = Dead Reckoning | Cyan = EKF + 2σ Covariance Ellipse</div>
+  </div>
+</aside>
+<main>
+  <canvas id="canvas"></canvas>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const gpsSlider = document.getElementById('gpsSlider'), gpsVal = document.getElementById('gpsVal');
+  const gyrSlider = document.getElementById('gyrSlider'), gyrVal = document.getElementById('gyrVal');
+  const hud = document.getElementById('hud');
+
+  let st = null;
+  function gauss() {
+    let u = 0, v = 0; while (u === 0) u = Math.random(); while (v === 0) v = Math.random();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  function reset() {
+    st = {
+      t: 0, trueX: [0, 0, 0], drX: [0, 0, 0], ekfX: [0, 0, 0],
+      P: [[0.1,0,0],[0,0.1,0],[0,0,0.05]],
+      trTrue: [[0,0]], trDr: [[0,0]], trEkf: [[0,0]], gpsPts: [],
+      sumGps: 0, sumDr: 0, sumEkf: 0, n: 0,
+    };
+  }
+  function matMul(A, B) {
+    const r = A.length, c = B[0].length, m = B.length;
+    return Array.from({length:r}, (_,i) => Array.from({length:c}, (_,j) => {
+      let s = 0; for (let k = 0; k < m; k++) s += A[i][k]*B[k][j]; return s;
+    }));
+  }
+  function matT(A) { return A[0].map((_,j) => A.map(row => row[j])); }
+
+  function step() {
+    const dt = 0.1, gpsSig = parseFloat(gpsSlider.value), gyrSig = parseFloat(gyrSlider.value);
+    const v = 1.2, w = 0.35 * Math.sin(st.t * 0.6) + 0.18;
+    st.trueX[0] += v * Math.cos(st.trueX[2]) * dt;
+    st.trueX[1] += v * Math.sin(st.trueX[2]) * dt;
+    st.trueX[2] += w * dt;
+
+    const vObs = v + gauss() * 0.08, wObs = w + gauss() * gyrSig;
+    st.drX[0] += vObs * Math.cos(st.drX[2]) * dt;
+    st.drX[1] += vObs * Math.sin(st.drX[2]) * dt;
+    st.drX[2] += wObs * dt;
+
+    const th = st.ekfX[2];
+    st.ekfX[0] += vObs * Math.cos(th) * dt;
+    st.ekfX[1] += vObs * Math.sin(th) * dt;
+    st.ekfX[2] += wObs * dt;
+    const F = [[1,0,-vObs*Math.sin(th)*dt],[0,1,vObs*Math.cos(th)*dt],[0,0,1]];
+    const Q = [[0.02,0,0],[0,0.02,0],[0,0,0.01]];
+    let P = matMul(matMul(F, st.P), matT(F));
+    for (let i=0;i<3;i++) P[i][i] += Q[i][i];
+
+    const zx = st.trueX[0] + gauss()*gpsSig, zy = st.trueX[1] + gauss()*gpsSig;
+    const R = gpsSig * gpsSig;
+    const S00 = P[0][0] + R, S01 = P[0][1], S10 = P[1][0], S11 = P[1][1] + R;
+    const det = S00*S11 - S01*S10 || 1e-6;
+    const invS = [[S11/det, -S01/det], [-S10/det, S00/det]];
+    const PHt = [[P[0][0], P[0][1]], [P[1][0], P[1][1]], [P[2][0], P[2][1]]];
+    const K = matMul(PHt, invS);
+    const yx = zx - st.ekfX[0], yy = zy - st.ekfX[1];
+    st.ekfX[0] += K[0][0]*yx + K[0][1]*yy;
+    st.ekfX[1] += K[1][0]*yx + K[1][1]*yy;
+    st.ekfX[2] += K[2][0]*yx + K[2][1]*yy;
+    const IKH = [[1-K[0][0], -K[0][1], 0], [-K[1][0], 1-K[1][1], 0], [-K[2][0], -K[2][1], 1]];
+    st.P = matMul(IKH, P);
+
+    st.trTrue.push([st.trueX[0], st.trueX[1]]);
+    st.trDr.push([st.drX[0], st.drX[1]]);
+    st.trEkf.push([st.ekfX[0], st.ekfX[1]]);
+    st.gpsPts.push([zx, zy]);
+    if (st.trTrue.length > 350) { st.trTrue.shift(); st.trDr.shift(); st.trEkf.shift(); st.gpsPts.shift(); }
+
+    st.sumGps += (zx-st.trueX[0])**2 + (zy-st.trueX[1])**2;
+    st.sumDr += (st.drX[0]-st.trueX[0])**2 + (st.drX[1]-st.trueX[1])**2;
+    st.sumEkf += (st.ekfX[0]-st.trueX[0])**2 + (st.ekfX[1]-st.trueX[1])**2;
+    st.n++; st.t += dt;
+  }
+
+  function resize() { canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio; }
+  window.addEventListener('resize', resize);
+
+  function render() {
+    const W = canvas.width, H = canvas.height;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle = '#080e1c'; ctx.fillRect(0,0,W,H);
+    const sc = Math.min(W, H) / 18;
+    const cx = W/2 - st.trueX[0]*sc, cy = H/2 + st.trueX[1]*sc;
+    const toPx = (x, y) => [cx + x*sc, cy - y*sc];
+
+    const drawPath = (pts, col, lw) => {
+      ctx.strokeStyle = col; ctx.lineWidth = lw * devicePixelRatio; ctx.beginPath();
+      pts.forEach((p,i) => { const [px,py] = toPx(p[0],p[1]); if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); });
+      ctx.stroke();
+    };
+    ctx.fillStyle = 'rgba(244,63,94,0.45)';
+    for (const g of st.gpsPts) { const [px,py] = toPx(g[0],g[1]); ctx.fillRect(px-2, py-2, 4, 4); }
+    drawPath(st.trDr, '#f59e0b', 1.8);
+    drawPath(st.trTrue, '#f8fafc', 2.2);
+    drawPath(st.trEkf, '#38bdf8', 2.4);
+
+    // 2-sigma EKF covariance ellipse
+    const [ex, ey] = toPx(st.ekfX[0], st.ekfX[1]);
+    const rx = 2 * Math.sqrt(Math.max(0.001, st.P[0][0])) * sc;
+    const ry = 2 * Math.sqrt(Math.max(0.001, st.P[1][1])) * sc;
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5 * devicePixelRatio;
+    ctx.beginPath(); ctx.ellipse(ex, ey, rx, ry, 0, 0, Math.PI*2); ctx.stroke();
+
+    hud.innerHTML = `GPS RMSE: <b>${Math.sqrt(st.sumGps/Math.max(1,st.n)).toFixed(3)} m</b><br>` +
+      `Dead-Reckon RMSE: <b>${Math.sqrt(st.sumDr/Math.max(1,st.n)).toFixed(3)} m</b><br>` +
+      `EKF Fusion RMSE: <b style="color:#10b981">${Math.sqrt(st.sumEkf/Math.max(1,st.n)).toFixed(3)} m</b>`;
+  }
+
+  let tick = 0;
+  function loop() { if (tick++ % 2 === 0) step(); render(); requestAnimationFrame(loop); }
+  gpsSlider.addEventListener('input', () => gpsVal.textContent = parseFloat(gpsSlider.value).toFixed(2));
+  gyrSlider.addEventListener('input', () => gyrVal.textContent = parseFloat(gyrSlider.value).toFixed(2));
+  document.getElementById('btnReset').addEventListener('click', reset);
+  resize(); reset(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

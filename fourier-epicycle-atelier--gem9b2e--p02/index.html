@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fourier Epicycle Atelier — Complex DFT Studio (P02)</title>
+<style>
+  :root { --bg:#060913; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:300px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range], select { width:100%; background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:5px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:7px; padding:8px; font-size:12px; font-weight:600; cursor:pointer; }
+  button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
+  main { display:grid; grid-template-rows:1fr 130px; padding:12px; gap:10px; overflow:hidden; }
+  canvas { width:100%; height:100%; background:#080e1c; border:1px solid var(--border); border-radius:10px; display:block; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Fourier Epicycle Atelier</h1>
+    <div class="sub">Complex DFT Epicycles & Harmonic Spectrum (P02)</div>
+  </div>
+  <div class="card">
+    <h2>Contour Preset (or Draw!)</h2>
+    <select id="preset">
+      <option value="star">5-Pointed Astroid Star</option>
+      <option value="lissajous">Lissajous Harmonic Knot</option>
+      <option value="gear">Precision Involute Gear</option>
+      <option value="heart">Cardioid Parametric Heart</option>
+    </select>
+    <div class="row">
+      <button id="btnPlay" class="primary">Pause</button>
+      <button id="btnSvg">Export SVG</button>
+    </div>
+    <div style="font-size:11px;color:var(--muted)">Tip: Drag directly on the canvas to draw any closed curve and decompose it live!</div>
+  </div>
+  <div class="card">
+    <h2>DFT Harmonic Controls</h2>
+    <label>Active Harmonics K <span id="kVal">28</span></label>
+    <input id="kSlider" type="range" min="1" max="96" step="1" value="28" />
+    <label>Playback Speed <span id="spdVal">1.0x</span></label>
+    <input id="spdSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+  </div>
+  <div class="card">
+    <h2>Reconstruction Fidelity</h2>
+    <div id="info" style="font-family:ui-monospace,monospace;font-size:12px;color:#cbd5e1;line-height:1.6">Samples N: 128<br>Energy Retained: 99.9%</div>
+  </div>
+</aside>
+<main>
+  <canvas id="epiCanvas"></canvas>
+  <canvas id="specCanvas"></canvas>
+</main>
+<script>
+(() => {
+  const epiCanvas = document.getElementById('epiCanvas');
+  const ctx = epiCanvas.getContext('2d');
+  const specCanvas = document.getElementById('specCanvas');
+  const sctx = specCanvas.getContext('2d');
+
+  const ui = {
+    preset: document.getElementById('preset'),
+    kSlider: document.getElementById('kSlider'), kVal: document.getElementById('kVal'),
+    spdSlider: document.getElementById('spdSlider'), spdVal: document.getElementById('spdVal'),
+    btnPlay: document.getElementById('btnPlay'), btnSvg: document.getElementById('btnSvg'),
+    info: document.getElementById('info'),
+  };
+
+  let coeffs = [], trace = [], time = 0, running = true, drawing = false, rawDraw = [];
+
+  function computeDFT(pts) {
+    const N = pts.length;
+    const out = [];
+    for (let k = 0; k < N; k++) {
+      let re = 0, im = 0;
+      const freq = k <= N / 2 ? k : k - N;
+      for (let n = 0; n < N; n++) {
+        const phi = (2 * Math.PI * freq * n) / N;
+        const c = Math.cos(phi), s = Math.sin(phi);
+        re += pts[n][0] * c + pts[n][1] * s;
+        im += pts[n][1] * c - pts[n][0] * s;
+      }
+      re /= N; im /= N;
+      out.push({ freq, re, im, amp: Math.hypot(re, im), phase: Math.atan2(im, re) });
+    }
+    out.sort((a, b) => b.amp - a.amp);
+    return out;
+  }
+
+  function loadPreset(name) {
+    const N = 128, pts = [];
+    for (let i = 0; i < N; i++) {
+      const t = (2 * Math.PI * i) / N;
+      let x = 0, y = 0;
+      if (name === 'star') {
+        const r = 135 + 65 * Math.cos(5 * t);
+        x = r * Math.cos(t); y = r * Math.sin(t);
+      } else if (name === 'lissajous') {
+        x = 180 * Math.sin(3 * t + 0.4); y = 155 * Math.sin(4 * t);
+      } else if (name === 'gear') {
+        const r = 145 + 24 * Math.tanh(6 * Math.sin(10 * t));
+        x = r * Math.cos(t); y = r * Math.sin(t);
+      } else {
+        x = 11 * 16 * Math.pow(Math.sin(t), 3);
+        y = -11 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      }
+      pts.push([x, y]);
+    }
+    coeffs = computeDFT(pts);
+    ui.kSlider.max = Math.min(128, coeffs.length);
+    trace = []; time = 0;
+  }
+
+  function resize() {
+    epiCanvas.width = epiCanvas.clientWidth * devicePixelRatio;
+    epiCanvas.height = epiCanvas.clientHeight * devicePixelRatio;
+    specCanvas.width = specCanvas.clientWidth * devicePixelRatio;
+    specCanvas.height = specCanvas.clientHeight * devicePixelRatio;
+  }
+  window.addEventListener('resize', resize);
+
+  function render() {
+    const W = epiCanvas.width, H = epiCanvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#080e1c';
+    ctx.fillRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2;
+    const scale = Math.min(W, H) / 480;
+
+    if (drawing) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 2.5 * devicePixelRatio;
+      ctx.beginPath();
+      rawDraw.forEach((p, idx) => idx === 0 ? ctx.moveTo(cx + p[0]*scale, cy + p[1]*scale) : ctx.lineTo(cx + p[0]*scale, cy + p[1]*scale));
+      ctx.stroke();
+      return;
+    }
+
+    const K = Math.min(parseInt(ui.kSlider.value, 10), coeffs.length);
+    let x = 0, y = 0;
+    let totalE = 0, keptE = 0;
+    for (let i = 0; i < coeffs.length; i++) {
+      const e = coeffs[i].amp * coeffs[i].amp;
+      totalE += e;
+      if (i < K) keptE += e;
+    }
+
+    for (let i = 0; i < K; i++) {
+      const c = coeffs[i];
+      const px = x, py = y;
+      const ang = c.freq * time + c.phase;
+      x += c.amp * Math.cos(ang);
+      y += c.amp * Math.sin(ang);
+
+      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      ctx.lineWidth = 1 * devicePixelRatio;
+      ctx.beginPath();
+      ctx.arc(cx + px * scale, cy + py * scale, c.amp * scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(56,189,248,0.65)';
+      ctx.beginPath();
+      ctx.moveTo(cx + px * scale, cy + py * scale);
+      ctx.lineTo(cx + x * scale, cy + y * scale);
+      ctx.stroke();
+    }
+
+    if (running) {
+      trace.push([x, y]);
+      if (trace.length > coeffs.length + 2) trace.shift();
+      time += (2 * Math.PI / coeffs.length) * parseFloat(ui.spdSlider.value);
+      if (time >= 2 * Math.PI) time -= 2 * Math.PI;
+    }
+
+    if (trace.length > 1) {
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.5 * devicePixelRatio;
+      ctx.beginPath();
+      trace.forEach((p, idx) => idx === 0 ? ctx.moveTo(cx + p[0]*scale, cy + p[1]*scale) : ctx.lineTo(cx + p[0]*scale, cy + p[1]*scale));
+      ctx.stroke();
+    }
+
+    ui.info.innerHTML = `Samples N: ${coeffs.length}<br>Active K: ${K}<br>Parseval Energy: ${(100 * keptE / Math.max(1e-9, totalE)).toFixed(2)}%`;
+
+    // Spectrum bar chart
+    const SW = specCanvas.width, SH = specCanvas.height;
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.fillStyle = '#080e1c';
+    sctx.fillRect(0, 0, SW, SH);
+    const bars = Math.min(48, coeffs.length);
+    const maxA = Math.max(1e-6, coeffs[0]?.amp || 1);
+    const bw = SW / bars;
+    for (let i = 0; i < bars; i++) {
+      const h = (coeffs[i].amp / maxA) * (SH - 18 * devicePixelRatio);
+      sctx.fillStyle = i < K ? '#38bdf8' : '#334155';
+      sctx.fillRect(i * bw + 2, SH - h - 4, Math.max(2, bw - 4), h);
+    }
+  }
+
+  function loop() { render(); requestAnimationFrame(loop); }
+
+  function toModel(e) {
+    const rect = epiCanvas.getBoundingClientRect();
+    const scale = Math.min(rect.width, rect.height) / 480;
+    return [(e.clientX - rect.left - rect.width/2) / scale, (e.clientY - rect.top - rect.height/2) / scale];
+  }
+  epiCanvas.addEventListener('mousedown', (e) => { drawing = true; rawDraw = [toModel(e)]; });
+  epiCanvas.addEventListener('mousemove', (e) => { if (drawing) rawDraw.push(toModel(e)); });
+  window.addEventListener('mouseup', () => {
+    if (!drawing) return;
+    drawing = false;
+    if (rawDraw.length >= 12) {
+      // Uniformly resample to 128 points
+      const pts = [];
+      for (let i = 0; i < 128; i++) pts.push(rawDraw[Math.floor((i / 128) * rawDraw.length)]);
+      coeffs = computeDFT(pts);
+      trace = []; time = 0;
+    }
+  });
+
+  ui.preset.addEventListener('change', () => loadPreset(ui.preset.value));
+  ui.kSlider.addEventListener('input', () => { ui.kVal.textContent = ui.kSlider.value; trace = []; });
+  ui.spdSlider.addEventListener('input', () => ui.spdVal.textContent = parseFloat(ui.spdSlider.value).toFixed(1) + 'x');
+  ui.btnPlay.addEventListener('click', () => { running = !running; ui.btnPlay.textContent = running ? 'Pause' : 'Resume'; });
+  ui.btnSvg.addEventListener('click', () => {
+    const K = Math.min(parseInt(ui.kSlider.value, 10), coeffs.length);
+    const pts = [];
+    for (let s = 0; s < 256; s++) {
+      const t = (2 * Math.PI * s) / 256;
+      let x = 250, y = 250;
+      for (let i = 0; i < K; i++) {
+        x += coeffs[i].amp * Math.cos(coeffs[i].freq * t + coeffs[i].phase);
+        y += coeffs[i].amp * Math.sin(coeffs[i].freq * t + coeffs[i].phase);
+      }
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="#080e1c"/><polygon points="${pts.join(' ')}" fill="none" stroke="#10b981" stroke-width="2.5"/></svg>`;
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'fourier-epicycle.svg'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  resize(); loadPreset('star'); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
