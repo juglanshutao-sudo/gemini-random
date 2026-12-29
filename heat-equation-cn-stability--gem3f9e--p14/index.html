@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1D Heat Equation: FTCS CFL Instability vs Crank–Nicolson Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  canvas { width: 100%; height: 400px; background: #0a0e13; border: 1px solid var(--border); border-radius: 6px; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>1D Heat Equation: FTCS CFL Instability vs Crank–Nicolson</h1>
+  <span style="font-size:0.84rem;color:#8b949e">∂u/∂t = α ∂²u/∂x² on [0, 1], u(0,t)=u(1,t)=0</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="680" height="400"></canvas>
+    <div style="font-size:0.8rem;color:#8b949e">Green dashed: Exact Analytical · Blue: Crank–Nicolson (Implicit) · Orange: Explicit FTCS</div>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>CFL Number r = αΔt/Δx² <span id="rVal">0.48</span></label>
+      <input id="rRange" type="range" min="0.10" max="0.80" step="0.02" value="0.48">
+    </div>
+    <div class="ctrl">
+      <label>Time Steps <span id="stVal">25</span></label>
+      <input id="stRange" type="range" min="5" max="80" step="1" value="25">
+    </div>
+    <label style="font-size:0.8rem;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input id="noiseChk" type="checkbox" checked> Inject 1e-3 Nyquist Noise
+    </label>
+    <div class="row">
+      <button id="stableBtn" class="primary">Stable (r=0.45)</button>
+      <button id="blowupBtn">CFL Blowup (r=0.56)</button>
+    </div>
+    <div class="stat" id="metricsBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const N = 40;
+  const dx = 1.0 / N;
+  const alpha = 1.0;
+
+  function initProfile(withNoise) {
+    const u = new Float64Array(N + 1);
+    for (let i = 1; i < N; i++) {
+      const x = i * dx;
+      u[i] = Math.sin(Math.PI * x) + 0.5 * Math.sin(3 * Math.PI * x) + (withNoise ? 1e-3 * (i % 2 === 0 ? 1 : -1) : 0);
+    }
+    return u;
+  }
+
+  function exactProfile(t) {
+    const u = new Float64Array(N + 1);
+    for (let i = 1; i < N; i++) {
+      const x = i * dx;
+      u[i] = Math.sin(Math.PI * x) * Math.exp(-alpha * Math.PI * Math.PI * t)
+           + 0.5 * Math.sin(3 * Math.PI * x) * Math.exp(-alpha * 9 * Math.PI * Math.PI * t);
+    }
+    return u;
+  }
+
+  function stepFTCS(u, r) {
+    const next = new Float64Array(N + 1);
+    for (let i = 1; i < N; i++) {
+      next[i] = u[i] + r * (u[i - 1] - 2 * u[i] + u[i + 1]);
+    }
+    return next;
+  }
+
+  function stepCN(u, r) {
+    // Thomas tridiagonal solver for (I - 0.5*r*L) u^{n+1} = (I + 0.5*r*L) u^n
+    const m = N - 1;
+    const a = -0.5 * r, b = 1.0 + r, c = -0.5 * r;
+    const rhs = new Float64Array(m);
+    for (let i = 1; i < N; i++) {
+      rhs[i - 1] = 0.5 * r * u[i - 1] + (1.0 - r) * u[i] + 0.5 * r * u[i + 1];
+    }
+    const cp = new Float64Array(m);
+    const dp = new Float64Array(m);
+    cp[0] = c / b;
+    dp[0] = rhs[0] / b;
+    for (let i = 1; i < m; i++) {
+      const denom = b - a * cp[i - 1];
+      cp[i] = c / denom;
+      dp[i] = (rhs[i] - a * dp[i - 1]) / denom;
+    }
+    const next = new Float64Array(N + 1);
+    next[N - 1] = dp[m - 1];
+    for (let i = m - 2; i >= 0; i--) {
+      next[i + 1] = dp[i] - cp[i] * next[i + 2];
+    }
+    return next;
+  }
+
+  function l2Err(a, b) {
+    let s = 0;
+    for (let i = 1; i < N; i++) { const d = a[i] - b[i]; s += d * d; }
+    return Math.sqrt(s * dx);
+  }
+
+  function render() {
+    const r = +document.getElementById('rRange').value;
+    const steps = +document.getElementById('stRange').value;
+    document.getElementById('rVal').textContent = r.toFixed(2);
+    document.getElementById('stVal').textContent = steps;
+
+    const dt = (r * dx * dx) / alpha;
+    const T = steps * dt;
+    const withNoise = document.getElementById('noiseChk').checked;
+    let uF = initProfile(withNoise), uC = initProfile(withNoise);
+    for (let s = 0; s < steps; s++) {
+      uF = stepFTCS(uF, r);
+      uC = stepCN(uC, r);
+    }
+    const uEx = exactProfile(T);
+
+    const W = cv.width, H = cv.height, pad = 36;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#30363d';
+    ctx.strokeRect(pad, 16, W - pad - 16, H - pad - 16);
+
+    const sx = i => pad + (i / N) * (W - pad - 16);
+    const sy = v => {
+      const clamped = Math.max(-0.5, Math.min(2.0, v));
+      return (H - pad) - ((clamped + 0.5) / 2.5) * (H - pad - 16);
+    };
+
+    const drawLine = (arr, color, dashed) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.setLineDash(dashed ? [6, 4] : []);
+      ctx.beginPath();
+      for (let i = 0; i <= N; i++) {
+        const x = sx(i), y = sy(arr[i]);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    };
+
+    drawLine(uF, '#f0883e', false);
+    drawLine(uC, '#58a6ff', false);
+    drawLine(uEx, '#3fb950', true);
+
+    const eF = l2Err(uF, uEx), eC = l2Err(uC, uEx);
+    const stable = r <= 0.5;
+    document.getElementById('metricsBox').innerHTML =
+      `<b>CFL r = ${r.toFixed(2)}</b> (${stable ? '<span style="color:#3fb950">FTCS Stable (r ≤ 0.5)</span>' : '<span style="color:#f85149">FTCS Unstable (r > 0.5)!</span>'})<br>` +
+      `Sim Time T = ${T.toFixed(4)}<br>` +
+      `FTCS L2 Error: <b>${eF.toExponential(2)}</b><br>` +
+      `Crank–Nicolson L2 Error: <b>${eC.toExponential(2)}</b>`;
+  }
+
+  document.getElementById('rRange').addEventListener('input', render);
+  document.getElementById('stRange').addEventListener('input', render);
+  document.getElementById('noiseChk').addEventListener('change', render);
+  document.getElementById('stableBtn').addEventListener('click', () => { document.getElementById('rRange').value = 0.45; render(); });
+  document.getElementById('blowupBtn').addEventListener('click', () => { document.getElementById('rRange').value = 0.56; document.getElementById('stRange').value = 50; render(); });
+  render();
+})();
+</script>
+</body>
+</html>

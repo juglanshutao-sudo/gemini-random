@@ -1,0 +1,47 @@
+{
+  "slot": "P05",
+  "project_id": "terraform-hcl-sec-lint--gem3f9e--p05",
+  "batch_id": "20261230-gem-3f9e",
+  "name": "Offline Terraform HCL Security & Cloud Hygiene Linter CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "tf_lint.py",
+  "summary": "Zero-dependency Python CLI auditing Terraform .tf files for hardcoded AWS keys/secrets, public S3 ACLs, 0.0.0.0/0 SSH/RDP security groups, unencrypted EBS/RDS, and wildcard IAM policies.",
+  "references": [
+    {
+      "title": "HashiCorp Terraform HCL Language Specification",
+      "url": "https://developer.hashicorp.com/terraform/language"
+    },
+    {
+      "title": "Trivy (formerly tfsec): Infrastructure-as-Code Security Scanner",
+      "url": "https://trivy.dev/"
+    },
+    {
+      "title": "Checkov: Static Code Analysis for Terraform",
+      "url": "https://www.checkov.io/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 96 historical projects, lab/coordination claim registration, and branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests, and reproducible multi-seed experiments."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer B caught 2 MAJOR bugs: regex ingress extraction broke on braces inside string literals, and TF008 missed HCL jsonencode Action=['*'] arrays; V3 added a string-aware balanced-brace subblock extractor, HCL/JSON list IAM matching, CLI exit code 2, and 3/3 regression tests."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes from independent audit, re-verified 7/7 HTML node --check & 10/10 Python suites PASS, rebuilt 112-project catalog."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Real-world engineering demand: Misconfigured Terraform IaC (0.0.0.0/0 SSH ingress, public S3 ACLs, unencrypted RDS/EBS, wildcard IAM policies, and hardcoded secrets) is a leading driver of cloud security incidents caught in pre-commit/CI gates."
+}

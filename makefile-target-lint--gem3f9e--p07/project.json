@@ -1,0 +1,47 @@
+{
+  "slot": "P07",
+  "project_id": "makefile-target-lint--gem3f9e--p07",
+  "batch_id": "20261230-gem-3f9e",
+  "name": "Offline GNU Makefile Footgun, TAB-Separator & .PHONY Linter CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "make_lint.py",
+  "summary": "Zero-dependency Python CLI catching classic GNU Makefile hazards: space-indented recipes (missing separator), undeclared .PHONY targets, dangerous unchecked rm -rf $(VAR)/ commands, and duplicate target recipes.",
+  "references": [
+    {
+      "title": "GNU Make Official Manual (Phony Targets & Recipe Syntax)",
+      "url": "https://www.gnu.org/software/make/manual/make.html"
+    },
+    {
+      "title": "checkmake: Experimental Linter/Analyzer for Makefiles",
+      "url": "https://github.com/mrtazz/checkmake"
+    },
+    {
+      "title": "ShellCheck: Static Analysis for Shell & Build Recipes",
+      "url": "https://www.shellcheck.net/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 96 historical projects, lab/coordination claim registration, and branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests, and reproducible multi-seed experiments."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer B caught 2 MAJOR bugs: .PHONY += triggered false-positive MK002 and MK003 missed quoted/split-flag rm -r -f \"$(DIR)/foo\", plus MK004 flagged valid prerequisite-only merging; all fixed in V3 with define/endef tracking and 3/3 regression tests."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes from independent audit, re-verified 7/7 HTML node --check & 10/10 Python suites PASS, rebuilt 112-project catalog."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Real-world engineering demand: Space-indented recipe errors, missing .PHONY declarations shadowing files, and unguarded rm -rf $(BUILD_DIR)/ deletions are perennial CI/CD failure modes in polyglot repositories using GNU Make."
+}

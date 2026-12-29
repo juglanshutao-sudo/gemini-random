@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lissajous &amp; Harmonograph Oscilloscope Studio</title>
+<style>
+  :root { --bg: #080d0b; --panel: #111916; --border: #23332c; --text: #e2f1ea; --muted: #7f9c8f; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 320px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas { border: 1px solid #2b4a3e; border-radius: 10px; background: #040907; max-width: 100%; height: auto; box-shadow: inset 0 0 28px rgba(46, 204, 113, 0.14); }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #1a2621; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1e7e51; border-color: #2ecc71; font-weight: 600; }
+  .eq { background: #060b09; border: 1px solid var(--border); border-radius: 6px; padding: 9px; font-family: ui-monospace, monospace; font-size: 0.76rem; color: #7ee787; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lissajous &amp; Harmonograph Oscilloscope Studio</h1>
+  <span style="font-size:0.84rem;color:#7f9c8f">Phosphor CRT Trace &amp; Damped 4-Pendulum Harmonics</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="scope" width="540" height="540"></canvas>
+  </section>
+  <aside class="sidebar">
+    <div class="eq" id="eqBox">x(t)=sin(3t+δ)·e^(-dt), y(t)=sin(2t)·e^(-dt)</div>
+    <div class="row">
+      <button id="sweepBtn" class="primary">Phase Sweep: On</button>
+      <button id="exportBtn">Export PNG</button>
+    </div>
+    <div class="ctrl">
+      <label>Mode</label>
+      <select id="modeSel">
+        <option value="lissajous">Lissajous Figure (2-Axis)</option>
+        <option value="harmonograph" selected>4-Pendulum Damped Harmonograph</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Frequency fx <span id="fxVal">3.00</span></label>
+      <input id="fxR" type="range" min="1" max="9" step="0.05" value="3.00">
+    </div>
+    <div class="ctrl">
+      <label>Frequency fy <span id="fyVal">2.00</span></label>
+      <input id="fyR" type="range" min="1" max="9" step="0.05" value="2.00">
+    </div>
+    <div class="ctrl">
+      <label>Phase Offset &delta; (rad) <span id="phVal">1.57</span></label>
+      <input id="phR" type="range" min="0" max="6.2832" step="0.02" value="1.57">
+    </div>
+    <div class="ctrl">
+      <label>Damping d <span id="dpVal">0.014</span></label>
+      <input id="dpR" type="range" min="0" max="0.05" step="0.002" value="0.014">
+    </div>
+    <div class="ctrl">
+      <label>Ratio Presets</label>
+      <div class="row" id="presets">
+        <button data-fx="3" data-fy="2" data-p="1.57">3:2 Fifth</button>
+        <button data-fx="5" data-fy="4" data-p="0.78">5:4 Third</button>
+        <button data-fx="7" data-fy="5" data-p="1.05">7:5</button>
+        <button data-fx="3.02" data-fy="2.00" data-p="0.40">Near-3:2 Detune</button>
+      </div>
+    </div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('scope');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  let sweep = true, phase = 1.57;
+
+  function drawGrid() {
+    ctx.fillStyle = '#040907';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(46, 204, 113, 0.12)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i++) {
+      const p = (i / 10) * W;
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(W, p); ctx.stroke();
+    }
+  }
+
+  function render() {
+    const mode = document.getElementById('modeSel').value;
+    const fx = +document.getElementById('fxR').value;
+    const fy = +document.getElementById('fyR').value;
+    const damp = +document.getElementById('dpR').value;
+    document.getElementById('fxVal').textContent = fx.toFixed(2);
+    document.getElementById('fyVal').textContent = fy.toFixed(2);
+    document.getElementById('phVal').textContent = phase.toFixed(2);
+    document.getElementById('dpVal').textContent = damp.toFixed(3);
+    document.getElementById('eqBox').textContent = mode === 'lissajous'
+      ? `x=sin(${fx.toFixed(2)}t+${phase.toFixed(2)}), y=sin(${fy.toFixed(2)}t)`
+      : `Harmonograph fx=${fx.toFixed(2)}, fy=${fy.toFixed(2)}, d=${damp.toFixed(3)}`;
+
+    drawGrid();
+    const cx = W / 2, cy = H / 2;
+    const scale = W * 0.42;
+    const steps = mode === 'lissajous' ? 1600 : 4500;
+    const dt = mode === 'lissajous' ? 0.015 : 0.025;
+
+    ctx.strokeStyle = '#39e58c';
+    ctx.lineWidth = 1.4;
+    ctx.shadowColor = '#2ecc71';
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = i * dt;
+      let x, y;
+      if (mode === 'lissajous') {
+        x = Math.sin(fx * t + phase);
+        y = Math.sin(fy * t);
+      } else {
+        const e1 = Math.exp(-damp * t);
+        const e2 = Math.exp(-damp * 1.15 * t);
+        x = 0.55 * Math.sin(fx * t + phase) * e1 + 0.45 * Math.sin((fy + 0.01) * t + 0.5) * e2;
+        y = 0.55 * Math.sin(fy * t) * e1 + 0.45 * Math.sin((fx - 0.01) * t + phase * 0.5) * e2;
+      }
+      const px = cx + x * scale, py = cy - y * scale;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  function loop() {
+    if (sweep) {
+      phase = (phase + 0.012) % (Math.PI * 2);
+      document.getElementById('phR').value = phase.toFixed(2);
+      render();
+      requestAnimationFrame(loop);
+    }
+  }
+
+  document.getElementById('sweepBtn').addEventListener('click', (e) => {
+    sweep = !sweep;
+    e.target.textContent = `Phase Sweep: ${sweep ? 'On' : 'Off'}`;
+    if (sweep) requestAnimationFrame(loop);
+  });
+  ['modeSel', 'fxR', 'fyR', 'dpR'].forEach(id => {
+    document.getElementById(id).addEventListener('input', render);
+    document.getElementById(id).addEventListener('change', render);
+  });
+  document.getElementById('phR').addEventListener('input', (e) => { phase = +e.target.value; render(); });
+  document.getElementById('presets').addEventListener('click', (e) => {
+    if (e.target.tagName !== 'BUTTON') return;
+    document.getElementById('fxR').value = e.target.dataset.fx;
+    document.getElementById('fyR').value = e.target.dataset.fy;
+    phase = +e.target.dataset.p;
+    document.getElementById('phR').value = phase;
+    render();
+  });
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = 'harmonograph.png';
+    a.href = cv.toDataURL('image/png');
+    a.click();
+  });
+  render();
+  if (sweep) requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

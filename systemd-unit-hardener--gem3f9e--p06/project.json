@@ -1,0 +1,47 @@
+{
+  "slot": "P06",
+  "project_id": "systemd-unit-hardener--gem3f9e--p06",
+  "batch_id": "20261230-gem-3f9e",
+  "name": "Offline Linux systemd .service Security & Reliability Auditor CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "systemd_audit.py",
+  "summary": "Zero-dependency Python CLI scoring systemd .service unit exposure (0–10) against privilege isolation directives (User/DynamicUser, NoNewPrivileges, ProtectSystem, ProtectHome, PrivateTmp) and unsafe ExecStart patterns.",
+  "references": [
+    {
+      "title": "systemd.exec(5) Official Execution Environment Configuration Manual",
+      "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html"
+    },
+    {
+      "title": "systemd-analyze security Official Documentation",
+      "url": "https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html"
+    },
+    {
+      "title": "CIS Distribution Independent Linux Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/distribution_independent_linux"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 96 historical projects, lab/coordination claim registration, and branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests, and reproducible multi-seed experiments."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer B caught 2 MAJOR bugs: missing backslash line-continuation joining and ignored systemd ExecStart= drop-in reset semantics, plus Type=oneshot false positive on SYS006 and missed ExecStartPre chmod 0777; all fixed in V3 with 3/3 regression tests."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes from independent audit, re-verified 7/7 HTML node --check & 10/10 Python suites PASS, rebuilt 112-project catalog."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Real-world engineering demand: Linux services deployed via custom systemd units routinely run as root without ProtectSystem/NoNewPrivileges or fail silently without Restart=on-failure; offline pre-deploy auditing catches sandboxing regressions before host rollout."
+}

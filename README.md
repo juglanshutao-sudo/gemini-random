@@ -7,10 +7,26 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 96 / 96，探索 24，真实需求 30）
+## 作品总览（已完成 112 / 112，探索 28，真实需求 35）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P01 | `Multi-Rule Langton's Ant & Turmite Symmetry Lab` | A () | 常规 | V0 | 已完成 | 1 | `langtons-ant-multi-rule--gem3f9e--p01/` |
+| P02 | `Lissajous & Damped Harmonograph Oscilloscope Studio` | A () | 常规 | V0 | 已完成 | 1 | `lissajous-phase-oscilloscope--gem3f9e--p02/` |
+| P03 | `Color Flood-Fill Puzzle & 2-Ply Lookahead Coach` | B () | 常规 | V0 | 已完成 | 1 | `flood-fill-optimal-puzzle--gem3f9e--p03/` |
+| P04 | `Multi-Peg Tower of Hanoi (3-Peg & 4-Peg Frame–Stewart DP Lab)` | B () | 常规 | V0 | 已完成 | 1 | `hanoi-frame-stewart-lab--gem3f9e--p04/` |
+| P05 | `Offline Terraform HCL Security & Cloud Hygiene Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `terraform-hcl-sec-lint--gem3f9e--p05/` |
+| P06 | `Offline Linux systemd .service Security & Reliability Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `systemd-unit-hardener--gem3f9e--p06/` |
+| P07 | `Offline GNU Makefile Footgun, TAB-Separator & .PHONY Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `makefile-target-lint--gem3f9e--p07/` |
+| P08 | `Offline IPv4 CIDR / VLSM Subnet Planner & Overlap Auditor` | C () | 需求 | V0 | 已完成 | 1 | `cidr-subnet-planner--gem3f9e--p08/` |
+| P09 | `Cellular Automata Cave & MST-Connected Dungeon Studio` | D () | 常规 | V0 | 已完成 | 1 | `cellular-cave-dungeon-gen--gem3f9e--p09/` |
+| P10 | `JSON i18n Locale Drift & Placeholder Consistency Auditor CLI` | D () | 需求 | V0 | 已完成 | 1 | `i18n-locale-drift-cli--gem3f9e--p10/` |
+| P11 | `Split vs Weighted Conformal Prediction under Covariate Shift Lab` | E () | 探索 | V0 | 已完成 | 3 | `conformal-prediction-shift-lab--gem3f9e--p11/` |
+| P12 | `Retry Backoff & Jitter Thundering Herd Recovery Lab` | E () | 探索 | V0 | 已完成 | 3 | `retry-backoff-thundering-herd--gem3f9e--p12/` |
+| P13 | `Feature Selection Support Stability under Multicollinearity Lab` | E () | 探索 | V0 | 已完成 | 3 | `feature-selection-collinear-lab--gem3f9e--p13/` |
+| P14 | `1D Heat Equation: FTCS CFL Instability vs Crank–Nicolson Lab` | F () | 常规 | V0 | 已完成 | 1 | `heat-equation-cn-stability--gem3f9e--p14/` |
+| P15 | `Distributed Bloom-Filtered Semi-Join vs Broadcast & Shuffle Hash Join Lab` | E () | 探索 | V0 | 已完成 | 3 | `bloom-join-vs-hash-join-lab--gem3f9e--p15/` |
+| P16 | `From-Scratch Aho–Corasick Multi-Pattern Automaton Engine` | G () | 常规 | V0 | 已完成 | 1 | `aho-corasick-trie-engine--gem3f9e--p16/` |
 | P01 | `Wave Interference Ripple Tank` | A () | 常规 | V0 | 已完成 | 1 | `wave-interference-tank--gem4c8d--p01/` |
 | P02 | `Voronoi Stained-Glass Studio` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-stained-glass--gem4c8d--p02/` |
 | P03 | `Circuit Logic Factory` | B () | 常规 | V0 | 已完成 | 1 | `circuit-logic-factory--gem4c8d--p03/` |
