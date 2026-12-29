@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Python pyproject.toml / .python-version / lockfile Drift & Pinning Auditor CLI."""
+"""Python pyproject.toml / .python-version / lockfile Drift & Pinning Auditor CLI (V2)."""
 from __future__ import annotations
 import argparse
 import json
@@ -7,7 +7,6 @@ import pathlib
 import re
 import tomllib
 from typing import Any
-
 
 DEP_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]+\])?\s*(.*)$")
 
@@ -18,50 +17,57 @@ def normalize_name(name: str) -> str:
 
 def parse_version_tuple(v: str) -> tuple[int, ...]:
     parts = re.findall(r"\d+", v)
-    return tuple(int(p) for p in parts[:3]) if parts else (0,)
+    return tuple(int(p) for p in parts[:4]) if parts else (0,)
 
 
 def satisfies_specifier(ver: str, spec: str) -> bool:
     vt = parse_version_tuple(ver)
+    spec = spec.split(";", 1)[0].strip()
     for clause in [c.strip() for c in spec.split(",") if c.strip()]:
-        m = re.match(r"^(>=|<=|==|!=|>|<)\s*([0-9]+(?:\.[0-9]+)*)", clause)
+        m = re.match(r"^(~=|===|>=|<=|==|!=|>|<)\s*([0-9]+(?:\.[0-9]+)*)", clause)
         if not m:
             continue
-        op, target = m.group(1), parse_version_tuple(m.group(2))
-        # Pad tuples to same length
+        op, raw_target = m.group(1), m.group(2)
+        target = parse_version_tuple(raw_target)
         mlen = max(len(vt), len(target))
         a = vt + (0,) * (mlen - len(vt))
         b = target + (0,) * (mlen - len(target))
-        if op == ">=" and not (a >= b): return False
-        if op == "<=" and not (a <= b): return False
-        if op == ">" and not (a > b): return False
-        if op == "<" and not (a < b): return False
-        if op == "==" and not (a == b): return False
-        if op == "!=" and not (a != b): return False
+        if op == "~=":
+            # PEP 440 compatible release: >= V and < prefix+1
+            if a < b:
+                return False
+            if len(target) >= 2:
+                upper = list(target[:-1])
+                upper[-1] += 1
+                u_pad = tuple(upper) + (0,) * (mlen - len(upper))
+                if a >= u_pad:
+                    return False
+        elif op == ">=" and not (a >= b): return False
+        elif op == "<=" and not (a <= b): return False
+        elif op == ">" and not (a > b): return False
+        elif op == "<" and not (a < b): return False
+        elif op in {"==", "==="} and not (a == b): return False
+        elif op == "!=" and not (a != b): return False
     return True
 
 
 def extract_pyproject_deps(data: dict[str, Any]) -> dict[str, list[tuple[str, str]]]:
-    """Extract [project.dependencies], [project.optional-dependencies], and PEP 735 [dependency-groups]."""
     groups: dict[str, list[tuple[str, str]]] = {"runtime": []}
     proj = data.get("project") or {}
     for dep in proj.get("dependencies") or []:
         m = DEP_RE.match(dep)
-        if m:
-            groups["runtime"].append((normalize_name(m.group(1)), m.group(2).strip()))
+        if m: groups["runtime"].append((normalize_name(m.group(1)), m.group(2).strip()))
     for extra, deps in (proj.get("optional-dependencies") or {}).items():
         groups[f"extra:{extra}"] = []
         for dep in deps or []:
             m = DEP_RE.match(dep)
-            if m:
-                groups[f"extra:{extra}"].append((normalize_name(m.group(1)), m.group(2).strip()))
+            if m: groups[f"extra:{extra}"].append((normalize_name(m.group(1)), m.group(2).strip()))
     for grp, deps in (data.get("dependency-groups") or {}).items():
         groups[f"group:{grp}"] = []
         for dep in deps or []:
             if isinstance(dep, str):
                 m = DEP_RE.match(dep)
-                if m:
-                    groups[f"group:{grp}"].append((normalize_name(m.group(1)), m.group(2).strip()))
+                if m: groups[f"group:{grp}"].append((normalize_name(m.group(1)), m.group(2).strip()))
     return groups
 
 
@@ -74,18 +80,17 @@ def audit_project(project_dir: pathlib.Path) -> list[dict[str, Any]]:
     pp = tomllib.loads(pp_path.read_text(encoding="utf-8"))
     req_py = (pp.get("project") or {}).get("requires-python", "")
 
-    # 1. Three-way Python version check (.python-version vs pyproject.toml vs lockfile) (uv#14841)
     pv_path = project_dir / ".python-version"
     if pv_path.exists():
-        pinned_py = pv_path.read_text(encoding="utf-8").strip().splitlines()[0].strip()
-        if req_py and not satisfies_specifier(pinned_py, req_py):
-            findings.append({
-                "rule": "PY-VERSION-DRIFT",
-                "severity": "error",
-                "message": f".python-version ({pinned_py}) violates pyproject.toml requires-python ({req_py})",
-            })
+        pv_lines = [l.strip() for l in pv_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+        if pv_lines:
+            pinned_py = pv_lines[0]
+            if req_py and not satisfies_specifier(pinned_py, req_py):
+                findings.append({
+                    "rule": "PY-VERSION-DRIFT", "severity": "error",
+                    "message": f".python-version ({pinned_py}) violates pyproject.toml requires-python ({req_py})",
+                })
 
-    # 2. Audit all dependency groups including optional-dependencies & PEP 735 (pip-audit#766)
     dep_groups = extract_pyproject_deps(pp)
     all_declared: dict[str, tuple[str, str]] = {}
     for gname, items in dep_groups.items():
@@ -93,12 +98,10 @@ def audit_project(project_dir: pathlib.Path) -> list[dict[str, Any]]:
             all_declared[pkg] = (spec, gname)
             if not spec:
                 findings.append({
-                    "rule": "DEP-UNPINNED",
-                    "severity": "warning",
+                    "rule": "DEP-UNPINNED", "severity": "warning",
                     "message": f"Dependency '{pkg}' in {gname} has no version specifier",
                 })
 
-    # 3. Lockfile drift check (uv.lock / requirements.txt) (uv#12372)
     locked: dict[str, str] = {}
     uv_lock = project_dir / "uv.lock"
     req_txt = project_dir / "requirements.txt"
@@ -107,8 +110,7 @@ def audit_project(project_dir: pathlib.Path) -> list[dict[str, Any]]:
         lock_req_py = ldata.get("requires-python", "")
         if req_py and lock_req_py and req_py != lock_req_py:
             findings.append({
-                "rule": "LOCK-PYTHON-MISMATCH",
-                "severity": "error",
+                "rule": "LOCK-PYTHON-MISMATCH", "severity": "error",
                 "message": f"uv.lock requires-python ({lock_req_py}) differs from pyproject.toml ({req_py})",
             })
         for pkg in ldata.get("package") or []:
@@ -116,23 +118,24 @@ def audit_project(project_dir: pathlib.Path) -> list[dict[str, Any]]:
                 locked[normalize_name(pkg["name"])] = str(pkg["version"])
     elif req_txt.exists():
         for line in req_txt.read_text(encoding="utf-8").splitlines():
-            line = line.split("#", 1)[0].strip()
-            if "==" in line:
-                name, ver = line.split("==", 1)
-                locked[normalize_name(name.strip())] = ver.strip().split()[0]
+            line = line.split("#", 1)[0].split(";", 1)[0].strip()
+            if not line or line.startswith("-") or "@" in line:
+                continue
+            m = DEP_RE.match(line)
+            if m and "==" in m.group(2):
+                ver = m.group(2).split("==", 1)[1].strip().split()[0]
+                locked[normalize_name(m.group(1))] = ver
 
     if locked:
         for pkg, (spec, gname) in all_declared.items():
             if pkg not in locked:
                 findings.append({
-                    "rule": "LOCK-MISSING-DEP",
-                    "severity": "error",
+                    "rule": "LOCK-MISSING-DEP", "severity": "error",
                     "message": f"Declared dependency '{pkg}' ({gname}) missing from lockfile",
                 })
             elif spec and not satisfies_specifier(locked[pkg], spec):
                 findings.append({
-                    "rule": "LOCK-VERSION-DRIFT",
-                    "severity": "error",
+                    "rule": "LOCK-VERSION-DRIFT", "severity": "error",
                     "message": f"Locked '{pkg}=={locked[pkg]}' violates '{spec}' in {gname}",
                 })
     return findings
@@ -140,7 +143,7 @@ def audit_project(project_dir: pathlib.Path) -> list[dict[str, Any]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Python pyproject.toml & lockfile drift auditor")
-    parser.add_argument("project_dir", help="Path to Python project directory")
+    parser.add_argument("project_dir")
     parser.add_argument("--json", action="store_true", dest="as_json")
     args = parser.parse_args(argv)
     findings = audit_project(pathlib.Path(args.project_dir))

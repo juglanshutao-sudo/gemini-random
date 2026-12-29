@@ -16,8 +16,7 @@ function cubicBezier(x1, y1, x2, y2) {
     for (let i = 0; i < 6; i++) {
       const sl = slopeX(t);
       if (Math.abs(sl) < 1e-6) break;
-      const err = sampleX(t) - x;
-      t = Math.max(0, Math.min(1, t - err / sl));
+      t = Math.max(0, Math.min(1, t - (sampleX(t) - x) / sl));
     }
     if (Math.abs(sampleX(t) - x) > 1e-5) {
       let lo = 0, hi = 1;
@@ -31,19 +30,24 @@ function cubicBezier(x1, y1, x2, y2) {
 }
 
 function simulateSpring({ stiffness = 180, damping = 18, mass = 1, dt = 1 / 120, maxTime = 3.0, restEps = 1e-3 } = {}) {
-  const points = [];
-  let x = 0, v = 0, t = 0;
-  let maxVal = 0, settleTime = maxTime;
-  const accel = (pos, vel) => (-stiffness * (pos - 1) - damping * vel) / mass;
+  if (!Number.isFinite(stiffness) || stiffness <= 0) throw new RangeError('stiffness must be finite > 0');
+  if (!Number.isFinite(damping) || damping < 0) throw new RangeError('damping must be finite >= 0');
+  if (!Number.isFinite(mass) || mass <= 0) throw new RangeError('mass must be finite > 0');
+  if (!Number.isFinite(dt) || dt <= 0) throw new RangeError('dt must be finite > 0');
+  if (!Number.isFinite(maxTime) || maxTime < 0) throw new RangeError('maxTime must be finite >= 0');
 
-  while (t <= maxTime) {
+  const points = [];
+  let x = 0, v = 0, t = 0, maxVal = 0, settleTime = maxTime;
+  const accel = (pos, vel) => (-stiffness * (pos - 1) - damping * vel) / mass;
+  const maxSteps = Math.min(100000, Math.ceil(maxTime / dt) + 2);
+
+  for (let step = 0; step < maxSteps && t <= maxTime + 1e-12; step++) {
     points.push({ t, x, v });
     if (x > maxVal) maxVal = x;
     if (t > 0.05 && Math.abs(x - 1) < restEps && Math.abs(v) < restEps) {
       settleTime = t;
       break;
     }
-    // RK4 step
     const k1x = v, k1v = accel(x, v);
     const k2x = v + 0.5 * dt * k1v, k2v = accel(x + 0.5 * dt * k1x, v + 0.5 * dt * k1v);
     const k3x = v + 0.5 * dt * k2v, k3v = accel(x + 0.5 * dt * k2x, v + 0.5 * dt * k2v);

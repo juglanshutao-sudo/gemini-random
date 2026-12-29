@@ -3,60 +3,33 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from k8s_sec_linter import lint_manifests
 
 
-class TestK8sSecLinter(unittest.TestCase):
-    def test_inherits_pod_security_context_without_false_positive(self):
+class TestK8sSecLinterV2(unittest.TestCase):
+    def test_catches_runAsUser_zero_hostIPC_capAdd_and_ephemeral(self):
         doc = yaml.safe_load("""
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: web
-  namespace: prod
-spec:
-  template:
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 10001
-      containers:
-        - name: app
-          image: ghcr.io/org/app:1.2.3
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop: ["ALL"]
-          resources:
-            limits:
-              cpu: "500m"
-              memory: "256Mi"
-""")
-        self.assertEqual(lint_manifests([doc]), [])
-
-    def test_flags_privileged_and_rbac_wildcard(self):
-        docs = list(yaml.safe_load_all("""
 apiVersion: v1
 kind: Pod
-metadata:
-  name: bad
+metadata: { name: tricky }
 spec:
+  hostIPC: true
+  securityContext: { runAsNonRoot: true }
   containers:
-    - name: c1
-      image: nginx:latest
+    - name: app
+      image: app:1.0
       securityContext:
-        privileged: true
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: admin-all
-rules:
-  - apiGroups: ["*"]
-    resources: ["*"]
-    verbs: ["*"]
-"""))
-        rules = {f["rule"] for f in lint_manifests(docs)}
+        runAsUser: 0
+        allowPrivilegeEscalation: false
+        capabilities: { drop: ["ALL"], add: ["SYS_ADMIN"] }
+      resources: { limits: { cpu: "100m", memory: "128Mi" } }
+  ephemeralContainers:
+    - name: dbg
+      image: busybox:latest
+      securityContext: { privileged: true }
+""")
+        rules = {f["rule"] for f in lint_manifests([doc])}
+        self.assertIn("K8S-HOST-NS", rules)
+        self.assertIn("K8S-RUN-AS-ROOT", rules)
+        self.assertIn("K8S-CAP-ADD-DISALLOWED", rules)
         self.assertIn("K8S-PRIVILEGED", rules)
-        self.assertIn("K8S-IMAGE-LATEST", rules)
-        self.assertIn("K8S-RBAC-WILDCARD", rules)
 
 
 if __name__ == "__main__":

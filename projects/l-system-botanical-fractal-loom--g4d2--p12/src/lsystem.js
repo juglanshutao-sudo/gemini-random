@@ -7,13 +7,18 @@ const PRESETS = {
 };
 
 function rewriteLSystem(axiom, rules, iterations, maxLen = 100000) {
-  let cur = axiom;
+  if (!Number.isInteger(iterations) || iterations < 0) throw new RangeError('iterations must be integer >= 0');
+  if (!Number.isInteger(maxLen) || maxLen < 0) throw new RangeError('maxLen must be integer >= 0');
+  let cur = axiom.slice(0, maxLen);
   for (let i = 0; i < iterations; i++) {
     let next = '';
     for (let j = 0; j < cur.length; j++) {
       const ch = cur[j];
-      next += Object.prototype.hasOwnProperty.call(rules, ch) ? rules[ch] : ch;
-      if (next.length > maxLen) return next.slice(0, maxLen);
+      const rep = Object.prototype.hasOwnProperty.call(rules, ch) ? rules[ch] : ch;
+      if (next.length + rep.length > maxLen) {
+        return next;  // Stop cleanly at symbol boundary without splitting brackets mid-rule
+      }
+      next += rep;
     }
     cur = next;
   }
@@ -39,8 +44,9 @@ function turtleSegments(str, angleDeg = 25, stepLen = 8) {
       stack.push({ x, y, heading, depth });
       depth++;
     } else if (ch === ']') {
+      if (!stack.length) throw new SyntaxError('Unmatched closing bracket ] in L-system string');
       const s = stack.pop();
-      if (s) { x = s.x; y = s.y; heading = s.heading; depth = s.depth; }
+      x = s.x; y = s.y; heading = s.heading; depth = s.depth;
     }
   }
   return segments;

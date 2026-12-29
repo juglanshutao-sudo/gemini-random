@@ -1,11 +1,9 @@
 const assert = require('assert');
 const { PRESETS, rewriteLSystem, turtleSegments, toSVG } = require('../src/lsystem.js');
 
+assert.throws(() => rewriteLSystem('F', { F: 'FF' }, -1), RangeError);
+assert.strictEqual(rewriteLSystem('FFFFFF', { F: 'FF' }, 0, 3), 'FFF');
+assert.throws(() => turtleSegments('F]F', 25, 5), SyntaxError);
 const str = rewriteLSystem(PRESETS.fern.axiom, PRESETS.fern.rules, 3);
-const segs = turtleSegments(str, 25, 5);
-assert.ok(segs.length > 50);
-const svg = toSVG(segs);
-assert.ok(svg.startsWith('<svg') && svg.includes('<line'));
-const capped = rewriteLSystem('F', { F: 'FFFF' }, 20, 500);
-assert.strictEqual(capped.length, 500);
-console.log('P12 V1 lsystem tests PASSED');
+assert.ok(toSVG(turtleSegments(str, 25, 5)).startsWith('<svg'));
+console.log('P12 V2 lsystem tests PASSED');

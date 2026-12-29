@@ -1,6 +1,5 @@
-"""Ordered Index Structures: B+Tree, SkipList, and Adaptive Radix Tree (ART) with comparison accounting."""
+"""Ordered Index Structures (V2): B+Tree (exact cmp counting, order>=3), SkipList, ART (bounded key validation)."""
 from __future__ import annotations
-import bisect
 import random
 
 
@@ -14,6 +13,8 @@ class BPlusNode:
 
 class BPlusTree:
     def __init__(self, order: int = 32):
+        if order < 3:
+            raise ValueError(f"BPlusTree order must be >= 3, got {order}")
         self.order = order
         self.root = BPlusNode(is_leaf=True)
         self.comparisons = 0
@@ -28,6 +29,17 @@ class BPlusTree:
                 lo = mid + 1
             else:
                 hi = mid
+        return lo
+
+    def _bisect_right(self, keys: list[int], key: int) -> int:
+        lo, hi = 0, len(keys)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            self.comparisons += 1
+            if key < keys[mid]:
+                hi = mid
+            else:
+                lo = mid + 1
         return lo
 
     def insert(self, key: int, val: int) -> None:
@@ -72,8 +84,7 @@ class BPlusTree:
                 node.keys.insert(i, key)
                 node.children.insert(i, val)
         else:
-            i = bisect.bisect_right(node.keys, key)
-            self.comparisons += max(1, len(node.keys).bit_length())
+            i = self._bisect_right(node.keys, key)
             if len(node.children[i].keys) >= self.order - 1:
                 self._split_child(node, i)
                 self.comparisons += 1
@@ -84,8 +95,7 @@ class BPlusTree:
     def get(self, key: int) -> int | None:
         node = self.root
         while not node.is_leaf:
-            i = bisect.bisect_right(node.keys, key)
-            self.comparisons += max(1, len(node.keys).bit_length())
+            i = self._bisect_right(node.keys, key)
             node = node.children[i]
         i = self._bisect_left(node.keys, key)
         if i < len(node.keys) and node.keys[i] == key:
@@ -93,10 +103,11 @@ class BPlusTree:
         return None
 
     def range_scan(self, lo: int, hi: int) -> list[tuple[int, int]]:
+        if lo > hi:
+            return []
         node = self.root
         while not node.is_leaf:
-            i = bisect.bisect_right(node.keys, lo)
-            self.comparisons += max(1, len(node.keys).bit_length())
+            i = self._bisect_right(node.keys, lo)
             node = node.children[i]
         out: list[tuple[int, int]] = []
         i = self._bisect_left(node.keys, lo)
@@ -178,6 +189,8 @@ class SkipList:
         return None
 
     def range_scan(self, lo: int, hi: int) -> list[tuple[int, int]]:
+        if lo > hi:
+            return []
         cur = self.header
         for i in range(self.level, -1, -1):
             while cur.forward[i] is not None:
@@ -198,7 +211,6 @@ class SkipList:
 
 
 class ARTNode:
-    """Adaptive Radix Tree node modeling Node4/Node16/Node48/Node256 tiers + path compression."""
     __slots__ = ("prefix", "children", "is_leaf", "key", "val")
     def __init__(self, prefix: bytes = b"", is_leaf: bool = False, key: int = -1, val: int = -1):
         self.prefix = prefix
@@ -211,17 +223,14 @@ class ARTNode:
         if self.is_leaf:
             return 24
         n = len(self.children)
-        if n <= 4:
-            return 48
-        if n <= 16:
-            return 160
-        if n <= 48:
-            return 640
+        if n <= 4: return 48
+        if n <= 16: return 160
+        if n <= 48: return 640
         return 2048
 
 
 class AdaptiveRadixTree:
-    """Big-endian 8-byte unsigned integer ART with lazy path compression."""
+    """Big-endian uint64 ART with explicit range validation and bounded subtree range_scan."""
     def __init__(self):
         self.root: ARTNode | None = None
         self.comparisons = 0
@@ -229,7 +238,9 @@ class AdaptiveRadixTree:
 
     @staticmethod
     def _encode(key: int) -> bytes:
-        return int(key).to_bytes(8, "big", signed=False)
+        if not isinstance(key, int) or key < 0 or key >= (1 << 64):
+            raise ValueError(f"ART uint64 key out of range [0, 2^64-1]: {key}")
+        return key.to_bytes(8, "big", signed=False)
 
     def insert(self, key: int, val: int) -> None:
         kb = self._encode(key)
@@ -241,7 +252,6 @@ class AdaptiveRadixTree:
 
     def _insert(self, node: ARTNode, kb: bytes, depth: int, key: int, val: int) -> ARTNode:
         rem = kb[depth:]
-        # Common prefix length
         cpl = 0
         lim = min(len(node.prefix), len(rem))
         while cpl < lim:
@@ -255,27 +265,23 @@ class AdaptiveRadixTree:
                 return node
             split = ARTNode(prefix=node.prefix[:cpl], is_leaf=False)
             self.node_count += 1
-            old_b = node.prefix[cpl]
-            new_b = rem[cpl]
+            old_b, new_b = node.prefix[cpl], rem[cpl]
             node.prefix = node.prefix[cpl + 1:]
             new_leaf = ARTNode(prefix=rem[cpl + 1:], is_leaf=True, key=key, val=val)
             self.node_count += 1
             split.children[old_b] = node
             split.children[new_b] = new_leaf
             return split
-
         if cpl < len(node.prefix):
             split = ARTNode(prefix=node.prefix[:cpl], is_leaf=False)
             self.node_count += 1
-            old_b = node.prefix[cpl]
-            new_b = rem[cpl]
+            old_b, new_b = node.prefix[cpl], rem[cpl]
             node.prefix = node.prefix[cpl + 1:]
             new_leaf = ARTNode(prefix=rem[cpl + 1:], is_leaf=True, key=key, val=val)
             self.node_count += 1
             split.children[old_b] = node
             split.children[new_b] = new_leaf
             return split
-
         next_depth = depth + cpl
         b = kb[next_depth]
         self.comparisons += 1
@@ -287,6 +293,8 @@ class AdaptiveRadixTree:
         return node
 
     def get(self, key: int) -> int | None:
+        if key < 0 or key >= (1 << 64):
+            return None
         kb = self._encode(key)
         node = self.root
         depth = 0
@@ -305,29 +313,37 @@ class AdaptiveRadixTree:
         return None
 
     def range_scan(self, lo: int, hi: int) -> list[tuple[int, int]]:
+        if self.root is None or lo > hi:
+            return []
+        lo_b = self._encode(max(0, lo))
+        hi_b = self._encode(min((1 << 64) - 1, hi))
         out: list[tuple[int, int]] = []
-        if self.root is None:
-            return out
-        lo_b = self._encode(lo)
-        hi_b = self._encode(hi)
 
-        def dfs(node: ARTNode, acc: bytes):
-            full = acc + node.prefix
+        def dfs(node: ARTNode, depth: int, tight_lo: bool, tight_hi: bool):
+            p = node.prefix
             if node.is_leaf:
                 self.comparisons += 1
                 if lo <= node.key <= hi:
                     out.append((node.key, node.val))
                 return
-            # Prune subtree outside [lo_b, hi_b]
-            pad_min = full + b"\x00" * (8 - len(full))
-            pad_max = full + b"\xff" * (8 - len(full))
-            self.comparisons += 1
-            if pad_max < lo_b or pad_min > hi_b:
+            if tight_lo and p < lo_b[depth:depth + len(p)]:
                 return
+            if tight_hi and p > hi_b[depth:depth + len(p)]:
+                return
+            new_tlo = tight_lo and (p == lo_b[depth:depth + len(p)])
+            new_thi = tight_hi and (p == hi_b[depth:depth + len(p)])
+            nd = depth + len(p)
+            lo_byte = lo_b[nd] if new_tlo else 0
+            hi_byte = hi_b[nd] if new_thi else 255
             for b in sorted(node.children.keys()):
-                dfs(node.children[b], full + bytes([b]))
+                if b < lo_byte:
+                    continue
+                if b > hi_byte:
+                    break
+                self.comparisons += 1
+                dfs(node.children[b], nd + 1, new_tlo and (b == lo_byte), new_thi and (b == hi_byte))
 
-        dfs(self.root, b"")
+        dfs(self.root, 0, True, True)
         return out
 
     def estimated_bytes(self) -> int:
