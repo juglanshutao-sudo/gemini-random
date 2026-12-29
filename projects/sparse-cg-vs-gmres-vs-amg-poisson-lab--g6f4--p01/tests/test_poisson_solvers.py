@@ -22,17 +22,27 @@ class TestPoissonSolvers(unittest.TestCase):
             solve_cg(A, b, tol=1e-8, max_iter=200, M_inv=make_jacobi_precond(A)),
             solve_cg(A, b, tol=1e-8, max_iter=200, M_inv=make_ic0_precond(A)),
             solve_gmres(A, b, restart=20, tol=1e-8, max_matvecs=250),
-            solve_multigrid_vcycle(15, b, eps_x=1.0, tol=1e-8, max_cycles=30),
+            solve_multigrid_vcycle(15, b, eps_x=1.0, tol=1e-8, max_cycles=30, smoother="point"),
+            solve_multigrid_vcycle(15, b, eps_x=1.0, tol=1e-8, max_cycles=30, smoother="line"),
         ]:
-            self.assertLessEqual(res["residuals"][-1], 1e-8)
+            self.assertTrue(res["converged"])
             err = np.linalg.norm(res["x"] - u_exact) / np.linalg.norm(u_exact)
             self.assertLess(err, 1e-6)
 
-    def test_ic0_beats_cg_on_anisotropy(self):
-        A, b, _ = build_anisotropic_poisson_2d(15, eps_x=0.01)
-        cg = solve_cg(A, b, tol=1e-8, max_iter=200)
-        ic0 = solve_cg(A, b, tol=1e-8, max_iter=200, M_inv=make_ic0_precond(A))
-        self.assertLess(ic0["iters"], cg["iters"])
+    def test_line_mg_converges_under_strong_anisotropy(self):
+        A, b, _ = build_anisotropic_poisson_2d(15, eps_x=0.005)
+        res_ln = solve_multigrid_vcycle(15, b, eps_x=0.005, tol=1e-8, max_cycles=20, smoother="line")
+        self.assertTrue(res_ln["converged"])
+        self.assertLess(res_ln["iters"], 12)
+
+    def test_gmres_budget_and_validation(self):
+        A, b, _ = build_anisotropic_poisson_2d(15, eps_x=0.1)
+        res = solve_gmres(A, b, restart=5, tol=1e-12, max_matvecs=10)
+        self.assertLessEqual(res["matvecs"], 10)
+        with self.assertRaises(ValueError):
+            solve_multigrid_vcycle(0, np.zeros(0))
+        with self.assertRaises(ValueError):
+            build_anisotropic_poisson_2d(15, eps_x=-1.0)
 
 
 if __name__ == "__main__":

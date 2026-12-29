@@ -1,29 +1,32 @@
-// Complex DFT Epicycle Decomposition & Uniform Arc-Length Resampler
-function resampleContour(points, nSamples) {
-  if (points.length < 2 || nSamples < 2) throw new RangeError("Need >=2 points and nSamples >=2");
-  const dists = [0];
-  for (let i = 1; i < points.length; i++) {
-    const dx = points[i].x - points[i - 1].x;
-    const dy = points[i].y - points[i - 1].y;
-    dists.push(dists[i - 1] + Math.hypot(dx, dy));
+// Complex DFT Epicycle Decomposition & Closed/Open Arc-Length Resampler (V2)
+function resampleContour(points, nSamples, closed = true) {
+  if (!Array.isArray(points) || points.length < 2 || !Number.isInteger(nSamples) || nSamples < 2) {
+    throw new RangeError("Need >=2 points and integer nSamples >=2");
   }
-  const total = dists[dists.length - 1] || 1;
+  const pts = closed ? [...points, points[0]] : points;
+  const dists = [0];
+  for (let i = 1; i < pts.length; i++) {
+    dists.push(dists[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  }
+  const total = dists[dists.length - 1];
+  if (total === 0) return Array.from({ length: nSamples }, () => ({ x: points[0].x, y: points[0].y }));
   const out = [];
   for (let k = 0; k < nSamples; k++) {
-    const target = (k / nSamples) * total;
+    const target = (k / (closed ? nSamples : nSamples - 1)) * total;
     let idx = 0;
     while (idx < dists.length - 2 && dists[idx + 1] < target) idx++;
     const seg = (dists[idx + 1] - dists[idx]) || 1;
     const t = (target - dists[idx]) / seg;
     out.push({
-      x: points[idx].x + t * (points[idx + 1].x - points[idx].x),
-      y: points[idx].y + t * (points[idx + 1].y - points[idx].y),
+      x: pts[idx].x + t * (pts[idx + 1].x - pts[idx].x),
+      y: pts[idx].y + t * (pts[idx + 1].y - pts[idx].y),
     });
   }
   return out;
 }
 
 function complexDFT(points) {
+  if (!Array.isArray(points) || points.length === 0) throw new RangeError("points must be non-empty");
   const N = points.length;
   const coeffs = [];
   for (let k = 0; k < N; k++) {
@@ -43,6 +46,8 @@ function complexDFT(points) {
 }
 
 function reconstructPoint(coeffs, tNorm, maxHarmonics = coeffs.length) {
+  if (!Array.isArray(coeffs) || coeffs.length === 0) throw new RangeError("coeffs must be non-empty");
+  if (!Number.isFinite(tNorm) || maxHarmonics <= 0) throw new RangeError("invalid tNorm or maxHarmonics");
   let x = 0, y = 0;
   const limit = Math.min(maxHarmonics, coeffs.length);
   for (let i = 0; i < limit; i++) {

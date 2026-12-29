@@ -7,20 +7,14 @@ from nginx_auditor import audit_nginx_conf
 
 
 class TestNginxAuditor(unittest.TestCase):
-    def test_detects_inheritance_alias_tls_ssrf(self):
+    def test_inline_blocks_quoted_alias_ssrf_and_order_independent_inheritance(self):
         conf = """
         http {
             server {
-                ssl_protocols TLSv1 TLSv1.2;
+                location /files { alias "/var/www/static/"; add_header Cache-Control "public"; }
+                location /proxy { proxy_pass "http://prefix-$arg_host/api"; }
                 add_header Strict-Transport-Security "max-age=31536000";
-                add_header X-Content-Type-Options "nosniff";
-                location /files {
-                    alias /var/www/static/;
-                    add_header Cache-Control "public";
-                }
-                location /proxy {
-                    proxy_pass http://$arg_host/api;
-                }
+                ssl_protocols TLSv1 TLSv1.2;
             }
         }
         """

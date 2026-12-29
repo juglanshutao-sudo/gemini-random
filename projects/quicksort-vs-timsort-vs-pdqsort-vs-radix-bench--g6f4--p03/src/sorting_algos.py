@@ -1,4 +1,4 @@
-"""Instrumented sorting algorithms: Quicksort-3Way, PDQSort, Timsort (natural-run merge), LSD Radix-256."""
+"""Instrumented sorting algorithms (V2): Quicksort-3Way, PDQSort (with fast-paths & pattern-break), Timsort, LSD Radix-256."""
 
 from __future__ import annotations
 import math
@@ -32,6 +32,15 @@ def generate_distribution(kind: str, n: int, seed: int = 0) -> list[int]:
         return np.clip(vals, 1, 200).tolist()
     if kind == "reversed":
         return list(range(n, 0, -1))
+    if kind == "anti_qsort":
+        # Musser-style median-of-3 killer sequence
+        half = n // 2
+        out = [0] * n
+        for i in range(half):
+            out[i] = 2 * i + 1 if i % 2 == 0 else n - 2 * i
+        for i in range(half, n):
+            out[i] = 2 * (i - half)
+        return out
     raise ValueError(f"Unknown distribution: {kind}")
 
 
@@ -80,8 +89,22 @@ def _heap_sort_range(arr: list[int], lo: int, hi: int, c: Counter) -> None:
         sift_down(0, end - 1)
 
 
+def _sort3(arr: list[int], a: int, b: int, d: int, c: Counter) -> None:
+    c.comps += 2
+    if arr[b] < arr[a]:
+        arr[a], arr[b] = arr[b], arr[a]
+        c.writes += 2
+    if arr[d] < arr[a]:
+        arr[a], arr[d] = arr[d], arr[a]
+        c.writes += 2
+    c.comps += 1
+    if arr[d] < arr[b]:
+        arr[b], arr[d] = arr[d], arr[b]
+        c.writes += 2
+
+
 def quicksort_3way(data: list[int]) -> tuple[list[int], Counter]:
-    """3-way Dutch National Flag Quicksort with median-of-3 pivot."""
+    """3-way Dutch National Flag Quicksort with median-of-3 pivot (no self-swap overcounting)."""
     arr = list(data)
     c = Counter()
     if len(arr) <= 1:
@@ -93,32 +116,23 @@ def quicksort_3way(data: list[int]) -> tuple[list[int], Counter]:
             _insertion_sort(arr, lo, hi, c)
             continue
         mid = (lo + hi) // 2
-        # Median-of-3
-        c.comps += 2
-        if arr[mid] < arr[lo]:
-            arr[lo], arr[mid] = arr[mid], arr[lo]
-            c.writes += 2
-        if arr[hi] < arr[lo]:
-            arr[lo], arr[hi] = arr[hi], arr[lo]
-            c.writes += 2
-        c.comps += 1
-        if arr[hi] < arr[mid]:
-            arr[mid], arr[hi] = arr[hi], arr[mid]
-            c.writes += 2
+        _sort3(arr, lo, mid, hi, c)
         pivot = arr[mid]
         lt, i, gt = lo, lo, hi
         while i <= gt:
             c.comps += 1
             if arr[i] < pivot:
-                arr[lt], arr[i] = arr[i], arr[lt]
-                c.writes += 2
+                if lt != i:
+                    arr[lt], arr[i] = arr[i], arr[lt]
+                    c.writes += 2
                 lt += 1
                 i += 1
             else:
                 c.comps += 1
                 if arr[i] > pivot:
-                    arr[i], arr[gt] = arr[gt], arr[i]
-                    c.writes += 2
+                    if i != gt:
+                        arr[i], arr[gt] = arr[gt], arr[i]
+                        c.writes += 2
                     gt -= 1
                 else:
                     i += 1
@@ -129,35 +143,33 @@ def quicksort_3way(data: list[int]) -> tuple[list[int], Counter]:
     return arr, c
 
 
-def _partial_insertion_sort(arr: list[int], lo: int, hi: int, c: Counter, limit: int = 8) -> bool:
-    moves = 0
+def _check_monotonic_fastpath(arr: list[int], lo: int, hi: int, c: Counter) -> bool:
+    """Detect already-sorted or strictly-reversed subarray in O(n) and reverse in-place if descending."""
+    asc = True
+    desc = True
     for i in range(lo + 1, hi + 1):
-        key = arr[i]
-        j = i - 1
-        if j >= lo:
-            c.comps += 1
-            if arr[j] <= key:
-                continue
-        while j >= lo:
-            c.comps += 1
-            if arr[j] > key:
-                arr[j + 1] = arr[j]
-                c.writes += 1
-                j -= 1
-                moves += 1
-                if moves > limit:
-                    arr[j + 1] = key
-                    c.writes += 1
-                    return False
-            else:
-                break
-        arr[j + 1] = key
-        c.writes += 1
-    return True
+        c.comps += 1
+        if arr[i] < arr[i - 1]:
+            asc = False
+        elif arr[i] > arr[i - 1]:
+            desc = False
+        if not asc and not desc:
+            return False
+    if asc:
+        return True
+    if desc:
+        l, r = lo, hi
+        while l < r:
+            arr[l], arr[r] = arr[r], arr[l]
+            c.writes += 2
+            l += 1
+            r -= 1
+        return True
+    return False
 
 
 def pdqsort(data: list[int]) -> tuple[list[int], Counter]:
-    """Pattern-Defeating Quicksort: natural-order detection, bad-pivot budget, heapsort fallback."""
+    """Pattern-Defeating Quicksort: monotonic fast-path, Tukey ninther, pattern-breaking swaps, heapsort fallback."""
     arr = list(data)
     c = Counter()
     n = len(arr)
@@ -171,50 +183,57 @@ def pdqsort(data: list[int]) -> tuple[list[int], Counter]:
         if size <= 16:
             _insertion_sort(arr, lo, hi, c)
             continue
+        if _check_monotonic_fastpath(arr, lo, hi, c):
+            continue
         if bad == 0:
             _heap_sort_range(arr, lo, hi, c)
             continue
-        # Detect already-sorted or strictly-reversed fast path
+
         mid = (lo + hi) // 2
-        c.comps += 2
-        if arr[mid] < arr[lo]:
-            arr[lo], arr[mid] = arr[mid], arr[lo]
-            c.writes += 2
-        if arr[hi] < arr[lo]:
-            arr[lo], arr[hi] = arr[hi], arr[lo]
-            c.writes += 2
-        c.comps += 1
-        if arr[hi] < arr[mid]:
-            arr[mid], arr[hi] = arr[hi], arr[mid]
-            c.writes += 2
+        if size > 128:
+            # Tukey's ninther
+            s = size // 4
+            _sort3(arr, lo, lo + s, lo + 2 * s, c)
+            _sort3(arr, mid - s, mid, mid + s, c)
+            _sort3(arr, hi - 2 * s, hi - s, hi, c)
+            _sort3(arr, lo + s, mid, hi - s, c)
+        else:
+            _sort3(arr, lo, mid, hi, c)
+
         pivot = arr[mid]
         lt, i, gt = lo, lo, hi
-        swaps_made = 0
         while i <= gt:
             c.comps += 1
             if arr[i] < pivot:
                 if lt != i:
                     arr[lt], arr[i] = arr[i], arr[lt]
                     c.writes += 2
-                    swaps_made += 1
                 lt += 1
                 i += 1
             else:
                 c.comps += 1
                 if arr[i] > pivot:
-                    arr[i], arr[gt] = arr[gt], arr[i]
-                    c.writes += 2
-                    swaps_made += 1
+                    if i != gt:
+                        arr[i], arr[gt] = arr[gt], arr[i]
+                        c.writes += 2
                     gt -= 1
                 else:
                     i += 1
-        if swaps_made == 0:
-            if _partial_insertion_sort(arr, lo, hi, c, limit=8):
-                continue
+
         left_sz = lt - lo
         right_sz = hi - gt
         unbalanced = left_sz < size // 8 or right_sz < size // 8
         next_bad = bad - 1 if unbalanced else bad
+        if unbalanced and next_bad > 0:
+            # Deterministic pattern-breaking swaps
+            if left_sz >= 16:
+                q = left_sz // 4
+                arr[lo], arr[lo + q] = arr[lo + q], arr[lo]
+                c.writes += 2
+            if right_sz >= 16:
+                q = right_sz // 4
+                arr[gt + 1], arr[gt + 1 + q] = arr[gt + 1 + q], arr[gt + 1]
+                c.writes += 2
         if lt - 1 > lo:
             stack.append((lo, lt - 1, next_bad))
         if hi > gt + 1:
@@ -223,7 +242,7 @@ def pdqsort(data: list[int]) -> tuple[list[int], Counter]:
 
 
 def timsort_instrumented(data: list[int]) -> tuple[list[int], Counter]:
-    """Instrumented Timsort-style natural-run detection + binary-insertion minrun + merge."""
+    """Instrumented Timsort-style natural-run detection + insertion minrun + merge (symmetric write accounting)."""
     arr = list(data)
     c = Counter()
     n = len(arr)
@@ -244,7 +263,6 @@ def timsort_instrumented(data: list[int]) -> tuple[list[int], Counter]:
                         i += 1
                     else:
                         break
-                # Reverse descending run in place
                 l, r = run_lo, i - 1
                 while l < r:
                     arr[l], arr[r] = arr[r], arr[l]
@@ -264,7 +282,6 @@ def timsort_instrumented(data: list[int]) -> tuple[list[int], Counter]:
             i = run_hi + 1
         runs.append((run_lo, i - 1))
 
-    # Balanced pairwise merging
     while len(runs) > 1:
         next_runs = []
         for idx in range(0, len(runs), 2):
@@ -275,6 +292,8 @@ def timsort_instrumented(data: list[int]) -> tuple[list[int], Counter]:
             lo2, hi2 = runs[idx + 1]
             left = arr[lo1 : hi1 + 1]
             right = arr[lo2 : hi2 + 1]
+            # Symmetric write accounting for auxiliary merge buffers
+            c.writes += len(left) + len(right)
             p, q, k = 0, 0, lo1
             while p < len(left) and q < len(right):
                 c.comps += 1
@@ -307,7 +326,7 @@ def lsd_radix_sort(data: list[int]) -> tuple[list[int], Counter]:
     c = Counter()
     if len(arr) <= 1:
         return arr, c
-    if min(arr) < 0:
+    if any(not isinstance(v, (int, np.integer)) or v < 0 for v in arr):
         raise ValueError("LSD radix sort requires non-negative integers.")
     max_val = max(arr)
     shift = 0

@@ -1,4 +1,4 @@
-"""Zero-dependency npm package.json & lockfile supply-chain / lifecycle-script auditor CLI."""
+"""Zero-dependency npm package.json & lockfile supply-chain auditor CLI (V2)."""
 
 from __future__ import annotations
 import argparse
@@ -14,9 +14,13 @@ POPULAR_PACKAGES = {
     "zod", "semver", "minimist", "cross-env", "colors", "node-fetch", "jsonwebtoken",
 }
 
-RISKY_LIFECYCLE_HOOKS = ("preinstall", "install", "postinstall", "prepare", "prepublish")
+RISKY_LIFECYCLE_HOOKS = (
+    "preinstall", "install", "postinstall", "prepare", "prepublish", "prepublishOnly",
+    "preuninstall", "uninstall", "postuninstall", "prepack", "postpack",
+)
 SUSPICIOUS_CMD_RE = re.compile(
-    r"(curl\s+|wget\s+|powershell|bash\s+-c|sh\s+-c|eval\s*\(|base64\s+-d|nc\s+-e|/dev/tcp|http://)",
+    r"(curl\s+|wget\s+|powershell|bash\s+-c|sh\s+-c|/bin/(ba)?sh|node\s+-e|python3?\s+-c|perl\s+-e|"
+    r"eval\s*\(|base64\s+(-d|--decode)|ncat|socat|netcat|nc\s+-e|/dev/tcp|child_process|execSync|fetch\s*\(|https?://)",
     re.IGNORECASE,
 )
 
@@ -29,8 +33,7 @@ class Finding:
     message: str
 
 
-def _levenshtein(a: str, b: str) -> int:
-    """Optimal String Alignment (Damerau-Levenshtein) distance catching adjacent transpositions."""
+def _damerau_levenshtein(a: str, b: str) -> int:
     la, lb = len(a), len(b)
     dp = [[0] * (lb + 1) for _ in range(la + 1)]
     for i in range(la + 1):
@@ -46,6 +49,32 @@ def _levenshtein(a: str, b: str) -> int:
     return dp[la][lb]
 
 
+def _check_typosquat(name: str, location: str, findings: list[Finding]) -> None:
+    if name.startswith("@"):
+        return  # avoid false positives on scoped internal packages
+    norm = name.lower()
+    if norm not in POPULAR_PACKAGES and len(norm) >= 4:
+        for pop in POPULAR_PACKAGES:
+            if abs(len(norm) - len(pop)) <= 1 and _damerau_levenshtein(norm, pop) == 1:
+                findings.append(Finding("NPM007", "HIGH", location, f"Potential typosquatting dependency '{name}' (edit distance 1 from '{pop}')."))
+                return
+
+
+def _walk_lockfile_v1(deps: dict, prefix: str, findings: list[Finding]) -> None:
+    for name, meta in deps.items():
+        if not isinstance(meta, dict):
+            continue
+        loc = f"lockfile_v1:{prefix}{name}"
+        raw_res = meta.get("resolved")
+        if isinstance(raw_res, str) and raw_res:
+            if raw_res.startswith("http://"):
+                findings.append(Finding("NPM008", "HIGH", loc, f"Lockfile resolves over plaintext HTTP: {raw_res}"))
+            if not meta.get("integrity"):
+                findings.append(Finding("NPM009", "HIGH", loc, "Lockfile entry missing SRI 'integrity' hash."))
+        if isinstance(meta.get("dependencies"), dict):
+            _walk_lockfile_v1(meta["dependencies"], f"{prefix}{name}/", findings)
+
+
 def audit_package_json(pkg: dict, lockfile: dict | None = None) -> list[Finding]:
     findings: list[Finding] = []
     scripts = pkg.get("scripts") or {}
@@ -56,12 +85,12 @@ def audit_package_json(pkg: dict, lockfile: dict | None = None) -> list[Finding]
                 if SUSPICIOUS_CMD_RE.search(cmd):
                     findings.append(Finding("NPM001", "HIGH", f"scripts.{hook}", f"Suspicious network/shell payload in lifecycle hook '{hook}': {cmd}"))
                 else:
-                    findings.append(Finding("NPM002", "MEDIUM", f"scripts.{hook}", f"Lifecycle hook '{hook}' executes automatically on install/publish."))
+                    findings.append(Finding("NPM002", "MEDIUM", f"scripts.{hook}", f"Lifecycle hook '{hook}' executes automatically."))
 
     if not pkg.get("engines") and not pkg.get("packageManager"):
         findings.append(Finding("NPM003", "LOW", "root", "Missing 'engines' or 'packageManager' pin for reproducible builds."))
 
-    for section in ("dependencies", "devDependencies", "optionalDependencies"):
+    for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"):
         deps = pkg.get(section) or {}
         if not isinstance(deps, dict):
             continue
@@ -69,32 +98,38 @@ def audit_package_json(pkg: dict, lockfile: dict | None = None) -> list[Finding]
             if not isinstance(spec, str):
                 continue
             s = spec.strip()
-            if s in ("*", "latest", "") or s.startswith(">="):
-                findings.append(Finding("NPM004", "HIGH", f"{section}.{name}", f"Unbounded version range '{s}' risks silent supply-chain drift."))
-            elif s.startswith(("http://", "git://", "git+http://")):
-                findings.append(Finding("NPM005", "HIGH", f"{section}.{name}", f"Insecure non-HTTPS remote dependency URL '{s}'."))
+            sl = s.lower()
+            loc = f"{section}.{name}"
+            if sl in ("*", "latest", "", "x", "*.*.*") or sl.startswith(">") or "|| *" in sl:
+                findings.append(Finding("NPM004", "HIGH", loc, f"Unbounded version range '{s}' risks silent supply-chain drift."))
+            elif sl.startswith(("http://", "git://", "git+http://", "file:", "link:", "github:", "gitlab:")):
+                findings.append(Finding("NPM005", "HIGH", loc, f"Mutable or insecure remote/local dependency spec '{s}'."))
+            elif sl.startswith("npm:"):
+                aliased = s[4:].rsplit("@", 1)[0]
+                findings.append(Finding("NPM011", "MEDIUM", loc, f"npm alias redirection '{name}' -> '{s}'."))
+                _check_typosquat(aliased, loc, findings)
             elif s.startswith(("^", "~")):
-                findings.append(Finding("NPM006", "LOW", f"{section}.{name}", f"Floating semver range '{s}'; pin exact version or enforce lockfile CI."))
-            base = name.split("/")[-1]
-            if base not in POPULAR_PACKAGES and len(base) >= 4:
-                for pop in POPULAR_PACKAGES:
-                    if abs(len(base) - len(pop)) <= 1 and _levenshtein(base, pop) == 1:
-                        findings.append(Finding("NPM007", "HIGH", f"{section}.{name}", f"Potential typosquatting dependency '{name}' (edit distance 1 from '{pop}')."))
-                        break
+                findings.append(Finding("NPM006", "LOW", loc, f"Floating semver range '{s}'; pin exact version or enforce lockfile CI."))
+            _check_typosquat(name, loc, findings)
 
     if isinstance(lockfile, dict):
-        packages = lockfile.get("packages") or {}
+        packages = lockfile.get("packages")
         if isinstance(packages, dict):
             for path_key, meta in packages.items():
                 if not path_key or not isinstance(meta, dict):
                     continue
-                resolved = str(meta.get("resolved", ""))
-                if resolved.startswith("http://"):
-                    findings.append(Finding("NPM008", "HIGH", f"lockfile:{path_key}", f"Lockfile resolves over plaintext HTTP: {resolved}"))
-                if resolved and not meta.get("integrity"):
-                    findings.append(Finding("NPM009", "HIGH", f"lockfile:{path_key}", "Lockfile entry missing SRI 'integrity' hash."))
+                if meta.get("link") is True:
+                    continue
+                raw_res = meta.get("resolved")
+                if isinstance(raw_res, str) and raw_res:
+                    if raw_res.startswith("http://"):
+                        findings.append(Finding("NPM008", "HIGH", f"lockfile:{path_key}", f"Lockfile resolves over plaintext HTTP: {raw_res}"))
+                    if not meta.get("integrity"):
+                        findings.append(Finding("NPM009", "HIGH", f"lockfile:{path_key}", "Lockfile entry missing SRI 'integrity' hash."))
                 if meta.get("hasInstallScript"):
                     findings.append(Finding("NPM010", "MEDIUM", f"lockfile:{path_key}", "Transitive package declares install script (hasInstallScript=true)."))
+        elif isinstance(lockfile.get("dependencies"), dict):
+            _walk_lockfile_v1(lockfile["dependencies"], "", findings)
     return findings
 
 

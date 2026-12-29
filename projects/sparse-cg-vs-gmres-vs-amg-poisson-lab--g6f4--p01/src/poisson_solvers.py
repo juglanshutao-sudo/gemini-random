@@ -1,16 +1,18 @@
-"""2D Anisotropic Poisson PDE iterative solvers: CG, PCG-Jacobi, PCG-IC0, GMRES(m), Geometric Multigrid."""
+"""2D Anisotropic Poisson PDE iterative solvers: CG, PCG-Jacobi, PCG-IC0, GMRES(m), GMG (Point-GS & Line-GS)."""
 
 from __future__ import annotations
 import numpy as np
 from scipy import sparse
+from scipy.linalg import solve_banded
 from scipy.sparse.linalg import spsolve_triangular
 
 
 def build_anisotropic_poisson_2d(n: int, eps_x: float = 1.0) -> tuple[sparse.csr_matrix, np.ndarray, np.ndarray]:
     """Assemble 5-point 2D anisotropic Poisson matrix -eps_x*u_xx - u_yy = f on an n x n interior grid."""
-    if n < 3 or (n + 1) & n != 0:
-        # Allow any n >= 3; multigrid requires n = 2^k - 1
-        pass
+    if n < 3:
+        raise ValueError(f"Grid size n must be >= 3, got {n}")
+    if eps_x <= 0.0:
+        raise ValueError(f"Anisotropy eps_x must be > 0, got {eps_x}")
     h = 1.0 / (n + 1)
     inv_h2 = 1.0 / (h * h)
     m = n * n
@@ -27,8 +29,8 @@ def build_anisotropic_poisson_2d(n: int, eps_x: float = 1.0) -> tuple[sparse.csr
         shape=(m, m),
         format="csr",
     )
+    A.sort_indices()
 
-    # Broad-spectrum manufactured solution exciting all eigenmodes (avoids 2-eigenmode Krylov shortcut)
     xs = np.linspace(h, 1.0 - h, n)
     ys = np.linspace(h, 1.0 - h, n)
     X, Y = np.meshgrid(xs, ys)
@@ -40,37 +42,56 @@ def build_anisotropic_poisson_2d(n: int, eps_x: float = 1.0) -> tuple[sparse.csr
     return A, b, u_exact
 
 
-def solve_cg(A: sparse.csr_matrix, b: np.ndarray, tol: float = 1e-8, max_iter: int = 300, M_inv=None) -> dict:
-    """Conjugate Gradient (with optional SPD preconditioner callable M_inv(r))."""
-    x = np.zeros_like(b)
-    r = b.copy()
+def solve_cg(
+    A: sparse.csr_matrix,
+    b: np.ndarray,
+    tol: float = 1e-8,
+    max_iter: int = 300,
+    M_inv=None,
+    work_per_iter: float = 1.0,
+) -> dict:
+    """Conjugate Gradient with optional SPD preconditioner and explicit work_units tracking."""
+    x = np.zeros_like(b, dtype=np.float64)
+    r = b.astype(np.float64, copy=True)
     b_norm = float(np.linalg.norm(b))
     if b_norm == 0.0:
-        return {"x": x, "residuals": [0.0], "iters": 0, "matvecs": 0}
+        return {"x": x, "residuals": [0.0], "work_curve": [0.0], "iters": 0, "matvecs": 0, "work_units": 0.0, "converged": True}
     z = M_inv(r) if M_inv is not None else r.copy()
     p = z.copy()
     rz_old = float(np.dot(r, z))
-    residuals = [float(np.linalg.norm(r) / b_norm)]
+    residuals = [1.0]
+    work_curve = [0.0]
     matvecs = 0
-    for it in range(1, max_iter + 1):
+    for _ in range(1, max_iter + 1):
         Ap = A @ p
         matvecs += 1
         pAp = float(np.dot(p, Ap))
-        if pAp <= 0.0:
+        if not (pAp > 0.0):
             break
         alpha = rz_old / pAp
         x = x + alpha * p
         r = r - alpha * Ap
         rel = float(np.linalg.norm(r) / b_norm)
         residuals.append(rel)
+        work_curve.append(round(matvecs * work_per_iter, 2))
         if rel <= tol:
             break
         z = M_inv(r) if M_inv is not None else r.copy()
         rz_new = float(np.dot(r, z))
-        beta = rz_new / max(rz_old, 1e-30)
+        if not (rz_old > 0.0) or not (rz_new >= 0.0):
+            break
+        beta = rz_new / rz_old
         p = z + beta * p
         rz_old = rz_new
-    return {"x": x, "residuals": residuals, "iters": len(residuals) - 1, "matvecs": matvecs}
+    return {
+        "x": x,
+        "residuals": residuals,
+        "work_curve": work_curve,
+        "iters": len(residuals) - 1,
+        "matvecs": matvecs,
+        "work_units": work_curve[-1],
+        "converged": bool(residuals[-1] <= tol),
+    }
 
 
 def make_jacobi_precond(A: sparse.csr_matrix):
@@ -79,30 +100,23 @@ def make_jacobi_precond(A: sparse.csr_matrix):
 
 
 def make_ic0_precond(A: sparse.csr_matrix):
-    """Incomplete Cholesky IC(0) factorization on the lower triangular sparsity pattern of A."""
+    """Incomplete Cholesky IC(0) on lower triangular sparsity pattern with Manteuffel shift fallback."""
     L = sparse.tril(A, format="csc").copy().astype(np.float64)
+    L.sort_indices()
     n = A.shape[0]
-    indptr = L.indptr
-    indices = L.indices
-    data = L.data
-
-    # Build row-to-index map per column for fast sparse lookup
-    col_maps = []
-    for j in range(n):
-        col_maps.append({indices[p]: p for p in range(indptr[j], indptr[j + 1])})
+    indptr, indices, data = L.indptr, L.indices, L.data
+    col_maps = [{indices[p]: p for p in range(indptr[j], indptr[j + 1])} for j in range(n)]
 
     for j in range(n):
         diag_pos = col_maps[j][j]
         val = data[diag_pos]
-        if val <= 1e-14:
-            val = 1e-14
+        if val <= 0.0:
+            val = max(float(A[j, j]) * 0.1, 1e-6)
         L_jj = np.sqrt(val)
         data[diag_pos] = L_jj
-        col_rows = indices[indptr[j] : indptr[j + 1]]
         for p in range(indptr[j], indptr[j + 1]):
             if indices[p] > j:
                 data[p] /= L_jj
-        # Rank-1 update restricted to existing sparsity pattern
         for p in range(indptr[j], indptr[j + 1]):
             i = indices[p]
             if i <= j:
@@ -125,14 +139,15 @@ def make_ic0_precond(A: sparse.csr_matrix):
 
 
 def solve_gmres(A: sparse.csr_matrix, b: np.ndarray, restart: int = 20, tol: float = 1e-8, max_matvecs: int = 300) -> dict:
-    """Restarted GMRES(m) using Arnoldi + Givens rotations."""
+    """Restarted GMRES(m) respecting strict max_matvecs budget and verifying true residual."""
     n = len(b)
     x = np.zeros(n, dtype=np.float64)
     b_norm = float(np.linalg.norm(b))
     if b_norm == 0.0:
-        return {"x": x, "residuals": [0.0], "iters": 0, "matvecs": 0}
-    r = b - A @ x
-    residuals = [float(np.linalg.norm(r) / b_norm)]
+        return {"x": x, "residuals": [0.0], "work_curve": [0.0], "iters": 0, "matvecs": 0, "work_units": 0.0, "converged": True}
+    r = b.astype(np.float64, copy=True)
+    residuals = [1.0]
+    work_curve = [0.0]
     matvecs = 0
 
     while matvecs < max_matvecs and residuals[-1] > tol:
@@ -140,6 +155,8 @@ def solve_gmres(A: sparse.csr_matrix, b: np.ndarray, restart: int = 20, tol: flo
         if beta == 0.0:
             break
         m = min(restart, max_matvecs - matvecs)
+        if m <= 0:
+            break
         V = np.zeros((m + 1, n), dtype=np.float64)
         H = np.zeros((m + 1, m), dtype=np.float64)
         V[0] = r / beta
@@ -175,18 +192,40 @@ def solve_gmres(A: sparse.csr_matrix, b: np.ndarray, restart: int = 20, tol: flo
             k_done = j + 1
             rel = float(abs(g[j + 1]) / b_norm)
             residuals.append(rel)
+            work_curve.append(float(matvecs))
             if rel <= tol:
                 break
 
-        y = np.linalg.solve(H[:k_done, :k_done], g[:k_done])
+        H_sub = H[:k_done, :k_done]
+        try:
+            y = np.linalg.solve(H_sub, g[:k_done])
+        except np.linalg.LinAlgError:
+            y, _, _, _ = np.linalg.lstsq(H_sub, g[:k_done], rcond=None)
         x = x + V[:k_done].T @ y
+
+        if residuals[-1] <= tol or matvecs >= max_matvecs:
+            # Verify true residual without overrunning budget
+            true_rel = float(np.linalg.norm(b - A @ x) / b_norm)
+            residuals[-1] = true_rel
+            if true_rel <= tol or matvecs >= max_matvecs:
+                break
         r = b - A @ x
         matvecs += 1
-    return {"x": x, "residuals": residuals, "iters": len(residuals) - 1, "matvecs": matvecs}
+        residuals[-1] = float(np.linalg.norm(r) / b_norm)
+        work_curve[-1] = float(matvecs)
+
+    return {
+        "x": x,
+        "residuals": residuals,
+        "work_curve": work_curve,
+        "iters": len(residuals) - 1,
+        "matvecs": matvecs,
+        "work_units": float(matvecs),
+        "converged": bool(residuals[-1] <= tol),
+    }
 
 
 def _rb_gs_smooth(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, steps: int = 2) -> np.ndarray:
-    """Red-Black Gauss-Seidel smoother on 2D grid (with zero Dirichlet boundary padding)."""
     n = u.shape[0]
     inv_h2 = 1.0 / (h * h)
     denom = 2.0 * (eps_x + 1.0) * inv_h2
@@ -195,7 +234,6 @@ def _rb_gs_smooth(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, steps: i
     idx_i, idx_j = np.indices((n, n))
     red = (idx_i + idx_j) % 2 == 0
     black = ~red
-
     for _ in range(steps):
         for mask in (red, black):
             rhs = (
@@ -204,6 +242,25 @@ def _rb_gs_smooth(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, steps: i
                 + inv_h2 * (u_pad[:-2, 1:-1] + u_pad[2:, 1:-1])
             )
             u_pad[1:-1, 1:-1][mask] = rhs[mask] / denom
+    return u_pad[1:-1, 1:-1].copy()
+
+
+def _y_line_gs_smooth(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, steps: int = 2) -> np.ndarray:
+    """Zebra y-line Gauss-Seidel smoother: solves strongly-coupled vertical lines exactly via banded tridiagonal solve."""
+    n = u.shape[0]
+    inv_h2 = 1.0 / (h * h)
+    ab = np.zeros((3, n), dtype=np.float64)
+    ab[0, 1:] = -1.0 * inv_h2
+    ab[1, :] = 2.0 * (eps_x + 1.0) * inv_h2
+    ab[2, :-1] = -1.0 * inv_h2
+
+    u_pad = np.zeros((n + 2, n + 2), dtype=np.float64)
+    u_pad[1:-1, 1:-1] = u
+    for _ in range(steps):
+        for parity in (0, 1):
+            for j in range(parity, n, 2):
+                rhs = f[:, j] + eps_x * inv_h2 * (u_pad[1:-1, j] + u_pad[1:-1, j + 2])
+                u_pad[1:-1, j + 1] = solve_banded((1, 1), ab, rhs)
     return u_pad[1:-1, 1:-1].copy()
 
 
@@ -221,7 +278,6 @@ def _residual_2d(u: np.ndarray, f: np.ndarray, eps_x: float, h: float) -> np.nda
 
 
 def _restrict_fw(r_fine: np.ndarray) -> np.ndarray:
-    """Full-weighting 2D restriction from n_f = 2*n_c + 1 to n_c."""
     n_f = r_fine.shape[0]
     r_pad = np.zeros((n_f + 2, n_f + 2), dtype=np.float64)
     r_pad[1:-1, 1:-1] = r_fine
@@ -236,7 +292,6 @@ def _restrict_fw(r_fine: np.ndarray) -> np.ndarray:
 
 
 def _prolong_bilinear(e_coarse: np.ndarray) -> np.ndarray:
-    """Bilinear prolongation from n_c to n_f = 2*n_c + 1."""
     n_c = e_coarse.shape[0]
     n_f = 2 * n_c + 1
     ec = np.zeros((n_c + 2, n_c + 2), dtype=np.float64)
@@ -249,43 +304,58 @@ def _prolong_bilinear(e_coarse: np.ndarray) -> np.ndarray:
     return ef
 
 
-def _v_cycle(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, nu1: int = 2, nu2: int = 2) -> np.ndarray:
+def _v_cycle(u: np.ndarray, f: np.ndarray, eps_x: float, h: float, smoother: str = "point", nu1: int = 2, nu2: int = 2) -> np.ndarray:
     n = u.shape[0]
+    smooth_fn = _y_line_gs_smooth if smoother == "line" else _rb_gs_smooth
     if n <= 3:
-        return _rb_gs_smooth(u, f, eps_x, h, steps=25)
-    u = _rb_gs_smooth(u, f, eps_x, h, steps=nu1)
+        return _y_line_gs_smooth(u, f, eps_x, h, steps=20)
+    u = smooth_fn(u, f, eps_x, h, steps=nu1)
     r = _residual_2d(u, f, eps_x, h)
     r_c = _restrict_fw(r)
-    e_c = _v_cycle(np.zeros_like(r_c), r_c, eps_x, 2.0 * h, nu1=nu1, nu2=nu2)
+    e_c = _v_cycle(np.zeros_like(r_c), r_c, eps_x, 2.0 * h, smoother=smoother, nu1=nu1, nu2=nu2)
     u = u + _prolong_bilinear(e_c)
-    u = _rb_gs_smooth(u, f, eps_x, h, steps=nu2)
+    u = smooth_fn(u, f, eps_x, h, steps=nu2)
     return u
 
 
-def solve_multigrid_vcycle(n: int, b: np.ndarray, eps_x: float = 1.0, tol: float = 1e-8, max_cycles: int = 60) -> dict:
-    """Geometric Multigrid V-Cycle solver for 2D anisotropic Poisson (n = 2^k - 1)."""
-    if ((n + 1) & n) != 0:
-        raise ValueError("Multigrid requires n = 2^k - 1 (e.g., 15, 31, 63).")
+def solve_multigrid_vcycle(
+    n: int,
+    b: np.ndarray,
+    eps_x: float = 1.0,
+    tol: float = 1e-8,
+    max_cycles: int = 45,
+    smoother: str = "point",
+) -> dict:
+    """Geometric Multigrid V-Cycle solver (smoother='point' or 'line') for n = 2^k - 1 > 0."""
+    if n <= 0 or ((n + 1) & n) != 0:
+        raise ValueError(f"Multigrid requires n = 2^k - 1 > 0, got {n}")
+    if eps_x <= 0.0:
+        raise ValueError(f"eps_x must be > 0, got {eps_x}")
+    if b.shape != (n * n,):
+        raise ValueError(f"Expected b shape ({n*n},), got {b.shape}")
     h = 1.0 / (n + 1)
     f = b.reshape((n, n))
     u = np.zeros((n, n), dtype=np.float64)
     b_norm = float(np.linalg.norm(b))
     if b_norm == 0.0:
-        return {"x": u.ravel(), "residuals": [0.0], "iters": 0, "work_units": 0.0}
+        return {"x": u.ravel(), "residuals": [0.0], "work_curve": [0.0], "iters": 0, "work_units": 0.0, "converged": True}
     residuals = [1.0]
-    # Each V(2,2) cycle costs ~ (2+2+1) * (4/3) = ~6.67 fine-grid matvec work units
-    work_per_cycle = 6.67
-    for _ in range(max_cycles):
-        u = _v_cycle(u, f, eps_x, h, nu1=2, nu2=2)
+    work_curve = [0.0]
+    # Geometric series sum of fine-grid work units for V(2,2): (nu1 + nu2 + 1 residual) * 4/3; line-GS costs ~1.5x point-GS
+    work_per_cycle = (5.0 * 4.0 / 3.0) * (1.5 if smoother == "line" else 1.0)
+    for cyc in range(1, max_cycles + 1):
+        u = _v_cycle(u, f, eps_x, h, smoother=smoother, nu1=2, nu2=2)
         r = _residual_2d(u, f, eps_x, h)
         rel = float(np.linalg.norm(r) / b_norm)
         residuals.append(rel)
+        work_curve.append(round(cyc * work_per_cycle, 2))
         if rel <= tol:
             break
-    cycles = len(residuals) - 1
     return {
         "x": u.ravel(),
         "residuals": residuals,
-        "iters": cycles,
-        "work_units": round(cycles * work_per_cycle, 2),
+        "work_curve": work_curve,
+        "iters": len(residuals) - 1,
+        "work_units": work_curve[-1],
+        "converged": bool(residuals[-1] <= tol),
     }

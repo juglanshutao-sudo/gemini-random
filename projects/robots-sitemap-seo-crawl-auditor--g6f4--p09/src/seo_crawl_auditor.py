@@ -1,4 +1,4 @@
-"""Offline robots.txt (RFC 9309) & sitemap.xml crawlability auditor CLI."""
+"""Offline robots.txt (RFC 9309) & sitemap.xml crawlability auditor CLI (V2)."""
 
 from __future__ import annotations
 import argparse
@@ -7,10 +7,9 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
-
-ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$")
 
 
 @dataclass
@@ -21,7 +20,16 @@ class Finding:
     message: str
 
 
+def _valid_iso_date(val: str) -> bool:
+    try:
+        datetime.fromisoformat(val.replace("Z", "+00:00"))
+        return True
+    except ValueError:
+        return False
+
+
 def parse_robots(text: str) -> tuple[dict[str, list[tuple[str, str]]], list[str], list[Finding]]:
+    text = text.lstrip("\ufeff")
     groups: dict[str, list[tuple[str, str]]] = {}
     sitemaps: list[str] = []
     findings: list[Finding] = []
@@ -57,7 +65,6 @@ def parse_robots(text: str) -> tuple[dict[str, list[tuple[str, str]]], list[str]
             if p.scheme not in ("http", "https") or not p.netloc:
                 findings.append(Finding("ROB003", "HIGH", f"L{lineno}", f"Sitemap directive must be an absolute HTTP(S) URL: '{val}'"))
 
-    # Check if wildcard blocks entire site
     for rule, path in groups.get("*", []):
         if rule == "disallow" and path == "/":
             findings.append(Finding("ROB004", "HIGH", "User-agent: *", "Wildcard 'Disallow: /' blocks all crawlers from the entire site."))
@@ -67,14 +74,26 @@ def parse_robots(text: str) -> tuple[dict[str, list[tuple[str, str]]], list[str]
 def _pattern_to_regex(pattern: str) -> re.Pattern:
     end_anchor = pattern.endswith("$")
     core = pattern[:-1] if end_anchor else pattern
+    core = re.sub(r"\*+", "*", core)  # prevent ReDoS from repeated wildcards
     esc = re.escape(core).replace(r"\*", ".*")
     return re.compile("^" + esc + ("$" if end_anchor else ""))
 
 
-def is_allowed(groups: dict[str, list[tuple[str, str]]], user_agent: str, path: str) -> bool:
-    """RFC 9309 longest-match rule evaluation (Allow wins ties)."""
+def _select_agent_rules(groups: dict[str, list[tuple[str, str]]], user_agent: str) -> list[tuple[str, str]]:
     ag = user_agent.lower()
-    rules = groups.get(ag) if ag in groups else groups.get("*", [])
+    # RFC 9309 longest prefix match on product token before falling back to '*'
+    best_ag = None
+    for k in groups:
+        if k != "*" and ag.startswith(k):
+            if best_ag is None or len(k) > len(best_ag):
+                best_ag = k
+    if best_ag is not None:
+        return groups[best_ag]
+    return groups.get("*", [])
+
+
+def is_allowed(groups: dict[str, list[tuple[str, str]]], user_agent: str, path: str) -> bool:
+    rules = _select_agent_rules(groups, user_agent)
     best_len = -1
     best_allow = True
     for kind, pattern in rules:
@@ -88,20 +107,27 @@ def is_allowed(groups: dict[str, list[tuple[str, str]]], user_agent: str, path: 
     return best_allow
 
 
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
 def audit_sitemap_xml(xml_text: str, robots_groups: dict[str, list[tuple[str, str]]] | None = None) -> list[Finding]:
+    xml_text = xml_text.lstrip("\ufeff")
+    if "<!DOCTYPE" in xml_text.upper() or "<!ENTITY" in xml_text.upper():
+        return [Finding("MAP000", "HIGH", "sitemap.xml", "Rejected XML containing DOCTYPE/ENTITY declarations.")]
     findings: list[Finding] = []
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
         return [Finding("MAP000", "HIGH", "sitemap.xml", f"Invalid XML syntax: {exc}")]
 
-    urls = [el for el in root.iter() if el.tag.endswith("url")]
+    urls = [el for el in root if _local_tag(el.tag) == "url"]
     if len(urls) > 50_000:
         findings.append(Finding("MAP001", "HIGH", "sitemap.xml", f"Sitemap exceeds 50,000 URL protocol limit ({len(urls)})."))
     seen = set()
     for idx, url_el in enumerate(urls):
-        loc_el = next((c for c in url_el if c.tag.endswith("loc")), None)
-        lastmod_el = next((c for c in url_el if c.tag.endswith("lastmod")), None)
+        loc_el = next((c for c in url_el if _local_tag(c.tag) == "loc"), None)
+        lastmod_el = next((c for c in url_el if _local_tag(c.tag) == "lastmod"), None)
         if loc_el is None or not (loc_el.text or "").strip():
             findings.append(Finding("MAP002", "HIGH", f"url[{idx}]", "Missing <loc> element."))
             continue
@@ -114,10 +140,11 @@ def audit_sitemap_xml(xml_text: str, robots_groups: dict[str, list[tuple[str, st
         seen.add(loc)
         if lastmod_el is not None and (lastmod_el.text or "").strip():
             lm = lastmod_el.text.strip()
-            if not ISO_DATE_RE.match(lm):
+            if not _valid_iso_date(lm):
                 findings.append(Finding("MAP005", "MEDIUM", f"url[{idx}]", f"Invalid W3C ISO-8601 <lastmod>: '{lm}'"))
-        if robots_groups is not None and parsed.path:
-            if not is_allowed(robots_groups, "*", parsed.path):
+        if robots_groups is not None:
+            target = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+            if not is_allowed(robots_groups, "*", target):
                 findings.append(Finding("MAP006", "HIGH", f"url[{idx}]", f"Sitemap URL '{loc}' is blocked by robots.txt!"))
     return findings
 
@@ -131,10 +158,10 @@ def main(argv: list[str] | None = None) -> int:
     findings: list[Finding] = []
     groups = None
     if args.robots:
-        groups, _, rf = parse_robots(Path(args.robots).read_text(encoding="utf-8"))
+        groups, _, rf = parse_robots(Path(args.robots).read_text(encoding="utf-8-sig"))
         findings.extend(rf)
     if args.sitemap:
-        findings.extend(audit_sitemap_xml(Path(args.sitemap).read_text(encoding="utf-8"), groups))
+        findings.extend(audit_sitemap_xml(Path(args.sitemap).read_text(encoding="utf-8-sig"), groups))
     if args.as_json:
         print(json.dumps([asdict(f) for f in findings], indent=2))
     else:
