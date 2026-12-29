@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lotka–Volterra &amp; Rosenzweig–MacArthur Phase Space Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .plots { display: grid; grid-template-rows: 1fr 200px; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  canvas { width: 100%; height: 100%; background: #0a0e13; border: 1px solid var(--border); border-radius: 6px; }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 0.8rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Predator–Prey Phase Space &amp; Hopf Bifurcation Lab</h1>
+  <span style="font-size:0.84rem;color:#8b949e">RK4 Classic Lotka–Volterra vs Rosenzweig–MacArthur</span>
+</header>
+<main>
+  <section class="plots">
+    <div class="card">
+      <div style="font-size:0.84rem;color:#8b949e">Phase Portrait (Prey x vs Predator y) &amp; Nullclines</div>
+      <canvas id="phase" width="600" height="360"></canvas>
+    </div>
+    <div class="card">
+      <div style="font-size:0.84rem;color:#8b949e">Time Series (Green: Prey x, Orange: Predator y)</div>
+      <canvas id="series" width="600" height="160"></canvas>
+    </div>
+  </section>
+  <aside class="card">
+    <div class="ctrl">
+      <label>Ecological Model</label>
+      <select id="modelSelect">
+        <option value="rm">Rosenzweig–MacArthur (Paradox of Enrichment)</option>
+        <option value="lv">Classic Lotka–Volterra (Conserved Hamiltonian)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Carrying Capacity K (RM only) <span id="kVal">4.0</span></label>
+      <input id="kRange" type="range" min="1.2" max="8.0" step="0.1" value="4.0">
+    </div>
+    <div class="ctrl">
+      <label>Initial Prey x₀ <span id="x0Val">1.5</span></label>
+      <input id="x0Range" type="range" min="0.2" max="4.0" step="0.1" value="1.5">
+    </div>
+    <div class="ctrl">
+      <label>Initial Predator y₀ <span id="y0Val">1.0</span></label>
+      <input id="y0Range" type="range" min="0.2" max="3.0" step="0.1" value="1.0">
+    </div>
+    <div class="row">
+      <button id="runBtn" class="primary">Simulate RK4</button>
+      <button id="hopfBtn">Jump to Hopf Limit Cycle</button>
+    </div>
+    <div class="stat" id="metricsBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const phaseCv = document.getElementById('phase');
+  const pctx = phaseCv.getContext('2d');
+  const serCv = document.getElementById('series');
+  const sctx = serCv.getContext('2d');
+
+  // Classic LV: dx/dt = alpha*x - beta*x*y, dy/dt = delta*x*y - gamma*y
+  // RM: dx/dt = r*x*(1 - x/K) - a*x*y/(1 + h*x), dy/dt = e*a*x*y/(1 + h*x) - d*y
+  const LV = { alpha: 1.1, beta: 0.4, delta: 0.4, gamma: 0.8 };
+  const RM = { r: 1.0, a: 1.0, h: 0.5, e: 0.6, d: 0.35 };
+
+  function deriv(model, x, y, K) {
+    if (model === 'lv') {
+      return [
+        LV.alpha * x - LV.beta * x * y,
+        LV.delta * x * y - LV.gamma * y
+      ];
+    }
+    const resp = (RM.a * x * y) / (1 + RM.h * x);
+    return [
+      RM.r * x * (1 - x / K) - resp,
+      RM.e * resp - RM.d * y
+    ];
+  }
+
+  function hamiltonianLV(x, y) {
+    return LV.delta * x - LV.gamma * Math.log(Math.max(x, 1e-12)) + LV.beta * y - LV.alpha * Math.log(Math.max(y, 1e-12));
+  }
+
+  function rk4(model, x0, y0, K, dt, steps) {
+    const traj = [[x0, y0]];
+    let x = x0, y = y0;
+    for (let i = 0; i < steps; i++) {
+      const [k1x, k1y] = deriv(model, x, y, K);
+      const [k2x, k2y] = deriv(model, x + 0.5 * dt * k1x, y + 0.5 * dt * k1y, K);
+      const [k3x, k3y] = deriv(model, x + 0.5 * dt * k2x, y + 0.5 * dt * k2y, K);
+      const [k4x, k4y] = deriv(model, x + dt * k3x, y + dt * k3y, K);
+      x = Math.max(1e-6, x + (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x));
+      y = Math.max(1e-6, y + (dt / 6) * (k1y + 2 * k2y + 2 * k3y + k4y));
+      traj.push([x, y]);
+    }
+    return traj;
+  }
+
+  function simulate() {
+    const model = document.getElementById('modelSelect').value;
+    const K = +document.getElementById('kRange').value;
+    const x0 = +document.getElementById('x0Range').value;
+    const y0 = +document.getElementById('y0Range').value;
+    document.getElementById('kVal').textContent = K.toFixed(1);
+    document.getElementById('x0Val').textContent = x0.toFixed(1);
+    document.getElementById('y0Val').textContent = y0.toFixed(1);
+
+    const dt = 0.02, steps = 3000;
+    const traj = rk4(model, x0, y0, K, dt, steps);
+
+    // Phase portrait
+    const W = phaseCv.width, H = phaseCv.height;
+    pctx.clearRect(0, 0, W, H);
+    const maxX = Math.max(5.5, ...traj.map(p => p[0])) * 1.08;
+    const maxY = Math.max(4.5, ...traj.map(p => p[1])) * 1.08;
+    const pad = 34;
+    const sx = x => pad + (x / maxX) * (W - pad - 14);
+    const sy = y => (H - pad) - (y / maxY) * (H - pad - 14);
+
+    pctx.strokeStyle = '#30363d';
+    pctx.strokeRect(pad, 14, W - pad - 14, H - pad - 14);
+
+    // Nullclines for RM
+    if (model === 'rm') {
+      const xStar = RM.d / (RM.e * RM.a - RM.d * RM.h);
+      pctx.strokeStyle = 'rgba(240,136,62,0.5)';
+      pctx.setLineDash([5, 4]);
+      pctx.beginPath();
+      pctx.moveTo(sx(xStar), sy(0));
+      pctx.lineTo(sx(xStar), sy(maxY));
+      pctx.stroke();
+
+      pctx.strokeStyle = 'rgba(63,185,80,0.5)';
+      pctx.beginPath();
+      for (let i = 0; i <= 120; i++) {
+        const xv = (i / 120) * K;
+        const yv = (RM.r / RM.a) * (1 - xv / K) * (1 + RM.h * xv);
+        if (i === 0) pctx.moveTo(sx(xv), sy(yv));
+        else pctx.lineTo(sx(xv), sy(yv));
+      }
+      pctx.stroke();
+      pctx.setLineDash([]);
+    }
+
+    pctx.strokeStyle = '#58a6ff';
+    pctx.lineWidth = 1.6;
+    pctx.beginPath();
+    traj.forEach(([x, y], i) => {
+      if (i === 0) pctx.moveTo(sx(x), sy(y));
+      else pctx.lineTo(sx(x), sy(y));
+    });
+    pctx.stroke();
+
+    // Start & end markers
+    pctx.fillStyle = '#3fb950';
+    pctx.beginPath(); pctx.arc(sx(x0), sy(y0), 4, 0, Math.PI * 2); pctx.fill();
+    const last = traj[traj.length - 1];
+    pctx.fillStyle = '#f0883e';
+    pctx.beginPath(); pctx.arc(sx(last[0]), sy(last[1]), 4, 0, Math.PI * 2); pctx.fill();
+
+    // Time series
+    const SW = serCv.width, SH = serCv.height;
+    sctx.clearRect(0, 0, SW, SH);
+    const maxV = Math.max(maxX, maxY);
+    const drawCurve = (idx, color) => {
+      sctx.strokeStyle = color;
+      sctx.lineWidth = 1.5;
+      sctx.beginPath();
+      traj.forEach((p, i) => {
+        const px = 20 + (i / traj.length) * (SW - 30);
+        const py = (SH - 16) - (p[idx] / maxV) * (SH - 28);
+        if (i === 0) sctx.moveTo(px, py);
+        else sctx.lineTo(px, py);
+      });
+      sctx.stroke();
+    };
+    drawCurve(0, '#3fb950');
+    drawCurve(1, '#f0883e');
+
+    if (model === 'lv') {
+      const H0 = hamiltonianLV(x0, y0);
+      let maxDrift = 0;
+      for (const [x, y] of traj) maxDrift = Math.max(maxDrift, Math.abs(hamiltonianLV(x, y) - H0));
+      document.getElementById('metricsBox').innerHTML =
+        `<b>Classic Lotka–Volterra (RK4, dt=0.02)</b><br>Initial Hamiltonian H₀: ${H0.toFixed(6)}<br>Max |ΔH| Drift (T=60): ${maxDrift.toExponential(2)}<br>Center Equilibrium: (${(LV.gamma / LV.delta).toFixed(2)}, ${(LV.alpha / LV.beta).toFixed(2)})`;
+    } else {
+      const xStar = RM.d / (RM.e * RM.a - RM.d * RM.h);
+      const kCrit = (1 / RM.h) + 2 * xStar;
+      const regime = K > kCrit ? 'Unstable focus → Limit Cycle (Hopf!)' : 'Stable spiral equilibrium';
+      document.getElementById('metricsBox').innerHTML =
+        `<b>Rosenzweig–MacArthur</b><br>Coexistence x*: ${xStar.toFixed(3)}<br>Hopf Threshold K<sub>crit</sub>: ${kCrit.toFixed(3)}<br>Regime (K=${K.toFixed(1)}): <b>${regime}</b>`;
+    }
+  }
+
+  document.getElementById('runBtn').addEventListener('click', simulate);
+  document.getElementById('modelSelect').addEventListener('change', simulate);
+  document.getElementById('kRange').addEventListener('input', simulate);
+  document.getElementById('x0Range').addEventListener('input', simulate);
+  document.getElementById('y0Range').addEventListener('input', simulate);
+  document.getElementById('hopfBtn').addEventListener('click', () => {
+    document.getElementById('modelSelect').value = 'rm';
+    document.getElementById('kRange').value = 5.5;
+    simulate();
+  });
+  simulate();
+})();
+</script>
+</body>
+</html>

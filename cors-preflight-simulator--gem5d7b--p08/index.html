@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Offline CORS &amp; Preflight Policy Debugger</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.1rem; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font-size: 0.95rem; color: #58a6ff; }
+  label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 4px; }
+  input, select, textarea { width: 100%; background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 700; }
+  .pass { background: #14361d; color: #3fb950; border: 1px solid #2ea043; }
+  .fail { background: #3d1418; color: #f85149; border: 1px solid #f85149; }
+  .item { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; font-size: 0.82rem; line-height: 1.45; }
+  .item.err { border-left: 3px solid #f85149; }
+  .item.warn { border-left: 3px solid #d29922; }
+  .item.ok { border-left: 3px solid #3fb950; }
+  pre { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.78rem; overflow-x: auto; color: #a5d6ff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Offline CORS &amp; Preflight Policy Debugger</h1>
+  <span style="font-size:0.84rem;color:#8b949e">WHATWG Fetch Standard Simulator</span>
+</header>
+<main>
+  <section class="card">
+    <h2>1. Browser Request &amp; Server Response Headers</h2>
+    <div class="row" id="presets">
+      <button data-p="credWildcard">Creds + Wildcard Bug</button>
+      <button data-p="jsonAuth">JSON + Bearer Preflight</button>
+      <button data-p="simpleOk">Simple GET Pass</button>
+      <button data-p="varyMissing">Dynamic Origin Missing Vary</button>
+    </div>
+    <div>
+      <label>Page Origin</label>
+      <input id="reqOrigin" value="https://app.example.com">
+    </div>
+    <div>
+      <label>Target API URL</label>
+      <input id="reqUrl" value="https://api.example.com/v1/orders">
+    </div>
+    <div class="row">
+      <div style="flex:1">
+        <label>HTTP Method</label>
+        <select id="reqMethod">
+          <option>GET</option><option>HEAD</option><option selected>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label>Credentials Mode</label>
+        <select id="reqCreds">
+          <option value="omit">omit</option>
+          <option value="same-origin">same-origin</option>
+          <option value="include" selected>include (cookies/auth)</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label>Custom Request Headers (one per line: Name: Value)</label>
+      <textarea id="reqHeaders">Content-Type: application/json
+Authorization: Bearer tok_demo</textarea>
+    </div>
+    <div>
+      <label>Server Response Headers (Preflight / Actual)</label>
+      <textarea id="resHeaders">Access-Control-Allow-Origin: *
+Access-Control-Allow-Credentials: true
+Access-Control-Allow-Methods: GET, POST
+Access-Control-Allow-Headers: Content-Type</textarea>
+    </div>
+    <button id="runBtn" class="primary">Evaluate CORS Policy</button>
+  </section>
+  <section class="card">
+    <h2>2. Fetch Standard Evaluation &amp; Fix</h2>
+    <div id="verdictBox"></div>
+    <div id="findings" style="display:flex;flex-direction:column;gap:8px;"></div>
+    <div>
+      <label>Recommended Server Response Headers</label>
+      <pre id="fixHeaders"></pre>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const SIMPLE_METHODS = new Set(['GET', 'HEAD', 'POST']);
+  const SIMPLE_CT = new Set(['application/x-www-form-urlencoded', 'multipart/form-data', 'text/plain']);
+  const SAFELIST_HEADERS = new Set(['accept', 'accept-language', 'content-language', 'content-type']);
+
+  function parseHeaders(text) {
+    const map = new Map();
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || !line.includes(':')) continue;
+      const idx = line.indexOf(':');
+      const k = line.slice(0, idx).trim().toLowerCase();
+      const v = line.slice(idx + 1).trim();
+      if (map.has(k)) map.get(k).push(v);
+      else map.set(k, [v]);
+    }
+    return map;
+  }
+
+  function evaluate() {
+    const origin = document.getElementById('reqOrigin').value.trim();
+    const targetUrl = document.getElementById('reqUrl').value.trim();
+    const method = document.getElementById('reqMethod').value.trim().toUpperCase();
+    const creds = document.getElementById('reqCreds').value;
+    const reqH = parseHeaders(document.getElementById('reqHeaders').value);
+    const resH = parseHeaders(document.getElementById('resHeaders').value);
+
+    const findings = [];
+    let blocked = false;
+    let targetOrigin = '';
+    try { targetOrigin = new URL(targetUrl).origin; } catch {
+      findings.push({ level: 'err', msg: 'Invalid Target API URL.' });
+      blocked = true;
+    }
+
+    if (!blocked && origin === targetOrigin) {
+      findings.push({ level: 'ok', msg: 'Same-origin request: CORS checks do not apply.' });
+      renderOutput(false, findings, '# No CORS headers required for same-origin requests.');
+      return;
+    }
+
+    // Determine if preflight is triggered
+    const nonSimpleHeaders = [];
+    for (const [k, arr] of reqH.entries()) {
+      const v = arr.join(', ');
+      if (!SAFELIST_HEADERS.has(k)) {
+        nonSimpleHeaders.push(k);
+      } else if (k === 'content-type') {
+        const mime = v.split(';')[0].trim().toLowerCase();
+        if (!SIMPLE_CT.has(mime)) nonSimpleHeaders.push('content-type');
+      }
+    }
+    const needsPreflight = !SIMPLE_METHODS.has(method) || nonSimpleHeaders.length > 0;
+    findings.push({
+      level: needsPreflight ? 'warn' : 'ok',
+      msg: needsPreflight
+        ? `Preflight OPTIONS required (method=${method}, non-safelisted headers=[${nonSimpleHeaders.join(', ') || 'none'}]).`
+        : 'Simple CORS request (no OPTIONS preflight required).'
+    });
+
+    const acaoList = resH.get('access-control-allow-origin') || [];
+    const acao = (acaoList[0] || '').trim();
+    const acac = (resH.get('access-control-allow-credentials') || [''])[0].trim();
+    const acam = (resH.get('access-control-allow-methods') || ['']).join(',').split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+    const acah = (resH.get('access-control-allow-headers') || ['']).join(',').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    const vary = (resH.get('vary') || ['']).join(',').toLowerCase();
+
+    if (acaoList.length > 1 || acao.includes(',')) {
+      blocked = true;
+      findings.push({ level: 'err', msg: 'Fetch Standard Violation: Multiple Access-Control-Allow-Origin values are forbidden.' });
+    } else if (!acao) {
+      blocked = true;
+      findings.push({ level: 'err', msg: 'Missing Access-Control-Allow-Origin header.' });
+    } else if (creds === 'include' && acao === '*') {
+      blocked = true;
+      findings.push({ level: 'err', msg: 'Fetch Standard Violation: Access-Control-Allow-Origin cannot be "*" when credentials mode is "include".' });
+    } else if (acao !== '*' && acao !== origin) {
+      blocked = true;
+      findings.push({ level: 'err', msg: `Origin mismatch: ACAO "${acao}" does not match request origin "${origin}".` });
+    } else {
+      findings.push({ level: 'ok', msg: `Access-Control-Allow-Origin matches ("${acao}").` });
+    }
+
+    if (creds === 'include' && acac !== 'true') {
+      blocked = true;
+      findings.push({ level: 'err', msg: 'Credentials mode is "include" but Access-Control-Allow-Credentials is not literally "true".' });
+    }
+
+    if (needsPreflight) {
+      const methodAllowed = acam.includes(method) || (creds !== 'include' && acam.includes('*'));
+      if (!SIMPLE_METHODS.has(method) && !methodAllowed) {
+        blocked = true;
+        findings.push({ level: 'err', msg: `Preflight rejected: method ${method} not listed in Access-Control-Allow-Methods.` });
+      }
+      const missingH = nonSimpleHeaders.filter(h => {
+        if (acah.includes(h)) return false;
+        if (acah.includes('*') && creds !== 'include' && h !== 'authorization') return false;
+        return true;
+      });
+      if (missingH.length > 0) {
+        blocked = true;
+        findings.push({ level: 'err', msg: `Preflight rejected: header(s) [${missingH.join(', ')}] missing from Access-Control-Allow-Headers (note: Authorization requires explicit listing even with "*").` });
+      }
+    }
+
+    if (acao && acao !== '*' && !vary.split(',').map(s => s.trim()).includes('origin')) {
+      findings.push({ level: 'warn', msg: 'Caching pitfall: Specific ACAO origin set without "Vary: Origin" — CDNs/proxies may serve wrong origin.' });
+    }
+
+    const fixLines = [
+      `Access-Control-Allow-Origin: ${creds === 'include' ? origin : (acao === '*' ? '*' : origin)}`,
+      ...(creds === 'include' ? ['Access-Control-Allow-Credentials: true'] : []),
+      ...(needsPreflight ? [
+        `Access-Control-Allow-Methods: ${Array.from(new Set(['GET', 'POST', method])).join(', ')}`,
+        `Access-Control-Allow-Headers: ${Array.from(new Set(['Content-Type', ...nonSimpleHeaders])).join(', ')}`,
+        'Access-Control-Max-Age: 600'
+      ] : []),
+      ...(creds === 'include' || acao !== '*' ? ['Vary: Origin'] : [])
+    ];
+    renderOutput(blocked, findings, fixLines.join('\n'));
+  }
+
+  function renderOutput(blocked, findings, fixText) {
+    document.getElementById('verdictBox').innerHTML = blocked
+      ? '<span class="badge fail">BLOCKED BY BROWSER CORS POLICY</span>'
+      : '<span class="badge pass">ALLOWED BY CORS POLICY</span>';
+    const box = document.getElementById('findings');
+    box.innerHTML = '';
+    for (const f of findings) {
+      const div = document.createElement('div');
+      div.className = `item ${f.level}`;
+      div.textContent = f.msg;
+      box.appendChild(div);
+    }
+    document.getElementById('fixHeaders').textContent = fixText;
+  }
+
+  const PRESETS = {
+    credWildcard: {
+      origin: 'https://app.example.com', url: 'https://api.example.com/v1/orders', method: 'POST', creds: 'include',
+      reqH: 'Content-Type: application/json\nAuthorization: Bearer tok_demo',
+      resH: 'Access-Control-Allow-Origin: *\nAccess-Control-Allow-Credentials: true\nAccess-Control-Allow-Methods: GET, POST\nAccess-Control-Allow-Headers: Content-Type'
+    },
+    jsonAuth: {
+      origin: 'https://portal.acme.dev', url: 'https://api.acme.dev/users/42', method: 'PATCH', creds: 'omit',
+      reqH: 'Content-Type: application/json\nAuthorization: Bearer xyz',
+      resH: 'Access-Control-Allow-Origin: *\nAccess-Control-Allow-Methods: GET, POST, PATCH\nAccess-Control-Allow-Headers: *'
+    },
+    simpleOk: {
+      origin: 'https://site.example.org', url: 'https://cdn.example.net/data.txt', method: 'GET', creds: 'omit',
+      reqH: 'Accept: text/plain',
+      resH: 'Access-Control-Allow-Origin: *'
+    },
+    varyMissing: {
+      origin: 'https://shop.example.com', url: 'https://api.example.com/cart', method: 'GET', creds: 'include',
+      reqH: '',
+      resH: 'Access-Control-Allow-Origin: https://shop.example.com\nAccess-Control-Allow-Credentials: true'
+    }
+  };
+
+  document.getElementById('presets').addEventListener('click', (e) => {
+    const key = e.target.dataset.p;
+    if (!key || !PRESETS[key]) return;
+    const p = PRESETS[key];
+    document.getElementById('reqOrigin').value = p.origin;
+    document.getElementById('reqUrl').value = p.url;
+    document.getElementById('reqMethod').value = p.method;
+    document.getElementById('reqCreds').value = p.creds;
+    document.getElementById('reqHeaders').value = p.reqH;
+    document.getElementById('resHeaders').value = p.resH;
+    evaluate();
+  });
+  document.getElementById('runBtn').addEventListener('click', evaluate);
+  evaluate();
+})();
+</script>
+</body>
+</html>

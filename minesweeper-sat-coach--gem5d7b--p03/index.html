@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minesweeper Constraint &amp; Probability Coach</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.1rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .board-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; overflow: auto; }
+  .board { display: grid; gap: 3px; user-select: none; }
+  .cell { width: 32px; height: 32px; border-radius: 4px; border: 1px solid #30363d; background: #21262d; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.88rem; cursor: pointer; position: relative; }
+  .cell.open { background: #0d1117; border-color: #21262d; cursor: default; }
+  .cell.mine { background: #6e1c1c; color: #ff7b72; }
+  .cell.flag { background: #2d2116; color: #f0883e; }
+  .cell.hint-safe { box-shadow: inset 0 0 0 2px #3fb950; background: #142c1d; }
+  .cell.hint-mine { box-shadow: inset 0 0 0 2px #f85149; background: #36171a; }
+  .cell.hint-best { box-shadow: inset 0 0 0 2px #58a6ff; }
+  .prob { position: absolute; bottom: 1px; right: 2px; font-size: 0.56rem; font-weight: 600; color: #a5d6ff; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.83rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 1rem; font-weight: 600; margin-top: 2px; }
+  .log { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; color: #c9d1d9; line-height: 1.45; min-height: 76px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Minesweeper Constraint &amp; Probability Coach</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Exact Connected-Component Frontier Solver</span>
+</header>
+<main>
+  <section class="board-wrap">
+    <div id="board" class="board"></div>
+    <div style="font-size:0.8rem;color:#8b949e">Left-click: Reveal · Right-click: Flag · First click always opens a safe zero-region</div>
+  </section>
+  <aside class="sidebar">
+    <div class="row">
+      <select id="diffSelect">
+        <option value="9,9,10">Beginner (9×9, 10)</option>
+        <option value="12,12,22" selected>Intermediate (12×12, 22)</option>
+        <option value="14,16,38">Advanced (14×16, 38)</option>
+      </select>
+      <button id="newBtn" class="primary">New Game</button>
+    </div>
+    <div class="row">
+      <button id="analyzeBtn">Analyze Frontier</button>
+      <button id="autoStepBtn">Auto Safe Step</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Mines Remaining</div><div class="v" id="stMines">22</div></div>
+      <div class="stat"><div class="k">Status</div><div class="v" id="stStatus">Ready</div></div>
+      <div class="stat"><div class="k">Certain Safe</div><div class="v" id="stSafe">0</div></div>
+      <div class="stat"><div class="k">Certain Mines</div><div class="v" id="stMineFound">0</div></div>
+    </div>
+    <div class="log" id="coachLog">Click any square to begin. Use "Analyze Frontier" to compute exact mine probabilities via connected-component backtracking.</div>
+  </aside>
+</main>
+<script>
+(() => {
+  const NUM_COLORS = ['', '#58a6ff', '#3fb950', '#f85149', '#a371f7', '#f0883e', '#39c5cf', '#d2a8ff', '#8b949e'];
+  let R = 12, C = 12, M = 22;
+  let mines = [], revealed = [], flagged = [], adj = [];
+  let started = false, gameOver = false;
+  let analysis = null;
+
+  function neighbors(r, c) {
+    const out = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < R && nc >= 0 && nc < C) out.push([nr, nc]);
+      }
+    }
+    return out;
+  }
+
+  function newGame() {
+    const parts = document.getElementById('diffSelect').value.split(',').map(Number);
+    R = parts[0]; C = parts[1]; M = parts[2];
+    mines = Array.from({ length: R }, () => Array(C).fill(false));
+    revealed = Array.from({ length: R }, () => Array(C).fill(false));
+    flagged = Array.from({ length: R }, () => Array(C).fill(false));
+    adj = Array.from({ length: R }, () => Array(C).fill(0));
+    started = false;
+    gameOver = false;
+    analysis = null;
+    document.getElementById('stStatus').textContent = 'Ready';
+    document.getElementById('coachLog').textContent = 'Click any square to begin.';
+    render();
+  }
+
+  function placeMines(safeR, safeC) {
+    const forbidden = new Set();
+    forbidden.add(`${safeR},${safeC}`);
+    for (const [nr, nc] of neighbors(safeR, safeC)) forbidden.add(`${nr},${nc}`);
+    const pool = [];
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        if (!forbidden.has(`${r},${c}`)) pool.push([r, c]);
+      }
+    }
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    for (let i = 0; i < Math.min(M, pool.length); i++) {
+      mines[pool[i][0]][pool[i][1]] = true;
+    }
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        adj[r][c] = neighbors(r, c).filter(([nr, nc]) => mines[nr][nc]).length;
+      }
+    }
+    started = true;
+  }
+
+  function reveal(r, c) {
+    if (gameOver || revealed[r][c] || flagged[r][c]) return;
+    if (!started) placeMines(r, c);
+    if (mines[r][c]) {
+      revealed[r][c] = true;
+      gameOver = true;
+      document.getElementById('stStatus').textContent = 'Boom!';
+      for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) if (mines[i][j]) revealed[i][j] = true;
+      analysis = null;
+      render();
+      return;
+    }
+    const queue = [[r, c]];
+    revealed[r][c] = true;
+    while (queue.length) {
+      const [cr, cc] = queue.shift();
+      if (adj[cr][cc] === 0) {
+        for (const [nr, nc] of neighbors(cr, cc)) {
+          if (!revealed[nr][nc] && !flagged[nr][nc] && !mines[nr][nc]) {
+            revealed[nr][nc] = true;
+            queue.push([nr, nc]);
+          }
+        }
+      }
+    }
+    analysis = null;
+    checkWin();
+    render();
+  }
+
+  function checkWin() {
+    let unrevealed = 0;
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (!revealed[r][c]) unrevealed++;
+    if (unrevealed === M) {
+      gameOver = true;
+      document.getElementById('stStatus').textContent = 'Solved!';
+    }
+  }
+
+  function analyzeFrontier() {
+    if (!started || gameOver) return null;
+    const varIndex = new Map();
+    const vars = [];
+    const constraints = [];
+
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        if (!revealed[r][c] || adj[r][c] === 0) continue;
+        let flagCnt = 0;
+        const unknowns = [];
+        for (const [nr, nc] of neighbors(r, c)) {
+          if (flagged[nr][nc]) flagCnt++;
+          else if (!revealed[nr][nc]) {
+            const key = `${nr},${nc}`;
+            if (!varIndex.has(key)) {
+              varIndex.set(key, vars.length);
+              vars.push([nr, nc]);
+            }
+            unknowns.push(varIndex.get(key));
+          }
+        }
+        if (unknowns.length > 0) {
+          constraints.push({ vars: unknowns, target: adj[r][c] - flagCnt });
+        }
+      }
+    }
+
+    const probs = new Map();
+    const certainSafe = [];
+    const certainMine = [];
+    let contradiction = false;
+    let usedFallback = false;
+
+    // Connected components of frontier variables
+    const adjV = Array.from({ length: vars.length }, () => new Set());
+    const varCons = Array.from({ length: vars.length }, () => []);
+    constraints.forEach((con, ci) => {
+      for (const v of con.vars) {
+        varCons[v].push(ci);
+        for (const u of con.vars) if (u !== v) adjV[v].add(u);
+      }
+    });
+
+    const visited = new Uint8Array(vars.length);
+    for (let i = 0; i < vars.length; i++) {
+      if (visited[i]) continue;
+      const comp = [];
+      const stack = [i];
+      visited[i] = 1;
+      while (stack.length) {
+        const u = stack.pop();
+        comp.push(u);
+        for (const w of adjV[u]) {
+          if (!visited[w]) { visited[w] = 1; stack.push(w); }
+        }
+      }
+      const compCons = new Set();
+      for (const u of comp) for (const ci of varCons[u]) compCons.add(ci);
+      const consList = Array.from(compCons).map(ci => constraints[ci]);
+
+      if (comp.length <= 18) {
+        const assign = new Int8Array(vars.length).fill(-1);
+        const mineHits = new Float64Array(comp.length);
+        let validSol = 0;
+
+        function checkPartial() {
+          for (const con of consList) {
+            let ones = 0, unks = 0;
+            for (const v of con.vars) {
+              if (assign[v] === 1) ones++;
+              else if (assign[v] === -1) unks++;
+            }
+            if (ones > con.target || ones + unks < con.target) return false;
+          }
+          return true;
+        }
+
+        function dfs(idx) {
+          if (idx === comp.length) {
+            validSol++;
+            for (let k = 0; k < comp.length; k++) if (assign[comp[k]] === 1) mineHits[k]++;
+            return;
+          }
+          const v = comp[idx];
+          for (const val of [0, 1]) {
+            assign[v] = val;
+            if (checkPartial()) dfs(idx + 1);
+          }
+          assign[v] = -1;
+        }
+        dfs(0);
+        if (validSol === 0) { contradiction = true; } else {
+          for (let k = 0; k < comp.length; k++) {
+            const p = mineHits[k] / validSol;
+            const [r, c] = vars[comp[k]];
+            const key = `${r},${c}`;
+            probs.set(key, p);
+            if (p === 0) certainSafe.push([r, c]);
+            else if (p === 1) certainMine.push([r, c]);
+          }
+        }
+      } else {
+        usedFallback = true;
+        for (const con of consList) {
+          if (con.target < 0 || con.target > con.vars.length) { contradiction = true; continue; }
+          if (con.target === 0) {
+            for (const v of con.vars) {
+              const [r, c] = vars[v];
+              const key = `${r},${c}`;
+              if (!probs.has(key)) { probs.set(key, 0); certainSafe.push([r, c]); }
+            }
+          } else if (con.target === con.vars.length) {
+            for (const v of con.vars) {
+              const [r, c] = vars[v];
+              const key = `${r},${c}`;
+              if (!probs.has(key)) { probs.set(key, 1); certainMine.push([r, c]); }
+            }
+          }
+        }
+      }
+    }
+
+    let bestGuess = null, bestProb = 2;
+    for (const [key, p] of probs.entries()) {
+      if (p < bestProb) { bestProb = p; bestGuess = key; }
+    }
+    analysis = { probs, certainSafe, certainMine, bestGuess, bestProb };
+    document.getElementById('stSafe').textContent = certainSafe.length;
+    document.getElementById('stMineFound').textContent = certainMine.length;
+    const label = usedFallback ? 'Partial heuristic solver' : 'Exact solver';
+    if (contradiction) {
+      document.getElementById('coachLog').textContent = 'Contradiction detected in current flags! Check for a misplaced flag.';
+    } else if (certainSafe.length > 0 || certainMine.length > 0) {
+      document.getElementById('coachLog').textContent = `${label} found ${certainSafe.length} guaranteed safe cell(s) (green) and ${certainMine.length} guaranteed mine(s) (red).`;
+    } else if (bestGuess) {
+      document.getElementById('coachLog').textContent = `No deterministic move. Lowest-risk frontier cell highlighted in blue (${(bestProb * 100).toFixed(1)}% mine risk).`;
+    } else {
+      document.getElementById('coachLog').textContent = 'No active frontier constraints.';
+    }
+    render();
+    return analysis;
+  }
+
+  function render() {
+    const boardEl = document.getElementById('board');
+    boardEl.style.gridTemplateColumns = `repeat(${C}, 32px)`;
+    boardEl.innerHTML = '';
+    let flags = 0;
+    for (let r = 0; r < R; r++) {
+      for (let c = 0; c < C; c++) {
+        if (flagged[r][c]) flags++;
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        const key = `${r},${c}`;
+        if (revealed[r][c]) {
+          cell.classList.add('open');
+          if (mines[r][c]) {
+            cell.classList.add('mine');
+            cell.textContent = '💣';
+          } else if (adj[r][c] > 0) {
+            cell.textContent = adj[r][c];
+            cell.style.color = NUM_COLORS[adj[r][c]];
+          }
+        } else if (flagged[r][c]) {
+          cell.classList.add('flag');
+          cell.textContent = '⚑';
+        } else if (analysis && analysis.probs.has(key)) {
+          const p = analysis.probs.get(key);
+          if (p === 0) cell.classList.add('hint-safe');
+          else if (p === 1) cell.classList.add('hint-mine');
+          else if (analysis.bestGuess === key) cell.classList.add('hint-best');
+          const badge = document.createElement('span');
+          badge.className = 'prob';
+          badge.textContent = `${Math.round(p * 100)}%`;
+          cell.appendChild(badge);
+        }
+        cell.addEventListener('click', () => reveal(r, c));
+        cell.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          if (gameOver || revealed[r][c]) return;
+          flagged[r][c] = !flagged[r][c];
+          analysis = null;
+          render();
+        });
+        boardEl.appendChild(cell);
+      }
+    }
+    document.getElementById('stMines').textContent = M - flags;
+  }
+
+  document.getElementById('newBtn').addEventListener('click', newGame);
+  document.getElementById('diffSelect').addEventListener('change', newGame);
+  document.getElementById('analyzeBtn').addEventListener('click', analyzeFrontier);
+  document.getElementById('autoStepBtn').addEventListener('click', () => {
+    const res = analyzeFrontier();
+    if (!res) return;
+    for (const [r, c] of res.certainMine) flagged[r][c] = true;
+    for (const [r, c] of res.certainSafe) reveal(r, c);
+    render();
+  });
+
+  newGame();
+})();
+</script>
+</body>
+</html>
