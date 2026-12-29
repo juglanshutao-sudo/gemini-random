@@ -1,32 +1,30 @@
 import argparse
 import datetime
 import json
+import os
+import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 def split_pem_certs(pem_text):
-    certs = []
-    cur = []
-    in_cert = False
+    certs, cur, in_cert = [], [], False
     for line in pem_text.splitlines():
         if "-----BEGIN CERTIFICATE-----" in line:
-            in_cert = True
-            cur = [line]
+            in_cert = True; cur = [line]
         elif "-----END CERTIFICATE-----" in line and in_cert:
-            cur.append(line)
-            certs.append("\n".join(cur) + "\n")
-            in_cert = False
+            cur.append(line); certs.append("\n".join(cur) + "\n"); in_cert = False
         elif in_cert:
             cur.append(line)
     return certs
 
 def inspect_cert_openssl(pem_str):
+    env = dict(os.environ, LC_ALL="C")
     with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=True) as f:
-        f.write(pem_str)
-        f.flush()
-        r = subprocess.run(["openssl", "x509", "-in", f.name, "-noout", "-text", "-subject", "-issuer", "-dates"], capture_output=True, text=True)
+        f.write(pem_str); f.flush()
+        r = subprocess.run(["openssl", "x509", "-in", f.name, "-noout", "-text", "-subject", "-issuer", "-dates"],
+                           capture_output=True, text=True, env=env)
         if r.returncode != 0:
             raise ValueError(f"Invalid X.509 PEM: {r.stderr.strip()}")
         return r.stdout
@@ -36,11 +34,17 @@ def audit_pem_chain(pem_text, warn_days=30, now_utc=None):
     certs = split_pem_certs(pem_text)
     if not certs:
         return [{"id": "TLS000", "severity": "CRITICAL", "msg": "No PEM CERTIFICATE blocks found"}]
-    findings = []
-    parsed = []
+    findings, parsed = [], []
     for idx, c in enumerate(certs):
-        txt = inspect_cert_openssl(c)
-        subj, iss, not_after, not_before, sig_alg, key_bits, has_san, is_ca = "", "", None, None, "", 0, False, False
+        try:
+            txt = inspect_cert_openssl(c)
+        except ValueError as exc:
+            findings.append({"id": "TLS009", "severity": "CRITICAL", "cert": idx, "msg": str(exc)})
+            continue
+        subj = iss = sig_alg = pub_alg = ""
+        not_after = not_before = None
+        key_bits = 0
+        has_san = is_ca = False
         for line in txt.splitlines():
             s = line.strip()
             if s.startswith("subject="):
@@ -48,15 +52,20 @@ def audit_pem_chain(pem_text, warn_days=30, now_utc=None):
             elif s.startswith("issuer="):
                 iss = s[len("issuer="):].strip()
             elif s.startswith("notAfter="):
-                dt_s = s[len("notAfter="):].strip()
-                not_after = datetime.datetime.strptime(dt_s, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
+                try:
+                    not_after = datetime.datetime.strptime(s[len("notAfter="):].strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
+                except ValueError:
+                    pass
             elif s.startswith("notBefore="):
-                dt_s = s[len("notBefore="):].strip()
-                not_before = datetime.datetime.strptime(dt_s, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
+                try:
+                    not_before = datetime.datetime.strptime(s[len("notBefore="):].strip(), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=datetime.timezone.utc)
+                except ValueError:
+                    pass
             elif "Signature Algorithm:" in s and not sig_alg:
                 sig_alg = s.split(":", 1)[1].strip().lower()
+            elif "Public Key Algorithm:" in s and not pub_alg:
+                pub_alg = s.split(":", 1)[1].strip().lower()
             elif "Public-Key:" in s:
-                import re
                 m = re.search(r"(\d+)\s+bit", s)
                 if m:
                     key_bits = int(m.group(1))
@@ -69,19 +78,21 @@ def audit_pem_chain(pem_text, warn_days=30, now_utc=None):
         if not_after is not None:
             rem_days = (not_after - now).total_seconds() / 86400.0
             if rem_days < 0:
-                findings.append({"id": "TLS001", "severity": "CRITICAL", "cert": idx, "msg": f"Certificate #{idx} expired {abs(rem_days):.1f} days ago"})
+                findings.append({"id": "TLS001", "severity": "CRITICAL", "cert": idx, "msg": f"Cert #{idx} expired {abs(rem_days):.1f} days ago"})
             elif rem_days < warn_days:
-                findings.append({"id": "TLS002", "severity": "HIGH", "cert": idx, "msg": f"Certificate #{idx} expires in {rem_days:.1f} days (<{warn_days}d)"})
+                findings.append({"id": "TLS002", "severity": "HIGH", "cert": idx, "msg": f"Cert #{idx} expires in {rem_days:.1f} days"})
         if not_before is not None and now < not_before:
-            findings.append({"id": "TLS003", "severity": "CRITICAL", "cert": idx, "msg": f"Certificate #{idx} is not yet valid"})
+            findings.append({"id": "TLS003", "severity": "CRITICAL", "cert": idx, "msg": f"Cert #{idx} not yet valid"})
         if any(w in sig_alg for w in ("sha1", "md5")):
             findings.append({"id": "TLS004", "severity": "CRITICAL", "cert": idx, "msg": f"Weak signature algorithm: {sig_alg}"})
-        if "rsa" in txt.lower() and 0 < key_bits < 2048:
+        if "rsaencryption" in pub_alg and 0 < key_bits < 2048:
             findings.append({"id": "TLS005", "severity": "CRITICAL", "cert": idx, "msg": f"Weak RSA key size: {key_bits} bits (<2048)"})
         if idx == 0 and not is_ca and not has_san:
-            findings.append({"id": "TLS006", "severity": "HIGH", "cert": idx, "msg": "Leaf certificate missing X509v3 Subject Alternative Name (SAN)"})
+            findings.append({"id": "TLS006", "severity": "HIGH", "cert": idx, "msg": "Leaf cert missing X509v3 SAN"})
         if idx == 0 and subj == iss and len(certs) == 1:
-            findings.append({"id": "TLS007", "severity": "MEDIUM", "cert": idx, "msg": "Single self-signed leaf certificate (no CA chain)"})
+            findings.append({"id": "TLS007", "severity": "MEDIUM", "cert": idx, "msg": "Single self-signed leaf certificate"})
+        if idx > 0 and not is_ca:
+            findings.append({"id": "TLS010", "severity": "HIGH", "cert": idx, "msg": f"Intermediate/chain cert #{idx} missing Basic Constraints CA:TRUE"})
 
     for i in range(len(parsed) - 1):
         if parsed[i]["issuer"] != parsed[i + 1]["subject"]:

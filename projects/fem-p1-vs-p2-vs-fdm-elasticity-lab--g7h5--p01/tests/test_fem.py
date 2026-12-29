@@ -1,5 +1,4 @@
-import unittest
-import sys
+import math, unittest, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from run_benchmark import solve_fdm, solve_fem_p1, solve_fem_p2
@@ -13,14 +12,15 @@ class TestFEMBenchmark(unittest.TestCase):
         self.assertLess(r_p2["H1"], r_p1["H1"] * 0.15)
         self.assertLess(r_p2["L2"], r_fdm["L2"] * 0.15)
 
-    def test_convergence_orders(self):
-        p1_a, p1_b = solve_fem_p1(31), solve_fem_p1(63)
-        p2_a, p2_b = solve_fem_p2(31), solve_fem_p2(63)
-        import math
-        ord_p1 = math.log(p1_a["L2"] / p1_b["L2"]) / math.log(63 / 31)
-        ord_p2 = math.log(p2_a["L2"] / p2_b["L2"]) / math.log(63 / 31)
-        self.assertGreater(ord_p1, 1.85)
-        self.assertGreater(ord_p2, 2.85)
+    def test_exact_h_ratio_convergence_orders(self):
+        for fn, exp_l2 in [(solve_fdm, 2.0), (solve_fem_p1, 2.0), (solve_fem_p2, 3.0)]:
+            ra, rb = fn(63), fn(127)
+            ord_l2 = math.log(ra["L2"] / rb["L2"]) / math.log(ra["h"] / rb["h"])
+            self.assertAlmostEqual(ord_l2, exp_l2, delta=0.05)
+
+    def test_p2_rejects_even_dof(self):
+        with self.assertRaises(ValueError):
+            solve_fem_p2(16)
 
 if __name__ == "__main__":
     unittest.main()

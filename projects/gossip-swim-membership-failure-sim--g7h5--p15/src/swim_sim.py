@@ -2,14 +2,14 @@ import json
 import random
 
 class SWIMCluster:
-    def __init__(self, n_nodes=20, k_indirect=3, suspect_ticks=3, loss_rate=0.05, seed=42):
+    def __init__(self, n_nodes=20, k_indirect=3, suspect_ticks=4, loss_rate=0.05, seed=42):
         self.rng = random.Random(seed)
         self.n = n_nodes
         self.k_indirect = k_indirect
         self.suspect_ticks = suspect_ticks
         self.loss_rate = loss_rate
         self.alive_phys = {i: True for i in range(n_nodes)}
-        # Each node's local membership view: node_id -> (state, incarnation, suspect_since)
+        self.self_inc = {i: 0 for i in range(n_nodes)}
         self.views = {i: {j: ["ALIVE", 0, -1] for j in range(n_nodes)} for i in range(n_nodes)}
         self.tick = 0
 
@@ -25,14 +25,13 @@ class SWIMCluster:
         self.tick += 1
         live_nodes = [i for i in range(self.n) if self.alive_phys[i]]
         for i in live_nodes:
-            # 1. Pick a random non-DEAD peer to probe
+            # 1. Probe random peer from i's LOCAL non-DEAD view (no oracle leak)
             candidates = [j for j in range(self.n) if j != i and self.views[i][j][0] != "DEAD"]
             if not candidates:
                 continue
             target = self.rng.choice(candidates)
             ok = self._ping(i, target)
             if not ok:
-                # Indirect ping-req via k random peers
                 helpers = [h for h in candidates if h != target]
                 self.rng.shuffle(helpers)
                 for h in helpers[:self.k_indirect]:
@@ -40,8 +39,11 @@ class SWIMCluster:
                         ok = True
                         break
             if ok:
+                # Target responds with its own incarnation (only owner increments incarnation)
                 if self.views[i][target][0] == "SUSPECT":
-                    self.views[i][target] = ["ALIVE", self.views[i][target][1] + 1, -1]
+                    self.self_inc[target] = max(self.self_inc[target], self.views[i][target][1]) + 1
+                    self.views[target][target] = ["ALIVE", self.self_inc[target], -1]
+                    self.views[i][target] = ["ALIVE", self.self_inc[target], -1]
             else:
                 st, inc, since = self.views[i][target]
                 if st == "ALIVE":
@@ -51,17 +53,20 @@ class SWIMCluster:
                 st, inc, since = self.views[i][j]
                 if st == "SUSPECT" and (self.tick - since) >= self.suspect_ticks:
                     self.views[i][j] = ["DEAD", inc, since]
-            # 3. Piggyback gossip to 2 random live peers
-            gossip_peers = [p for p in live_nodes if p != i]
-            for p in self.rng.sample(gossip_peers, min(2, len(gossip_peers))):
+            # 3. Piggyback gossip to 2 peers from i's LOCAL non-DEAD view
+            gossip_targets = self.rng.sample(candidates, min(2, len(candidates)))
+            for p in gossip_targets:
+                if not self.alive_phys[p]:
+                    continue  # packet to dead node silently dropped
                 for j in range(self.n):
                     s1, inc1, _ = self.views[i][j]
                     s2, inc2, _ = self.views[p][j]
                     prio = {"ALIVE": 0, "SUSPECT": 1, "DEAD": 2}
                     if inc1 > inc2 or (inc1 == inc2 and prio[s1] > prio[s2]):
-                        # If target p learns it is SUSPECT, refute!
-                        if j == p and s1 == "SUSPECT":
-                            self.views[p][p] = ["ALIVE", inc1 + 1, -1]
+                        # Live node p refutes both SUSPECT and false DEAD about itself
+                        if j == p and s1 in ("SUSPECT", "DEAD"):
+                            self.self_inc[p] = max(self.self_inc[p], inc1) + 1
+                            self.views[p][p] = ["ALIVE", self.self_inc[p], -1]
                         else:
                             self.views[p][j] = [s1, inc1, self.tick if s1 == "SUSPECT" else -1]
 
@@ -72,7 +77,7 @@ class SWIMCluster:
         return {"tick": self.tick, "know_dead": know_dead, "live_count": len(live), "false_positives": false_dead}
 
 def run_demo():
-    c = SWIMCluster(n_nodes=24, k_indirect=3, suspect_ticks=3, loss_rate=0.05, seed=7)
+    c = SWIMCluster(n_nodes=24, k_indirect=3, suspect_ticks=4, loss_rate=0.05, seed=7)
     c.kill_node(0)
     converged_tick = None
     for _ in range(40):

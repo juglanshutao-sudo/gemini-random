@@ -1,4 +1,9 @@
-function generateLineConfigs(len, clues, current) {
+function normalizeClues(clues) {
+  return (clues || []).filter(v => Number.isInteger(v) && v > 0);
+}
+
+function generateLineConfigs(len, rawClues, current) {
+  const clues = normalizeClues(rawClues);
   const results = [];
   const totalClues = clues.length;
   function dfs(pos, ci, line) {
@@ -32,15 +37,14 @@ function generateLineConfigs(len, clues, current) {
   return results;
 }
 
-function solveNonogram(rowClues, colClues) {
+function propagate(grid, rowClues, colClues) {
   const R = rowClues.length, C = colClues.length;
-  const grid = Array.from({ length: R }, () => new Array(C).fill(0));
   let changed = true;
   while (changed) {
     changed = false;
     for (let r = 0; r < R; r++) {
       const cfgs = generateLineConfigs(C, rowClues[r], grid[r]);
-      if (cfgs.length === 0) return { solved: false, contradictory: true, grid };
+      if (cfgs.length === 0) return false;
       for (let c = 0; c < C; c++) {
         if (grid[r][c] !== 0) continue;
         const v0 = cfgs[0][c];
@@ -50,7 +54,7 @@ function solveNonogram(rowClues, colClues) {
     for (let c = 0; c < C; c++) {
       const col = grid.map(row => row[c]);
       const cfgs = generateLineConfigs(R, colClues[c], col);
-      if (cfgs.length === 0) return { solved: false, contradictory: true, grid };
+      if (cfgs.length === 0) return false;
       for (let r = 0; r < R; r++) {
         if (grid[r][c] !== 0) continue;
         const v0 = cfgs[0][r];
@@ -58,8 +62,31 @@ function solveNonogram(rowClues, colClues) {
       }
     }
   }
-  const solved = grid.every(row => row.every(v => v !== 0));
-  return { solved, contradictory: false, grid };
+  return true;
+}
+
+function solveNonogram(rowClues, colClues) {
+  const R = rowClues.length, C = colClues.length;
+  const sumR = rowClues.reduce((s, r) => s + normalizeClues(r).reduce((a, b) => a + b, 0), 0);
+  const sumC = colClues.reduce((s, c) => s + normalizeClues(c).reduce((a, b) => a + b, 0), 0);
+  if (sumR !== sumC) return { solved: false, contradictory: true, unique: false, grid: [] };
+  const solutions = [];
+  function search(grid) {
+    if (solutions.length >= 2) return;
+    if (!propagate(grid, rowClues, colClues)) return;
+    let br = -1, bc = -1;
+    for (let r = 0; r < R && br === -1; r++)
+      for (let c = 0; c < C; c++) if (grid[r][c] === 0) { br = r; bc = c; break; }
+    if (br === -1) { solutions.push(grid.map(row => row.slice())); return; }
+    for (const val of [1, -1]) {
+      const copy = grid.map(row => row.slice());
+      copy[br][bc] = val;
+      search(copy);
+    }
+  }
+  search(Array.from({ length: R }, () => new Array(C).fill(0)));
+  if (solutions.length === 0) return { solved: false, contradictory: true, unique: false, grid: [] };
+  return { solved: true, contradictory: false, unique: solutions.length === 1, grid: solutions[0] };
 }
 
 if (typeof module !== "undefined") module.exports = { generateLineConfigs, solveNonogram };

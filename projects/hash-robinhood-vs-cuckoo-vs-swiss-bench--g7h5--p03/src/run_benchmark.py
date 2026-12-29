@@ -21,7 +21,10 @@ class LinearProbingTable:
         self.mask = cap - 1
         self.seed = seed
         self.keys = [self.EMPTY] * cap
+        self.size = 0
     def insert(self, k):
+        if k < 0:
+            raise ValueError("Keys must be non-negative")
         idx = splitmix64(k, self.seed) & self.mask
         first_tomb = -1
         for _ in range(self.cap):
@@ -32,8 +35,13 @@ class LinearProbingTable:
                 first_tomb = idx
             if cur == self.EMPTY:
                 self.keys[first_tomb if first_tomb != -1 else idx] = k
+                self.size += 1
                 return True
             idx = (idx + 1) & self.mask
+        if first_tomb != -1:
+            self.keys[first_tomb] = k
+            self.size += 1
+            return True
         return False
     def delete(self, k):
         idx = splitmix64(k, self.seed) & self.mask
@@ -43,21 +51,27 @@ class LinearProbingTable:
                 return False
             if cur == k:
                 self.keys[idx] = self.TOMB
+                self.size -= 1
                 return True
             idx = (idx + 1) & self.mask
         return False
-    def lookup_probes(self, k):
+    def lookup_cache_lines(self, k):
+        # 64B cache line holds 8x 8-byte keys
         idx = splitmix64(k, self.seed) & self.mask
-        probes = 0
+        lines = 0
+        last_line = -1
         for _ in range(self.cap):
-            probes += 1
+            cur_line = idx >> 3
+            if cur_line != last_line:
+                lines += 1
+                last_line = cur_line
             cur = self.keys[idx]
             if cur == k:
-                return True, probes
+                return True, lines
             if cur == self.EMPTY:
-                return False, probes
+                return False, lines
             idx = (idx + 1) & self.mask
-        return False, probes
+        return False, lines
 
 class RobinHoodTable:
     EMPTY = -1
@@ -67,7 +81,16 @@ class RobinHoodTable:
         self.seed = seed
         self.keys = [self.EMPTY] * cap
         self.dibs = [-1] * cap
+        self.size = 0
     def insert(self, k):
+        if k < 0:
+            raise ValueError("Keys must be non-negative")
+        # Check duplicate first or capacity guard to prevent data corruption on full table
+        found, _ = self.lookup_cache_lines(k)
+        if found:
+            return True
+        if self.size >= self.cap:
+            return False
         idx = splitmix64(k, self.seed) & self.mask
         dib = 0
         for _ in range(self.cap):
@@ -75,8 +98,7 @@ class RobinHoodTable:
             if cur == self.EMPTY:
                 self.keys[idx] = k
                 self.dibs[idx] = dib
-                return True
-            if cur == k:
+                self.size += 1
                 return True
             if self.dibs[idx] < dib:
                 self.keys[idx], k = k, self.keys[idx]
@@ -91,12 +113,12 @@ class RobinHoodTable:
             if self.keys[idx] == self.EMPTY or self.dibs[idx] < dib:
                 return False
             if self.keys[idx] == k:
-                # Backward-shift deletion (zero tombstones!)
                 while True:
                     nxt = (idx + 1) & self.mask
                     if self.keys[nxt] == self.EMPTY or self.dibs[nxt] == 0:
                         self.keys[idx] = self.EMPTY
                         self.dibs[idx] = -1
+                        self.size -= 1
                         return True
                     self.keys[idx] = self.keys[nxt]
                     self.dibs[idx] = self.dibs[nxt] - 1
@@ -104,22 +126,25 @@ class RobinHoodTable:
             idx = (idx + 1) & self.mask
             dib += 1
         return False
-    def lookup_probes(self, k):
+    def lookup_cache_lines(self, k):
         idx = splitmix64(k, self.seed) & self.mask
         dib = 0
-        probes = 0
+        lines = 0
+        last_line = -1
         for _ in range(self.cap):
-            probes += 1
+            cur_line = idx >> 3
+            if cur_line != last_line:
+                lines += 1
+                last_line = cur_line
             if self.keys[idx] == self.EMPTY or self.dibs[idx] < dib:
-                return False, probes
+                return False, lines
             if self.keys[idx] == k:
-                return True, probes
+                return True, lines
             idx = (idx + 1) & self.mask
             dib += 1
-        return False, probes
+        return False, lines
 
 class Cuckoo4WayTable:
-    # 4-way bucketized Cuckoo hashing (2 candidate buckets of 4 slots each)
     EMPTY = -1
     def __init__(self, cap, seed=0):
         self.bsize = 4
@@ -128,6 +153,7 @@ class Cuckoo4WayTable:
         self.seed = seed
         self.buckets = [[self.EMPTY] * self.bsize for _ in range(self.nbuckets)]
         self.rng = np.random.default_rng(seed + 1337)
+        self.size = 0
     def _h12(self, k):
         h1 = splitmix64(k, self.seed) & self.bmask
         h2 = splitmix64(k, self.seed + 0x517CC1B727220A95) & self.bmask
@@ -135,6 +161,8 @@ class Cuckoo4WayTable:
             h2 = (h1 + 1) & self.bmask
         return h1, h2
     def insert(self, k):
+        if k < 0:
+            raise ValueError("Keys must be non-negative")
         h1, h2 = self._h12(k)
         for b in (h1, h2):
             if k in self.buckets[b]:
@@ -143,12 +171,15 @@ class Cuckoo4WayTable:
             for s in range(self.bsize):
                 if self.buckets[b][s] == self.EMPTY:
                     self.buckets[b][s] = k
+                    self.size += 1
                     return True
-        cur_b = h1
-        cur_k = k
+        # Transactional rollback log on eviction failure
+        moves = []
+        cur_b, cur_k = h1, k
         for _ in range(500):
             slot = int(self.rng.integers(0, self.bsize))
             evicted = self.buckets[cur_b][slot]
+            moves.append((cur_b, slot, evicted))
             self.buckets[cur_b][slot] = cur_k
             cur_k = evicted
             e1, e2 = self._h12(cur_k)
@@ -156,7 +187,11 @@ class Cuckoo4WayTable:
             for s in range(self.bsize):
                 if self.buckets[cur_b][s] == self.EMPTY:
                     self.buckets[cur_b][s] = cur_k
+                    self.size += 1
                     return True
+        # Roll back all mutations so no existing key is lost
+        for b, s, orig in reversed(moves):
+            self.buckets[b][s] = orig
         return False
     def delete(self, k):
         h1, h2 = self._h12(k)
@@ -164,19 +199,20 @@ class Cuckoo4WayTable:
             for s in range(self.bsize):
                 if self.buckets[b][s] == k:
                     self.buckets[b][s] = self.EMPTY
+                    self.size -= 1
                     return True
         return False
-    def lookup_probes(self, k):
+    def lookup_cache_lines(self, k):
+        # Each 4-slot bucket (32B) sits in 1 independent random cache line
         h1, h2 = self._h12(k)
-        probes = 0
+        lines = 0
         for b in (h1, h2):
-            probes += 1  # 1 cache-line bucket probe (4 slots in 1 line)
+            lines += 1
             if k in self.buckets[b]:
-                return True, probes
-        return False, probes
+                return True, lines
+        return False, lines
 
 class SwissTableSim:
-    # 16-slot group control-byte metadata (H2 = 7-bit tag, 0x80=EMPTY, 0xFE=DELETED)
     EMPTY_CTRL = 0x80
     DEL_CTRL = 0xFE
     def __init__(self, cap, seed=0):
@@ -186,10 +222,13 @@ class SwissTableSim:
         self.seed = seed
         self.ctrl = [[self.EMPTY_CTRL] * self.gsize for _ in range(self.ngroups)]
         self.keys = [[-1] * self.gsize for _ in range(self.ngroups)]
+        self.size = 0
     def _h1_h2(self, k):
         h = splitmix64(k, self.seed)
         return (h >> 7) & self.gmask, h & 0x7F
     def insert(self, k):
+        if k < 0:
+            raise ValueError("Keys must be non-negative")
         g, h2 = self._h1_h2(k)
         first_del = None
         for step in range(self.ngroups):
@@ -204,7 +243,14 @@ class SwissTableSim:
                     tg, ti = first_del if first_del is not None else (cg, i)
                     self.ctrl[tg][ti] = h2
                     self.keys[tg][ti] = k
+                    self.size += 1
                     return True
+        if first_del is not None:
+            tg, ti = first_del
+            self.ctrl[tg][ti] = h2
+            self.keys[tg][ti] = k
+            self.size += 1
+            return True
         return False
     def delete(self, k):
         g, h2 = self._h1_h2(k)
@@ -215,31 +261,35 @@ class SwissTableSim:
                 if c[i] == h2 and self.keys[cg][i] == k:
                     c[i] = self.DEL_CTRL
                     self.keys[cg][i] = -1
+                    self.size -= 1
                     return True
                 if c[i] == self.EMPTY_CTRL:
                     return False
         return False
-    def lookup_probes(self, k):
+    def lookup_cache_lines(self, k):
+        # 1 cache line per 16B ctrl group + 1 cache line per H2 tag match key fetch
         g, h2 = self._h1_h2(k)
-        group_probes = 0
+        lines = 0
         for step in range(self.ngroups):
-            group_probes += 1
+            lines += 1  # ctrl group fetch
             cg = (g + step) & self.gmask
             c = self.ctrl[cg]
             has_empty = False
             for i in range(self.gsize):
-                if c[i] == h2 and self.keys[cg][i] == k:
-                    return True, group_probes
+                if c[i] == h2:
+                    lines += 1  # key array fetch on H2 tag match (hit or false positive)
+                    if self.keys[cg][i] == k:
+                        return True, lines
                 if c[i] == self.EMPTY_CTRL:
                     has_empty = True
             if has_empty:
-                return False, group_probes
-        return False, group_probes
+                return False, lines
+        return False, lines
 
 def run_all():
     cap = 4096
     alphas = [0.50, 0.70, 0.80, 0.85, 0.90, 0.94]
-    seeds = [1, 2, 3, 4, 5]
+    seeds = list(range(1, 11))  # 10 seeds
     cls_map = {
         "Linear-Probing": LinearProbingTable,
         "Robin-Hood": RobinHoodTable,
@@ -247,88 +297,98 @@ def run_all():
         "SwissTable-Sim": SwissTableSim,
     }
     results = {name: [] for name in cls_map}
-    churn_res = {name: [] for name in cls_map}
+    churn_res = {name: {} for name in cls_map}
 
     for name, cls in cls_map.items():
         for alpha in alphas:
             n_ins = int(cap * alpha)
-            hit_means, miss_means, hit_p99s, miss_p99s = [], [], [], []
+            hit_means, miss_means, miss_p99s = [], [], []
             for sd in seeds:
                 tbl = cls(cap, seed=sd * 97)
                 keys = list(range(sd * 100000, sd * 100000 + n_ins))
-                ok_all = all(tbl.insert(k) for k in keys)
-                if not ok_all:
+                if not all(tbl.insert(k) for k in keys):
                     raise RuntimeError(f"{name} failed insert at alpha={alpha}")
-                hp = [tbl.lookup_probes(k)[1] for k in keys[::2]]
-                mp = [tbl.lookup_probes(k + 5000000)[1] for k in keys[::2]]
+                hp = [tbl.lookup_cache_lines(k)[1] for k in keys[::2]]
+                mp = [tbl.lookup_cache_lines(k + 5000000)[1] for k in keys[::2]]
                 hit_means.append(float(np.mean(hp)))
                 miss_means.append(float(np.mean(mp)))
-                hit_p99s.append(float(np.percentile(hp, 99)))
                 miss_p99s.append(float(np.percentile(mp, 99)))
             results[name].append({
                 "alpha": alpha,
-                "hit_mean": float(np.mean(hit_means)),
-                "miss_mean": float(np.mean(miss_means)),
-                "hit_p99": float(np.mean(hit_p99s)),
-                "miss_p99": float(np.mean(miss_p99s)),
+                "hit_lines_mean": float(np.mean(hit_means)),
+                "miss_lines_mean": float(np.mean(miss_means)),
+                "miss_lines_std": float(np.std(miss_means, ddof=1)),
+                "miss_lines_p99": float(np.mean(miss_p99s)),
             })
-        # Tombstone churn at alpha=0.75: insert 3072, then 3 rounds of delete 1024 + insert 1024 fresh keys
         c_misses = []
         for sd in seeds:
             tbl = cls(cap, seed=sd * 131)
             base = sd * 1000000
             active = list(range(base, base + 3072))
             for k in active:
-                tbl.insert(k)
+                assert tbl.insert(k)
             nxt = base + 3072
-            for r in range(3):
+            for _ in range(3):
                 for k in active[:1024]:
-                    tbl.delete(k)
+                    assert tbl.delete(k)
                 new_keys = list(range(nxt, nxt + 1024))
                 nxt += 1024
                 for k in new_keys:
-                    tbl.insert(k)
+                    assert tbl.insert(k)
                 active = active[1024:] + new_keys
-            mp = [tbl.lookup_probes(base + 9000000 + i)[1] for i in range(1000)]
+            mp = [tbl.lookup_cache_lines(base + 9000000 + i)[1] for i in range(1000)]
             c_misses.append(float(np.mean(mp)))
-        churn_res[name] = {"post_churn_miss_mean": float(np.mean(c_misses)), "post_churn_miss_std": float(np.std(c_misses, ddof=1))}
+        churn_res[name] = {
+            "post_churn_miss_lines_mean": float(np.mean(c_misses)),
+            "post_churn_miss_lines_std": float(np.std(c_misses, ddof=1)),
+        }
 
     out_dir = Path(__file__).resolve().parent.parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "metrics.json").write_text(json.dumps({"load_sweep": results, "tombstone_churn": churn_res}, indent=2) + "\n")
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.5, 5.0), dpi=150)
+    fig, axes = plt.subplots(1, 3, figsize=(14.8, 4.6), dpi=150)
     colors = {"Linear-Probing": "#dc2626", "Robin-Hood": "#2563eb", "Cuckoo-4Way": "#059669", "SwissTable-Sim": "#7c3aed"}
     markers = {"Linear-Probing": "s", "Robin-Hood": "o", "Cuckoo-4Way": "^", "SwissTable-Sim": "D"}
 
-    ax = axes[0]
+    ax0 = axes[0]
     for name in cls_map:
         xs = [r["alpha"] for r in results[name]]
-        ms = [r["miss_mean"] for r in results[name]]
-        hs = [r["hit_mean"] for r in results[name]]
-        ax.plot(xs, ms, color=colors[name], marker=markers[name], lw=2.0, label=f"{name} Miss")
-        ax.plot(xs, hs, color=colors[name], marker=markers[name], lw=1.2, ls="--", alpha=0.65, label=f"{name} Hit")
-    ax.set_yscale("log")
-    ax.set_xlabel("Load Factor (alpha)")
-    ax.set_ylabel("Mean Probes / Group-Probes (Log)")
-    ax.set_title("Lookup Probes vs Load Factor (M=4096, 5 seeds)")
-    ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=7.5, ncol=2, loc="upper left")
+        ms = [r["miss_lines_mean"] for r in results[name]]
+        ax0.plot(xs, ms, color=colors[name], marker=markers[name], lw=2.0, label=name)
+    ax0.set_yscale("log")
+    ax0.set_xlabel("Load Factor (alpha)")
+    ax0.set_ylabel("Mean 64B Cache-Line Fetches (Log)")
+    ax0.set_title("Miss Mean Cache Lines (10 seeds)")
+    ax0.grid(True, which="both", alpha=0.25)
+    ax0.legend(fontsize=8.5, loc="upper left")
 
-    ax2 = axes[1]
+    ax1 = axes[1]
+    for name in cls_map:
+        xs = [r["alpha"] for r in results[name]]
+        p99 = [r["miss_lines_p99"] for r in results[name]]
+        ax1.plot(xs, p99, color=colors[name], marker=markers[name], lw=2.0, label=f"{name} (0.94: {p99[-1]:.1f})")
+    ax1.set_yscale("log")
+    ax1.set_xlabel("Load Factor (alpha)")
+    ax1.set_ylabel("p99 64B Cache-Line Fetches (Log)")
+    ax1.set_title("Miss p99 Tail Cache Lines")
+    ax1.grid(True, which="both", alpha=0.25)
+    ax1.legend(fontsize=8, loc="upper left")
+
+    ax2 = axes[2]
     names = list(cls_map.keys())
-    vals = [churn_res[n]["post_churn_miss_mean"] for n in names]
-    errs = [churn_res[n]["post_churn_miss_std"] for n in names]
+    vals = [churn_res[n]["post_churn_miss_lines_mean"] for n in names]
+    errs = [churn_res[n]["post_churn_miss_lines_std"] for n in names]
     bars = ax2.bar(names, vals, yerr=errs, capsize=4, color=[colors[n] for n in names], alpha=0.88)
-    ax2.set_yscale("log")
-    ax2.set_ylabel("Post-Churn Miss Mean Probes (Log)")
-    ax2.set_title("Tombstone Churn Degradation (alpha=0.75, 3x 33% churn)")
-    ax2.grid(True, axis="y", which="both", alpha=0.25)
+    ax2.set_ylabel("Post-Churn Miss Cache Lines (±1 SD)")
+    ax2.set_title("Tombstone Churn (alpha=0.75, 3x 33%)")
+    ax2.set_ylim(0, max(vals) * 1.25)
+    ax2.grid(True, axis="y", alpha=0.25)
     for b, v in zip(bars, vals):
-        ax2.text(b.get_x() + b.get_width()/2, v * 1.15, f"{v:.2f}", ha="center", va="bottom", fontsize=9)
-    plt.setp(ax2.get_xticklabels(), rotation=12, fontsize=9)
+        ax2.text(b.get_x() + b.get_width()/2, v + 0.3, f"{v:.2f}", ha="center", va="bottom", fontsize=9)
+    plt.setp(ax2.get_xticklabels(), rotation=14, fontsize=8.5)
 
-    fig.suptitle("Open-Addressing Hash Tables: Linear vs Robin Hood vs 4-Way Cuckoo vs SwissTable", fontsize=11.5, fontweight="bold")
+    fig.suptitle("Open-Addressing Hash Tables (Unified 64B Cache-Line Model, M=4096)", fontsize=12, fontweight="bold")
     fig.tight_layout()
     fig.savefig(out_dir / "hash_open_addressing_bench.png")
     plt.close(fig)
