@@ -7,7 +7,10 @@ Always emits PRAGMA foreign_keys=OFF *outside* BEGIN IMMEDIATE, rebuilds tables 
 runs PRAGMA foreign_key_check BEFORE COMMIT, restores PRAGMA foreign_keys=ON in finally, and dry-runs on a temp copy!
 """
 from __future__ import annotations
-import argparse, json, pathlib, shutil, sqlite3, sys, tempfile
+import argparse, json, pathlib, re, shutil, sqlite3, sys, tempfile
+
+def quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
 
 
 def introspect_db(conn: sqlite3.Connection) -> dict:
@@ -22,11 +25,16 @@ def introspect_db(conn: sqlite3.Connection) -> dict:
             "SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL ORDER BY name",
             (name,),
         ).fetchall()
+        trigs = conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name=? AND sql IS NOT NULL ORDER BY name",
+            (name,),
+        ).fetchall()
         tables[name] = {
             "sql": sql,
             "columns": [{"name": c[1], "type": c[2], "notnull": bool(c[3]), "default": c[4], "pk": c[5]} for c in cols],
             "fks": [list(f) for f in fks],
             "indexes": {n: s for n, s in idxs},
+            "triggers": {n: s for n, s in trigs},
         }
     return tables
 
@@ -57,19 +65,23 @@ def generate_migration(old_schema: dict, new_schema: dict) -> tuple[list[str], d
         if old_t["columns"] != new_t["columns"] or old_t["fks"] != new_t["fks"]:
             plan["rebuild_tables"].append(tname)
             tmp_name = f"__migrator_new_{tname}"
-            # Replace table name in CREATE TABLE header safely
-            create_tmp = new_t["sql"].replace(f'"{tname}"', f'"{tmp_name}"', 1)
-            if tmp_name not in create_tmp:
-                create_tmp = new_t["sql"].replace(f"CREATE TABLE {tname}", f'CREATE TABLE "{tmp_name}"', 1)
+            # V2 fix: regex CREATE TABLE header rename covering IF NOT EXISTS & quoting + quote_ident + recreate triggers
+            create_tmp = re.sub(
+                r'(?i)(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\S+)',
+                lambda m: m.group(1) + quote_ident(tmp_name),
+                new_t["sql"], count=1,
+            )
             shared_cols = [c["name"] for c in new_t["columns"] if any(oc["name"] == c["name"] for oc in old_t["columns"])]
-            col_csv = ", ".join(f'"{c}"' for c in shared_cols)
+            col_csv = ", ".join(quote_ident(c) for c in shared_cols)
             stmts.append(create_tmp.rstrip(";") + ";")
             if shared_cols:
-                stmts.append(f'INSERT INTO "{tmp_name}" ({col_csv}) SELECT {col_csv} FROM "{tname}";')
-            stmts.append(f'DROP TABLE "{tname}";')
-            stmts.append(f'ALTER TABLE "{tmp_name}" RENAME TO "{tname}";')
+                stmts.append(f'INSERT INTO {quote_ident(tmp_name)} ({col_csv}) SELECT {col_csv} FROM {quote_ident(tname)};')
+            stmts.append(f'DROP TABLE {quote_ident(tname)};')
+            stmts.append(f'ALTER TABLE {quote_ident(tmp_name)} RENAME TO {quote_ident(tname)};')
             for idx_sql in new_t["indexes"].values():
                 stmts.append(idx_sql.rstrip(";") + ";")
+            for trg_sql in new_t.get("triggers", {}).values():
+                stmts.append(trg_sql.rstrip(";") + ";")
         else:
             # Index-only diff
             for iname, isql in old_t["indexes"].items():
@@ -105,7 +117,8 @@ def dry_run_verify(db_path: pathlib.Path, script_lines: list[str]) -> dict:
     verify PRAGMA foreign_key_check == [] and compare row counts of all surviving tables."""
     with tempfile.TemporaryDirectory() as td:
         tmp_db = pathlib.Path(td) / "dryrun.sqlite"
-        shutil.copy2(db_path, tmp_db)
+        with sqlite3.connect(str(db_path)) as src_c, sqlite3.connect(str(tmp_db)) as dst_c:
+            src_c.backup(dst_c)
         conn = sqlite3.connect(str(tmp_db), isolation_level=None)
         try:
             before_counts = {

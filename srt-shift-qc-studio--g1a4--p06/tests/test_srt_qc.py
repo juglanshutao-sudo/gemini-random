@@ -18,3 +18,10 @@ class TestSrtQc(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_v2_hourless_vtt_and_negative_drop(self):
+        self.assertEqual(srt_qc.parse_ts("01:02.500"), 62500)
+        cues = [srt_qc.Cue(1, 500, 1500, "early"), srt_qc.Cue(2, 5000, 7000, "ok")]
+        shifted = srt_qc.linear_resync(cues, 1.0, -3000)
+        self.assertEqual(len(shifted), 1)
+        self.assertEqual(shifted[0].text, "ok")

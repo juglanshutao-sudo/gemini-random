@@ -34,3 +34,28 @@ class TestSqliteMigrator(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_v2_trigger_preservation_and_wal(self):
+        import sqlite3, tempfile, pathlib
+        with tempfile.TemporaryDirectory() as td:
+            db = pathlib.Path(td) / "wal.db"
+            c = sqlite3.connect(str(db))
+            c.execute("PRAGMA journal_mode=WAL")
+            c.executescript("""
+                CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE audit (msg TEXT);
+                CREATE TRIGGER trg_items AFTER INSERT ON items BEGIN INSERT INTO audit VALUES (NEW.name); END;
+                INSERT INTO items VALUES (1, 'alpha');
+            """)
+            c.commit(); c.close()
+            old_s = migrator.introspect_db(sqlite3.connect(str(db)))
+            new_c = migrator.load_ddl_to_mem("""
+                CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, name TEXT, qty INTEGER DEFAULT 0);
+                CREATE TABLE audit (msg TEXT);
+                CREATE TRIGGER trg_items AFTER INSERT ON items BEGIN INSERT INTO audit VALUES (NEW.name); END;
+            """)
+            stmts, _ = migrator.generate_migration(old_s, migrator.introspect_db(new_c))
+            self.assertTrue(any("CREATE TRIGGER trg_items" in s for s in stmts))
+            res = migrator.dry_run_verify(db, stmts)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["after_counts"]["items"], 1)

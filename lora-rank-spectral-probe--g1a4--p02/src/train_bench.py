@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Controlled Pure-NumPy ML Study (zero external DL framework dependency):
-Comparing Full Fine-Tuning vs Vanilla LoRA (Kaiming-A, Zero-B) vs Spectral-LoRA (Gradient-SVD init)
-across ranks r in {1, 2, 4, 8} and 3 seeds with per-method tuned learning rates (avoiding LR confounding).
-Includes analytical backprop verified via finite differences.
+"""Controlled Pure-NumPy ML Study (V3 — post 3-reviewer audit):
+- Strict train / val / test split for Task B (ZERO test-set LR leakage!)
+- Exact parameter parity across all LoRA methods via r_eff = min(r, d_in, d_out)
+- Authentic rsLoRA scaling: alpha / sqrt(r_eff) with fixed alpha = 4.0
+- 4 Methods: Full FT, Vanilla LoRA (Kaiming-A / Zero-B), PiSSA (Weight-SVD), Spectral-LoRA (Grad-SVD)
+- 5 Seeds + Full-Rank Shift Counterexample + Steps-to-Threshold convergence metric
 """
 from __future__ import annotations
 import json, math, argparse, pathlib
@@ -26,12 +28,17 @@ def tanh_act(x):
     return t, (1.0 - t * t)
 
 
-def make_tasks(seed: int = 42, d_in: int = 28, n_classes: int = 6):
+def make_tasks(seed: int = 42, d_in: int = 28, n_classes: int = 6, full_rank_shift: bool = False):
     rng = np.random.default_rng(seed)
     W_a = rng.normal(0, 1.0, size=(d_in, n_classes))
-    U_s = rng.normal(0, 1.0, size=(d_in, 4))
-    V_s = rng.normal(0, 1.0, size=(4, n_classes))
-    W_b = 0.55 * W_a + 0.85 * (U_s @ V_s)
+    if full_rank_shift:
+        # Counterexample: full-rank independent task shift
+        W_shift = rng.normal(0, 1.0, size=(d_in, n_classes))
+        W_b = 0.45 * W_a + 1.15 * W_shift
+    else:
+        U_s = rng.normal(0, 1.0, size=(d_in, 4))
+        V_s = rng.normal(0, 1.0, size=(4, n_classes))
+        W_b = 0.55 * W_a + 0.85 * (U_s @ V_s)
 
     def sample(W, n, s):
         r = np.random.default_rng(s)
@@ -40,12 +47,13 @@ def make_tasks(seed: int = 42, d_in: int = 28, n_classes: int = 6):
         y = np.argmax(logits, axis=1)
         return X, y
 
-    return (
-        sample(W_a, 1000, seed + 1),
-        sample(W_a, 400, seed + 2),
-        sample(W_b, 700, seed + 3),
-        sample(W_b, 400, seed + 4),
-    )
+    return {
+        "a_tr": sample(W_a, 900, seed + 1),
+        "a_te": sample(W_a, 400, seed + 2),
+        "b_tr": sample(W_b, 600, seed + 3),
+        "b_val": sample(W_b, 300, seed + 4),
+        "b_te": sample(W_b, 400, seed + 5),
+    }
 
 
 class AdamW:
@@ -112,24 +120,20 @@ def pretrain_task_a(seed: int, Xa_tr, ya_tr):
     W = init_mlp(seed)
     keys = ["W1", "b1", "W2", "b2", "W3", "b3"]
     opt = AdamW([W[k].shape for k in keys], lr=5e-3)
-    for _ in range(160):
+    for _ in range(140):
         _, _, g = forward_backward_full(W, Xa_tr, ya_tr)
         opt.step([W[k] for k in keys], [g[k] for k in keys])
     return W
 
 
-def subspace_ortho(W0: np.ndarray, dW: np.ndarray, k: int = 4) -> float:
-    U, _, _ = np.linalg.svd(W0, full_matrices=False)
-    Uk = U[:, :k]
-    dn = float(np.linalg.norm(dW))
-    if dn < 1e-12:
-        return 1.0
-    proj = Uk @ (Uk.T @ dW)
-    return float(1.0 - np.linalg.norm(proj) / dn)
-
-
-def run_adapt(base_W, method: str, r: int, lr: float, Xb_tr, yb_tr, Xa_te, ya_te, Xb_te, yb_te, seed: int, steps: int = 90):
+def run_adapt(base_W, method: str, r: int, lr: float, tasks: dict, seed: int, steps: int = 80, alpha: float = 4.0):
     rng = np.random.default_rng(seed + 999)
+    Xb_tr, yb_tr = tasks["b_tr"]
+    Xb_val, yb_val = tasks["b_val"]
+    Xa_te, ya_te = tasks["a_te"]
+    Xb_te, yb_te = tasks["b_te"]
+    steps_to_70 = steps + 1
+
     if method == "full_ft":
         W = {k: v.copy() for k, v in base_W.items()}
         keys = ["W1", "b1", "W2", "b2", "W3", "b3"]
@@ -140,28 +144,39 @@ def run_adapt(base_W, method: str, r: int, lr: float, Xb_tr, yb_tr, Xa_te, ya_te
             loss, _, g = forward_backward_full(W, Xb_tr, yb_tr)
             if st == 10:
                 loss10 = loss
+            if st % 5 == 0 and steps_to_70 > steps:
+                _, vacc = eval_weights(W, Xb_val, yb_val)
+                if vacc >= 0.70:
+                    steps_to_70 = st
             opt.step([W[k] for k in keys], [g[k] for k in keys])
         eff_W = W
     else:
-        # LoRA on W1, W2, W3 with rsLoRA scaling alpha/sqrt(r) = sqrt(r)
-        scale = math.sqrt(float(r))
-        A, B, init_delta = {}, {}, {}
+        A, B, init_delta, scales = {}, {}, {}, {}
         if method == "spectral_lora":
             _, _, g_cal = forward_backward_full(base_W, Xb_tr[:128], yb_tr[:128])
         else:
             g_cal = None
         for k in ("W1", "W2", "W3"):
             d_in, d_out = base_W[k].shape
+            r_eff = min(r, d_in, d_out)  # V2 fix: strict parameter parity across all methods
+            scales[k] = alpha / math.sqrt(float(r_eff))  # Authentic rsLoRA scaling
             if method == "spectral_lora":
                 U, S, Vt = np.linalg.svd(-g_cal[k], full_matrices=False)
-                s_sqrt = np.sqrt(np.maximum(S[:r], 1e-8))
+                s_sqrt = np.sqrt(np.maximum(S[:r_eff], 1e-8))
                 sc = 0.08 / max(float(s_sqrt.max()), 1e-6)
-                A[k] = U[:, :r] * (s_sqrt * sc)
-                B[k] = (s_sqrt * sc)[:, None] * Vt[:r, :]
-                init_delta[k] = (A[k] @ B[k]).copy()  # exact f0(x) == base(x)
+                A[k] = U[:, :r_eff] * (s_sqrt * sc)
+                B[k] = (s_sqrt * sc)[:, None] * Vt[:r_eff, :]
+                init_delta[k] = (A[k] @ B[k]).copy()
+            elif method == "pissa":
+                # PiSSA baseline: principal singular values/vectors of base_W[k], residual W_res = W0 - scale*A0@B0
+                U, S, Vt = np.linalg.svd(base_W[k], full_matrices=False)
+                s_sqrt = np.sqrt(np.maximum(S[:r_eff], 1e-8)) / math.sqrt(scales[k])
+                A[k] = U[:, :r_eff] * s_sqrt
+                B[k] = s_sqrt[:, None] * Vt[:r_eff, :]
+                init_delta[k] = (A[k] @ B[k]).copy()
             else:
-                A[k] = rng.normal(0, math.sqrt(1.0 / d_in), (d_in, r))
-                B[k] = np.zeros((r, d_out))
+                A[k] = rng.normal(0, math.sqrt(1.0 / d_in), (d_in, r_eff))
+                B[k] = np.zeros((r_eff, d_out))
                 init_delta[k] = np.zeros((d_in, d_out))
         params = [A["W1"], B["W1"], A["W2"], B["W2"], A["W3"], B["W3"]]
         trainable = sum(p.size for p in params)
@@ -170,73 +185,73 @@ def run_adapt(base_W, method: str, r: int, lr: float, Xb_tr, yb_tr, Xa_te, ya_te
         for st in range(1, steps + 1):
             eff_W = {k: v.copy() for k, v in base_W.items()}
             for k in ("W1", "W2", "W3"):
-                eff_W[k] = base_W[k] + scale * (A[k] @ B[k] - init_delta[k])
+                eff_W[k] = base_W[k] + scales[k] * (A[k] @ B[k] - init_delta[k])
             loss, _, g = forward_backward_full(eff_W, Xb_tr, yb_tr)
             if st == 10:
                 loss10 = loss
+            if st % 5 == 0 and steps_to_70 > steps:
+                _, vacc = eval_weights(eff_W, Xb_val, yb_val)
+                if vacc >= 0.70:
+                    steps_to_70 = st
             grads = []
             for k in ("W1", "W2", "W3"):
-                dA = scale * (g[k] @ B[k].T)
-                dB = scale * (A[k].T @ g[k])
+                dA = scales[k] * (g[k] @ B[k].T)
+                dB = scales[k] * (A[k].T @ g[k])
                 grads.extend([dA, dB])
             opt.step(params, grads)
         eff_W = {k: v.copy() for k, v in base_W.items()}
         for k in ("W1", "W2", "W3"):
-            eff_W[k] = base_W[k] + scale * (A[k] @ B[k] - init_delta[k])
+            eff_W[k] = base_W[k] + scales[k] * (A[k] @ B[k] - init_delta[k])
 
-    loss_a, acc_a = eval_weights(eff_W, Xa_te, ya_te)
+    _, val_b = eval_weights(eff_W, Xb_val, yb_val)
+    _, acc_a = eval_weights(eff_W, Xa_te, ya_te)
     loss_b, acc_b = eval_weights(eff_W, Xb_te, yb_te)
-    ortho = subspace_ortho(base_W["W2"], eff_W["W2"] - base_W["W2"])
     return {
         "trainable_params": int(trainable),
         "lr": lr,
+        "val_b_acc": val_b,
         "task_b_acc": acc_b,
         "task_b_loss": loss_b,
         "task_a_acc": acc_a,
         "loss_step10": float(loss10),
-        "ortho_score": ortho,
+        "steps_to_70": int(steps_to_70),
     }
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--out", default="evidence/lora_results.json")
-    args = parser.parse_args()
-
-    seeds = [11, 22, 33]
-    ranks = [1, 2, 4, 8]
+def run_regime(seeds, ranks, full_rank_shift: bool):
     lr_grids = {
-        "full_ft": [1e-3, 3e-3, 5e-3],
-        "vanilla_lora": [5e-3, 1e-2, 2e-2],
-        "spectral_lora": [5e-3, 1e-2, 2e-2],
+        "full_ft": [1e-3, 3e-3, 5e-3, 1e-2],
+        "vanilla_lora": [2e-3, 5e-3, 1e-2],
+        "pissa": [2e-3, 5e-3, 1e-2],
+        "spectral_lora": [2e-3, 5e-3, 1e-2],
     }
-
     records, base_accs = [], []
     for seed in seeds:
-        (Xa_tr, ya_tr), (Xa_te, ya_te), (Xb_tr, yb_tr), (Xb_te, yb_te) = make_tasks(seed=seed)
-        base_W = pretrain_task_a(seed, Xa_tr, ya_tr)
-        _, base_a = eval_weights(base_W, Xa_te, ya_te)
-        _, base_b = eval_weights(base_W, Xb_te, yb_te)
+        tasks = make_tasks(seed=seed, full_rank_shift=full_rank_shift)
+        base_W = pretrain_task_a(seed, *tasks["a_tr"])
+        _, base_a = eval_weights(base_W, *tasks["a_te"])
+        _, base_b = eval_weights(base_W, *tasks["b_te"])
         base_accs.append({"seed": seed, "base_a": base_a, "base_b": base_b})
 
+        # Select LR strictly on VAL accuracy (zero test leakage!)
         best_ft = max(
-            (run_adapt(base_W, "full_ft", 0, lr, Xb_tr, yb_tr, Xa_te, ya_te, Xb_te, yb_te, seed) for lr in lr_grids["full_ft"]),
-            key=lambda x: x["task_b_acc"],
+            (run_adapt(base_W, "full_ft", 0, lr, tasks, seed) for lr in lr_grids["full_ft"]),
+            key=lambda x: x["val_b_acc"],
         )
         best_ft.update({"seed": seed, "method": "full_ft", "rank": 0, "forgetting": base_a - best_ft["task_a_acc"]})
         records.append(best_ft)
 
         for r in ranks:
-            for method in ("vanilla_lora", "spectral_lora"):
+            for method in ("vanilla_lora", "pissa", "spectral_lora"):
                 best = max(
-                    (run_adapt(base_W, method, r, lr, Xb_tr, yb_tr, Xa_te, ya_te, Xb_te, yb_te, seed) for lr in lr_grids[method]),
-                    key=lambda x: x["task_b_acc"],
+                    (run_adapt(base_W, method, r, lr, tasks, seed) for lr in lr_grids[method]),
+                    key=lambda x: x["val_b_acc"],
                 )
                 best.update({"seed": seed, "method": method, "rank": r, "forgetting": base_a - best["task_a_acc"]})
                 records.append(best)
 
     summary = []
-    for m, r in [("full_ft", 0)] + [(m, r) for r in ranks for m in ("vanilla_lora", "spectral_lora")]:
+    for m, r in [("full_ft", 0)] + [(m, r) for r in ranks for m in ("vanilla_lora", "pissa", "spectral_lora")]:
         sub = [x for x in records if x["method"] == m and x["rank"] == r]
         summary.append({
             "method": m, "rank": r, "params": sub[0]["trainable_params"],
@@ -244,17 +259,32 @@ def main():
             "task_b_acc_std": float(np.std([x["task_b_acc"] for x in sub])),
             "task_a_acc_mean": float(np.mean([x["task_a_acc"] for x in sub])),
             "forgetting_mean": float(np.mean([x["forgetting"] for x in sub])),
+            "steps_to_70_mean": float(np.mean([x["steps_to_70"] for x in sub])),
             "loss10_mean": float(np.mean([x["loss_step10"] for x in sub])),
-            "ortho_mean": float(np.mean([x["ortho_score"] for x in sub])),
         })
+    return {"base_accs": base_accs, "summary": summary, "records": records}
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="evidence/lora_results.json")
+    args = parser.parse_args()
+
+    seeds = [11, 22, 33, 44, 55]
+    ranks = [1, 2, 4, 8]
+    low_rank = run_regime(seeds, ranks, full_rank_shift=False)
+    full_rank = run_regime(seeds[:3], [2, 4, 8], full_rank_shift=True)
 
     out_path = pathlib.Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps({"base_accs": base_accs, "summary": summary, "records": records}, indent=2), encoding="utf-8")
+    out_path.write_text(json.dumps({"low_rank_shift": low_rank, "full_rank_shift": full_rank, "summary": low_rank["summary"]}, indent=2), encoding="utf-8")
 
-    print("=== LORA RANK SPECTRAL PROBE (Pure NumPy, 3 seeds, per-method tuned LR) ===")
-    for row in summary:
-        print(f"  {row['method']:14s} r={row['rank']} params={row['params']:4d} | B_acc={row['task_b_acc_mean']:.3f}±{row['task_b_acc_std']:.3f} | A_ret={row['task_a_acc_mean']:.3f} (forget={row['forgetting_mean']:+.3f}) | L@10={row['loss10_mean']:.3f} | ortho={row['ortho_mean']:.3f}")
+    print("=== LOW-RANK SHIFT (5 seeds, strict VAL LR selection, exact param parity, rsLoRA) ===")
+    for row in low_rank["summary"]:
+        print(f"  {row['method']:14s} r={row['rank']} params={row['params']:4d} | B_acc={row['task_b_acc_mean']:.3f}±{row['task_b_acc_std']:.3f} | forget={row['forgetting_mean']:+.3f} | st70={row['steps_to_70_mean']:4.1f}")
+    print("=== FULL-RANK SHIFT COUNTEREXAMPLE (3 seeds) ===")
+    for row in full_rank["summary"]:
+        print(f"  {row['method']:14s} r={row['rank']} params={row['params']:4d} | B_acc={row['task_b_acc_mean']:.3f}±{row['task_b_acc_std']:.3f} | forget={row['forgetting_mean']:+.3f}")
 
 if __name__ == "__main__":
     main()

@@ -27,3 +27,16 @@ class TestEnvGuard(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_v2_quoted_inline_comment_and_roundtrip_export(self):
+        import tempfile, pathlib
+        with tempfile.TemporaryDirectory() as td:
+            f = pathlib.Path(td) / ".env"
+            f.write_text('export API_URL="https://a.example/x#frag" # inline note\nexport CERT="LINE1\nLINE2"\n', encoding="utf-8")
+            entries, findings = envguard.parse_env_file(f)
+            self.assertEqual([x.rule_id for x in findings if x.rule_id == "SYN003"], [])
+            self.assertEqual(entries[0].value, "https://a.example/x#frag")
+            self.assertTrue(entries[0].has_export)
+            rebuilt = envguard.rewrite_env_preserving_export(entries)
+            self.assertIn('export API_URL="https://a.example/x#frag"', rebuilt)
+            self.assertIn('export CERT="LINE1\nLINE2"', rebuilt)

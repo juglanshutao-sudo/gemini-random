@@ -19,12 +19,13 @@ def normalize(v: np.ndarray) -> np.ndarray:
     return v / np.maximum(n, 1e-12)
 
 
-def make_torus(R=1.0, r=0.38, nu=28, nv=16):
+def make_torus(R=1.0, r=0.38, nu=32, nv=20):
+    """V2 fix: allocate (nu+1)*(nv+1) seam-duplicated vertices so UV coordinates never wrap backward across closing strips."""
     verts, uvs, norms, faces = [], [], [], []
-    for i in range(nu):
+    for i in range(nu + 1):
         u = 2 * math.pi * i / nu
         cu, su = math.cos(u), math.sin(u)
-        for j in range(nv):
+        for j in range(nv + 1):
             v = 2 * math.pi * j / nv
             cv, sv = math.cos(v), math.sin(v)
             x = (R + r * cv) * cu
@@ -34,14 +35,16 @@ def make_torus(R=1.0, r=0.38, nu=28, nv=16):
             verts.append([x, y, z])
             norms.append([nx, ny, nz])
             uvs.append([i / nu * 6.0, j / nv * 3.0])
+    stride = nv + 1
     for i in range(nu):
-        ni = (i + 1) % nu
         for j in range(nv):
-            nj = (j + 1) % nv
-            a = i * nv + j; b = ni * nv + j; c = ni * nv + nj; d = i * nv + nj
-            faces.append((a, b, c))
-            faces.append((a, c, d))
-    return np.array(verts, np.float32), np.array(norms, np.float32), np.array(uvs, np.float32), faces
+            a = i * stride + j
+            b = (i + 1) * stride + j
+            c = (i + 1) * stride + (j + 1)
+            d = i * stride + (j + 1)
+            faces.append([a, b, c])
+            faces.append([a, c, d])
+    return np.array(verts, dtype=np.float32), np.array(norms, dtype=np.float32), np.array(uvs, dtype=np.float32), np.array(faces, dtype=np.int32)
 
 
 def look_at(eye, target, up):

@@ -23,7 +23,7 @@ function orbitalElements(s, mu = MU) {
   const v2 = vx * vx + vy * vy;
   const eps = 0.5 * v2 - mu / r;
   const h = x * vy - y * vx;
-  const a = -mu / (2 * eps);
+  const a = Math.abs(eps) < 1e-6 ? 1e9 : -mu / (2 * eps);
   const e = Math.sqrt(Math.max(0, 1 + (2 * eps * h * h) / (mu * mu)));
   return { r, v: Math.sqrt(v2), eps, h, a, e, rp: a * (1 - e), ra: a * (1 + e) };
 }
@@ -45,6 +45,14 @@ function predictArc(s, dt = 0.04, steps = 220, mu = MU) {
     pts.push([cur[0], cur[1]]);
   }
   return pts;
+}
+
+function tetherVelocityImpulse(tug, pay, alpha = 0.06, mTug = 1.0, mPay = 1.0) {
+  const dvx = (pay[2] - tug[2]) * alpha;
+  const dvy = (pay[3] - tug[3]) * alpha;
+  const tot = mTug + mPay;
+  tug[2] += dvx * (mPay / tot); tug[3] += dvy * (mPay / tot);
+  pay[2] -= dvx * (mTug / tot); pay[3] -= dvy * (mTug / tot);
 }
 
 if (typeof module !== 'undefined') module.exports = { MU, rk4Step, orbitalElements, hohmannDeltaV, predictArc };

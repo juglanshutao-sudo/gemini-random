@@ -12,7 +12,8 @@ import argparse, json, math, pathlib, re, sqlite3, sys
 from collections import Counter
 
 TOKEN_RE = re.compile(r"[a-zA-Z0-9_]+|[\u4e00-\u9fff]")
-NUM_RE = re.compile(r"\b\d+(?:\.\d+)?%?\b")
+NUM_RE = re.compile(r"(?<!\w)\d+(?:\.\d+)?%?(?!\w)")
+NEG_CUES = ("not", "never", "no", "cannot", "doesn't", "unsupported", "不支持", "不能", "非", "无")
 STOPWORDS = {"the", "a", "an", "is", "are", "was", "were", "in", "on", "of", "to", "for", "and", "or", "with", "that", "this", "by", "as", "at", "be"}
 
 
@@ -149,10 +150,22 @@ class EvidenceWorkbench:
 
         if overlap < 0.30 or top["score_parts"]["tfidf_cosine"] < 0.18:
             return {"claim": claim, "verdict": "UNSUPPORTED", "overlap": round(overlap, 3), "reason": "Low lexical/semantic overlap with top passage", "citation": None}
-        if c_nums and p_nums and not (c_nums <= p_nums):
+        def _norm_n(tok: str):
+            pct = tok.endswith("%")
+            return (round(float(tok[:-1] if pct else tok), 6), pct)
+        c_norm, p_norm = {_norm_n(x) for x in c_nums}, {_norm_n(x) for x in p_nums}
+        if c_norm and p_norm and not (c_norm <= p_norm):
             return {
                 "claim": claim, "verdict": "CONTRADICTION", "overlap": round(overlap, 3),
                 "reason": f"Numeric mismatch: claim has {sorted(c_nums)} vs passage {sorted(p_nums)}",
+                "citation": {"doc": top["doc"], "heading": top["heading"], "span": [top["char_start"], top["char_end"]]},
+            }
+        c_neg = any(cue in claim.lower() for cue in NEG_CUES)
+        p_neg = any(cue in top["text"].lower() for cue in NEG_CUES)
+        if c_neg != p_neg:
+            return {
+                "claim": claim, "verdict": "CONTRADICTION", "overlap": round(overlap, 3),
+                "reason": "Negation polarity mismatch between claim and cited passage",
                 "citation": {"doc": top["doc"], "heading": top["heading"], "span": [top["char_start"], top["char_end"]]},
             }
         return {

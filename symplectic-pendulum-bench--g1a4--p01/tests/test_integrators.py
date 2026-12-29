@@ -1,28 +1,32 @@
-import unittest, math
+import unittest, sys, pathlib
 import numpy as np
-import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from integrators import (
-    hh_energy, step_rk4_hh, step_yoshida4_hh, step_euler_hh,
-    dp_energy, step_naive_split_dp, step_implicit_midpoint_dp, run_trajectory
-)
+import integrators as ig
 
-class TestIntegrators(unittest.TestCase):
-    def test_yoshida4_beats_rk4_energy_conservation_hh(self):
-        y0 = 0.1
-        px0 = math.sqrt(2.0 * (1.0/12.0 - 0.5*y0*y0 + y0**3/3.0))
-        s0 = np.array([0.0, y0, px0, 0.0])
-        r_y = run_trajectory(step_yoshida4_hh, hh_energy, s0, 0.1, 200.0)
-        r_r = run_trajectory(step_rk4_hh, hh_energy, s0, 0.1, 200.0)
-        self.assertFalse(r_y["diverged"])
-        self.assertLess(r_y["max_rel_energy_err"], r_r["max_rel_energy_err"])
+class TestIntegratorsV3(unittest.TestCase):
+    def test_fsal_verlet_nfe_is_one_per_step(self):
+        s0 = ig.make_hh_ic(1.0 / 12.0)
+        res = ig.run_trajectory(ig.step_verlet_hh, ig.hh_energy, ig.hh_rhs, s0, 0.05, 5.0)
+        self.assertEqual(res["total_nfe"], res["steps"] + 1)
 
-    def test_non_separable_naive_split_fails_vs_implicit_midpoint(self):
-        s0 = np.array([1.2, -0.6, 0.0, 0.0])
-        r_naive = run_trajectory(step_naive_split_dp, dp_energy, s0, 0.01, 40.0)
-        r_imp = run_trajectory(step_implicit_midpoint_dp, dp_energy, s0, 0.01, 40.0)
-        self.assertGreater(r_naive["max_rel_energy_err"], 0.1)
-        self.assertLess(r_imp["max_rel_energy_err"], 0.01)
+    def test_yoshida_beats_rk4_on_chaotic_slope(self):
+        s0 = ig.make_hh_ic(1.0 / 8.0, y0=0.05)
+        r_rk = ig.run_trajectory(ig.step_rk4_hh, ig.hh_energy, ig.hh_rhs, s0, 0.1, 200.0)
+        r_yo = ig.run_trajectory(ig.step_yoshida4_hh, ig.hh_energy, ig.hh_rhs, s0, 0.1, 200.0)
+        self.assertLess(r_yo["max_rel_energy_err"], r_rk["max_rel_energy_err"])
+        self.assertLess(abs(r_yo["drift_slope_per_t"]), abs(r_rk["drift_slope_per_t"]))
+
+    def test_implicit_midpoint_crossover_at_dt04(self):
+        dp0 = np.array([1.2, -0.6, 0.0, 0.0])
+        r_rk = ig.run_trajectory(ig.step_rk4_dp, ig.dp_energy, ig.dp_rhs, dp0, 0.04, 200.0)
+        r_im = ig.run_trajectory(ig.step_implicit_midpoint_dp, ig.dp_energy, ig.dp_rhs, dp0, 0.04, 200.0)
+        self.assertLess(r_im["max_rel_energy_err"], r_rk["max_rel_energy_err"])
+        self.assertEqual(r_im["non_converged_steps"], 0)
+
+    def test_hermite_poincare_records_crossings(self):
+        s0 = ig.make_hh_ic(1.0 / 12.0)
+        res = ig.run_trajectory(ig.step_yoshida4_hh, ig.hh_energy, ig.hh_rhs, s0, 0.1, 100.0, record_poincare=True)
+        self.assertGreater(len(res["poincare"]), 5)
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,15 +37,27 @@ def try_float_array(vals: list[str]) -> tuple[np.ndarray, int]:
 
 
 def quantile_psi(base: np.ndarray, cand: np.ndarray, n_bins: int = 10) -> float:
-    """Outlier-robust PSI using baseline quantile cutpoints and (-inf, +inf) outer tails."""
+    """Outlier-robust PSI using baseline quantile cutpoints + (-inf,+inf) tails.
+    V2 fix: explicit constant-baseline check (exact-match mass diff) & renormalized smoothed probs."""
+    if float(np.ptp(base)) == 0.0:
+        c_val = float(base[0])
+        same_frac = float(np.mean(np.isclose(cand, c_val, rtol=0.0, atol=1e-12)))
+        if same_frac >= 1.0 - 1e-12:
+            return 0.0
+        eps = 1e-6
+        bp = np.array([1.0 - eps, eps]); cp = np.array([max(same_frac, eps), max(1.0 - same_frac, eps)])
+        bp /= bp.sum(); cp /= cp.sum()
+        return float(np.sum((cp - bp) * np.log(cp / bp)))
     qs = np.linspace(0.0, 1.0, n_bins + 1)[1:-1]
     edges = np.unique(np.quantile(base, qs))
     full_edges = np.concatenate(([-np.inf], edges, [np.inf]))
     b_cnt, _ = np.histogram(base, bins=full_edges)
     c_cnt, _ = np.histogram(cand, bins=full_edges)
     eps = 1e-6
-    bp = np.maximum(b_cnt / max(len(base), 1), eps)
-    cp = np.maximum(c_cnt / max(len(cand), 1), eps)
+    bp = b_cnt / max(len(base), 1) + eps
+    cp = c_cnt / max(len(cand), 1) + eps
+    bp /= bp.sum()
+    cp /= cp.sum()
     return float(np.sum((cp - bp) * np.log(cp / bp)))
 
 

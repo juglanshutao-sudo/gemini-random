@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse, json, pathlib, re, sys
 from dataclasses import dataclass, asdict
 
-TIME_RE = re.compile(r"(\d{2}):(\d{2}):(\d{2})[,.](\d{3})")
+TIME_RE = re.compile(r"(?:(\d{2,}):)?(\d{2}):(\d{2})[,.](\d{3})")
 
 
 @dataclass
@@ -19,7 +19,8 @@ def parse_ts(s: str) -> int:
     m = TIME_RE.search(s.strip())
     if not m:
         raise ValueError(f"Invalid timestamp: {s}")
-    h, mi, sec, ms = map(int, m.groups())
+    h_s, mi_s, sec_s, ms_s = m.groups()
+    h, mi, sec, ms = int(h_s or 0), int(mi_s), int(sec_s), int(ms_s)
     return ((h * 3600 + mi * 60 + sec) * 1000) + ms
 
 
@@ -65,11 +66,16 @@ def serialize_subtitles(cues: list[Cue], vtt: bool = False) -> str:
 
 
 def linear_resync(cues: list[Cue], scale: float = 1.0, offset_ms: float = 0.0) -> list[Cue]:
-    return [
-        Cue(c.index, max(0, int(round(c.start_ms * scale + offset_ms))),
-            max(1, int(round(c.end_ms * scale + offset_ms))), c.text)
-        for c in cues
-    ]
+    out = []
+    for c in cues:
+        s_raw = int(round(c.start_ms * scale + offset_ms))
+        e_raw = int(round(c.end_ms * scale + offset_ms))
+        if e_raw <= 0:
+            continue  # V2 fix: drop fully-negative cues instead of 1ms ghost cues
+        s = max(0, s_raw)
+        e = max(s + 1, e_raw)
+        out.append(Cue(len(out) + 1, s, e, c.text))
+    return out
 
 
 def two_point_resync(cues: list[Cue], s1: int, t1: int, s2: int, t2: int) -> tuple[list[Cue], float, float]:
@@ -128,6 +134,8 @@ def main():
     p.add_argument("--fps-from", type=float, default=None)
     p.add_argument("--fps-to", type=float, default=None)
     p.add_argument("--shift-ms", type=float, default=0.0)
+    p.add_argument("--anchor1", default=None, help="SRC=DST first anchor")
+    p.add_argument("--anchor2", default=None, help="SRC=DST second anchor")
     p.add_argument("--fix-overlaps", action="store_true")
     p.add_argument("--max-cps", type=float, default=17.0)
     p.add_argument("--out", type=pathlib.Path, default=None)
@@ -138,7 +146,11 @@ def main():
     cues = parse_subtitles(args.input.read_text(encoding="utf-8"))
     before_issues = qc_check(cues, max_cps=args.max_cps)
     scale = (args.fps_from / args.fps_to) if (args.fps_from and args.fps_to) else 1.0
-    if scale != 1.0 or args.shift_ms != 0.0:
+    if args.anchor1 and args.anchor2:
+        a1s, a1t = args.anchor1.split("=", 1)
+        a2s, a2t = args.anchor2.split("=", 1)
+        cues, scale, _ = two_point_resync(cues, parse_ts(a1s), parse_ts(a1t), parse_ts(a2s), parse_ts(a2t))
+    elif scale != 1.0 or args.shift_ms != 0.0:
         cues = linear_resync(cues, scale=scale, offset_ms=args.shift_ms)
     overlap_fixes = 0
     if args.fix_overlaps:

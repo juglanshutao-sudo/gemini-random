@@ -48,6 +48,33 @@ def shannon_entropy(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in freq.values())
 
 
+def _parse_double_quoted_single(val_raw: str) -> tuple[str, bool]:
+    buf, i, n = [], 1, len(val_raw)
+    while i < n:
+        ch = val_raw[i]
+        if ch == "\\" and i + 1 < n:
+            nxt = val_raw[i + 1]
+            buf.append({"n": "\n", "t": "\t", '"': '"', "\\": "\\"}.get(nxt, nxt))
+            i += 2; continue
+        if ch == '"':
+            rest = val_raw[i + 1:].strip()
+            if rest == "" or rest.startswith("#"):
+                return "".join(buf), True
+        buf.append(ch); i += 1
+    return "".join(buf), False
+
+def rewrite_env_preserving_export(entries: list[dict]) -> str:
+    lines = []
+    for e in entries:
+        pref = "export " if e.get("has_export") else ""
+        val = e["value"]
+        if e.get("quoted") or "\n" in val or "#" in val:
+            esc = val.replace('\\', '\\\\').replace('"', '\\"')
+            lines.append(f'{pref}{e["key"]}="{esc}"')
+        else:
+            lines.append(f'{pref}{e["key"]}={val}')
+    return "\n".join(lines) + "\n"
+
 def parse_dotenv(path: pathlib.Path) -> tuple[list[dict], list[Finding]]:
     """Parser supporting `export` prefix and multiline double-quoted values."""
     text = path.read_text(encoding="utf-8")
@@ -82,24 +109,29 @@ def parse_dotenv(path: pathlib.Path) -> tuple[list[dict], list[Finding]]:
         else:
             seen[key] = lineno
 
-        # Multiline double-quoted value handling (fixes dotenv-linter#442)
-        if val_raw.startswith('"') and not (len(val_raw) >= 2 and val_raw.endswith('"') and not val_raw.endswith('\\"')):
-            buf = [val_raw[1:]]
-            closed = False
-            i += 1
-            while i < len(lines):
-                part = lines[i]
-                if part.rstrip().endswith('"') and not part.rstrip().endswith('\\"'):
-                    buf.append(part.rstrip()[:-1])
-                    closed = True
-                    break
-                buf.append(part)
-                i += 1
-            if not closed:
-                findings.append(Finding("SYN003", "error", str(path), lineno, key, f"Unterminated multiline quote for '{key}'"))
-            val_clean = "\n".join(buf)
+        # V2 state-machine double-quote + inline comment + multiline handling (fixes dotenv-linter#442)
+        if val_raw.startswith('"'):
+            parsed_v, closed_one = _parse_double_quoted_single(val_raw)
             quoted = True
-        elif (val_raw.startswith('"') and val_raw.endswith('"')) or (val_raw.startswith("'") and val_raw.endswith("'")):
+            if closed_one:
+                val_clean = parsed_v
+            else:
+                buf = [val_raw[1:]]
+                closed = False
+                i += 1
+                while i < len(lines):
+                    part = lines[i]
+                    m_end = re.search(r'(?<!\\)"\s*(?:#.*)?$', part)
+                    if m_end:
+                        buf.append(part[:m_end.start()])
+                        closed = True
+                        break
+                    buf.append(part)
+                    i += 1
+                if not closed:
+                    findings.append(Finding("SYN003", "error", str(path), lineno, key, f"Unterminated multiline quote for '{key}'"))
+                val_clean = "\n".join(buf)
+        elif val_raw.startswith("'") and val_raw.endswith("'"):
             val_clean = val_raw[1:-1]
             quoted = True
         else:

@@ -10,21 +10,28 @@ import argparse, datetime, json, pathlib, re, sys
 from zoneinfo import ZoneInfo
 
 
-def expand_field(expr: str, lo: int, hi: int) -> set[int]:
+def expand_field(expr: str, lo: int, hi: int, is_dow: bool = False) -> set[int]:
     vals = set()
     for part in expr.split(","):
         step = 1
-        if "/" in part:
+        has_step = "/" in part
+        if has_step:
             part, s = part.split("/", 1)
             step = int(s)
+            if step <= 0:
+                raise ValueError(f"Step must be positive in cron field: {expr}")
         if part == "*":
             a, b = lo, hi
         elif "-" in part:
             a, b = map(int, part.split("-", 1))
         else:
-            a = b = int(part)
+            a = int(part)
+            b = hi if has_step else a  # V2 fix: n/step expands from n to hi!
         for v in range(a, b + 1, step):
-            vals.add(v)
+            if is_dow and v == 7:
+                v = 0
+            if lo <= v <= hi:
+                vals.add(v)
     return vals
 
 
@@ -38,7 +45,7 @@ def parse_cron_line(expr: str) -> dict:
         "hour": expand_field(parts[1], 0, 23),
         "dom": expand_field(parts[2], 1, 31),
         "mon": expand_field(parts[3], 1, 12),
-        "dow": expand_field(parts[4], 0, 6),  # 0=Sun..6=Sat
+        "dow": expand_field(parts[4], 0, 6, is_dow=True),  # 0 or 7=Sun..6=Sat
         "dom_star": parts[2] == "*",
         "dow_star": parts[4] == "*",
     }
@@ -79,12 +86,13 @@ def analyze_24h_collisions(jobs: list[dict], date_str: str = "2026-03-08", tz_na
         if loc_t.date() != base_date:
             continue
         wall_key = (loc_t.hour, loc_t.minute)
-        if wall_key in seen_local_wall:
-            dst_anomalies.append({"type": "FALL_BACK_DUPLICATE", "local_time": f"{loc_t.hour:02d}:{loc_t.minute:02d}", "tz": tz_name})
+        is_dup_wall = wall_key in seen_local_wall
         seen_local_wall[wall_key] = True
 
         for j in parsed:
             if matches_cron(j["parsed"], loc_t):
+                if is_dup_wall:
+                    dst_anomalies.append({"type": "FALL_BACK_DUPLICATE", "job": j["name"], "local_time": f"{loc_t.hour:02d}:{loc_t.minute:02d}", "tz": tz_name})
                 dur = max(1, int(j.get("duration_min", 5)))
                 for d in range(dur):
                     if idx + d < timeline_len:
@@ -117,9 +125,19 @@ def analyze_24h_collisions(jobs: list[dict], date_str: str = "2026-03-08", tz_na
             orig_m = next(iter(p_c["min"]))
             if orig_m == 0 or j["name"] in active_jobs_per_min[peak_idx]:
                 # Pick least-congested minute in [3..55] avoiding :00/:15/:30/:45
+                # V2 fix: score candidate minute m across ALL actual firing hours of this job (not 00:m!)
+                dur = max(1, int(j.get("duration_min", 5)))
+                job_hours = sorted(p_c["hour"])
+                def _score_min(m):
+                    load = 0
+                    for h in job_hours:
+                        base_idx = h * 60 + m
+                        for k in range(base_idx, min(timeline_len, base_idx + dur)):
+                            load += concurrency[k]
+                    return (load, abs(m - orig_m))
                 best_m = min(
                     (m for m in range(3, 56) if m not in (15, 30, 45) and m not in used_offsets),
-                    key=lambda m: (sum(concurrency[k] for k in range(m, min(timeline_len, m + int(j.get("duration_min", 5))))), abs(m - orig_m)),
+                    key=_score_min,
                 )
                 used_offsets.add(best_m)
                 fields = j["cron"].split()
@@ -131,7 +149,7 @@ def analyze_24h_collisions(jobs: list[dict], date_str: str = "2026-03-08", tz_na
         "max_concurrency": max_conc, "peak_local_time": peak_time,
         "peak_jobs": sorted(set(active_jobs_per_min[peak_idx])) if max_conc > 0 else [],
         "top_of_hour_warnings": top_of_hour_warnings,
-        "dst_anomalies": dst_anomalies[:20],
+        "dst_anomalies": dst_anomalies,
         "suggestions": suggestions,
     }
 

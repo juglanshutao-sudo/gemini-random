@@ -180,6 +180,7 @@ class SchemeVM:
         self.stress_gc = stress_gc
         self.heap: list[GCObject] = []
         self.gc_runs = 0
+        self.gc_threshold = 2000
         self.gc_freed = 0
         self.stack: list = []
         self.frames: list[list] = []  # [code_obj, ip, env]
@@ -213,7 +214,7 @@ class SchemeVM:
         return cur
 
     def _alloc(self, obj: GCObject):
-        if self.stress_gc or len(self.heap) >= 2000:
+        if self.stress_gc or len(self.heap) >= self.gc_threshold:
             self.collect_garbage(extra_roots=(obj,))
         self.heap.append(obj)
         return obj
@@ -250,6 +251,7 @@ class SchemeVM:
             else:
                 freed += 1
         self.heap = alive
+        self.gc_threshold = max(2000, len(alive) * 2)
         self.gc_runs += 1
         self.gc_freed += freed
 

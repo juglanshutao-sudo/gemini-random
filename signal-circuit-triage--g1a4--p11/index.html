@@ -65,12 +65,12 @@ function draw() {
   for (let j=1;j<8;j++){ ctx.beginPath(); ctx.moveTo(0,H*j/8); ctx.lineTo(W,H*j/8); ctx.stroke(); }
   if (!activeNode) { document.getElementById('ch1Info').textContent = 'CH1: 请选择测试点'; return; }
   const buf = sampleNodeWaveform(c, activeNode, 256, ac);
-  const trig = findRisingTrigger(buf, ac ? 0 : 2.5);
+  const trig = Math.min(findRisingTrigger(buf.slice(0, 260), ac ? 0 : 2.5), 259);
   const vmin = Math.min(...buf), vmax = Math.max(...buf);
   document.getElementById('ch1Info').textContent = `CH1 [${activeNode}]: Vpp=${(vmax-vmin).toFixed(2)}V, Vmax=${vmax.toFixed(2)}V, Trig@${trig}`;
   ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.5 * devicePixelRatio; ctx.beginPath();
   for (let i=0;i<200;i++) {
-    const v = buf[(trig + i) % buf.length];
+    const v = buf[trig + i];
     const x = (i / 199) * W;
     const y = H/2 - (v - (ac ? 0 : 2.5)) * (H / 7.5);
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
