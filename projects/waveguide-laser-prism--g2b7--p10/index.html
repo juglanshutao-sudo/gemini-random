@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Waveguide Laser Prism — Snell's Law & Chromatic Dispersion Puzzle</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0d1321; color:#edf2f4; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:20px; margin:0 0 8px; letter-spacing:0.4px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  button, select { background:#1d2d44; color:#edf2f4; border:1px solid #3e5c76; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button:hover { background:#2a4365; }
+  canvas { background:#070b14; border:1px solid #3e5c76; border-radius:8px; cursor:crosshair; }
+  .status { margin-top:10px; font-size:14px; color:#8ecae6; }
+</style>
+</head>
+<body>
+<h1>Waveguide Laser Prism (Snell's Law + TIR + RGB Dispersion)</h1>
+<div class="bar">
+  <select id="levelSel"></select>
+  <button id="rotLeft">Rotate Selected -5°</button>
+  <button id="rotRight">Rotate Selected +5°</button>
+  <button id="resetBtn">Reset Level</button>
+  <span id="badge"></span>
+</div>
+<canvas id="cv" width="760" height="460"></canvas>
+<div class="status">Click any mirror or glass prism to select it, drag to move, or use Q/E (or buttons) to rotate.</div>
+<script src="src/optics_engine.js"></script>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sel = document.getElementById('levelSel');
+const badge = document.getElementById('badge');
+let curIdx = 0, scene = null, selected = null, dragging = false;
+
+OpticsEngine.LEVELS.forEach((lv, i) => {
+  const o = document.createElement('option');
+  o.value = i; o.textContent = lv.name;
+  sel.appendChild(o);
+});
+
+function loadLevel(i) {
+  curIdx = i;
+  const src = OpticsEngine.LEVELS[i];
+  scene = JSON.parse(JSON.stringify(src));
+  selected = scene.mirrors[0] ? { kind: 'mirror', idx: 0 } : (scene.prisms[0] ? { kind: 'prism', idx: 0 } : null);
+  render();
+}
+
+function rotateSelected(deltaDeg) {
+  if (!selected) return;
+  const rad = deltaDeg * Math.PI / 180;
+  if (selected.kind === 'mirror') {
+    const m = scene.mirrors[selected.idx];
+    scene.mirrors[selected.idx] = OpticsEngine.makeMirror(m.cx, m.cy, m.halfLen, m.angle + rad);
+  } else {
+    const p = scene.prisms[selected.idx];
+    scene.prisms[selected.idx] = OpticsEngine.makePrism(p.cx, p.cy, p.size, p.angle + rad, p.ior);
+  }
+  render();
+}
+
+function render() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const res = OpticsEngine.traceScene(scene);
+
+  // Walls
+  ctx.strokeStyle = '#6c757d'; ctx.lineWidth = 6;
+  for (const w of scene.walls) { ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke(); }
+
+  // Prisms
+  scene.prisms.forEach((p, idx) => {
+    ctx.beginPath();
+    p.points.forEach((pt, k) => k === 0 ? ctx.moveTo(pt[0], pt[1]) : ctx.lineTo(pt[0], pt[1]));
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(76, 201, 240, 0.16)'; ctx.fill();
+    ctx.strokeStyle = (selected && selected.kind === 'prism' && selected.idx === idx) ? '#ffd166' : '#4cc9f0';
+    ctx.lineWidth = 2.5; ctx.stroke();
+  });
+
+  // Mirrors
+  scene.mirrors.forEach((m, idx) => {
+    ctx.strokeStyle = (selected && selected.kind === 'mirror' && selected.idx === idx) ? '#ffd166' : '#e0fbfc';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(m.x1, m.y1); ctx.lineTo(m.x2, m.y2); ctx.stroke();
+  });
+
+  // Rays
+  ctx.globalCompositeOperation = 'lighter';
+  for (const seg of res.segments) {
+    ctx.strokeStyle = seg.color; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(seg.x1, seg.y1); ctx.lineTo(seg.x2, seg.y2); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Emitter
+  ctx.fillStyle = '#ff9f1c';
+  ctx.beginPath(); ctx.arc(scene.emitter.x, scene.emitter.y, 10, 0, Math.PI * 2); ctx.fill();
+
+  // Targets
+  for (const t of scene.targets) {
+    const lit = res.litTargets.includes(t.id);
+    ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+    ctx.fillStyle = lit ? 'rgba(46, 196, 182, 0.45)' : 'rgba(255,255,255,0.08)';
+    ctx.fill();
+    ctx.strokeStyle = t.channel === 'R' ? '#ff4d6d' : (t.channel === 'B' ? '#4cc9f0' : '#2ec4b6');
+    ctx.lineWidth = lit ? 3.5 : 2; ctx.stroke();
+  }
+
+  badge.textContent = res.solved ? 'SOLVED!' : `Targets: ${res.litTargets.length}/${scene.targets.length}`;
+  badge.style.color = res.solved ? '#06d6a0' : '#ffd166';
+}
+
+cv.addEventListener('mousedown', e => {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  scene.mirrors.forEach((m, idx) => { if (Math.hypot(x - m.cx, y - m.cy) < 40) { selected = { kind: 'mirror', idx }; dragging = true; } });
+  scene.prisms.forEach((p, idx) => { if (Math.hypot(x - p.cx, y - p.cy) < p.size) { selected = { kind: 'prism', idx }; dragging = true; } });
+  render();
+});
+cv.addEventListener('mousemove', e => {
+  if (!dragging || !selected) return;
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  if (selected.kind === 'mirror') {
+    const m = scene.mirrors[selected.idx];
+    scene.mirrors[selected.idx] = OpticsEngine.makeMirror(x, y, m.halfLen, m.angle);
+  } else {
+    const p = scene.prisms[selected.idx];
+    scene.prisms[selected.idx] = OpticsEngine.makePrism(x, y, p.size, p.angle, p.ior);
+  }
+  render();
+});
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('keydown', e => { if (e.key === 'q') rotateSelected(-5); if (e.key === 'e') rotateSelected(5); });
+document.getElementById('rotLeft').onclick = () => rotateSelected(-5);
+document.getElementById('rotRight').onclick = () => rotateSelected(5);
+document.getElementById('resetBtn').onclick = () => loadLevel(curIdx);
+sel.onchange = () => loadLevel(Number(sel.value));
+loadLevel(0);
+</script>
+</body>
+</html>

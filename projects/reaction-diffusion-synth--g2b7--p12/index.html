@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Reaction-Diffusion Synth — Gray-Scott PDE + WebAudio Spectral Drone</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#090d16; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:20px; margin:0 0 10px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  button, select { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  canvas { border:1px solid #334155; border-radius:8px; image-rendering:pixelated; cursor:crosshair; }
+  .info { margin-top:10px; font-family:monospace; font-size:13px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<h1>Gray-Scott 2D Reaction-Diffusion Synth</h1>
+<div class="bar">
+  <select id="preset"></select>
+  <button id="audioBtn">Start Spectral Drone</button>
+  <button id="resetBtn">Reset Seed</button>
+</div>
+<canvas id="cv" width="384" height="384"></canvas>
+<div class="info" id="info">Drag on canvas to paint chemical V. Audio uses linearRampToValueAtTime smoothing to prevent clicks.</div>
+<script src="src/gray_scott.js"></script>
+<script>
+const grid = new GrayScottEngine.GrayScottGrid(96, 96);
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const off = document.createElement('canvas'); off.width = grid.w; off.height = grid.h;
+const offCtx = off.getContext('2d'), imgData = offCtx.createImageData(grid.w, grid.h);
+const sel = document.getElementById('preset');
+
+Object.entries(GrayScottEngine.PRESETS).forEach(([k, p]) => {
+  const o = document.createElement('option'); o.value = k; o.textContent = `${p.name} (f=${p.f}, k=${p.k})`; sel.appendChild(o);
+});
+sel.onchange = () => { const p = GrayScottEngine.PRESETS[sel.value]; grid.f = p.f; grid.k = p.k; grid.reset(); };
+document.getElementById('resetBtn').onclick = () => grid.reset();
+
+let actx = null, osc1 = null, osc2 = null, filt = null, gain = null, audioOn = false;
+document.getElementById('audioBtn').onclick = () => {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    osc1 = actx.createOscillator(); osc2 = actx.createOscillator();
+    osc1.type = 'sawtooth'; osc2.type = 'triangle';
+    filt = actx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 420;
+    gain = actx.createGain(); gain.gain.value = 0.0;
+    osc1.connect(filt); osc2.connect(filt); filt.connect(gain); gain.connect(actx.destination);
+    osc1.start(); osc2.start();
+  }
+  audioOn = !audioOn;
+  gain.gain.linearRampToValueAtTime(audioOn ? 0.14 : 0.0, actx.currentTime + 0.08);
+  document.getElementById('audioBtn').textContent = audioOn ? 'Mute Drone' : 'Start Spectral Drone';
+};
+
+let painting = false;
+cv.onmousedown = () => painting = true;
+window.onmouseup = () => painting = false;
+cv.onmousemove = e => {
+  if (!painting) return;
+  const r = cv.getBoundingClientRect();
+  grid.seedDisk(Math.floor((e.clientX - r.left) / r.width * grid.w), Math.floor((e.clientY - r.top) / r.height * grid.h), 3);
+};
+
+function loop() {
+  for (let i = 0; i < 6; i++) grid.step(1.0);
+  const d = imgData.data;
+  for (let i = 0; i < grid.v.length; i++) {
+    const val = grid.v[i];
+    const p = i * 4;
+    d[p] = Math.min(255, Math.floor(20 + val * 520));
+    d[p+1] = Math.min(255, Math.floor(30 + val * 640));
+    d[p+2] = Math.min(255, Math.floor(65 + val * 420));
+    d[p+3] = 255;
+  }
+  offCtx.putImageData(imgData, 0, 0);
+  ctx.drawImage(off, 0, 0, cv.width, cv.height);
+  const feat = grid.computeAudioFeatures();
+  document.getElementById('info').textContent = `f=${grid.f.toFixed(4)} k=${grid.k.toFixed(4)} | meanV=${feat.meanV.toFixed(3)} | spatialEntropy=${feat.entropyBits.toFixed(2)} bits`;
+  if (audioOn && actx) {
+    const t = actx.currentTime + 0.05;
+    osc1.frequency.linearRampToValueAtTime(110 + feat.meanV * 240, t);
+    osc2.frequency.linearRampToValueAtTime(165 + feat.entropyBits * 65, t);
+    filt.frequency.linearRampToValueAtTime(280 + feat.stdV * 2400, t);
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
