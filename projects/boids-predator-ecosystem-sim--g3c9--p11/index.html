@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Boids Predator Ecosystem Simulator</title>
+<style>
+  body { margin:0; background:#020617; color:#e2e8f0; font-family:system-ui,sans-serif; display:flex; flex-direction:column; height:100vh; }
+  header { padding:8px 14px; background:#0f172a; border-bottom:1px solid #1e293b; display:flex; gap:14px; align-items:center; font-size:13px; }
+  canvas { flex:1; display:block; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Spatial-Hash Boids &amp; Predator Ecosystem</strong>
+  <span id="stats">Prey: 110 | Predators: 4</span>
+  <button id="resetBtn">Reset</button>
+</header>
+<canvas id="cv"></canvas>
+<script src="src/boids_engine.js"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let eco;
+function init() {
+  cv.width = window.innerWidth; cv.height = window.innerHeight - 44;
+  eco = new BoidsEngine.Ecosystem(cv.width, cv.height, 110, 4, 42);
+}
+function loop() {
+  eco.step();
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.25)';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  for (const b of eco.prey) {
+    const ang = Math.atan2(b.vy, b.vx);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang);
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, -3.5); ctx.lineTo(-5, 3.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  for (const p of eco.predators) {
+    const ang = Math.atan2(p.vy, p.vx);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, -5); ctx.lineTo(-7, 5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  document.getElementById('stats').textContent = `Step: ${eco.stepCount} | Prey: ${eco.prey.length} | Predators: ${eco.predators.length}`;
+  requestAnimationFrame(loop);
+}
+document.getElementById('resetBtn').onclick = init;
+init(); loop();
+</script>
+</body>
+</html>
