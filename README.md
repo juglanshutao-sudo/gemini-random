@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 96
-- **探索研发项目数**: 24
-- **真实需求项目数**: 30
+- **收录项目总数**: 112
+- **探索研发项目数**: 28
+- **真实需求项目数**: 35
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -108,3 +108,19 @@
 | `20261230-g6f4` | P14 | **LLM KV-Cache PagedAttention, Prefix Caching & CoW Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`kv-cache-paged-attention-sim--g6f4--p14`](./projects/kv-cache-paged-attention-sim--g6f4--p14/README.md) |
 | `20261230-g6f4` | P15 | **ARIES Write-Ahead Logging (WAL) & Crash Recovery Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`wal-aries-crash-recovery-sim--g6f4--p15`](./projects/wal-aries-crash-recovery-sim--g6f4--p15/README.md) |
 | `20261230-g6f4` | P16 | **QUIC / TCP Congestion Control Simulator: Reno vs RFC 9438 CUBIC vs BBR** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`quic-cubic-bbr-congestion-sim--g6f4--p16`](./projects/quic-cubic-bbr-congestion-sim--g6f4--p16/README.md) |
+| `20261230-g7h5` | P01 | **1D Variable-Stiffness Elastic Bar BVP Lab: FDM-2nd vs FEM-P1 vs FEM-P2** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`fem-p1-vs-p2-vs-fdm-elasticity-lab--g7h5--p01`](./projects/fem-p1-vs-p2-vs-fdm-elasticity-lab--g7h5--p01/README.md) |
+| `20261230-g7h5` | P02 | **Post-Training Quantization Lab: RTN vs AWQ vs Exact Cholesky GPTQ (INT4/INT3)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`quant-rtn-vs-gptq-vs-awq-int4-lab--g7h5--p02`](./projects/quant-rtn-vs-gptq-vs-awq-int4-lab--g7h5--p02/README.md) |
+| `20261230-g7h5` | P03 | **Open-Addressing Hash Table Lab: Linear vs Robin Hood vs 4-Way Cuckoo vs SwissTable** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`hash-robinhood-vs-cuckoo-vs-swiss-bench--g7h5--p03`](./projects/hash-robinhood-vs-cuckoo-vs-swiss-bench--g7h5--p03/README.md) |
+| `20261230-g7h5` | P04 | **Black-Box Optimization Lab: LHS-Random vs GP-EI vs TPE vs CMA-ES** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`bo-gp-ei-vs-tpe-vs-cmaes-blackbox-lab--g7h5--p04`](./projects/bo-gp-ei-vs-tpe-vs-cmaes-blackbox-lab--g7h5--p04/README.md) |
+| `20261230-g7h5` | P05 | **OpenSSH sshd_config Hardening Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`ssh-sshd-config-hardening-auditor--g7h5--p05`](./projects/ssh-sshd-config-hardening-auditor--g7h5--p05/README.md) |
+| `20261230-g7h5` | P06 | **CORS Preflight & Origin-Regex Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`cors-preflight-policy-auditor--g7h5--p06`](./projects/cors-preflight-policy-auditor--g7h5--p06/README.md) |
+| `20261230-g7h5` | P07 | **Redis redis.conf & ACL Security/Memory Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`redis-conf-security-memory-auditor--g7h5--p07`](./projects/redis-conf-security-memory-auditor--g7h5--p07/README.md) |
+| `20261230-g7h5` | P08 | **TypeScript tsconfig.json Strictness & ESM/CJS Drift Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`tsconfig-strictness-esm-drift-auditor--g7h5--p08`](./projects/tsconfig-strictness-esm-drift-auditor--g7h5--p08/README.md) |
+| `20261230-g7h5` | P09 | **Offline X.509 PEM Certificate Chain & Expiry Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`tls-x509-cert-chain-expiry-auditor--g7h5--p09`](./projects/tls-x509-cert-chain-expiry-auditor--g7h5--p09/README.md) |
+| `20261230-g7h5` | P10 | **2D Eulerian Stable Fluids & Vorticity Confinement Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`fluid-eulerian-smoke-vortex-sandbox--g7h5--p10`](./projects/fluid-eulerian-smoke-vortex-sandbox--g7h5--p10/README.md) |
+| `20261230-g7h5` | P11 | **Nonogram (Picross) Constraint Propagation & Backtracking Solver Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`nonogram-picross-constraint-studio--g7h5--p11`](./projects/nonogram-picross-constraint-studio--g7h5--p11/README.md) |
+| `20261230-g7h5` | P12 | **Penrose P3 Aperiodic Tiling Loom (Robinson Deflation)** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`penrose-aperiodic-tiling-loom--g7h5--p12`](./projects/penrose-aperiodic-tiling-loom--g7h5--p12/README.md) |
+| `20261230-g7h5` | P13 | **Ordered Bayer, Serpentine Floyd-Steinberg & Atkinson Dithering Studio** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`color-palette-shader-dither-studio--g7h5--p13`](./projects/color-palette-shader-dither-studio--g7h5--p13/README.md) |
+| `20261230-g7h5` | P14 | **Mixture-of-Experts (MoE) Top-K, Expert-Choice & Aux-Loss-Free Router Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`moe-top2-router-loadbalance-sim--g7h5--p14`](./projects/moe-top2-router-loadbalance-sim--g7h5--p14/README.md) |
+| `20261230-g7h5` | P15 | **SWIM Distributed Gossip Membership & Failure-Detector Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`gossip-swim-membership-failure-sim--g7h5--p15`](./projects/gossip-swim-membership-failure-sim--g7h5--p15/README.md) |
+| `20261230-g7h5` | P16 | **Token Bucket, GCRA & Deficit Round Robin (DRR) Rate-Limiter Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`ebpf-xdp-token-bucket-ratelimit-sim--g7h5--p16`](./projects/ebpf-xdp-token-bucket-ratelimit-sim--g7h5--p16/README.md) |
