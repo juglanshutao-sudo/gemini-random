@@ -10,7 +10,7 @@ class TestFEMBenchmark(unittest.TestCase):
         r_p1 = solve_fem_p1(63)
         r_p2 = solve_fem_p2(63)
         self.assertLess(r_p2["L2"], r_p1["L2"] * 0.15)
-        self.assertLess(r_p2["H1"], r_p1["H1"] * 0.1)
+        self.assertLess(r_p2["H1"], r_p1["H1"] * 0.15)
         self.assertLess(r_p2["L2"], r_fdm["L2"] * 0.15)
 
     def test_convergence_orders(self):

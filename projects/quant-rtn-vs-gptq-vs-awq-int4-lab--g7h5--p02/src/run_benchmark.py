@@ -42,18 +42,20 @@ def awq_quant(W, X_cal, bits, group_size=64):
             best_Wq = Wq
     return best_Wq
 
-def gptq_quant(W, X_cal, bits, group_size=64, damp=0.01):
-    # Hessian-guided Optimal Brain Quantization (column-by-column compensation)
+def gptq_quant(W, X_cal, bits, group_size=64, damp=0.05):
+    # Exact GPTQ (Frantar et al., ICLR 2023) with act-order & U @ U.T = H^{-1}
     d_out, d_in = W.shape
     N = X_cal.shape[0]
     H = (2.0 / N) * (X_cal.T @ X_cal)
     diag_mean = float(np.mean(np.diag(H)))
     H[np.arange(d_in), np.arange(d_in)] += damp * max(diag_mean, 1e-6)
-    # True GPTQ: Cholesky factor of H^{-1} (upper triangular) gives exact Schur-complement updates
-    H_inv = np.linalg.cholesky(np.linalg.inv(H)).T
+    perm = np.argsort(np.diag(H))[::-1]
+    inv_perm = np.argsort(perm)
+    Hp = H[np.ix_(perm, perm)]
+    U = np.linalg.inv(np.linalg.cholesky(Hp)).T  # Upper triangular: U @ U.T = Hp^{-1}
     qmax = (1 << (bits - 1)) - 1
-    W_work = W.copy()
-    Wq = np.zeros_like(W)
+    W_work = W[:, perm].copy()
+    Wq_p = np.zeros_like(W_work)
     for g0 in range(0, d_in, group_size):
         g1 = min(g0 + group_size, d_in)
         blk = W_work[:, g0:g1]
@@ -62,11 +64,11 @@ def gptq_quant(W, X_cal, bits, group_size=64, damp=0.01):
         for j in range(g0, g1):
             w_col = W_work[:, j]
             q_col = np.clip(np.round(w_col / s), -qmax, qmax) * s
-            Wq[:, j] = q_col
-            err = (w_col - q_col) / max(H_inv[j, j], 1e-12)
+            Wq_p[:, j] = q_col
+            err = (w_col - q_col) / max(U[j, j], 1e-12)
             if j + 1 < d_in:
-                W_work[:, j + 1:] -= np.outer(err, H_inv[j, j + 1:])
-    return Wq
+                W_work[:, j + 1:] -= np.outer(err, U[j, j + 1:])
+    return Wq_p[:, inv_perm]
 
 def eval_quant(W, Wq, X_test):
     Y_ref = X_test @ W.T
