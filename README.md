@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 64 / 64，探索 16，真实需求 20）
+## 作品总览（已完成 80 / 80，探索 20，真实需求 25）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -59,6 +59,22 @@
 | P14 | `Orbital Transfer Studio` | F (工程、科研与算法) | 常规 | V3 | 已完成 | 1 | `orbital-transfer-studio--gem7f4a--p14/` |
 | P15 | `LSM-KV Lab` | G (基础系统) | 探索 | V3 | 已完成 | 3 | `lsm-kv-lab--gem7f4a--p15/` |
 | P16 | `MiniVM Time-Travel Debugger` | G (基础系统与底层实验) | 常规 | V3 | 已完成 | 1 | `minivm-debugger--gem7f4a--p16/` |
+| P01 | `Outer-Totalistic Cellular Automata Lab (B/S Rule Explorer)` | A () | 常规 | V0 | 已完成 | 1 | `game-of-life-rules-lab--gem8a3c--p01/` |
+| P02 | `Double Pendulum Chaos & RK4 Sensitivity Atelier` | A () | 常规 | V0 | 已完成 | 1 | `double-pendulum-chaos-atelier--gem8a3c--p02/` |
+| P03 | `Sudoku Constraint & MRV Solver Forge` | B () | 常规 | V0 | 已完成 | 1 | `sudoku-constraint-solver--gem8a3c--p03/` |
+| P04 | `Sliding 15-Puzzle & IDA* Optimal Hint Lab` | B () | 常规 | V0 | 已完成 | 1 | `sliding-15-puzzle-ida--gem8a3c--p04/` |
+| P05 | `GitHub Actions Workflow Security Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `github-actions-sec-lint--gem8a3c--p05/` |
+| P06 | `RFC 9309 robots.txt & XML Sitemap Compliance Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `robots-sitemap-auditor--gem8a3c--p06/` |
+| P07 | `Deterministic PII & Secret Log Redactor CLI` | C () | 需求 | V0 | 已完成 | 1 | `pii-log-redactor--gem8a3c--p07/` |
+| P08 | `Offline HTTP Security Headers & CSP Policy Auditor` | C () | 需求 | V0 | 已完成 | 1 | `csp-header-auditor--gem8a3c--p08/` |
+| P09 | `SVG Parametric Blob, Waveform & Morph Studio` | D () | 常规 | V0 | 已完成 | 1 | `svg-path-morph-studio--gem8a3c--p09/` |
+| P10 | `Offline LLM JSON Output Repair & Schema Validator CLI` | D () | 需求 | V0 | 已完成 | 1 | `llm-json-repair-validator--gem8a3c--p10/` |
+| P11 | `Structured vs Unstructured Magnitude Pruning Lab (NumPy MLP)` | E () | 探索 | V0 | 已完成 | 3 | `pruning-sparsity-lab--gem8a3c--p11/` |
+| P12 | `Adaptive Sorting Lab (Natural Merge vs 2-Way/3-Way Quicksort vs Heapsort)` | E () | 探索 | V0 | 已完成 | 3 | `sorting-adaptive-lab--gem8a3c--p12/` |
+| P13 | `MCMC Convergence Lab (Random-Walk Metropolis-Hastings vs HMC)` | E () | 探索 | V0 | 已完成 | 3 | `mcmc-convergence-lab--gem8a3c--p13/` |
+| P14 | `3D Lorenz Attractor & Benettin Lyapunov Divergence Lab` | F () | 常规 | V0 | 已完成 | 1 | `lorenz-attractor-3d-lab--gem8a3c--p14/` |
+| P15 | `Load Balancer Tail Latency Lab (Power-of-Two-Choices vs RR vs Random)` | E () | 探索 | V0 | 已完成 | 3 | `load-balancer-tail-lab--gem8a3c--p15/` |
+| P16 | `From-Scratch Order-m B+ Tree Index Engine` | G () | 常规 | V0 | 已完成 | 1 | `bplus-tree-index-engine--gem8a3c--p16/` |
 | P01 | `Fluid Vortex Loom` | A () | 常规 | V0 | 已完成 | 1 | `fluid-vortex-loom--gem9b2e--p01/` |
 | P02 | `Fourier Epicycle Atelier` | A () | 常规 | V0 | 已完成 | 1 | `fourier-epicycle-atelier--gem9b2e--p02/` |
 | P03 | `Signal Switchyard` | B () | 常规 | V0 | 已完成 | 1 | `signal-switchyard--gem9b2e--p03/` |

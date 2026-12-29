@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "sorting-adaptive-lab--gem8a3c--p12",
+  "batch_id": "20261230-gem-8a3c",
+  "name": "Adaptive Sorting Lab (Natural Merge vs 2-Way/3-Way Quicksort vs Heapsort)",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "sorting_lab.py",
+  "summary": "Exploratory R&D benchmark measuring exact key comparisons of Natural Merge Sort, Median-of-3 2-Way Quicksort, 3-Way Dutch National Flag Quicksort, and Heapsort across uniform, 95%-sorted, 10-key duplicate, and reverse-run workloads (N=4,000, 10 seeds).",
+  "references": [
+    {
+      "title": "Tim Peters (2002) TimSort Description (CPython listsort.txt)",
+      "url": "https://github.com/python/cpython/blob/main/Objects/listsort.txt"
+    },
+    {
+      "title": "Bentley & McIlroy (1993) Engineering a Sort Function (3-Way Partitioning)",
+      "url": "https://onlinelibrary.wiley.com/doi/10.1002/spe.4380231105"
+    },
+    {
+      "title": "Petersson & Moffat (1995) A Framework for Adaptive Sorting",
+      "url": "https://www.sciencedirect.com/science/article/pii/S0166218X9400042B"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "3-Reviewer Unanimous Verdict: 部分成立. H1 fails on 5%-random-swap nearly_sorted_95 (NaturalMerge 36,108 vs Quick2Way 66,396 = 1.84x, Heapsort 86,258 = 2.39x, both <3x) because global swaps shatter runs; holds strongly on reverse_runs (5.54x / 6.95x) and Reviewer C's k_sorted disp=1 (15.98x / 21.65x). H2 passes duplicate speedup (2.89x >= 2x on duplicates_10) but misses uniform <=1.15x cap (1.178x with mid pivot; median-of-3 fixes uniform to 1.079x but regresses on nearly_sorted/reverse_runs)."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "official_verdict": "部分成立"
+}

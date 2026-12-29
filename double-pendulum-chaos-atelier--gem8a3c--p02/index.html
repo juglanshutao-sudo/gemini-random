@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Double Pendulum Chaos Atelier (Batch 5 P02)</title>
+<style>
+  body{margin:0;background:#090d1a;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;align-items:center}
+  main{display:grid;grid-template-columns:280px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .panel{background:#111827;border:1px solid #1f2937;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+  label{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
+  input,button,select{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:13px}
+  button{cursor:pointer;font-weight:600}
+  button.primary{background:#2563eb;border-color:#2563eb}
+  canvas{background:#020617;border:1px solid #1e293b;border-radius:10px;width:100%;height:auto}
+  .metric{background:#0f172a;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between}
+  .metric strong{color:#38bdf8;font-family:monospace}
+</style>
+</head>
+<body>
+<header>
+  <h1 style="margin:0;font-size:18px">Double Pendulum Chaos &amp; RK4 Sensitivity Atelier</h1>
+  <span style="font-size:12px;color:#94a3b8">Twin pendulums · Delta-theta divergence · Live energy conservation</span>
+</header>
+<main>
+  <aside class="panel">
+    <div style="display:flex;gap:8px">
+      <button id="toggle" class="primary" style="flex:1">Pause</button>
+      <button id="reset" style="flex:1">Reset</button>
+    </div>
+    <div>
+      <label>Integrator</label>
+      <select id="integrator" style="width:100%;margin-top:4px">
+        <option value="rk4">RK4 (4th-Order Runge-Kutta)</option>
+        <option value="euler">Explicit Euler (Energy Drift Demo)</option>
+      </select>
+    </div>
+    <div>
+      <label>Initial Perturbation Δθ₁ <span id="deltaV">0.001</span> rad</label>
+      <input id="delta" type="range" min="0.0001" max="0.05" step="0.0001" value="0.001" style="width:100%" />
+    </div>
+    <div>
+      <label>Gravity g <span id="gV">9.81</span> m/s²</label>
+      <input id="grav" type="range" min="2" max="20" step="0.1" value="9.81" style="width:100%" />
+    </div>
+    <div class="metric"><span>Pendulum A Energy</span><strong id="eA">0.000</strong></div>
+    <div class="metric"><span>Energy Drift ΔE</span><strong id="dE">0.0000</strong></div>
+    <div class="metric"><span>Tip Divergence |rA-rB|</span><strong id="divV">0.00 px</strong></div>
+  </aside>
+  <section class="panel" style="align-items:center;justify-content:center">
+    <canvas id="c" width="760" height="520"></canvas>
+  </section>
+</main>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const L1 = 120, L2 = 120, M1 = 1.0, M2 = 1.0;
+const CX = 380, CY = 210;
+let running = true, g = 9.81, dt = 0.008;
+let sA, sB, e0, trailA = [], trailB = [];
+
+function deriv(s) {
+  const [t1, w1, t2, w2] = s;
+  const d = t1 - t2;
+  const sinD = Math.sin(d), cosD = Math.cos(d);
+  const den1 = (2 * M1 + M2 - M2 * Math.cos(2 * d));
+  const a1 = (-g * (2 * M1 + M2) * Math.sin(t1) - M2 * g * Math.sin(t1 - 2 * t2) - 2 * sinD * M2 * (w2 * w2 * L2 + w1 * w1 * L1 * cosD)) / (L1 * den1);
+  const a2 = (2 * sinD * (w1 * w1 * L1 * (M1 + M2) + g * (M1 + M2) * Math.cos(t1) + w2 * w2 * L2 * M2 * cosD)) / (L2 * den1);
+  return [w1, a1, w2, a2];
+}
+
+function stepState(s, method) {
+  if (method === 'euler') {
+    const k = deriv(s);
+    return s.map((v, i) => v + dt * k[i]);
+  }
+  const k1 = deriv(s);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]));
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]));
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]));
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+
+function energy(s) {
+  const [t1, w1, t2, w2] = s;
+  const y1 = -L1 * Math.cos(t1), y2 = y1 - L2 * Math.cos(t2);
+  const v1sq = (L1 * w1) ** 2;
+  const v2sq = v1sq + (L2 * w2) ** 2 + 2 * L1 * L2 * w1 * w2 * Math.cos(t1 - t2);
+  return 0.5 * M1 * v1sq + 0.5 * M2 * v2sq + M1 * g * y1 + M2 * g * y2;
+}
+
+function tip(s) {
+  const x1 = CX + L1 * Math.sin(s[0]), y1 = CY + L1 * Math.cos(s[0]);
+  return { x1, y1, x2: x1 + L2 * Math.sin(s[2]), y2: y1 + L2 * Math.cos(s[2]) };
+}
+
+function reset() {
+  const d = Number(document.getElementById('delta').value);
+  sA = [Math.PI * 0.72, 0, Math.PI * 0.85, 0];
+  sB = [Math.PI * 0.72 + d, 0, Math.PI * 0.85, 0];
+  e0 = energy(sA);
+  trailA = []; trailB = [];
+}
+
+function drawPendulum(p, color, trail) {
+  if (trail.length > 1) {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    trail.forEach((pt, i) => i ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1]));
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(CX, CY); ctx.lineTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(p.x1, p.y1, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x2, p.y2, 8, 0, Math.PI * 2); ctx.fill();
+}
+
+function loop() {
+  if (running) {
+    const method = document.getElementById('integrator').value;
+    for (let i = 0; i < 4; i++) { sA = stepState(sA, method); sB = stepState(sB, method); }
+    const pA = tip(sA), pB = tip(sB);
+    trailA.push([pA.x2, pA.y2]); trailB.push([pB.x2, pB.y2]);
+    if (trailA.length > 260) { trailA.shift(); trailB.shift(); }
+    ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    drawPendulum(pB, '#f43f5e', trailB);
+    drawPendulum(pA, '#38bdf8', trailA);
+    const eNow = energy(sA);
+    document.getElementById('eA').textContent = eNow.toFixed(1);
+    document.getElementById('dE').textContent = (eNow - e0).toFixed(4);
+    document.getElementById('divV').textContent = Math.hypot(pA.x2 - pB.x2, pA.y2 - pB.y2).toFixed(1) + ' px';
+  }
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('toggle').addEventListener('click', e => { running = !running; e.target.textContent = running ? 'Pause' : 'Run'; });
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('delta').addEventListener('input', e => { document.getElementById('deltaV').textContent = Number(e.target.value).toFixed(4); reset(); });
+document.getElementById('grav').addEventListener('input', e => { g = Number(e.target.value); document.getElementById('gV').textContent = g.toFixed(2); e0 = energy(sA); });
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Offline HTTP Security Headers & CSP Auditor (Batch 5 P08)</title>
+<style>
+  body{margin:0;background:#0b1020;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;padding:20px;max-width:980px;margin:0 auto}
+  textarea{width:100%;height:170px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:12px;font-family:monospace;font-size:13px}
+  .bar{display:flex;gap:10px;align-items:center;margin:12px 0;flex-wrap:wrap}
+  button{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer}
+  button.sec{background:#1e293b;border:1px solid #334155}
+  .grade{font-size:28px;font-weight:800;padding:6px 16px;border-radius:10px;background:#1e293b}
+  .card{background:#111827;border:1px solid #1f2937;border-radius:10px;padding:14px;margin-top:12px}
+  .finding{padding:8px 10px;border-radius:8px;margin-bottom:8px;font-size:13px}
+  .HIGH{background:#450a0a;border-left:4px solid #ef4444}
+  .MED{background:#422006;border-left:4px solid #f59e0b}
+  .OK{background:#052e16;border-left:4px solid #22c55e}
+  pre{background:#020617;padding:12px;border-radius:8px;overflow:auto;font-size:12px;color:#93c5fd}
+</style>
+</head>
+<body>
+<h1 style="margin:0 0 6px;font-size:22px">Offline HTTP Security Headers &amp; CSP Policy Auditor</h1>
+<p style="margin:0 0 12px;color:#94a3b8;font-size:13px">100% client-side · Zero telemetry · Multi-CSP aware · Case-insensitive directive parsing with CSP2/3 nonce &amp; hash recognition.</p>
+<textarea id="inp">HTTP/2 200 OK
+Content-Type: text/html; charset=utf-8
+Content-Security-Policy: default-src 'self' *; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.example.com
+X-Frame-Options: SAMEORIGIN</textarea>
+<div class="bar">
+  <button id="auditBtn">Audit Headers</button>
+  <button id="sampleHardBtn" class="sec">Load Hardened Sample</button>
+  <span class="grade" id="grade">—</span>
+  <span id="scoreText" style="font-size:13px;color:#94a3b8"></span>
+</div>
+<div class="card">
+  <h3 style="margin:0 0 10px;font-size:15px">Security Findings</h3>
+  <div id="findings"></div>
+</div>
+<div class="card">
+  <h3 style="margin:0 0 10px;font-size:15px">Recommended Hardened Baseline</h3>
+  <pre id="baseline"></pre>
+</div>
+<script>
+function parseHeaders(raw) {
+  const map = {};
+  for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    if (!k || k.startsWith('http/')) continue;
+    if (!map[k]) map[k] = [];
+    map[k].push(v);
+  }
+  return map;
+}
+
+function parseCSP(csp) {
+  const dirs = {};
+  for (const part of csp.split(';')) {
+    const toks = part.trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) continue;
+    const name = toks[0].toLowerCase();
+    if (!(name in dirs)) dirs[name] = toks.slice(1).map(t => t.toLowerCase());
+  }
+  return dirs;
+}
+
+function audit() {
+  const h = parseHeaders(document.getElementById('inp').value);
+  const findings = [];
+  let score = 100;
+
+  const csps = h['content-security-policy'] || [];
+  if (!csps.length) {
+    findings.push({sev:'HIGH', msg:'Missing Content-Security-Policy header (XSS & data injection risk).'}); score -= 30;
+  } else {
+    let anyObjectNone = false, anyBaseUri = false, anyFrameAncestors = false;
+    csps.forEach((rawCsp, i) => {
+      const dirs = parseCSP(rawCsp);
+      const label = csps.length > 1 ? ` (Policy #${i + 1})` : '';
+      const scriptSrc = dirs['script-src'] || dirs['default-src'] || [];
+      const hasNonceOrHash = scriptSrc.some(t => /^'(?:nonce-|sha(?:256|384|512)-)/.test(t));
+      if (scriptSrc.includes("'unsafe-inline'") && !hasNonceOrHash) {
+        findings.push({sev:'HIGH', msg:`CSP${label} allows 'unsafe-inline' in script-src/default-src without a nonce or hash.`}); score -= 20;
+      }
+      if (scriptSrc.includes("'unsafe-eval'")) {
+        findings.push({sev:'HIGH', msg:`CSP${label} allows 'unsafe-eval' in script-src/default-src.`}); score -= 15;
+      }
+      if (scriptSrc.includes('*')) {
+        findings.push({sev:'HIGH', msg:`CSP${label} script-src/default-src contains wildcard *.`}); score -= 15;
+      }
+      if (dirs['object-src'] && dirs['object-src'].includes("'none'")) anyObjectNone = true;
+      if (dirs['base-uri']) anyBaseUri = true;
+      if (dirs['frame-ancestors']) anyFrameAncestors = true;
+    });
+    if (!anyObjectNone) { findings.push({sev:'MED', msg:"CSP missing object-src 'none'."}); score -= 5; }
+    if (!anyBaseUri) { findings.push({sev:'MED', msg:"CSP missing base-uri 'self' or 'none'."}); score -= 5; }
+    if (!anyFrameAncestors && !(h['x-frame-options'] && h['x-frame-options'].length)) {
+      findings.push({sev:'MED', msg:'Neither CSP frame-ancestors nor X-Frame-Options is set (clickjacking risk).'}); score -= 10;
+    }
+  }
+
+  const hsts = h['strict-transport-security'] || [];
+  if (!hsts.length) {
+    findings.push({sev:'HIGH', msg:'Missing Strict-Transport-Security (HSTS).'}); score -= 15;
+  } else {
+    const m = hsts[0].match(/max-age=(\d+)/i);
+    if (!m || Number(m[1]) < 15552000) { findings.push({sev:'MED', msg:'HSTS max-age is below 180 days (15552000s).'}); score -= 8; }
+  }
+
+  const xcto = (h['x-content-type-options'] || []).map(v => v.toLowerCase());
+  if (!xcto.includes('nosniff')) {
+    findings.push({sev:'MED', msg:'Missing X-Content-Type-Options: nosniff.'}); score -= 10;
+  }
+  if (!(h['referrer-policy'] && h['referrer-policy'].length)) {
+    findings.push({sev:'MED', msg:'Missing Referrer-Policy (recommend strict-origin-when-cross-origin).'}); score -= 5;
+  }
+
+  score = Math.max(0, score);
+  const grade = score >= 95 ? 'A+' : score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 55 ? 'C' : score >= 40 ? 'D' : 'F';
+  document.getElementById('grade').textContent = grade;
+  const totalHeaders = Object.values(h).reduce((a, b) => a + b.length, 0);
+  document.getElementById('scoreText').textContent = `Score: ${score} / 100 · Parsed ${totalHeaders} header(s)`;
+
+  const box = document.getElementById('findings');
+  box.innerHTML = '';
+  if (!findings.length) {
+    const d = document.createElement('div'); d.className = 'finding OK'; d.textContent = 'PASS — All checked HTTP security headers and CSP directives meet hardened baseline.'; box.appendChild(d);
+  } else {
+    findings.forEach(f => {
+      const d = document.createElement('div'); d.className = 'finding ' + f.sev; d.textContent = `[${f.sev}] ${f.msg}`; box.appendChild(d);
+    });
+  }
+  document.getElementById('baseline').textContent = [
+    "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload",
+    "Content-Security-Policy: default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options: nosniff",
+    "Referrer-Policy: strict-origin-when-cross-origin",
+    "Permissions-Policy: geolocation=(), microphone=(), camera=()"
+  ].join('\n');
+}
+
+document.getElementById('auditBtn').addEventListener('click', audit);
+document.getElementById('sampleHardBtn').addEventListener('click', () => {
+  document.getElementById('inp').value = "HTTP/2 200 OK\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nContent-Security-Policy: default-src 'self'; script-src 'self' 'nonce-abc123' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'\nX-Content-Type-Options: nosniff\nReferrer-Policy: strict-origin-when-cross-origin";
+  audit();
+});
+audit();
+</script>
+</body>
+</html>
