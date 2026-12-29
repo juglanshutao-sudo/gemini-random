@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Falling-Sand Alchemy Lab</title>
+<style>body{margin:0;background:#111827;color:#f3f4f6;font-family:system-ui;display:flex;flex-direction:column;align-items:center}canvas{image-rendering:pixelated;border:1px solid #374151;margin:12px}</style>
+</head><body>
+<h2>Falling-Sand Cellular Automata Alchemy Lab</h2>
+<canvas id="cv" width="320" height="240"></canvas>
+<script src="src/sand_engine.js"></script>
+<script>
+const world = new SandWorld(80, 60);
+for (let x = 20; x < 60; x++) world.set(x, 50, STONE);
+for (let x = 25; x < 45; x++) world.set(x, 10, SAND);
+for (let x = 45; x < 55; x++) world.set(x, 10, WATER);
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const palette = ["#0f172a","#eab308","#3b82f6","#64748b","#ef4444","#cbd5e1","#78350f"];
+function loop() {
+  world.step();
+  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
+    ctx.fillStyle = palette[world.get(x, y)];
+    ctx.fillRect(x * 4, y * 4, 4, 4);
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script></body></html>

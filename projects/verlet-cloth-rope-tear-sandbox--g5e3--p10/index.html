@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Verlet Cloth &amp; Tearable Rope Sandbox</title>
+<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;display:flex;flex-direction:column;align-items:center}canvas{border:1px solid #334155;margin:12px;background:#020617}</style>
+</head><body>
+<h2>2D Verlet Cloth &amp; Tearable Rope Physics Sandbox</h2>
+<div><label>Wind <input id="wind" type="range" min="-400" max="400" value="40"></label> <button id="reset">Reset</button> <span id="stats"></span></div>
+<canvas id="cv" width="640" height="420"></canvas>
+<script src="src/verlet_cloth.js"></script>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let cloth = new VerletCloth(24, 14, 20, 2.4);
+document.getElementById("reset").onclick = () => { cloth = new VerletCloth(24, 14, 20, 2.4); };
+function loop() {
+  const wind = Number(document.getElementById("wind").value);
+  const st = cloth.step(0.016, 520, wind, 6);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#38bdf8";
+  ctx.beginPath();
+  for (const c of cloth.constraints) {
+    if (!c.active) continue;
+    const a = cloth.points[c.a], b = cloth.points[c.b];
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+  }
+  ctx.stroke();
+  document.getElementById("stats").textContent = `Active links: ${st.activeConstraints}`;
+  requestAnimationFrame(loop);
+}
+loop();
+</script></body></html>
