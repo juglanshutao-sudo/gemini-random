@@ -184,6 +184,7 @@ class SchemeVM:
         self.stack: list = []
         self.frames: list[list] = []  # [code_obj, ip, env]
         self.max_frame_depth = 0
+        self.global_env = None
         self.global_env = self._alloc(EnvFrame(self._builtins(), None))
 
     def _builtins(self):

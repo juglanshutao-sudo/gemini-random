@@ -31,21 +31,25 @@ def chunk_markdown(doc_path: pathlib.Path) -> list[dict]:
     raw = doc_path.read_text(encoding="utf-8")
     chunks = []
     heading = doc_path.stem
-    pos = 0
-    for block in re.split(r"(\n\s*\n)", raw):
-        b_len = len(block)
-        stripped = block.strip()
-        if stripped.startswith("#"):
-            heading = stripped.lstrip("#").strip()
-        elif stripped:
-            chunks.append({
-                "doc": doc_path.name,
-                "heading": heading,
-                "text": stripped,
-                "char_start": pos,
-                "char_end": pos + b_len,
-            })
-        pos += b_len
+    buf_lines, start_pos, cur_pos = [], 0, 0
+    def flush(end_pos):
+        text = "\n".join(buf_lines).strip()
+        if text:
+            chunks.append({"doc": doc_path.name, "heading": heading, "text": text, "char_start": start_pos, "char_end": end_pos})
+        buf_lines.clear()
+    for line in raw.splitlines(keepends=True):
+        s = line.strip()
+        if s.startswith("#"):
+            flush(cur_pos)
+            heading = s.lstrip("#").strip()
+        elif s == "":
+            flush(cur_pos)
+        else:
+            if not buf_lines:
+                start_pos = cur_pos
+            buf_lines.append(s)
+        cur_pos += len(line)
+    flush(cur_pos)
     return chunks
 
 
