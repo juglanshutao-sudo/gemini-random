@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 64
-- **探索研发项目数**: 16
-- **真实需求项目数**: 20
+- **收录项目总数**: 80
+- **探索研发项目数**: 20
+- **真实需求项目数**: 25
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -76,3 +76,19 @@
 | `20261230-g4d2` | P14 | **BM25 + Reranker Probability Calibration & IR Evaluation Lab** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`bm25-rerank-calib-eval-lab--g4d2--p14`](./projects/bm25-rerank-calib-eval-lab--g4d2--p14/README.md) |
 | `20261230-g4d2` | P15 | **Chord DHT Finger-Table & Bounded-Load Consistent Hashing Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`chord-dht-consistent-hash-sim--g4d2--p15`](./projects/chord-dht-consistent-hash-sim--g4d2--p15/README.md) |
 | `20261230-g4d2` | P16 | **MVCC & Serializable Snapshot Isolation (SSI) Anomaly Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`mvcc-ssi-transaction-anomaly-sim--g4d2--p16`](./projects/mvcc-ssi-transaction-anomaly-sim--g4d2--p16/README.md) |
+| `20261230-g5e3` | P01 | **Streaming Sketch Lab: CMS vs CMS-CU vs SpaceSaving vs HyperLogLog vs t-Digest** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`sketch-cms-vs-hll-vs-tdigest-stream-lab--g5e3--p01`](./projects/sketch-cms-vs-hll-vs-tdigest-stream-lab--g5e3--p01/README.md) |
+| `20261230-g5e3` | P02 | **Distribution-Free UQ Lab: Split Conformal vs CQR vs Weighted Conformal vs Residual Bootstrap** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`conformal-vs-bootstrap-vs-quantile-uq-lab--g5e3--p02`](./projects/conformal-vs-bootstrap-vs-quantile-uq-lab--g5e3--p02/README.md) |
+| `20261230-g5e3` | P03 | **Eviction Policy Benchmark: LRU vs LFU-DA vs W-TinyLFU vs S3-FIFO vs Belady-OPT** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`cache-lru-vs-lfu-vs-s3fifo-vs-tinylfu-bench--g5e3--p03`](./projects/cache-lru-vs-lfu-vs-s3fifo-vs-tinylfu-bench--g5e3--p03/README.md) |
+| `20261230-g5e3` | P04 | **Time-Frequency Resolution Lab: Windowed-FFT vs STFT(N=64/256) vs Morlet-CWT** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`fft-vs-stft-vs-wavelet-chirp-lab--g5e3--p04`](./projects/fft-vs-stft-vs-wavelet-chirp-lab--g5e3--p04/README.md) |
+| `20261230-g5e3` | P05 | **GraphQL SDL Breaking-Change Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`graphql-schema-breaking-auditor--g5e3--p05`](./projects/graphql-schema-breaking-auditor--g5e3--p05/README.md) |
+| `20261230-g5e3` | P06 | **Helm Chart Values & Template Static Lint CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`helm-values-template-lint-cli--g5e3--p06`](./projects/helm-values-template-lint-cli--g5e3--p06/README.md) |
+| `20261230-g5e3` | P07 | **CSP & HTTP Security Headers Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`csp-security-headers-auditor--g5e3--p07`](./projects/csp-security-headers-auditor--g5e3--p07/README.md) |
+| `20261230-g5e3` | P08 | **Protobuf Wire-Compatibility Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`protobuf-wire-compat-auditor--g5e3--p08`](./projects/protobuf-wire-compat-auditor--g5e3--p08/README.md) |
+| `20261230-g5e3` | P09 | **Docker Compose Production-Readiness Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`compose-prod-readiness-auditor--g5e3--p09`](./projects/compose-prod-readiness-auditor--g5e3--p09/README.md) |
+| `20261230-g5e3` | P10 | **Interactive Verlet Cloth & Rope Tearing Physics Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`verlet-cloth-rope-tear-sandbox--g5e3--p10`](./projects/verlet-cloth-rope-tear-sandbox--g5e3--p10/README.md) |
+| `20261230-g5e3` | P11 | **Cellular Falling-Sand & Fluid Alchemy Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`cellular-sand-fluid-alchemy-lab--g5e3--p11`](./projects/cellular-sand-fluid-alchemy-lab--g5e3--p11/README.md) |
+| `20261230-g5e3` | P12 | **SDF Raymarching & Smooth-Boolean CSG Studio** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`shader-sdf-raymarch-studio--g5e3--p12`](./projects/shader-sdf-raymarch-studio--g5e3--p12/README.md) |
+| `20261230-g5e3` | P13 | **Regex-to-NFA/DFA Compiler, Hopcroft Minimizer & ReDoS Visualizer** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`regular-expression-nfa-dfa-visualizer--g5e3--p13`](./projects/regular-expression-nfa-dfa-visualizer--g5e3--p13/README.md) |
+| `20261230-g5e3` | P14 | **Speculative Decoding Rejection-Sampling & Speedup Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`speculative-decoding-acceptance-sim--g5e3--p14`](./projects/speculative-decoding-acceptance-sim--g5e3--p14/README.md) |
+| `20261230-g5e3` | P15 | **CRDT Sync Lab: LWW-Element-Set & RGA Sequence Convergence** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`crdt-lww-rga-sync-lab--g5e3--p15`](./projects/crdt-lww-rga-sync-lab--g5e3--p15/README.md) |
+| `20261230-g5e3` | P16 | **Fuel-Metered WebAssembly Stack VM Interpreter** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`wasm-stack-vm-interpreter--g5e3--p16`](./projects/wasm-stack-vm-interpreter--g5e3--p16/README.md) |
