@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nonogram Picross Forge</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;padding:24px;max-width:760px;margin-inline:auto;text-align:center}
+  h1{margin:0 0 6px;font-size:22px}
+  p{margin:0 0 14px;color:var(--muted);font-size:13px}
+  .bar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+  select,button{background:var(--panel);border:1px solid var(--line);color:var(--fg);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+  table{margin:0 auto;border-collapse:collapse}
+  th{font-family:ui-monospace,monospace;font-size:12px;color:var(--muted);padding:4px 8px;user-select:none}
+  th.done{color:var(--ok);font-weight:700}
+  td{width:44px;height:44px;border:1px solid #334155;background:#0f172a;cursor:pointer;font-size:18px;font-weight:700;user-select:none;transition:background .1s}
+  td.fill{background:var(--accent)}
+  td.cross{color:#ef4444;background:#0b1220}
+  #status{margin-top:14px;font-weight:700;font-size:14px;color:var(--muted)}
+  #status.win{color:var(--ok)}
+</style>
+</head>
+<body>
+<h1>Nonogram Picross Forge</h1>
+<p>Left-click to fill a cell, right-click to mark empty (×). Match all row and column run-length clues to solve.</p>
+<div class="bar">
+  <select id="lvl">
+    <option value="0">Level 1: 5×5 Heart</option>
+    <option value="1">Level 2: 6×6 Spaceship</option>
+    <option value="2">Level 3: 7×7 Anchor</option>
+  </select>
+  <button id="btnHint">Reveal 1 Hint</button>
+  <button id="btnClear">Reset Board</button>
+</div>
+<div id="boardWrap"></div>
+<div id="status">Satisfied lines: 0 / 10</div>
+<script>
+const LEVELS = [
+  {name:'5x5 Heart', grid:[
+    [0,1,0,1,0],
+    [1,1,1,1,1],
+    [1,1,1,1,1],
+    [0,1,1,1,0],
+    [0,0,1,0,0]
+  ]},
+  {name:'6x6 Spaceship', grid:[
+    [0,0,1,1,0,0],
+    [0,1,1,1,1,0],
+    [1,1,0,0,1,1],
+    [1,1,1,1,1,1],
+    [0,1,0,0,1,0],
+    [1,0,0,0,0,1]
+  ]},
+  {name:'7x7 Anchor', grid:[
+    [0,0,1,1,1,0,0],
+    [0,0,0,1,0,0,0],
+    [0,1,1,1,1,1,0],
+    [0,0,0,1,0,0,0],
+    [1,0,0,1,0,0,1],
+    [1,1,0,1,0,1,1],
+    [0,1,1,1,1,1,0]
+  ]}
+];
+
+function cluesFor(arr) {
+  const out = []; let run = 0;
+  for (const v of arr) { if (v === 1) run++; else if (run > 0) { out.push(run); run = 0; } }
+  if (run > 0) out.push(run);
+  return out.length ? out : [0];
+}
+
+let curIdx = 0, board = [];
+function loadLevel(idx) {
+  curIdx = idx;
+  const g = LEVELS[idx].grid;
+  board = g.map(r => r.map(() => 0)); // 0 empty, 1 fill, 2 cross
+  render();
+}
+
+function render() {
+  const sol = LEVELS[curIdx].grid;
+  const N = sol.length;
+  const rowClues = sol.map(r => cluesFor(r));
+  const colClues = Array.from({length:N}, (_, c) => cluesFor(sol.map(r => r[c])));
+  let solvedLines = 0;
+
+  let html = '<table><thead><tr><th></th>';
+  for (let c = 0; c < N; c++) {
+    const curCol = cluesFor(board.map(r => r[c] === 1 ? 1 : 0));
+    const ok = JSON.stringify(curCol) === JSON.stringify(colClues[c]);
+    if (ok) solvedLines++;
+    html += `<th class="${ok?'done':''}">${colClues[c].join('<br>')}</th>`;
+  }
+  html += '</tr></thead><tbody>';
+  for (let r = 0; r < N; r++) {
+    const curRow = cluesFor(board[r].map(v => v === 1 ? 1 : 0));
+    const ok = JSON.stringify(curRow) === JSON.stringify(rowClues[r]);
+    if (ok) solvedLines++;
+    html += `<tr><th class="${ok?'done':''}" style="text-align:right">${rowClues[r].join(' ')}</th>`;
+    for (let c = 0; c < N; c++) {
+      const v = board[r][c];
+      const cls = v === 1 ? 'fill' : (v === 2 ? 'cross' : '');
+      html += `<td data-r="${r}" data-c="${c}" class="${cls}">${v === 2 ? '×' : ''}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  document.getElementById('boardWrap').innerHTML = html;
+  const st = document.getElementById('status');
+  const won = solvedLines === 2 * N;
+  st.className = won ? 'win' : '';
+  st.textContent = won ? `SOLVED! (${LEVELS[curIdx].name})` : `Satisfied lines: ${solvedLines} / ${2 * N}`;
+
+  document.querySelectorAll('td').forEach(td => {
+    td.addEventListener('click', () => {
+      const r = +td.dataset.r, c = +td.dataset.c;
+      board[r][c] = board[r][c] === 1 ? 0 : 1;
+      render();
+    });
+    td.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      const r = +td.dataset.r, c = +td.dataset.c;
+      board[r][c] = board[r][c] === 2 ? 0 : 2;
+      render();
+    });
+  });
+}
+
+document.getElementById('lvl').addEventListener('change', e => loadLevel(Number(e.target.value)));
+document.getElementById('btnClear').addEventListener('click', () => loadLevel(curIdx));
+document.getElementById('btnHint').addEventListener('click', () => {
+  const sol = LEVELS[curIdx].grid;
+  for (let r = 0; r < sol.length; r++) {
+    for (let c = 0; c < sol.length; c++) {
+      if ((sol[r][c] === 1 && board[r][c] !== 1) || (sol[r][c] === 0 && board[r][c] === 1)) {
+        board[r][c] = sol[r][c] === 1 ? 1 : 2;
+        render();
+        return;
+      }
+    }
+  }
+});
+loadLevel(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lights Out GF(2) Matrix Lab</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981;--warn:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;padding:24px;max-width:680px;margin-inline:auto;text-align:center}
+  h1{margin:0 0 6px;font-size:22px}
+  p{margin:0 0 14px;color:var(--muted);font-size:13px}
+  .bar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+  select,button{background:var(--panel);border:1px solid var(--line);color:var(--fg);padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px}
+  #grid{display:inline-grid;gap:8px;padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+  .cell{width:64px;height:64px;border-radius:10px;border:2px solid #334155;background:#0b1220;cursor:pointer;font-size:18px;font-weight:700;color:#060913;transition:all .12s}
+  .cell.on{background:#38bdf8;border-color:#7dd3fc;box-shadow:0 0 16px rgba(56,189,248,.45)}
+  .cell.hint{outline:3px solid var(--warn);outline-offset:2px}
+  #meta{margin-top:14px;font-size:14px;font-weight:700;color:var(--muted)}
+  #meta.win{color:var(--ok)}
+</style>
+</head>
+<body>
+<h1>Lights Out GF(2) Matrix Lab</h1>
+<p>Turn off all lights. Every puzzle is guaranteed solvable; "GF(2) Optimal Hint" runs RREF + null-space coset search for minimum moves.</p>
+<div class="bar">
+  <select id="sz">
+    <option value="3">3×3 Grid</option>
+    <option value="4">4×4 Grid</option>
+    <option value="5" selected>5×5 Grid</option>
+  </select>
+  <button id="btnNew">New Solvable Puzzle</button>
+  <button id="btnHint">GF(2) Optimal Hint</button>
+</div>
+<div id="grid"></div>
+<div id="meta">Moves: 0 | Lights On: 0</div>
+<script>
+let N = 5, state = [], moves = 0, hintMask = null;
+
+function toggleAt(arr, n, r, c) {
+  [[0,0],[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr, dc]) => {
+    const nr = r + dr, nc = c + dc;
+    if (nr >= 0 && nr < n && nc >= 0 && nc < n) arr[nr * n + nc] ^= 1;
+  });
+}
+
+function solveGF2Optimal(board, n) {
+  const M = n * n;
+  const A = Array.from({length: M}, (_, i) => {
+    const row = new Uint8Array(M + 1);
+    const r = Math.floor(i / n), c = i % n;
+    [[0,0],[-1,0],[1,0],[0,-1],[0,1]].forEach(([dr, dc]) => {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n) row[nr * n + nc] = 1;
+    });
+    row[M] = board[i];
+    return row;
+  });
+  let pivotRow = 0;
+  const pivotCols = [];
+  const isPivot = new Uint8Array(M);
+  for (let col = 0; col < M && pivotRow < M; col++) {
+    let sel = -1;
+    for (let r = pivotRow; r < M; r++) if (A[r][col] === 1) { sel = r; break; }
+    if (sel === -1) continue;
+    [A[pivotRow], A[sel]] = [A[sel], A[pivotRow]];
+    for (let r = 0; r < M; r++) {
+      if (r !== pivotRow && A[r][col] === 1) {
+        for (let k = col; k <= M; k++) A[r][k] ^= A[pivotRow][k];
+      }
+    }
+    pivotCols.push([pivotRow, col]);
+    isPivot[col] = 1;
+    pivotRow++;
+  }
+  const freeCols = [];
+  for (let c = 0; c < M; c++) if (!isPivot[c]) freeCols.push(c);
+
+  // Enumerate all 2^nullity coset solutions to find exact minimum Hamming weight
+  let best = null, bestW = M + 1;
+  const combos = 1 << freeCols.length;
+  for (let mask = 0; mask < combos; mask++) {
+    const x = new Uint8Array(M);
+    for (let fi = 0; fi < freeCols.length; fi++) x[freeCols[fi]] = (mask >> fi) & 1;
+    for (const [r, c] of pivotCols) {
+      let val = A[r][M];
+      for (const fc of freeCols) if (A[r][fc]) val ^= x[fc];
+      x[c] = val;
+    }
+    let w = 0;
+    for (let i = 0; i < M; i++) w += x[i];
+    if (w < bestW) { bestW = w; best = x; }
+  }
+  return best;
+}
+
+function newPuzzle() {
+  N = Number(document.getElementById('sz').value);
+  state = new Array(N * N).fill(0);
+  const clicks = Math.max(4, N + 3);
+  for (let k = 0; k < clicks; k++) {
+    toggleAt(state, N, Math.floor(Math.random() * N), Math.floor(Math.random() * N));
+  }
+  if (state.every(v => v === 0)) toggleAt(state, N, 0, 0);
+  moves = 0; hintMask = null;
+  render();
+}
+
+function render() {
+  const g = document.getElementById('grid');
+  g.style.gridTemplateColumns = `repeat(${N}, 64px)`;
+  g.innerHTML = '';
+  for (let i = 0; i < N * N; i++) {
+    const b = document.createElement('button');
+    b.className = 'cell' + (state[i] ? ' on' : '') + (hintMask && hintMask[i] ? ' hint' : '');
+    b.textContent = hintMask && hintMask[i] ? '★' : '';
+    b.addEventListener('click', () => {
+      toggleAt(state, N, Math.floor(i / N), i % N);
+      moves++;
+      hintMask = null;
+      render();
+    });
+    g.appendChild(b);
+  }
+  const on = state.reduce((a, b) => a + b, 0);
+  const meta = document.getElementById('meta');
+  meta.className = on === 0 ? 'win' : '';
+  meta.textContent = on === 0 ? `ALL LIGHTS OUT! Solved in ${moves} moves.` : `Moves: ${moves} | Lights On: ${on}`;
+}
+
+document.getElementById('sz').addEventListener('change', newPuzzle);
+document.getElementById('btnNew').addEventListener('click', newPuzzle);
+document.getElementById('btnHint').addEventListener('click', () => { hintMask = solveGF2Optimal(state, N); render(); });
+newPuzzle();
+</script>
+</body>
+</html>

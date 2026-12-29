@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mandelbrot &amp; Linked Julia Fractal Explorer</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;padding:18px;max-width:1100px;margin-inline:auto}
+  h1{margin:0 0 6px;font-size:20px}
+  p{margin:0 0 12px;color:var(--muted);font-size:12.5px}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  select,button,input{background:var(--panel);border:1px solid var(--line);color:var(--fg);padding:7px 10px;border-radius:8px;font-size:12.5px}
+  button{cursor:pointer}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+  canvas{width:100%;height:auto;border-radius:8px;cursor:crosshair;display:block}
+  .cap{font-size:12px;color:var(--muted);margin-top:8px;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<h1>Mandelbrot &amp; Live-Linked Julia Explorer</h1>
+<p>Move cursor over Mandelbrot (left) to morph the live Julia set (right). Click Mandelbrot to zoom 2×, Shift+Click to zoom out.</p>
+<div class="bar">
+  <select id="pal">
+    <option value="ocean">Palette: Deep Ocean</option>
+    <option value="fire">Palette: Solar Fire</option>
+    <option value="neon">Palette: Cyber Neon</option>
+  </select>
+  <label style="font-size:12px;color:var(--muted)">Max Iter: <span id="itV">96</span>
+    <input id="iter" type="range" min="32" max="240" step="16" value="96" />
+  </label>
+  <button id="btnReset">Reset View</button>
+  <button id="btnExport">Export Julia PNG</button>
+</div>
+<div class="pair">
+  <div class="box"><canvas id="cm" width="380" height="380"></canvas><div class="cap" id="mCap">Mandelbrot: center (-0.5, 0.0), scale 3.0</div></div>
+  <div class="box"><canvas id="cj" width="380" height="380"></canvas><div class="cap" id="jCap">Julia c = -0.745 + 0.186i</div></div>
+</div>
+<script>
+const cm = document.getElementById('cm'), mctx = cm.getContext('2d');
+const cj = document.getElementById('cj'), jctx = cj.getContext('2d');
+const S = 380;
+let view = {cx: -0.5, cy: 0.0, scale: 3.0};
+let juliaC = {re: -0.745, im: 0.186};
+
+function colorize(t, pal) {
+  if (t >= 1) return [4, 7, 18];
+  if (pal === 'fire') return [Math.floor(255*Math.min(1, t*2.5)), Math.floor(255*Math.max(0, Math.min(1, t*2.2-0.4))), Math.floor(255*Math.max(0, t*2-1.1))];
+  if (pal === 'neon') return [Math.floor(127+127*Math.sin(t*14+2)), Math.floor(127+127*Math.sin(t*14+4)), Math.floor(127+127*Math.sin(t*14))];
+  return [Math.floor(20+210*Math.pow(t,1.6)), Math.floor(40+200*Math.pow(t,0.9)), Math.floor(90+165*Math.pow(t,0.55))];
+}
+
+function renderFractal(ctx, isJulia) {
+  const maxIt = Number(document.getElementById('iter').value);
+  const pal = document.getElementById('pal').value;
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  const cx = isJulia ? 0 : view.cx, cy = isJulia ? 0 : view.cy, sc = isJulia ? 3.2 : view.scale;
+  for (let py = 0; py < S; py++) {
+    const y0 = cy + (py / S - 0.5) * sc;
+    for (let px = 0; px < S; px++) {
+      const x0 = cx + (px / S - 0.5) * sc;
+      let zx = isJulia ? x0 : 0, zy = isJulia ? y0 : 0;
+      const cr = isJulia ? juliaC.re : x0, ci = isJulia ? juliaC.im : y0;
+      let it = 0;
+      while (zx*zx + zy*zy <= 4 && it < maxIt) {
+        const nx = zx*zx - zy*zy + cr;
+        zy = 2*zx*zy + ci;
+        zx = nx;
+        it++;
+      }
+      let t = 1.0;
+      if (it < maxIt) {
+        const logZn = Math.log(zx*zx + zy*zy) / 2;
+        const nu = Math.log(Math.max(1e-9, logZn / Math.LN2)) / Math.LN2;
+        t = Math.max(0, Math.min(0.999, (it + 1 - nu) / maxIt));
+      }
+      const [r, g, b] = colorize(t, pal);
+      const off = (py * S + px) * 4;
+      d[off] = r; d[off+1] = g; d[off+2] = b; d[off+3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function redrawAll() {
+  renderFractal(mctx, false);
+  renderFractal(jctx, true);
+  document.getElementById('mCap').textContent = `Mandelbrot: center (${view.cx.toFixed(4)}, ${view.cy.toFixed(4)}), scale ${view.scale.toFixed(4)}`;
+  document.getElementById('jCap').textContent = `Julia c = ${juliaC.re.toFixed(4)} ${juliaC.im >= 0 ? '+' : '-'} ${Math.abs(juliaC.im).toFixed(4)}i`;
+}
+
+cm.addEventListener('pointermove', e => {
+  const r = cm.getBoundingClientRect();
+  juliaC.re = view.cx + ((e.clientX - r.left) / r.width - 0.5) * view.scale;
+  juliaC.im = view.cy + ((e.clientY - r.top) / r.height - 0.5) * view.scale;
+  renderFractal(jctx, true);
+  document.getElementById('jCap').textContent = `Julia c = ${juliaC.re.toFixed(4)} ${juliaC.im >= 0 ? '+' : '-'} ${Math.abs(juliaC.im).toFixed(4)}i`;
+});
+cm.addEventListener('click', e => {
+  const r = cm.getBoundingClientRect();
+  view.cx = view.cx + ((e.clientX - r.left) / r.width - 0.5) * view.scale;
+  view.cy = view.cy + ((e.clientY - r.top) / r.height - 0.5) * view.scale;
+  view.scale = e.shiftKey ? Math.min(4.0, view.scale * 2.0) : Math.max(1e-6, view.scale * 0.5);
+  redrawAll();
+});
+document.getElementById('iter').addEventListener('input', e => { document.getElementById('itV').textContent = e.target.value; redrawAll(); });
+document.getElementById('pal').addEventListener('change', redrawAll);
+document.getElementById('btnReset').addEventListener('click', () => { view = {cx:-0.5, cy:0, scale:3.0}; juliaC = {re:-0.745, im:0.186}; redrawAll(); });
+document.getElementById('btnExport').addEventListener('click', () => { const a = document.createElement('a'); a.download = 'julia-fractal.png'; a.href = cj.toDataURL('image/png'); a.click(); });
+redrawAll();
+</script>
+</body>
+</html>

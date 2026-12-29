@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Markdown Slide Studio</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:360px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  textarea{flex:1;background:#020617;border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:10px;font-family:ui-monospace,monospace;font-size:12.5px;resize:none}
+  .row{display:flex;gap:8px}
+  button,select{flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  main{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:14px}
+  #stage{width:min(760px, 100%);aspect-ratio:16/9;border-radius:16px;border:1px solid var(--line);padding:42px 48px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden}
+  #stage.dark{background:linear-gradient(135deg,#0f172a,#020617);color:#f8fafc}
+  #stage.light{background:linear-gradient(135deg,#ffffff,#f1f5f9);color:#0f172a}
+  #stage.emerald{background:linear-gradient(135deg,#064e3b,#022c22);color:#ecfdf5}
+  #stage h2{margin:0 0 14px;font-size:32px}
+  #stage ul{margin:0;padding-left:24px;font-size:20px;line-height:1.6}
+  #stage p{font-size:20px;line-height:1.5;margin:8px 0}
+  #prog{position:absolute;bottom:0;left:0;height:5px;background:var(--accent);transition:width .2s}
+  #counter{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Markdown Slide Studio</h1>
+  <textarea id="md"># Gemini Random Lab
+Autonomous R&D Workbench
+
+---
+## Why Markdown Decks?
+- Version-controlled plain text
+- Zero layout drift across screens
+- Instant keyboard navigation (← / →)
+
+---
+## Export Ready
+- Switch themes on the fly
+- Export standalone themed HTML deck</textarea>
+  <div class="row">
+    <select id="theme">
+      <option value="dark">Theme: Midnight</option>
+      <option value="light">Theme: Editorial Light</option>
+      <option value="emerald">Theme: Emerald Studio</option>
+    </select>
+    <button id="btnExport">Export HTML</button>
+  </div>
+  <div class="row">
+    <button id="prev">← Prev</button>
+    <button id="next">Next →</button>
+  </div>
+</aside>
+<main>
+  <div id="stage" class="dark"><div id="slideBody"></div><div id="prog"></div></div>
+  <div id="counter">Slide 1 / 3</div>
+</main>
+<script>
+const mdEl = document.getElementById('md');
+const stage = document.getElementById('stage');
+const bodyEl = document.getElementById('slideBody');
+const THEMES = {
+  dark: {bg:'#0f172a', fg:'#f8fafc', border:'#334155'},
+  light: {bg:'#f8fafc', fg:'#0f172a', border:'#cbd5e1'},
+  emerald: {bg:'#064e3b', fg:'#ecfdf5', border:'#047857'}
+};
+let slides = [], idx = 0;
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function mdToHtml(raw) {
+  const lines = raw.trim().split('\n');
+  let html = '', inUl = false;
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) { if (inUl) { html += '</ul>'; inUl = false; } continue; }
+    if (t.startsWith('# ')) { if (inUl) { html += '</ul>'; inUl = false; } html += `<h2>${esc(t.slice(2))}</h2>`; }
+    else if (t.startsWith('## ')) { if (inUl) { html += '</ul>'; inUl = false; } html += `<h2>${esc(t.slice(3))}</h2>`; }
+    else if (t.startsWith('- ') || t.startsWith('* ')) { if (!inUl) { html += '<ul>'; inUl = true; } html += `<li>${esc(t.slice(2))}</li>`; }
+    else { if (inUl) { html += '</ul>'; inUl = false; } html += `<p>${esc(t)}</p>`; }
+  }
+  if (inUl) html += '</ul>';
+  return html;
+}
+
+function parse() {
+  const norm = mdEl.value.replace(/\r\n/g, '\n');
+  slides = norm.split(/(?:^|\n)[ \t]*---[ \t]*(?=\n|$)/).map(s => s.trim()).filter(Boolean);
+  if (!slides.length) slides = ['# Empty Slide'];
+  idx = Math.max(0, Math.min(idx, slides.length - 1));
+  render();
+}
+
+function render() {
+  stage.className = document.getElementById('theme').value;
+  bodyEl.innerHTML = mdToHtml(slides[idx]);
+  document.getElementById('prog').style.width = `${((idx + 1) / slides.length) * 100}%`;
+  document.getElementById('counter').textContent = `Slide ${idx + 1} / ${slides.length}`;
+}
+
+document.getElementById('prev').addEventListener('click', () => { idx = Math.max(0, idx - 1); render(); });
+document.getElementById('next').addEventListener('click', () => { idx = Math.min(slides.length - 1, idx + 1); render(); });
+window.addEventListener('keydown', e => {
+  if (document.activeElement === mdEl) return;
+  if (e.key === 'ArrowRight') { idx = Math.min(slides.length - 1, idx + 1); render(); }
+  if (e.key === 'ArrowLeft') { idx = Math.max(0, idx - 1); render(); }
+});
+mdEl.addEventListener('input', parse);
+document.getElementById('theme').addEventListener('change', render);
+document.getElementById('btnExport').addEventListener('click', () => {
+  const th = THEMES[document.getElementById('theme').value] || THEMES.dark;
+  const out = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Exported Deck</title><style>body{font-family:system-ui;background:${th.bg};color:${th.fg};padding:40px}section{max-width:760px;margin:24px auto;padding:40px;border:1px solid ${th.border};border-radius:14px}</style></head><body>` +
+    slides.map(s => `<section>${mdToHtml(s)}</section>`).join('') + `</body></html>`;
+  const url = URL.createObjectURL(new Blob([out], {type:'text/html'}));
+  const a = document.createElement('a'); a.download = 'deck.html'; a.href = url; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+parse();
+</script>
+</body>
+</html>

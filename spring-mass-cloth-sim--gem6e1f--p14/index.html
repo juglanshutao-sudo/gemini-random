@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Verlet Spring-Mass Cloth Simulator</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted)}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],button{width:100%}
+  button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#020617;border:1px solid var(--line);border-radius:12px;max-width:100%;height:auto;cursor:grab}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Verlet Cloth Simulator</h1>
+  <p>Position-Based Verlet integration with distance constraints. Left-drag to pull cloth; right-drag to tear links.</p>
+  <label>Gravity <span id="gV">0.35</span></label>
+  <input id="grav" type="range" min="0" max="1" step="0.05" value="0.35" />
+  <label>Wind <span id="wV">0.08</span></label>
+  <input id="wind" type="range" min="-0.6" max="0.6" step="0.02" value="0.08" />
+  <label>Constraint Iters <span id="itV">5</span></label>
+  <input id="iters" type="range" min="1" max="12" step="1" value="5" />
+  <button id="btnReset">Reset Cloth</button>
+  <p id="stats">Nodes: 0 | Links: 0</p>
+</aside>
+<main><canvas id="cv" width="720" height="480"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const COLS = 22, ROWS = 14, SPACING = 22;
+let pts = [], links = [], t = 0;
+let drag = {active: false, mode: 'pull', x: 0, y: 0};
+
+function initCloth() {
+  pts = []; links = [];
+  const startX = (W - (COLS - 1) * SPACING) / 2, startY = 44;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const px = startX + x * SPACING, py = startY + y * SPACING;
+      pts.push({x: px, y: py, ox: px, oy: py, pin: y === 0 && (x % 3 === 0 || x === COLS - 1)});
+    }
+  }
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const idx = y * COLS + x;
+      if (x < COLS - 1) links.push({a: idx, b: idx + 1, rest: SPACING});
+      if (y < ROWS - 1) links.push({a: idx, b: idx + COLS, rest: SPACING});
+    }
+  }
+}
+
+function step() {
+  const g = Number(document.getElementById('grav').value);
+  const w = Number(document.getElementById('wind').value);
+  const iters = Number(document.getElementById('iters').value);
+  t += 0.04;
+  const gust = w * (0.7 + 0.3 * Math.sin(t));
+
+  for (const p of pts) {
+    if (p.pin) continue;
+    const vx = (p.x - p.ox) * 0.99;
+    const vy = (p.y - p.oy) * 0.99;
+    p.ox = p.x; p.oy = p.y;
+    p.x += vx + gust;
+    p.y += vy + g;
+    if (p.y > H - 10) { p.y = H - 10; }
+    if (p.x < 10) p.x = 10;
+    if (p.x > W - 10) p.x = W - 10;
+  }
+
+  if (drag.active && drag.mode === 'pull') {
+    for (const p of pts) {
+      if (p.pin) continue;
+      const dx = p.x - drag.x, dy = p.y - drag.y;
+      if (dx*dx + dy*dy < 900) { p.x = drag.x; p.y = drag.y; }
+    }
+  } else if (drag.active && drag.mode === 'tear') {
+    links = links.filter(l => {
+      const mx = (pts[l.a].x + pts[l.b].x) / 2, my = (pts[l.a].y + pts[l.b].y) / 2;
+      return (mx - drag.x)**2 + (my - drag.y)**2 > 225;
+    });
+  }
+
+  for (let k = 0; k < iters; k++) {
+    for (const l of links) {
+      const a = pts[l.a], b = pts[l.b];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1e-6;
+      const diff = (dist - l.rest) / dist;
+      if (!a.pin && !b.pin) {
+        a.x += dx * 0.5 * diff; a.y += dy * 0.5 * diff;
+        b.x -= dx * 0.5 * diff; b.y -= dy * 0.5 * diff;
+      } else if (!a.pin) {
+        a.x += dx * diff; a.y += dy * diff;
+      } else if (!b.pin) {
+        b.x -= dx * diff; b.y -= dy * diff;
+      }
+    }
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (const l of links) {
+    ctx.moveTo(pts[l.a].x, pts[l.a].y);
+    ctx.lineTo(pts[l.b].x, pts[l.b].y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#f59e0b';
+  for (const p of pts) if (p.pin) { ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI*2); ctx.fill(); }
+  document.getElementById('stats').textContent = `Nodes: ${pts.length} | Links: ${links.length}`;
+  requestAnimationFrame(step);
+}
+
+function pos(e) { const r = cv.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width*W, y:(e.clientY-r.top)/r.height*H}; }
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerdown', e => { const p = pos(e); drag = {active:true, mode: e.button===2?'tear':'pull', x:p.x, y:p.y}; });
+cv.addEventListener('pointermove', e => { if (drag.active) { const p = pos(e); drag.x = p.x; drag.y = p.y; } });
+window.addEventListener('pointerup', () => { drag.active = false; });
+['grav','wind','iters'].forEach((id, i) => {
+  const sp = ['gV','wV','itV'][i];
+  document.getElementById(id).addEventListener('input', e => { document.getElementById(sp).textContent = e.target.value; });
+});
+document.getElementById('btnReset').addEventListener('click', initCloth);
+initCloth();
+step();
+</script>
+</body>
+</html>

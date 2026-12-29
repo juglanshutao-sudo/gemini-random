@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>JWT Inspector &amp; Security Auditor</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981;--warn:#f59e0b;--bad:#ef4444}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;padding:24px;max-width:960px;margin-inline:auto}
+  h1{margin:0 0 6px;font-size:22px}
+  p{margin:0 0 14px;color:var(--muted);font-size:13px}
+  textarea,input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--fg);padding:10px 12px;font-family:ui-monospace,monospace;font-size:12.5px}
+  textarea{min-height:84px;resize:vertical}
+  .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  button{background:#1e293b;border:1px solid var(--line);color:var(--fg);padding:6px 10px;border-radius:8px;cursor:pointer;font-size:12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12.5px;line-height:1.5}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:700;margin-right:6px}
+  .ok{background:#064e3b;color:#6ee7b7}.warn{background:#78350f;color:#fde68a}.bad{background:#7f1d1d;color:#fecaca}
+  ul{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>JWT Inspector &amp; Security Auditor</h1>
+<p>100% offline JSON Web Token decoder, security risk auditor (<code>alg: none</code>, missing/expired <code>exp</code>, secret leakage), and WebCrypto HS256 verifier.</p>
+<div class="presets">
+  <button id="pSafe">Load Valid HS256 Sample</button>
+  <button id="pNone">Load Unsafe alg:none Sample</button>
+  <button id="pLeak">Load Expired + Secret Leak Sample</button>
+</div>
+<textarea id="tok" placeholder="Paste JWT (header.payload.signature)..."></textarea>
+<div style="margin-top:10px;display:flex;gap:10px;align-items:center">
+  <input id="sec" value="demo-secret-key" placeholder="HS256 HMAC secret (optional)..." />
+  <span id="sigBadge" class="badge warn">UNVERIFIED</span>
+</div>
+<div class="card" style="margin-top:12px">
+  <strong>Security Findings:</strong> <span id="riskBadge" class="badge ok">PASS</span>
+  <ul id="findings"></ul>
+</div>
+<div class="grid">
+  <div class="card"><strong>Decoded Header</strong><pre id="hdr"></pre></div>
+  <div class="card"><strong>Decoded Payload</strong><pre id="pay"></pre></div>
+</div>
+<script>
+function b64uDecode(str) {
+  if (!/^[A-Za-z0-9_-]*$/.test(str)) throw new Error('Invalid Base64URL characters');
+  const pad = '='.repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + pad).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function b64uEncodeBytes(bytes) {
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64uEncodeStr(s) { return b64uEncodeBytes(new TextEncoder().encode(s)); }
+
+async function signHS256(data, secret) {
+  if (!crypto || !crypto.subtle) return null;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(data));
+  return b64uEncodeBytes(new Uint8Array(sig));
+}
+
+function audit(hdr, pay) {
+  const issues = [];
+  const alg = String(hdr.alg || '').toLowerCase();
+  if (!hdr.alg || alg === 'none') issues.push({sev:'CRITICAL', msg:'Insecure alg="none" or missing algorithm allows unsigned token forgery.'});
+  if (hdr.jku || hdr.x5u) issues.push({sev:'HIGH', msg:'Header contains remote key URL (jku/x5u) — SSRF/key-injection risk if unvalidated.'});
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof pay.exp !== 'number') issues.push({sev:'HIGH', msg:'Missing numeric "exp" (expiration) claim — token never expires.'});
+  else if (pay.exp < now) issues.push({sev:'MEDIUM', msg:`Token expired at ${new Date(pay.exp * 1000).toISOString()}.`});
+  if (pay.exp && pay.iat && (pay.exp - pay.iat) > 86400 * 30) issues.push({sev:'MEDIUM', msg:'Long-lived token (>30 days) increases replay blast radius.'});
+  const sensitive = ['password','secret','api_key','ssn','credit_card','private_key'];
+  for (const k of Object.keys(pay)) {
+    if (sensitive.some(s => k.toLowerCase().includes(s))) {
+      issues.push({sev:'CRITICAL', msg:`Sensitive claim "${k}" exposed in base64-readable JWT payload.`});
+    }
+  }
+  return issues;
+}
+
+async function inspect() {
+  const raw = document.getElementById('tok').value.trim();
+  const parts = raw.split('.');
+  const ul = document.getElementById('findings');
+  const sigBadge = document.getElementById('sigBadge');
+  const riskBadge = document.getElementById('riskBadge');
+  ul.innerHTML = '';
+  if (parts.length !== 3) {
+    document.getElementById('hdr').textContent = 'Invalid JWT format (expected 3 dot-separated segments).';
+    document.getElementById('pay').textContent = '';
+    riskBadge.className = 'badge bad'; riskBadge.textContent = 'INVALID';
+    sigBadge.className = 'badge bad'; sigBadge.textContent = 'INVALID';
+    return;
+  }
+  try {
+    const hdr = JSON.parse(b64uDecode(parts[0]));
+    const pay = JSON.parse(b64uDecode(parts[1]));
+    if (!hdr || typeof hdr !== 'object' || Array.isArray(hdr) || !pay || typeof pay !== 'object' || Array.isArray(pay)) {
+      throw new Error('Header and payload must be JSON objects');
+    }
+    document.getElementById('hdr').textContent = JSON.stringify(hdr, null, 2);
+    document.getElementById('pay').textContent = JSON.stringify(pay, null, 2);
+    const issues = audit(hdr, pay);
+    const hasCrit = issues.some(i => i.sev === 'CRITICAL' || i.sev === 'HIGH');
+    riskBadge.className = 'badge ' + (hasCrit ? 'bad' : (issues.length ? 'warn' : 'ok'));
+    riskBadge.textContent = hasCrit ? 'FAIL' : (issues.length ? 'WARN' : 'PASS');
+    if (!issues.length) {
+      const li = document.createElement('li'); li.textContent = 'No static security issues detected.'; ul.appendChild(li);
+    } else {
+      issues.forEach(i => { const li = document.createElement('li'); li.textContent = `[${i.sev}] ${i.msg}`; ul.appendChild(li); });
+    }
+    const sec = document.getElementById('sec').value;
+    if (hdr.alg === 'HS256' && sec) {
+      const expected = await signHS256(parts[0] + '.' + parts[1], sec);
+      if (expected === null) { sigBadge.className = 'badge warn'; sigBadge.textContent = 'WEBCRYPTO UNAVAILABLE'; }
+      else if (expected === parts[2]) { sigBadge.className = 'badge ok'; sigBadge.textContent = 'HS256 VALID'; }
+      else { sigBadge.className = 'badge bad'; sigBadge.textContent = 'HS256 MISMATCH'; }
+    } else {
+      sigBadge.className = 'badge warn'; sigBadge.textContent = 'UNVERIFIED';
+    }
+  } catch (e) {
+    document.getElementById('hdr').textContent = 'Decode error: ' + e.message;
+    document.getElementById('pay').textContent = '';
+    riskBadge.className = 'badge bad'; riskBadge.textContent = 'INVALID';
+    sigBadge.className = 'badge bad'; sigBadge.textContent = 'INVALID';
+  }
+}
+
+async function loadSafe() {
+  const now = Math.floor(Date.now() / 1000);
+  const h = b64uEncodeStr(JSON.stringify({alg:'HS256', typ:'JWT'}));
+  const p = b64uEncodeStr(JSON.stringify({sub:'user_42', role:'editor', iat: now, exp: now + 3600}));
+  const sig = (await signHS256(h + '.' + p, 'demo-secret-key')) || 'nosubtle';
+  document.getElementById('sec').value = 'demo-secret-key';
+  document.getElementById('tok').value = `${h}.${p}.${sig}`;
+  inspect();
+}
+document.getElementById('pSafe').addEventListener('click', loadSafe);
+document.getElementById('pNone').addEventListener('click', () => {
+  const h = b64uEncodeStr(JSON.stringify({alg:'none', typ:'JWT'}));
+  const p = b64uEncodeStr(JSON.stringify({sub:'admin', role:'superuser'}));
+  document.getElementById('tok').value = `${h}.${p}.`;
+  inspect();
+});
+document.getElementById('pLeak').addEventListener('click', () => {
+  const h = b64uEncodeStr(JSON.stringify({alg:'HS256', typ:'JWT'}));
+  const p = b64uEncodeStr(JSON.stringify({sub:'u9', password:'plaintext_password', exp: 1600000000}));
+  document.getElementById('tok').value = `${h}.${p}.bad_signature`;
+  inspect();
+});
+document.getElementById('tok').addEventListener('input', inspect);
+document.getElementById('sec').addEventListener('input', inspect);
+loadSafe();
+</script>
+</body>
+</html>

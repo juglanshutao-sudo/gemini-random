@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "cache-eviction-lab--gem6e1f--p12",
+  "batch_id": "20261230-gem-6e1f",
+  "name": "Cache Eviction Lab (LRU vs LFU vs 2Q under Scan Bursts & Hotspot Shift)",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "cache_lab.py",
+  "summary": "Exploratory R&D study comparing LRU, LFU, and 2Q eviction policies under Zipf + periodic scan bursts and non-stationary shifting-hotspot workloads across 10 seeds.",
+  "references": [
+    {
+      "title": "Johnson & Shasha (1994) 2Q: A Low Overhead High Performance Buffer Management Replacement Algorithm",
+      "url": "https://www.vldb.org/conf/1994/P439.PDF"
+    },
+    {
+      "title": "Megiddo & Modha (2003) ARC: A Self-Tuning, Low Overhead Replacement Cache",
+      "url": "https://www.usenix.org/legacy/events/fast03/tech/full_papers/megiddo/megiddo.pdf"
+    },
+    {
+      "title": "Einziger et al. (2017) TinyLFU: A Highly Efficient Cache Admission Policy",
+      "url": "https://dl.acm.org/doi/10.1145/3149371"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "3-Reviewer Verdict: 有条件成立. At cap=128, burst=180: 2Q-LRU=+7.37pp (44.65% vs 37.28%), LFU-LRU=+8.88pp (46.16%). Reviewer C's burst-length sweep showed both exceed >=8pp only in a narrow window (burst=128: +8.56pp / +10.08pp) and shrink at burst=32/256/512. Shifting hotspot: LRU 65.38% > LFU 56.84%, while 2Q 67.06% beats both (noting ghost_cap=cap metadata overhead)."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "official_verdict": "有条件成立"
+}
