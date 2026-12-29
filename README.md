@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 112
-- **探索研发项目数**: 28
-- **真实需求项目数**: 35
+- **收录项目总数**: 128
+- **探索研发项目数**: 32
+- **真实需求项目数**: 40
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -124,3 +124,19 @@
 | `20261230-g7h5` | P14 | **Mixture-of-Experts (MoE) Top-K, Expert-Choice & Aux-Loss-Free Router Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`moe-top2-router-loadbalance-sim--g7h5--p14`](./projects/moe-top2-router-loadbalance-sim--g7h5--p14/README.md) |
 | `20261230-g7h5` | P15 | **SWIM Distributed Gossip Membership & Failure-Detector Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`gossip-swim-membership-failure-sim--g7h5--p15`](./projects/gossip-swim-membership-failure-sim--g7h5--p15/README.md) |
 | `20261230-g7h5` | P16 | **Token Bucket, GCRA & Deficit Round Robin (DRR) Rate-Limiter Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`ebpf-xdp-token-bucket-ratelimit-sim--g7h5--p16`](./projects/ebpf-xdp-token-bucket-ratelimit-sim--g7h5--p16/README.md) |
+| `20261230-g8m3` | P01 | **Low-Rank Matrix Approximation Lab: Exact SVD vs Randomized SVD vs Nyström** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`svd-vs-rsvd-vs-nystrom-lowrank-lab--g8m3--p01`](./projects/svd-vs-rsvd-vs-nystrom-lowrank-lab--g8m3--p01/README.md) |
+| `20261230-g8m3` | P02 | **Post-Training LLM Weight Pruning Lab: Magnitude vs Wanda vs SparseGPT** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`prune-magnitude-vs-wanda-vs-sparsegpt-lab--g8m3--p02`](./projects/prune-magnitude-vs-wanda-vs-sparsegpt-lab--g8m3--p02/README.md) |
+| `20261230-g8m3` | P03 | **Memory Allocator Benchmark: Bump vs Best-Fit FreeList vs Binary Buddy vs O(1) Slab** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`alloc-bump-vs-freelist-vs-buddy-vs-slab-bench--g8m3--p03`](./projects/alloc-bump-vs-freelist-vs-buddy-vs-slab-bench--g8m3--p03/README.md) |
+| `20261230-g8m3` | P04 | **Tabular RL Control Lab: Q-Learning vs Double-Q vs SARSA vs Expected SARSA** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`rl-qlearning-vs-doubleq-vs-sarsa-cliff-lab--g8m3--p04`](./projects/rl-qlearning-vs-doubleq-vs-sarsa-cliff-lab--g8m3--p04/README.md) |
+| `20261230-g8m3` | P05 | **Apache httpd VirtualHost Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`apache-httpd-vhost-security-auditor--g8m3--p05`](./projects/apache-httpd-vhost-security-auditor--g8m3--p05/README.md) |
+| `20261230-g8m3` | P06 | **GitLab CI Pipeline Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`gitlab-ci-pipeline-security-auditor--g8m3--p06`](./projects/gitlab-ci-pipeline-security-auditor--g8m3--p06/README.md) |
+| `20261230-g8m3` | P07 | **ESLint v9 Flat Config Migration Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`eslint-flat-config-migration-auditor--g8m3--p07`](./projects/eslint-flat-config-migration-auditor--g8m3--p07/README.md) |
+| `20261230-g8m3` | P08 | **AWS S3 Bucket Policy & ACL Public Exposure Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`aws-s3-bucket-policy-public-auditor--g8m3--p08`](./projects/aws-s3-bucket-policy-public-auditor--g8m3--p08/README.md) |
+| `20261230-g8m3` | P09 | **Go go.mod & go.sum Supply-Chain Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`go-mod-sum-supplychain-auditor--g8m3--p09`](./projects/go-mod-sum-supplychain-auditor--g8m3--p09/README.md) |
+| `20261230-g8m3` | P10 | **2D Rigid-Body SAT Collision & Impulse Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`rigidbody-2d-sat-collision-sandbox--g8m3--p10`](./projects/rigidbody-2d-sat-collision-sandbox--g8m3--p10/README.md) |
+| `20261230-g8m3` | P11 | **Minesweeper Exact Constraint & Probability Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`minesweeper-sat-probability-studio--g8m3--p11`](./projects/minesweeper-sat-probability-studio--g8m3--p11/README.md) |
+| `20261230-g8m3` | P12 | **Spirograph Hypotrochoid & Guilloché Parametric Loom** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`spirograph-hypotrochoid-guilloche-loom--g8m3--p12`](./projects/spirograph-hypotrochoid-guilloche-loom--g8m3--p12/README.md) |
+| `20261230-g8m3` | P13 | **MIDI Chord Voicing & Arpeggiator Studio** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`midi-chord-voicing-arp-studio--g8m3--p13`](./projects/midi-chord-voicing-arp-studio--g8m3--p13/README.md) |
+| `20261230-g8m3` | P14 | **Autoregressive Decoding Lab: Greedy vs Beam vs Top-p vs Contrastive Search** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`beam-search-vs-nucleus-contrastive-sim--g8m3--p14`](./projects/beam-search-vs-nucleus-contrastive-sim--g8m3--p14/README.md) |
+| `20261230-g8m3` | P15 | **Multi-Paxos & Leader-Lease Consensus Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`paxos-multi-leader-lease-sim--g8m3--p15`](./projects/paxos-multi-leader-lease-sim--g8m3--p15/README.md) |
+| `20261230-g8m3` | P16 | **Garbage Collection Simulator: Mark-Sweep vs Cheney Copying vs Incremental Tri-Color** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`gc-mark-sweep-vs-copying-vs-tri-color-sim--g8m3--p16`](./projects/gc-mark-sweep-vs-copying-vs-tri-color-sim--g8m3--p16/README.md) |
