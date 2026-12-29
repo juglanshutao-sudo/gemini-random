@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 80
-- **探索研发项目数**: 20
-- **真实需求项目数**: 25
+- **收录项目总数**: 96
+- **探索研发项目数**: 24
+- **真实需求项目数**: 30
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -92,3 +92,19 @@
 | `20261230-g5e3` | P14 | **Speculative Decoding Rejection-Sampling & Speedup Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`speculative-decoding-acceptance-sim--g5e3--p14`](./projects/speculative-decoding-acceptance-sim--g5e3--p14/README.md) |
 | `20261230-g5e3` | P15 | **CRDT Sync Lab: LWW-Element-Set & RGA Sequence Convergence** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`crdt-lww-rga-sync-lab--g5e3--p15`](./projects/crdt-lww-rga-sync-lab--g5e3--p15/README.md) |
 | `20261230-g5e3` | P16 | **Fuel-Metered WebAssembly Stack VM Interpreter** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`wasm-stack-vm-interpreter--g5e3--p16`](./projects/wasm-stack-vm-interpreter--g5e3--p16/README.md) |
+| `20261230-g6f4` | P01 | **Sparse Linear Solver Lab: CG vs GMRES(20) vs PCG-IC0 vs Multigrid Line-GS** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`sparse-cg-vs-gmres-vs-amg-poisson-lab--g6f4--p01`](./projects/sparse-cg-vs-gmres-vs-amg-poisson-lab--g6f4--p01/README.md) |
+| `20261230-g6f4` | P02 | **Low-Rank Adaptation Lab: LoRA vs DoRA vs Random-Basis vs Full Fine-Tuning** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`lora-vs-dora-vs-full-rank-adaptation-lab--g6f4--p02`](./projects/lora-vs-dora-vs-full-rank-adaptation-lab--g6f4--p02/README.md) |
+| `20261230-g6f4` | P03 | **Sorting Algorithm Lab: Quicksort-3Way vs Timsort vs PDQSort vs LSD-Radix256** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`quicksort-vs-timsort-vs-pdqsort-vs-radix-bench--g6f4--p03`](./projects/quicksort-vs-timsort-vs-pdqsort-vs-radix-bench--g6f4--p03/README.md) |
+| `20261230-g6f4` | P04 | **Off-Policy Evaluation Lab: DM vs IPS vs SNIPS vs DR vs Switch-DR** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`bandit-offline-ips-vs-snips-vs-dr-ope-lab--g6f4--p04`](./projects/bandit-offline-ips-vs-snips-vs-dr-ope-lab--g6f4--p04/README.md) |
+| `20261230-g6f4` | P05 | **npm package.json & Lockfile Supply-Chain Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`npm-package-json-supplychain-auditor--g6f4--p05`](./projects/npm-package-json-supplychain-auditor--g6f4--p05/README.md) |
+| `20261230-g6f4` | P06 | **Nginx Config Security & Performance Static Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`nginx-conf-security-perf-auditor--g6f4--p06`](./projects/nginx-conf-security-perf-auditor--g6f4--p06/README.md) |
+| `20261230-g6f4` | P07 | **JWT & JOSE/JWKS Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`jwt-jose-config-security-auditor--g6f4--p07`](./projects/jwt-jose-config-security-auditor--g6f4--p07/README.md) |
+| `20261230-g6f4` | P08 | **PostgreSQL pg_hba.conf & postgresql.conf Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`postgres-pg-hba-conf-security-auditor--g6f4--p08`](./projects/postgres-pg-hba-conf-security-auditor--g6f4--p08/README.md) |
+| `20261230-g6f4` | P09 | **robots.txt, sitemap.xml & llms.txt Crawl Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`robots-sitemap-seo-crawl-auditor--g6f4--p09`](./projects/robots-sitemap-seo-crawl-auditor--g6f4--p09/README.md) |
+| `20261230-g6f4` | P10 | **Orbital Gravity Slingshot & Hohmann Transfer Interactive Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`orbital-gravity-slingshot-sandbox--g6f4--p10`](./projects/orbital-gravity-slingshot-sandbox--g6f4--p10/README.md) |
+| `20261230-g6f4` | P11 | **Sokoban Deadlock Analyzer & A* Solver Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`sokoban-deadlock-solver-studio--g6f4--p11`](./projects/sokoban-deadlock-solver-studio--g6f4--p11/README.md) |
+| `20261230-g6f4` | P12 | **Fourier Epicycle Contour Drawing Studio** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`fourier-epicycle-contour-drawer--g6f4--p12`](./projects/fourier-epicycle-contour-drawer--g6f4--p12/README.md) |
+| `20261230-g6f4` | P13 | **Myers O(ND) vs Patience Diff Side-by-Side Visualizer** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`diff-myers-patience-visualizer--g6f4--p13`](./projects/diff-myers-patience-visualizer--g6f4--p13/README.md) |
+| `20261230-g6f4` | P14 | **LLM KV-Cache PagedAttention, Prefix Caching & CoW Simulator** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`kv-cache-paged-attention-sim--g6f4--p14`](./projects/kv-cache-paged-attention-sim--g6f4--p14/README.md) |
+| `20261230-g6f4` | P15 | **ARIES Write-Ahead Logging (WAL) & Crash Recovery Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`wal-aries-crash-recovery-sim--g6f4--p15`](./projects/wal-aries-crash-recovery-sim--g6f4--p15/README.md) |
+| `20261230-g6f4` | P16 | **QUIC / TCP Congestion Control Simulator: Reno vs RFC 9438 CUBIC vs BBR** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`quic-cubic-bbr-congestion-sim--g6f4--p16`](./projects/quic-cubic-bbr-congestion-sim--g6f4--p16/README.md) |
