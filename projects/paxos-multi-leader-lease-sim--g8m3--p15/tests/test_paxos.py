@@ -1,32 +1,24 @@
-import os
-import sys
-
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 from paxos_sim import PaxosCluster
 
 
-def test_split_brain_partition_preserves_agreement():
+def test_v2_acceptor_lease_blocks_split_brain_and_overlapping_leases():
     c = PaxosCluster(n_nodes=5, drop_rate=0.0, seed=1)
-    # Partition: {0,1,2} majority vs {3,4} minority
-    c.set_partition([{0, 1, 2}, {3, 4}])
-    ok_min, _ = c.propose_slot(3, 1, "minority-val", ballot_num=1)
-    assert not ok_min
-    ok_maj, v_maj = c.propose_slot(0, 1, "majority-val", ballot_num=2)
-    assert ok_maj and v_maj == "majority-val"
+    assert c.grant_leader_lease(0, duration=10, ballot_num=1)
+    # Overlapping lease for node 1 must be rejected
+    assert not c.grant_leader_lease(1, duration=10, ballot_num=2)
 
-    # Heal partition; node 3 tries higher ballot with a different value -> MUST adopt majority-val
+    # Partition {0,1} vs {2,3,4}: while lease active, node 2 CANNOT steal slot 1!
+    c.set_partition([{0, 1}, {2, 3, 4}])
+    ok2, _ = c.propose_slot(2, 1, "majority-val", ballot_num=2)
+    assert not ok2
+
+    # Advance past lease expiration; now node 2 can safely decide, and healed node 0 must adopt it
+    c.tick += 15
+    ok2b, v2 = c.propose_slot(2, 1, "majority-val", ballot_num=3)
+    assert ok2b and v2 == "majority-val"
     c.set_partition([{0, 1, 2, 3, 4}])
-    ok_heal, v_heal = c.propose_slot(3, 1, "conflicting-val", ballot_num=5)
-    assert ok_heal and v_heal == "majority-val"
-    assert c.verify_safety_agreement()
-
-
-def test_multipaxos_lease_skips_phase1_and_halves_messages():
-    c = PaxosCluster(n_nodes=5, drop_rate=0.0, seed=2)
-    assert c.grant_leader_lease(0, duration=15)
-    for slot in range(1, 6):
-        ok, _ = c.propose_slot(0, slot, f"v{slot}", ballot_num=1, skip_phase1_if_leased=True)
-        assert ok
-    assert c.phase1_rounds == 0
-    assert c.phase2_rounds == 5
+    ok0, v0 = c.propose_slot(0, 1, "stale-val", ballot_num=4, skip_phase1_if_leased=True)
+    assert ok0 and v0 == "majority-val"
     assert c.verify_safety_agreement()

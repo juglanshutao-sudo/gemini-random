@@ -1,4 +1,4 @@
-"""Byte-accurate memory allocator simulators: Bump, Free-List, Binary Buddy, and Slab."""
+"""Byte-accurate memory allocator simulators: Bump, Free-List, Binary Buddy, and O(1) Slab."""
 from __future__ import annotations
 
 import math
@@ -12,10 +12,17 @@ class AllocBlock:
     alloc_size: int
 
 
+def _check_size(size: int) -> None:
+    if size <= 0:
+        raise ValueError(f"Allocation size must be positive, got {size}")
+
+
 class BumpAllocator:
     """Linear pointer-bump arena (O(1) alloc, no individual free; reset-only)."""
 
     def __init__(self, capacity: int = 1 << 20, align: int = 8):
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
         self.capacity = capacity
         self.align = align
         self.offset = 0
@@ -23,6 +30,7 @@ class BumpAllocator:
         self.peak_reserved = 0
 
     def alloc(self, size: int) -> tuple[int | None, int]:
+        _check_size(size)
         aligned = ((size + self.align - 1) // self.align) * self.align
         if self.offset + aligned > self.capacity:
             return None, 1
@@ -35,7 +43,7 @@ class BumpAllocator:
     def free(self, addr: int) -> int:
         self.live.pop(addr, None)
         if not self.live:
-            self.offset = 0  # Arena reset when completely empty
+            self.offset = 0
         return 1
 
     def stats(self) -> dict[str, float]:
@@ -44,10 +52,11 @@ class BumpAllocator:
         free_total = self.capacity - self.offset
         dead_in_arena = self.offset - allocated
         int_frag = (allocated - req) / allocated if allocated > 0 else 0.0
-        ext_frag = dead_in_arena / max(free_total + dead_in_arena, 1)
+        # Unreclaimed dead space stranded behind bump pointer / total non-live bytes
+        unreclaimed_waste = dead_in_arena / max(free_total + dead_in_arena, 1)
         return {
             "internal_frag": int_frag,
-            "external_frag": ext_frag,
+            "external_frag": unreclaimed_waste,
             "peak_reserved": float(self.peak_reserved),
         }
 
@@ -58,13 +67,16 @@ class FreeListAllocator:
     HEADER = 16
 
     def __init__(self, capacity: int = 1 << 20, align: int = 8):
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
         self.capacity = capacity
         self.align = align
-        self.free_blocks: list[tuple[int, int]] = [(0, capacity)]  # (addr, size) sorted by addr
+        self.free_blocks: list[tuple[int, int]] = [(0, capacity)]
         self.live: dict[int, AllocBlock] = {}
         self.peak_reserved = 0
 
     def alloc(self, size: int) -> tuple[int | None, int]:
+        _check_size(size)
         needed = ((size + self.HEADER + self.align - 1) // self.align) * self.align
         best_i = -1
         best_sz = self.capacity + 1
@@ -77,7 +89,7 @@ class FreeListAllocator:
                 if bsz == needed:
                     break
         if best_i == -1:
-            return None, steps
+            return None, max(steps, 1)
         addr, bsz = self.free_blocks.pop(best_i)
         rem = bsz - needed
         if rem >= self.HEADER + self.align:
@@ -94,7 +106,6 @@ class FreeListAllocator:
         blk = self.live.pop(addr, None)
         if blk is None:
             return 1
-        # Insert in address order and coalesce neighbors
         lo, hi = 0, len(self.free_blocks)
         steps = 1
         while lo < hi:
@@ -105,7 +116,6 @@ class FreeListAllocator:
             else:
                 hi = mid
         self.free_blocks.insert(lo, (blk.addr, blk.alloc_size))
-        # Coalesce right
         if lo + 1 < len(self.free_blocks):
             a0, s0 = self.free_blocks[lo]
             a1, s1 = self.free_blocks[lo + 1]
@@ -113,7 +123,6 @@ class FreeListAllocator:
                 self.free_blocks[lo] = (a0, s0 + s1)
                 self.free_blocks.pop(lo + 1)
                 steps += 1
-        # Coalesce left
         if lo > 0:
             a0, s0 = self.free_blocks[lo - 1]
             a1, s1 = self.free_blocks[lo]
@@ -138,11 +147,13 @@ class FreeListAllocator:
 
 
 class BuddyAllocator:
-    """Binary Buddy Allocator (32B minimum block to capacity power-of-2)."""
+    """Binary Buddy Allocator (power-of-2 min_block to power-of-2 capacity)."""
 
     def __init__(self, capacity: int = 1 << 20, min_block: int = 32):
-        if capacity & (capacity - 1) != 0:
-            raise ValueError("Capacity must be a power of 2")
+        if capacity <= 0 or (capacity & (capacity - 1)) != 0:
+            raise ValueError("Capacity must be a positive power of 2")
+        if min_block <= 0 or (min_block & (min_block - 1)) != 0 or min_block > capacity:
+            raise ValueError("min_block must be a positive power of 2 <= capacity")
         self.capacity = capacity
         self.min_order = int(math.log2(min_block))
         self.max_order = int(math.log2(capacity))
@@ -156,6 +167,7 @@ class BuddyAllocator:
         return max(self.min_order, math.ceil(math.log2(need)))
 
     def alloc(self, size: int) -> tuple[int | None, int]:
+        _check_size(size)
         order = self._order_for(size)
         if order > self.max_order:
             return None, 1
@@ -212,19 +224,22 @@ class BuddyAllocator:
 
 
 class SlabAllocator:
-    """Size-class Slab allocator (4 KiB pages per class, O(1) freelist, fallback for >2 KiB)."""
+    """Finer size-class Slab allocator with true O(1) per-page freelist & committed-page accounting."""
 
-    CLASSES = (32, 64, 128, 256, 512, 1024, 2048)
+    CLASSES = (32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048)
     PAGE_SIZE = 4096
 
     def __init__(self, capacity: int = 1 << 20):
+        if capacity <= 0:
+            raise ValueError("capacity must be positive")
         self.capacity = capacity
         self.page_alloc = FreeListAllocator(capacity=capacity, align=self.PAGE_SIZE)
         self.page_alloc.HEADER = 0
-        # Per-class free slots: class_size -> list of (addr, page_addr)
-        self.class_free: dict[int, list[tuple[int, int]]] = {c: [] for c in self.CLASSES}
-        self.page_live_counts: dict[int, tuple[int, int]] = {}  # page_addr -> (class_size, live_count)
-        self.live: dict[int, tuple[AllocBlock, int | None]] = {}  # addr -> (block, page_addr or None)
+        # Per-class active pages with free slots (O(1) pop/push, O(1) page removal!)
+        self.partial_pages: dict[int, set[int]] = {c: set() for c in self.CLASSES}
+        self.page_free_slots: dict[int, list[int]] = {}
+        self.page_meta: dict[int, tuple[int, int]] = {}  # page_addr -> (class_size, live_count)
+        self.live: dict[int, tuple[AllocBlock, int | None]] = {}
         self.peak_reserved = 0
 
     def _select_class(self, size: int) -> int | None:
@@ -234,6 +249,7 @@ class SlabAllocator:
         return None
 
     def alloc(self, size: int) -> tuple[int | None, int]:
+        _check_size(size)
         cls = self._select_class(size)
         if cls is None:
             addr, steps = self.page_alloc.alloc(size)
@@ -245,19 +261,22 @@ class SlabAllocator:
             return addr, steps
 
         steps = 1
-        if not self.class_free[cls]:
+        if not self.partial_pages[cls]:
             p_addr, p_steps = self.page_alloc.alloc(self.PAGE_SIZE)
             steps += p_steps
             if p_addr is None:
                 return None, steps
             n_slots = self.PAGE_SIZE // cls
-            for i in range(n_slots - 1, -1, -1):
-                self.class_free[cls].append((p_addr + i * cls, p_addr))
-            self.page_live_counts[p_addr] = (cls, 0)
+            self.page_free_slots[p_addr] = [p_addr + i * cls for i in range(n_slots - 1, -1, -1)]
+            self.page_meta[p_addr] = (cls, 0)
+            self.partial_pages[cls].add(p_addr)
 
-        addr, p_addr = self.class_free[cls].pop()
-        _, cnt = self.page_live_counts[p_addr]
-        self.page_live_counts[p_addr] = (cls, cnt + 1)
+        p_addr = next(iter(self.partial_pages[cls]))
+        addr = self.page_free_slots[p_addr].pop()
+        if not self.page_free_slots[p_addr]:
+            self.partial_pages[cls].discard(p_addr)
+        _, cnt = self.page_meta[p_addr]
+        self.page_meta[p_addr] = (cls, cnt + 1)
         self.live[addr] = (AllocBlock(addr, size, cls), p_addr)
         self._update_peak()
         return addr, steps
@@ -266,20 +285,22 @@ class SlabAllocator:
         entry = self.live.pop(addr, None)
         if entry is None:
             return 1
-        blk, p_addr = entry
+        _, p_addr = entry
         if p_addr is None:
             return self.page_alloc.free(addr)
-        cls, cnt = self.page_live_counts[p_addr]
+        cls, cnt = self.page_meta[p_addr]
         cnt -= 1
-        self.class_free[cls].append((addr, p_addr))
+        self.page_free_slots[p_addr].append(addr)
         steps = 1
         if cnt == 0:
-            # Return completely empty slab page to page allocator
-            self.class_free[cls] = [x for x in self.class_free[cls] if x[1] != p_addr]
-            del self.page_live_counts[p_addr]
+            # O(1) page detachment & return to page allocator
+            self.partial_pages[cls].discard(p_addr)
+            del self.page_free_slots[p_addr]
+            del self.page_meta[p_addr]
             steps += self.page_alloc.free(p_addr)
         else:
-            self.page_live_counts[p_addr] = (cls, cnt)
+            self.page_meta[p_addr] = (cls, cnt)
+            self.partial_pages[cls].add(p_addr)
         return steps
 
     def _update_peak(self) -> None:
@@ -288,8 +309,9 @@ class SlabAllocator:
 
     def stats(self) -> dict[str, float]:
         req = sum(b.req_size for b, _ in self.live.values())
-        allocated = sum(b.alloc_size for b, _ in self.live.values())
-        int_frag = (allocated - req) / allocated if allocated > 0 else 0.0
+        committed = sum(b.alloc_size for b in self.page_alloc.live.values())
+        # Committed-page internal fragmentation includes partial-page idle slot slack!
+        int_frag = (committed - req) / committed if committed > 0 else 0.0
         p_stats = self.page_alloc.stats()
         return {
             "internal_frag": int_frag,

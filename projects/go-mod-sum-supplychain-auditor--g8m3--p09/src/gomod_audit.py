@@ -1,4 +1,4 @@
-"""Offline Go go.mod / go.sum dependency hygiene & supply-chain auditor."""
+"""Offline Go go.mod / go.sum dependency hygiene & supply-chain auditor (V2)."""
 from __future__ import annotations
 
 import argparse
@@ -22,17 +22,18 @@ KNOWN_TYPOSQUATS = {
     "github.com/xinfeisoft/crypto",
 }
 PSEUDO_VER_RE = re.compile(r"^v\d+\.\d+\.\d+-(?:0\.)?\d{14}-[0-9a-f]{12}(?:\+incompatible)?$")
+TAGGED_SEMVER_RE = re.compile(r"^v\d+\.\d+\.\d+(?:\+incompatible)?$")
 SEMVER_MAJOR_RE = re.compile(r"^v(\d+)\.")
 SUM_HASH_RE = re.compile(r"^h1:[A-Za-z0-9+/=]{40,}$")
+WIN_PATH_RE = re.compile(r"^[A-Za-z]:[\\/]")
 
 
 def parse_go_mod(text: str) -> dict:
-    module_path = None
-    go_ver = None
-    toolchain = None
+    module_path, go_ver, toolchain = None, None, None
     requires: list[tuple[str, str, bool, int]] = []
     replaces: list[tuple[str, str, int]] = []
     excludes: list[tuple[str, str, int]] = []
+    retracts: list[tuple[str, int]] = []
 
     block: str | None = None
     for lineno, raw in enumerate(text.splitlines(), start=1):
@@ -44,18 +45,15 @@ def parse_go_mod(text: str) -> dict:
             block = None
             continue
         if block is None:
-            if line.startswith("module "):
+            m_blk = re.match(r"^(require|replace|exclude|retract)\s*\(", line)
+            if m_blk:
+                block = m_blk.group(1)
+            elif line.startswith("module "):
                 module_path = line.split()[1]
             elif line.startswith("go "):
                 go_ver = line.split()[1]
             elif line.startswith("toolchain "):
                 toolchain = line.split()[1]
-            elif line.startswith("require ("):
-                block = "require"
-            elif line.startswith("replace ("):
-                block = "replace"
-            elif line.startswith("exclude ("):
-                block = "exclude"
             elif line.startswith("require "):
                 parts = line.split()
                 if len(parts) >= 3:
@@ -69,6 +67,8 @@ def parse_go_mod(text: str) -> dict:
                 parts = line.split()
                 if len(parts) >= 3:
                     excludes.append((parts[1], parts[2], lineno))
+            elif line.startswith("retract "):
+                retracts.append((line[len("retract "):].strip(), lineno))
         else:
             if block == "require":
                 parts = line.split()
@@ -81,15 +81,10 @@ def parse_go_mod(text: str) -> dict:
                 parts = line.split()
                 if len(parts) >= 2:
                     excludes.append((parts[0], parts[1], lineno))
+            elif block == "retract":
+                retracts.append((line, lineno))
 
-    return {
-        "module": module_path,
-        "go": go_ver,
-        "toolchain": toolchain,
-        "requires": requires,
-        "replaces": replaces,
-        "excludes": excludes,
-    }
+    return {"module": module_path, "go": go_ver, "toolchain": toolchain, "requires": requires, "replaces": replaces, "excludes": excludes, "retracts": retracts}
 
 
 def parse_go_sum(text: str) -> tuple[dict[tuple[str, str], set[str]], list[tuple[int, str]]]:
@@ -103,7 +98,7 @@ def parse_go_sum(text: str) -> tuple[dict[tuple[str, str], set[str]], list[tuple
         if len(parts) != 3 or not SUM_HASH_RE.match(parts[2]):
             bad_lines.append((lineno, line))
             continue
-        mod, ver, h = parts
+        mod, ver, _ = parts
         base_ver = ver[:-7] if ver.endswith("/go.mod") else ver
         kind = "gomod" if ver.endswith("/go.mod") else "zip"
         entries.setdefault((mod, base_ver), set()).add(kind)
@@ -117,68 +112,50 @@ def audit_go_supplychain(mod_text: str, sum_text: str | None = None, filename: s
     if not parsed["go"]:
         findings.append(Finding("GOM001", "MEDIUM", filename, "Missing 'go' version directive in go.mod."))
     if parsed["toolchain"] and parsed["toolchain"] != "local":
-        findings.append(Finding("GOM002", "LOW", filename, f"go.mod declares remote 'toolchain {parsed['toolchain']}'; verify GOSUMDB/proxy pinning (golang/go#79070)."))
-
-    replaced_mods = set()
-    for lhs, rhs, lineno in parsed["replaces"]:
-        lhs_mod = lhs.split()[0]
-        replaced_mods.add(lhs_mod)
-        if rhs.startswith(".") or rhs.startswith("/") or rhs.startswith(".."):
-            findings.append(Finding("GOM003", "HIGH", f"{filename}:L{lineno}", f"Local filesystem replace '{lhs} => {rhs}' breaks reproducible builds."))
-        elif not re.search(r"\sv\d+\.\d+\.\d+", " " + rhs):
-            findings.append(Finding("GOM004", "MEDIUM", f"{filename}:L{lineno}", f"Replace directive '{lhs} => {rhs}' does not specify a pinned semver target."))
+        findings.append(Finding("GOM002", "LOW", filename, f"go.mod declares remote 'toolchain {parsed['toolchain']}' (golang/go#79070)."))
 
     sum_entries: dict[tuple[str, str], set[str]] = {}
     if sum_text is not None:
         sum_entries, bad_lines = parse_go_sum(sum_text)
         for lineno, _ in bad_lines:
-            findings.append(Finding("GOM005", "CRITICAL", f"go.sum:L{lineno}", "Malformed or non-h1 checksum entry in go.sum (possible tampering/CVE-2026-42501)."))
+            findings.append(Finding("GOM005", "CRITICAL", f"go.sum:L{lineno}", "Malformed or non-h1 checksum entry in go.sum."))
+
+    replaced_keys: set[tuple[str, str | None]] = set()
+    for lhs, rhs, lineno in parsed["replaces"]:
+        lhs_parts = lhs.split()
+        lhs_mod = lhs_parts[0]
+        lhs_ver = lhs_parts[1] if len(lhs_parts) >= 2 else None
+        replaced_keys.add((lhs_mod, lhs_ver))
+        if rhs.startswith(".") or rhs.startswith("/") or rhs.startswith("..") or WIN_PATH_RE.match(rhs):
+            findings.append(Finding("GOM003", "HIGH", f"{filename}:L{lineno}", f"Local filesystem replace '{lhs} => {rhs}'."))
+        else:
+            rhs_parts = rhs.split()
+            rhs_mod = rhs_parts[0]
+            rhs_ver = rhs_parts[1] if len(rhs_parts) >= 2 else ""
+            if rhs_mod in KNOWN_TYPOSQUATS:
+                findings.append(Finding("GOM006", "CRITICAL", f"{filename}:L{lineno}", f"Replace target '{rhs_mod}' matches known Go typosquat IOC."))
+            if PSEUDO_VER_RE.match(rhs_ver):
+                findings.append(Finding("GOM007", "MEDIUM", f"{filename}:L{lineno}", f"Replace target uses unpinned pseudo-version '{rhs_mod} {rhs_ver}'."))
+            elif not TAGGED_SEMVER_RE.match(rhs_ver):
+                findings.append(Finding("GOM004", "MEDIUM", f"{filename}:L{lineno}", f"Replace directive '{lhs} => {rhs}' lacks a pinned release semver."))
+            if sum_text is not None and rhs_ver and not sum_entries.get((rhs_mod, rhs_ver)):
+                findings.append(Finding("GOM009", "HIGH", f"{filename}:L{lineno}", f"Replace target '{rhs_mod} {rhs_ver}' missing checksum in go.sum."))
 
     for mod, ver, is_indirect, lineno in parsed["requires"]:
         if mod in KNOWN_TYPOSQUATS:
-            findings.append(Finding("GOM006", "CRITICAL", f"{filename}:L{lineno}", f"Module '{mod}' matches known Go supply-chain typosquat IOC (golang/go#68669)."))
+            findings.append(Finding("GOM006", "CRITICAL", f"{filename}:L{lineno}", f"Module '{mod}' matches known Go typosquat IOC."))
         if PSEUDO_VER_RE.match(ver):
-            findings.append(Finding("GOM007", "MEDIUM", f"{filename}:L{lineno}", f"Unpinned pseudo-version '{mod} {ver}'; prefer tagged releases."))
+            findings.append(Finding("GOM007", "MEDIUM", f"{filename}:L{lineno}", f"Unpinned pseudo-version '{mod} {ver}'."))
         m_maj = SEMVER_MAJOR_RE.match(ver)
         if m_maj and int(m_maj.group(1)) >= 2 and "+incompatible" not in ver:
-            expected_suffix = f"/v{m_maj.group(1)}"
-            if not mod.endswith(expected_suffix):
-                findings.append(Finding("GOM008", "HIGH", f"{filename}:L{lineno}", f"Major version '{ver}' lacks matching path suffix '{expected_suffix}' on '{mod}'."))
-        if sum_text is not None and mod not in replaced_mods:
+            maj = m_maj.group(1)
+            is_gopkg = mod.startswith("gopkg.in/") and mod.endswith(f".v{maj}")
+            if not is_gopkg and not mod.endswith(f"/v{maj}"):
+                findings.append(Finding("GOM008", "HIGH", f"{filename}:L{lineno}", f"Major version '{ver}' lacks path suffix '/v{maj}' on '{mod}'."))
+        is_replaced = (mod, ver) in replaced_keys or (mod, None) in replaced_keys
+        if sum_text is not None and not is_replaced:
             kinds = sum_entries.get((mod, ver), set())
             if not is_indirect and "zip" not in kinds:
-                findings.append(Finding("GOM009", "HIGH", f"{filename}:L{lineno}", f"Direct dependency '{mod} {ver}' missing full archive checksum in go.sum."))
-            elif "gomod" not in kinds and "zip" not in kinds:
-                findings.append(Finding("GOM009", "MEDIUM", f"{filename}:L{lineno}", f"Dependency '{mod} {ver}' has no checksum entry in go.sum."))
+                findings.append(Finding("GOM009", "HIGH", f"{filename}:L{lineno}", f"Direct dependency '{mod} {ver}' missing archive checksum in go.sum."))
 
-    return {
-        "file": filename,
-        "module": parsed["module"],
-        "requires_count": len(parsed["requires"]),
-        "finding_count": len(findings),
-        "findings": [asdict(f) for f in findings],
-    }
-
-
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Go go.mod / go.sum Supply-Chain Auditor")
-    ap.add_argument("go_mod", help="Path to go.mod")
-    ap.add_argument("--go-sum", help="Optional path to go.sum (auto-detected alongside go.mod if omitted)")
-    ap.add_argument("--json", action="store_true")
-    args = ap.parse_args(argv)
-    with open(args.go_mod, encoding="utf-8") as f:
-        mod_text = f.read()
-    sum_path = args.go_sum or os.path.join(os.path.dirname(os.path.abspath(args.go_mod)), "go.sum")
-    sum_text = open(sum_path, encoding="utf-8").read() if os.path.isfile(sum_path) else None
-    res = audit_go_supplychain(mod_text, sum_text, filename=args.go_mod)
-    if args.json:
-        print(json.dumps(res, indent=2))
-    else:
-        print(f"Go Mod Audit: {res['file']} ({res['requires_count']} deps, {res['finding_count']} findings)")
-        for item in res["findings"]:
-            print(f"  [{item['severity']:8s}] {item['rule_id']} ({item['location']}): {item['message']}")
-    return 1 if any(f["severity"] in ("CRITICAL", "HIGH") for f in res["findings"]) else 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    return {"file": filename, "module": parsed["module"], "requires_count": len(parsed["requires"]), "finding_count": len(findings), "findings": [asdict(f) for f in findings]}

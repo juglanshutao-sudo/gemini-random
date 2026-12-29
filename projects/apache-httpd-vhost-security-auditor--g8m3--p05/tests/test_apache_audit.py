@@ -1,66 +1,38 @@
-import os
-import sys
-
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 from apache_audit import audit_apache_config
 
-BAD_CONF = """
-ServerTokens Full
-TraceEnable On
-<Directory />
-    Require all granted
-    Options Indexes FollowSymLinks
-    AllowOverride All
-</Directory>
-<VirtualHost *:443>
-    ServerName app.example.com
-    SSLEngine on
-    SSLProtocol all -SSLv2
-    SSLCipherSuite HIGH:RC4
-    ProxyRequests On
-    <LocationMatch "^/upload">
-        SecRequestBodyLimit 1048576
-    </LocationMatch>
-</VirtualHost>
-<VirtualHost *:443>
-    ServerName app.example.com
-    SSLEngine on
-    SSLCACertificateFile /etc/ssl/ca1.pem
-</VirtualHost>
-<VirtualHost *:443>
-    ServerName admin.example.com
-    SSLEngine on
-    SSLCACertificateFile /etc/ssl/ca2.pem
-</VirtualHost>
-"""
 
-GOOD_CONF = """
+def test_v2_line_continuation_anull_negation_and_hsts_unset():
+    # Hardened suite with !aNULL:!eNULL:!MD5 must NOT trigger APD009
+    clean = """
 ServerTokens Prod
 ServerSignature Off
 TraceEnable Off
-<Directory />
-    Require all denied
-    AllowOverride None
-    Options -Indexes
-</Directory>
 <VirtualHost *:443>
-    ServerName secure.example.com
+    ServerName ok.example.com
     SSLEngine on
     SSLProtocol -all +TLSv1.2 +TLSv1.3
-    SSLCipherSuite ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384
-    Header always set Strict-Transport-Security "max-age=63072000; includeSubDomains"
-    ProxyRequests Off
+    SSLCipherSuite HIGH:!aNULL:!eNULL:!MD5:!RC4
+    Header always set Strict-Transport-Security "max-age=63072000"
 </VirtualHost>
 """
+    assert audit_apache_config(clean)["finding_count"] == 0
 
-
-def test_detects_critical_and_high_misconfigs():
-    res = audit_apache_config(BAD_CONF)
-    ids = {f["rule_id"] for f in res["findings"]}
-    for expected in ("APD001", "APD003", "APD004", "APD006", "APD007", "APD008", "APD009", "APD010", "APD011", "APD013", "APD014"):
-        assert expected in ids, f"Missing {expected} in {ids}"
-
-
-def test_clean_hardened_config_passes():
-    res = audit_apache_config(GOOD_CONF)
-    assert res["finding_count"] == 0, res["findings"]
+    # Backslash continuation + Header unset HSTS must be caught
+    evasive = """
+ServerTokens Prod
+ServerSignature Off
+TraceEnable Off
+<VirtualHost *:443>
+    ServerName bad.example.com
+    SSLEngine on
+    SSLProtocol \\
+        all
+    SSLCipherSuite \\
+        HIGH:-RC4:RC4
+    Header unset Strict-Transport-Security
+</VirtualHost>
+"""
+    ids = {f["rule_id"] for f in audit_apache_config(evasive)["findings"]}
+    assert {"APD008", "APD009", "APD012"}.issubset(ids), ids

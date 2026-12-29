@@ -1,4 +1,4 @@
-// 2D Convex Polygon Rigid-Body Engine with SAT Collision & Sequential Impulse Solver
+// 2D Convex Polygon Rigid-Body Engine with SAT Collision & Averaged Contact Manifold (V2)
 export function vecAdd(a, b) { return { x: a.x + b.x, y: a.y + b.y }; }
 export function vecSub(a, b) { return { x: a.x - b.x, y: a.y - b.y }; }
 export function vecDot(a, b) { return a.x * b.x + a.y * b.y; }
@@ -12,12 +12,7 @@ export function vecNorm(a) {
 
 export function makeBoxVertices(w, h) {
   const hw = w / 2, hh = h / 2;
-  return [
-    { x: -hw, y: -hh },
-    { x: hw, y: -hh },
-    { x: hw, y: hh },
-    { x: -hw, y: hh },
-  ];
+  return [{ x: -hw, y: -hh }, { x: hw, y: -hh }, { x: hw, y: hh }, { x: -hw, y: hh }];
 }
 
 export function makeRegularPolygon(sides, radius) {
@@ -40,14 +35,9 @@ export class RigidBody {
     this.restitution = restitution;
     this.friction = friction;
     if (this.isStatic) {
-      this.mass = 0;
-      this.invMass = 0;
-      this.inertia = 0;
-      this.invInertia = 0;
+      this.mass = 0; this.invMass = 0; this.inertia = 0; this.invInertia = 0;
     } else {
-      this.mass = mass;
-      this.invMass = 1 / mass;
-      // Approximate polygon moment of inertia from vertices
+      this.mass = mass; this.invMass = 1 / mass;
       let r2 = 0;
       for (const v of vertices) r2 += v.x * v.x + v.y * v.y;
       this.inertia = Math.max(1e-4, (mass * r2) / Math.max(vertices.length, 1));
@@ -74,16 +64,26 @@ function projectVerts(verts, axis) {
   return { min, max };
 }
 
+function supportAverage(verts, dir) {
+  let bestDot = -Infinity;
+  for (const v of verts) bestDot = Math.max(bestDot, vecDot(v, dir));
+  let sx = 0, sy = 0, cnt = 0;
+  for (const v of verts) {
+    if (Math.abs(vecDot(v, dir) - bestDot) <= 1e-4) { sx += v.x; sy += v.y; cnt++; }
+  }
+  return { x: sx / cnt, y: sy / cnt };
+}
+
 export function satCollide(bodyA, bodyB) {
   const vertsA = bodyA.worldVertices();
   const vertsB = bodyB.worldVertices();
   let minOverlap = Infinity;
   let bestAxis = null;
+  let refOwner = "A";
 
-  const checkAxes = (verts) => {
+  const checkAxes = (verts, owner) => {
     for (let i = 0; i < verts.length; i++) {
-      const p1 = verts[i];
-      const p2 = verts[(i + 1) % verts.length];
+      const p1 = verts[i], p2 = verts[(i + 1) % verts.length];
       const edge = vecSub(p2, p1);
       const axis = vecNorm({ x: -edge.y, y: edge.x });
       const projA = projectVerts(vertsA, axis);
@@ -93,25 +93,23 @@ export function satCollide(bodyA, bodyB) {
       if (overlap < minOverlap) {
         minOverlap = overlap;
         bestAxis = axis;
+        refOwner = owner;
       }
     }
     return true;
   };
 
-  if (!checkAxes(vertsA) || !checkAxes(vertsB)) return null;
+  if (!checkAxes(vertsA, "A") || !checkAxes(vertsB, "B")) return null;
 
   const centerDelta = vecSub(bodyB.pos, bodyA.pos);
-  if (vecDot(centerDelta, bestAxis) < 0) {
-    bestAxis = vecScale(bestAxis, -1);
-  }
+  if (vecDot(centerDelta, bestAxis) < 0) bestAxis = vecScale(bestAxis, -1);
 
-  // Support point on B along -bestAxis and A along +bestAxis for contact point estimate
-  let bestB = vertsB[0], minDotB = vecDot(vertsB[0], bestAxis);
-  for (const v of vertsB) {
-    const d = vecDot(v, bestAxis);
-    if (d < minDotB) { minDotB = d; bestB = v; }
-  }
-  return { normal: bestAxis, depth: minOverlap, contact: bestB };
+  // Pick incident polygon's support average (e.g., small box on wide floor -> box bottom center, zero spurious torque!)
+  const contact = refOwner === "B"
+    ? supportAverage(vertsA, bestAxis)
+    : supportAverage(vertsB, vecScale(bestAxis, -1));
+
+  return { normal: bestAxis, depth: minOverlap, contact };
 }
 
 export class PhysicsWorld {
@@ -122,13 +120,10 @@ export class PhysicsWorld {
     this.lastContacts = [];
   }
 
-  addBody(body) {
-    this.bodies.push(body);
-    return body;
-  }
+  addBody(body) { this.bodies.push(body); return body; }
 
   step(dt = 1 / 60) {
-    if (dt <= 0) throw new RangeError("dt must be positive");
+    if (!Number.isFinite(dt) || dt <= 0) throw new RangeError("dt must be a finite positive number");
     for (const b of this.bodies) {
       if (b.isStatic) continue;
       b.vel.y += this.gravity * dt;
@@ -143,12 +138,11 @@ export class PhysicsWorld {
         const A = this.bodies[i], B = this.bodies[j];
         if (A.isStatic && B.isStatic) continue;
         const m = satCollide(A, B);
-        if (m) contacts.push({ A, B, ...m });
+        if (m) contacts.push({ A, B, ...m, totalJn: 0 });
       }
     }
     this.lastContacts = contacts;
 
-    // Sequential impulse resolution
     for (let it = 0; it < this.solverIterations; it++) {
       for (const c of contacts) {
         const { A, B, normal, contact } = c;
@@ -160,52 +154,39 @@ export class PhysicsWorld {
         const velAlongNormal = vecDot(rv, normal);
         if (velAlongNormal > 0) continue;
 
-        const e = Math.min(A.restitution, B.restitution);
-        const rAxN = vecCross(rA, normal);
-        const rBxN = vecCross(rB, normal);
+        const e = Math.abs(velAlongNormal) < 0.5 ? 0 : Math.min(A.restitution, B.restitution);
+        const rAxN = vecCross(rA, normal), rBxN = vecCross(rB, normal);
         const invMassSum = A.invMass + B.invMass + rAxN * rAxN * A.invInertia + rBxN * rBxN * B.invInertia;
         if (invMassSum <= 1e-12) continue;
 
         const jn = (-(1 + e) * velAlongNormal) / invMassSum;
+        c.totalJn += jn;
         const impulse = vecScale(normal, jn);
-        A.vel.x -= impulse.x * A.invMass;
-        A.vel.y -= impulse.y * A.invMass;
-        A.angVel -= rAxN * jn * A.invInertia;
-        B.vel.x += impulse.x * B.invMass;
-        B.vel.y += impulse.y * B.invMass;
-        B.angVel += rBxN * jn * B.invInertia;
+        A.vel.x -= impulse.x * A.invMass; A.vel.y -= impulse.y * A.invMass; A.angVel -= rAxN * jn * A.invInertia;
+        B.vel.x += impulse.x * B.invMass; B.vel.y += impulse.y * B.invMass; B.angVel += rBxN * jn * B.invInertia;
 
-        // Coulomb friction impulse
         const tangent = vecNorm(vecSub(rv, vecScale(normal, velAlongNormal)));
-        const rAxT = vecCross(rA, tangent);
-        const rBxT = vecCross(rB, tangent);
+        const rAxT = vecCross(rA, tangent), rBxT = vecCross(rB, tangent);
         const invMassT = A.invMass + B.invMass + rAxT * rAxT * A.invInertia + rBxT * rBxT * B.invInertia;
         if (invMassT > 1e-12) {
           let jt = -vecDot(rv, tangent) / invMassT;
           const mu = Math.sqrt(A.friction * B.friction);
-          jt = Math.max(-jn * mu, Math.min(jn * mu, jt));
+          jt = Math.max(-c.totalJn * mu, Math.min(c.totalJn * mu, jt));
           const fImp = vecScale(tangent, jt);
-          A.vel.x -= fImp.x * A.invMass;
-          A.vel.y -= fImp.y * A.invMass;
-          A.angVel -= rAxT * jt * A.invInertia;
-          B.vel.x += fImp.x * B.invMass;
-          B.vel.y += fImp.y * B.invMass;
-          B.angVel += rBxT * jt * B.invInertia;
+          A.vel.x -= fImp.x * A.invMass; A.vel.y -= fImp.y * A.invMass; A.angVel -= rAxT * jt * A.invInertia;
+          B.vel.x += fImp.x * B.invMass; B.vel.y += fImp.y * B.invMass; B.angVel += rBxT * jt * B.invInertia;
         }
       }
     }
 
-    // Positional correction (Baumgarte)
     const percent = 0.4, slop = 0.01;
     for (const c of contacts) {
       const { A, B, normal, depth } = c;
       const invMass = A.invMass + B.invMass;
       if (invMass <= 0) continue;
       const corr = (Math.max(depth - slop, 0) / invMass) * percent;
-      A.pos.x -= normal.x * corr * A.invMass;
-      A.pos.y -= normal.y * corr * A.invMass;
-      B.pos.x += normal.x * corr * B.invMass;
-      B.pos.y += normal.y * corr * B.invMass;
+      A.pos.x -= normal.x * corr * A.invMass; A.pos.y -= normal.y * corr * A.invMass;
+      B.pos.x += normal.x * corr * B.invMass; B.pos.y += normal.y * corr * B.invMass;
     }
   }
 }

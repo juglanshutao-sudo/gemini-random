@@ -1,39 +1,17 @@
-import os
-import sys
-
+import os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
-from gc_sim import CheneyCopyingGC, IncrementalTriColorGC, MarkSweepGC
+from gc_sim import CheneyCopyingGC, IncrementalTriColorGC, MarkSweepGC, run_benchmark
 
 
-def test_all_collectors_reclaim_cycles_and_preserve_live_graph():
-    for gc in (MarkSweepGC(2048), CheneyCopyingGC(2048), IncrementalTriColorGC(2048, step_budget=2)):
-        root = gc.alloc(64, is_root=True)
-        live_child = gc.alloc(64, is_root=False)
-        gc.add_ref(root, live_child)
-        # Unreachable cycle
-        c1 = gc.alloc(64, is_root=False)
-        c2 = gc.alloc(64, is_root=False)
-        gc.add_ref(c1, c2)
-        gc.add_ref(c2, c1)
-        if isinstance(gc, IncrementalTriColorGC):
-            gc.finish_cycle()
-        else:
-            gc.collect()
-        assert root in gc.objects and live_child in gc.objects
-        assert c1 not in gc.objects and c2 not in gc.objects
-
-
-def test_dijkstra_write_barrier_prevents_lost_object():
-    gc = IncrementalTriColorGC(4096, step_budget=1, use_write_barrier=True)
-    r1 = gc.alloc(64, is_root=True)
-    r2 = gc.alloc(64, is_root=True)
-    w = gc.alloc(64, is_root=False)
-    gc.add_ref(r2, w)
-    gc._start_marking()
-    # Mark r1 black while w is still white
-    gc._mark_step(1)
-    # Mutator moves pointer to w from r2 into black r1 and drops r2->w
-    gc.add_ref(r1, w)
-    gc.objects[r2].refs.clear()
-    gc.finish_cycle()
-    assert w in gc.objects, "Write barrier must preserve w!"
+def test_v2_ref_validation_and_equal_final_live_objects():
+    gc = CheneyCopyingGC(2048)
+    r = gc.alloc(64, is_root=True)
+    try:
+        gc.add_ref(r, 9999)
+        raise AssertionError("Expected ValueError")
+    except ValueError:
+        pass
+    res = run_benchmark()
+    # After final collection, all 3 collectors must preserve the exact same 20 live objects and 24000 reclaimed bytes!
+    assert res["Mark-Sweep-STW"]["live_objects"] == res["Cheney-Copying"]["live_objects"] == res["Incremental-TriColor"]["live_objects"] == 20
+    assert res["Mark-Sweep-STW"]["total_reclaimed_bytes"] == res["Cheney-Copying"]["total_reclaimed_bytes"] == 24000

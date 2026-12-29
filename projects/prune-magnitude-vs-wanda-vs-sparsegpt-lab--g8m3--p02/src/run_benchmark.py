@@ -1,8 +1,9 @@
-"""Run Magnitude vs Wanda vs SparseGPT pruning benchmark (50% unstructured & 2:4)."""
+"""Run V2 Magnitude vs Wanda vs SparseGPT pruning benchmark with runtime and clean plot headroom."""
 from __future__ import annotations
 
 import json
 import os
+import time
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -30,9 +31,10 @@ def run_all() -> dict:
     for mode in modes:
         for regime in regimes:
             for m in methods:
-                mses, cosines, spars = [], [], []
+                mses, cosines, spars, times_ms = [], [], [], []
                 for s in seeds:
                     W, X_cal, X_eval = generate_layer_problem(regime, seed=s)
+                    t0 = time.perf_counter()
                     if m == "Magnitude":
                         W_hat = prune_magnitude(W, sparsity=0.5, mode=mode)
                     elif m == "Wanda":
@@ -41,6 +43,7 @@ def run_all() -> dict:
                         W_hat = prune_sparsegpt(W, X_cal, sparsity=0.5, mode=mode)
                     else:
                         raise ValueError(m)
+                    times_ms.append((time.perf_counter() - t0) * 1000.0)
                     ev = evaluate_pruned(W, W_hat, X_eval)
                     mses.append(ev["mse"])
                     cosines.append(ev["cosine"])
@@ -50,9 +53,11 @@ def run_all() -> dict:
                     "regime": regime,
                     "method": m,
                     "mse_mean": float(np.mean(mses)),
-                    "mse_std": float(np.std(mses)),
+                    "mse_std": float(np.std(mses, ddof=1)),
                     "cosine_mean": float(np.mean(cosines)),
+                    "cosine_std": float(np.std(cosines, ddof=1)),
                     "sparsity_mean": float(np.mean(spars)),
+                    "time_ms_median": float(np.median(times_ms)),
                 })
 
     out = {"d_in": 256, "d_out": 128, "n_cal": 1024, "n_eval": 512, "seeds": len(seeds), "records": records}
@@ -66,10 +71,12 @@ def run_all() -> dict:
 def plot_results(records: list[dict], regimes: list[str]) -> None:
     colors = {"Magnitude": "#ef4444", "Wanda": "#2563eb", "SparseGPT": "#10b981"}
     labels_x = ["Isotropic\nGaussian", "Outlier\nChannels (10x)", "AR(1) Correlated\n+ Outliers"]
-    fig, axes = plt.subplots(1, 2, figsize=(12.8, 5.0), dpi=160, sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(13.2, 5.1), dpi=160, sharey=True)
 
     x = np.arange(len(regimes))
     width = 0.25
+    ymax = max(r["mse_mean"] + r["mse_std"] for r in records)
+    ymin = min(r["mse_mean"] for r in records)
     for idx_m, mode in enumerate(["unstructured", "2:4"]):
         ax = axes[idx_m]
         for j, m in enumerate(["Magnitude", "Wanda", "SparseGPT"]):
@@ -77,9 +84,11 @@ def plot_results(records: list[dict], regimes: list[str]) -> None:
             means = [r["mse_mean"] for r in sub]
             stds = [r["mse_std"] for r in sub]
             bars = ax.bar(x + (j - 1) * width, means, width, yerr=stds, capsize=3, label=m, color=colors[m], alpha=0.92)
-            for b, val in zip(bars, means):
-                ax.annotate(f"{val:.3f}", (b.get_x() + b.get_width() / 2, val), textcoords="offset points", xytext=(0, 4), ha="center", fontsize=7.5)
+            for b, val, sd in zip(bars, means, stds):
+                # Anchor label cleanly above upper error bar (val + sd)
+                ax.annotate(f"{val:.3f}", (b.get_x() + b.get_width() / 2, val + sd), textcoords="offset points", xytext=(0, 5), ha="center", fontsize=7.6)
         ax.set_yscale("log")
+        ax.set_ylim(ymin * 0.65, ymax * 1.65)
         ax.set_xticks(x)
         ax.set_xticklabels(labels_x, fontsize=9.5)
         title = "50% Unstructured Pruning" if mode == "unstructured" else "2:4 Semi-Structured Pruning"
@@ -90,7 +99,7 @@ def plot_results(records: list[dict], regimes: list[str]) -> None:
 
     handles, lbls = axes[0].get_legend_handles_labels()
     fig.legend(handles, lbls, loc="lower center", ncol=3, frameon=True, fontsize=9.5, bbox_to_anchor=(0.5, -0.02))
-    fig.suptitle("Post-Training LLM Weight Pruning: Magnitude vs Wanda vs SparseGPT (d_in=256, d_out=128)", fontsize=12, fontweight="bold", y=0.99)
+    fig.suptitle("Post-Training LLM Weight Pruning: Magnitude vs Wanda vs SparseGPT (d_in=256, d_out=128, 5 seeds)", fontsize=12, fontweight="bold", y=0.99)
     plt.tight_layout(rect=[0, 0.08, 1, 0.94])
     plt.savefig(os.path.join(RESULTS_DIR, "pruning_benchmark.png"), dpi=160, bbox_inches="tight")
     plt.close(fig)
@@ -98,6 +107,7 @@ def plot_results(records: list[dict], regimes: list[str]) -> None:
 
 if __name__ == "__main__":
     out = run_all()
-    print(f"Saved P02 pruning benchmark ({len(out['records'])} records)")
+    print(f"Saved P02 V2 pruning benchmark ({len(out['records'])} records)")
     for r in out["records"]:
-        print(f"  [{r['mode']:12s} | {r['regime']:19s}] {r['method']:9s} mse={r['mse_mean']:.4f}+/-{r['mse_std']:.4f} cos={r['cosine_mean']:.4f}")
+        if r["mode"] == "2:4":
+            print(f"  [2:4 | {r['regime']:19s}] {r['method']:9s} mse={r['mse_mean']:.4f}+/-{r['mse_std']:.4f} t={r['time_ms_median']:.2f}ms")

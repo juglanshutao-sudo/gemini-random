@@ -1,4 +1,4 @@
-"""Garbage Collector Simulator: STW Mark-Sweep vs Cheney Semi-Space Copying vs Incremental Tri-Color."""
+"""Garbage Collector Simulator (V2: validated refs, Cheney forwarding table, final-GC benchmark)."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ class HeapObject:
     size: int
     refs: list[int] = field(default_factory=list)
     marked: bool = False
-    color: str = "white"  # white, gray, black (for incremental tri-color)
+    color: str = "white"
 
 
 class BaseHeap:
@@ -28,36 +28,27 @@ class BaseHeap:
     def live_bytes(self) -> int:
         return sum(o.size for o in self.objects.values())
 
-    def reachable_set(self) -> set[int]:
-        seen = set()
-        stack = [r for r in self.roots if r in self.objects]
-        while stack:
-            oid = stack.pop()
-            if oid in seen:
-                continue
-            seen.add(oid)
-            for child in self.objects[oid].refs:
-                if child in self.objects and child not in seen:
-                    stack.append(child)
-        return seen
+    def _validate_ref(self, parent: int, child: int) -> None:
+        if parent not in self.objects:
+            raise ValueError(f"Unknown parent object id {parent}")
+        if child not in self.objects:
+            raise ValueError(f"Unknown child object id {child}")
 
 
 class MarkSweepGC(BaseHeap):
-    """Stop-the-world Mark-and-Sweep collector."""
-
     def alloc(self, size: int, is_root: bool = False) -> int:
         if self.live_bytes() + size > self.capacity:
             self.collect()
         if self.live_bytes() + size > self.capacity:
             raise MemoryError("OOM after Mark-Sweep GC")
-        oid = self.next_id
-        self.next_id += 1
+        oid = self.next_id; self.next_id += 1
         self.objects[oid] = HeapObject(oid, size)
         if is_root:
             self.roots.add(oid)
         return oid
 
     def add_ref(self, parent: int, child: int) -> None:
+        self._validate_ref(parent, child)
         self.objects[parent].refs.append(child)
 
     def collect(self) -> int:
@@ -85,58 +76,72 @@ class MarkSweepGC(BaseHeap):
 
 
 class CheneyCopyingGC(BaseHeap):
-    """Cheney semi-space copying collector (uses capacity/2 per semi-space, compacting live objects)."""
+    """Cheney semi-space copying collector with explicit forwarding pointer table & ref rewriting."""
 
     def __init__(self, capacity: int = 4096):
         super().__init__(capacity=capacity)
         self.semi_cap = capacity // 2
+        self.forwarding: dict[int, int] = {}
 
     def alloc(self, size: int, is_root: bool = False) -> int:
         if self.live_bytes() + size > self.semi_cap:
             self.collect()
         if self.live_bytes() + size > self.semi_cap:
             raise MemoryError("OOM after Cheney Copying GC")
-        oid = self.next_id
-        self.next_id += 1
+        oid = self.next_id; self.next_id += 1
         self.objects[oid] = HeapObject(oid, size)
         if is_root:
             self.roots.add(oid)
         return oid
 
     def add_ref(self, parent: int, child: int) -> None:
+        self._validate_ref(parent, child)
         self.objects[parent].refs.append(child)
 
     def collect(self) -> int:
-        # Breadth-first Cheney scan: copy roots to to-space, then scan queue
         to_space: dict[int, HeapObject] = {}
+        forwarding: dict[int, int] = {}
         queue: list[int] = []
         steps = 0
+
+        def copy_obj(old_id: int) -> int:
+            nonlocal steps
+            if old_id in forwarding:
+                return forwarding[old_id]
+            new_id = old_id  # Preserve logical handle while recording explicit forwarding entry
+            forwarding[old_id] = new_id
+            src = self.objects[old_id]
+            to_space[new_id] = HeapObject(new_id, src.size, list(src.refs))
+            queue.append(new_id)
+            steps += 1
+            return new_id
+
+        new_roots = set()
         for r in list(self.roots):
-            if r in self.objects and r not in to_space:
-                to_space[r] = self.objects[r]
-                queue.append(r)
-                steps += 1
+            if r in self.objects:
+                new_roots.add(copy_obj(r))
+        self.roots = new_roots
+
         scan = 0
         while scan < len(queue):
-            oid = queue[scan]
-            scan += 1
+            oid = queue[scan]; scan += 1
+            rewritten = []
             for c in to_space[oid].refs:
-                if c in self.objects and c not in to_space:
-                    to_space[c] = self.objects[c]
-                    queue.append(c)
-                    steps += 1
+                if c in self.objects:
+                    rewritten.append(copy_obj(c))
+            to_space[oid].refs = rewritten
+
         reclaimed_count = len(self.objects) - len(to_space)
         for oid, o in self.objects.items():
-            if oid not in to_space:
+            if oid not in forwarding:
                 self.total_reclaimed += o.size
+        self.forwarding = forwarding
         self.objects = to_space
         self.pause_steps.append(steps)
         return reclaimed_count
 
 
 class IncrementalTriColorGC(BaseHeap):
-    """Incremental Tri-Color Mark-Sweep with Dijkstra insertion write barrier."""
-
     def __init__(self, capacity: int = 4096, step_budget: int = 4, use_write_barrier: bool = True):
         super().__init__(capacity=capacity)
         self.step_budget = step_budget
@@ -171,7 +176,6 @@ class IncrementalTriColorGC(BaseHeap):
                     self.objects[c].color = "gray"
                     self.gray_queue.append(c)
         if not self.gray_queue:
-            # Sweep white objects
             dead = [oid for oid, o in self.objects.items() if o.color == "white"]
             for oid in dead:
                 self.total_reclaimed += self.objects[oid].size
@@ -193,10 +197,8 @@ class IncrementalTriColorGC(BaseHeap):
             self._mark_step(len(self.objects) + 1)
             if self.live_bytes() + size > self.capacity and not self.marking:
                 raise MemoryError("OOM after Incremental Tri-Color GC")
-        oid = self.next_id
-        self.next_id += 1
+        oid = self.next_id; self.next_id += 1
         obj = HeapObject(oid, size)
-        # Allocate-black/gray during active marking so newly allocated live objects aren't swept
         if self.marking:
             obj.color = "gray"
             self.gray_queue.append(oid)
@@ -206,10 +208,10 @@ class IncrementalTriColorGC(BaseHeap):
         return oid
 
     def add_ref(self, parent: int, child: int) -> None:
+        self._validate_ref(parent, child)
         self.objects[parent].refs.append(child)
-        # Dijkstra write barrier: if black object gets pointer to white object, shade white -> gray
         if self.marking and self.use_write_barrier:
-            if self.objects[parent].color == "black" and child in self.objects and self.objects[child].color == "white":
+            if self.objects[parent].color == "black" and self.objects[child].color == "white":
                 self.objects[child].color = "gray"
                 self.gray_queue.append(child)
                 self.barrier_triggers += 1
@@ -232,17 +234,19 @@ def run_benchmark() -> dict:
         gc = cls()
         long_lived = [gc.alloc(64, is_root=True) for _ in range(10)]
         for step in range(250):
-            # Allocate short-lived cyclic garbage pairs + occasional attached live nodes
-            a = gc.alloc(48, is_root=True)   # Hold on mutator stack while allocating b
+            a = gc.alloc(48, is_root=True)
             b = gc.alloc(48, is_root=True)
-            gc.add_ref(a, b)
-            gc.add_ref(b, a)
-            gc.roots.discard(a)
-            gc.roots.discard(b)
+            gc.add_ref(a, b); gc.add_ref(b, a)
+            gc.roots.discard(a); gc.roots.discard(b)
             if step % 25 == 0:
                 p = rng.choice(long_lived)
                 child = gc.alloc(32, is_root=False)
                 gc.add_ref(p, child)
+        # Final collection so floating garbage is eliminated identically across all 3 collectors
+        if isinstance(gc, IncrementalTriColorGC):
+            gc.finish_cycle()
+        else:
+            gc.collect()
         pauses = sorted(gc.pause_steps) or [0]
         p99 = pauses[min(len(pauses) - 1, int(0.99 * len(pauses)))]
         results[name] = {

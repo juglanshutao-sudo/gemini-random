@@ -1,4 +1,4 @@
-"""Single-Decree & Multi-Paxos Consensus Simulator with Dueling Proposers & Leader Leases."""
+"""Single-Decree & Multi-Paxos Simulator (V2: Acceptor-enforced leases & append-only safety log)."""
 from __future__ import annotations
 
 import json
@@ -20,12 +20,16 @@ class PaxosNode:
     slots: dict[int, AcceptorState] = field(default_factory=dict)
     chosen: dict[int, str] = field(default_factory=dict)
     lease_owner: int | None = None
+    lease_ballot: tuple[int, int] = (0, 0)
     lease_until: int = -1
 
     def slot(self, idx: int) -> AcceptorState:
         return self.slots.setdefault(idx, AcceptorState())
 
-    def on_prepare(self, slot_idx: int, ballot: tuple[int, int]) -> tuple[bool, tuple[int, int], str | None]:
+    def on_prepare(self, slot_idx: int, ballot: tuple[int, int], now: int) -> tuple[bool, tuple[int, int], str | None]:
+        # Enforce active leader lease at acceptor: reject competing proposers until lease expires!
+        if self.lease_owner is not None and now <= self.lease_until and ballot[1] != self.lease_owner:
+            return False, self.lease_ballot, None
         st = self.slot(slot_idx)
         if ballot > st.promised_ballot:
             st.promised_ballot = ballot
@@ -34,6 +38,8 @@ class PaxosNode:
 
     def on_accept(self, slot_idx: int, ballot: tuple[int, int], value: str) -> bool:
         st = self.slot(slot_idx)
+        if ballot == st.accepted_ballot and st.accepted_value is not None and st.accepted_value != value:
+            return False  # Reject conflicting value at identical ballot
         if ballot >= st.promised_ballot:
             st.promised_ballot = ballot
             st.accepted_ballot = ballot
@@ -53,6 +59,8 @@ class PaxosCluster:
         self.messages_sent = 0
         self.phase1_rounds = 0
         self.phase2_rounds = 0
+        # Append-only decision history: slot -> set of all values ever decided on any node
+        self.decision_history: dict[int, set[str]] = {}
 
     def set_partition(self, groups: list[set[int]]) -> None:
         self.partition_groups = groups
@@ -71,14 +79,16 @@ class PaxosCluster:
         ballot_num: int,
         skip_phase1_if_leased: bool = False,
     ) -> tuple[bool, str | None]:
-        """Run Phase 1 (unless valid Multi-Paxos leader lease) and Phase 2 for slot_idx."""
+        self.tick += 1
         ballot = (ballot_num, proposer_id)
         val_to_send = proposed_value
 
+        node_self = self.nodes[proposer_id]
         has_valid_lease = (
             skip_phase1_if_leased
-            and self.nodes[proposer_id].lease_owner == proposer_id
-            and self.tick <= self.nodes[proposer_id].lease_until
+            and node_self.lease_owner == proposer_id
+            and node_self.lease_ballot == ballot
+            and self.tick <= node_self.lease_until
         )
 
         if not has_valid_lease:
@@ -88,18 +98,16 @@ class PaxosCluster:
                 self.messages_sent += 1
                 if not self.can_reach(proposer_id, node.node_id):
                     continue
-                ok, acc_b, acc_v = node.on_prepare(slot_idx, ballot)
+                ok, acc_b, acc_v = node.on_prepare(slot_idx, ballot, self.tick)
                 if ok:
                     promises.append((acc_b, acc_v))
             if len(promises) < self.quorum:
                 return False, None
-            # Paxos safety rule: adopt value with highest accepted ballot if any
             non_null = [p for p in promises if p[1] is not None]
             if non_null:
                 non_null.sort(key=lambda x: x[0], reverse=True)
                 val_to_send = non_null[0][1]
 
-        # Phase 2: Accept
         self.phase2_rounds += 1
         accepts = 0
         for node in self.nodes:
@@ -110,35 +118,38 @@ class PaxosCluster:
                 accepts += 1
 
         if accepts >= self.quorum:
+            self.decision_history.setdefault(slot_idx, set()).add(val_to_send)
             for node in self.nodes:
                 if self.can_reach(proposer_id, node.node_id):
                     node.chosen[slot_idx] = val_to_send
             return True, val_to_send
         return False, None
 
-    def grant_leader_lease(self, leader_id: int, duration: int = 10) -> bool:
-        """Acquire a quorum leader lease for Multi-Paxos steady-state Phase 2 fast path."""
-        acks = 0
+    def grant_leader_lease(self, leader_id: int, duration: int = 10, ballot_num: int = 1) -> bool:
+        """Acquire a non-overlapping quorum leader lease bound to a specific ballot."""
+        ballot = (ballot_num, leader_id)
+        eligible = []
         for node in self.nodes:
-            if self.can_reach(leader_id, node.node_id):
-                node.lease_owner = leader_id
-                node.lease_until = self.tick + duration
-                acks += 1
-        return acks >= self.quorum
+            if not self.can_reach(leader_id, node.node_id):
+                continue
+            # Reject overlapping lease if another leader's lease is still active
+            if node.lease_owner is not None and node.lease_owner != leader_id and self.tick <= node.lease_until:
+                continue
+            eligible.append(node)
+        if len(eligible) < self.quorum:
+            return False
+        for node in eligible:
+            node.lease_owner = leader_id
+            node.lease_ballot = ballot
+            node.lease_until = self.tick + duration
+        return True
 
     def verify_safety_agreement(self) -> bool:
-        """Safety invariant: no two nodes ever decide different values for the same slot."""
-        decided: dict[int, str] = {}
-        for node in self.nodes:
-            for slot_idx, val in node.chosen.items():
-                if slot_idx in decided and decided[slot_idx] != val:
-                    return False
-                decided[slot_idx] = val
-        return True
+        """Append-only safety invariant: at most 1 distinct value may EVER be decided per slot."""
+        return all(len(vals) <= 1 for vals in self.decision_history.values())
 
 
 def run_demo() -> dict:
-    # 1. Dueling proposers with randomized backoff under 10% packet drop
     c1 = PaxosCluster(n_nodes=5, drop_rate=0.10, seed=7)
     decided_vals = []
     for slot in range(1, 11):
@@ -150,9 +161,8 @@ def run_demo() -> dict:
             if ok:
                 decided_vals.append(val)
                 break
-    # 2. Multi-Paxos steady-state leader lease fast path (1 RTT vs 2 RTT)
     c2 = PaxosCluster(n_nodes=5, drop_rate=0.0, seed=7)
-    c2.grant_leader_lease(0, duration=20)
+    c2.grant_leader_lease(0, duration=20, ballot_num=1)
     for slot in range(1, 11):
         c2.propose_slot(0, slot, f"fast-{slot}", ballot_num=1, skip_phase1_if_leased=True)
 
