@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Wave Interference Tank — 2D FDTD Ripple Lab</title>
+<style>
+  :root{--bg:#060a14;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:280px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted);line-height:1.4}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],select,button{width:100%}
+  select,button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  button:hover{background:#334155}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{width:min(82vh,720px);height:min(82vh,720px);image-rendering:auto;border-radius:12px;border:1px solid var(--line);cursor:crosshair;background:#020617}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Wave Interference Tank</h1>
+  <p>2D FDTD damped wave solver. Click or drag to emit ripples, or switch presets to observe double-slit diffraction and phased-array beam steering.</p>
+  <select id="preset">
+    <option value="double_slit">Double-Slit Diffraction</option>
+    <option value="two_source">Two-Source Interference</option>
+    <option value="phased_array">Phased Array (Steerable)</option>
+    <option value="free">Open Tank (Free Draw)</option>
+  </select>
+  <label>Frequency <span id="fVal">0.26</span></label>
+  <input id="freq" type="range" min="0.08" max="0.50" step="0.02" value="0.26" />
+  <label>Phase Shift (rad) <span id="pVal">0.00</span></label>
+  <input id="phase" type="range" min="-3.14" max="3.14" step="0.1" value="0" />
+  <label>Damping <span id="dVal">0.992</span></label>
+  <input id="damp" type="range" min="0.970" max="0.999" step="0.001" value="0.992" />
+  <select id="viewMode">
+    <option value="signed">Signed Amplitude (Cyan / Amber)</option>
+    <option value="intensity">Intensity |u|² (Heatmap)</option>
+  </select>
+  <div class="row">
+    <button id="btnPause">Pause</button>
+    <button id="btnClear">Clear</button>
+  </div>
+  <button id="btnPng">Export PNG</button>
+</aside>
+<main><canvas id="cv" width="180" height="180"></canvas></main>
+<script>
+const N = 180;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const img = ctx.createImageData(N, N);
+let uPrev = new Float32Array(N * N);
+let uCurr = new Float32Array(N * N);
+let uNext = new Float32Array(N * N);
+let wall = new Uint8Array(N * N);
+let t = 0, paused = false, drawing = false;
+
+const ui = {
+  preset: document.getElementById('preset'),
+  freq: document.getElementById('freq'),
+  phase: document.getElementById('phase'),
+  damp: document.getElementById('damp'),
+  viewMode: document.getElementById('viewMode'),
+  fVal: document.getElementById('fVal'),
+  pVal: document.getElementById('pVal'),
+  dVal: document.getElementById('dVal'),
+};
+
+function idx(x, y) { return y * N + x; }
+
+function setupPreset() {
+  uPrev.fill(0); uCurr.fill(0); uNext.fill(0); wall.fill(0); t = 0;
+  if (ui.preset.value === 'double_slit') {
+    const bx = Math.floor(N * 0.42);
+    for (let y = 1; y < N - 1; y++) {
+      const slit1 = Math.abs(y - N * 0.38) < 6;
+      const slit2 = Math.abs(y - N * 0.62) < 6;
+      if (!slit1 && !slit2) {
+        wall[idx(bx, y)] = 1;
+        wall[idx(bx + 1, y)] = 1;
+      }
+    }
+  }
+}
+
+function step() {
+  const c2 = 0.22; // Courant-stable c^2 * dt^2 / dx^2 <= 0.5
+  const damp = Number(ui.damp.value);
+  const freq = Number(ui.freq.value);
+  const phase = Number(ui.phase.value);
+  const preset = ui.preset.value;
+
+  // Drive preset emitters
+  if (preset === 'double_slit') {
+    const val = Math.sin(t * freq) * 1.4;
+    for (let y = 14; y < N - 14; y++) uCurr[idx(12, y)] = val;
+  } else if (preset === 'two_source') {
+    uCurr[idx(55, 68)] = Math.sin(t * freq) * 2.4;
+    uCurr[idx(55, 112)] = Math.sin(t * freq + phase) * 2.4;
+  } else if (preset === 'phased_array') {
+    for (let k = 0; k < 7; k++) {
+      const y = 48 + k * 14;
+      uCurr[idx(28, y)] = Math.sin(t * freq + k * phase * 0.4) * 1.8;
+    }
+  }
+
+  for (let y = 1; y < N - 1; y++) {
+    const row = y * N;
+    for (let x = 1; x < N - 1; x++) {
+      const i = row + x;
+      if (wall[i]) { uNext[i] = 0; continue; }
+      const lap = uCurr[i - 1] + uCurr[i + 1] + uCurr[i - N] + uCurr[i + N] - 4 * uCurr[i];
+      uNext[i] = (2 * uCurr[i] - uPrev[i] + c2 * lap) * damp;
+    }
+  }
+  // Simple absorbing boundary sponge (outer 4 cells)
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const edge = Math.min(x, y, N - 1 - x, N - 1 - y);
+      if (edge < 5) uNext[idx(x, y)] *= (0.75 + edge * 0.05);
+    }
+  }
+  const tmp = uPrev; uPrev = uCurr; uCurr = uNext; uNext = tmp;
+  t += 1;
+}
+
+function render() {
+  const data = img.data;
+  const mode = ui.viewMode.value;
+  for (let i = 0; i < N * N; i++) {
+    const p = i * 4;
+    if (wall[i]) {
+      data[p] = 100; data[p + 1] = 116; data[p + 2] = 139; data[p + 3] = 255;
+      continue;
+    }
+    const v = uCurr[i];
+    if (mode === 'signed') {
+      const pos = Math.max(0, Math.min(1, v * 0.85));
+      const neg = Math.max(0, Math.min(1, -v * 0.85));
+      data[p] = Math.floor(8 + neg * 245);
+      data[p + 1] = Math.floor(14 + pos * 210 + neg * 130);
+      data[p + 2] = Math.floor(28 + pos * 227);
+      data[p + 3] = 255;
+    } else {
+      const e = Math.min(1, v * v * 1.4);
+      data[p] = Math.floor(10 + e * 245);
+      data[p + 1] = Math.floor(10 + Math.pow(e, 1.3) * 190);
+      data[p + 2] = Math.floor(30 + Math.sqrt(e) * 200);
+      data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function poke(e) {
+  const r = cv.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - r.left) / r.width) * N);
+  const y = Math.floor(((e.clientY - r.top) / r.height) * N);
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (nx > 2 && nx < N - 3 && ny > 2 && ny < N - 3 && !wall[idx(nx, ny)]) {
+        uCurr[idx(nx, ny)] = 2.2 * Math.exp(-(dx * dx + dy * dy) * 0.35);
+      }
+    }
+  }
+}
+
+cv.addEventListener('pointerdown', e => { drawing = true; poke(e); });
+cv.addEventListener('pointermove', e => { if (drawing) poke(e); });
+window.addEventListener('pointerup', () => { drawing = false; });
+
+ui.preset.addEventListener('change', setupPreset);
+ui.freq.addEventListener('input', () => { ui.fVal.textContent = Number(ui.freq.value).toFixed(2); });
+ui.phase.addEventListener('input', () => { ui.pVal.textContent = Number(ui.phase.value).toFixed(2); });
+ui.damp.addEventListener('input', () => { ui.dVal.textContent = Number(ui.damp.value).toFixed(3); });
+document.getElementById('btnPause').addEventListener('click', e => { paused = !paused; e.target.textContent = paused ? 'Resume' : 'Pause'; });
+document.getElementById('btnClear').addEventListener('click', setupPreset);
+document.getElementById('btnPng').addEventListener('click', () => {
+  const a = document.createElement('a'); a.download = 'wave-interference-tank.png'; a.href = cv.toDataURL(); a.click();
+});
+
+function loop() {
+  if (!paused) { step(); step(); }
+  render();
+  requestAnimationFrame(loop);
+}
+setupPreset();
+loop();
+</script>
+</body>
+</html>

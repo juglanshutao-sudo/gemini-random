@@ -1,0 +1,46 @@
+{
+  "slot": "P08",
+  "project_id": "regex-railroad-lab--gem4c8d--p08",
+  "batch_id": "20261230-gem-4c8d",
+  "name": "Regex Railroad & ReDoS Lab",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "Offline interactive regex matcher and capture-group inspector featuring stack-based nested-quantifier ReDoS detection and a 150ms Blob Web Worker timeout sandbox.",
+  "references": [
+    {
+      "title": "regex101 — Interactive Regular Expression Debugger",
+      "url": "https://regex101.com/"
+    },
+    {
+      "title": "OWASP — Regular Expression Denial of Service (ReDoS)",
+      "url": "https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS"
+    },
+    {
+      "title": "Russ Cox — Regular Expression Matching Can Be Simple And Fast",
+      "url": "https://swtch.com/~rsc/regexp/regexp1.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer B verified XSS escaping and zero-length safety and flagged MAJOR nested-group ReDoS bypass (`((a)+)+`) and main-thread hangs; V2->V3 added stack-based nested-quantifier analyzer, 150ms Blob Web Worker timeout sandbox, and 200-match truncation indicator."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "demand_evidence": "Catastrophic regex backtracking (ReDoS) has caused major production outages (Cloudflare 2019, Stack Overflow 2016); developers need an offline regex tester that flags nested quantifiers and sandboxes execution against UI hangs (cf. regex101, regexper, safe-regex)."
+}

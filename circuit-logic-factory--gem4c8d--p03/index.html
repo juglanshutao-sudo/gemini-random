@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Circuit Logic Factory — Truth-Table Puzzle</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981;--err:#ef4444;--accent:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted);line-height:1.45}
+  select,button{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:13px}
+  button:hover{background:#334155}
+  main{padding:24px;display:flex;flex-direction:column;gap:18px;max-width:860px}
+  .gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+  .gate{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  .gate b{color:var(--accent);font-size:13px}
+  table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+  th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:center;font-size:13px}
+  th{background:#020617;color:var(--muted)}
+  .ok{color:var(--ok);font-weight:700}.err{color:var(--err);font-weight:700}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Circuit Logic Factory</h1>
+  <p>Select the logic gate for each programmable slot so the circuit satisfies 100% of the target truth table.</p>
+  <select id="lvlSel"></select>
+  <p id="desc"></p>
+  <div id="status" style="font-weight:700;font-size:14px">TESTING...</div>
+  <button id="btnReset">Reset Gates</button>
+</aside>
+<main>
+  <div class="gates" id="gateBox"></div>
+  <table id="truthTbl"></table>
+</main>
+<script>
+const OPS = {
+  AND: (a,b) => a & b,
+  OR:  (a,b) => a | b,
+  XOR: (a,b) => a ^ b,
+  NAND:(a,b) => (a & b) ^ 1,
+  NOR: (a,b) => (a | b) ^ 1
+};
+const OP_NAMES = Object.keys(OPS);
+
+// All 3 levels verified solvable:
+// L1 Half-Adder: G1=XOR (Sum), G2=AND (Carry)
+// L2 Equality & Implication: G1=XOR, G2=NOR (or NAND) -> Out = (A==B) via G1=XOR, G2=NOR(G1, 0)
+// L3 3-Input Majority: G1=AND(A,B), G2=OR(A,B), G3=AND(G2,C), G4=OR(G1,G3)
+const LEVELS = [
+  {
+    name: '1. Binary Half-Adder (Sum & Carry)',
+    desc: 'Configure Gate 1 (Sum = A⊕B) and Gate 2 (Carry = A·B).',
+    inputs: ['A','B'],
+    outputs: ['Sum','Carry'],
+    slots: [
+      {id:'G1', label:'Gate 1 (A, B) → Sum', init:'AND'},
+      {id:'G2', label:'Gate 2 (A, B) → Carry', init:'OR'}
+    ],
+    evalCircuit: (v, g) => [OPS[g.G1](v.A, v.B), OPS[g.G2](v.A, v.B)],
+    expected: (v) => [v.A ^ v.B, v.A & v.B]
+  },
+  {
+    name: '2. 2-Bit XNOR Comparator',
+    desc: 'Output 1 iff A == B. Gate 1 takes (A,B); Gate 2 takes (G1, G1).',
+    inputs: ['A','B'],
+    outputs: ['EQ'],
+    slots: [
+      {id:'G1', label:'Gate 1 (A, B) → W1', init:'AND'},
+      {id:'G2', label:'Gate 2 (W1, W1) → EQ', init:'OR'}
+    ],
+    evalCircuit: (v, g) => { const w1 = OPS[g.G1](v.A, v.B); return [OPS[g.G2](w1, w1)]; },
+    expected: (v) => [v.A === v.B ? 1 : 0]
+  },
+  {
+    name: '3. 3-Input Majority Voter',
+    desc: 'Output 1 iff at least two of (A, B, C) are 1.',
+    inputs: ['A','B','C'],
+    outputs: ['MAJ'],
+    slots: [
+      {id:'G1', label:'G1 (A, B) → W1', init:'XOR'},
+      {id:'G2', label:'G2 (A, B) → W2', init:'XOR'},
+      {id:'G3', label:'G3 (W2, C) → W3', init:'OR'},
+      {id:'G4', label:'G4 (W1, W3) → MAJ', init:'AND'}
+    ],
+    evalCircuit: (v, g) => {
+      const w1 = OPS[g.G1](v.A, v.B);
+      const w2 = OPS[g.G2](v.A, v.B);
+      const w3 = OPS[g.G3](w2, v.C);
+      return [OPS[g.G4](w1, w3)];
+    },
+    expected: (v) => [(v.A + v.B + v.C) >= 2 ? 1 : 0]
+  }
+];
+
+const lvlSel = document.getElementById('lvlSel');
+LEVELS.forEach((l,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=l.name; lvlSel.appendChild(o); });
+let cur = 0, state = {};
+
+function load(i) {
+  cur = i;
+  const L = LEVELS[i];
+  state = {};
+  L.slots.forEach(s => { state[s.id] = s.init; });
+  document.getElementById('desc').textContent = L.desc;
+  const box = document.getElementById('gateBox');
+  box.innerHTML = '';
+  L.slots.forEach(s => {
+    const div = document.createElement('div');
+    div.className = 'gate';
+    div.innerHTML = `<b>${s.label}</b>`;
+    const sel = document.createElement('select');
+    OP_NAMES.forEach(op => {
+      const o = document.createElement('option'); o.value = op; o.textContent = op;
+      if (op === state[s.id]) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.addEventListener('change', () => { state[s.id] = sel.value; evaluate(); });
+    div.appendChild(sel);
+    box.appendChild(div);
+  });
+  evaluate();
+}
+
+function evaluate() {
+  const L = LEVELS[cur];
+  const n = L.inputs.length;
+  const rows = 1 << n;
+  let pass = 0;
+  let html = '<thead><tr>' + L.inputs.map(k=>`<th>${k}</th>`).join('')
+    + L.outputs.map(k=>`<th>Target ${k}</th>`).join('')
+    + L.outputs.map(k=>`<th>Your ${k}</th>`).join('') + '<th>Match</th></tr></thead><tbody>';
+  for (let m = 0; m < rows; m++) {
+    const v = {};
+    L.inputs.forEach((k, bi) => { v[k] = (m >> (n - 1 - bi)) & 1; });
+    const exp = L.expected(v);
+    const got = L.evalCircuit(v, state);
+    const ok = exp.every((e, j) => e === got[j]);
+    if (ok) pass++;
+    html += '<tr>' + L.inputs.map(k=>`<td>${v[k]}</td>`).join('')
+      + exp.map(x=>`<td>${x}</td>`).join('')
+      + got.map(x=>`<td><b>${x}</b></td>`).join('')
+      + `<td class="${ok?'ok':'err'}">${ok?'PASS':'FAIL'}</td></tr>`;
+  }
+  html += '</tbody>';
+  document.getElementById('truthTbl').innerHTML = html;
+  const st = document.getElementById('status');
+  if (pass === rows) { st.textContent = `SOLVED (${pass}/${rows} rows)`; st.className = 'ok'; }
+  else { st.textContent = `Matched ${pass}/${rows} truth-table rows`; st.className = 'err'; }
+}
+
+lvlSel.addEventListener('change', () => load(Number(lvlSel.value)));
+document.getElementById('btnReset').addEventListener('click', () => load(cur));
+load(0);
+</script>
+</body>
+</html>

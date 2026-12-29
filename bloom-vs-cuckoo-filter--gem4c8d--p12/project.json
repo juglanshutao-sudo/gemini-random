@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "bloom-vs-cuckoo-filter--gem4c8d--p12",
+  "batch_id": "20261230-gem-4c8d",
+  "name": "Probabilistic Membership Filter Lab (Bloom vs Counting Bloom vs Cuckoo)",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "filter_lab.py",
+  "summary": "Exploratory R&D comparison of from-scratch Bloom, Counting Bloom, and Cuckoo filters across target FPRs {2%, 0.5%, 0.1%}, measuring space efficiency, empirical FPR, deletion fidelity, and high-load/ghost-delete failure modes.",
+  "references": [
+    {
+      "title": "Fan et al. (2014) Cuckoo Filter: Practically Better Than Bloom (CoNEXT)",
+      "url": "https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf"
+    },
+    {
+      "title": "Bloom (1970) Space/Time Trade-offs in Hash Coding with Allowable Errors",
+      "url": "https://dl.acm.org/doi/10.1145/362686.362692"
+    },
+    {
+      "title": "Kirsch & Mitzenmacher (2006) Less Hashing, Same Performance",
+      "url": "https://www.eecs.harvard.edu/~michaelm/postscripts/tr-02-05.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "3-Reviewer Verdict: 有条件成立. Cuckoo saves 73.55% theoretical space vs Counting Bloom at FPR=0.1% (15.21 vs 57.51 bpe) with 0 FN on valid deletes. Boundary caveats (Reviewers A/B/C): power-of-two rounding lowers load to 85.45%; insertion first fails at 97.29% load; duplicate inserts cap at 2b=8; ghost deletes of non-inserted keys cause 3.87% FN; CountingBloom uses theoretical 4-bit accounting vs 8-bit bytearray."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

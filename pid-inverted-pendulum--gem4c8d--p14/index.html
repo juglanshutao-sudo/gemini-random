@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PID vs LQR Inverted Pendulum Studio</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted)}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],select,button{width:100%}
+  select,button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#020617;border:1px solid var(--line);border-radius:12px;max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Inverted Pendulum Studio</h1>
+  <p>Nonlinear RK4 cart-pole dynamics stabilized by continuous-time ARE LQR or PD/PID control. Inject an impulse kick to test recovery.</p>
+  <select id="ctrl">
+    <option value="lqr">LQR State-Feedback (Optimal)</option>
+    <option value="pid">Angle PD/PID Controller</option>
+    <option value="off">Open-Loop (Uncontrolled)</option>
+  </select>
+  <label>PID Kp <span id="kpV">48</span></label>
+  <input id="kp" type="range" min="15" max="100" value="48" />
+  <label>PID Kd <span id="kdV">10</span></label>
+  <input id="kd" type="range" min="2" max="25" value="10" />
+  <button id="btnKick">Inject Impulse Kick</button>
+  <button id="btnReset">Reset Upright</button>
+  <p id="telemetry">θ = 0.00° | x = 0.00m</p>
+</aside>
+<main><canvas id="cv" width="680" height="400"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const M = 1.0, m = 0.2, L = 0.6, g = 9.81;
+let s = {x:0, v:0, th:0.18, w:0}, hist = [];
+
+function deriv(st, u) {
+  const sinT = Math.sin(st.th), cosT = Math.cos(st.th);
+  const denom = M + m * sinT * sinT;
+  const xdd = (u + m * sinT * (L * st.w * st.w - g * cosT)) / denom;
+  const thdd = (-u * cosT - m * L * st.w * st.w * cosT * sinT + (M + m) * g * sinT) / (L * denom);
+  return {x: st.v, v: xdd, th: st.w, w: thdd};
+}
+
+function stepRK4(st, u, dt) {
+  const k1 = deriv(st, u);
+  const k2 = deriv({x:st.x+0.5*dt*k1.x, v:st.v+0.5*dt*k1.v, th:st.th+0.5*dt*k1.th, w:st.w+0.5*dt*k1.w}, u);
+  const k3 = deriv({x:st.x+0.5*dt*k2.x, v:st.v+0.5*dt*k2.v, th:st.th+0.5*dt*k2.th, w:st.w+0.5*dt*k2.w}, u);
+  const k4 = deriv({x:st.x+dt*k3.x, v:st.v+dt*k3.v, th:st.th+dt*k3.th, w:st.w+dt*k3.w}, u);
+  return {
+    x: st.x + (dt/6)*(k1.x+2*k2.x+2*k3.x+k4.x),
+    v: st.v + (dt/6)*(k1.v+2*k2.v+2*k3.v+k4.v),
+    th: st.th + (dt/6)*(k1.th+2*k2.th+2*k3.th+k4.th),
+    w: st.w + (dt/6)*(k1.w+2*k2.w+2*k3.w+k4.w)
+  };
+}
+
+function control(st) {
+  const mode = document.getElementById('ctrl').value;
+  if (mode === 'off') return 0;
+  if (mode === 'lqr') {
+    // Exact continuous-time ARE LQR gain K for Q=diag(4,1,40,4), R=0.5 (th=0 is upright)
+    const u = 2.8284 * st.x + 4.4874 * st.v + 43.2251 * st.th + 10.3445 * st.w;
+    return Math.max(-35, Math.min(35, u));
+  }
+  const kp = Number(document.getElementById('kp').value);
+  const kd = Number(document.getElementById('kd').value);
+  const u = kp * st.th + kd * st.w + 2.0 * st.x + 3.0 * st.v;
+  return Math.max(-35, Math.min(35, u));
+}
+
+function render() {
+  ctx.clearRect(0, 0, 680, 400);
+  const trackY = 260, scale = 120;
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(40, trackY); ctx.lineTo(640, trackY); ctx.stroke();
+
+  const cx = 340 + Math.max(-2.4, Math.min(2.4, s.x)) * scale;
+  ctx.fillStyle = '#38bdf8'; ctx.fillRect(cx - 28, trackY - 16, 56, 24);
+  const bx = cx + Math.sin(s.th) * (L * 190);
+  const by = trackY - 12 - Math.cos(s.th) * (L * 190);
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(cx, trackY - 12); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.fillStyle = Math.abs(s.th) < 0.25 ? '#10b981' : '#ef4444';
+  ctx.beginPath(); ctx.arc(bx, by, 12, 0, Math.PI * 2); ctx.fill();
+
+  // Mini angle plot
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  hist.forEach((v, i) => {
+    const px = 40 + i * 2.5, py = 70 - Math.max(-1.2, Math.min(1.2, v)) * 40;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  document.getElementById('telemetry').textContent = `θ = ${(s.th * 180 / Math.PI).toFixed(2)}° | x = ${s.x.toFixed(2)}m`;
+}
+
+function loop() {
+  for (let i = 0; i < 2; i++) {
+    s = stepRK4(s, control(s), 0.01);
+  }
+  hist.push(s.th); if (hist.length > 220) hist.shift();
+  render();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('kp').addEventListener('input', e => { document.getElementById('kpV').textContent = e.target.value; });
+document.getElementById('kd').addEventListener('input', e => { document.getElementById('kdV').textContent = e.target.value; });
+document.getElementById('btnKick').addEventListener('click', () => { s.w += 1.4; });
+document.getElementById('btnReset').addEventListener('click', () => { s = {x:0, v:0, th:0.18, w:0}; hist = []; });
+loop();
+</script>
+</body>
+</html>
