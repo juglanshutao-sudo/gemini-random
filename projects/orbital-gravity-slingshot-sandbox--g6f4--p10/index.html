@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Orbital Gravity Slingshot & Hohmann Transfer Sandbox</title>
+<style>
+  body { margin: 0; background: #070b14; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; }
+  canvas { border: 1px solid #1e293b; background: #030712; margin-top: 12px; }
+  .hud { margin: 10px; display: flex; gap: 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="hud"><strong>Orbital Gravity Slingshot Sandbox</strong><span id="readout"></span></div>
+  <canvas id="c" width="760" height="520"></canvas>
+  <script src="src/orbital_engine.js"></script>
+  <script>
+    const c = document.getElementById("c"), ctx = c.getContext("2d");
+    const world = new OrbitalWorld(1000, 2.0);
+    world.addBody({ name: "Star", x: 0, y: 0, vx: 0, vy: 0, mass: 500, fixed: true });
+    world.addBody({ name: "Planet", x: 180, y: 0, vx: 0, vy: Math.sqrt(1000*500/180), mass: 12 });
+    world.addBody({ name: "Probe", x: 95, y: 0, vx: 0, vy: Math.sqrt(1000*500/95) * 1.18, mass: 0.01 });
+    const trail = [];
+    function loop() {
+      for (let k = 0; k < 4; k++) world.step(0.02);
+      const p = world.bodies[2];
+      trail.push([p.x, p.y]); if (trail.length > 400) trail.shift();
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.save(); ctx.translate(c.width/2, c.height/2);
+      ctx.strokeStyle = "#38bdf8"; ctx.beginPath();
+      trail.forEach(([x,y], i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y)); ctx.stroke();
+      const colors = ["#fbbf24", "#34d399", "#f43f5e"], rads = [14, 7, 4];
+      world.bodies.forEach((b, i) => { ctx.fillStyle = colors[i]; ctx.beginPath(); ctx.arc(b.x, b.y, rads[i], 0, Math.PI*2); ctx.fill(); });
+      ctx.restore();
+      document.getElementById("readout").textContent = `t=${world.time.toFixed(1)} | E=${world.totalEnergy().toFixed(2)}`;
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
