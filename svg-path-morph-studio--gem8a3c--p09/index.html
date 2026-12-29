@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SVG Parametric Blob, Waveform & Morph Studio (Batch 5 P09)</title>
+<style>
+  body{margin:0;background:#0b1020;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:290px 1fr;min-height:100vh}
+  @media(max-width:860px){body{grid-template-columns:1fr}}
+  aside{background:#111827;border-right:1px solid #1f2937;padding:16px;display:flex;flex-direction:column;gap:12px}
+  main{padding:20px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  label{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
+  input,button,select{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:13px}
+  button{cursor:pointer;font-weight:600;background:#2563eb;border-color:#2563eb}
+  svg{background:#020617;border:1px solid #1f2937;border-radius:14px;max-width:520px;width:100%;height:auto}
+  textarea{width:100%;max-width:520px;height:115px;background:#0f172a;color:#93c5fd;border:1px solid #334155;border-radius:10px;padding:10px;font-family:monospace;font-size:12px}
+</style>
+</head>
+<body>
+<aside>
+  <h1 style="margin:0;font-size:18px">SVG Blob, Wave &amp; Morph Studio</h1>
+  <div>
+    <label>Mode</label>
+    <select id="mode" style="width:100%;margin-top:4px">
+      <option value="blob">Organic Blob Morph (Seed A ↔ B)</option>
+      <option value="wave">Harmonic Waveform Morph</option>
+    </select>
+  </div>
+  <div><label>Morph t (A → B) <span id="morphV">0.00</span></label><input id="morph" type="range" min="0" max="1" step="0.01" value="0" style="width:100%" /></div>
+  <div><label>Points <span id="nV">8</span></label><input id="n" type="range" min="4" max="16" value="8" style="width:100%" /></div>
+  <div><label>Irregularity <span id="irrV">0.30</span></label><input id="irr" type="range" min="0" max="0.55" step="0.02" value="0.30" style="width:100%" /></div>
+  <div><label>Tension <span id="tenV">0.50</span></label><input id="ten" type="range" min="0.1" max="0.85" step="0.05" value="0.50" style="width:100%" /></div>
+  <div><label>Seed A <span id="seedV">42</span></label><input id="seed" type="range" min="1" max="999" value="42" style="width:100%" /></div>
+  <div><label>Fill Color</label><input id="col" type="color" value="#38bdf8" style="width:100%;height:36px;padding:2px" /></div>
+  <button id="randBtn">Randomize Seeds</button>
+  <button id="dlBtn" style="background:#059669;border-color:#059669">Download SVG</button>
+</aside>
+<main>
+  <svg id="stage" viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+    <path id="shape" fill="#38bdf8" fill-opacity="0.88" stroke="#bae6fd" stroke-width="2" />
+  </svg>
+  <textarea id="code" readonly></textarea>
+</main>
+<script>
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function catmullRomClosed(pts, tension) {
+  const n = pts.length;
+  let d = `M ${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    const c1x = p1[0] + (p2[0] - p0[0]) * tension / 3;
+    const c1y = p1[1] + (p2[1] - p0[1]) * tension / 3;
+    const c2x = p2[0] - (p3[0] - p1[0]) * tension / 3;
+    const c2y = p2[1] - (p3[1] - p1[1]) * tension / 3;
+    d += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d + ' Z';
+}
+
+function blobPoints(n, irr, seed) {
+  const rng = mulberry32(seed);
+  // Bounded radius <= 145 prevents Catmull-Rom overshoot outside 400x400 viewBox
+  const baseR = 98;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const ang = (i / n) * Math.PI * 2;
+    const r = baseR * (1 - irr * 0.7 + rng() * 1.4 * irr);
+    pts.push([200 + Math.cos(ang) * r, 200 + Math.sin(ang) * r]);
+  }
+  return pts;
+}
+
+function wavePath(n, irr, seedA, seedB, t) {
+  const rngA = mulberry32(seedA), rngB = mulberry32(seedB);
+  const f1A = 1 + Math.floor(rngA() * 3), f2A = 2 + Math.floor(rngA() * 4);
+  const f1B = 1 + Math.floor(rngB() * 3), f2B = 2 + Math.floor(rngB() * 4);
+  const amp = 35 + irr * 90;
+  const steps = Math.max(16, n * 4);
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const u = i / steps;
+    const x = 20 + u * 360;
+    const yA = 220 + amp * (0.65 * Math.sin(u * Math.PI * 2 * f1A) + 0.35 * Math.cos(u * Math.PI * 2 * f2A));
+    const yB = 220 + amp * (0.65 * Math.sin(u * Math.PI * 2 * f1B + 1.2) + 0.35 * Math.cos(u * Math.PI * 2 * f2B));
+    pts.push([x, yA * (1 - t) + yB * t]);
+  }
+  let d = `M ${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
+  for (let i = 1; i < pts.length; i++) d += ` L ${pts[i][0].toFixed(2)} ${pts[i][1].toFixed(2)}`;
+  return d + ' L 380.00 380.00 L 20.00 380.00 Z';
+}
+
+function update() {
+  const mode = document.getElementById('mode').value;
+  const t = Number(document.getElementById('morph').value);
+  const n = Number(document.getElementById('n').value);
+  const irr = Number(document.getElementById('irr').value);
+  const ten = Number(document.getElementById('ten').value);
+  const seed = Number(document.getElementById('seed').value);
+  const col = document.getElementById('col').value;
+  document.getElementById('morphV').textContent = t.toFixed(2);
+  document.getElementById('nV').textContent = n;
+  document.getElementById('irrV').textContent = irr.toFixed(2);
+  document.getElementById('tenV').textContent = ten.toFixed(2);
+  document.getElementById('seedV').textContent = seed;
+
+  let d;
+  if (mode === 'blob') {
+    const pA = blobPoints(n, irr, seed);
+    const pB = blobPoints(n, irr, seed + 137);
+    const pts = pA.map((a, i) => [a[0] * (1 - t) + pB[i][0] * t, a[1] * (1 - t) + pB[i][1] * t]);
+    d = catmullRomClosed(pts, ten);
+  } else {
+    d = wavePath(n, irr, seed, seed + 137, t);
+  }
+  const shape = document.getElementById('shape');
+  shape.setAttribute('d', d);
+  shape.setAttribute('fill', col);
+  document.getElementById('code').value = `<svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">\n  <path d="${d}" fill="${col}" fill-opacity="0.88" stroke="#bae6fd" stroke-width="2" />\n</svg>`;
+}
+
+['mode','morph','n','irr','ten','seed','col'].forEach(id => document.getElementById(id).addEventListener('input', update));
+document.getElementById('randBtn').addEventListener('click', () => { document.getElementById('seed').value = Math.floor(Math.random() * 999) + 1; update(); });
+document.getElementById('dlBtn').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([document.getElementById('code').value], {type: 'image/svg+xml'}));
+  const a = document.createElement('a'); a.href = url; a.download = 'parametric-svg.svg'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+update();
+</script>
+</body>
+</html>

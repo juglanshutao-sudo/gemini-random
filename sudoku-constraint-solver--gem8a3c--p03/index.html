@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sudoku Constraint & MRV Solver Forge (Batch 5 P03)</title>
+<style>
+  body{margin:0;background:#0b1020;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px;gap:14px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button,select{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  button.primary{background:#2563eb;border-color:#2563eb}
+  .board{display:grid;grid-template-columns:repeat(9,44px);grid-template-rows:repeat(9,44px);border:3px solid #60a5fa;background:#0f172a}
+  .cell{width:44px;height:44px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:600;border:1px solid #1e293b;cursor:pointer;user-select:none}
+  .cell.given{background:#172554;color:#93c5fd;cursor:default}
+  .cell.selected{outline:2px solid #38bdf8;outline-offset:-2px;background:#1e293b}
+  .cell.conflict{background:#7f1d1d;color:#fecaca}
+  .cell.br{border-right:2px solid #60a5fa}
+  .cell.bb{border-bottom:2px solid #60a5fa}
+  .pad{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+  .pad button{width:38px;height:38px;padding:0}
+  #status{font-size:13px;color:#94a3b8;min-height:20px}
+</style>
+</head>
+<body>
+<h1 style="margin:0;font-size:20px">Sudoku Constraint &amp; MRV Solver Forge</h1>
+<div class="controls">
+  <select id="level">
+    <option value="0">Level 1 — Classic Easy</option>
+    <option value="1">Level 2 — Medium</option>
+    <option value="2">Level 3 — Hard</option>
+  </select>
+  <button id="hintBtn" class="primary">MRV Hint</button>
+  <button id="solveBtn">Solve All</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<div id="board" class="board"></div>
+<div class="pad" id="pad"></div>
+<div id="status">Select a cell and press 1–9 (or 0/Backspace to clear).</div>
+<script>
+const PUZZLES = [
+  "530070000600195000098000060800060003400803001700020006060000280000419005000080079",
+  "000260701680070090190004500820100040004602900050003028009300074040050036703018000",
+  "800000000003600000070090200050007000000045700000100030001000068008500010090000400"
+];
+let given = [], grid = [], selected = -1;
+
+function candidates(g, idx) {
+  const r = Math.floor(idx / 9), c = idx % 9;
+  const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+  let used = 0;
+  for (let i = 0; i < 9; i++) {
+    used |= (1 << g[r * 9 + i]) | (1 << g[i * 9 + c]);
+    used |= (1 << g[(br + Math.floor(i / 3)) * 9 + (bc + (i % 3))]);
+  }
+  const res = [];
+  for (let v = 1; v <= 9; v++) if (!(used & (1 << v))) res.push(v);
+  return res;
+}
+
+function solveMRV(g) {
+  let bestIdx = -1, bestCands = null;
+  for (let i = 0; i < 81; i++) {
+    if (g[i] === 0) {
+      const c = candidates(g, i);
+      if (c.length === 0) return false;
+      if (!bestCands || c.length < bestCands.length) {
+        bestIdx = i; bestCands = c;
+        if (c.length === 1) break;
+      }
+    }
+  }
+  if (bestIdx === -1) return true;
+  for (const v of bestCands) {
+    g[bestIdx] = v;
+    if (solveMRV(g)) return true;
+    g[bestIdx] = 0;
+  }
+  return false;
+}
+
+function hasConflict(g, idx) {
+  const v = g[idx]; if (!v) return false;
+  const r = Math.floor(idx / 9), c = idx % 9;
+  const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+  for (let i = 0; i < 9; i++) {
+    if (i !== c && g[r * 9 + i] === v) return true;
+    if (i !== r && g[i * 9 + c] === v) return true;
+    const bi = (br + Math.floor(i / 3)) * 9 + (bc + (i % 3));
+    if (bi !== idx && g[bi] === v) return true;
+  }
+  return false;
+}
+
+function render() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  let solved = true, conflicts = 0;
+  for (let i = 0; i < 81; i++) {
+    const r = Math.floor(i / 9), c = i % 9;
+    const div = document.createElement('div');
+    const conf = hasConflict(grid, i);
+    if (conf) conflicts++;
+    if (grid[i] === 0 || conf) solved = false;
+    div.className = 'cell' + (given[i] ? ' given' : '') + (i === selected ? ' selected' : '') + (conf ? ' conflict' : '') + (c === 2 || c === 5 ? ' br' : '') + (r === 2 || r === 5 ? ' bb' : '');
+    div.textContent = grid[i] || '';
+    div.addEventListener('click', () => { selected = i; render(); });
+    el.appendChild(div);
+  }
+  if (solved) document.getElementById('status').textContent = 'Solved! All 81 cells satisfy row, column, and 3x3 box constraints.';
+  else if (conflicts) document.getElementById('status').textContent = `${conflicts} conflicting cell(s) highlighted in red.`;
+}
+
+function loadLevel(idx) {
+  given = PUZZLES[idx].split('').map(Number);
+  grid = given.slice();
+  selected = -1;
+  document.getElementById('status').textContent = `Loaded Level ${idx + 1}.`;
+  render();
+}
+
+function setCell(v) {
+  if (selected < 0 || given[selected]) return;
+  grid[selected] = v;
+  render();
+}
+
+const pad = document.getElementById('pad');
+for (let v = 1; v <= 9; v++) {
+  const b = document.createElement('button'); b.textContent = v;
+  b.addEventListener('click', () => setCell(v)); pad.appendChild(b);
+}
+const clr = document.createElement('button'); clr.textContent = '×';
+clr.addEventListener('click', () => setCell(0)); pad.appendChild(clr);
+
+window.addEventListener('keydown', e => {
+  if (e.key >= '1' && e.key <= '9') setCell(Number(e.key));
+  else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') setCell(0);
+});
+
+document.getElementById('level').addEventListener('change', e => loadLevel(Number(e.target.value)));
+document.getElementById('resetBtn').addEventListener('click', () => loadLevel(Number(document.getElementById('level').value)));
+document.getElementById('hintBtn').addEventListener('click', () => {
+  const copy = grid.slice();
+  if (!solveMRV(copy)) { document.getElementById('status').textContent = 'Current board has no valid solution — fix conflicts first.'; return; }
+  const target = (selected >= 0 && grid[selected] === 0) ? selected : grid.findIndex(v => v === 0);
+  if (target >= 0) { grid[target] = copy[target]; selected = target; document.getElementById('status').textContent = `Hint placed ${copy[target]} at R${Math.floor(target/9)+1}C${(target%9)+1}.`; render(); }
+});
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const copy = given.slice();
+  if (solveMRV(copy)) { grid = copy; render(); }
+});
+loadLevel(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sliding 15-Puzzle & IDA* Optimal Solver (Batch 5 P04)</title>
+<style>
+  body{margin:0;background:#0b1020;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px;gap:14px}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  button,select{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;font-weight:600}
+  button.primary{background:#2563eb;border-color:#2563eb}
+  .grid{display:grid;gap:6px;background:#111827;padding:10px;border-radius:12px;border:1px solid #1f2937}
+  .tile{width:70px;height:70px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;border-radius:10px;background:#1d4ed8;color:#fff;cursor:pointer;user-select:none}
+  .tile.empty{background:#020617;border:1px dashed #334155;cursor:default}
+  .tile.hint{outline:3px solid #facc15}
+  .meta{font-size:13px;color:#94a3b8}
+</style>
+</head>
+<body>
+<h1 style="margin:0;font-size:20px">Sliding 15-Puzzle &amp; IDA* Optimal Hint Lab</h1>
+<div class="controls">
+  <select id="sizeSel"><option value="3">3×3 (8-Puzzle)</option><option value="4" selected>4×4 (15-Puzzle)</option></select>
+  <button id="shufBtn">Shuffle (Solvable)</button>
+  <button id="hintBtn" class="primary">Optimal IDA* Hint</button>
+</div>
+<div id="grid" class="grid"></div>
+<div class="meta" id="meta">Moves: 0 · Manhattan+LinearConflict h = 0</div>
+<script>
+let N = 4, board = [], moves = 0, hintTile = -1, statusNote = '';
+
+function solvedBoard(n) { return Array.from({length: n * n}, (_, i) => (i + 1) % (n * n)); }
+
+// Strictly admissible row/column linear conflict via greedy max-conflict tile removal
+function lineConflict(seq) {
+  const active = seq.slice();
+  let removals = 0;
+  while (true) {
+    let bestIdx = -1, bestDeg = 0;
+    for (let i = 0; i < active.length; i++) {
+      let deg = 0;
+      for (let j = 0; j < active.length; j++) {
+        if ((i < j && active[i] > active[j]) || (i > j && active[i] < active[j])) deg++;
+      }
+      if (deg > bestDeg) { bestDeg = deg; bestIdx = i; }
+    }
+    if (bestDeg === 0) break;
+    active.splice(bestIdx, 1);
+    removals++;
+  }
+  return 2 * removals;
+}
+
+function heuristic(b, n) {
+  let md = 0, lc = 0;
+  for (let i = 0; i < n * n; i++) {
+    const v = b[i]; if (!v) continue;
+    const gr = Math.floor((v - 1) / n), gc = (v - 1) % n;
+    md += Math.abs(Math.floor(i / n) - gr) + Math.abs((i % n) - gc);
+  }
+  for (let r = 0; r < n; r++) {
+    const rowSeq = [];
+    for (let c = 0; c < n; c++) {
+      const v = b[r * n + c];
+      if (v && Math.floor((v - 1) / n) === r) rowSeq.push((v - 1) % n);
+    }
+    lc += lineConflict(rowSeq);
+  }
+  for (let c = 0; c < n; c++) {
+    const colSeq = [];
+    for (let r = 0; r < n; r++) {
+      const v = b[r * n + c];
+      if (v && (v - 1) % n === c) colSeq.push(Math.floor((v - 1) / n));
+    }
+    lc += lineConflict(colSeq);
+  }
+  return md + lc;
+}
+
+function isSolvable(b, n) {
+  let inv = 0;
+  for (let i = 0; i < b.length; i++) for (let j = i + 1; j < b.length; j++) if (b[i] && b[j] && b[i] > b[j]) inv++;
+  if (n % 2 === 1) return inv % 2 === 0;
+  const blankRowFromBottom = n - Math.floor(b.indexOf(0) / n);
+  return (blankRowFromBottom % 2 === 0) ? (inv % 2 === 1) : (inv % 2 === 0);
+}
+
+function idaStarFirstMove(start, n, maxNodes = 80000) {
+  const b = start.slice();
+  const h0 = heuristic(b, n);
+  if (h0 === 0) return { status: 'solved', move: -1 };
+  let nodes = 0, bound = h0, bestFirstMove = -1;
+  const dirs = [-n, n, -1, 1];
+  const FOUND = -1, BUDGET = -2;
+
+  function dfs(g, prevBlank, blank) {
+    nodes++;
+    if (nodes > maxNodes) return BUDGET;
+    const h = heuristic(b, n);
+    const f = g + h;
+    if (f > bound) return f;
+    if (h === 0) return FOUND;
+    let minNext = Infinity;
+    const bc = blank % n;
+    for (const d of dirs) {
+      const nb = blank + d;
+      if (nb < 0 || nb >= n * n || nb === prevBlank) continue;
+      if (d === -1 && bc === 0) continue;
+      if (d === 1 && bc === n - 1) continue;
+      b[blank] = b[nb]; b[nb] = 0;
+      const t = dfs(g + 1, blank, nb);
+      b[nb] = b[blank]; b[blank] = 0;
+      if (t === FOUND) { if (g === 0) bestFirstMove = nb; return FOUND; }
+      if (t === BUDGET) return BUDGET;
+      if (t < minNext) minNext = t;
+    }
+    return minNext;
+  }
+
+  const blank0 = b.indexOf(0);
+  while (true) {
+    const res = dfs(0, -1, blank0);
+    if (res === FOUND) return { status: 'ok', move: bestFirstMove };
+    if (res === BUDGET) return { status: 'budget', move: -1 };
+    if (res === Infinity) return { status: 'unsolvable', move: -1 };
+    bound = res;
+  }
+}
+
+function shuffle() {
+  board = solvedBoard(N);
+  let blank = board.indexOf(0), prev = -1;
+  const steps = N === 3 ? 28 : 26;
+  for (let s = 0; s < steps; s++) {
+    const r = Math.floor(blank / N), c = blank % N;
+    const opts = [];
+    if (r > 0) opts.push(blank - N);
+    if (r < N - 1) opts.push(blank + N);
+    if (c > 0) opts.push(blank - 1);
+    if (c < N - 1) opts.push(blank + 1);
+    const filtered = opts.filter(x => x !== prev);
+    const pick = filtered[Math.floor(Math.random() * filtered.length)];
+    board[blank] = board[pick]; board[pick] = 0;
+    prev = blank; blank = pick;
+  }
+  moves = 0; hintTile = -1; statusNote = ''; render();
+}
+
+function clickTile(i) {
+  const z = board.indexOf(0);
+  const dist = Math.abs(Math.floor(i / N) - Math.floor(z / N)) + Math.abs((i % N) - (z % N));
+  if (dist !== 1) return;
+  board[z] = board[i]; board[i] = 0; moves++; hintTile = -1; statusNote = ''; render();
+}
+
+function render() {
+  const el = document.getElementById('grid');
+  el.style.gridTemplateColumns = `repeat(${N}, 70px)`;
+  el.innerHTML = '';
+  board.forEach((v, i) => {
+    const d = document.createElement('div');
+    d.className = 'tile' + (v === 0 ? ' empty' : '') + (i === hintTile ? ' hint' : '');
+    d.textContent = v || '';
+    if (v) d.addEventListener('click', () => clickTile(i));
+    el.appendChild(d);
+  });
+  const h = heuristic(board, N);
+  const base = h === 0
+    ? `Solved in ${moves} moves! (Parity solvable: ${isSolvable(board, N)})`
+    : `Moves: ${moves} · Admissible lower bound h = ${h} · Solvable: ${isSolvable(board, N)}`;
+  document.getElementById('meta').textContent = statusNote ? `${base} · ${statusNote}` : base;
+}
+
+document.getElementById('sizeSel').addEventListener('change', e => { N = Number(e.target.value); shuffle(); });
+document.getElementById('shufBtn').addEventListener('click', shuffle);
+document.getElementById('hintBtn').addEventListener('click', () => {
+  const res = idaStarFirstMove(board, N);
+  if (res.status === 'ok') { hintTile = res.move; statusNote = `Optimal move: tile ${board[res.move]}`; }
+  else if (res.status === 'budget') { statusNote = 'Search budget reached; make a move and retry.'; }
+  render();
+});
+shuffle();
+</script>
+</body>
+</html>

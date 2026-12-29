@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>3D Lorenz Attractor & Lyapunov Divergence Lab (Batch 5 P14)</title>
+<style>
+  body{margin:0;background:#080c18;color:#e5e7eb;font-family:system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+  @media(max-width:860px){body{grid-template-columns:1fr}}
+  aside{background:#111827;border-right:1px solid #1f2937;padding:16px;display:flex;flex-direction:column;gap:12px}
+  main{padding:16px;display:flex;align-items:center;justify-content:center}
+  label{font-size:12px;color:#94a3b8;display:flex;justify-content:space-between}
+  input,button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:8px;font-size:13px}
+  button{cursor:pointer;font-weight:600;background:#2563eb;border-color:#2563eb}
+  canvas{background:#020617;border:1px solid #1f2937;border-radius:12px;width:100%;max-width:780px;height:auto}
+  .stat{background:#0f172a;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between}
+  .stat strong{color:#38bdf8;font-family:monospace}
+</style>
+</head>
+<body>
+<aside>
+  <h1 style="margin:0;font-size:18px">3D Lorenz Attractor Lab</h1>
+  <div><label>σ (Prandtl) <span id="sV">10.0</span></label><input id="sigma" type="range" min="2" max="20" step="0.5" value="10" style="width:100%" /></div>
+  <div><label>ρ (Rayleigh) <span id="rV">28.0</span></label><input id="rho" type="range" min="5" max="45" step="0.5" value="28" style="width:100%" /></div>
+  <div><label>β <span id="bV">2.67</span></label><input id="beta" type="range" min="0.5" max="5" step="0.05" value="2.67" style="width:100%" /></div>
+  <button id="resetBtn">Reset Twin Trajectories</button>
+  <div class="stat"><span>Twin Separation |Δr|</span><strong id="sepV">0.000</strong></div>
+  <div class="stat"><span>Benettin Lyapunov λ₁</span><strong id="lyapV">...</strong></div>
+</aside>
+<main><canvas id="c" width="780" height="540"></canvas></main>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let sigma = 10, rho = 28, beta = 8 / 3, dt = 0.006, angle = 0;
+const EPS = 1e-6;
+let pA, pB, pTan, trailA, trailB, lyapSum = 0, lyapSteps = 0, totalSteps = 0;
+
+function deriv(p) {
+  return [sigma * (p[1] - p[0]), p[0] * (rho - p[2]) - p[1], p[0] * p[1] - beta * p[2]];
+}
+function rk4(p) {
+  const k1 = deriv(p);
+  const k2 = deriv(p.map((v, i) => v + 0.5 * dt * k1[i]));
+  const k3 = deriv(p.map((v, i) => v + 0.5 * dt * k2[i]));
+  const k4 = deriv(p.map((v, i) => v + dt * k3[i]));
+  return p.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+function project(p) {
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  const x = p[0] * ca - p[1] * sa;
+  const y = p[0] * sa + p[1] * ca;
+  const z = p[2] - 25;
+  const scale = 11.5 * (60 / (60 + y * 0.35));
+  return [390 + x * scale, 290 - z * scale];
+}
+function reset() {
+  pA = [1.0, 1.0, 1.0];
+  pB = [1.0 + 1e-4, 1.0, 1.0];
+  pTan = [1.0 + EPS, 1.0, 1.0];
+  trailA = []; trailB = [];
+  lyapSum = 0; lyapSteps = 0; totalSteps = 0;
+}
+function loop() {
+  for (let i = 0; i < 4; i++) {
+    pA = rk4(pA); pB = rk4(pB); pTan = rk4(pTan);
+    totalSteps++;
+    // Benettin tangent renormalization (matches verify_lorenz.py)
+    const dtLen = Math.hypot(pTan[0] - pA[0], pTan[1] - pA[1], pTan[2] - pA[2]);
+    if (dtLen > 0) {
+      if (totalSteps > 300) {
+        lyapSum += Math.log(dtLen / EPS);
+        lyapSteps++;
+      }
+      const scale = EPS / dtLen;
+      pTan = [pA[0] + (pTan[0] - pA[0]) * scale, pA[1] + (pTan[1] - pA[1]) * scale, pA[2] + (pTan[2] - pA[2]) * scale];
+    }
+    trailA.push(pA); trailB.push(pB);
+    if (trailA.length > 1400) { trailA.shift(); trailB.shift(); }
+  }
+  angle += 0.004;
+  ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  [[trailB, '#f43f5e'], [trailA, '#38bdf8']].forEach(([tr, col]) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.beginPath();
+    tr.forEach((pt, i) => { const [sx, sy] = project(pt); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
+    ctx.stroke();
+  });
+  const sep = Math.hypot(pA[0] - pB[0], pA[1] - pB[1], pA[2] - pB[2]);
+  document.getElementById('sepV').textContent = sep.toFixed(4);
+  document.getElementById('lyapV').textContent = lyapSteps > 100 ? (lyapSum / (lyapSteps * dt)).toFixed(3) : 'burn-in...';
+  requestAnimationFrame(loop);
+}
+['sigma','rho','beta'].forEach(id => document.getElementById(id).addEventListener('input', e => {
+  const v = Number(e.target.value);
+  if (id === 'sigma') { sigma = v; document.getElementById('sV').textContent = v.toFixed(1); }
+  if (id === 'rho') { rho = v; document.getElementById('rV').textContent = v.toFixed(1); }
+  if (id === 'beta') { beta = v; document.getElementById('bV').textContent = v.toFixed(2); }
+  reset();
+}));
+document.getElementById('resetBtn').addEventListener('click', reset);
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
