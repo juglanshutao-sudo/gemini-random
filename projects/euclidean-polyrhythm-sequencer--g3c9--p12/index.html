@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Euclidean Polyrhythm Sequencer</title>
+<style>
+  body { margin:0; background:#09090b; color:#f4f4f5; font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; padding:16px; }
+  .controls { display:flex; gap:12px; margin-bottom:14px; align-items:center; flex-wrap:wrap; }
+  button { background:#2563eb; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:600; }
+  canvas { background:#18181b; border:1px solid #27272a; border-radius:12px; }
+</style>
+</head>
+<body>
+<h2>Circular Euclidean Polyrhythm Sequencer</h2>
+<div class="controls">
+  <button id="playBtn">Play / Stop</button>
+  <label>BPM <input id="bpm" type="range" min="60" max="180" value="116"><span id="bpmVal">116</span></label>
+  <span id="cycleInfo"></span>
+</div>
+<canvas id="cv" width="460" height="460"></canvas>
+<script src="src/bjorklund.js"></script>
+<script>
+const tracks = [
+  { name: 'Kick', k: 3, n: 8, r: 0, color: '#ef4444', freq: 110, step: 0 },
+  { name: 'Snare', k: 5, n: 12, r: 2, color: '#3b82f6', freq: 240, step: 0 },
+  { name: 'Hat', k: 7, n: 16, r: 0, color: '#10b981', freq: 920, step: 0 },
+];
+tracks.forEach(t => t.pat = Bjorklund.bjorklund(t.k, t.n, t.r));
+document.getElementById('cycleInfo').textContent = `LCM Cycle: ${Bjorklund.polyrhythmCycle(tracks.map(t => t.n))} steps`;
+
+let actx = null, playing = false, timer = null, nextTime = 0, globalStep = 0;
+function triggerDrum(freq, time) {
+  if (!actx) return;
+  const osc = actx.createOscillator(), g = actx.createGain();
+  osc.frequency.setValueAtTime(freq, time);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * 0.35), time + 0.09);
+  g.gain.setValueAtTime(0.25, time);
+  g.gain.exponentialRampToValueAtTime(0.001, time + 0.11);
+  osc.connect(g); g.connect(actx.destination);
+  osc.start(time); osc.stop(time + 0.12);
+}
+function scheduler() {
+  const stepDur = 60 / (+document.getElementById('bpm').value) / 4;
+  while (nextTime < actx.currentTime + 0.1) {
+    tracks.forEach(t => {
+      const idx = globalStep % t.n;
+      t.step = idx;
+      if (t.pat[idx]) triggerDrum(t.freq, nextTime);
+    });
+    nextTime += stepDur;
+    globalStep++;
+  }
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+function draw() {
+  ctx.clearRect(0, 0, 460, 460);
+  tracks.forEach((t, ti) => {
+    const rad = 75 + ti * 58;
+    ctx.strokeStyle = '#3f3f46'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(230, 230, rad, 0, Math.PI * 2); ctx.stroke();
+    const hits = [];
+    for (let i = 0; i < t.n; i++) {
+      const ang = (i / t.n) * Math.PI * 2 - Math.PI / 2;
+      const x = 230 + Math.cos(ang) * rad, y = 230 + Math.sin(ang) * rad;
+      if (t.pat[i]) hits.push([x, y]);
+      ctx.fillStyle = i === t.step ? '#facc15' : (t.pat[i] ? t.color : '#52525b');
+      ctx.beginPath(); ctx.arc(x, y, t.pat[i] ? 6 : 3, 0, Math.PI * 2); ctx.fill();
+    }
+    if (hits.length > 1) {
+      ctx.strokeStyle = t.color; ctx.lineWidth = 2; ctx.beginPath();
+      hits.forEach(([x, y], i) => i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y));
+      ctx.closePath(); ctx.stroke();
+    }
+  });
+  requestAnimationFrame(draw);
+}
+document.getElementById('bpm').oninput = e => document.getElementById('bpmVal').textContent = e.target.value;
+document.getElementById('playBtn').onclick = () => {
+  if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+  playing = !playing;
+  if (playing) { nextTime = actx.currentTime + 0.05; timer = setInterval(scheduler, 25); }
+  else { clearInterval(timer); }
+};
+draw();
+</script>
+</body>
+</html>
