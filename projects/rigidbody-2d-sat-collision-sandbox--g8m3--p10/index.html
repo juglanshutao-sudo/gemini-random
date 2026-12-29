@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>2D SAT Rigid-Body Physics Sandbox</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; }
+  header { padding: 12px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  canvas { background: #1e293b; border: 1px solid #334155; border-radius: 8px; cursor: crosshair; }
+  button { background: #38bdf8; color: #0f172a; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <strong>2D SAT Rigid-Body Sandbox</strong>
+  <button id="addBox">Spawn Box</button>
+  <button id="addPoly">Spawn Pentagon</button>
+  <button id="reset">Reset Stack</button>
+  <span id="hud">Contacts: 0</span>
+</header>
+<canvas id="c" width="760" height="480"></canvas>
+<script type="module">
+import { PhysicsWorld, RigidBody, makeBoxVertices, makeRegularPolygon } from "./src/sat_physics.js";
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d"), hud = document.getElementById("hud");
+let world;
+function init() {
+  world = new PhysicsWorld({ gravity: 320, solverIterations: 12 });
+  world.addBody(new RigidBody({ x: 380, y: 455, vertices: makeBoxVertices(700, 30), isStatic: true, friction: 0.7 }));
+  for (let i = 0; i < 4; i++) {
+    world.addBody(new RigidBody({ x: 380, y: 405 - i * 52, vertices: makeBoxVertices(64, 48), mass: 2, restitution: 0.15, friction: 0.6 }));
+  }
+}
+init();
+document.getElementById("addBox").onclick = () => world.addBody(new RigidBody({ x: 240 + Math.random() * 280, y: 70, vertices: makeBoxVertices(56, 42), mass: 2 }));
+document.getElementById("addPoly").onclick = () => world.addBody(new RigidBody({ x: 240 + Math.random() * 280, y: 70, vertices: makeRegularPolygon(5, 28), mass: 2 }));
+document.getElementById("reset").onclick = init;
+function loop() {
+  world.step(1 / 60);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const b of world.bodies) {
+    const verts = b.worldVertices();
+    ctx.beginPath();
+    ctx.moveTo(verts[0].x, verts[0].y);
+    for (let i = 1; i < verts.length; i++) ctx.lineTo(verts[i].x, verts[i].y);
+    ctx.closePath();
+    ctx.fillStyle = b.isStatic ? "#475569" : "#38bdf8";
+    ctx.fill();
+    ctx.strokeStyle = "#f8fafc";
+    ctx.stroke();
+  }
+  for (const c of world.lastContacts) {
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath(); ctx.arc(c.contact.x, c.contact.y, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  hud.textContent = `Bodies: ${world.bodies.length} | Contacts: ${world.lastContacts.length}`;
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

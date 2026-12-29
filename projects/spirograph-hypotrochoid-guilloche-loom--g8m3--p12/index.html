@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Spirograph & Banknote Guilloche Loom</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+  button { background: #38bdf8; color: #0f172a; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+  <div class="controls">
+    <strong>Guilloche Rosette Loom</strong>
+    <label>R <input id="R" type="range" min="60" max="180" value="135"></label>
+    <label>r <input id="r" type="range" min="15" max="90" value="45"></label>
+    <label>d <input id="d" type="range" min="10" max="120" value="72"></label>
+    <span id="meta"></span>
+  </div>
+  <div id="stage"></div>
+<script type="module">
+import { buildGuillocheSVG, closedLoopRevolutions, symmetryOrder } from "./src/guilloche_math.js";
+const R = document.getElementById("R"), r = document.getElementById("r"), d = document.getElementById("d");
+function render() {
+  const rv = +R.value, r2 = +r.value, dv = +d.value;
+  document.getElementById("meta").textContent = `Revs: ${closedLoopRevolutions(rv, r2)} | Symmetry: ${symmetryOrder(rv, r2)}-fold`;
+  document.getElementById("stage").innerHTML = buildGuillocheSVG([
+    { R: rv, r: r2, d: dv, stroke: "#38bdf8", strokeWidth: 1.2 },
+    { R: rv, r: r2, d: dv * 0.72, phase: Math.PI / 6, stroke: "#f59e0b", strokeWidth: 0.9 },
+  ]);
+}
+[R, r, d].forEach(el => el.oninput = render);
+render();
+</script>
+</body>
+</html>
