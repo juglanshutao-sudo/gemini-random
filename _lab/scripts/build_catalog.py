@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic catalog, README, and HTML gallery generator from project.json files."""
+"""Deterministic catalog, README, and HTML gallery generator from all project.json files."""
 import json, pathlib, html, datetime
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -7,10 +7,17 @@ CATALOG_DIR = ROOT / "_lab" / "catalog"
 CATALOG_DIR.mkdir(parents=True, exist_ok=True)
 
 projects = []
-for pjson in sorted(ROOT.glob("*--*--p*/project.json")):
+for pjson in sorted(ROOT.rglob("project.json")):
+    rel_parts = pjson.relative_to(ROOT).parts
+    if any(part.startswith(".") or part == "_lab" for part in rel_parts):
+        continue
     try:
         data = json.loads(pjson.read_text(encoding="utf-8"))
+        rel_dir = pjson.parent.relative_to(ROOT).as_posix()
         data["dir"] = pjson.parent.name
+        data["path"] = rel_dir
+        data["name"] = data.get("name") or data.get("title") or data.get("slug") or pjson.parent.name
+        data["review_summary"] = data.get("review_summary") or data.get("reviewers") or ""
         projects.append(data)
     except Exception as e:
         print(f"WARN: failed to load {pjson}: {e}")
@@ -28,7 +35,6 @@ index_data = {
     json.dumps(index_data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
 )
 
-# Generate README.md
 lines = [
     "# Gemini Random 自主研发实验室",
     "",
@@ -42,8 +48,8 @@ lines = [
     "",
     "## 作品目录",
     "",
-    "| 槽位 | 项目名称 | 类别 | 标签 | 阶段 | 状态 | 独立评审 | 目录 |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| 批次 | 槽位 | 项目名称 | 类别 | 标签 | 阶段 | 状态 | 独立评审 | 目录 |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
 ]
 for p in projects:
     tags = []
@@ -53,16 +59,14 @@ for p in projects:
         tags.append("真实需求")
     tag_str = " / ".join(tags) if tags else "原创体验"
     lines.append(
-        f"| {p.get('slot','')} | **{p.get('name','')}** | {p.get('category','')} | {tag_str} | {p.get('stage','')} | {p.get('status','')} | {p.get('review_summary','')} | [`{p['dir']}`](./{p['dir']}/README.md) |"
+        f"| `{p.get('batch_id','')}` | {p.get('slot','')} | **{p.get('name','')}** | {p.get('category','')} | {tag_str} | {p.get('stage','')} | {p.get('status','')} | {p.get('review_summary','')} | [`{p['dir']}`](./{p['path']}/README.md) |"
     )
 lines.append("")
 (ROOT / "README.md").write_text("\n".join(lines), encoding="utf-8")
 
-# Generate _lab/catalog/index.html
 cards = []
 for p in projects:
-    badges = []
-    badges.append(f'<span class="badge cat">{html.escape(str(p.get("category","")))}</span>')
+    badges = [f'<span class="badge cat">{html.escape(str(p.get("batch_id","")))} · {html.escape(str(p.get("category","")))}</span>']
     if p.get("is_exploration"):
         badges.append('<span class="badge exp">探索研发</span>')
     if p.get("is_real_demand"):
@@ -77,8 +81,8 @@ for p in projects:
       <p class="mech"><strong>核心机制：</strong>{html.escape(str(p.get('core_mechanism','')))}</p>
       <p class="rev"><strong>评审与验证：</strong>{html.escape(str(p.get('review_summary','')))}</p>
       <div class="links">
-        <a href="../../{html.escape(p['dir'])}/README.md">项目说明</a>
-        <a href="../../{html.escape(p['dir'])}/{html.escape(entry)}">运行入口</a>
+        <a href="../../{html.escape(p['path'])}/README.md">项目说明</a>
+        <a href="../../{html.escape(p['path'])}/{html.escape(entry)}">运行入口</a>
       </div>
     </article>""")
 
@@ -124,4 +128,4 @@ gallery_html = f"""<!doctype html>
 </html>
 """
 (CATALOG_DIR / "index.html").write_text(gallery_html, encoding="utf-8")
-print(f"Catalog built: {len(projects)} projects")
+print(f"Catalog built: {len(projects)} projects (exploration={index_data['exploration_count']}, demand={index_data['demand_count']})")

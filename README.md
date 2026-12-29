@@ -1,38 +1,62 @@
-# Gemini Random — 自主研发实验室
+# Gemini Random 自主研发实验室
 
-独立实验仓库（目标私有仓库：`juglanshutao-sudo/gemini-random`）。当前已累计交付 **32** 个全新 V3 验收作品（Batch 1 `20261230-g1a4` + Batch 2 `20261230-g2b7`）。
+独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-| Batch | Slot | Slug | Category | Exploration | Real-Demand | Stage |
-|---|---|---|---|---|---|---|
-| `20261230-g1a4` | `P01` | `symplectic-pendulum-bench--g1a4--p01` | `F 工程与科研` | Yes | No | `V3` |
-| `20261230-g1a4` | `P02` | `lora-rank-spectral-probe--g1a4--p02` | `E/F AI与科研` | Yes | No | `V3` |
-| `20261230-g1a4` | `P03` | `lsh-vs-hnsw-recall-lab--g1a4--p03` | `G/F 基础系统与科研` | Yes | No | `V3` |
-| `20261230-g1a4` | `P04` | `adaptive-mesh-heat-fdm--g1a4--p04` | `F 工程与科研` | Yes | No | `V3` |
-| `20261230-g1a4` | `P05` | `envguard-dotenv-linter--g1a4--p05` | `C 实用独立软件` | No | Yes | `V3` |
-| `20261230-g1a4` | `P06` | `srt-shift-qc-studio--g1a4--p06` | `C/D 实用与创作软件` | No | Yes | `V3` |
-| `20261230-g1a4` | `P07` | `sqlite-schema-diff-migrator--g1a4--p07` | `C/G 实用开发工具` | No | Yes | `V3` |
-| `20261230-g1a4` | `P08` | `csv-drift-profiler--g1a4--p08` | `C/E 实用数据工具` | No | Yes | `V3` |
-| `20261230-g1a4` | `P09` | `cron-clash-planner--g1a4--p09` | `C 实用独立软件` | No | Yes | `V3` |
-| `20261230-g1a4` | `P10` | `tidal-lock-orbital-tug--g1a4--p10` | `B 完整游戏` | No | No | `V3` |
-| `20261230-g1a4` | `P11` | `signal-circuit-triage--g1a4--p11` | `B 完整游戏` | No | No | `V3` |
-| `20261230-g1a4` | `P12` | `polytempo-pendulum-loom--g1a4--p12` | `A 视觉与交互作品` | No | No | `V3` |
-| `20261230-g1a4` | `P13` | `bezier-font-foundry--g1a4--p13` | `D 创作工具` | No | No | `V3` |
-| `20261230-g1a4` | `P14` | `local-rag-citation-workbench--g1a4--p14` | `E AI工作流应用` | No | No | `V3` |
-| `20261230-g1a4` | `P15` | `rasterforge-3d-cpu--g1a4--p15` | `G 基础系统` | No | No | `V3` |
-| `20261230-g1a4` | `P16` | `tinyscheme-bytecode-vm--g1a4--p16` | `G 基础系统` | No | No | `V3` |
-| `20261230-g2b7` | `P01` | `kalman-vs-particle-tracking-bench--g2b7--p01` | `F` | Yes | No | `V3` |
-| `20261230-g2b7` | `P02` | `bpe-vs-unigram-tokenizer-lab--g2b7--p02` | `E` | Yes | No | `V3` |
-| `20261230-g2b7` | `P03` | `lockfree-ring-vs-lsm-compaction-sim--g2b7--p03` | `G` | Yes | No | `V3` |
-| `20261230-g2b7` | `P04` | `spectral-vs-fdm-burgers-shock-lab--g2b7--p04` | `F` | Yes | No | `V3` |
-| `20261230-g2b7` | `P05` | `dockerfile-layer-audit--g2b7--p05` | `C` | No | Yes | `V3` |
-| `20261230-g2b7` | `P06` | `markdown-link-anchor-doctor--g2b7--p06` | `C` | No | Yes | `V3` |
-| `20261230-g2b7` | `P07` | `json-schema-breaking-diff--g2b7--p07` | `C` | No | Yes | `V3` |
-| `20261230-g2b7` | `P08` | `nginx-access-log-forensics--g2b7--p08` | `C` | No | Yes | `V3` |
-| `20261230-g2b7` | `P09` | `ical-ics-tz-clash-auditor--g2b7--p09` | `C` | No | Yes | `V3` |
-| `20261230-g2b7` | `P10` | `waveguide-laser-prism--g2b7--p10` | `A` | No | No | `V3` |
-| `20261230-g2b7` | `P11` | `thermal-bridge-truss-sim--g2b7--p11` | `A` | No | No | `V3` |
-| `20261230-g2b7` | `P12` | `reaction-diffusion-synth--g2b7--p12` | `B` | No | No | `V3` |
-| `20261230-g2b7` | `P13` | `palette-oklch-contrast-studio--g2b7--p13` | `D` | No | No | `V3` |
-| `20261230-g2b7` | `P14` | `prompt-eval-diff-harness--g2b7--p14` | `E` | No | No | `V3` |
-| `20261230-g2b7` | `P15` | `raytrace-bvh-cpu--g2b7--p15` | `G` | No | No | `V3` |
-| `20261230-g2b7` | `P16` | `mini-git-object-store--g2b7--p16` | `G` | No | No | `V3` |
+- **收录项目总数**: 48
+- **探索研发项目数**: 12
+- **真实需求项目数**: 15
+- **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
+- **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
+
+## 作品目录
+
+| 批次 | 槽位 | 项目名称 | 类别 | 标签 | 阶段 | 状态 | 独立评审 | 目录 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `20261230-g1a4` | P01 | **Symplectic Pendulum Bench** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`symplectic-pendulum-bench--g1a4--p01`](./symplectic-pendulum-bench--g1a4--p01/README.md) |
+| `20261230-g1a4` | P02 | **LoRA Rank Spectral Probe** | E/F AI与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lora-rank-spectral-probe--g1a4--p02`](./lora-rank-spectral-probe--g1a4--p02/README.md) |
+| `20261230-g1a4` | P03 | **LSH vs HNSW Recall Lab** | G/F 基础系统与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lsh-vs-hnsw-recall-lab--g1a4--p03`](./lsh-vs-hnsw-recall-lab--g1a4--p03/README.md) |
+| `20261230-g1a4` | P04 | **Adaptive Mesh Heat FDM** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`adaptive-mesh-heat-fdm--g1a4--p04`](./adaptive-mesh-heat-fdm--g1a4--p04/README.md) |
+| `20261230-g1a4` | P05 | **EnvGuard Dotenv Linter** | C 实用独立软件 | 真实需求 | V3 | completed_local_pending_remote_push | 待独立评审 | [`envguard-dotenv-linter--g1a4--p05`](./envguard-dotenv-linter--g1a4--p05/README.md) |
+| `20261230-g1a4` | P06 | **SRT Shift & QC Studio** | C/D 实用与创作软件 | 真实需求 | V3 | completed_local_pending_remote_push | 待独立评审 | [`srt-shift-qc-studio--g1a4--p06`](./srt-shift-qc-studio--g1a4--p06/README.md) |
+| `20261230-g1a4` | P07 | **SQLite Schema Diff Migrator** | C/G 实用开发工具 | 真实需求 | V3 | completed_local_pending_remote_push | 待独立评审 | [`sqlite-schema-diff-migrator--g1a4--p07`](./sqlite-schema-diff-migrator--g1a4--p07/README.md) |
+| `20261230-g1a4` | P08 | **CSV Drift Profiler** | C/E 实用数据工具 | 真实需求 | V3 | completed_local_pending_remote_push | 待独立评审 | [`csv-drift-profiler--g1a4--p08`](./csv-drift-profiler--g1a4--p08/README.md) |
+| `20261230-g1a4` | P09 | **Cron Clash Planner** | C 实用独立软件 | 真实需求 | V3 | completed_local_pending_remote_push | 待独立评审 | [`cron-clash-planner--g1a4--p09`](./cron-clash-planner--g1a4--p09/README.md) |
+| `20261230-g1a4` | P10 | **Tidal-Lock Orbital Tug** | B 完整游戏 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`tidal-lock-orbital-tug--g1a4--p10`](./tidal-lock-orbital-tug--g1a4--p10/README.md) |
+| `20261230-g1a4` | P11 | **Signal Circuit Triage** | B 完整游戏 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`signal-circuit-triage--g1a4--p11`](./signal-circuit-triage--g1a4--p11/README.md) |
+| `20261230-g1a4` | P12 | **Polytempo Pendulum Loom** | A 视觉与交互作品 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`polytempo-pendulum-loom--g1a4--p12`](./polytempo-pendulum-loom--g1a4--p12/README.md) |
+| `20261230-g1a4` | P13 | **Bezier Font Foundry** | D 创作工具 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`bezier-font-foundry--g1a4--p13`](./bezier-font-foundry--g1a4--p13/README.md) |
+| `20261230-g1a4` | P14 | **Local RAG Citation Workbench** | E AI工作流应用 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`local-rag-citation-workbench--g1a4--p14`](./local-rag-citation-workbench--g1a4--p14/README.md) |
+| `20261230-g1a4` | P15 | **RasterForge 3D CPU** | G 基础系统 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`rasterforge-3d-cpu--g1a4--p15`](./rasterforge-3d-cpu--g1a4--p15/README.md) |
+| `20261230-g1a4` | P16 | **TinyScheme Bytecode VM** | G 基础系统 | 原创体验 | V3 | completed_local_pending_remote_push | 待独立评审 | [`tinyscheme-bytecode-vm--g1a4--p16`](./tinyscheme-bytecode-vm--g1a4--p16/README.md) |
+| `20261230-g2b7` | P01 | **Bearings-Only Maneuvering Target Tracking Benchmark (EKF vs UKF vs Bootstrap PF)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`kalman-vs-particle-tracking-bench--g2b7--p01`](./projects/kalman-vs-particle-tracking-bench--g2b7--p01/README.md) |
+| `20261230-g2b7` | P02 | **Pure-Python BPE vs Unigram LM (EM + Viterbi) Subword Tokenizer Lab** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`bpe-vs-unigram-tokenizer-lab--g2b7--p02`](./projects/bpe-vs-unigram-tokenizer-lab--g2b7--p02/README.md) |
+| `20261230-g2b7` | P03 | **LSM-Tree Compaction Policy & Monkey Optimal Bloom-Filter Simulator** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`lockfree-ring-vs-lsm-compaction-sim--g2b7--p03`](./projects/lockfree-ring-vs-lsm-compaction-sim--g2b7--p03/README.md) |
+| `20261230-g2b7` | P04 | **1D Periodic Burgers' Equation Shock-Capturing vs Pseudo-Spectral Benchmark** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`spectral-vs-fdm-burgers-shock-lab--g2b7--p04`](./projects/spectral-vs-fdm-burgers-shock-lab--g2b7--p04/README.md) |
+| `20261230-g2b7` | P05 | **Multi-Stage Dockerfile Cache-Busting, Layer-Bloat & Security Auditor (JSON/SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 independent reviewer (CLI Tools Reviewer) | [`dockerfile-layer-audit--g2b7--p05`](./projects/dockerfile-layer-audit--g2b7--p05/README.md) |
+| `20261230-g2b7` | P06 | **Offline Markdown Broken-Link & GitHub-Slug CJK Anchor Auditor** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 independent reviewer (CLI Tools Reviewer) | [`markdown-link-anchor-doctor--g2b7--p06`](./projects/markdown-link-anchor-doctor--g2b7--p06/README.md) |
+| `20261230-g2b7` | P07 | **JSON Schema / OpenAPI Directional Breaking-Change Detector (SemVer Verdict)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 independent reviewer (CLI Tools Reviewer) | [`json-schema-breaking-diff--g2b7--p07`](./projects/json-schema-breaking-diff--g2b7--p07/README.md) |
+| `20261230-g2b7` | P08 | **Streaming Nginx/Apache Access-Log Latency & Anomaly Forensics CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 independent reviewer (CLI Tools Reviewer) | [`nginx-access-log-forensics--g2b7--p08`](./projects/nginx-access-log-forensics--g2b7--p08/README.md) |
+| `20261230-g2b7` | P09 | **RFC 5545 .ics RRULE, VTIMEZONE/IANA DST & Scheduling Clash Auditor** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 independent reviewer (CLI Tools Reviewer) | [`ical-ics-tz-clash-auditor--g2b7--p09`](./projects/ical-ics-tz-clash-auditor--g2b7--p09/README.md) |
+| `20261230-g2b7` | P10 | **Waveguide Laser Prism — 2D Snell's Law, TIR & Chromatic Dispersion Puzzle** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`waveguide-laser-prism--g2b7--p10`](./projects/waveguide-laser-prism--g2b7--p10/README.md) |
+| `20261230-g2b7` | P11 | **Thermal Bridge Truss Simulator (2D Direct Stiffness Method + Euler Buckling)** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`thermal-bridge-truss-sim--g2b7--p11`](./projects/thermal-bridge-truss-sim--g2b7--p11/README.md) |
+| `20261230-g2b7` | P12 | **Gray-Scott 2D Reaction-Diffusion PDE Canvas + WebAudio Spectral Synth** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`reaction-diffusion-synth--g2b7--p12`](./projects/reaction-diffusion-synth--g2b7--p12/README.md) |
+| `20261230-g2b7` | P13 | **OKLCH Perceptual Palette Ramp & Directional WCAG 2.1 / Signed APCA Studio** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`palette-oklch-contrast-studio--g2b7--p13`](./projects/palette-oklch-contrast-studio--g2b7--p13/README.md) |
+| `20261230-g2b7` | P14 | **Offline LLM Prompt-Regression & Exact McNemar A/B Evaluation Harness** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`prompt-eval-diff-harness--g2b7--p14`](./projects/prompt-eval-diff-harness--g2b7--p14/README.md) |
+| `20261230-g2b7` | P15 | **Pure-NumPy CPU Ray Tracer with Binned SAH-BVH & Dielectric Fresnel Glass** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`raytrace-bvh-cpu--g2b7--p15`](./projects/raytrace-bvh-cpu--g2b7--p15/README.md) |
+| `20261230-g2b7` | P16 | **Git-Compatible SHA-1 Zlib Object Store, Myers Diff & 3-Way Merge Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 independent reviewer (Interactive & Systems Reviewer) | [`mini-git-object-store--g2b7--p16`](./projects/mini-git-object-store--g2b7--p16/README.md) |
+| `20261230-g3c9` | P01 | **Non-Stationary Multi-Armed Bandit Lab (UCB1 / D-UCB / SW-UCB / TS / D-TS)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`bandit-ucb-ts-nonstationary-lab--g3c9--p01`](./projects/bandit-ucb-ts-nonstationary-lab--g3c9--p01/README.md) |
+| `20261230-g3c9` | P02 | **Probabilistic Set Membership Benchmark (Bloom vs Counting Bloom vs Cuckoo vs Xor8)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`bloom-vs-cuckoo-vs-xor-filter-bench--g3c9--p02`](./projects/bloom-vs-cuckoo-vs-xor-filter-bench--g3c9--p02/README.md) |
+| `20261230-g3c9` | P03 | **Symplectic vs Non-Symplectic Kepler Orbit Integrator Lab (Euler / RK4 / Verlet / Yoshida4)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`rk4-vs-verlet-symplectic-kepler-lab--g3c9--p03`](./projects/rk4-vs-verlet-symplectic-kepler-lab--g3c9--p03/README.md) |
+| `20261230-g3c9` | P04 | **ANN Recall-Latency-Evaluation Benchmark (Exact vs IVF-Flat vs LSH-SimHash vs HNSW)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`hnsw-vs-ivf-ann-recall-lab--g3c9--p04`](./projects/hnsw-vs-ivf-ann-recall-lab--g3c9--p04/README.md) |
+| `20261230-g3c9` | P05 | **GitHub Actions Workflow Security & Pinning Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`github-actions-workflow-auditor--g3c9--p05`](./projects/github-actions-workflow-auditor--g3c9--p05/README.md) |
+| `20261230-g3c9` | P06 | **PostgreSQL Migration Lock-Risk Linter CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`sql-migration-lock-risk-linter--g3c9--p06`](./projects/sql-migration-lock-risk-linter--g3c9--p06/README.md) |
+| `20261230-g3c9` | P07 | **Dotenv Schema Drift & Secret Leak Guard CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`dotenv-secret-drift-guard--g3c9--p07`](./projects/dotenv-secret-drift-guard--g3c9--p07/README.md) |
+| `20261230-g3c9` | P08 | **CSV Schema Inference & Anomaly Profiler CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`csv-schema-anomaly-profiler--g3c9--p08`](./projects/csv-schema-anomaly-profiler--g3c9--p08/README.md) |
+| `20261230-g3c9` | P09 | **Cron Schedule Collision & Thundering-Herd Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`cron-schedule-collision-auditor--g3c9--p09`](./projects/cron-schedule-collision-auditor--g3c9--p09/README.md) |
+| `20261230-g3c9` | P10 | **Interactive Digital Logic Gate & Latch Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`circuit-logic-gate-sandbox--g3c9--p10`](./projects/circuit-logic-gate-sandbox--g3c9--p10/README.md) |
+| `20261230-g3c9` | P11 | **Spatial-Hash Boids & Predator-Prey Ecosystem Simulator** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`boids-predator-ecosystem-sim--g3c9--p11`](./projects/boids-predator-ecosystem-sim--g3c9--p11/README.md) |
+| `20261230-g3c9` | P12 | **Euclidean Polyrhythm & Bjorklund Sequencer** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`euclidean-polyrhythm-sequencer--g3c9--p12`](./projects/euclidean-polyrhythm-sequencer--g3c9--p12/README.md) |
+| `20261230-g3c9` | P13 | **SVG Weighted Voronoi Stippling Studio (Lloyd Relaxation)** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`svg-voronoi-stipple-studio--g3c9--p13`](./projects/svg-voronoi-stipple-studio--g3c9--p13/README.md) |
+| `20261230-g3c9` | P14 | **RAG Chunking & Hybrid Retrieval Benchmark (BM25 vs Truncated-LSA vs RRF)** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`rag-chunking-retrieval-bench--g3c9--p14`](./projects/rag-chunking-retrieval-bench--g3c9--p14/README.md) |
+| `20261230-g3c9` | P15 | **CPU Perspective-Correct Software Rasterizer & Z-Buffer** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`software-rasterizer-zbuf-cpu--g3c9--p15`](./projects/software-rasterizer-zbuf-cpu--g3c9--p15/README.md) |
+| `20261230-g3c9` | P16 | **Deterministic Raft Consensus & Network Partition Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`raft-consensus-partition-sim--g3c9--p16`](./projects/raft-consensus-partition-sim--g3c9--p16/README.md) |
