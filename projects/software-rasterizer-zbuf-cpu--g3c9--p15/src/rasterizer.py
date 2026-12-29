@@ -10,9 +10,15 @@ from PIL import Image
 
 def look_at(eye: np.ndarray, target: np.ndarray, up: np.ndarray) -> np.ndarray:
     f = target - eye
-    f = f / np.linalg.norm(f)
+    fn = np.linalg.norm(f)
+    f = f / (fn if fn > 1e-12 else 1.0)
     r = np.cross(f, up)
-    r = r / np.linalg.norm(r)
+    rn = np.linalg.norm(r)
+    if rn < 1e-8:
+        alt_up = np.array([0.0, 0.0, 1.0]) if abs(f[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+        r = np.cross(f, alt_up)
+        rn = np.linalg.norm(r)
+    r = r / rn
     u = np.cross(r, f)
     m = np.eye(4, dtype=np.float64)
     m[0, :3] = r
@@ -67,7 +73,7 @@ class SoftwareRasterizer:
         self.color[:, :, 1] = 0.11 + 0.14 * ys
         self.color[:, :, 2] = 0.20 + 0.22 * ys
 
-    def draw_triangle(self, v_clip, v_norm, v_uv, base_color: np.ndarray, checker: bool = False, light_dir=None):
+    def draw_triangle(self, v_clip, v_norm, v_uv, base_color: np.ndarray, checker: bool = False, light_dir=None, cull_backfaces: bool = False):
         if light_dir is None:
             light_dir = np.array([0.55, 0.72, 0.42])
             light_dir /= np.linalg.norm(light_dir)
@@ -86,7 +92,7 @@ class SoftwareRasterizer:
 
             # Backface / degenerate check in screen space
             area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0])
-            if abs(area) < 1e-6:
+            if abs(area) < 1e-6 or (cull_backfaces and area > 0.0):
                 continue
 
             min_x = max(0, int(math.floor(min(sx))))

@@ -1,0 +1,8 @@
+# V0–V3 Iteration Log — P09 (`cron-schedule-collision-auditor--g3c9--p09`)
+
+- **V0 (Research & Slot Claim)**: Verified ≥3 open-source/paper references and registered slot `P09` on `lab/coordination` with zero overlap against `codex-random`, Batch 1 (`20261230-g1a4`), and Batch 2 (`20261230-g2b7`).
+- **V1 (Working Prototype & Initial Verification)**: Implemented `src/cron_auditor.py` and initial test suite; passed all V1 tests and committed on `batch/20261230-g3c9`.
+- **V2 (Independent Review Remediation)**: Addressed all findings raised by 1 independent reviewer (Real-Demand CLI Adversarial Audit):
+- Implemented full `start/step` expansion, `JAN`–`DEC`/`SUN`–`SAT` name parsing, and standard `@macro` expansion.
+- Guaranteed strictly unique jitter minute offsets across colliding jobs without modulo wrap collisions.
+- **V3 (Documentation & Packaging)**: Re-verified full regression suite (`PASS`), generated `project.json`, `README.md`, `docs/review.md`, and `docs/iterations.md`, and prepared `--no-ff` merge into `main`.

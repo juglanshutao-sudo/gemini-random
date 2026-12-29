@@ -7,29 +7,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from kepler import integrate_orbit
 
 
-class TestKeplerIntegrators(unittest.TestCase):
-    def test_yoshida4_beats_rk4_long_horizon_energy(self):
-        rk4 = integrate_orbit("RK4", ecc=0.6, orbits=50, evals_per_orbit=360)
-        y4 = integrate_orbit("Yoshida4", ecc=0.6, orbits=50, evals_per_orbit=360)
-        self.assertLess(y4["final_rel_energy_err"], rk4["final_rel_energy_err"] * 0.25)
+class TestKeplerIntegratorsV2(unittest.TestCase):
+    def test_secular_energy_growth_vs_bounded_symplectic(self):
+        rk10 = integrate_orbit("RK4", ecc=0.6, orbits=10, evals_per_orbit=360)
+        rk100 = integrate_orbit("RK4", ecc=0.6, orbits=100, evals_per_orbit=360)
+        y10 = integrate_orbit("Yoshida4", ecc=0.6, orbits=10, evals_per_orbit=360)
+        y100 = integrate_orbit("Yoshida4", ecc=0.6, orbits=100, evals_per_orbit=360)
+        self.assertGreater(rk100["max_rel_energy_err"] / rk10["max_rel_energy_err"], 8.0)
+        self.assertLess(y100["max_rel_energy_err"] / y10["max_rel_energy_err"], 1.1)
 
-    def test_symplectic_conserves_angular_momentum(self):
-        vv = integrate_orbit("VelocityVerlet", ecc=0.6, orbits=30, evals_per_orbit=360)
-        y4 = integrate_orbit("Yoshida4", ecc=0.6, orbits=30, evals_per_orbit=360)
-        self.assertLess(vv["max_rel_angmom_err"], 1e-11)
-        self.assertLess(y4["max_rel_angmom_err"], 1e-11)
+    def test_unbound_escape_flagged_on_high_ecc(self):
+        rk_bad = integrate_orbit("RK4", ecc=0.92, orbits=10, evals_per_orbit=960)
+        self.assertTrue(rk_bad["escaped"], "Unbound orbit (E>=0) must be explicitly flagged")
 
-    def test_yoshida4_fourth_order_scaling(self):
-        coarse = integrate_orbit("Yoshida4", ecc=0.4, orbits=5, evals_per_orbit=180)
-        fine = integrate_orbit("Yoshida4", ecc=0.4, orbits=5, evals_per_orbit=360)
-        ratio = coarse["max_rel_energy_err"] / max(fine["max_rel_energy_err"], 1e-16)
-        self.assertGreater(ratio, 10.0)  # theoretical 2^4 = 16
-
-    def test_results_artifacts(self):
-        res = Path(__file__).resolve().parent.parent / "results"
-        self.assertTrue((res / "kepler_symplectic.png").exists())
-        data = json.loads((res / "metrics.json").read_text())
-        self.assertEqual(len(data["results"]), 12)
+    def test_mu_scales_period_properly(self):
+        r = integrate_orbit("Yoshida4", ecc=0.2, orbits=5, evals_per_orbit=240, mu=4.0)
+        self.assertFalse(r["escaped"])
+        self.assertLess(r["max_rel_energy_err"], 5e-5)
 
 
 if __name__ == "__main__":

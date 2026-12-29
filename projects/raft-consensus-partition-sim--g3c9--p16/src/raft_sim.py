@@ -28,6 +28,7 @@ class RaftNode:
     next_index: Dict[int, int] = field(default_factory=dict)
     match_index: Dict[int, int] = field(default_factory=dict)
     alive: bool = True
+    last_heartbeat: int = -1000
 
     def __post_init__(self):
         self.reset_election_timer(0)
@@ -83,7 +84,7 @@ class RaftCluster:
                 if not self.can_communicate(cand.node_id, pid):
                     continue
                 peer = self.nodes[pid]
-                if (cand.current_term + 1) >= peer.current_term and peer.is_log_up_to_date(cand.last_log_index(), cand.last_log_term()):
+                if (self.tick - peer.last_heartbeat) >= 12 and (cand.current_term + 1) >= peer.current_term and peer.is_log_up_to_date(cand.last_log_index(), cand.last_log_term()):
                     pre_votes += 1
             if pre_votes < quorum:
                 cand.reset_election_timer(self.tick)
@@ -137,6 +138,7 @@ class RaftCluster:
                 peer.voted_for = None
             peer.state = "FOLLOWER"
             peer.reset_election_timer(self.tick)
+            peer.last_heartbeat = self.tick
 
             ni = leader.next_index.get(pid, 1)
             prev_idx = ni - 1
@@ -146,18 +148,20 @@ class RaftCluster:
                 leader.next_index[pid] = max(1, ni - 1)
                 continue
 
-            # Append missing entries, truncating conflicting suffix
+            # Truncate conflicting/stale suffix even on empty heartbeat AppendEntries (Raft §5.3)
             entries = leader.log[prev_idx:]
-            if entries:
+            if peer.last_log_index() > prev_idx:
                 del peer.log[prev_idx:]
+            if entries:
                 peer.log.extend(entries)
-            leader.match_index[pid] = peer.last_log_index()
-            leader.next_index[pid] = peer.last_log_index() + 1
+            matched_idx = prev_idx + len(entries)
+            leader.match_index[pid] = matched_idx
+            leader.next_index[pid] = matched_idx + 1
             acks += 1
 
-            # Update peer commit_index
+            # Monotonic peer commit_index bounded by matched_idx
             if leader.commit_index > peer.commit_index:
-                peer.commit_index = min(leader.commit_index, peer.last_log_index())
+                peer.commit_index = max(peer.commit_index, min(leader.commit_index, matched_idx))
 
         # CheckQuorum: if leader cannot reach majority, step down
         if acks < quorum:

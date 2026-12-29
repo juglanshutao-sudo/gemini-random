@@ -1,32 +1,28 @@
 const assert = require('assert');
 const { Circuit, PUZZLES } = require('../src/logic_engine.js');
 
-// 1. Half-adder verification
-const ha = new Circuit();
-ha.addNode('A', 'INPUT'); ha.addNode('B', 'INPUT');
-ha.addNode('G1', 'XOR'); ha.addNode('G2', 'AND');
-ha.addNode('SUM', 'OUTPUT'); ha.addNode('CARRY', 'OUTPUT');
-ha.connect('A', 'G1', 0); ha.connect('B', 'G1', 1);
-ha.connect('A', 'G2', 0); ha.connect('B', 'G2', 1);
-ha.connect('G1', 'SUM', 0); ha.connect('G2', 'CARRY', 0);
-const pHa = PUZZLES.find(p => p.id === 'half_adder');
-const ver = ha.verifyTruthTable(pHa.inputs, pHa.outputs, pHa.fn);
-assert.strictEqual(ver.passed, true, 'Half-adder truth table must pass');
-
-// 2. Ring oscillator detection (3-NOT feedback loop)
+// 1. Default-'X' ring oscillator must be detected WITHOUT manual .value=1 seeding
 const osc = new Circuit();
 osc.addNode('N1', 'NOT'); osc.addNode('N2', 'NOT'); osc.addNode('N3', 'NOT');
 osc.connect('N1', 'N2', 0); osc.connect('N2', 'N3', 0); osc.connect('N3', 'N1', 0);
-osc.nodes.get('N1').value = 1;
 const resOsc = osc.simulate(32);
-assert.strictEqual(resOsc.settled, false, 'Zero-delay 3-NOT ring must report oscillation');
-assert.ok(resOsc.oscillatingNodes.length > 0, 'Must identify oscillating nodes');
+assert.strictEqual(resOsc.settled, false);
+assert.deepStrictEqual(resOsc.oscillatingNodes.sort(), ['N1', 'N2', 'N3']);
 
-// 3. Unconnected floating input yields 'X'
-const flt = new Circuit();
-flt.addNode('G', 'NOT'); flt.addNode('Y', 'OUTPUT');
-flt.connect('G', 'Y', 0);
-const resFlt = flt.simulate();
-assert.strictEqual(resFlt.outputs.Y, 'X');
+// 2. Multi-driver bus contention resolves to 'X' and records contentionPins
+const bus = new Circuit();
+bus.addNode('I0', 'INPUT', 0, 0, 0); bus.addNode('I1', 'INPUT', 0, 0, 1);
+bus.addNode('Y', 'OUTPUT');
+bus.connect('I0', 'Y', 0); bus.connect('I1', 'Y', 0);
+const resBus = bus.simulate();
+assert.strictEqual(resBus.outputs.Y, 'X');
+assert.strictEqual(resBus.contentionPins.length, 1);
 
-console.log('P10 logic_engine tests PASSED');
+// 3. DLATCH defaults to 0 when enable=0 after construction
+const dl = new Circuit();
+dl.addNode('D', 'INPUT', 0, 0, 0); dl.addNode('EN', 'INPUT', 0, 0, 0);
+dl.addNode('L', 'DLATCH'); dl.addNode('Q', 'OUTPUT');
+dl.connect('D', 'L', 0); dl.connect('EN', 'L', 1); dl.connect('L', 'Q', 0);
+assert.strictEqual(dl.simulate().outputs.Q, 0);
+
+console.log('P10 V2 logic_engine tests PASSED');

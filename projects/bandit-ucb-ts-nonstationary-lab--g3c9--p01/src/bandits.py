@@ -1,9 +1,9 @@
-"""Non-stationary Multi-Armed Bandit algorithms and environments."""
+"""Non-stationary Multi-Armed Bandit algorithms and environments (V2)."""
 from __future__ import annotations
 import math
 from collections import deque
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 import numpy as np
 
 
@@ -17,8 +17,18 @@ class BanditEnv:
         raise NotImplementedError
 
 
+class StationaryEnv(BanditEnv):
+    """Stationary control environment to quantify the forgetting penalty (no-free-lunch)."""
+    def __init__(self, horizon: int = 2400, n_arms: int = 6):
+        super().__init__("stationary_control", horizon, n_arms)
+        self.probs = np.array([0.78, 0.45, 0.35, 0.12, 0.20, 0.10])
+
+    def probs_at(self, t: int) -> np.ndarray:
+        return self.probs
+
+
 class AbruptShiftEnv(BanditEnv):
-    """Piecewise-stationary Bernoulli bandit with strict optimal-arm switches."""
+    """Piecewise-stationary Bernoulli bandit with strict sleeper-arm optimal switches."""
     def __init__(self, horizon: int = 2400, n_arms: int = 6):
         super().__init__("abrupt_shift", horizon, n_arms)
         self.regimes = [
@@ -82,7 +92,7 @@ class EpsilonGreedy(BanditPolicy):
 
 
 class UCB1(BanditPolicy):
-    def __init__(self, n_arms: int, rng: np.random.Generator, c: float = 1.0):
+    def __init__(self, n_arms: int, rng: np.random.Generator, c: float = math.sqrt(2.0)):
         super().__init__(n_arms, rng)
         self.name = "UCB1"
         self.c = c
@@ -102,22 +112,23 @@ class UCB1(BanditPolicy):
 
 
 class DiscountedUCB(BanditPolicy):
-    """Garivier & Moulines (2011) Discounted-UCB."""
-    def __init__(self, n_arms: int, rng: np.random.Generator, gamma: float = 0.985, xi: float = 0.6):
+    """Garivier & Moulines (2011) Discounted-UCB with configurable B & xi > 0.5."""
+    def __init__(self, n_arms: int, rng: np.random.Generator, gamma: float = 0.993, xi: float = 0.6, B: float = 0.5):
         super().__init__(n_arms, rng)
         self.name = f"D-UCB(g={gamma})"
         self.gamma = gamma
         self.xi = xi
+        self.B = B
         self.d_counts = np.zeros(n_arms, dtype=np.float64)
         self.d_sums = np.zeros(n_arms, dtype=np.float64)
 
     def select(self, t: int) -> int:
         if t < self.n_arms:
             return t
-        n_total = max(float(np.sum(self.d_counts)), 1.0)
+        n_total = max(float(np.sum(self.d_counts)), 2.0)
         safe_counts = np.maximum(self.d_counts, 1e-12)
         means = self.d_sums / safe_counts
-        bonus = np.sqrt(self.xi * math.log(max(n_total, 2.0)) / safe_counts)
+        bonus = 2.0 * self.B * np.sqrt(self.xi * math.log(n_total) / safe_counts)
         return int(np.argmax(means + bonus))
 
     def update(self, arm: int, reward: float) -> None:
@@ -128,8 +139,8 @@ class DiscountedUCB(BanditPolicy):
 
 
 class SlidingWindowUCB(BanditPolicy):
-    """Garivier & Moulines (2011) Sliding-Window UCB over global window tau."""
-    def __init__(self, n_arms: int, rng: np.random.Generator, tau: int = 160, xi: float = 0.6):
+    """Garivier & Moulines (2011) Sliding-Window UCB with randomized zero-arm tie breaking."""
+    def __init__(self, n_arms: int, rng: np.random.Generator, tau: int = 240, xi: float = 0.6):
         super().__init__(n_arms, rng)
         self.name = f"SW-UCB(tau={tau})"
         self.tau = tau
@@ -143,7 +154,7 @@ class SlidingWindowUCB(BanditPolicy):
             return t
         zero_arms = np.where(self.w_counts == 0)[0]
         if len(zero_arms) > 0:
-            return int(zero_arms[0])
+            return int(self.rng.choice(zero_arms))
         n_win = max(len(self.window), 2)
         means = self.w_sums / self.w_counts
         bonus = np.sqrt(self.xi * math.log(n_win) / self.w_counts)
@@ -177,7 +188,7 @@ class ThompsonSampling(BanditPolicy):
 
 class DiscountedTS(BanditPolicy):
     """Raj & Kalyani (2017) Discounted Thompson Sampling."""
-    def __init__(self, n_arms: int, rng: np.random.Generator, gamma: float = 0.985):
+    def __init__(self, n_arms: int, rng: np.random.Generator, gamma: float = 0.993):
         super().__init__(n_arms, rng)
         self.name = f"D-TS(g={gamma})"
         self.gamma = gamma

@@ -1,0 +1,23 @@
+# Gemini Random Batch Report — `20261230-g3c9`
+
+- **Batch ID**: `20261230-g3c9` (short `g3c9`)
+- **Branch**: `batch/20261230-g3c9` -> merged `--no-ff` into `main`
+- **Quota Audit**:
+  - Total new projects: **16/16** (zero overlap with `codex-random`, Batch 1 `20261230-g1a4`, or Batch 2 `20261230-g2b7`; cumulative **48** indexed projects)
+  - Exploration R&D projects: **4/4** (`P01`–`P04`, each audited by **3 distinct independent subagent reviewers**: R&D Fairness, Math/Code, Stats/Counterexamples)
+  - Real-Demand practical CLI tools: **5/5** (`P05`–`P09`, each grounded in verified 2023–2026 GitHub issues)
+  - Interactive / Creative / AI / Systems: **7/7** (`P10`–`P16`, audited by independent reviewers)
+  - Open-source references: **>= 3 verified references** per project (48+ total)
+- **Verification**:
+  - Automated test suites: **16/16 PASS** (12 Python `unittest` suites + 4 Node.js suites, including all V2 regression tests)
+  - Visual verification: 5 generated PNGs (`P01`, `P02`, `P03`, `P04`, `P15`) directly inspected via `view_file` (before & after V2 fixes)
+- **Highlights of V2 Remediation**:
+  - `P01`: Added `StationaryEnv` control, matched `H_eff=200` (`gamma=0.995`, `tau=200`), `xi=0.6`, exact Student-t 95% CI, breakpoint-only recovery.
+  - `P02`: Added `Cuckoo11b(MatchedFPR)`, occupancy-aware theoretical FPR, rollback-safe cuckoo eviction, sticky 4-bit counter guard, SplitMix64 Xor8 hashes.
+  - `P03`: Generalized `T=2*pi*sqrt(a^3/mu)`, explicit `escaped` flag, continuous unwrapped signed periapsis precession, 3-panel plot & 10-vs-100 orbit drift test.
+  - `P04`: Fixed `k==N` and `nprobe==nlist` boundaries, charged LSH `L*b` hyperplane evals, deduplicated HNSW `d_ep`, dual-panel Evals vs Wall-Clock plot.
+  - `P05`–`P09`: Dynamic YAML indentation & compound injection checks (`P05`), block-comment/tagged-dollar-quote/multi-action DDL linting (`P06`), placeholder-bypass-proof secret scanning (`P07`), BOM/sentinel-safe CSV profiling (`P08`), full `start/step` + `@macro` + unique jitter cron auditing (`P09`).
+  - `P10`–`P16`: Static DFS odd-inversion ring oscillator & bus contention (`P10`), dynamic spatial-hash span (`P11`), iterative safe GCD/LCM (`P12`), stranded-stipple rescue (`P13`), OOV-clean RRF + truncated LSA (`P14`), collinear-safe `look_at()` (`P15`), Raft §5.3 heartbeat truncation + PreVote lease (`P16`).
+- **Honest Environment Limitations**:
+  - No GitHub remote credentials (`gh` / SSH / `GITHUB_TOKEN`) in sandbox -> status recorded as `completed_local_pending_remote_push`; full multi-branch Git repository exported as `.tar.gz`.
+  - Headless Chromium screenshot blocked by container zygote/seccomp (`blocked_by_sandbox_chromium_zygote`) for HTML UIs `P10`–`P13`; core JS engines fully verified via Node.js.

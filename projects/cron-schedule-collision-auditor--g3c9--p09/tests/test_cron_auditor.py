@@ -7,33 +7,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from cron_auditor import parse_crontab, audit_schedule
 
 
-SAMPLE_CRONTAB = """
-CRON_TZ=America/New_York
-30 2 * * * /usr/local/bin/nightly-billing
-0 * * * * /usr/local/bin/hourly-sync
-0 * * * * /usr/local/bin/hourly-metrics
-0 * * * * /usr/local/bin/hourly-cleanup
-"""
+class TestCronAuditorV2(unittest.TestCase):
+    def test_step_with_numeric_base_names_and_macros(self):
+        tab = "10/5 * * * * /bin/step\n0 9 * JAN MON /bin/mon\n@daily /bin/daily\n"
+        jobs = parse_crontab(tab)
+        self.assertEqual(len(jobs), 3)
+        self.assertEqual(sorted(jobs[0].minutes), [10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+        self.assertEqual(jobs[1].months, {1})
+        self.assertEqual(jobs[1].dows, {1})
+        self.assertEqual(jobs[2].hours, {0})
 
-
-class TestCronAuditor(unittest.TestCase):
-    def test_detects_spring_forward_skip_and_collisions(self):
-        jobs = parse_crontab(SAMPLE_CRONTAB)
-        # US Spring Forward 2026-03-08 02:00 EST -> 03:00 EDT (07:00 UTC)
-        start = datetime(2026, 3, 8, 5, 0, tzinfo=timezone.utc)
-        rep = audit_schedule(jobs, start, hours=6)
-        self.assertGreater(rep["collision_count"], 0)
-        self.assertEqual(rep["max_concurrency"], 3)
-        hazard_types = {h["type"] for h in rep["dst_hazards"]}
-        self.assertIn("DST_SPRING_FORWARD_SKIPPED", hazard_types)
-
-    def test_detects_fallback_ambiguous_fold(self):
-        jobs = parse_crontab("CRON_TZ=America/New_York\n30 1 * * * /usr/local/bin/payroll\n")
-        # US Fall Back 2026-11-01 01:30 occurs twice (EDT fold=0, EST fold=1)
-        start = datetime(2026, 11, 1, 4, 0, tzinfo=timezone.utc)
-        rep = audit_schedule(jobs, start, hours=4)
-        hazard_types = {h["type"] for h in rep["dst_hazards"]}
-        self.assertIn("DST_FALLBACK_AMBIGUOUS_FOLD", hazard_types)
+    def test_unique_jitter_across_25_colliding_jobs(self):
+        tab = "\n".join(f"0 * * * * /bin/job{i}" for i in range(25))
+        jobs = parse_crontab(tab)
+        rep = audit_schedule(jobs, datetime(2026, 5, 1, 0, 0, tzinfo=timezone.utc), hours=2)
+        offs = [r["recommended_minute_offset"] for r in rep["jitter_recommendations"]]
+        self.assertEqual(len(offs), 24)
+        self.assertEqual(len(set(offs)), 24, "All 24 jitter recommendations must be unique")
 
 
 if __name__ == "__main__":

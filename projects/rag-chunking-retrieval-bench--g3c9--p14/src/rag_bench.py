@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline RAG Chunking & Hybrid Retrieval (BM25 + Dense SVD Cosine + RRF) Benchmark."""
+"""Offline RAG Chunking & Hybrid Retrieval (BM25 + Dense SVD Cosine + RRF) Benchmark (V2)."""
 from __future__ import annotations
 import json
 import math
@@ -10,12 +10,13 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 import numpy as np
 
-
-TOKEN_RE = re.compile(r"[a-z0-9_]+(?:-[a-z0-9_]+)*")
+# Preserve technical identifiers like PG-55P03, fold=1, Recall@10, .env.example
+TOKEN_RE = re.compile(r"[a-z0-9_.\-@=]+")
 
 
 def tokenize(text: str) -> List[str]:
-    return TOKEN_RE.findall(text.lower())
+    raw = [t.strip(".-") for t in TOKEN_RE.findall(text.lower())]
+    return [t for t in raw if t]
 
 
 @dataclass
@@ -43,8 +44,7 @@ def chunk_sentence(doc_id: str, text: str, max_chars: int = 180) -> List[Chunk]:
     for s in sents:
         if buf and len(buf) + len(s) + 1 > max_chars:
             out.append(Chunk(f"{doc_id}#s{idx}", doc_id, buf))
-            idx += 1
-            buf = s
+            idx += 1; buf = s
         else:
             buf = f"{buf} {s}".strip()
     if buf:
@@ -57,20 +57,16 @@ def chunk_markdown(doc_id: str, text: str, max_chars: int = 200) -> List[Chunk]:
     out, idx = [], 0
     for sec in sections:
         if len(sec) <= max_chars:
-            out.append(Chunk(f"{doc_id}#m{idx}", doc_id, sec))
-            idx += 1
+            out.append(Chunk(f"{doc_id}#m{idx}", doc_id, sec)); idx += 1
         else:
             for c in chunk_sentence(doc_id, sec, max_chars=max_chars):
-                out.append(Chunk(f"{doc_id}#m{idx}", doc_id, c.text))
-                idx += 1
+                out.append(Chunk(f"{doc_id}#m{idx}", doc_id, c.text)); idx += 1
     return out
 
 
 class BM25Index:
     def __init__(self, chunks: List[Chunk], k1: float = 1.5, b: float = 0.75):
-        self.chunks = chunks
-        self.k1 = k1
-        self.b = b
+        self.chunks = chunks; self.k1 = k1; self.b = b
         self.toks = [tokenize(c.text) for c in chunks]
         self.lens = [len(t) for t in self.toks]
         self.avgdl = sum(self.lens) / max(1, len(self.lens))
@@ -94,14 +90,14 @@ class BM25Index:
                 idf = math.log(1.0 + (self.n - df + 0.5) / (df + 0.5))
                 f = tf[w]
                 s += idf * (f * (self.k1 + 1.0)) / (f + self.k1 * (1.0 - self.b + self.b * dl / max(1e-9, self.avgdl)))
-            scores.append((idx, s))
-        scores.sort(key=lambda x: x[1], reverse=True)
+            if s > 0.0:
+                scores.append((idx, s))
+        scores.sort(key=lambda x: (-x[1], self.chunks[x[0]].chunk_id))
         return scores
 
 
 class DenseLSAIndex:
-    """Offline TF-IDF + Truncated SVD dense vector index (simulates semantic cosine retrieval)."""
-    def __init__(self, chunks: List[Chunk], dim: int = 16):
+    def __init__(self, chunks: List[Chunk], dim: int = 6):
         self.chunks = chunks
         toks = [tokenize(c.text) for c in chunks]
         vocab = sorted({w for t in toks for w in t})
@@ -116,12 +112,11 @@ class DenseLSAIndex:
                 df[self.w2i[w]] += 1.0
         self.idf = np.log((len(chunks) + 1.0) / (df + 1.0)) + 1.0
         tfidf = mat * self.idf
-        u, s, vt = np.linalg.svd(tfidf, full_matrices=False)
-        k = min(dim, len(s))
-        self.proj = vt[:k].T  # (V, k)
+        _, s, vt = np.linalg.svd(tfidf, full_matrices=False)
+        k = max(1, min(dim, len(s) - 1 if len(s) > 1 else 1))
+        self.proj = vt[:k].T
         emb = tfidf @ self.proj
-        norms = np.linalg.norm(emb, axis=1, keepdims=True) + 1e-12
-        self.emb = emb / norms
+        self.emb = emb / (np.linalg.norm(emb, axis=1, keepdims=True) + 1e-12)
 
     def search(self, query: str) -> List[Tuple[int, float]]:
         q_vec = np.zeros(len(self.w2i), dtype=np.float64)
@@ -131,10 +126,11 @@ class DenseLSAIndex:
         q_emb = q_vec @ self.proj
         q_norm = np.linalg.norm(q_emb)
         if q_norm < 1e-12:
-            return [(i, 0.0) for i in range(len(self.chunks))]
+            return []
         sims = self.emb @ (q_emb / q_norm)
-        order = np.argsort(-sims)
-        return [(int(i), float(sims[i])) for i in order]
+        scored = [(int(i), float(sims[i])) for i in range(len(self.chunks)) if sims[i] > 0.0]
+        scored.sort(key=lambda x: (-x[1], self.chunks[x[0]].chunk_id))
+        return scored
 
 
 def rrf_fuse(rank_lists: List[List[Tuple[int, float]]], chunks: List[Chunk], k_rrf: int = 60, dedup_doc: bool = True) -> List[str]:
@@ -142,7 +138,9 @@ def rrf_fuse(rank_lists: List[List[Tuple[int, float]]], chunks: List[Chunk], k_r
     for rlist in rank_lists:
         seen_doc = set()
         rank = 0
-        for c_idx, _ in rlist:
+        for c_idx, sc in rlist:
+            if sc <= 0.0:
+                continue
             doc_id = chunks[c_idx].doc_id
             if dedup_doc:
                 if doc_id in seen_doc:
@@ -151,7 +149,7 @@ def rrf_fuse(rank_lists: List[List[Tuple[int, float]]], chunks: List[Chunk], k_r
             rank += 1
             key = doc_id if dedup_doc else chunks[c_idx].chunk_id
             scores[key] = scores.get(key, 0.0) + 1.0 / (k_rrf + rank)
-    return [k for k, _ in sorted(scores.items(), key=lambda x: x[1], reverse=True)]
+    return [k for k, _ in sorted(scores.items(), key=lambda x: (-x[1], x[0]))]
 
 
 def eval_metrics(ranked_docs: List[str], relevant: str, k: int = 5) -> Tuple[float, float, float]:
@@ -182,7 +180,7 @@ QUERIES = [
     ("ef_search Recall@10 logarithmic graph hops", "doc_hnsw_ann"),
     ("immutable 9.8 bits per key graph peeling filter", "doc_xor_filter"),
     ("shadow Hamiltonian secular energy drift Yoshida", "doc_symplectic"),
-    ("SEC-002 high-entropy redacting CI logs", "doc_dotenv"),
+    ("SEC-002 high-entropy .env.example CI logs", "doc_dotenv"),
 ]
 
 
@@ -192,7 +190,7 @@ def run_benchmark() -> Dict:
     for cname, fn in chunkers.items():
         chunks = [c for did, txt in CORPUS.items() for c in fn(did, txt)]
         bm25 = BM25Index(chunks)
-        dense = DenseLSAIndex(chunks)
+        dense = DenseLSAIndex(chunks, dim=6)
         for mode in ("bm25", "dense", "hybrid_rrf"):
             mrrs, recs, ndcgs = [], [], []
             for q, rel in QUERIES:
@@ -205,9 +203,7 @@ def run_benchmark() -> Dict:
                 m, r, n = eval_metrics(ranked, rel, k=5)
                 mrrs.append(m); recs.append(r); ndcgs.append(n)
             results.append({
-                "chunker": cname,
-                "num_chunks": len(chunks),
-                "retriever": mode,
+                "chunker": cname, "num_chunks": len(chunks), "retriever": mode,
                 "mrr_at_5": round(sum(mrrs) / len(mrrs), 4),
                 "recall_at_5": round(sum(recs) / len(recs), 4),
                 "ndcg_at_5": round(sum(ndcgs) / len(ndcgs), 4),
@@ -220,4 +216,4 @@ if __name__ == "__main__":
     out_dir.mkdir(parents=True, exist_ok=True)
     rep = run_benchmark()
     (out_dir / "metrics.json").write_text(json.dumps(rep, indent=2), encoding="utf-8")
-    print(f"P14 RAG benchmark complete: {len(rep['results'])} rows.")
+    print(f"P14 V2 RAG benchmark complete: {len(rep['results'])} rows.")

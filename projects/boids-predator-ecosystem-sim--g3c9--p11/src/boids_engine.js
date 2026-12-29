@@ -1,4 +1,4 @@
-// Toroidal Spatial-Hash Boids Flocking + Predator-Prey Ecological Engine
+// Toroidal Spatial-Hash Boids Flocking + Predator-Prey Ecological Engine (V2)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
@@ -26,6 +26,7 @@
       this.visualRange = 55;
       this.protectedRange = 18;
       this.predatorSense = 95;
+      this.captureRadius = 10;
       this.cellSize = Math.max(this.visualRange, this.predatorSense);
       this.maxSpeed = 3.6;
       this.minSpeed = 1.2;
@@ -38,18 +39,11 @@
       this.stepCount = 0;
       for (let i = 0; i < nPrey; i++) {
         const ang = this._rand() * Math.PI * 2;
-        this.prey.push({
-          x: this._rand() * width, y: this._rand() * height,
-          vx: Math.cos(ang) * 2.2, vy: Math.sin(ang) * 2.2,
-        });
+        this.prey.push({ x: this._rand() * width, y: this._rand() * height, vx: Math.cos(ang) * 2.2, vy: Math.sin(ang) * 2.2 });
       }
       for (let i = 0; i < nPred; i++) {
         const ang = this._rand() * Math.PI * 2;
-        this.predators.push({
-          x: this._rand() * width, y: this._rand() * height,
-          vx: Math.cos(ang) * 2.4, vy: Math.sin(ang) * 2.4,
-          energy: 120,
-        });
+        this.predators.push({ x: this._rand() * width, y: this._rand() * height, vx: Math.cos(ang) * 2.4, vy: Math.sin(ang) * 2.4, energy: 120 });
       }
     }
     _rand() {
@@ -65,9 +59,7 @@
       const grid = new Map();
       for (let i = 0; i < list.length; i++) {
         const b = list[i];
-        const cx = Math.floor(b.x / this.cellSize);
-        const cy = Math.floor(b.y / this.cellSize);
-        const k = this._cellKey(cx, cy);
+        const k = this._cellKey(Math.floor(b.x / this.cellSize), Math.floor(b.y / this.cellSize));
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k).push(i);
       }
@@ -76,11 +68,12 @@
     queryNeighbors(grid, list, x, y, radius) {
       const cx = Math.floor(x / this.cellSize);
       const cy = Math.floor(y / this.cellSize);
+      const span = Math.ceil(radius / this.cellSize);
       const r2 = radius * radius;
       const out = [];
       const visited = new Set();
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -span; dy <= span; dy++) {
+        for (let dx = -span; dx <= span; dx++) {
           const k = this._cellKey(cx + dx, cy + dy);
           if (visited.has(k)) continue;
           visited.add(k);
@@ -110,22 +103,15 @@
           const o = this.prey[nb.idx];
           aliX += o.vx; aliY += o.vy;
           cohX += nb.dx; cohY += nb.dy;
-          if (nb.dist < this.protectedRange) {
-            sepX -= nb.dx / nb.dist;
-            sepY -= nb.dy / nb.dist;
-          }
+          if (nb.dist < this.protectedRange) { sepX -= nb.dx / nb.dist; sepY -= nb.dy / nb.dist; }
         }
         let fx = 0, fy = 0;
         if (nbs.length > 0) {
           fx += (cohX / nbs.length) * 0.008 + (aliX / nbs.length - b.vx) * 0.05 + sepX * 0.12;
           fy += (cohY / nbs.length) * 0.008 + (aliY / nbs.length - b.vy) * 0.05 + sepY * 0.12;
         }
-        // Flee predators
         const threats = this.queryNeighbors(predGrid, this.predators, b.x, b.y, this.predatorSense);
-        for (const th of threats) {
-          fx -= (th.dx / th.dist) * 0.35;
-          fy -= (th.dy / th.dist) * 0.35;
-        }
+        for (const th of threats) { fx -= (th.dx / th.dist) * 0.35; fy -= (th.dy / th.dist) * 0.35; }
         [fx, fy] = clampVec(fx, fy, this.maxForce);
         b.vx += fx; b.vy += fy;
         const sp = Math.hypot(b.vx, b.vy);
@@ -138,18 +124,23 @@
         b.y = ((b.y + b.vy) % this.height + this.height) % this.height;
       }
 
-      // Predators chase nearest prey
+      // Rebuild fresh preyGrid after prey move
+      const freshPreyGrid = this.buildHash(this.prey);
+      const pMin = this.minSpeed * 0.9;
+      const pMax = this.maxSpeed * 0.92;
       for (const p of this.predators) {
-        const targets = this.queryNeighbors(preyGrid, this.prey, p.x, p.y, this.predatorSense * 1.4);
+        p.energy = Math.max(0, p.energy - 0.15);
+        const targets = this.queryNeighbors(freshPreyGrid, this.prey, p.x, p.y, this.predatorSense * 1.4);
         if (targets.length > 0) {
           targets.sort((a, b) => a.dist - b.dist);
           const t = targets[0];
           const [fx, fy] = clampVec((t.dx / t.dist) * 0.25, (t.dy / t.dist) * 0.25, this.maxForce * 0.9);
           p.vx += fx; p.vy += fy;
+          if (t.dist <= this.captureRadius) p.energy = Math.min(200, p.energy + 25);
         }
         const sp = Math.hypot(p.vx, p.vy);
-        const pMax = this.maxSpeed * 0.92;
         if (sp > pMax) { p.vx = (p.vx / sp) * pMax; p.vy = (p.vy / sp) * pMax; }
+        else if (sp < pMin && sp > 1e-9) { p.vx = (p.vx / sp) * pMin; p.vy = (p.vy / sp) * pMin; }
         p.x = ((p.x + p.vx) % this.width + this.width) % this.width;
         p.y = ((p.y + p.vy) % this.height + this.height) % this.height;
       }

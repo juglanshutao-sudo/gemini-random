@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""Offline GitHub Actions workflow security & reliability auditor."""
+"""Offline GitHub Actions workflow security & reliability auditor (V2)."""
 from __future__ import annotations
 import argparse
 import json
 import re
-import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 UNTRUSTED_EXPR_RE = re.compile(
-    r"\$\{\{\s*github\.event\.(?:issue\.title|issue\.body|pull_request\.title|pull_request\.body|"
-    r"pull_request\.head\.ref|comment\.body|review\.body|head_commit\.message|discussion\.title|"
-    r"discussion\.body)\s*\}\}"
+    r"\$\{\{.*?\bgithub\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref)|"
+    r"comment\.body|review\.body|head_commit\.message|discussion\.(?:title|body))\b.*?\}\}"
 )
 USES_RE = re.compile(r"^\s*-?\s*uses:\s*['\"]?([^'\"\s#]+)['\"]?")
 SHA40_RE = re.compile(r"@[0-9a-fA-F]{40}$")
 LOCAL_OR_DOCKER_RE = re.compile(r"^(\./|docker://)")
+BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?\d*$")
 
 
 @dataclass
@@ -36,24 +35,25 @@ def audit_workflow_text(text: str, filename: str = "workflow.yml") -> List[Findi
     has_top_permissions = False
     has_pr_target = False
     pr_target_line = 0
+    in_on_block = False
 
     in_jobs = False
-    current_job = None
+    job_indent: Optional[int] = None
+    prop_indent: Optional[int] = None
+    current_job: Optional[str] = None
     current_job_line = 0
     job_has_timeout = False
     in_run_block = False
     run_indent = 0
     in_checkout_step = False
+    step_indent: Optional[int] = None
 
     def flush_job():
         if current_job and not job_has_timeout:
             findings.append(Finding(
-                rule_id="GHA004",
-                severity="MEDIUM",
-                file=filename,
-                line=current_job_line,
+                rule_id="GHA004", severity="MEDIUM", file=filename, line=current_job_line,
                 message=f"Job '{current_job}' does not set 'timeout-minutes' (defaults to 360m).",
-                remediation="Add 'timeout-minutes: 30' (or appropriate bound) to prevent runaway runner billing.",
+                remediation="Add 'timeout-minutes: 30' to prevent runaway runner billing.",
             ))
 
     for idx, raw in enumerate(lines, start=1):
@@ -66,109 +66,108 @@ def audit_workflow_text(text: str, filename: str = "workflow.yml") -> List[Findi
             if indent > run_indent:
                 if UNTRUSTED_EXPR_RE.search(raw):
                     findings.append(Finding(
-                        rule_id="GHA002",
-                        severity="CRITICAL",
-                        file=filename,
-                        line=idx,
-                        message="Untrusted github.event.* expression interpolated inside multiline 'run:' shell block.",
-                        remediation="Bind the expression to an 'env:' variable and reference \"$VAR\" safely in shell.",
+                        rule_id="GHA002", severity="CRITICAL", file=filename, line=idx,
+                        message="Untrusted github.event.* expression interpolated inside multiline 'run:' block.",
+                        remediation="Bind the expression to an 'env:' variable and reference \"$VAR\" safely.",
                     ))
                 continue
-            else:
-                in_run_block = False
+            in_run_block = False
 
-        if indent == 0 and stripped.startswith("permissions:"):
-            has_top_permissions = True
-            if "write-all" in stripped:
-                findings.append(Finding(
-                    rule_id="GHA003",
-                    severity="HIGH",
-                    file=filename,
-                    line=idx,
-                    message="Top-level 'permissions: write-all' grants excessive GITHUB_TOKEN privileges.",
-                    remediation="Use least-privilege permissions (e.g., 'permissions: { contents: read }').",
-                ))
-
-        if re.search(r"\bpull_request_target\b", stripped):
-            has_pr_target = True
-            pr_target_line = idx
-
-        if indent == 0 and stripped == "jobs:":
-            in_jobs = True
-            continue
-        elif indent == 0 and stripped.endswith(":") and stripped != "jobs:":
-            flush_job()
-            current_job = None
-            in_jobs = False
-
-        if in_jobs and indent == 2 and stripped.endswith(":") and not stripped.startswith("-"):
-            flush_job()
-            current_job = stripped[:-1].strip()
-            current_job_line = idx
-            job_has_timeout = False
-            in_checkout_step = False
+        if indent == 0:
+            in_on_block = False
+            if stripped.startswith("on:"):
+                in_on_block = True
+                if re.search(r"\bpull_request_target\b", stripped):
+                    has_pr_target = True
+                    pr_target_line = idx
+            elif stripped.startswith("permissions:"):
+                has_top_permissions = True
+                if "write-all" in stripped:
+                    findings.append(Finding(
+                        rule_id="GHA003", severity="HIGH", file=filename, line=idx,
+                        message="Top-level 'permissions: write-all' grants excessive GITHUB_TOKEN privileges.",
+                        remediation="Use least-privilege permissions (e.g., 'permissions: { contents: read }').",
+                    ))
+            elif stripped == "jobs:":
+                in_jobs = True
+                continue
+            elif stripped.endswith(":"):
+                flush_job()
+                current_job = None
+                in_jobs = False
             continue
 
-        if in_jobs and current_job:
-            if indent == 4 and stripped.startswith("timeout-minutes:"):
-                job_has_timeout = True
-            if stripped.startswith("permissions:") and "write-all" in stripped:
-                findings.append(Finding(
-                    rule_id="GHA003",
-                    severity="HIGH",
-                    file=filename,
-                    line=idx,
-                    message=f"Job '{current_job}' sets 'permissions: write-all'.",
-                    remediation="Restrict job permissions to the minimal required scopes.",
-                ))
+        if in_on_block:
+            if re.search(r"\bpull_request_target\b", stripped):
+                has_pr_target = True
+                pr_target_line = idx
+            continue
 
-            m_uses = USES_RE.match(raw)
-            if m_uses:
-                ref = m_uses.group(1)
-                in_checkout_step = ref.startswith("actions/checkout@")
-                if not LOCAL_OR_DOCKER_RE.match(ref) and not SHA40_RE.search(ref):
+        if in_jobs:
+            if job_indent is None and stripped.endswith(":") and not stripped.startswith("-"):
+                job_indent = indent
+            if job_indent is not None and indent == job_indent and stripped.endswith(":") and not stripped.startswith("-"):
+                flush_job()
+                current_job = stripped[:-1].strip()
+                current_job_line = idx
+                job_has_timeout = False
+                in_checkout_step = False
+                prop_indent = None
+                step_indent = None
+                continue
+
+            if current_job:
+                if prop_indent is None and indent > (job_indent or 0) and not stripped.startswith("-"):
+                    prop_indent = indent
+                if prop_indent is not None and indent == prop_indent and stripped.startswith("timeout-minutes:"):
+                    job_has_timeout = True
+                if stripped.startswith("permissions:") and "write-all" in stripped:
                     findings.append(Finding(
-                        rule_id="GHA001",
-                        severity="HIGH",
-                        file=filename,
-                        line=idx,
-                        message=f"Action '{ref}' is not pinned to a full 40-char commit SHA.",
-                        remediation="Pin to an immutable commit SHA (e.g., actions/checkout@<40-hex-sha> # v4).",
+                        rule_id="GHA003", severity="HIGH", file=filename, line=idx,
+                        message=f"Job '{current_job}' sets 'permissions: write-all'.",
+                        remediation="Restrict job permissions to minimal scopes.",
+                    ))
+                # Reset checkout context on any new list step item
+                if stripped.startswith("- "):
+                    if step_indent is None or indent <= step_indent:
+                        step_indent = indent
+                        in_checkout_step = False
+
+                m_uses = USES_RE.match(raw)
+                if m_uses:
+                    ref = m_uses.group(1)
+                    in_checkout_step = ref.startswith("actions/checkout@")
+                    if not LOCAL_OR_DOCKER_RE.match(ref) and not SHA40_RE.search(ref):
+                        findings.append(Finding(
+                            rule_id="GHA001", severity="HIGH", file=filename, line=idx,
+                            message=f"Action '{ref}' is not pinned to a full 40-char commit SHA.",
+                            remediation="Pin to an immutable commit SHA (e.g., actions/checkout@<40-hex-sha>).",
+                        ))
+
+                if in_checkout_step and has_pr_target and re.search(r"ref:\s*.*github\.event\.pull_request\.head\.(sha|ref)", stripped):
+                    findings.append(Finding(
+                        rule_id="GHA005", severity="CRITICAL", file=filename, line=idx,
+                        message=f"Dangerous 'pull_request_target' (line {pr_target_line}) checks out untrusted PR head.",
+                        remediation="Switch to 'pull_request' or do not check out untrusted PR head.",
                     ))
 
-            if in_checkout_step and has_pr_target and re.search(r"ref:\s*.*github\.event\.pull_request\.head\.(sha|ref)", stripped):
-                findings.append(Finding(
-                    rule_id="GHA005",
-                    severity="CRITICAL",
-                    file=filename,
-                    line=idx,
-                    message=f"Dangerous 'pull_request_target' (line {pr_target_line}) checks out untrusted PR head code.",
-                    remediation="Avoid checking out PR head in pull_request_target, or switch to 'pull_request' trigger.",
-                ))
-
-            m_run = re.match(r"^(\s*)(?:-\s*)?run:\s*(.*)$", raw)
-            if m_run:
-                val = m_run.group(2).strip()
-                if val in ("|", "|-", "|+", ">", ">-", ">+"):
-                    in_run_block = True
-                    run_indent = indent
-                elif UNTRUSTED_EXPR_RE.search(val):
-                    findings.append(Finding(
-                        rule_id="GHA002",
-                        severity="CRITICAL",
-                        file=filename,
-                        line=idx,
-                        message="Untrusted github.event.* expression interpolated inside inline 'run:' command.",
-                        remediation="Pass via step 'env:' and quote \"$ENV_VAR\" in shell.",
-                    ))
+                m_run = re.match(r"^(\s*)(?:-\s*)?run:\s*(.*)$", raw)
+                if m_run:
+                    val = m_run.group(2).strip()
+                    if BLOCK_SCALAR_RE.match(val):
+                        in_run_block = True
+                        run_indent = indent
+                    elif UNTRUSTED_EXPR_RE.search(val):
+                        findings.append(Finding(
+                            rule_id="GHA002", severity="CRITICAL", file=filename, line=idx,
+                            message="Untrusted github.event.* expression interpolated inside inline 'run:'.",
+                            remediation="Pass via step 'env:' and quote \"$ENV_VAR\" in shell.",
+                        ))
 
     flush_job()
-    if not has_top_permissions and in_jobs is not None:
+    if not has_top_permissions:
         findings.append(Finding(
-            rule_id="GHA003",
-            severity="MEDIUM",
-            file=filename,
-            line=1,
+            rule_id="GHA003", severity="MEDIUM", file=filename, line=1,
             message="Missing top-level 'permissions:' block; inherits repository default GITHUB_TOKEN scopes.",
             remediation="Declare explicit top-level 'permissions: { contents: read }'.",
         ))
@@ -181,15 +180,11 @@ def to_sarif(findings: List[Finding]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": "github-actions-workflow-auditor", "version": "1.0.0"}},
+            "tool": {"driver": {"name": "github-actions-workflow-auditor", "version": "2.0.0"}},
             "results": [{
-                "ruleId": f.rule_id,
-                "level": sev_map.get(f.severity, "warning"),
+                "ruleId": f.rule_id, "level": sev_map.get(f.severity, "warning"),
                 "message": {"text": f.message},
-                "locations": [{"physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
-                    "region": {"startLine": f.line},
-                }}],
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.file}, "region": {"startLine": f.line}}}],
             } for f in findings],
         }],
     }
@@ -197,11 +192,10 @@ def to_sarif(findings: List[Finding]) -> dict:
 
 def main(argv: List[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Offline GitHub Actions workflow security & reliability auditor")
-    ap.add_argument("paths", nargs="+", help="Workflow YAML file(s) or directory")
+    ap.add_argument("paths", nargs="+")
     ap.add_argument("--format", choices=["text", "json", "sarif"], default="text")
     ap.add_argument("--fail-on", choices=["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
     args = ap.parse_args(argv)
-
     files: List[Path] = []
     for p_str in args.paths:
         p = Path(p_str)
@@ -209,11 +203,7 @@ def main(argv: List[str] | None = None) -> int:
             files.extend(sorted(list(p.glob("*.yml")) + list(p.glob("*.yaml"))))
         elif p.is_file():
             files.append(p)
-
-    all_findings: List[Finding] = []
-    for fpath in files:
-        all_findings.extend(audit_workflow_text(fpath.read_text(encoding="utf-8"), str(fpath)))
-
+    all_findings = [f for fp in files for f in audit_workflow_text(fp.read_text(encoding="utf-8"), str(fp))]
     if args.format == "json":
         print(json.dumps({"findings": [asdict(f) for f in all_findings]}, indent=2))
     elif args.format == "sarif":
@@ -221,12 +211,8 @@ def main(argv: List[str] | None = None) -> int:
     else:
         for f in all_findings:
             print(f"[{f.severity}] {f.rule_id} {f.file}:{f.line} — {f.message}")
-        if not all_findings:
-            print("No workflow issues found.")
-
     rank = {"NONE": 99, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-    thresh = rank[args.fail_on]
-    return 1 if any(rank.get(f.severity, 0) >= thresh for f in all_findings) else 0
+    return 1 if any(rank.get(f.severity, 0) >= rank[args.fail_on] for f in all_findings) else 0
 
 
 if __name__ == "__main__":
