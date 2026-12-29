@@ -1,0 +1,12 @@
+const assert = require("assert");
+const { generateLineConfigs, solveNonogram } = require("../src/nonogram_solver.js");
+assert.strictEqual(generateLineConfigs(3, [0], [0,0,0]).length, 1);
+const heart = solveNonogram([[1,1],[5],[5],[3],[1]], [[2],[4],[4],[4],[2]]);
+assert.strictEqual(heart.solved, true);
+assert.strictEqual(heart.unique, true);
+const ambig = solveNonogram([[1],[1]], [[1],[1]]);
+assert.strictEqual(ambig.solved, true);
+assert.strictEqual(ambig.unique, false);
+const contra = solveNonogram([[2],[0]], [[1],[0]]);
+assert.strictEqual(contra.contradictory, true);
+console.log("P11 Nonogram V2 PASS");

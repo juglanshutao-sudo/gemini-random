@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Halftone &amp; Retro Dithering Studio</title>
+<style>body{background:#0f172a;color:#e2e8f0;font-family:system-ui;padding:16px}canvas{border:1px solid #334155;margin-right:10px}</style>
+</head><body>
+<h2>Ordered Bayer vs Floyd-Steinberg vs Atkinson Dithering Studio</h2>
+<canvas id="c1" width="160" height="160"></canvas>
+<canvas id="c2" width="160" height="160"></canvas>
+<canvas id="c3" width="160" height="160"></canvas>
+<script src="src/dither_core.js"></script>
+<script>
+const W = 160, H = 160, g = new Uint8Array(W * H);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = Math.floor((x / W) * 255);
+function draw(id, arr) {
+  const ctx = document.getElementById(id).getContext("2d"), img = ctx.createImageData(W, H);
+  for (let i = 0; i < arr.length; i++) { img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=arr[i]; img.data[i*4+3]=255; }
+  ctx.putImageData(img, 0, 0);
+}
+draw("c1", bayerDither(g, W, H));
+draw("c2", floydSteinbergDither(g, W, H));
+draw("c3", atkinsonDither(g, W, H));
+</script></body></html>
