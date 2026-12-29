@@ -67,19 +67,29 @@ def parse_sdl(sdl: str) -> Dict[str, dict]:
     for m in pat.finditer(clean):
         kind, name, body = m.group(1), m.group(2), m.group(3)
         if kind == "enum":
-            vals = []
-            for ln in body.splitlines():
-                ln = re.sub(r"@\w+(?:\([^)]*\))?", "", ln).strip()
-                if ln and re.match(r"^[A-Za-z_]\w*$", ln):
-                    vals.append(ln)
+            clean_body = re.sub(r"@\w+(?:\([^)]*\))?", "", body)
+            vals = [tok for tok in re.split(r"[\s,]+", clean_body.strip()) if tok and re.match(r"^[A-Za-z_]\w*$", tok)]
             schema[name] = {"kind": "enum", "values": vals}
         else:
             fields: Dict[str, dict] = {}
-            for ln in body.splitlines():
-                ln = ln.strip()
-                if not ln:
-                    continue
-                fm = re.match(r"^(\w+)(?:\(([^)]*)\))?\s*:\s*([^\s@=]+)(?:\s*=\s*([^@\n]+))?", ln)
+            # Split on newlines or commas outside parentheses
+            entries, buf, depth = [], [], 0
+            for ch in body:
+                if ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth = max(0, depth - 1)
+                if (ch == "\n" or (ch == "," and depth == 0)):
+                    seg = "".join(buf).strip()
+                    if seg:
+                        entries.append(seg)
+                    buf = []
+                else:
+                    buf.append(ch)
+            if "".join(buf).strip():
+                entries.append("".join(buf).strip())
+            for ln in entries:
+                fm = re.match(r"^(\w+)(?:\(([^)]*)\))?\s*:\s*([^\s@=,]+)(?:\s*=\s*([^@\n,]+))?", ln)
                 if fm:
                     fname = fm.group(1)
                     fargs = _parse_args(fm.group(2) or "")

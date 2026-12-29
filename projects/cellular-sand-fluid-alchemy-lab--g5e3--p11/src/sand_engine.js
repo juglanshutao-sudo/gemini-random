@@ -26,6 +26,28 @@ class SandWorld {
     const leftFirst = (this.tickCount & 1) === 0;
     const dirs = leftFirst ? [-1, 1] : [1, -1];
 
+    // Dedicated thermal reaction pass before gravity so adjacent fire+water/oil always interact cleanly
+    for (let y = 0; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++) {
+        const i = this.idx(x, y);
+        if (this.grid[i] !== FIRE || updated[i]) continue;
+        for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+          const nx = x + dx, ny = y + dy;
+          const nb = this.get(nx, ny);
+          if (nb === WATER) {
+            this.set(nx, ny, STEAM);
+            this.set(x, y, EMPTY);
+            updated[i] = 1;
+            updated[this.idx(nx, ny)] = 1;
+            break;
+          } else if (nb === OIL) {
+            this.set(nx, ny, FIRE);
+            updated[this.idx(nx, ny)] = 1;
+          }
+        }
+      }
+    }
+
     // Bottom-up for gravity particles
     for (let y = this.h - 2; y >= 0; y--) {
       for (let xi = 0; xi < this.w; xi++) {
@@ -52,20 +74,7 @@ class SandWorld {
               if (this.get(x + d, y) === EMPTY) { swap(x, y, x + d, y); break; }
             }
           }
-        } else if (m === FIRE) {
-          // React with adjacent water -> steam, oil -> fire
-          for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
-            const nb = this.get(x + dx, y + dy);
-            if (nb === WATER) {
-              this.set(x + dx, y + dy, STEAM);
-              this.set(x, y, EMPTY);
-              updated[i] = 1;
-              break;
-            } else if (nb === OIL) {
-              this.set(x + dx, y + dy, FIRE);
-            }
-          }
-        }
+
       }
     }
     // Top-down for rising steam
