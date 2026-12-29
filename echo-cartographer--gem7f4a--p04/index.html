@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Echo Cartographer — Acoustic Sonar Stealth Roguelite</title>
+<style>
+  :root { --bg:#04060a; --panel:#0d121d; --line:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --cyan:#22d3ee; --red:#f43f5e; --amber:#f59e0b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:grid; grid-template-columns:280px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:1.1rem; color:var(--cyan); letter-spacing:0.05em; }
+  .sub { margin:4px 0 0; font-size:0.78rem; color:var(--muted); line-height:1.45; }
+  .sec { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:7px; font-size:0.8rem; }
+  .sec h2 { margin:0; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  button, input { background:#162033; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 10px; font-size:0.8rem; }
+  button { cursor:pointer; } button:hover { border-color:var(--cyan); }
+  main { position:relative; display:flex; align-items:center; justify-content:center; background:#020306; }
+  canvas { display:block; border:1px solid var(--line); background:#010204; }
+  .hud { position:absolute; top:14px; left:16px; background:rgba(7,10,18,0.84); border:1px solid var(--line); border-radius:8px; padding:7px 14px; font-family:ui-monospace,monospace; font-size:0.8rem; display:flex; gap:16px; }
+  .hud strong { color:var(--cyan); }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>ECHO CARTOGRAPHER</h1>
+    <p class="sub">Navigate pitch-black caverns by bouncing real 2D acoustic sonar rays. Every ping illuminates stone &amp; crystal walls—and alerts blind stalkers.</p>
+  </div>
+  <div class="sec">
+    <h2>Seed &amp; Run</h2>
+    <input id="seed-in" value="4207" />
+    <button onclick="startRun()">New Seeded Run</button>
+  </div>
+  <div class="sec">
+    <h2>Controls</h2>
+    <div><strong>WASD / Arrows</strong>: Creep silently</div>
+    <div><strong>Space</strong>: 360° Sonar Ping (Loud)</div>
+    <div><strong>Click Canvas</strong>: Directional Ping (Quiet)</div>
+    <div><strong>E</strong>: Throw Acoustic Decoy</div>
+  </div>
+  <div class="sec">
+    <h2>Acoustic Materials</h2>
+    <div style="color:#38bdf8">■ Stone: crisp bounce (0.82)</div>
+    <div style="color:#a78bfa">■ Crystal: resonant long echo (0.95)</div>
+    <div style="color:#34d399">■ Moss: absorbs sound (0.35)</div>
+    <div style="color:#f43f5e">● Stalker: hunts loudest echo</div>
+  </div>
+</aside>
+<main>
+  <canvas id="game" width="820" height="600"></canvas>
+  <div class="hud">
+    <span>Floor: <strong id="h-floor">1</strong></span>
+    <span>Decoys: <strong id="h-dec">2</strong></span>
+    <span>Pings: <strong id="h-pings">0</strong></span>
+    <span>Status: <strong id="h-status">Exploring</strong></span>
+  </div>
+</main>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+function mulberry32(a) {
+  return function() {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+let rng = mulberry32(4207);
+let floor = 1, pings = 0, decoys = 2, alive = true, won = false;
+let player = { x: 70, y: 300, r: 9 };
+let exitPos = { x: 750, y: 300, r: 16 };
+let walls = [];
+let enemies = [];
+let rays = [];
+let hitSparks = [];
+const keys = {};
+
+const MATS = {
+  stone: { refl: 0.82, color: '#38bdf8' },
+  crystal: { refl: 0.95, color: '#a78bfa' },
+  moss: { refl: 0.35, color: '#34d399' }
+};
+
+function generateFloor(seedVal, flr) {
+  rng = mulberry32(seedVal + flr * 997);
+  walls = [
+    { x1: 12, y1: 12, x2: W - 12, y2: 12, mat: 'stone' },
+    { x1: W - 12, y1: 12, x2: W - 12, y2: H - 12, mat: 'stone' },
+    { x1: W - 12, y1: H - 12, x2: 12, y2: H - 12, mat: 'stone' },
+    { x1: 12, y1: H - 12, x2: 12, y2: 12, mat: 'stone' }
+  ];
+  const matKeys = ['stone', 'stone', 'crystal', 'moss'];
+  for (let i = 0; i < 14 + flr * 2; i++) {
+    const cx = 130 + rng() * (W - 260);
+    const cy = 60 + rng() * (H - 120);
+    const len = 60 + rng() * 110;
+    const ang = rng() * Math.PI;
+    const dx = Math.cos(ang) * len * 0.5, dy = Math.sin(ang) * len * 0.5;
+    walls.push({ x1: cx - dx, y1: cy - dy, x2: cx + dx, y2: cy + dy, mat: matKeys[Math.floor(rng() * matKeys.length)] });
+  }
+  player = { x: 56, y: 80 + rng() * (H - 160), r: 9 };
+  exitPos = { x: W - 56, y: 80 + rng() * (H - 160), r: 16 };
+  enemies = [];
+  for (let e = 0; e < Math.min(5, 1 + flr); e++) {
+    enemies.push({
+      x: 240 + rng() * (W - 360),
+      y: 80 + rng() * (H - 160),
+      r: 11,
+      target: null,
+      alert: 0,
+      speed: 1.05 + flr * 0.14
+    });
+  }
+  rays = [];
+  hitSparks = [];
+  decoys = 2;
+  alive = true; won = false;
+  document.getElementById('h-floor').textContent = flr;
+  document.getElementById('h-dec').textContent = decoys;
+  document.getElementById('h-status').textContent = 'Exploring';
+  emitPing(player.x, player.y, 0, Math.PI * 2, 48, 0.85, false);
+}
+
+function segHit(ox, oy, dx, dy, w) {
+  const sx = w.x2 - w.x1, sy = w.y2 - w.y1;
+  const denom = dx * sy - dy * sx;
+  if (Math.abs(denom) < 1e-6) return null;
+  const qx = w.x1 - ox, qy = w.y1 - oy;
+  const t = (qx * sy - qy * sx) / denom;
+  const u = (qx * dy - qy * dx) / denom;
+  if (t < 0.5 || u < 0 || u > 1) return null;
+  const len = Math.hypot(sx, sy);
+  let nx = -sy / len, ny = sx / len;
+  if (dx * nx + dy * ny > 0) { nx = -nx; ny = -ny; }
+  return { t, hx: ox + dx * t, hy: oy + dy * t, nx, ny, mat: w.mat };
+}
+
+function emitPing(ox, oy, centerAng, arc, count, energy, alertEnemies = true) {
+  pings++;
+  document.getElementById('h-pings').textContent = pings;
+  for (let i = 0; i < count; i++) {
+    const a = centerAng - arc / 2 + (i / count) * arc;
+    rays.push({ x: ox, y: oy, vx: Math.cos(a) * 5.2, vy: Math.sin(a) * 5.2, life: 1.0 * energy, bounces: 3, color: '#22d3ee', trail: [[ox, oy]] });
+  }
+  if (alertEnemies) {
+    const hearRadius = arc > 3 ? 420 : 210;
+    for (const en of enemies) {
+      if (Math.hypot(en.x - ox, en.y - oy) < hearRadius) {
+        en.target = { x: ox, y: oy };
+        en.alert = 1.0;
+      }
+    }
+  }
+}
+
+function distToSeg(px, py, w) {
+  const sx = w.x2 - w.x1, sy = w.y2 - w.y1;
+  const l2 = sx * sx + sy * sy || 1;
+  const t = Math.max(0, Math.min(1, ((px - w.x1) * sx + (py - w.y1) * sy) / l2));
+  return Math.hypot(px - (w.x1 + t * sx), py - (w.y1 + t * sy));
+}
+
+function canMove(nx, ny, r) {
+  if (nx < 20 || nx > W - 20 || ny < 20 || ny > H - 20) return false;
+  for (const w of walls) if (distToSeg(nx, ny, w) < r + 2) return false;
+  return true;
+}
+
+function step() {
+  if (alive && !won) {
+    let mx = 0, my = 0;
+    if (keys['w'] || keys['ArrowUp']) my -= 1;
+    if (keys['s'] || keys['ArrowDown']) my += 1;
+    if (keys['a'] || keys['ArrowLeft']) mx -= 1;
+    if (keys['d'] || keys['ArrowRight']) mx += 1;
+    if (mx || my) {
+      const l = Math.hypot(mx, my);
+      const nx = player.x + (mx / l) * 2.1, ny = player.y + (my / l) * 2.1;
+      if (canMove(nx, player.y, player.r)) player.x = nx;
+      if (canMove(player.x, ny, player.r)) player.y = ny;
+    }
+
+    // Check exit
+    if (Math.hypot(player.x - exitPos.x, player.y - exitPos.y) < player.r + exitPos.r) {
+      floor++;
+      generateFloor(parseInt(document.getElementById('seed-in').value, 10) || 4207, floor);
+      return;
+    }
+
+    // Update enemies
+    for (const en of enemies) {
+      en.alert = Math.max(0, en.alert - 0.004);
+      if (en.target) {
+        const dx = en.target.x - en.x, dy = en.target.y - en.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 10) en.target = null;
+        else {
+          const nx = en.x + (dx / d) * en.speed, ny = en.y + (dy / d) * en.speed;
+          if (canMove(nx, en.y, en.r)) en.x = nx;
+          if (canMove(en.x, ny, en.r)) en.y = ny;
+        }
+      }
+      if (Math.hypot(en.x - player.x, en.y - player.y) < en.r + player.r) {
+        alive = false;
+        document.getElementById('h-status').textContent = `Caught on Floor ${floor}! Press New Run`;
+      }
+    }
+  }
+
+  // Advance acoustic rays
+  for (let i = rays.length - 1; i >= 0; i--) {
+    const r = rays[i];
+    const spd = Math.hypot(r.vx, r.vy);
+    const dx = r.vx / spd, dy = r.vy / spd;
+    let best = null;
+    for (const w of walls) {
+      const h = segHit(r.x, r.y, dx, dy, w);
+      if (h && h.t <= spd && (!best || h.t < best.t)) best = h;
+    }
+    if (best) {
+      const m = MATS[best.mat];
+      r.trail.push([best.hx, best.hy]);
+      hitSparks.push({ x: best.hx, y: best.hy, color: m.color, life: 1.0 });
+      const dot = r.vx * best.nx + r.vy * best.ny;
+      r.vx -= 2 * dot * best.nx;
+      r.vy -= 2 * dot * best.ny;
+      r.x = best.hx + best.nx * 0.8;
+      r.y = best.hy + best.ny * 0.8;
+      r.life *= m.refl;
+      r.color = m.color;
+      r.bounces--;
+    } else {
+      r.x += r.vx; r.y += r.vy;
+      r.trail.push([r.x, r.y]);
+      if (r.trail.length > 10) r.trail.shift();
+      r.life -= 0.012;
+    }
+    // Check if ray illuminates an enemy or exit
+    for (const en of enemies) {
+      if (Math.hypot(r.x - en.x, r.y - en.y) < en.r + 6) {
+        hitSparks.push({ x: en.x, y: en.y, color: '#f43f5e', life: 1.0, r: 9 });
+      }
+    }
+    if (Math.hypot(r.x - exitPos.x, r.y - exitPos.y) < exitPos.r + 6) {
+      hitSparks.push({ x: exitPos.x, y: exitPos.y, color: '#fbbf24', life: 1.0, r: 12 });
+    }
+    if (r.life <= 0.06 || r.bounces < 0) rays.splice(i, 1);
+  }
+  for (let i = hitSparks.length - 1; i >= 0; i--) {
+    hitSparks[i].life -= 0.008;
+    if (hitSparks[i].life <= 0) hitSparks.splice(i, 1);
+  }
+}
+
+function draw() {
+  step();
+  ctx.fillStyle = '#010204';
+  ctx.fillRect(0, 0, W, H);
+
+  // Illuminated wall echoes & enemy/exit signatures
+  for (const s of hitSparks) {
+    ctx.globalAlpha = Math.max(0, s.life);
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r || 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Active sound wavefronts
+  for (const r of rays) {
+    ctx.globalAlpha = Math.max(0, r.life * 0.85);
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    r.trail.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt[0], pt[1]) : ctx.lineTo(pt[0], pt[1]));
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Player dot
+  ctx.fillStyle = alive ? '#f8fafc' : '#f43f5e';
+  ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2); ctx.fill();
+
+  requestAnimationFrame(draw);
+}
+
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.code === 'Space' && alive) { e.preventDefault(); emitPing(player.x, player.y, 0, Math.PI * 2, 56, 1.0, true); }
+  if ((e.key === 'e' || e.key === 'E') && alive && decoys > 0) {
+    decoys--;
+    document.getElementById('h-dec').textContent = decoys;
+    emitPing(Math.min(W - 40, player.x + 120), player.y, 0, Math.PI * 2, 36, 0.9, true);
+  }
+});
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+canvas.addEventListener('click', e => {
+  if (!alive) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * W;
+  const my = ((e.clientY - rect.top) / rect.height) * H;
+  const ang = Math.atan2(my - player.y, mx - player.x);
+  emitPing(player.x, player.y, ang, Math.PI / 3, 24, 0.95, true);
+});
+
+function startRun() {
+  floor = 1; pings = 0;
+  generateFloor(parseInt(document.getElementById('seed-in').value, 10) || 4207, 1);
+}
+startRun();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

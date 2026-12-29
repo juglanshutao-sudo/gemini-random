@@ -1,0 +1,66 @@
+{
+  "slot": "P07",
+  "project_id": "logpulse-triage--gem7f4a--p07",
+  "batch_id": "20261230-gem-7f4a",
+  "name": "LogPulse",
+  "category": "C",
+  "category_name": "实用软件与开发工具",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "status": "已完成",
+  "current_stage": "V3",
+  "independent_review_count": 1,
+  "summary": "Zero-dependency incident log triage CLI supporting JSONL/Nginx/Syslog parsing, Drain-lite template clustering, MAD/z-score error burst & median-per-minute p95 latency spike detection, and Markdown incident reports.",
+  "references": [
+    {
+      "name": "Drain: Online Log Parsing (He et al., ICWS 2017)",
+      "url": "https://jiemingzhu.github.io/pub/pjhe_icws2017.pdf",
+      "how_checked": "Algorithm reference",
+      "gap": "Lightweight zero-dependency Drain-lite implementation in pure Python"
+    },
+    {
+      "name": "lnav (Logfile Navigator)",
+      "url": "https://lnav.org/",
+      "how_checked": "Multi-format CLI log triage UX",
+      "gap": "Added automated statistical burst/p95 spike detection & Markdown postmortem export"
+    },
+    {
+      "name": "Robust MAD Anomaly Detection (Leys et al.)",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0022103113000668",
+      "how_checked": "Statistical outlier formula",
+      "gap": "Combined per-minute median p95 baseline to prevent global-p95 masking"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "goal": "Verify core algorithm/mechanics prototype",
+      "changes": "Implemented minimal runnable logpulse.py",
+      "verification": "Initial execution & syntax verification passed",
+      "remaining": "Complete full feature set & tests"
+    },
+    {
+      "stage": "V1",
+      "goal": "Deliver complete runnable version with tests/exports",
+      "changes": "Added presets/CLI/unit tests/exports",
+      "verification": "Automated tests / node --check passed",
+      "remaining": "Independent V2 review"
+    },
+    {
+      "stage": "V2",
+      "goal": "Resolve all Critical/Major findings from independent V2 review",
+      "changes": "Fixed Nginx '-' byte count regex, isolated non-numeric latency_ms parsing so JSON metadata isn't dropped, escaped backticks in Markdown templates, and removed unused import.",
+      "verification": "Full regression suite & benchmarks re-verified green",
+      "remaining": "V3 documentation & catalog integration"
+    },
+    {
+      "stage": "V3",
+      "goal": "Polish deliverables, metadata, and reproducibility docs",
+      "changes": "Finalized README.md, project.json, and deterministic verification",
+      "verification": "100% unit tests, JS syntax checks, and validate_repo.py passed",
+      "remaining": "None for batch delivery"
+    }
+  ],
+  "review_summary": "Completed 1 independent V2 review(s); key fixes applied: Fixed Nginx '-' byte count regex, isolated non-numeric latency_ms parsing so JSON metadata isn't dropped, escaped backticks in Markdown templates, and removed unused import.",
+  "demand_evidence": "On-call engineers frequently triage raw Nginx/JSONL/Syslog dumps on air-gapped hosts without Datadog/ELK; Drain template mining + robust MAD anomaly detection gives immediate root-cause clusters."
+}

@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orbital Transfer Studio — N-Body & Patched-Conic Mission Lab (P14)</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: #0f172a;
+    --border: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --good: #10b981;
+    --warn: #f59e0b;
+    --danger: #f43f5e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: grid; grid-template-columns: 330px 1fr; height: 100vh; overflow: hidden;
+  }
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+  }
+  h1 { font-size: 16px; margin: 0; color: #f8fafc; letter-spacing: 0.3px; }
+  .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .card {
+    background: #0b1222; border: 1px solid var(--border);
+    border-radius: 10px; padding: 11px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); margin: 0; }
+  label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+  input[type=range], select { width: 100%; accent-color: var(--accent); background: #1e293b; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 4px 6px; }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button {
+    background: #1e293b; color: var(--text); border: 1px solid #334155;
+    border-radius: 7px; padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); background: #26354d; }
+  button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+  button.primary:hover { background: #0369a1; }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .kpi { background: #070d1a; border: 1px solid #1e293b; border-radius: 6px; padding: 6px 8px; }
+  .kpi .k { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .kpi .v { font-size: 13px; font-weight: 700; font-family: ui-monospace, monospace; color: #f8fafc; margin-top: 2px; }
+  main { position: relative; display: flex; flex-direction: column; overflow: hidden; }
+  #simCanvas { flex: 1; width: 100%; height: 100%; display: block; }
+  #driftWrap {
+    height: 120px; background: #090f1d; border-top: 1px solid var(--border);
+    padding: 8px 14px; display: flex; flex-direction: column;
+  }
+  #driftWrap .hdr { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  #driftCanvas { width: 100%; flex: 1; display: block; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Orbital Transfer Studio</h1>
+    <div class="subtitle">2D N-Body & Patched-Conic Mission Lab (P14)</div>
+  </div>
+
+  <div class="card">
+    <h2>Mission Preset</h2>
+    <select id="presetSelect">
+      <option value="hohmann">Hohmann Transfer (r1=1.0 -> r2=2.2 AU)</option>
+      <option value="bielliptic">Bi-Elliptic Transfer (r1=1.0 -> r_b=4.0 -> r2=2.2)</option>
+      <option value="slingshot">Gravity Assist Slingshot (Outer Planet Flyby)</option>
+      <option value="elliptic_drift">High-Eccentricity Drift Test (e=0.72)</option>
+    </select>
+    <div class="btn-row">
+      <button id="btnPlay" class="primary">Pause</button>
+      <button id="btnReset">Reset Mission</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Integrator & Time Warp</h2>
+    <select id="integratorSelect">
+      <option value="verlet">Symplectic Velocity-Verlet (Energy-Preserving)</option>
+      <option value="rk4">Classic RK4 (4th-Order Runge-Kutta)</option>
+      <option value="euler">Explicit Euler (Secular Drift Demo)</option>
+    </select>
+    <label>Step Size dt <span id="dtVal">0.008</span></label>
+    <input id="dtSlider" type="range" min="0.002" max="0.030" step="0.002" value="0.008" />
+    <label>Steps / Frame <span id="warpVal">6</span></label>
+    <input id="warpSlider" type="range" min="1" max="24" step="1" value="6" />
+  </div>
+
+  <div class="card">
+    <h2>Manual Prograde / Normal Burn</h2>
+    <label>Prograde Δv <span id="dvProVal">+0.000</span></label>
+    <input id="dvProSlider" type="range" min="-0.40" max="0.40" step="0.01" value="0.00" />
+    <label>Radial-Normal Δv <span id="dvNormVal">+0.000</span></label>
+    <input id="dvNormSlider" type="range" min="-0.30" max="0.30" step="0.01" value="0.00" />
+    <div class="btn-row">
+      <button id="btnBurn">Fire Impulse Burn</button>
+      <button id="btnExport">Export JSON</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live Astrodynamics Telemetry</h2>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="k">Radius r</div><div class="v" id="kpiR">1.000</div></div>
+      <div class="kpi"><div class="k">Speed v</div><div class="v" id="kpiV">1.000</div></div>
+      <div class="kpi"><div class="k">Eccentricity e</div><div class="v" id="kpiE">0.000</div></div>
+      <div class="kpi"><div class="k">Total Δv Used</div><div class="v" id="kpiDv">0.000</div></div>
+      <div class="kpi"><div class="k">Rel Energy Drift</div><div class="v" id="kpiDrift">0.00e+0</div></div>
+      <div class="kpi"><div class="k">Mission Phase</div><div class="v" id="kpiPhase">Coast</div></div>
+    </div>
+  </div>
+</aside>
+
+<main>
+  <canvas id="simCanvas"></canvas>
+  <div id="driftWrap">
+    <div class="hdr">
+      <span>Relative Specific Orbital Energy Drift: |E(t) - E0| / |E0| (since last burn)</span>
+      <span id="driftMeta">Integrator: Velocity-Verlet</span>
+    </div>
+    <canvas id="driftCanvas"></canvas>
+  </div>
+</main>
+
+<script>
+(() => {
+  const MU = 1.0; // Normalized gravitational parameter G*M_star = 1.0
+  const simCanvas = document.getElementById('simCanvas');
+  const ctx = simCanvas.getContext('2d');
+  const driftCanvas = document.getElementById('driftCanvas');
+  const dctx = driftCanvas.getContext('2d');
+
+  const ui = {
+    preset: document.getElementById('presetSelect'),
+    integrator: document.getElementById('integratorSelect'),
+    dtSlider: document.getElementById('dtSlider'),
+    dtVal: document.getElementById('dtVal'),
+    warpSlider: document.getElementById('warpSlider'),
+    warpVal: document.getElementById('warpVal'),
+    dvProSlider: document.getElementById('dvProSlider'),
+    dvProVal: document.getElementById('dvProVal'),
+    dvNormSlider: document.getElementById('dvNormSlider'),
+    dvNormVal: document.getElementById('dvNormVal'),
+    btnPlay: document.getElementById('btnPlay'),
+    btnReset: document.getElementById('btnReset'),
+    btnBurn: document.getElementById('btnBurn'),
+    btnExport: document.getElementById('btnExport'),
+    kpiR: document.getElementById('kpiR'),
+    kpiV: document.getElementById('kpiV'),
+    kpiE: document.getElementById('kpiE'),
+    kpiDv: document.getElementById('kpiDv'),
+    kpiDrift: document.getElementById('kpiDrift'),
+    kpiPhase: document.getElementById('kpiPhase'),
+    driftMeta: document.getElementById('driftMeta'),
+  };
+
+  let running = true;
+  let state = null;
+
+  function computeEnergy(x, y, vx, vy) {
+    const r = Math.hypot(x, y);
+    return 0.5 * (vx * vx + vy * vy) - MU / Math.max(r, 1e-6);
+  }
+
+  function computeElements(x, y, vx, vy) {
+    const r = Math.hypot(x, y);
+    const v2 = vx * vx + vy * vy;
+    const h = x * vy - y * vx;
+    const energy = 0.5 * v2 - MU / Math.max(r, 1e-6);
+    const ex = (vy * h) / MU - x / Math.max(r, 1e-6);
+    const ey = -(vx * h) / MU - y / Math.max(r, 1e-6);
+    const e = Math.hypot(ex, ey);
+    return { r, v: Math.sqrt(v2), e, energy, h };
+  }
+
+  function accel(x, y, planet) {
+    const r2 = x * x + y * y;
+    const r3 = Math.pow(Math.max(r2, 1e-6), 1.5);
+    let ax = -MU * x / r3;
+    let ay = -MU * y / r3;
+    if (planet) {
+      const dx = x - planet.x;
+      const dy = y - planet.y;
+      const d2 = dx * dx + dy * dy + 0.0025; // softening for numerical safety
+      const d3 = Math.pow(d2, 1.5);
+      ax -= planet.mu * dx / d3;
+      ay -= planet.mu * dy / d3;
+    }
+    return [ax, ay];
+  }
+
+  function initMission(preset) {
+    const r1 = 1.0, r2 = 2.2;
+    let ship = { x: r1, y: 0, vx: 0, vy: Math.sqrt(MU / r1) };
+    let planet = null;
+    let burns = [];
+    let targetR = r2;
+    let phase = 'Park Orbit';
+
+    if (preset === 'hohmann') {
+      const dv1 = Math.sqrt(MU / r1) * (Math.sqrt(2 * r2 / (r1 + r2)) - 1);
+      const dv2 = Math.sqrt(MU / r2) * (1 - Math.sqrt(2 * r1 / (r1 + r2)));
+      const tTrans = Math.PI * Math.sqrt(Math.pow((r1 + r2) / 2, 3) / MU);
+      burns = [
+        { t: 0.35, dvPro: dv1, label: 'Hohmann Burn 1 (Prograde)', done: false },
+        { t: 0.35 + tTrans, dvPro: dv2, label: 'Hohmann Burn 2 (Circularize)', done: false },
+      ];
+      phase = 'Armed: Hohmann';
+    } else if (preset === 'bielliptic') {
+      const rb = 4.0;
+      const dv1 = Math.sqrt(2 * MU / r1 - 2 * MU / (r1 + rb)) - Math.sqrt(MU / r1);
+      const dv2 = Math.sqrt(2 * MU / rb - 2 * MU / (rb + r2)) - Math.sqrt(2 * MU / rb - 2 * MU / (r1 + rb));
+      const dv3 = Math.sqrt(MU / r2) - Math.sqrt(2 * MU / r2 - 2 * MU / (rb + r2));
+      const t1 = Math.PI * Math.sqrt(Math.pow((r1 + rb) / 2, 3) / MU);
+      const t2 = Math.PI * Math.sqrt(Math.pow((rb + r2) / 2, 3) / MU);
+      burns = [
+        { t: 0.3, dvPro: dv1, label: 'Bi-Elliptic Burn 1', done: false },
+        { t: 0.3 + t1, dvPro: dv2, label: 'Bi-Elliptic Burn 2 (Apoapsis)', done: false },
+        { t: 0.3 + t1 + t2, dvPro: dv3, label: 'Bi-Elliptic Burn 3 (Retrograde)', done: false },
+      ];
+      phase = 'Armed: Bi-Elliptic';
+    } else if (preset === 'slingshot') {
+      const rp = 2.0;
+      const omega = Math.sqrt(MU / Math.pow(rp, 3));
+      planet = { r: rp, theta: 1.55, omega, mu: 0.035, x: rp * Math.cos(1.55), y: rp * Math.sin(1.55) };
+      const dv1 = 0.23;
+      burns = [{ t: 0.15, dvPro: dv1, label: 'Transfer to Flyby', done: false }];
+      targetR = 3.2;
+      phase = 'Armed: Slingshot';
+    } else if (preset === 'elliptic_drift') {
+      const e = 0.72;
+      const a = 1.6;
+      const rp = a * (1 - e);
+      const vp = Math.sqrt(MU * (1 + e) / rp);
+      ship = { x: rp, y: 0, vx: 0, vy: vp };
+      targetR = a * (1 + e);
+      phase = 'High-e Conservation';
+    }
+
+    const e0 = computeEnergy(ship.x, ship.y, ship.vx, ship.vy);
+    state = {
+      preset,
+      t: 0,
+      ship,
+      planet,
+      targetR,
+      r1,
+      burns,
+      totalDv: 0,
+      phase,
+      e0,
+      trail: [[ship.x, ship.y]],
+      planetTrail: planet ? [[planet.x, planet.y]] : [],
+      driftHistory: [0],
+      burnLog: [],
+    };
+  }
+
+  function applyBurn(dvPro, dvNorm, label) {
+    const s = state.ship;
+    const spd = Math.hypot(s.vx, s.vy);
+    const tx = spd > 1e-6 ? s.vx / spd : 1, ty = spd > 1e-6 ? s.vy / spd : 0;
+    const nx = -ty, ny = tx;
+    s.vx += tx * dvPro + nx * dvNorm;
+    s.vy += ty * dvPro + ny * dvNorm;
+    const mag = Math.hypot(dvPro, dvNorm);
+    state.totalDv += mag;
+    state.e0 = computeEnergy(s.x, s.y, s.vx, s.vy);
+    state.driftHistory = [0];
+    state.burnLog.push({ t: Number(state.t.toFixed(3)), dvPro: Number(dvPro.toFixed(4)), dvNorm: Number(dvNorm.toFixed(4)), label });
+    state.phase = label;
+  }
+
+  function stepPhysics(dt, method) {
+    const s = state.ship;
+    const p = state.planet;
+    const planetAt = (deltaT) => p ? {
+      x: p.r * Math.cos(p.theta + p.omega * deltaT),
+      y: p.r * Math.sin(p.theta + p.omega * deltaT),
+      mu: p.mu,
+    } : null;
+    if (method === 'verlet') {
+      const [ax0, ay0] = accel(s.x, s.y, planetAt(0));
+      s.x += s.vx * dt + 0.5 * ax0 * dt * dt;
+      s.y += s.vy * dt + 0.5 * ay0 * dt * dt;
+      const [ax1, ay1] = accel(s.x, s.y, planetAt(dt));
+      s.vx += 0.5 * (ax0 + ax1) * dt;
+      s.vy += 0.5 * (ay0 + ay1) * dt;
+    } else if (method === 'rk4') {
+      const f = (x, y, vx, vy) => {
+        const [ax, ay] = accel(x, y, planetAt(0.5 * dt));
+        return [vx, vy, ax, ay];
+      };
+      const k1 = f(s.x, s.y, s.vx, s.vy);
+      const k2 = f(s.x + 0.5*dt*k1[0], s.y + 0.5*dt*k1[1], s.vx + 0.5*dt*k1[2], s.vy + 0.5*dt*k1[3]);
+      const k3 = f(s.x + 0.5*dt*k2[0], s.y + 0.5*dt*k2[1], s.vx + 0.5*dt*k2[2], s.vy + 0.5*dt*k2[3]);
+      const k4 = f(s.x + dt*k3[0], s.y + dt*k3[1], s.vx + dt*k3[2], s.vy + dt*k3[3]);
+      s.x += (dt / 6) * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]);
+      s.y += (dt / 6) * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]);
+      s.vx += (dt / 6) * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]);
+      s.vy += (dt / 6) * (k1[3] + 2*k2[3] + 2*k3[3] + k4[3]);
+    } else {
+      const [ax, ay] = accel(s.x, s.y, p);
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx += ax * dt;
+      s.vy += ay * dt;
+    }
+    if (p) { p.theta += p.omega * dt; p.x = p.r * Math.cos(p.theta); p.y = p.r * Math.sin(p.theta); }
+    state.t += dt;
+
+    for (const b of state.burns) {
+      if (!b.done && state.t >= b.t) {
+        b.done = true;
+        applyBurn(b.dvPro, 0, b.label);
+      }
+    }
+  }
+
+  function resize() {
+    simCanvas.width = simCanvas.clientWidth * devicePixelRatio;
+    simCanvas.height = simCanvas.clientHeight * devicePixelRatio;
+    driftCanvas.width = driftCanvas.clientWidth * devicePixelRatio;
+    driftCanvas.height = driftCanvas.clientHeight * devicePixelRatio;
+  }
+  window.addEventListener('resize', resize);
+
+  function render() {
+    const w = simCanvas.width, h = simCanvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#070b14';
+    ctx.fillRect(0, 0, w, h);
+
+    const cx = w * 0.5, cy = h * 0.5;
+    const scale = Math.min(w, h) / 9.2;
+    const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+    // Reference orbits
+    ctx.strokeStyle = 'rgba(148,163,184,0.18)';
+    ctx.lineWidth = 1 * devicePixelRatio;
+    ctx.setLineDash([5 * devicePixelRatio, 5 * devicePixelRatio]);
+    for (const rad of [state.r1, state.targetR]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * scale, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Planet orbit & body
+    if (state.planet) {
+      ctx.strokeStyle = 'rgba(245,158,11,0.22)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, state.planet.r * scale, 0, Math.PI * 2);
+      ctx.stroke();
+      const [px, py] = toPx(state.planet.x, state.planet.y);
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(px, py, 8 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Central Star
+    const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, 22 * devicePixelRatio);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.5, '#f59e0b');
+    grad.addColorStop(1, 'rgba(245,158,11,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22 * devicePixelRatio, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ship Trail
+    if (state.trail.length > 1) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2 * devicePixelRatio;
+      ctx.beginPath();
+      const [x0, y0] = toPx(state.trail[0][0], state.trail[0][1]);
+      ctx.moveTo(x0, y0);
+      for (let i = 1; i < state.trail.length; i++) {
+        const [xi, yi] = toPx(state.trail[i][0], state.trail[i][1]);
+        ctx.lineTo(xi, yi);
+      }
+      ctx.stroke();
+    }
+
+    // Ship
+    const [sx, sy] = toPx(state.ship.x, state.ship.y);
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(sx, sy, 5 * devicePixelRatio, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Velocity vector
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2 * devicePixelRatio;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + state.ship.vx * 28 * devicePixelRatio, sy - state.ship.vy * 28 * devicePixelRatio);
+    ctx.stroke();
+
+    // Telemetry
+    const el = computeElements(state.ship.x, state.ship.y, state.ship.vx, state.ship.vy);
+    const drift = Math.abs(el.energy - state.e0) / Math.max(Math.abs(state.e0), 1e-6);
+    ui.kpiR.textContent = el.r.toFixed(3);
+    ui.kpiV.textContent = el.v.toFixed(3);
+    ui.kpiE.textContent = el.e.toFixed(3);
+    ui.kpiDv.textContent = state.totalDv.toFixed(3);
+    ui.kpiDrift.textContent = drift.toExponential(2);
+    ui.kpiPhase.textContent = state.phase;
+    ui.driftMeta.textContent = `Integrator: ${ui.integrator.value.toUpperCase()} | t=${state.t.toFixed(2)}`;
+
+    // Drift plot
+    const dw = driftCanvas.width, dh = driftCanvas.height;
+    dctx.setTransform(1, 0, 0, 1, 0, 0);
+    dctx.fillStyle = '#070d1a';
+    dctx.fillRect(0, 0, dw, dh);
+    const hist = state.driftHistory;
+    const maxD = Math.max(1e-6, ...hist);
+    dctx.strokeStyle = ui.integrator.value === 'euler' ? '#f43f5e' : '#10b981';
+    dctx.lineWidth = 1.8 * devicePixelRatio;
+    dctx.beginPath();
+    for (let i = 0; i < hist.length; i++) {
+      const px = (i / Math.max(1, hist.length - 1)) * dw;
+      const py = dh - (hist[i] / maxD) * (dh - 8 * devicePixelRatio) - 4 * devicePixelRatio;
+      if (i === 0) dctx.moveTo(px, py); else dctx.lineTo(px, py);
+    }
+    dctx.stroke();
+  }
+
+  function loop() {
+    if (running) {
+      const dt = parseFloat(ui.dtSlider.value);
+      const warp = parseInt(ui.warpSlider.value, 10);
+      const method = ui.integrator.value;
+      for (let k = 0; k < warp; k++) {
+        stepPhysics(dt, method);
+      }
+      state.trail.push([state.ship.x, state.ship.y]);
+      if (state.trail.length > 1600) state.trail.shift();
+      const e = computeEnergy(state.ship.x, state.ship.y, state.ship.vx, state.ship.vy);
+      const drift = Math.abs(e - state.e0) / Math.max(Math.abs(state.e0), 1e-6);
+      state.driftHistory.push(drift);
+      if (state.driftHistory.length > 360) state.driftHistory.shift();
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  ui.dtSlider.addEventListener('input', () => ui.dtVal.textContent = parseFloat(ui.dtSlider.value).toFixed(3));
+  ui.warpSlider.addEventListener('input', () => ui.warpVal.textContent = ui.warpSlider.value);
+  ui.dvProSlider.addEventListener('input', () => {
+    const v = parseFloat(ui.dvProSlider.value);
+    ui.dvProVal.textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
+  });
+  ui.dvNormSlider.addEventListener('input', () => {
+    const v = parseFloat(ui.dvNormSlider.value);
+    ui.dvNormVal.textContent = (v >= 0 ? '+' : '') + v.toFixed(2);
+  });
+  ui.preset.addEventListener('change', () => initMission(ui.preset.value));
+  ui.btnReset.addEventListener('click', () => initMission(ui.preset.value));
+  ui.btnPlay.addEventListener('click', () => {
+    running = !running;
+    ui.btnPlay.textContent = running ? 'Pause' : 'Resume';
+  });
+  ui.btnBurn.addEventListener('click', () => {
+    applyBurn(parseFloat(ui.dvProSlider.value), parseFloat(ui.dvNormSlider.value), 'Manual Impulse Burn');
+  });
+  ui.btnExport.addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({
+      preset: state.preset,
+      integrator: ui.integrator.value,
+      dt: parseFloat(ui.dtSlider.value),
+      t: state.t,
+      totalDv: state.totalDv,
+      burnLog: state.burnLog,
+      finalState: state.ship,
+    }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `orbital-mission-${state.preset}.json`;
+    a.click();
+  });
+
+  resize();
+  initMission('hohmann');
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

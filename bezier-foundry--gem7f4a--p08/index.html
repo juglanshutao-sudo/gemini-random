@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Bezier Foundry — Parametric Vector Glyph & Curvature Studio</title>
+<style>
+  :root { --bg:#0d0e12; --panel:#161822; --line:#2b3044; --text:#eef1f8; --muted:#939db8; --accent:#38bdf8; --pink:#f472b6; --gold:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:grid; grid-template-columns:300px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { margin:0; font-size:1.12rem; letter-spacing:0.04em; }
+  .sub { margin:4px 0 0; font-size:0.78rem; color:var(--muted); line-height:1.4; }
+  .sec { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .sec h2 { margin:0; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  .grid3 { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  button { background:#1d2133; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px; font-size:0.78rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:#13314a; border-color:var(--accent); color:#e0f2fe; }
+  label.sl { display:flex; flex-direction:column; gap:2px; font-size:0.78rem; }
+  label.sl .r { display:flex; justify-content:space-between; }
+  label.sl .v { color:var(--accent); font-family:ui-monospace,monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  main { display:grid; grid-template-rows:1fr 140px; background:#090a0e; position:relative; }
+  canvas { display:block; width:100%; height:100%; cursor:crosshair; }
+  .specimen { border-top:1px solid var(--line); background:#11131c; padding:12px 18px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
+  #specCanvas { width:100%; height:110px; cursor:default; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>BEZIER FOUNDRY</h1>
+    <p class="sub">Parametric cubic Bezier glyph editor with analytic curvature combs κ(t), variable weight axis, and clean SVG/JSON export.</p>
+  </div>
+  <div class="sec">
+    <h2>Glyph Selector</h2>
+    <div class="grid3">
+      <button id="g-S" class="active" onclick="selectGlyph('S')">S</button>
+      <button id="g-G" onclick="selectGlyph('G')">G</button>
+      <button id="g-A" onclick="selectGlyph('A')">A</button>
+      <button id="g-O" onclick="selectGlyph('O')">O</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>Variable Axes &amp; Diagnostics</h2>
+    <label class="sl"><div class="r"><span>Stroke Weight (px)</span><span class="v" id="v-wt">24</span></div><input id="s-wt" type="range" min="4" max="64" step="1" value="24" /></label>
+    <label class="sl"><div class="r"><span>Italic Slant (°)</span><span class="v" id="v-sl">0</span></div><input id="s-sl" type="range" min="-20" max="20" step="1" value="0" /></label>
+    <label class="sl"><div class="r"><span>Curvature Comb Scale</span><span class="v" id="v-cs">420</span></div><input id="s-cs" type="range" min="0" max="1200" step="20" value="420" /></label>
+    <label style="font-size:0.78rem;display:flex;gap:8px;align-items:center;"><input type="checkbox" id="chk-comb" checked /> Show Analytic Curvature Comb</label>
+    <label style="font-size:0.78rem;display:flex;gap:8px;align-items:center;"><input type="checkbox" id="chk-handles" checked /> Show Cubic Handles &amp; Inflections</label>
+  </div>
+  <div class="sec">
+    <h2>Actions &amp; Export</h2>
+    <div class="grid2">
+      <button onclick="undo()">Undo</button>
+      <button onclick="resetGlyph()">Reset Glyph</button>
+      <button onclick="exportSVG()">Export SVG</button>
+      <button onclick="exportJSON()">Export JSON</button>
+    </div>
+  </div>
+</aside>
+<main>
+  <canvas id="editor"></canvas>
+  <div class="specimen">
+    <canvas id="specCanvas" width="760" height="110"></canvas>
+  </div>
+</main>
+<script>
+const canvas = document.getElementById('editor');
+const ctx = canvas.getContext('2d');
+const sCanvas = document.getElementById('specCanvas');
+const sCtx = sCanvas.getContext('2d');
+
+// Each glyph is an array of cubic Bezier segments: [{p0, p1, p2, p3}] in normalized [0..1] glyph box
+const DEFAULT_GLYPHS = {
+  S: [
+    { p0:[0.72,0.22], p1:[0.66,0.10], p2:[0.34,0.10], p3:[0.30,0.26] },
+    { p0:[0.30,0.26], p1:[0.26,0.44], p2:[0.76,0.48], p3:[0.72,0.72] },
+    { p0:[0.72,0.72], p1:[0.68,0.88], p2:[0.32,0.88], p3:[0.26,0.74] }
+  ],
+  G: [
+    { p0:[0.74,0.24], p1:[0.62,0.08], p2:[0.26,0.12], p3:[0.24,0.48] },
+    { p0:[0.24,0.48], p1:[0.22,0.84], p2:[0.62,0.90], p3:[0.75,0.70] },
+    { p0:[0.75,0.70], p1:[0.75,0.60], p2:[0.75,0.52], p3:[0.52,0.52] }
+  ],
+  A: [
+    { p0:[0.22,0.82], p1:[0.32,0.56], p2:[0.42,0.34], p3:[0.50,0.14] },
+    { p0:[0.50,0.14], p1:[0.58,0.34], p2:[0.68,0.56], p3:[0.78,0.82] },
+    { p0:[0.33,0.58], p1:[0.44,0.58], p2:[0.56,0.58], p3:[0.67,0.58] }
+  ],
+  O: [
+    { p0:[0.50,0.14], p1:[0.76,0.14], p2:[0.80,0.40], p3:[0.80,0.50] },
+    { p0:[0.80,0.50], p1:[0.80,0.60], p2:[0.76,0.86], p3:[0.50,0.86] },
+    { p0:[0.50,0.86], p1:[0.24,0.86], p2:[0.20,0.60], p3:[0.20,0.50] },
+    { p0:[0.20,0.50], p1:[0.20,0.40], p2:[0.24,0.14], p3:[0.50,0.14] }
+  ]
+};
+
+let glyphs = JSON.parse(JSON.stringify(DEFAULT_GLYPHS));
+let current = 'S';
+let weight = 24, slant = 0, combScale = 420;
+let showComb = true, showHandles = true;
+let drag = null;
+let undoStack = [];
+
+function cubicEval(seg, t) {
+  const mt = 1 - t;
+  const x = mt*mt*mt*seg.p0[0] + 3*mt*mt*t*seg.p1[0] + 3*mt*t*t*seg.p2[0] + t*t*t*seg.p3[0];
+  const y = mt*mt*mt*seg.p0[1] + 3*mt*mt*t*seg.p1[1] + 3*mt*t*t*seg.p2[1] + t*t*t*seg.p3[1];
+  const dx = 3*mt*mt*(seg.p1[0]-seg.p0[0]) + 6*mt*t*(seg.p2[0]-seg.p1[0]) + 3*t*t*(seg.p3[0]-seg.p2[0]);
+  const dy = 3*mt*mt*(seg.p1[1]-seg.p0[1]) + 6*mt*t*(seg.p2[1]-seg.p1[1]) + 3*t*t*(seg.p3[1]-seg.p2[1]);
+  const ddx = 6*mt*(seg.p2[0]-2*seg.p1[0]+seg.p0[0]) + 6*t*(seg.p3[0]-2*seg.p2[0]+seg.p1[0]);
+  const ddy = 6*mt*(seg.p2[1]-2*seg.p1[1]+seg.p0[1]) + 6*t*(seg.p3[1]-2*seg.p2[1]+seg.p1[1]);
+  const speed = Math.hypot(dx, dy);
+    if (speed < 1e-5) return { x, y, dx, dy, kappa: 0, nx: 0, ny: 0, singular: true };
+  const kappa = (dx * ddy - dy * ddx) / Math.pow(speed, 3);
+  const nx = -dy / speed, ny = dx / speed;
+  return { x, y, dx, dy, nx, ny, kappa };
+}
+
+function toScreen(pt, box) {
+  const sh = Math.tan((slant * Math.PI) / 180) * (0.5 - pt[1]);
+  return [box.x + (pt[0] + sh) * box.s, box.y + pt[1] * box.s];
+}
+
+function fromScreen(sx, sy, box) {
+  const ny = (sy - box.y) / box.s;
+  const sh = Math.tan((slant * Math.PI) / 180) * (0.5 - ny);
+  return [Math.max(0.05, Math.min(0.95, (sx - box.x) / box.s - sh)), Math.max(0.05, Math.min(0.95, ny))];
+}
+
+function getBox() {
+  const s = Math.min(canvas.width, canvas.height) * 0.82;
+  return { x: (canvas.width - s) / 2, y: (canvas.height - s) / 2, s };
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const box = getBox();
+
+  // Typographic metric guides (cap height, x-height, baseline)
+  ctx.strokeStyle = '#1e2436'; ctx.lineWidth = 1;
+  [0.14, 0.36, 0.50, 0.82].forEach(gy => {
+    const y = box.y + gy * box.s;
+    ctx.beginPath(); ctx.moveTo(box.x - 40, y); ctx.lineTo(box.x + box.s + 40, y); ctx.stroke();
+  });
+
+  const segs = glyphs[current];
+  // Analytic curvature comb
+  if (showComb && combScale > 0) {
+    ctx.strokeStyle = 'rgba(244,114,182,0.55)';
+    ctx.lineWidth = 1.2;
+    for (const seg of segs) {
+      const tips = [];
+      for (let i = 0; i <= 36; i++) {
+        const t = i / 36;
+        const ev = cubicEval(seg, t);
+        const [sx, sy] = toScreen([ev.x, ev.y], box);
+        const len = Math.max(-90, Math.min(90, ev.kappa * combScale * 0.08));
+        const tx = sx + ev.nx * len, ty = sy + ev.ny * len;
+        tips.push([tx, ty]);
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tx, ty); ctx.stroke();
+      }
+      ctx.strokeStyle = '#f472b6';
+      ctx.beginPath();
+      tips.forEach((p, idx) => idx === 0 ? ctx.moveTo(p[0], p[1]) : ctx.lineTo(p[0], p[1]));
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(244,114,182,0.55)';
+    }
+  }
+
+  // Main glyph stroke
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = weight;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const seg of segs) {
+    const p0 = toScreen(seg.p0, box), p1 = toScreen(seg.p1, box), p2 = toScreen(seg.p2, box), p3 = toScreen(seg.p3, box);
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]); ctx.stroke();
+  }
+
+  // Control handles & inflection markers
+  if (showHandles) {
+    for (const seg of segs) {
+      const p0 = toScreen(seg.p0, box), p1 = toScreen(seg.p1, box), p2 = toScreen(seg.p2, box), p3 = toScreen(seg.p3, box);
+      ctx.strokeStyle = 'rgba(56,189,248,0.65)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.moveTo(p3[0], p3[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+      [p0, p3].forEach(p => { ctx.fillStyle = '#38bdf8'; ctx.fillRect(p[0]-5, p[1]-5, 10, 10); });
+      [p1, p2].forEach(p => { ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI*2); ctx.fill(); });
+    }
+  }
+  drawSpecimen();
+}
+
+function drawSpecimen() {
+  sCtx.clearRect(0, 0, sCanvas.width, sCanvas.height);
+  const word = ['S', 'A', 'G', 'O', current];
+  const cell = 92;
+  word.forEach((ch, idx) => {
+    const box = { x: 24 + idx * 105, y: 8, s: cell };
+    sCtx.strokeStyle = '#e2e8f0';
+    sCtx.lineWidth = Math.max(2, weight * 0.22);
+    sCtx.lineCap = 'round';
+    for (const seg of glyphs[ch]) {
+      const p0 = toScreen(seg.p0, box), p1 = toScreen(seg.p1, box), p2 = toScreen(seg.p2, box), p3 = toScreen(seg.p3, box);
+      sCtx.beginPath(); sCtx.moveTo(p0[0], p0[1]); sCtx.bezierCurveTo(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]); sCtx.stroke();
+    }
+  });
+}
+
+canvas.addEventListener('mousedown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const box = getBox();
+  const segs = glyphs[current];
+  for (let si = 0; si < segs.length; si++) {
+    for (const key of ['p0', 'p1', 'p2', 'p3']) {
+      const [px, py] = toScreen(segs[si][key], box);
+      if (Math.hypot(mx - px, my - py) < 12) {
+        undoStack.push(JSON.stringify(glyphs));
+        drag = { si, key };
+        return;
+      }
+    }
+  }
+});
+window.addEventListener('mousemove', e => {
+  if (!drag) return;
+  const rect = canvas.getBoundingClientRect();
+  const pt = fromScreen(e.clientX - rect.left, e.clientY - rect.top, getBox());
+  const segs = glyphs[current];
+  const prev = segs[drag.si][drag.key];
+  // Move coincident shared anchor points together
+  for (const seg of segs) {
+    for (const k of ['p0', 'p3']) {
+      if ((drag.key === 'p0' || drag.key === 'p3') && Math.hypot(seg[k][0] - prev[0], seg[k][1] - prev[1]) < 0.005) {
+        seg[k] = pt.slice();
+      }
+    }
+  }
+  segs[drag.si][drag.key] = pt;
+  draw();
+});
+window.addEventListener('mouseup', () => { drag = null; });
+
+function selectGlyph(g) {
+  current = g;
+  document.querySelectorAll('[id^="g-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('g-' + g).classList.add('active');
+  draw();
+}
+function undo() { if (undoStack.length) { glyphs = JSON.parse(undoStack.pop()); draw(); } }
+function resetGlyph() { undoStack.push(JSON.stringify(glyphs)); glyphs[current] = JSON.parse(JSON.stringify(DEFAULT_GLYPHS[current])); draw(); }
+
+function exportSVG() {
+  const box = { x: 0, y: 0, s: 1000 };
+  const paths = glyphs[current].map(seg => {
+    const p0 = toScreen(seg.p0, box), p1 = toScreen(seg.p1, box), p2 = toScreen(seg.p2, box), p3 = toScreen(seg.p3, box);
+    return `M ${p0[0].toFixed(1)} ${p0[1].toFixed(1)} C ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}, ${p3[0].toFixed(1)} ${p3[1].toFixed(1)}`;
+  }).join(' ');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><path d="${paths}" fill="none" stroke="#111" stroke-width="${(weight*2).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const a = document.createElement('a'); a.download = `glyph-${current}.svg`;
+  a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.click();
+}
+function exportJSON() {
+  const a = document.createElement('a'); a.download = 'bezier-foundry-glyphs.json';
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ glyphs, weight, slant }, null, 2)], { type: 'application/json' })); a.click();
+}
+
+function resize() { canvas.width = canvas.parentElement.clientWidth; canvas.height = canvas.parentElement.clientHeight - 140; draw(); }
+document.getElementById('s-wt').addEventListener('input', e => { weight = +e.target.value; document.getElementById('v-wt').textContent = weight; draw(); });
+document.getElementById('s-sl').addEventListener('input', e => { slant = +e.target.value; document.getElementById('v-sl').textContent = slant; draw(); });
+document.getElementById('s-cs').addEventListener('input', e => { combScale = +e.target.value; document.getElementById('v-cs').textContent = combScale; draw(); });
+document.getElementById('chk-comb').addEventListener('change', e => { showComb = e.target.checked; draw(); });
+document.getElementById('chk-handles').addEventListener('change', e => { showHandles = e.target.checked; draw(); });
+window.addEventListener('resize', resize);
+resize();
+</script>
+</body>
+</html>

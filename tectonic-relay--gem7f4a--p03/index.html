@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tectonic Relay — Continental Plate Tactical Puzzle</title>
+<style>
+  :root { --bg:#0c0d11; --panel:#151722; --line:#2a2f45; --text:#eef1f8; --muted:#95a0be; --amber:#f59e0b; --cyan:#22d3ee; --green:#34d399; --red:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:grid; grid-template-columns:310px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { margin:0; font-size:1.15rem; letter-spacing:0.04em; color:#fde68a; }
+  .sub { margin:3px 0 0; font-size:0.78rem; color:var(--muted); line-height:1.45; }
+  .sec { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:8px; }
+  .sec h2 { margin:0; font-size:0.72rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  button { background:#1c2030; color:var(--text); border:1px solid var(--line); border-radius:7px; padding:7px 9px; font-size:0.78rem; cursor:pointer; }
+  button:hover { border-color:var(--amber); }
+  button.active { background:#3a2810; border-color:var(--amber); color:#fef3c7; }
+  button.primary { background:#0e4a5c; border-color:var(--cyan); color:#cffafe; font-weight:600; }
+  main { display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; padding:20px; }
+  canvas { border:1px solid var(--line); border-radius:10px; background:#090b10; cursor:pointer; max-width:100%; }
+  .hud { display:flex; gap:18px; margin-bottom:12px; font-size:0.84rem; font-family:ui-monospace,monospace; background:#151722; padding:8px 16px; border-radius:8px; border:1px solid var(--line); }
+  .hud strong { color:var(--cyan); }
+  .banner { margin-top:12px; min-height:24px; font-size:0.88rem; color:var(--green); font-weight:600; }
+  .legend { font-size:0.75rem; color:var(--muted); line-height:1.5; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>TECTONIC RELAY</h1>
+    <p class="sub">Route geothermal power from <strong>Cores (⚡)</strong> to <strong>Beacons (◈)</strong> across shifting tectonic plates before the fault shear hits.</p>
+  </div>
+  <div class="sec">
+    <h2>Campaign Level (<span id="lvl-idx">1</span> / 10)</h2>
+    <div class="grid2">
+      <button onclick="prevLevel()">← Prev</button>
+      <button onclick="nextLevel()">Next →</button>
+      <button onclick="loadProcedural()">Procedural Seed</button>
+      <button onclick="resetLevel()">Reset Level</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>Tools (Click Grid)</h2>
+    <div class="grid2">
+      <button id="t-relay" class="active" onclick="setTool('relay')">+ Relay (1)</button>
+      <button id="t-anchor" onclick="setTool('anchor')">+ Anchor (2)</button>
+      <button id="t-erase" onclick="setTool('erase')">Erase (3)</button>
+      <button onclick="undo()">Undo (Z)</button>
+    </div>
+  </div>
+  <div class="sec">
+    <h2>Seismic Cycle</h2>
+    <button class="primary" onclick="triggerShift()">Trigger Plate Shift (Space)</button>
+    <div class="grid2">
+      <button onclick="exportLevel()">Export JSON</button>
+      <button onclick="checkSolvable()">Verify Power Path</button>
+    </div>
+  </div>
+  <div class="sec legend">
+    <h2>Rules</h2>
+    <div>• <strong>Amber arrows</strong> on rows/cols show plate shift direction when a Seismic Cycle triggers.</div>
+    <div>• <strong>Relay</strong> conducts power orthogonally (drifts with its plate).</div>
+    <div>• <strong>Anchor</strong> conducts power AND locks its tile against drift.</div>
+    <div>• Power ALL Beacons simultaneously after ≥1 shift to clear the sector!</div>
+  </div>
+</aside>
+<main>
+  <div class="hud">
+    <span>Sector: <strong id="h-name">Fault Alpha</strong></span>
+    <span>Relays Left: <strong id="h-budget">4</strong></span>
+    <span>Anchors Left: <strong id="h-anchors">1</strong></span>
+    <span>Shifts: <strong id="h-shifts">0</strong></span>
+    <span>Powered: <strong id="h-pow">0/1</strong></span>
+  </div>
+  <canvas id="board" width="560" height="560"></canvas>
+  <div class="banner" id="banner"></div>
+</main>
+<script>
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d');
+const N = 7;
+const CELL = canvas.width / N;
+
+const LEVELS = [
+  { name: "Fault Alpha", relays: 4, anchors: 1, minShifts: 1, shifts: [{ axis:'row', idx:3, dir:1 }], sources:[[1,3]], targets:[[5,3]], walls:[[3,2],[3,4]] },
+  { name: "Shear Rift", relays: 5, anchors: 1, minShifts: 1, shifts: [{ axis:'row', idx:2, dir:1 }, { axis:'row', idx:4, dir:-1 }], sources:[[0,2]], targets:[[6,4]], walls:[[3,3]] },
+  { name: "Subduction Arc", relays: 5, anchors: 2, minShifts: 1, shifts: [{ axis:'col', idx:3, dir:1 }], sources:[[1,1]], targets:[[5,5]], walls:[[3,0],[3,6]] },
+  { name: "Twin Faults", relays: 6, anchors: 2, minShifts: 1, shifts: [{ axis:'row', idx:1, dir:1 }, { axis:'col', idx:5, dir:-1 }], sources:[[0,1]], targets:[[5,6]], walls:[[2,2],[4,4]] },
+  { name: "Basalt Spine", relays: 6, anchors: 2, minShifts: 1, shifts: [{ axis:'row', idx:3, dir:-1 }, { axis:'col', idx:3, dir:1 }], sources:[[1,5]], targets:[[5,1]], walls:[[2,3],[4,3],[3,2]] },
+  { name: "Caldera Cross", relays: 7, anchors: 2, minShifts: 1, shifts: [{ axis:'row', idx:2, dir:1 }, { axis:'row', idx:4, dir:-1 }, { axis:'col', idx:3, dir:1 }], sources:[[0,0]], targets:[[6,6],[6,0]], walls:[[3,3]] },
+  { name: "Ring of Fire", relays: 7, anchors: 2, minShifts: 1, shifts: [{ axis:'row', idx:1, dir:1 }, { axis:'row', idx:5, dir:-1 }], sources:[[3,3]], targets:[[0,1],[6,5]], walls:[[2,2],[4,4],[2,4],[4,2]] },
+  { name: "Continental Drift", relays: 8, anchors: 3, minShifts: 2, shifts: [{ axis:'row', idx:2, dir:1 }, { axis:'row', idx:3, dir:-1 }, { axis:'row', idx:4, dir:1 }], sources:[[0,2]], targets:[[6,4],[6,2]], walls:[[3,1],[3,5]] },
+  { name: "Trench Cascade", relays: 8, anchors: 3, minShifts: 2, shifts: [{ axis:'col', idx:2, dir:1 }, { axis:'col', idx:4, dir:-1 }], sources:[[0,3]], targets:[[6,1],[6,5]], walls:[[2,3],[4,3]] },
+  { name: "Pangaea Core", relays: 9, anchors: 3, minShifts: 2, shifts: [{ axis:'row', idx:1, dir:1 }, { axis:'row', idx:3, dir:-1 }, { axis:'row', idx:5, dir:1 }, { axis:'col', idx:3, dir:-1 }], sources:[[0,3]], targets:[[6,1],[6,5],[3,6]], walls:[[2,2],[4,4]] }
+];
+
+let levelIdx = 0;
+let tool = 'relay';
+let grid = [];
+let relaysLeft = 0, anchorsLeft = 0, shiftsDone = 0;
+let curLevel = null;
+let history = [];
+let poweredSet = new Set();
+
+function makeEmptyGrid() {
+  return Array.from({ length: N }, () => Array.from({ length: N }, () => ({ type: 'empty' })));
+}
+
+function loadLevel(lvl) {
+  curLevel = JSON.parse(JSON.stringify(lvl));
+  grid = makeEmptyGrid();
+  curLevel.sources.forEach(([x, y]) => grid[y][x] = { type: 'source' });
+  curLevel.targets.forEach(([x, y]) => grid[y][x] = { type: 'target' });
+  curLevel.walls.forEach(([x, y]) => grid[y][x] = { type: 'wall' });
+  relaysLeft = curLevel.relays;
+  anchorsLeft = curLevel.anchors;
+  shiftsDone = 0;
+  history = [];
+  document.getElementById('lvl-idx').textContent = levelIdx + 1;
+  document.getElementById('h-name').textContent = curLevel.name;
+  document.getElementById('banner').textContent = '';
+  recomputePower();
+  render();
+}
+
+function loadProcedural() {
+  const seed = Math.floor(Math.random() * 9000 + 1000);
+  const lvl = {
+    name: `Procedural #${seed}`,
+    relays: 7, anchors: 2, minShifts: 1,
+    shifts: [
+      { axis: 'row', idx: 1 + (seed % 5), dir: seed % 2 ? 1 : -1 },
+      { axis: 'col', idx: 1 + ((seed >> 2) % 5), dir: (seed >> 1) % 2 ? 1 : -1 }
+    ],
+    sources: [[0, seed % N]],
+    targets: [[N - 1, (seed + 3) % N], [N - 1, (seed + 5) % N]],
+    walls: [[3, 2], [3, 4]]
+  };
+  loadLevel(lvl);
+}
+
+function saveSnap() {
+  history.push({ grid: JSON.parse(JSON.stringify(grid)), relaysLeft, anchorsLeft, shiftsDone });
+  if (history.length > 40) history.shift();
+}
+
+function undo() {
+  if (!history.length) return;
+  const s = history.pop();
+  grid = s.grid; relaysLeft = s.relaysLeft; anchorsLeft = s.anchorsLeft; shiftsDone = s.shiftsDone;
+  recomputePower();
+  render();
+}
+
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('[id^="t-"]').forEach(b => b.classList.remove('active'));
+  document.getElementById('t-' + t).classList.add('active');
+}
+
+function recomputePower() {
+  poweredSet = new Set();
+  const q = [];
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      if (grid[y][x].type === 'source') {
+        const k = `${x},${y}`;
+        poweredSet.add(k);
+        q.push([x, y]);
+      }
+    }
+  }
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  while (q.length) {
+    const [cx, cy] = q.shift();
+    for (const [dx, dy] of dirs) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || nx >= N || ny < 0 || ny >= N) continue;
+      const t = grid[ny][nx].type;
+      const k = `${nx},${ny}`;
+      if (!poweredSet.has(k) && (t === 'relay' || t === 'anchor' || t === 'target' || t === 'source')) {
+        poweredSet.add(k);
+        q.push([nx, ny]);
+      }
+    }
+  }
+  let totalT = 0, powT = 0;
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      if (grid[y][x].type === 'target') {
+        totalT++;
+        if (poweredSet.has(`${x},${y}`)) powT++;
+      }
+    }
+  }
+  document.getElementById('h-budget').textContent = relaysLeft;
+  document.getElementById('h-anchors').textContent = anchorsLeft;
+  document.getElementById('h-shifts').textContent = `${shiftsDone}/${curLevel.minShifts}`;
+  document.getElementById('h-pow').textContent = `${powT}/${totalT}`;
+  if (totalT > 0 && powT === totalT && shiftsDone >= curLevel.minShifts) {
+    document.getElementById('banner').textContent = `SECTOR CLEARED! All ${totalT} Beacons powered after ${shiftsDone} seismic shift(s).`;
+  } else if (totalT > 0 && powT === totalT) {
+    document.getElementById('banner').textContent = `Network linked! Trigger ${curLevel.minShifts - shiftsDone} more Seismic Shift(s) to stabilize.`;
+  } else {
+    document.getElementById('banner').textContent = '';
+  }
+}
+
+function triggerShift() {
+  saveSnap();
+  for (const sh of curLevel.shifts) {
+    if (sh.axis === 'row') {
+      const y = sh.idx;
+      const movableIdx = [];
+      for (let x = 0; x < N; x++) {
+        if (grid[y][x].type !== 'anchor' && grid[y][x].type !== 'wall') movableIdx.push(x);
+      }
+      if (movableIdx.length > 1) {
+        const vals = movableIdx.map(x => grid[y][x]);
+        for (let i = 0; i < movableIdx.length; i++) {
+          const from = (i - sh.dir + movableIdx.length) % movableIdx.length;
+          grid[y][movableIdx[i]] = vals[from];
+        }
+      }
+    } else {
+      const x = sh.idx;
+      const movableIdx = [];
+      for (let y = 0; y < N; y++) {
+        if (grid[y][x].type !== 'anchor' && grid[y][x].type !== 'wall') movableIdx.push(y);
+      }
+      if (movableIdx.length > 1) {
+        const vals = movableIdx.map(y => grid[y][x]);
+        for (let i = 0; i < movableIdx.length; i++) {
+          const from = (i - sh.dir + movableIdx.length) % movableIdx.length;
+          grid[movableIdx[i]][x] = vals[from];
+        }
+      }
+    }
+  }
+  shiftsDone++;
+  recomputePower();
+  render();
+}
+
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  // Highlight shifting fault bands
+  for (const sh of curLevel.shifts) {
+    ctx.fillStyle = 'rgba(245,158,11,0.09)';
+    if (sh.axis === 'row') ctx.fillRect(0, sh.idx * CELL, canvas.width, CELL);
+    else ctx.fillRect(sh.idx * CELL, 0, CELL, canvas.height);
+  }
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const px = x * CELL, py = y * CELL;
+      ctx.strokeStyle = '#22283d';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(px, py, CELL, CELL);
+      const t = grid[y][x].type;
+      const pow = poweredSet.has(`${x},${y}`);
+      if (t === 'wall') {
+        ctx.fillStyle = '#272c3f';
+        ctx.fillRect(px + 4, py + 4, CELL - 8, CELL - 8);
+      } else if (t === 'source') {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.3, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#090b10'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⚡', px + CELL / 2, py + CELL / 2);
+      } else if (t === 'target') {
+        ctx.fillStyle = pow ? '#34d399' : '#334155';
+        ctx.strokeStyle = pow ? '#a7f3d0' : '#94a3b8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px + CELL / 2, py + 12);
+        ctx.lineTo(px + CELL - 12, py + CELL / 2);
+        ctx.lineTo(px + CELL / 2, py + CELL - 12);
+        ctx.lineTo(px + 12, py + CELL / 2);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (t === 'relay') {
+        ctx.fillStyle = pow ? '#22d3ee' : '#475569';
+        ctx.beginPath(); ctx.arc(px + CELL / 2, py + CELL / 2, CELL * 0.2, 0, Math.PI * 2); ctx.fill();
+      } else if (t === 'anchor') {
+        ctx.fillStyle = pow ? '#a78bfa' : '#64748b';
+        ctx.fillRect(px + CELL * 0.26, py + CELL * 0.26, CELL * 0.48, CELL * 0.48);
+        ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2;
+        ctx.strokeRect(px + CELL * 0.26, py + CELL * 0.26, CELL * 0.48, CELL * 0.48);
+      }
+    }
+  }
+  // Draw fault direction chevrons
+  ctx.fillStyle = '#f59e0b'; ctx.font = 'bold 14px ui-monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const sh of curLevel.shifts) {
+    if (sh.axis === 'row') ctx.fillText(sh.dir > 0 ? '→' : '←', 12, sh.idx * CELL + 14);
+    else ctx.fillText(sh.dir > 0 ? '↓' : '↑', sh.idx * CELL + 14, 12);
+  }
+}
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor(((e.clientX - rect.left) / rect.width) * N);
+  const y = Math.floor(((e.clientY - rect.top) / rect.height) * N);
+  if (x < 0 || x >= N || y < 0 || y >= N) return;
+  const cell = grid[y][x];
+  if (cell.type === 'source' || cell.type === 'target' || cell.type === 'wall') return;
+  if (tool === 'relay' && cell.type === 'empty' && relaysLeft > 0) {
+    saveSnap(); grid[y][x] = { type: 'relay' }; relaysLeft--;
+  } else if (tool === 'anchor' && cell.type === 'empty' && anchorsLeft > 0) {
+    saveSnap(); grid[y][x] = { type: 'anchor' }; anchorsLeft--;
+  } else if (tool === 'erase' && (cell.type === 'relay' || cell.type === 'anchor')) {
+    saveSnap();
+    if (cell.type === 'relay') relaysLeft++;
+    if (cell.type === 'anchor') anchorsLeft++;
+    grid[y][x] = { type: 'empty' };
+  }
+  recomputePower();
+  render();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === '1') setTool('relay');
+  if (e.key === '2') setTool('anchor');
+  if (e.key === '3') setTool('erase');
+  if (e.key === 'z' || e.key === 'Z') undo();
+  if (e.code === 'Space') { e.preventDefault(); triggerShift(); }
+});
+
+function prevLevel() { levelIdx = (levelIdx - 1 + LEVELS.length) % LEVELS.length; loadLevel(LEVELS[levelIdx]); }
+function nextLevel() { levelIdx = (levelIdx + 1) % LEVELS.length; loadLevel(LEVELS[levelIdx]); }
+function resetLevel() { loadLevel(LEVELS[levelIdx]); }
+function exportLevel() {
+  const a = document.createElement('a');
+  a.download = `tectonic-relay-${curLevel.name.toLowerCase().replace(/\s+/g,'-')}.json`;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ curLevel, grid, shiftsDone }, null, 2)], { type: 'application/json' }));
+  a.click();
+}
+function checkSolvable() {
+  // BFS ignoring walls to show minimum relay hops needed between current sources and targets
+  const dist = Array.from({ length: N }, () => Array(N).fill(99));
+  const q = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x].type === 'source') { dist[y][x] = 0; q.push([x, y]); }
+  while (q.length) {
+    const [cx, cy] = q.shift();
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || nx >= N || ny < 0 || ny >= N || grid[ny][nx].type === 'wall') continue;
+      if (dist[ny][nx] > dist[cy][cx] + 1) { dist[ny][nx] = dist[cy][cx] + 1; q.push([nx, ny]); }
+    }
+  }
+  let needed = 0;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (grid[y][x].type === 'target') needed = Math.max(needed, dist[y][x] - 1);
+  document.getElementById('banner').textContent = `Static min-hops to farthest Beacon: ${needed} tile(s).`;
+}
+
+loadLevel(LEVELS[0]);
+</script>
+</body>
+</html>
