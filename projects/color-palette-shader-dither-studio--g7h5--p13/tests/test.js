@@ -1,0 +1,11 @@
+const assert = require("assert");
+const { bayerDither, floydSteinbergDither, atkinsonDither } = require("../src/dither_core.js");
+const W = 32, H = 32, mid = new Uint8Array(W * H).fill(128);
+const b = bayerDither(mid, W, H);
+const fs = floydSteinbergDither(mid, W, H);
+const ak = atkinsonDither(mid, W, H);
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+assert(Math.abs(mean(b) - 128) < 20);
+assert(Math.abs(mean(fs) - 128) < 5);
+assert(Math.abs(mean(ak) - 128) < 20);
+console.log("P13 Dither PASS");
