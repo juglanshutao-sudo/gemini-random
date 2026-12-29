@@ -7,10 +7,26 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 32 / 32，探索 8，真实需求 10）
+## 作品总览（已完成 48 / 48，探索 12，真实需求 15）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P01 | `Wave Interference Ripple Tank` | A () | 常规 | V0 | 已完成 | 1 | `wave-interference-tank--gem4c8d--p01/` |
+| P02 | `Voronoi Stained-Glass Studio` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-stained-glass--gem4c8d--p02/` |
+| P03 | `Circuit Logic Factory` | B () | 常规 | V0 | 已完成 | 1 | `circuit-logic-factory--gem4c8d--p03/` |
+| P04 | `Gravity Slingshot Golf` | B () | 常规 | V0 | 已完成 | 1 | `gravity-slingshot-golf--gem4c8d--p04/` |
+| P05 | `SQLGuard Migrate` | C () | 需求 | V0 | 已完成 | 1 | `sqlguard-migrate--gem4c8d--p05/` |
+| P06 | `DepGraph Cycle CLI` | C () | 需求 | V0 | 已完成 | 1 | `depgraph-cycle-cli--gem4c8d--p06/` |
+| P07 | `JSONL Schema Diff` | C () | 需求 | V0 | 已完成 | 1 | `jsonl-schema-diff--gem4c8d--p07/` |
+| P08 | `Regex Railroad & ReDoS Lab` | C () | 需求 | V0 | 已完成 | 1 | `regex-railroad-lab--gem4c8d--p08/` |
+| P09 | `Seamless Pixel Tilemap Studio` | D () | 常规 | V0 | 已完成 | 1 | `pixel-tilemap-studio--gem4c8d--p09/` |
+| P10 | `RAG Citation Groundedness Verifier` | D () | 需求 | V0 | 已完成 | 1 | `rag-citation-verifier--gem4c8d--p10/` |
+| P11 | `Cliff Walking TD Control Lab (Q-Learning vs SARSA vs Expected SARSA)` | E () | 探索 | V0 | 已完成 | 3 | `qlearn-vs-sarsa-cliff--gem4c8d--p11/` |
+| P12 | `Probabilistic Membership Filter Lab (Bloom vs Counting Bloom vs Cuckoo)` | E () | 探索 | V0 | 已完成 | 3 | `bloom-vs-cuckoo-filter--gem4c8d--p12/` |
+| P13 | `Lossless Compression Codec Lab vs Shannon Entropy H0` | E () | 探索 | V0 | 已完成 | 3 | `compression-codec-lab--gem4c8d--p13/` |
+| P14 | `PID vs LQR Inverted Pendulum Studio` | F () | 常规 | V0 | 已完成 | 1 | `pid-inverted-pendulum--gem4c8d--p14/` |
+| P15 | `Epidemic Gossip Protocol Scaling Lab (Push vs Pull vs Push-Pull)` | E () | 探索 | V0 | 已完成 | 3 | `gossip-epidemic-sim--gem4c8d--p15/` |
+| P16 | `Consistent Hash Ring with Bounded Load` | G () | 常规 | V0 | 已完成 | 1 | `consistent-hash-ring--gem4c8d--p16/` |
 | P01 | `Chronos Caustics` | A (视觉与交互作品) | 常规 | V3 | 已完成 | 1 | `chronos-caustics--gem7f4a--p01/` |
 | P02 | `Polyrhythm Pendulum Loom` | A (视觉与交互作品) | 常规 | V3 | 已完成 | 1 | `polyrhythm-pendulum-loom--gem7f4a--p02/` |
 | P03 | `Tectonic Relay` | B (游戏与互动体验) | 常规 | V3 | 已完成 | 1 | `tectonic-relay--gem7f4a--p03/` |

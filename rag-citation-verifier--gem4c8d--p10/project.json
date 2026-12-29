@@ -1,0 +1,46 @@
+{
+  "slot": "P10",
+  "project_id": "rag-citation-verifier--gem4c8d--p10",
+  "batch_id": "20261230-gem-4c8d",
+  "name": "RAG Citation Groundedness Verifier",
+  "category": "D",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "rag_verify.py",
+  "summary": "Offline deterministic RAG groundedness verifier validating [n] citation bounds, sign/percentage/comma-aware numeric claim fidelity, uncited claim detection, and lexical support.",
+  "references": [
+    {
+      "title": "RAGAS — Automated Evaluation of Retrieval Augmented Generation",
+      "url": "https://docs.ragas.io/"
+    },
+    {
+      "title": "Gao et al. (2023) Enabling Large Language Models to Generate Text with Citations (ALCE)",
+      "url": "https://arxiv.org/abs/2305.14627"
+    },
+    {
+      "title": "TruLens — Groundedness Evaluation Framework",
+      "url": "https://www.trulens.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer B caught CRITICAL numeric regex false negatives (`-5.2%` vs `5.2%`, `10%` vs `10 points`, `1,000,000` vs `1,500,000`) and uncited claims auto-passing as supported; V2->V3 fixed numeric token extraction, separated uncited claims, and added full regression tests."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "demand_evidence": "RAG applications frequently hallucinate numeric values, flip signs/units, or emit invalid/missing `[n]` citations; offline deterministic verification catches numeric fabrication before LLM responses reach users (cf. RAGAS, TruLens, FacTool)."
+}

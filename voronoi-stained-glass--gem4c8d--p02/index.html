@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Voronoi Stained Glass Studio — Lloyd Relaxation</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted);line-height:1.4}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],select,button{width:100%}
+  select,button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  button:hover{background:#334155}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{border-radius:12px;border:1px solid var(--line);cursor:crosshair;max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Voronoi Stained Glass</h1>
+  <p>Click canvas to add sites. Apply Lloyd's algorithm to relax cells into centroidal Voronoi tessellations across distance metrics.</p>
+  <label>Sites <span id="nVal">36</span></label>
+  <input id="nSites" type="range" min="10" max="90" value="36" />
+  <select id="metric">
+    <option value="euclid">Euclidean (L2)</option>
+    <option value="manhattan">Manhattan (L1)</option>
+    <option value="chebyshev">Chebyshev (L∞)</option>
+  </select>
+  <select id="palette">
+    <option value="cathedral">Cathedral Glass</option>
+    <option value="aurora">Nordic Aurora</option>
+    <option value="terracotta">Terracotta Mosaic</option>
+  </select>
+  <div class="row">
+    <button id="btnRelax">Lloyd Step</button>
+    <button id="btnAuto">Auto Relax</button>
+  </div>
+  <div class="row">
+    <button id="btnReseed">Reseed</button>
+    <button id="btnPng">Export PNG</button>
+  </div>
+  <p id="stat">Relaxation steps: 0</p>
+</aside>
+<main><canvas id="cv" width="420" height="420"></canvas></main>
+<script>
+const W = 420, H = 420;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const img = ctx.createImageData(W, H);
+let sites = [], relaxCount = 0, autoTimer = null;
+
+const PALETTES = {
+  cathedral: [[30,64,175],[220,38,38],[217,119,6],[5,150,105],[124,58,237],[14,165,233]],
+  aurora: [[6,78,59],[16,185,129],[56,189,248],[99,102,241],[168,85,247],[15,23,42]],
+  terracotta: [[154,52,18],[234,88,12],[245,158,11],[180,83,9],[120,53,15],[251,191,36]],
+};
+
+function dist(ax, ay, bx, by, m) {
+  const dx = Math.abs(ax - bx), dy = Math.abs(ay - by);
+  if (m === 'manhattan') return dx + dy;
+  if (m === 'chebyshev') return Math.max(dx, dy);
+  return dx * dx + dy * dy;
+}
+
+function reseed() {
+  const n = Number(document.getElementById('nSites').value);
+  const pal = PALETTES[document.getElementById('palette').value];
+  sites = Array.from({length: n}, (_, i) => ({
+    x: 16 + Math.random() * (W - 32),
+    y: 16 + Math.random() * (H - 32),
+    col: pal[i % pal.length]
+  }));
+  relaxCount = 0;
+  render();
+}
+
+function computeOwner() {
+  const m = document.getElementById('metric').value;
+  const owner = new Int16Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let best = 0, bestD = Infinity;
+      for (let i = 0; i < sites.length; i++) {
+        const d = dist(x, y, sites[i].x, sites[i].y, m);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      owner[y * W + x] = best;
+    }
+  }
+  return owner;
+}
+
+function render() {
+  const owner = computeOwner();
+  const data = img.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x;
+      const o = owner[idx];
+      const border = (x > 0 && owner[idx - 1] !== o) || (y > 0 && owner[idx - W] !== o);
+      const p = idx * 4;
+      if (border) {
+        data[p] = 10; data[p + 1] = 14; data[p + 2] = 24; data[p + 3] = 255;
+      } else {
+        const c = sites[o].col;
+        const d = Math.hypot(x - sites[o].x, y - sites[o].y);
+        const shade = Math.max(0.65, 1.05 - d / 140);
+        data[p] = Math.min(255, c[0] * shade);
+        data[p + 1] = Math.min(255, c[1] * shade);
+        data[p + 2] = Math.min(255, c[2] * shade);
+        data[p + 3] = 255;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // Draw centroids
+  ctx.fillStyle = 'rgba(248,250,252,0.75)';
+  for (const s of sites) {
+    ctx.beginPath(); ctx.arc(s.x, s.y, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+  document.getElementById('stat').textContent = `Sites: ${sites.length} · Lloyd steps: ${relaxCount}`;
+}
+
+function lloydStep() {
+  const owner = computeOwner();
+  const sx = new Float64Array(sites.length);
+  const sy = new Float64Array(sites.length);
+  const cnt = new Int32Array(sites.length);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const o = owner[y * W + x];
+      sx[o] += x; sy[o] += y; cnt[o]++;
+    }
+  }
+  for (let i = 0; i < sites.length; i++) {
+    if (cnt[i] > 0) { sites[i].x = sx[i] / cnt[i]; sites[i].y = sy[i] / cnt[i]; }
+  }
+  relaxCount++;
+  render();
+}
+
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect();
+  const pal = PALETTES[document.getElementById('palette').value];
+  sites.push({
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top) * (H / r.height),
+    col: pal[sites.length % pal.length]
+  });
+  render();
+});
+
+document.getElementById('nSites').addEventListener('input', e => {
+  document.getElementById('nVal').textContent = e.target.value;
+});
+document.getElementById('nSites').addEventListener('change', reseed);
+document.getElementById('metric').addEventListener('change', render);
+document.getElementById('palette').addEventListener('change', () => {
+  const pal = PALETTES[document.getElementById('palette').value];
+  sites.forEach((s, i) => { s.col = pal[i % pal.length]; });
+  render();
+});
+document.getElementById('btnRelax').addEventListener('click', lloydStep);
+document.getElementById('btnAuto').addEventListener('click', e => {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; e.target.textContent = 'Auto Relax'; }
+  else { autoTimer = setInterval(lloydStep, 220); e.target.textContent = 'Stop Auto'; }
+});
+document.getElementById('btnReseed').addEventListener('click', reseed);
+document.getElementById('btnPng').addEventListener('click', () => {
+  const a = document.createElement('a'); a.download = 'voronoi-stained-glass.png'; a.href = cv.toDataURL(); a.click();
+});
+reseed();
+</script>
+</body>
+</html>

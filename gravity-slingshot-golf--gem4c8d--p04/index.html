@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Gravity Slingshot Golf — RK4 Orbital Puzzle</title>
+<style>
+  :root{--bg:#050811;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8;--ok:#10b981;--warn:#f59e0b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted);line-height:1.4}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],select,button{width:100%}
+  select,button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  button:hover{background:#334155}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#020617;border:1px solid var(--line);border-radius:12px;max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Gravity Slingshot Golf</h1>
+  <p>Adjust launch angle & speed to bend your probe around planetary gravity wells (RK4 integration) and reach the green target beacon.</p>
+  <select id="lvlSel"></select>
+  <label>Launch Angle (°) <span id="aVal">-22</span></label>
+  <input id="ang" type="range" min="-85" max="85" step="1" value="-22" />
+  <label>Launch Speed <span id="sVal">3.8</span></label>
+  <input id="spd" type="range" min="1.5" max="6.5" step="0.1" value="3.8" />
+  <button id="btnLaunch">Launch Probe</button>
+  <button id="btnReset">Reset Course</button>
+  <p id="status" style="font-weight:700">AIMING</p>
+</aside>
+<main><canvas id="cv" width="680" height="480"></canvas></main>
+<script>
+const W = 680, H = 480;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const LEVELS = [
+  {name:'1. Single Slingshot', start:{x:70,y:240}, goal:{x:590,y:240,r:24}, wells:[{x:340,y:175,gm:1800,r:28}]},
+  {name:'2. Binary Wells', start:{x:70,y:360}, goal:{x:600,y:110,r:24}, wells:[{x:280,y:240,gm:1900,r:26},{x:460,y:280,gm:1700,r:24}]},
+  {name:'3. Deep Gravity Lens', start:{x:70,y:240}, goal:{x:600,y:240,r:22}, wells:[{x:340,y:240,gm:2600,r:34}]}
+];
+const lvlSel = document.getElementById('lvlSel');
+LEVELS.forEach((l,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=l.name; lvlSel.appendChild(o); });
+
+let cur = 0, probe = null, trail = [];
+
+function accel(x, y, wells) {
+  let ax = 0, ay = 0;
+  for (const w of wells) {
+    const dx = w.x - x, dy = w.y - y;
+    const r2 = dx * dx + dy * dy + 16;
+    const inv = w.gm / (r2 * Math.sqrt(r2));
+    ax += dx * inv; ay += dy * inv;
+  }
+  return [ax, ay];
+}
+
+function rk4Step(s, dt, wells) {
+  const [a1x, a1y] = accel(s.x, s.y, wells);
+  const [a2x, a2y] = accel(s.x + 0.5*dt*s.vx, s.y + 0.5*dt*s.vy, wells);
+  const v2x = s.vx + 0.5*dt*a1x, v2y = s.vy + 0.5*dt*a1y;
+  const [a3x, a3y] = accel(s.x + 0.5*dt*v2x, s.y + 0.5*dt*v2y, wells);
+  const v3x = s.vx + 0.5*dt*a2x, v3y = s.vy + 0.5*dt*a2y;
+  const [a4x, a4y] = accel(s.x + dt*v3x, s.y + dt*v3y, wells);
+  const v4x = s.vx + dt*a3x, v4y = s.vy + dt*a3y;
+  return {
+    x: s.x + (dt/6)*(s.vx + 2*v2x + 2*v3x + v4x),
+    y: s.y + (dt/6)*(s.vy + 2*v2y + 2*v3y + v4y),
+    vx: s.vx + (dt/6)*(a1x + 2*a2x + 2*a3x + a4x),
+    vy: s.vy + (dt/6)*(a1y + 2*a2y + 2*a3y + a4y)
+  };
+}
+
+function previewPath() {
+  const L = LEVELS[cur];
+  const a = Number(document.getElementById('ang').value) * Math.PI / 180;
+  const sp = Number(document.getElementById('spd').value);
+  let s = {x: L.start.x, y: L.start.y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp};
+  const pts = [[s.x, s.y]];
+  for (let i = 0; i < 160; i++) {
+    s = rk4Step(s, 0.85, L.wells);
+    pts.push([s.x, s.y]);
+    if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) break;
+    if (L.wells.some(w => Math.hypot(s.x - w.x, s.y - w.y) < w.r)) break;
+    if (Math.hypot(s.x - L.goal.x, s.y - L.goal.y) < L.goal.r) break;
+  }
+  return pts;
+}
+
+function draw() {
+  const L = LEVELS[cur];
+  ctx.clearRect(0, 0, W, H);
+  // Preview trajectory
+  const pts = previewPath();
+  ctx.strokeStyle = 'rgba(56,189,248,0.45)'; ctx.setLineDash([4,4]); ctx.lineWidth = 1.6;
+  ctx.beginPath(); pts.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Gravity wells
+  for (const w of L.wells) {
+    const g = ctx.createRadialGradient(w.x, w.y, w.r*0.3, w.x, w.y, w.r*2.6);
+    g.addColorStop(0, 'rgba(245,158,11,0.9)'); g.addColorStop(1, 'rgba(245,158,11,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(w.x, w.y, w.r*2.6, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI*2); ctx.fill();
+  }
+  // Start & Goal
+  ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(L.start.x, L.start.y, 8, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = '#10b981'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(L.goal.x, L.goal.y, L.goal.r, 0, Math.PI*2); ctx.stroke();
+
+  if (trail.length > 1) {
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); trail.forEach(([x,y],i)=> i?ctx.lineTo(x,y):ctx.moveTo(x,y)); ctx.stroke();
+  }
+  if (probe) {
+    ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(probe.x, probe.y, 5, 0, Math.PI*2); ctx.fill();
+  }
+}
+
+function tick() {
+  if (probe) {
+    const L = LEVELS[cur];
+    for (let k = 0; k < 2; k++) {
+      probe = rk4Step(probe, 0.85, L.wells);
+      trail.push([probe.x, probe.y]);
+      if (Math.hypot(probe.x - L.goal.x, probe.y - L.goal.y) < L.goal.r) {
+        document.getElementById('status').textContent = 'HOLE IN ONE! TARGET REACHED';
+        document.getElementById('status').style.color = '#10b981';
+        probe = null; break;
+      }
+      if (L.wells.some(w => Math.hypot(probe.x - w.x, probe.y - w.y) < w.r)) {
+        document.getElementById('status').textContent = 'CRASHED INTO PLANET';
+        document.getElementById('status').style.color = '#ef4444';
+        probe = null; break;
+      }
+      if (probe.x < -20 || probe.x > W+20 || probe.y < -20 || probe.y > H+20) {
+        document.getElementById('status').textContent = 'ESCAPED TO DEEP SPACE';
+        document.getElementById('status').style.color = '#f59e0b';
+        probe = null; break;
+      }
+    }
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+
+document.getElementById('ang').addEventListener('input', e => { document.getElementById('aVal').textContent = e.target.value; });
+document.getElementById('spd').addEventListener('input', e => { document.getElementById('sVal').textContent = e.target.value; });
+document.getElementById('btnLaunch').addEventListener('click', () => {
+  const L = LEVELS[cur];
+  const a = Number(document.getElementById('ang').value) * Math.PI / 180;
+  const sp = Number(document.getElementById('spd').value);
+  probe = {x: L.start.x, y: L.start.y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp};
+  trail = [[probe.x, probe.y]];
+  document.getElementById('status').textContent = 'IN FLIGHT...';
+  document.getElementById('status').style.color = '#38bdf8';
+});
+document.getElementById('btnReset').addEventListener('click', () => { probe = null; trail = []; document.getElementById('status').textContent = 'AIMING'; });
+lvlSel.addEventListener('change', () => { cur = Number(lvlSel.value); probe = null; trail = []; document.getElementById('status').textContent = 'AIMING'; });
+tick();
+</script>
+</body>
+</html>

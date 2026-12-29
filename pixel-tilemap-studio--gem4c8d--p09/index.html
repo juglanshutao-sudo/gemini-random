@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Seamless Pixel Tilemap Studio</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted)}
+  .pal{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .sw{height:30px;border-radius:6px;border:2px solid transparent;cursor:pointer}
+  .sw.active{border-color:#fff}
+  button,select{padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  main{display:flex;gap:24px;align-items:center;justify-content:center;flex-wrap:wrap;padding:20px}
+  .box{text-align:center}
+  canvas{background:#020617;border:1px solid var(--line);border-radius:10px;image-rendering:pixelated;cursor:crosshair}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Pixel Tilemap Studio</h1>
+  <p>Paint a 16×16 seamless tile with live 3×3 wraparound preview, mirror symmetry, 50-step Undo (Ctrl+Z), and PNG export.</p>
+  <div class="pal" id="pal"></div>
+  <select id="sym">
+    <option value="none">Symmetry: None</option>
+    <option value="x">Symmetry: Mirror X</option>
+    <option value="xy">Symmetry: 4-Way (X+Y)</option>
+  </select>
+  <button id="btnUndo">Undo (Ctrl+Z)</button>
+  <button id="btnPreset">Load Brick Pattern</button>
+  <button id="btnClear">Clear Tile</button>
+  <button id="btnExport">Export 16×16 PNG</button>
+</aside>
+<main>
+  <div class="box"><p style="margin-bottom:6px">16×16 Editor</p><canvas id="ed" width="320" height="320"></canvas></div>
+  <div class="box"><p style="margin-bottom:6px">3×3 Seamless Wrap Preview</p><canvas id="prev" width="288" height="288"></canvas></div>
+</main>
+<script>
+const S = 16;
+const colors = ['#0f172a','#1e293b','#475569','#94a3b8','#e2e8f0','#ef4444','#f59e0b','#eab308','#22c55e','#14b8a6','#38bdf8','#6366f1','#a855f7','#ec4899','#78350f','#fef08a'];
+let curColor = '#38bdf8';
+let grid = Array.from({length:S}, () => Array(S).fill('#1e293b'));
+const undoStack = [];
+const MAX_UNDO = 50;
+
+function pushUndo() {
+  undoStack.push(grid.map(r => r.slice()));
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  grid = undoStack.pop();
+  render();
+}
+
+const pal = document.getElementById('pal');
+colors.forEach(c => {
+  const d = document.createElement('div');
+  d.className = 'sw' + (c === curColor ? ' active' : '');
+  d.style.background = c;
+  d.addEventListener('click', () => {
+    curColor = c;
+    document.querySelectorAll('.sw').forEach(x => x.classList.remove('active'));
+    d.classList.add('active');
+  });
+  pal.appendChild(d);
+});
+
+const ed = document.getElementById('ed'), ectx = ed.getContext('2d');
+const prev = document.getElementById('prev'), pctx = prev.getContext('2d');
+
+function render() {
+  const cell = ed.width / S;
+  ectx.lineWidth = 1;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      ectx.fillStyle = grid[y][x];
+      ectx.fillRect(x * cell, y * cell, cell, cell);
+      ectx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ectx.strokeRect(x * cell + 0.5, y * cell + 0.5, cell - 1, cell - 1);
+    }
+  }
+  const pcell = prev.width / (S * 3);
+  for (let ty = 0; ty < 3; ty++) {
+    for (let tx = 0; tx < 3; tx++) {
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          pctx.fillStyle = grid[y][x];
+          pctx.fillRect((tx * S + x) * pcell, (ty * S + y) * pcell, pcell, pcell);
+        }
+      }
+    }
+  }
+}
+
+function paintAt(e) {
+  const r = ed.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * S);
+  const y = Math.floor((e.clientY - r.top) / r.height * S);
+  if (x < 0 || x >= S || y < 0 || y >= S) return;
+  const sym = document.getElementById('sym').value;
+  grid[y][x] = curColor;
+  if (sym === 'x' || sym === 'xy') grid[y][S - 1 - x] = curColor;
+  if (sym === 'xy') { grid[S - 1 - y][x] = curColor; grid[S - 1 - y][S - 1 - x] = curColor; }
+  render();
+}
+
+function loadBrick() {
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const mortar = (y % 4 === 0) || ((x + (Math.floor(y / 4) % 2) * 4) % 8 === 0);
+      grid[y][x] = mortar ? '#475569' : '#78350f';
+    }
+  }
+  render();
+}
+
+let down = false;
+ed.addEventListener('pointerdown', e => {
+  pushUndo();
+  down = true;
+  if (ed.setPointerCapture) ed.setPointerCapture(e.pointerId);
+  paintAt(e);
+});
+ed.addEventListener('pointermove', e => { if (down) paintAt(e); });
+window.addEventListener('pointerup', () => { down = false; });
+window.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); } });
+document.getElementById('btnUndo').addEventListener('click', undo);
+document.getElementById('btnPreset').addEventListener('click', () => { pushUndo(); loadBrick(); });
+document.getElementById('btnClear').addEventListener('click', () => { pushUndo(); grid = Array.from({length:S}, () => Array(S).fill('#1e293b')); render(); });
+document.getElementById('btnExport').addEventListener('click', () => {
+  const out = document.createElement('canvas'); out.width = S; out.height = S;
+  const octx = out.getContext('2d');
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { octx.fillStyle = grid[y][x]; octx.fillRect(x, y, 1, 1); }
+  const a = document.createElement('a'); a.download = 'tile-16x16.png'; a.href = out.toDataURL('image/png'); a.click();
+});
+loadBrick();
+</script>
+</body>
+</html>

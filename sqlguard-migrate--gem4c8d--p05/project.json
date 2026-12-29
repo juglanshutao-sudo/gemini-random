@@ -1,0 +1,46 @@
+{
+  "slot": "P05",
+  "project_id": "sqlguard-migrate--gem4c8d--p05",
+  "batch_id": "20261230-gem-4c8d",
+  "name": "SQLGuard Migrate",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "sqlguard.py",
+  "summary": "Zero-dependency SQL migration safety linter with quote/dollar-quote lexing, per-action ALTER TABLE lock checks, unbounded UPDATE/DELETE/TRUNCATE detection, and PostgreSQL/MySQL dialect support.",
+  "references": [
+    {
+      "title": "Squawk — Linter for PostgreSQL Migrations",
+      "url": "https://squawkhq.com/"
+    },
+    {
+      "title": "Strong Migrations (ActiveRecord Safety Linter)",
+      "url": "https://github.com/ankane/strong_migrations"
+    },
+    {
+      "title": "PostgreSQL Docs — Explicit Locking & CREATE INDEX CONCURRENTLY",
+      "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Initial architecture, claim registration on lab/coordination, and minimal runnable scaffold."
+    },
+    {
+      "stage": "V1",
+      "summary": "Complete core implementation, interactive UI/CLI, automated unit tests, and exploratory benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Reviewer A caught MAJOR non-quote-aware comment/semicolon splitting and multi-action ALTER/DELETE ONLY false negatives; V2->V3 fixed with full quote/dollar-quote SQL lexer, per-action ALTER splitter, TRUNCATE detection, --dialect postgres|mysql flag, and expanded unit tests."
+    },
+    {
+      "stage": "V3",
+      "summary": "Applied all Critical/Major fixes, full regression suite PASS (10/10 Python suites + 7/7 HTML node --check), catalog & compliance verified."
+    }
+  ],
+  "demand_evidence": "Production PostgreSQL/MySQL schema migrations routinely cause downtime via ACCESS EXCLUSIVE table locks (ADD COLUMN NOT NULL without DEFAULT, non-concurrent CREATE/DROP INDEX) or accidental unbounded DELETE/UPDATE/TRUNCATE statements in CI pipelines (cf. squawk, strong_migrations)."
+}
