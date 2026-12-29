@@ -1,0 +1,46 @@
+{
+  "slot": "P11",
+  "project_id": "early-stopping-patience-lab--gem9c4f--p11",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "Overfitting Dynamics & Early Stopping Patience under Label Noise Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "earlystop_lab.py",
+  "summary": "12-seed exploratory R&D benchmark comparing Fixed_200, EarlyStop_P3, EarlyStop_P10, and L2_WeightDecay (0.05) on a 2-layer ReLU MLP trained with mini-batch SGD under 0% clean vs 20% noisy labels.",
+  "references": [
+    {
+      "title": "Prechelt (1998) Early Stopping — But When?, Neural Networks: Tricks of the Trade",
+      "url": "https://link.springer.com/chapter/10.1007/3-540-49430-8_3"
+    },
+    {
+      "title": "Zhang et al. (2017) Understanding Deep Learning Requires Rethinking Generalization, ICLR",
+      "url": "https://arxiv.org/abs/1611.03530"
+    },
+    {
+      "title": "Li, Soltanolkotabi & Oymak (2020) Gradient Descent with Early Stopping is Provably Robust to Label Noise, AISTATS",
+      "url": "https://arxiv.org/abs/1903.11680"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) flagged that V1 full-batch GD (lr=0.08, 200 steps) was severely under-trained (clean_0pct never triggered early stopping; noisy_20pct EarlyStop_P10 trailed Fixed_200 -> V1 已否证)."
+    },
+    {
+      "stage": "V3",
+      "summary": "Upgraded optimizer to mini-batch SGD (batch_size=32, lr=0.12, hidden=64, 200 epochs) and re-ran 12 seeds: on 20% noise, EarlyStop_P10 cuts test BCE loss 51.19% (1.0634->0.5190), gains +4.36 pp accuracy (70.13%->74.49%) in 7.7% epochs (15.4/200); on 0% clean, P3 stops prematurely (-5.72 pp vs Fixed_200); L2 beats P10 by +2.24 pp on noisy data (76.73%). Official Verdict: 成立."
+    }
+  ],
+  "official_verdict": "成立"
+}

@@ -1,0 +1,46 @@
+{
+  "slot": "P05",
+  "project_id": "tls-cipher-policy-auditor--gem9c4f--p05",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "Offline TLS/SSL Nginx, Apache & HAProxy Cipher Policy Auditor CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "tls_audit.py",
+  "summary": "Zero-dependency offline TLS policy auditor parsing Nginx, Apache, and HAProxy directives for deprecated protocols (SSLv2–TLSv1.1 / SSLProtocol all), weak/CBC/meta-group ciphers, missing PFS, session tickets, and HSTS max-age.",
+  "references": [
+    {
+      "title": "Mozilla Server Side TLS Configuration Guidelines (v5.7)",
+      "url": "https://wiki.mozilla.org/Security/Server_Side_TLS"
+    },
+    {
+      "title": "RFC 8996 — Deprecating TLS 1.0 and TLS 1.1",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8996"
+    },
+    {
+      "title": "RFC 6797 — HTTP Strict Transport Security (HSTS)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6797"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Independent Reviewer B flagged missing HAProxy directives, Apache 'SSLProtocol all' bypass, uncaught CBC -SHA256/-SHA384 and OpenSSL meta-groups (ALL/HIGH/DEFAULT), bare 'ssl_ciphers;' IndexError, and mixed-quote comment stripping."
+    },
+    {
+      "stage": "V3",
+      "summary": "Added HAProxy directive support, Apache 'all' negation verification, CBC/meta-group detection, bare-directive guard, and separate single/double quote tracking; self-test 4/4 PASS."
+    }
+  ],
+  "demand_evidence": "DevOps/SRE teams routinely audit Nginx, Apache, and HAProxy TLS configs in air-gapped CI pipelines against Mozilla Modern/Intermediate guidelines to block TLS 1.0/1.1, RC4/3DES/CBC ciphers, missing PFS, and weak HSTS."
+}

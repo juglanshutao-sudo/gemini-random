@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>4-Pendulum Damped Harmonograph Resonance Atelier</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b0e14; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 1000px; width: 100%; }
+  canvas { background: #05070a; border: 1px solid #30363d; border-radius: 10px; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 9px; }
+  label { font-size: 0.82rem; display: flex; justify-content: space-between; color: #c9d1d9; }
+  input[type=range], select { width: 100%; accent-color: #58a6ff; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.8rem; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1>4-Pendulum Damped Harmonograph Resonance Atelier</h1>
+<div class="sub">x(t) = A<sub>1</sub>sin(f<sub>1</sub>t+&phi;<sub>1</sub>)e<sup>&minus;d<sub>1</sub>t</sup> + A<sub>2</sub>sin(f<sub>2</sub>t+&phi;<sub>2</sub>)e<sup>&minus;d<sub>2</sub>t</sup></div>
+<div class="wrap">
+  <canvas id="cv" width="540" height="540"></canvas>
+  <div class="panel">
+    <label>Freq f1 (X1) <span id="vf1">2.00</span></label>
+    <input id="f1" type="range" min="1" max="6" step="0.01" value="2.00" />
+    <label>Freq f2 (Y1) <span id="vf2">3.00</span></label>
+    <input id="f2" type="range" min="1" max="6" step="0.01" value="3.00" />
+    <label>Detuning &epsilon; <span id="veps">0.015</span></label>
+    <input id="eps" type="range" min="0" max="0.08" step="0.002" value="0.015" />
+    <label>Damping d <span id="vd">0.018</span></label>
+    <input id="damp" type="range" min="0.004" max="0.06" step="0.002" value="0.018" />
+    <label>Phase &phi;1 (rad) <span id="vp1">0.78</span></label>
+    <input id="p1" type="range" min="0" max="6.28" step="0.02" value="0.78" />
+    <label>Preset Harmony</label>
+    <select id="preset">
+      <option value="fifth">Perfect Fifth (2:3)</option>
+      <option value="fourth">Perfect Fourth (3:4)</option>
+      <option value="octave">Octave Rotary (1:2)</option>
+      <option value="major3">Major Third (4:5)</option>
+    </select>
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const ids = ['f1', 'f2', 'eps', 'damp', 'p1'];
+const els = Object.fromEntries(ids.map(k => [k, document.getElementById(k)]));
+const elPreset = document.getElementById('preset');
+
+function draw() {
+  const f1 = Number(els.f1.value), f2 = Number(els.f2.value), eps = Number(els.eps.value);
+  const d = Number(els.damp.value), p1 = Number(els.p1.value);
+  document.getElementById('vf1').textContent = f1.toFixed(2);
+  document.getElementById('vf2').textContent = f2.toFixed(2);
+  document.getElementById('veps').textContent = eps.toFixed(3);
+  document.getElementById('vd').textContent = d.toFixed(3);
+  document.getElementById('vp1').textContent = p1.toFixed(2);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2;
+  const A = 122, T = 95, steps = 9000, dt = T / steps;
+  const f3 = f1 + eps, f4 = f2 - eps * 0.7;
+  let maxR = 0;
+  const segs = 36;
+  const perSeg = Math.floor(steps / segs);
+  ctx.lineWidth = 1.05;
+  for (let s = 0; s < segs; s++) {
+    const i0 = s * perSeg, i1 = s === segs - 1 ? steps : (s + 1) * perSeg;
+    const hue = 195 + (s / segs) * 140;
+    const alpha = Math.max(0.18, 0.92 - (s / segs) * 0.55);
+    ctx.strokeStyle = `hsla(${hue}, 82%, 64%, ${alpha})`;
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) {
+      const t = i * dt;
+      const e1 = Math.exp(-d * t), e2 = Math.exp(-d * 1.12 * t);
+      const x = A * Math.sin(f1 * t + p1) * e1 + A * Math.sin(f3 * t) * e2;
+      const y = A * Math.sin(f2 * t + Math.PI / 2) * e1 + A * Math.sin(f4 * t + 0.5) * e2;
+      const r = Math.hypot(x, y);
+      if (r > maxR) maxR = r;
+      if (i === i0) ctx.moveTo(cx + x, cy + y);
+      else ctx.lineTo(cx + x, cy + y);
+    }
+    ctx.stroke();
+  }
+  const halfLife = Math.log(2) / Math.max(d, 1e-6);
+  const finalAmp = Math.exp(-d * T) * 100;
+  const finalEnergy = Math.exp(-2 * d * T) * 100;
+  document.getElementById('stats').innerHTML =
+    `Ratio f1:f2 = <b>${f1.toFixed(2)} : ${f2.toFixed(2)}</b><br>` +
+    `Amplitude Half-Life: <b>${halfLife.toFixed(1)} s</b><br>` +
+    `Residual Amplitude (e<sup>&minus;dT</sup>): <b>${finalAmp.toFixed(1)}%</b><br>` +
+    `Residual Energy (e<sup>&minus;2dT</sup>): <b>${finalEnergy.toFixed(2)}%</b><br>` +
+    `Max Envelope Radius: <b>${maxR.toFixed(1)} px</b>`;
+}
+
+ids.forEach(k => els[k].addEventListener('input', draw));
+elPreset.addEventListener('change', () => {
+  const map = { fifth: [2, 3, 0.015], fourth: [3, 4, 0.012], octave: [1, 2, 0.018], major3: [4, 5, 0.010] };
+  const [a, b, e] = map[elPreset.value];
+  els.f1.value = a; els.f2.value = b; els.eps.value = e;
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

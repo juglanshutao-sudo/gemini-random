@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 128 / 128，探索 32，真实需求 40）
+## 作品总览（已完成 144 / 144，探索 36，真实需求 45）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -139,5 +139,19 @@
 | P14 | `Kalman & EKF Sensor Fusion Studio` | F () | 常规 | V0 | 已完成 | 1 | `kalman-sensor-fusion--gem9b2e--p14/` |
 | P15 | `Raft Consensus Simulator` | G () | 探索 | V0 | 已完成 | 3 | `raft-consensus-sim--gem9b2e--p15/` |
 | P16 | `CRDT Collaborative Text Lab` | G () | 常规 | V0 | 已完成 | 1 | `crdt-collab-lab--gem9b2e--p16/` |
-
-| **Batch 8** | `20261230-gem-2a4c` | `已完成 (16/16, V3)` | 4 项 (`P11 成立` / `P12 部分成立` / `P13 成立` / `P15 有条件成立`) | 5 项 | 24 份 | [验收报告](batch-20261230-gem-2a4c-report.md) |
+| P01 | `Phyllotaxis Golden-Angle Spiral & Fibonacci Lattice Lab` | A () | 常规 | V0 | 已完成 | 1 | `phyllotaxis-golden-spiral--gem9c4f--p01/` |
+| P02 | `4-Pendulum Damped Harmonograph Resonance Atelier` | A () | 常规 | V0 | 已完成 | 1 | `harmonograph-damped-pendulum--gem9c4f--p02/` |
+| P03 | `Grid Hamiltonian Path Puzzle & Pruning Backtracking Coach` | B () | 常规 | V0 | 已完成 | 1 | `hamiltonian-cycle-puzzle--gem9c4f--p03/` |
+| P04 | `Peg Solitaire & Bitmask Memoized DFS Solver Lab` | B () | 常规 | V0 | 已完成 | 1 | `peg-solitaire-dfs-lab--gem9c4f--p04/` |
+| P05 | `Offline TLS/SSL Nginx, Apache & HAProxy Cipher Policy Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `tls-cipher-policy-auditor--gem9c4f--p05/` |
+| P06 | `Offline docker-compose.yml Security & Production Readiness Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `docker-compose-sec-lint--gem9c4f--p06/` |
+| P07 | `Offline Conventional Commits & Commit-Message Secret-Leak Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `git-hooks-commit-lint--gem9c4f--p07/` |
+| P08 | `OAuth 2.0 + PKCE (RFC 7636) Flow Inspector & Redirect-URI Auditor` | C () | 需求 | V0 | 已完成 | 1 | `oauth2-pkce-flow-inspector--gem9c4f--p08/` |
+| P09 | `Voronoi Stippling, Bayer Ordered & Floyd-Steinberg Halftone Studio` | D () | 常规 | V0 | 已完成 | 1 | `voronoi-stippling-halftone--gem9c4f--p09/` |
+| P10 | `Offline Protocol Buffers (.proto) Wire-Compatibility & Breaking-Change Diff CLI` | D () | 需求 | V0 | 已完成 | 1 | `protobuf-wire-breaking-lint--gem9c4f--p10/` |
+| P11 | `Overfitting Dynamics & Early Stopping Patience under Label Noise Lab` | E () | 探索 | V0 | 已完成 | 3 | `early-stopping-patience-lab--gem9c4f--p11/` |
+| P12 | `Exact k-NN Curse of Dimensionality: KD-Tree vs Ball-Tree vs Brute-Force Lab` | E () | 探索 | V0 | 已完成 | 3 | `kd-tree-curse-dim-lab--gem9c4f--p12/` |
+| P13 | `Multi-Armed Bandits under Delayed Feedback (Thompson vs UCB1 vs Epsilon-Greedy) Lab` | E () | 探索 | V0 | 已完成 | 3 | `bandit-delayed-feedback-lab--gem9c4f--p13/` |
+| P14 | `Kepler Orbital Mechanics: Symplectic Velocity-Verlet vs Explicit Euler & RK4 Lab` | F () | 常规 | V0 | 已完成 | 1 | `orbital-nbody-symplectic--gem9c4f--p14/` |
+| P15 | `WAL Group Commit vs Sync-Per-Write vs Periodic Flush Durability Lab` | E () | 探索 | V0 | 已完成 | 3 | `write-coalescing-wal-lab--gem9c4f--p15/` |
+| P16 | `From-Scratch Augmented AVL Interval Tree & O(n log n) Line-Sweep Engine` | G () | 常规 | V0 | 已完成 | 1 | `interval-tree-sweep-engine--gem9c4f--p16/` |

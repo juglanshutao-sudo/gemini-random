@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Peg Solitaire & Bitmask Memoized DFS Solver Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #10141a; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #161b22; border: 1px solid #30363d; border-radius: 10px; cursor: pointer; max-width: 100%; height: auto; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  select, button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 8px; border-radius: 6px; cursor: pointer; font-size: 0.84rem; }
+  button:hover { background: #30363d; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px; font-size: 0.82rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Peg Solitaire & Bitmask Memoized DFS Solver Lab</h1>
+<div class="sub">Jump a peg orthogonally over an adjacent peg into an empty hole — choose Center-Finish or Any-Hole goal</div>
+<div class="wrap">
+  <canvas id="cv" width="420" height="420"></canvas>
+  <div class="panel">
+    <select id="presetSel">
+      <option value="cross6">Mini Cross (6 pegs — instant exact solve)</option>
+      <option value="plus9">Plus Formation (9 pegs)</option>
+      <option value="diamond13">Diamond (13 pegs)</option>
+      <option value="english32">Classic English 33-Hole (32 pegs — 150k state cap)</option>
+    </select>
+    <select id="goalSel">
+      <option value="center">Goal: 1 peg at Center (3,3)</option>
+      <option value="any">Goal: 1 peg anywhere</option>
+    </select>
+    <button id="undoBtn">Undo Jump</button>
+    <button id="solveBtn">Solve (Memoized DFS)</button>
+    <button id="resetBtn">Reset Board</button>
+    <div class="stat" id="info"></div>
+  </div>
+</div>
+<script>
+const VALID = [];
+const COORD_TO_ID = new Map();
+for (let r = 0; r < 7; r++) {
+  for (let c = 0; c < 7; c++) {
+    if ((r >= 2 && r <= 4) || (c >= 2 && c <= 4)) {
+      COORD_TO_ID.set(`${r},${c}`, VALID.length);
+      VALID.push([r, c]);
+    }
+  }
+}
+const JUMPS = [];
+const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+for (let i = 0; i < VALID.length; i++) {
+  const [r, c] = VALID[i];
+  for (const [dr, dc] of DIRS) {
+    const mid = COORD_TO_ID.get(`${r + dr},${c + dc}`);
+    const dst = COORD_TO_ID.get(`${r + 2 * dr},${c + 2 * dc}`);
+    if (mid !== undefined && dst !== undefined) JUMPS.push([i, mid, dst]);
+  }
+}
+const CENTER = COORD_TO_ID.get('3,3');
+const CENTER_MASK = 1n << BigInt(CENTER);
+
+function makeMask(coords) {
+  let m = 0n;
+  for (const [r, c] of coords) {
+    const id = COORD_TO_ID.get(`${r},${c}`);
+    if (id !== undefined) m |= (1n << BigInt(id));
+  }
+  return m;
+}
+const PRESETS = {
+  cross6: makeMask([[1,3],[2,3],[3,2],[3,3],[3,4],[4,3]]),
+  plus9: makeMask([[1,3],[2,3],[3,1],[3,2],[3,3],[3,4],[3,5],[4,3],[5,3]]),
+  diamond13: makeMask([[1,3],[2,2],[2,3],[2,4],[3,1],[3,2],[3,4],[3,5],[4,2],[4,3],[4,4],[5,3],[0,3]]),
+  english32: ((1n << 33n) - 1n) ^ CENTER_MASK,
+};
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let board = PRESETS.cross6, history = [], selected = -1, animTimer = null;
+
+function popcount(m) { let c = 0, x = m; while (x > 0n) { x &= (x - 1n); c++; } return c; }
+function stopAnim() { if (animTimer) { clearInterval(animTimer); animTimer = null; } }
+function requireCenter() { return document.getElementById('goalSel').value === 'center'; }
+function isGoal(m) { return requireCenter() ? m === CENTER_MASK : popcount(m) === 1; }
+
+function legalMoves(m) {
+  const out = [];
+  for (const [a, b, c] of JUMPS) {
+    if (((m >> BigInt(a)) & 1n) && ((m >> BigInt(b)) & 1n) && !((m >> BigInt(c)) & 1n)) out.push([a, b, c]);
+  }
+  return out;
+}
+
+function solveDFS(startMask, maxStates = 150000) {
+  const dead = new Set();
+  const moves = [];
+  let visited = 0;
+  function dfs(m) {
+    if (isGoal(m)) return true;
+    const key = m.toString(36);
+    if (dead.has(key)) return false;
+    visited++;
+    if (visited > maxStates) return false;
+    for (const [a, b, c] of JUMPS) {
+      const ba = 1n << BigInt(a), bb = 1n << BigInt(b), bc = 1n << BigInt(c);
+      if ((m & ba) && (m & bb) && !(m & bc)) {
+        moves.push([a, b, c]);
+        if (dfs(m ^ ba ^ bb ^ bc)) return true;
+        moves.pop();
+      }
+    }
+    dead.add(key);
+    return false;
+  }
+  const ok = dfs(startMask);
+  return { ok, moves, visited };
+}
+
+function render(msg = '') {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cell = cv.width / 7;
+  for (let i = 0; i < VALID.length; i++) {
+    const [r, c] = VALID[i];
+    const cx = c * cell + cell / 2, cy = r * cell + cell / 2;
+    const hasPeg = Boolean((board >> BigInt(i)) & 1n);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+    ctx.fillStyle = hasPeg ? (i === selected ? '#f2cc60' : '#3fb950') : '#0d1117';
+    ctx.fill();
+    ctx.lineWidth = i === CENTER ? 2.5 : 1.5;
+    ctx.strokeStyle = i === CENTER ? '#58a6ff' : '#30363d';
+    ctx.stroke();
+  }
+  const pegs = popcount(board);
+  const avail = legalMoves(board).length;
+  const solved = isGoal(board);
+  document.getElementById('info').innerHTML =
+    `Pegs Remaining: <b>${pegs}</b><br>` +
+    `Legal Jumps: <b>${avail}</b><br>` +
+    `Status: <b>${solved ? (requireCenter() ? 'SOLVED (1 peg at Center!)' : 'SOLVED (1 peg left!)') : avail === 0 ? 'Stuck — Undo or Reset' : 'Click peg then target hole'}</b>` +
+    (msg ? `<br>${msg}` : '');
+}
+
+cv.addEventListener('click', e => {
+  stopAnim();
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor(((e.clientX - rect.left) / rect.width) * 7);
+  const r = Math.floor(((e.clientY - rect.top) / rect.height) * 7);
+  const id = COORD_TO_ID.get(`${r},${c}`);
+  if (id === undefined) return;
+  const hasPeg = Boolean((board >> BigInt(id)) & 1n);
+  if (hasPeg) { selected = id; render(); return; }
+  if (selected !== -1) {
+    const mv = legalMoves(board).find(([a, , dst]) => a === selected && dst === id);
+    if (mv) {
+      history.push(board);
+      const [a, b, dst] = mv;
+      board ^= (1n << BigInt(a)) | (1n << BigInt(b)) | (1n << BigInt(dst));
+      selected = -1;
+      render();
+    }
+  }
+});
+
+function loadPreset(name) { stopAnim(); board = PRESETS[name]; history = []; selected = -1; render(); }
+document.getElementById('presetSel').onchange = e => loadPreset(e.target.value);
+document.getElementById('goalSel').onchange = () => render();
+document.getElementById('resetBtn').onclick = () => loadPreset(document.getElementById('presetSel').value);
+document.getElementById('undoBtn').onclick = () => { stopAnim(); if (history.length) { board = history.pop(); selected = -1; render(); } };
+document.getElementById('solveBtn').onclick = () => {
+  stopAnim();
+  const res = solveDFS(board);
+  if (!res.ok) { render(`No solution within ${res.visited} memoized states (try "Any-Hole" or fewer pegs).`); return; }
+  let k = 0;
+  animTimer = setInterval(() => {
+    if (k >= res.moves.length) { stopAnim(); render(`Solved in ${res.moves.length} jumps (${res.visited} states)`); return; }
+    history.push(board);
+    const [a, b, c] = res.moves[k++];
+    board ^= (1n << BigInt(a)) | (1n << BigInt(b)) | (1n << BigInt(c));
+    selected = -1;
+    render(`Animating jump ${k}/${res.moves.length}...`);
+  }, 220);
+};
+loadPreset('cross6');
+</script>
+</body>
+</html>

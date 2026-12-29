@@ -1,0 +1,46 @@
+{
+  "slot": "P07",
+  "project_id": "git-hooks-commit-lint--gem9c4f--p07",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "Offline Conventional Commits & Commit-Message Secret-Leak Linter CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "commit_lint.py",
+  "summary": "Zero-dependency commit-msg linter validating Conventional Commits 1.0.0 headers, WIP/fixup prefixes, blank body separation, and unconditional credential scanning (GitHub PAT, GitLab, Slack, GCP, AWS, OpenAI/Anthropic keys, private keys) even on Merge/Revert commits.",
+  "references": [
+    {
+      "title": "Conventional Commits 1.0.0 Specification",
+      "url": "https://www.conventionalcommits.org/en/v1.0.0/"
+    },
+    {
+      "title": "Git Hooks Documentation (githooks)",
+      "url": "https://git-scm.com/docs/githooks"
+    },
+    {
+      "title": "GitHub Secret Scanning Token Patterns",
+      "url": "https://docs.github.com/en/code-security/secret-scanning/introduction/supported-secret-scanning-patterns"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Independent Reviewer B found a CRITICAL bug where early return on 'Merge '/'Revert \"' commits bypassed CMT008 secret scanning, plus missing modern token patterns (sk-proj-, github_pat_, glpat-, xoxb-, AIza) and line-number shift after filtering '#' comments."
+    },
+    {
+      "stage": "V3",
+      "summary": "Moved CMT008 secret scan ahead of Merge/Revert early return, added modern token regexes, and preserved 1-based original line numbers across '#' comment lines; self-test 5/5 PASS."
+    }
+  ],
+  "demand_evidence": "Engineering teams running commit-msg Git hooks need deterministic offline enforcement of Conventional Commits 1.0.0 plus zero-bypass credential leak blocking for modern API keys before commits ever reach remotes."
+}
