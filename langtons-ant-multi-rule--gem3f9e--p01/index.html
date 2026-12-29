@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Rule Langton's Ant &amp; Turmite Symmetry Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas { border: 1px solid var(--border); border-radius: 6px; image-rendering: pixelated; max-width: 100%; height: auto; background: #0a0d12; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 5px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select, input[type="text"] { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.82rem; }
+  button { cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 0.96rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Multi-Rule Langton's Ant &amp; Turmite Lab</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Generalized L/R State-Cycling Automaton</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="grid" width="520" height="520"></canvas>
+    <div id="paletteRow" style="display:flex;gap:8px;flex-wrap:wrap;font-size:0.78rem;color:#8b949e"></div>
+  </section>
+  <aside class="sidebar">
+    <div class="row">
+      <button id="toggleBtn" class="primary">Pause</button>
+      <button id="step1kBtn">+1,000 Steps</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="ctrl">
+      <label>Preset Rule</label>
+      <select id="presetSelect">
+        <option value="RL">RL — Classic Langton's Ant (Highway @ ~10,000)</option>
+        <option value="LLRR">LLRR — Symmetric Blob Growth</option>
+        <option value="RLR">RLR — Chaotic Expansion</option>
+        <option value="LRRRRRLLR">LRRRRRLLR — Square Frame Builder</option>
+        <option value="RRLLLRLLLRRR">RRLLLRLLLRRR — Filled Triangle</option>
+        <option value="RLLR">RLLR — 4-State Symmetric Weaver</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Custom Rule String (L / R)</label>
+      <div class="row">
+        <input id="ruleInput" type="text" value="RL" style="flex:1;font-family:ui-monospace,monospace">
+        <button id="applyRuleBtn">Apply</button>
+      </div>
+    </div>
+    <div class="ctrl">
+      <label>Steps / Frame <span id="spdVal">120</span></label>
+      <input id="spdRange" type="range" min="1" max="1500" value="120">
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Total Steps</div><div class="v" id="stSteps">0</div></div>
+      <div class="stat"><div class="k">Non-Zero Cells</div><div class="v" id="stActive">0</div></div>
+      <div class="stat"><div class="k">Ant Position</div><div class="v" id="stPos">0, 0</div></div>
+      <div class="stat"><div class="k">Rule States</div><div class="v" id="stStates">2</div></div>
+    </div>
+    <p style="font-size:0.78rem;color:#8b949e;line-height:1.45">At each step, the ant reads the cell's state k, turns Left (L) or Right (R) according to rule[k], advances the cell to (k+1) mod |rule|, and moves 1 cell forward on a toroidal 130×130 lattice.</p>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('grid');
+  const ctx = cv.getContext('2d');
+  const N = 130;
+  const off = document.createElement('canvas');
+  off.width = N; off.height = N;
+  const octx = off.getContext('2d');
+
+  const PALETTE = [
+    [13, 17, 23], [88, 166, 255], [63, 185, 80], [240, 136, 62],
+    [248, 81, 73], [163, 113, 247], [57, 197, 207], [210, 153, 34],
+    [219, 97, 162], [139, 148, 158], [121, 192, 255], [126, 231, 135]
+  ];
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+
+  let grid = new Uint8Array(N * N);
+  let rule = 'RL';
+  let ax = Math.floor(N / 2), ay = Math.floor(N / 2), dir = 0;
+  let steps = 0, activeCells = 0, running = true;
+
+  function renderPalette() {
+    const row = document.getElementById('paletteRow');
+    row.innerHTML = '';
+    for (let i = 0; i < rule.length; i++) {
+      const col = PALETTE[i % PALETTE.length];
+      const span = document.createElement('span');
+      span.innerHTML = `<i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:3px;vertical-align:middle;background:rgb(${col.join(',')});border:1px solid #30363d"></i>${i}:${rule[i]}`;
+      row.appendChild(span);
+    }
+  }
+
+  function reset(newRule) {
+    const clean = (newRule || rule).toUpperCase().replace(/[^LR]/g, '');
+    rule = clean.length >= 2 ? clean.slice(0, 12) : 'RL';
+    document.getElementById('ruleInput').value = rule;
+    grid.fill(0);
+    ax = Math.floor(N / 2); ay = Math.floor(N / 2); dir = 0;
+    steps = 0; activeCells = 0;
+    document.getElementById('stStates').textContent = rule.length;
+    renderPalette();
+    render();
+  }
+
+  function stepMany(count) {
+    const R = rule.length;
+    for (let k = 0; k < count; k++) {
+      const idx = ay * N + ax;
+      const st = grid[idx];
+      dir = (rule[st] === 'R') ? (dir + 1) & 3 : (dir + 3) & 3;
+      const nextSt = (st + 1) % R;
+      if (st === 0 && nextSt !== 0) activeCells++;
+      else if (st !== 0 && nextSt === 0) activeCells--;
+      grid[idx] = nextSt;
+      ax = (ax + DX[dir] + N) % N;
+      ay = (ay + DY[dir] + N) % N;
+      steps++;
+    }
+  }
+
+  function render() {
+    const img = octx.createImageData(N, N);
+    const data = img.data;
+    for (let i = 0; i < N * N; i++) {
+      const col = PALETTE[grid[i] % PALETTE.length];
+      const p = i * 4;
+      data[p] = col[0]; data[p + 1] = col[1]; data[p + 2] = col[2]; data[p + 3] = 255;
+    }
+    const ap = (ay * N + ax) * 4;
+    data[ap] = 255; data[ap + 1] = 255; data[ap + 2] = 255; data[ap + 3] = 255;
+    octx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, cv.width, cv.height);
+    document.getElementById('stSteps').textContent = steps.toLocaleString();
+    document.getElementById('stActive').textContent = activeCells.toLocaleString();
+    document.getElementById('stPos').textContent = `${ax}, ${ay}`;
+  }
+
+  function loop() {
+    if (running) {
+      stepMany(+document.getElementById('spdRange').value);
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  document.getElementById('toggleBtn').addEventListener('click', (e) => {
+    running = !running;
+    e.target.textContent = running ? 'Pause' : 'Resume';
+  });
+  document.getElementById('step1kBtn').addEventListener('click', () => { stepMany(1000); render(); });
+  document.getElementById('resetBtn').addEventListener('click', () => reset(rule));
+  document.getElementById('presetSelect').addEventListener('change', (e) => reset(e.target.value));
+  document.getElementById('applyRuleBtn').addEventListener('click', () => reset(document.getElementById('ruleInput').value));
+  document.getElementById('spdRange').addEventListener('input', (e) => {
+    document.getElementById('spdVal').textContent = e.target.value;
+  });
+
+  reset('RL');
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

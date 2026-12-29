@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Flood-Fill Puzzle &amp; Lookahead Coach</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  .board { display: grid; gap: 2px; background: #0a0d12; padding: 6px; border-radius: 8px; border: 1px solid var(--border); }
+  .cell { width: 32px; height: 32px; border-radius: 3px; }
+  .swatches { display: flex; gap: 10px; }
+  .sw { width: 42px; height: 42px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; position: relative; }
+  .sw.hint { border-color: #ffffff; box-shadow: 0 0 12px rgba(255,255,255,0.65); }
+  .sw:disabled { opacity: 0.35; cursor: not-allowed; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.83rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 1rem; font-weight: 600; margin-top: 2px; }
+  .log { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.82rem; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Color Flood-Fill Puzzle &amp; 2-Ply Lookahead Coach</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Flood the Entire Board from Top-Left Within Par</span>
+</header>
+<main>
+  <section class="stage">
+    <div id="board" class="board"></div>
+    <div id="swatches" class="swatches"></div>
+  </section>
+  <aside class="sidebar">
+    <div class="row">
+      <select id="seedSel">
+        <option value="101">Seed #101 (12×12, Par 22)</option>
+        <option value="202">Seed #202 (12×12, Par 22)</option>
+        <option value="303">Seed #303 (12×12, Par 22)</option>
+        <option value="rand">Random Board</option>
+      </select>
+      <button id="newBtn" class="primary">New</button>
+    </div>
+    <div class="row">
+      <button id="coachBtn">2-Ply Best Move</button>
+      <button id="undoBtn">Undo</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Moves / Par</div><div class="v" id="stMoves">0 / 22</div></div>
+      <div class="stat"><div class="k">Flooded Area</div><div class="v" id="stArea">0%</div></div>
+    </div>
+    <div class="log" id="msgBox">Pick a color circle below to flood from the top-left corner. Click "2-Ply Best Move" to highlight the highest 2-step area gain.</div>
+  </aside>
+</main>
+<script>
+(() => {
+  const N = 12, PAR = 22;
+  const COLORS = ['#ef4444', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899'];
+  let grid = new Uint8Array(N * N);
+  let moves = 0, history = [], hintColor = -1;
+
+  function mulberry32(a) {
+    return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  function getRegion(g) {
+    const startCol = g[0];
+    const vis = new Uint8Array(N * N);
+    const q = [0];
+    vis[0] = 1;
+    let head = 0;
+    while (head < q.length) {
+      const idx = q[head++];
+      const r = Math.floor(idx / N), c = idx % N;
+      const nbrs = [];
+      if (r > 0) nbrs.push(idx - N);
+      if (r + 1 < N) nbrs.push(idx + N);
+      if (c > 0) nbrs.push(idx - 1);
+      if (c + 1 < N) nbrs.push(idx + 1);
+      for (const nb of nbrs) {
+        if (!vis[nb] && g[nb] === startCol) { vis[nb] = 1; q.push(nb); }
+      }
+    }
+    return q;
+  }
+
+  function applyFlood(g, newColor) {
+    const out = new Uint8Array(g);
+    const reg = getRegion(out);
+    for (const idx of reg) out[idx] = newColor;
+    return out;
+  }
+
+  function best2PlyMove(g) {
+    const curCol = g[0];
+    let bestC = -1, bestScore = -1;
+    for (let c1 = 0; c1 < COLORS.length; c1++) {
+      if (c1 === curCol) continue;
+      const g1 = applyFlood(g, c1);
+      const a1 = getRegion(g1).length;
+      if (a1 === N * N) return { color: c1, gain: a1 - getRegion(g).length };
+      let best2 = a1;
+      for (let c2 = 0; c2 < COLORS.length; c2++) {
+        if (c2 === c1) continue;
+        const a2 = getRegion(applyFlood(g1, c2)).length;
+        if (a2 > best2) best2 = a2;
+      }
+      if (best2 > bestScore) { bestScore = best2; bestC = c1; }
+    }
+    return { color: bestC, gain: bestScore - getRegion(g).length };
+  }
+
+  function newGame() {
+    const sel = document.getElementById('seedSel').value;
+    const seed = sel === 'rand' ? Math.floor(Math.random() * 1e6) : +sel;
+    const rand = mulberry32(seed);
+    for (let i = 0; i < N * N; i++) grid[i] = Math.floor(rand() * COLORS.length);
+    moves = 0; history = []; hintColor = -1;
+    document.getElementById('msgBox').textContent = `Board ready (seed ${seed}). Flood all ${N * N} tiles within ${PAR} moves.`;
+    render();
+  }
+
+  function playColor(c) {
+    const area = getRegion(grid).length;
+    if (area === N * N || c === grid[0]) return;
+    history.push(new Uint8Array(grid));
+    grid = applyFlood(grid, c);
+    moves++;
+    hintColor = -1;
+    const newArea = getRegion(grid).length;
+    if (newArea === N * N) {
+      document.getElementById('msgBox').textContent = moves <= PAR
+        ? `Solved in ${moves} moves (under par ${PAR})!`
+        : `Completed in ${moves} moves (${moves - PAR} over par).`;
+    }
+    render();
+  }
+
+  function render() {
+    const bEl = document.getElementById('board');
+    bEl.style.gridTemplateColumns = `repeat(${N}, 32px)`;
+    bEl.innerHTML = '';
+    for (let i = 0; i < N * N; i++) {
+      const d = document.createElement('div');
+      d.className = 'cell';
+      d.style.background = COLORS[grid[i]];
+      bEl.appendChild(d);
+    }
+    const swEl = document.getElementById('swatches');
+    swEl.innerHTML = '';
+    const area = getRegion(grid).length;
+    COLORS.forEach((hex, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'sw' + (hintColor === idx ? ' hint' : '');
+      btn.style.background = hex;
+      btn.disabled = (idx === grid[0] || area === N * N);
+      btn.addEventListener('click', () => playColor(idx));
+      swEl.appendChild(btn);
+    });
+    document.getElementById('stMoves').textContent = `${moves} / ${PAR}`;
+    document.getElementById('stArea').textContent = `${Math.round((area / (N * N)) * 100)}% (${area}/${N * N})`;
+  }
+
+  document.getElementById('newBtn').addEventListener('click', newGame);
+  document.getElementById('seedSel').addEventListener('change', newGame);
+  document.getElementById('undoBtn').addEventListener('click', () => {
+    if (!history.length) return;
+    grid = history.pop();
+    moves = Math.max(0, moves - 1);
+    hintColor = -1;
+    render();
+  });
+  document.getElementById('coachBtn').addEventListener('click', () => {
+    if (getRegion(grid).length === N * N) return;
+    const res = best2PlyMove(grid);
+    hintColor = res.color;
+    document.getElementById('msgBox').textContent = `2-Ply Coach recommends highlighted color #${res.color + 1} (2-step projected gain: +${res.gain} tiles).`;
+    render();
+  });
+
+  newGame();
+})();
+</script>
+</body>
+</html>

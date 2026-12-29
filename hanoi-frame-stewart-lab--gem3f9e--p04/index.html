@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Peg Tower of Hanoi (3-Peg &amp; 4-Peg Frame–Stewart Lab)</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  canvas { border: 1px solid var(--border); border-radius: 8px; background: #0a0e14; max-width: 100%; height: auto; cursor: pointer; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 5px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.83rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 1rem; font-weight: 600; margin-top: 2px; }
+  .note { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; color: #c9d1d9; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Multi-Peg Tower of Hanoi (3-Peg vs 4-Peg Frame–Stewart)</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Exact DP Optimal Move Planner &amp; Auto-Solver</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="620" height="360"></canvas>
+    <div style="font-size:0.8rem;color:#8b949e">Click a source peg to select its top disk, then click a destination peg to move it.</div>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>Pegs</label>
+      <select id="pegSel">
+        <option value="3">3 Pegs (Classic 2ⁿ - 1)</option>
+        <option value="4" selected>4 Pegs (Frame–Stewart Optimal)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Disks n <span id="nVal">6</span></label>
+      <input id="nRange" type="range" min="3" max="10" value="6">
+    </div>
+    <div class="row">
+      <button id="solveBtn" class="primary">Auto-Solve Optimal</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Your Moves</div><div class="v" id="stMoves">0</div></div>
+      <div class="stat"><div class="k">Optimal Moves</div><div class="v" id="stOpt">17</div></div>
+      <div class="stat"><div class="k">3-Peg Baseline</div><div class="v" id="st3Peg">63</div></div>
+      <div class="stat"><div class="k">4-Peg Savings</div><div class="v" id="stSave">73%</div></div>
+    </div>
+    <div class="note" id="msgBox">Move all disks to the rightmost peg. Adding a 4th peg reduces optimal moves from exponential O(2ⁿ) to sub-exponential O(2^(√2n)) via the Frame–Stewart recurrence.</div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const DISK_COLORS = ['#ef4444','#f97316','#eab308','#22c55e','#06b6d4','#3b82f6','#8b5cf6','#ec4899','#14b8a6','#f43f5e'];
+
+  let numPegs = 4, numDisks = 6;
+  let pegs = [], selectedPeg = -1, moves = 0, timer = null;
+
+  function fsOptimalDP(n) {
+    const dp = Array(n + 1).fill(Infinity);
+    const split = Array(n + 1).fill(0);
+    dp[0] = 0; dp[1] = 1;
+    for (let i = 2; i <= n; i++) {
+      for (let k = 1; k < i; k++) {
+        const cost = 2 * dp[k] + (Math.pow(2, i - k) - 1);
+        if (cost < dp[i]) { dp[i] = cost; split[i] = k; }
+      }
+    }
+    return { dp, split };
+  }
+
+  function genMoves3(n, src, dst, aux, out) {
+    if (n <= 0) return;
+    genMoves3(n - 1, src, aux, dst, out);
+    out.push([src, dst]);
+    genMoves3(n - 1, aux, dst, src, out);
+  }
+
+  function genMoves4(n, src, dst, aux1, aux2, split, out) {
+    if (n <= 0) return;
+    if (n === 1) { out.push([src, dst]); return; }
+    const k = split[n];
+    genMoves4(k, src, aux1, aux2, dst, split, out);
+    genMoves3(n - k, src, dst, aux2, out);
+    genMoves4(k, aux1, dst, src, aux2, split, out);
+  }
+
+  function reset() {
+    if (timer) { clearInterval(timer); timer = null; }
+    numPegs = +document.getElementById('pegSel').value;
+    numDisks = +document.getElementById('nRange').value;
+    document.getElementById('nVal').textContent = numDisks;
+    pegs = Array.from({ length: numPegs }, () => []);
+    for (let d = numDisks; d >= 1; d--) pegs[0].push(d);
+    selectedPeg = -1;
+    moves = 0;
+    const c3 = Math.pow(2, numDisks) - 1;
+    const { dp } = fsOptimalDP(numDisks);
+    const opt = numPegs === 3 ? c3 : dp[numDisks];
+    document.getElementById('stOpt').textContent = opt;
+    document.getElementById('st3Peg').textContent = c3;
+    document.getElementById('stSave').textContent = numPegs === 4 ? `${Math.round((1 - opt / c3) * 100)}%` : '0%';
+    document.getElementById('msgBox').textContent = `Ready: ${numDisks} disks on ${numPegs} pegs. Optimal solution takes ${opt} moves.`;
+    render();
+  }
+
+  function moveDisk(src, dst) {
+    if (src === dst || pegs[src].length === 0) return false;
+    const disk = pegs[src][pegs[src].length - 1];
+    const topDst = pegs[dst].length ? pegs[dst][pegs[dst].length - 1] : Infinity;
+    if (disk > topDst) return false;
+    pegs[src].pop();
+    pegs[dst].push(disk);
+    moves++;
+    if (pegs[numPegs - 1].length === numDisks) {
+      document.getElementById('msgBox').textContent = `Solved in ${moves} moves!`;
+    }
+    render();
+    return true;
+  }
+
+  function render() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const spacing = cv.width / (numPegs + 1);
+    const baseY = cv.height - 40;
+    ctx.fillStyle = '#30363d';
+    ctx.fillRect(24, baseY, cv.width - 48, 10);
+
+    for (let p = 0; p < numPegs; p++) {
+      const x = spacing * (p + 1);
+      ctx.fillStyle = p === selectedPeg ? '#58a6ff' : '#484f58';
+      ctx.fillRect(x - 4, 80, 8, baseY - 80);
+      ctx.fillStyle = '#8b949e';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText(p === numPegs - 1 ? `Peg ${p + 1} (Goal)` : `Peg ${p + 1}`, x, baseY + 26);
+
+      const stack = pegs[p];
+      for (let i = 0; i < stack.length; i++) {
+        const d = stack[i];
+        const maxW = Math.min(130, spacing * 0.82);
+        const w = 28 + (d / numDisks) * (maxW - 28);
+        const y = baseY - (i + 1) * 22;
+        ctx.fillStyle = DISK_COLORS[(d - 1) % DISK_COLORS.length];
+        ctx.fillRect(x - w / 2, y, w, 19);
+      }
+    }
+    document.getElementById('stMoves').textContent = moves;
+  }
+
+  cv.addEventListener('click', (e) => {
+    if (timer) return;
+    const rect = cv.getBoundingClientRect();
+    const mx = ((e.clientX - rect.left) / rect.width) * cv.width;
+    const spacing = cv.width / (numPegs + 1);
+    let bestP = 0, bestD = Infinity;
+    for (let p = 0; p < numPegs; p++) {
+      const d = Math.abs(mx - spacing * (p + 1));
+      if (d < bestD) { bestD = d; bestP = p; }
+    }
+    if (selectedPeg === -1) {
+      if (pegs[bestP].length > 0) { selectedPeg = bestP; render(); }
+    } else {
+      if (bestP !== selectedPeg) moveDisk(selectedPeg, bestP);
+      selectedPeg = -1;
+      render();
+    }
+  });
+
+  document.getElementById('solveBtn').addEventListener('click', () => {
+    reset();
+    const seq = [];
+    if (numPegs === 3) {
+      genMoves3(numDisks, 0, 2, 1, seq);
+    } else {
+      const { split } = fsOptimalDP(numDisks);
+      genMoves4(numDisks, 0, 3, 1, 2, split, seq);
+    }
+    let idx = 0;
+    timer = setInterval(() => {
+      if (idx >= seq.length) { clearInterval(timer); timer = null; return; }
+      const [s, d] = seq[idx++];
+      moveDisk(s, d);
+    }, Math.max(40, Math.min(260, Math.floor(4000 / seq.length))));
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('pegSel').addEventListener('change', reset);
+  document.getElementById('nRange').addEventListener('input', reset);
+  reset();
+})();
+</script>
+</body>
+</html>
