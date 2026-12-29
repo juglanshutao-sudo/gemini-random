@@ -15,12 +15,15 @@
   function solveLinearSystem(A, b) {
     const n = b.length;
     const M = A.map((row, i) => [...row, b[i]]);
+    let maxAbs = 0;
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) maxAbs = Math.max(maxAbs, Math.abs(M[r][c]));
+    const tol = Math.max(1e-18, maxAbs * 1e-12);
     for (let col = 0; col < n; col++) {
       let pivot = col;
       for (let r = col + 1; r < n; r++) {
         if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
       }
-      if (Math.abs(M[pivot][col]) < 1e-6) {
+      if (Math.abs(M[pivot][col]) < tol) {
         return { singular: true, singularDof: col, x: null };
       }
       [M[col], M[pivot]] = [M[pivot], M[col]];
@@ -58,11 +61,11 @@
       const L = Math.hypot(dx, dy);
       if (L < 1e-9) return { ok: false, reason: 'zero_length_member' };
       const c = dx / L, s = dy / L;
-      const E = m.E || DEFAULT_MAT.E;
-      const A = m.A || DEFAULT_MAT.A;
-      const I = m.I || DEFAULT_MAT.I;
-      const alpha = m.alpha || DEFAULT_MAT.alpha;
-      const sigmaYield = m.sigmaYield || DEFAULT_MAT.sigmaYield;
+      const E = m.E ?? DEFAULT_MAT.E;
+      const A = m.A ?? DEFAULT_MAT.A;
+      const I = m.I ?? DEFAULT_MAT.I;
+      const alpha = m.alpha ?? DEFAULT_MAT.alpha;
+      const sigmaYield = m.sigmaYield ?? DEFAULT_MAT.sigmaYield;
       const k = (E * A) / L;
 
       const dofs = [2 * m.i, 2 * m.i + 1, 2 * m.j, 2 * m.j + 1];

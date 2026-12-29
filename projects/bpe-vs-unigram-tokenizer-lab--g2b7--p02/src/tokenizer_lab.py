@@ -120,7 +120,7 @@ class PureUnigramLM:
         self.log_probs: Dict[str, float] = {}
         self.base_chars: set[str] = set()
 
-    def _viterbi(self, word: str, log_probs: Dict[str, float]) -> Tuple[List[str], float]:
+    def _viterbi(self, word: str, log_probs: Dict[str, float], forbidden: str | None = None) -> Tuple[List[str], float]:
         n = len(word)
         dp = [-1e18] * (n + 1)
         back = [-1] * (n + 1)
@@ -131,6 +131,8 @@ class PureUnigramLM:
             max_j = min(n, i + self.max_piece_len)
             for j in range(i + 1, max_j + 1):
                 piece = word[i:j]
+                if forbidden is not None and piece == forbidden:
+                    continue
                 lp = log_probs.get(piece)
                 if lp is not None:
                     score = dp[i] + lp
@@ -236,9 +238,9 @@ class PureUnigramLM:
                 toks, _ = self._viterbi(w, log_probs)
                 for tok in toks:
                     if tok not in self.base_chars:
-                        # Alternative score without tok (approximated by splitting into chars)
-                        alt = sum(log_probs[c] for c in tok)
-                        gain = max(0.0, log_probs[tok] - alt)
+                        # True leave-one-out second-best Viterbi alternative segmentation
+                        _, alt = self._viterbi(tok, log_probs, forbidden=tok)
+                        gain = log_probs[tok] - alt
                         piece_loss[tok] += freq * gain
 
             removable = [p for p in log_probs if p not in self.base_chars]
@@ -249,6 +251,9 @@ class PureUnigramLM:
             n_drop = max(1, len(log_probs) - next_size)
             for p in removable[:n_drop]:
                 del log_probs[p]
+            max_lp = max(log_probs.values())
+            lse = max_lp + math.log(sum(math.exp(v - max_lp) for v in log_probs.values()))
+            log_probs = {k: v - lse for k, v in log_probs.items()}
 
         # Final EM polish
         for _ in range(3):
@@ -351,19 +356,21 @@ def run_benchmark() -> Dict:
 
     for domain, lines in corpora.items():
         results["domains"][domain] = {}
-        joined = "\n".join(lines)
+        split_idx = max(1, int(len(lines) * 0.75))
+        train_lines, test_lines = lines[:split_idx], lines[split_idx:]
+        joined = "\n".join(test_lines)
         total_bytes = len(joined.encode("utf-8"))
         total_words = max(1, len(joined.split()))
         for v in vocab_sizes:
             bpe = PureBPE()
-            bpe_train_s = bpe.train(lines, target_vocab_size=v)
+            bpe_train_s = bpe.train(train_lines, target_vocab_size=v)
             t0 = time.perf_counter()
             bpe_toks = bpe.encode(joined)
             bpe_enc_ms = (time.perf_counter() - t0) * 1000.0
             assert bpe.decode(bpe_toks) == joined, "BPE roundtrip failed"
 
             uni = PureUnigramLM(max_piece_len=8)
-            uni_train_s = uni.train(lines, target_vocab_size=v)
+            uni_train_s = uni.train(train_lines, target_vocab_size=v)
             t0 = time.perf_counter()
             uni_toks = uni.encode(joined)
             uni_enc_ms = (time.perf_counter() - t0) * 1000.0

@@ -146,9 +146,9 @@ class LSMCompactionSim:
                     self._record_peak()
         elif self.policy == "lazy_leveling":
             # Dostoevsky: Tiered on all levels except the deepest non-empty level, which is Leveled
-            deepest = max([i for i, lvl in enumerate(self.levels) if lvl], default=1)
-            deepest = max(deepest, 2)
             for lvl in range(len(self.levels) - 1):
+                deepest = max([i for i, lv in enumerate(self.levels) if lv], default=1)
+                deepest = max(deepest, 1)
                 if len(self.levels[lvl]) >= self.T:
                     if lvl + 1 >= deepest:
                         to_merge = self.levels[lvl] + self.levels[lvl + 1]
@@ -171,19 +171,26 @@ class LSMCompactionSim:
             fpr = math.exp(-self.bloom_bits * ln2_sq)
             return {i: fpr for i, _ in non_empty}
 
-        # Monkey (SIGMOD '17): allocate more bits to shallower (smaller) levels so p_i proportional to n_i / n_max
+        # Monkey (SIGMOD '17) with exact iterative water-filling to strictly conserve sum(n_i * b_i) == total_bits
         total_keys = sum(n for _, n in non_empty)
         total_bits = self.bloom_bits * total_keys
-        max_lvl = max(i for i, _ in non_empty)
-        # Solve bits_i = b_max + (max_lvl - i) * log2(T) / ln2, respecting sum(n_i * bits_i) = total_bits
         step_bits = math.log(self.T) / ln2_sq
-        weighted_offsets = sum(n * (max_lvl - i) * step_bits for i, n in non_empty)
-        b_deepest = (total_bits - weighted_offsets) / max(1, total_keys)
-        fprs: Dict[int, float] = {}
-        for i, _ in non_empty:
-            b_i = max(0.0, b_deepest + (max_lvl - i) * step_bits)
-            fprs[i] = min(1.0, math.exp(-b_i * ln2_sq))
-        return fprs
+        active = list(non_empty)
+        alloc: Dict[int, float] = {i: 0.0 for i, _ in non_empty}
+        while active:
+            max_lvl = max(i for i, _ in active)
+            act_keys = sum(n for _, n in active)
+            weighted_offsets = sum(n * (max_lvl - i) * step_bits for i, n in active)
+            b_deep = (total_bits - weighted_offsets) / max(1, act_keys)
+            neg = [item for item in active if b_deep + (max_lvl - item[0]) * step_bits <= 0.0]
+            if not neg:
+                for i, _ in active:
+                    alloc[i] = b_deep + (max_lvl - i) * step_bits
+                break
+            for item in neg:
+                alloc[item[0]] = 0.0
+                active.remove(item)
+        return {i: min(1.0, math.exp(-alloc[i] * ln2_sq)) for i, _ in non_empty}
 
     def expected_zero_lookup_io(self) -> float:
         """Expected disk block reads for a non-existent key (exact analytical expectation over current runs)."""
@@ -269,7 +276,10 @@ def run_benchmark() -> Dict:
                 )
                 for k in keys:
                     sim.put(k)
-                results["workloads"][wl][pol][bloom_mode] = sim.metrics(sample_existing)
+                if sim.memtable:
+                    sim._flush_memtable()
+                on_disk_sample = sorted(sim.logical_keys)[:400]
+                results["workloads"][wl][pol][bloom_mode] = sim.metrics(on_disk_sample)
     return results
 
 

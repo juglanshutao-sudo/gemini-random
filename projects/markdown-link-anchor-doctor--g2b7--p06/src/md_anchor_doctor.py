@@ -95,7 +95,8 @@ def strip_fenced_and_inline_code(lines: List[str]) -> List[Tuple[int, str]]:
         if in_fence:
             continue
 
-        cur = line
+        # Strip multi-backtick inline code spans before scanning HTML comments or anchors
+        cur = re.sub(r'(`+)(?:(?!\1).)+?\1', '', line)
         if in_comment:
             if "-->" in cur:
                 cur = cur.split("-->", 1)[1]
@@ -132,7 +133,7 @@ def extract_anchors(text: str) -> Set[str]:
     return anchors
 
 
-LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
+LINK_RE = re.compile(r"(?<!!)\[[^\]]*\]\((?:<([^>]+)>|((?:[^()\s]|\([^()\s]*\))+))(?:\s+\"[^\"]*\")?\)")
 GITHUB_LINE_FRAG_RE = re.compile(r"^L\d+(?:-L\d+)?$", re.IGNORECASE)
 TEXT_EXTS = {".md", ".markdown", ".mdx", ".html", ".htm", ".txt"}
 
@@ -153,7 +154,7 @@ def audit_directory(root: Path) -> Dict:
             # Remove inline code spans before scanning links
             no_code = re.sub(r"`[^`]+`", "", line)
             for m in LINK_RE.finditer(no_code):
-                raw_target = m.group(1).strip()
+                raw_target = (m.group(1) or m.group(2) or '').strip()
                 if raw_target.startswith(("http://", "https://", "mailto:", "tel:", "data:")):
                     continue
                 links_checked += 1

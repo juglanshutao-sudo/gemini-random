@@ -52,6 +52,11 @@ def resolve_ref(root: Dict[str, Any], node: Any, seen: Optional[Set[str]] = None
 
 
 def flatten_allof(root: Dict[str, Any], schema: Dict[str, Any], seen: Optional[Set[str]] = None) -> Dict[str, Any]:
+    seen_next = set(seen or set())
+    if isinstance(schema, dict) and isinstance(schema.get("$ref"), str):
+        if schema["$ref"] in seen_next:
+            return {k: v for k, v in schema.items() if k != "$ref"}
+        seen_next.add(schema["$ref"])
     s = resolve_ref(root, schema, seen)
     if "allOf" not in s or not isinstance(s["allOf"], list):
         return s
@@ -59,7 +64,7 @@ def flatten_allof(root: Dict[str, Any], schema: Dict[str, Any], seen: Optional[S
     props = dict(merged.get("properties", {}))
     req = set(merged.get("required", []))
     for sub in s["allOf"]:
-        fs = flatten_allof(root, sub, seen)
+        fs = flatten_allof(root, sub, seen_next)
         for k, v in fs.items():
             if k == "properties" and isinstance(v, dict):
                 props.update(v)
@@ -108,8 +113,8 @@ def diff_schemas(
 
         # Enum check
         if "enum" in o or "enum" in n:
-            oe = set(map(json.dumps, o.get("enum", [])))
-            ne = set(map(json.dumps, n.get("enum", [])))
+            oe = set(json.dumps(v, sort_keys=True) for v in o.get("enum", []))
+            ne = set(json.dumps(v, sort_keys=True) for v in n.get("enum", []))
             if "enum" in o and "enum" not in n:
                 sev = "BREAKING" if mode == "response" else "NON_BREAKING"
                 changes.append(Change(path, "enum_removed", sev, "Enum constraint removed"))
@@ -151,7 +156,7 @@ def diff_schemas(
 
         for prop in sorted(set(n_props) - set(o_props)):
             is_req = prop in n_req
-            has_default = isinstance(n_props[prop], dict) and ("default" in n_props[prop])
+            has_default = "default" in resolve_ref(new_root, n_props[prop])
             if is_req and mode == "request" and not has_default:
                 changes.append(Change(f"{path}.{prop}", "required_property_added", "BREAKING", f"New required property '{prop}' without default"))
             else:
@@ -159,7 +164,7 @@ def diff_schemas(
 
         for prop in sorted(set(o_props) & set(n_props)):
             if prop not in o_req and prop in n_req:
-                has_default = isinstance(n_props[prop], dict) and ("default" in n_props[prop])
+                has_default = "default" in resolve_ref(new_root, n_props[prop])
                 sev = "BREAKING" if (mode == "request" and not has_default) else "NON_BREAKING"
                 changes.append(Change(f"{path}.{prop}", "became_required", sev, f"Property '{prop}' became required (has_default={has_default})"))
             elif prop in o_req and prop not in n_req:

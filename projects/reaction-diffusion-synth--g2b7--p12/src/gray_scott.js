@@ -48,7 +48,8 @@
 
     step(dt = 1.0) {
       // CFL safety clamp for explicit Euler on 9-point Laplacian (Du <= 0.2 -> dt <= 1.0 safe)
-      const safeDt = Math.min(Math.max(dt, 0.05), 1.0);
+      const maxDt = Math.min(1.0, 0.25 / Math.max(this.Du, this.Dv, 1e-4));
+      const safeDt = Math.min(Math.max(dt, 0.01), maxDt);
       const { w, h, u, v, uNext, vNext, Du, Dv, f, k } = this;
       for (let y = 0; y < h; y++) {
         const ym = ((y - 1 + h) % h) * w;

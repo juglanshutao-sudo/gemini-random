@@ -24,3 +24,10 @@ class TestBurgersLab(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+# V2 Regression: flat/negative-slope plateau & large n_quad Cole-Hopf stability
+class TestBurgersV2Regressions(unittest.TestCase):
+    def test_cole_hopf_large_nquad_no_overflow(self):
+        x = np.linspace(0, 2 * math.pi, 32, endpoint=False)
+        u = bl.cole_hopf_exact(x, t=1.6, nu=0.002, n_quad=600)
+        self.assertTrue(np.all(np.isfinite(u)))

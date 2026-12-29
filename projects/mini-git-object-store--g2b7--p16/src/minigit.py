@@ -137,27 +137,27 @@ class MiniGitRepo:
             raise ValueError(f"Unknown branch: {name}")
         self.head_file.write_text(f"ref: {ref}\n", encoding="utf-8")
 
-    def find_lca(self, oid_a: str, oid_b: str) -> Optional[str]:
-        ancestors_a = set()
-        queue = [oid_a]
-        while queue:
-            cur = queue.pop(0)
-            if cur in ancestors_a:
+    def _all_ancestors(self, start: str) -> set[str]:
+        anc = set()
+        q = [start]
+        while q:
+            cur = q.pop(0)
+            if cur in anc:
                 continue
-            ancestors_a.add(cur)
-            queue.extend(self.parse_commit(cur)["parents"])
+            anc.add(cur)
+            q.extend(self.parse_commit(cur)["parents"])
+        return anc
 
-        queue_b = [oid_b]
-        seen_b = set()
-        while queue_b:
-            cur = queue_b.pop(0)
-            if cur in ancestors_a:
-                return cur
-            if cur in seen_b:
-                continue
-            seen_b.add(cur)
-            queue_b.extend(self.parse_commit(cur)["parents"])
-        return None
+    def find_lca(self, oid_a: str, oid_b: str) -> Optional[str]:
+        common = self._all_ancestors(oid_a) & self._all_ancestors(oid_b)
+        if not common:
+            return None
+        # Maximal common ancestor: exclude any common ancestor strictly dominated by another
+        strict_anc = set()
+        for c in common:
+            strict_anc |= (self._all_ancestors(c) - {c})
+        lcas = sorted(common - strict_anc)
+        return lcas[0] if lcas else next(iter(common))
 
     def fsck(self) -> Dict:
         checked = 0
@@ -173,6 +173,17 @@ class MiniGitRepo:
                     actual = hashlib.sha1(raw).hexdigest()
                     if actual != oid:
                         corrupt.append({"oid": oid, "reason": f"sha1 mismatch ({actual})"})
+                    else:
+                        otype, _ = self.read_object(oid)
+                        if otype == "commit":
+                            c = self.parse_commit(oid)
+                            for ref_oid in [c["tree"]] + c["parents"]:
+                                if not (self.objects_dir / ref_oid[:2] / ref_oid[2:]).exists():
+                                    corrupt.append({"oid": oid, "reason": f"missing ref {ref_oid}"})
+                        elif otype == "tree":
+                            for b_oid in self.read_tree(oid).values():
+                                if not (self.objects_dir / b_oid[:2] / b_oid[2:]).exists():
+                                    corrupt.append({"oid": oid, "reason": f"missing blob {b_oid}"})
                 except Exception as exc:
                     corrupt.append({"oid": oid, "reason": str(exc)})
         return {"objects_checked": checked, "corrupt_count": len(corrupt), "corrupt": corrupt, "ok": len(corrupt) == 0}
@@ -285,4 +296,5 @@ def three_way_merge(base: str, ours: str, theirs: str, label_ours: str = "HEAD",
             merged.extend(t_seg)
             merged.append(f">>>>>>> {label_theirs}")
 
-    return "\n".join(merged) + ("\n" if merged else ""), has_conflict
+    had_nl = base.endswith("\n") or ours.endswith("\n") or theirs.endswith("\n")
+    return "\n".join(merged) + ("\n" if (merged and had_nl) else ""), has_conflict

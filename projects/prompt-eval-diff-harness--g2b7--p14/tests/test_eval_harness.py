@@ -22,3 +22,10 @@ class TestEvalHarness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestEvalHarnessV2(unittest.TestCase):
+    def test_scientific_notation_and_empty_suite_gate(self):
+        ok, _ = eh.evaluate_assertions("Result is 1e-4", [{"type": "numeric_tol", "expected": 0.0001, "tol": 1e-6}])
+        self.assertTrue(ok)
+        rep = eh.compare_runs([], {}, {})
+        self.assertFalse(rep["regression_gate_passed"])

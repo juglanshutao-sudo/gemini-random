@@ -122,7 +122,10 @@ def hit_sphere(ro: np.ndarray, rd: np.ndarray, s: Sphere, t_max: float) -> Optio
 
 
 def intersect_bvh(ro: np.ndarray, rd: np.ndarray, root: BVHNode, spheres: List[Sphere], t_max: float = 1e9) -> Tuple[Optional[int], float, int]:
-    inv_rd = np.where(np.abs(rd) > 1e-12, 1.0 / rd, np.sign(rd) * 1e12 + 1e12)
+    inv_rd = np.empty(3, dtype=np.float64)
+    mask = np.abs(rd) > 1e-12
+    inv_rd[mask] = 1.0 / rd[mask]
+    inv_rd[~mask] = np.copysign(1e12, rd[~mask])
     best_idx: Optional[int] = None
     best_t = t_max
     tests = 0
@@ -235,7 +238,7 @@ def trace_ray(ro: np.ndarray, rd: np.ndarray, bvh: BVHNode, spheres: List[Sphere
         albedo = np.array([0.84, 0.86, 0.88]) if checker == 0 else np.array([0.22, 0.25, 0.30])
         # Shadow ray
         s_idx, _, _ = intersect_bvh(hit_p + n * 1e-3, LIGHT_DIR, bvh, spheres, t_max=1e4)
-        shadow = 0.28 if s_idx is not None else 1.0
+        shadow = (0.72 if spheres[s_idx].material == "dielectric" else 0.28) if s_idx is not None else 1.0
         diff = max(0.0, float(np.dot(n, LIGHT_DIR))) * shadow
         col = albedo * (0.25 + 0.75 * diff)
         # Subtle floor reflection
@@ -255,7 +258,7 @@ def trace_ray(ro: np.ndarray, rd: np.ndarray, bvh: BVHNode, spheres: List[Sphere
 
     if s.material == "diffuse":
         s_idx, _, _ = intersect_bvh(hit_p + n * 1e-3, LIGHT_DIR, bvh, spheres, t_max=1e4)
-        shadow = 0.25 if s_idx is not None else 1.0
+        shadow = (0.72 if spheres[s_idx].material == "dielectric" else 0.25) if s_idx is not None else 1.0
         ndotl = max(0.0, float(np.dot(n, LIGHT_DIR)))
         hemi = 0.5 * (n[1] + 1.0)
         ambient = 0.22 * (hemi * np.array([0.75, 0.85, 1.0]) + (1.0 - hemi) * np.array([0.35, 0.33, 0.30]))

@@ -27,7 +27,7 @@ LOG_RE = re.compile(
 UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
 HEX_RE = re.compile(r"/[0-9a-fA-F]{16,}(?=/|$)")
 INT_RE = re.compile(r"/\d+(?=/|$)")
-BOT_UA_RE = re.compile(r"(bot|crawler|spider|curl|wget|python-requests|scanner|zgrab|nikto|sqlmap)", re.IGNORECASE)
+BOT_UA_RE = re.compile(r"\b(?:googlebot|bingbot|crawler|spider|curl|wget|python-requests|zgrab|nikto|sqlmap|masscan|bot)\b", re.IGNORECASE)
 
 
 def normalize_route(uri: str) -> str:
@@ -89,7 +89,14 @@ def analyze_lines(lines: Iterable[str], bot_burst_threshold: int = 25) -> Dict:
         ua = m.group("ua").strip()
         rt_str = m.group("rt")
         rt_ms = float(rt_str) * 1000.0 if rt_str is not None else None
-        minute = parse_timestamp_minute(m.group("time"))
+        try:
+            minute = parse_timestamp_minute(m.group("time"))
+        except ValueError:
+            parsed -= 1
+            parse_errors += 1
+            if len(sample_errors) < 5:
+                sample_errors.append(line[:140])
+            continue
 
         is_empty_ua = (ua == "" or ua == "-")
         is_bot = is_empty_ua or bool(BOT_UA_RE.search(ua))
@@ -100,9 +107,10 @@ def analyze_lines(lines: Iterable[str], bot_burst_threshold: int = 25) -> Dict:
 
         ip_counts[ip] += 1
         status_buckets[f"{status // 100}xx"] += 1
-        minute_total[minute] += 1
-        if status >= 500:
-            minute_5xx[minute] += 1
+        if not is_bot:
+            minute_total[minute] += 1
+            if status >= 500:
+                minute_5xx[minute] += 1
 
         route = normalize_route(uri)
         # Keep bots/scanners isolated from human application latency stats

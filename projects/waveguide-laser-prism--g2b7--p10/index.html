@@ -112,13 +112,15 @@ function render() {
 
 cv.addEventListener('mousedown', e => {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  scene.mirrors.forEach((m, idx) => { if (Math.hypot(x - m.cx, y - m.cy) < 40) { selected = { kind: 'mirror', idx }; dragging = true; } });
-  scene.prisms.forEach((p, idx) => { if (Math.hypot(x - p.cx, y - p.cy) < p.size) { selected = { kind: 'prism', idx }; dragging = true; } });
+  let bestDist = Infinity, bestPick = null;
+  scene.mirrors.forEach((m, idx) => { const d = Math.hypot(x - m.cx, y - m.cy); if (d < 40 && d < bestDist) { bestDist = d; bestPick = { kind: 'mirror', idx }; } });
+  scene.prisms.forEach((p, idx) => { const d = Math.hypot(x - p.cx, y - p.cy); if (d < p.size && d < bestDist) { bestDist = d; bestPick = { kind: 'prism', idx }; } });
+  if (bestPick) { selected = bestPick; dragging = true; }
   render();
 });
 cv.addEventListener('mousemove', e => {
   if (!dragging || !selected) return;
-  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const r = cv.getBoundingClientRect(), x = Math.max(24, Math.min(cv.width - 24, e.clientX - r.left)), y = Math.max(24, Math.min(cv.height - 24, e.clientY - r.top));
   if (selected.kind === 'mirror') {
     const m = scene.mirrors[selected.idx];
     scene.mirrors[selected.idx] = OpticsEngine.makeMirror(x, y, m.halfLen, m.angle);
@@ -129,7 +131,7 @@ cv.addEventListener('mousemove', e => {
   render();
 });
 window.addEventListener('mouseup', () => dragging = false);
-window.addEventListener('keydown', e => { if (e.key === 'q') rotateSelected(-5); if (e.key === 'e') rotateSelected(5); });
+window.addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (k === 'q') rotateSelected(-5); if (k === 'e') rotateSelected(5); });
 document.getElementById('rotLeft').onclick = () => rotateSelected(-5);
 document.getElementById('rotRight').onclick = () => rotateSelected(5);
 document.getElementById('resetBtn').onclick = () => loadLevel(curIdx);

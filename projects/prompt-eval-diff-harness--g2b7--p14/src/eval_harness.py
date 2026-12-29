@@ -84,7 +84,8 @@ def evaluate_assertions(output: str, assertions: List[Dict[str, Any]]) -> Tuple[
         kind = a.get("type")
         if kind == "json_keys":
             try:
-                obj = json.loads(output)
+                cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", output.strip(), flags=re.IGNORECASE)
+                obj = json.loads(cleaned)
                 if not isinstance(obj, dict):
                     failures.append("json_keys: output is not a JSON object")
                 else:
@@ -98,7 +99,7 @@ def evaluate_assertions(output: str, assertions: List[Dict[str, Any]]) -> Tuple[
             if not re.search(pat, output):
                 failures.append(f"regex: pattern '{pat}' not matched")
         elif kind == "numeric_tol":
-            nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", output)]
+            nums = [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", output)]
             target = float(a["expected"])
             tol = float(a.get("tol", 1e-3))
             if not any(abs(v - target) <= tol for v in nums):
@@ -186,7 +187,7 @@ def compare_runs(cases: List[Dict[str, Any]], outputs_a: Dict[str, str], outputs
         "mean_token_f1_b": round(sum(f1_b_list) / n, 4),
         "mean_rouge_l_a": round(sum(rl_a_list) / n, 4),
         "mean_rouge_l_b": round(sum(rl_b_list) / n, 4),
-        "regression_gate_passed": c_regressed == 0,
+        "regression_gate_passed": (len(cases) > 0 and c_regressed == 0),
         "cases": rows,
     }
 

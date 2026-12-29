@@ -31,3 +31,8 @@ const mech = solver.solveTruss([
 assert.strictEqual(mech.ok, false);
 assert.strictEqual(mech.reason, 'singular_mechanism');
 console.log('P11 truss solver tests PASS');
+
+// V2 Regression: explicit alpha=0 (Invar) must yield zero thermal force
+const invarRes = solver.solveTruss(clamped, members.map(m => ({ ...m, alpha: 0 })), 50);
+assert.strictEqual(invarRes.ok, true);
+assert(Math.abs(invarRes.members[0].axialForce) < 1e-6, 'alpha=0 must produce zero thermal force');

@@ -33,3 +33,14 @@ class TestMiniGit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestMiniGitV2(unittest.TestCase):
+    def test_asymmetric_dag_lca(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = mg.MiniGitRepo(Path(td)); repo.init()
+            c0 = repo.commit({"f": b"0"}, "c0")
+            c1 = repo.commit({"f": b"1"}, "c1", parents=[c0])
+            c2 = repo.commit({"f": b"2"}, "c2", parents=[c1])
+            cB = repo.commit({"f": b"B"}, "merge shortcut", parents=[c0, c2])
+            cA = repo.commit({"f": b"A"}, "cA", parents=[c1])
+            self.assertEqual(repo.find_lca(cA, cB), c1)

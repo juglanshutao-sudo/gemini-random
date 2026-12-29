@@ -2,7 +2,7 @@
 """
 P04: 1D Periodic Viscous Burgers' Equation Shock-Capturing Benchmark
 Compares Undealiased Fourier Spectral, 2/3-Dealiased Fourier Spectral,
-1st-Order Godunov Upwind, Lax-Wendroff + Minmod TVD, and Lax-Wendroff + Superbee TVD
+1st-Order Godunov Upwind, MUSCL-TVD (Minmod & Superbee + Godunov + SSP-RK2), and Exponentially Filtered Spectral
 against a log-sum-exp stabilized exact Cole-Hopf reference solution.
 Gemini Random Batch 20261230-g2b7
 """
@@ -26,16 +26,14 @@ def cole_hopf_exact(x: np.ndarray, t: float, nu: float, n_quad: int = 240) -> np
     """
     if t <= 0.0:
         return np.sin(x)
-    # Substitution: y = x - sqrt(4*nu*t) * s  =>  heat kernel becomes exp(-s^2) / sqrt(pi)
-    s, w = np.polynomial.hermite.hermgauss(n_quad)
+    # Log-space uniform trapezoidal quadrature over s in [-14, 14] (overflow-free at any n_quad!)
+    n_q = max(120, int(n_quad))
+    s = np.linspace(-14.0, 14.0, n_q)
     scale = math.sqrt(4.0 * nu * t)
-    # Broadcast: x[:, None] - scale * s[None, :]
     y = x[:, None] - scale * s[None, :]
-    # Initial potential: phi(y) = integral_0^y sin(z) dz = 1 - cos(y)
-    # Cole-Hopf exponent: -(1 - cos(y)) / (2*nu) = (cos(y) - 1) / (2*nu)
-    log_expo = (np.cos(y) - 1.0) / (2.0 * nu)
+    log_expo = -(s[None, :] ** 2) + (np.cos(y) - 1.0) / (2.0 * nu)
     max_expo = np.max(log_expo, axis=1, keepdims=True)
-    shifted = np.exp(log_expo - max_expo) * w[None, :]
+    shifted = np.exp(log_expo - max_expo)
     num = np.sum(np.sin(y) * shifted, axis=1)
     den = np.sum(shifted, axis=1)
     return num / den
@@ -116,10 +114,11 @@ def solve_fvm(N: int, nu: float, t_end: float, scheme: str = "godunov") -> Tuple
             # MUSCL linear reconstruction with TVD slope limiter + Godunov Riemann solver
             du_minus = u_cur - np.roll(u_cur, 1)
             du_plus = np.roll(u_cur, -1) - u_cur
-            denom = np.where(np.abs(du_plus) > 1e-12, du_plus, np.sign(du_plus) * 1e-12 + 1e-12)
-            r = du_minus / denom
+            safe_mask = np.abs(du_plus) > 1e-12
+            denom = np.where(safe_mask, du_plus, np.where(du_plus >= 0.0, 1e-12, -1e-12))
+            r = np.where(safe_mask, du_minus / denom, 0.0)
             phi = slope_limiter(r, scheme)
-            slope = phi * du_plus
+            slope = np.where(safe_mask, phi * du_plus, 0.0)
             uL = u_cur + 0.5 * slope
             uR = np.roll(u_cur, -1) - 0.5 * np.roll(slope, -1)
             F_half = godunov_flux(uL, uR)

@@ -54,7 +54,8 @@ def simulate_truth(cfg: ScenarioConfig, rng: np.random.Generator) -> Tuple[np.nd
 
     tgt = np.zeros((T, 4))
     # True target starts at near mode (r ~ 130m, bearing ~ 45 deg)
-    r0 = 130.0 + rng.normal(0.0, 4.0)
+    r_mode = 130.0 if rng.random() < 0.5 else 270.0
+    r0 = r_mode + rng.normal(0.0, 4.0)
     b0 = math.radians(45.0) + rng.normal(0.0, math.radians(0.8))
     tgt[0] = [r0 * math.cos(b0), r0 * math.sin(b0), 2.2, -1.2]
     for k in range(1, T):
@@ -98,9 +99,9 @@ def cv_matrices(dt: float, q_accel: float) -> Tuple[np.ndarray, np.ndarray]:
 
 def init_prior_unimodal(z0: float) -> Tuple[np.ndarray, np.ndarray]:
     """Unimodal Gaussian prior centered at far-range ambiguity hypothesis (r=270m)."""
-    r_guess = 270.0
-    x0 = np.array([r_guess * math.cos(z0), r_guess * math.sin(z0), 1.5, -0.8])
-    P0 = np.diag([45.0 ** 2, 45.0 ** 2, 2.5 ** 2, 2.5 ** 2])
+    r_guess = 200.0
+    x0 = np.array([r_guess * math.cos(z0), r_guess * math.sin(z0), 1.8, -1.0])
+    P0 = np.diag([75.0 ** 2, 75.0 ** 2, 2.5 ** 2, 2.5 ** 2])
     return x0, P0
 
 
@@ -139,7 +140,7 @@ def run_ukf(own: np.ndarray, bearings: np.ndarray, cfg: ScenarioConfig) -> Tuple
     R = cfg.sigma_bearing ** 2
     x, P = init_prior_unimodal(bearings[0])
     n = 4
-    alpha, beta, kappa = 0.3, 2.0, 0.0
+    alpha, beta, kappa = 1.0, 2.0, 0.0
     lam = alpha ** 2 * (n + kappa) - n
     wm = np.full(2 * n + 1, 0.5 / (n + lam))
     wc = np.full(2 * n + 1, 0.5 / (n + lam))
@@ -171,7 +172,7 @@ def run_ukf(own: np.ndarray, bearings: np.ndarray, cfg: ScenarioConfig) -> Tuple
         z_sig = np.arctan2(sigmas[:, 1] - own[k, 1], sigmas[:, 0] - own[k, 0])
         z_mean = circular_mean(z_sig, wm)
         dz = wrap_angle(z_sig - z_mean)
-        S = float(np.sum(wc * (dz ** 2)) + R)
+        S = max(R, float(np.sum(wc * (dz ** 2)) + R))
         dx_sig = sigmas - x
         Pxz = np.sum((wc[:, None] * dx_sig) * dz[:, None], axis=0)
         K = Pxz / S
@@ -229,7 +230,7 @@ def run_particle_filter(
     covs[0] = (diff0.T * w) @ diff0
 
     # Slightly inflated likelihood sigma (1.2x) for particle filter robustness against weight collapse
-    eff_sigma = cfg.sigma_bearing * 1.2
+    eff_sigma = cfg.sigma_bearing
     inv_2r = 0.5 / (eff_sigma ** 2)
     for k in range(1, T):
         noise = rng.standard_normal((n_particles, 4)) @ L_Q.T
@@ -404,6 +405,7 @@ def plot_results(summary: Dict, example_run: Dict, pos_err: Dict, out_png: Path)
     ax2.set_ylabel("Track Loss Rate (%)")
     ax2.set_ylim(0, 110)
     ax.set_title("C. Accuracy vs. Track Loss Rate")
+    ax.set_ylim(0, max(rmses) * 1.18)
     for b in bars:
         ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.0, f"{b.get_height():.1f}m", ha="center", va="bottom", fontsize=8)
     for b in bars2:

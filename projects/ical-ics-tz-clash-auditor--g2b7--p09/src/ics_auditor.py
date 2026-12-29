@@ -165,6 +165,18 @@ def expand_rrule_local(
                 y += 1
             if datetime(y, m, 1, tzinfo=timezone.utc) > window_end:
                 break
+    elif freq == "YEARLY":
+        y, m, d = naive_start.year, naive_start.month, naive_start.day
+        while len(results) < max_instances:
+            try:
+                cand = naive_start.replace(year=y, month=m, day=d)
+                if not emit(cand):
+                    break
+            except ValueError:
+                pass  # e.g., Feb 29 on non-leap years
+            y += interval
+            if datetime(y, 1, 1, tzinfo=timezone.utc) > window_end:
+                break
     else:
         emit(cur)
     return results
@@ -219,6 +231,10 @@ def audit_ics(text: str, window_days: int = 120) -> Dict:
                 cur_event["rrule"] = val
             elif name == "SEQUENCE":
                 cur_event["sequence"] = int(val) if val.isdigit() else 0
+            elif name == "STATUS":
+                cur_event["status"] = val.upper()
+            elif name == "DURATION":
+                cur_event["duration"] = val.upper()
             elif name == "RECURRENCE-ID":
                 cur_event["recurrence_id"] = (val, params.get("TZID"))
             elif name == "EXDATE":
@@ -257,6 +273,12 @@ def audit_ics(text: str, window_days: int = 120) -> Dict:
         if "dtend" in ev:
             end_dt, _, _ = parse_ics_dt(*ev["dtend"])
             dur = max(timedelta(minutes=1), end_dt.astimezone(timezone.utc) - start_dt.astimezone(timezone.utc))
+        elif "duration" in ev:
+            m_d = re.match(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$", ev["duration"])
+            if m_d:
+                dur = timedelta(days=int(m_d.group(1) or 0), hours=int(m_d.group(2) or 0), minutes=int(m_d.group(3) or 0), seconds=int(m_d.group(4) or 0))
+            else:
+                dur = timedelta(hours=1)
         else:
             dur = timedelta(hours=1)
 
@@ -291,7 +313,12 @@ def audit_ics(text: str, window_days: int = 120) -> Dict:
 
             if (uid, occ_utc) in overrides:
                 ov = overrides[(uid, occ_utc)]
-                ov_s, ov_tz, _ = parse_ics_dt(*ov["dtstart"])
+                if ov.get("status") == "CANCELLED":
+                    continue
+                if "dtstart" in ov:
+                    ov_s, ov_tz, _ = parse_ics_dt(*ov["dtstart"])
+                else:
+                    ov_s, ov_tz = occ, tz_label
                 ov_e = parse_ics_dt(*ov["dtend"])[0] if "dtend" in ov else (ov_s + dur)
                 instances.append(Instance(uid, ov.get("summary", summary), ov_s.astimezone(timezone.utc), ov_e.astimezone(timezone.utc), ov_tz))
             else:

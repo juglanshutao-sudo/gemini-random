@@ -23,3 +23,9 @@ class TestLogForensics(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestLogForensicsV2(unittest.TestCase):
+    def test_malformed_timestamp_does_not_crash(self):
+        rep = lf.analyze_lines(['10.0.0.1 - - [NOT-A-DATE] "GET / HTTP/1.1" 200 10 "-" "Mozilla/5.0"'])
+        self.assertEqual(rep["parse_errors"], 1)
+        self.assertEqual(rep["parsed_lines"], 0)

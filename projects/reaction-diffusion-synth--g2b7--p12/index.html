@@ -46,8 +46,12 @@ document.getElementById('audioBtn').onclick = () => {
     osc1.connect(filt); osc2.connect(filt); filt.connect(gain); gain.connect(actx.destination);
     osc1.start(); osc2.start();
   }
+  if (actx.state === 'suspended') actx.resume();
   audioOn = !audioOn;
-  gain.gain.linearRampToValueAtTime(audioOn ? 0.14 : 0.0, actx.currentTime + 0.08);
+  const now = actx.currentTime;
+  gain.gain.cancelScheduledValues(now);
+  gain.gain.setValueAtTime(gain.gain.value, now);
+  gain.gain.linearRampToValueAtTime(audioOn ? 0.14 : 0.0, now + 0.08);
   document.getElementById('audioBtn').textContent = audioOn ? 'Mute Drone' : 'Start Spectral Drone';
 };
 

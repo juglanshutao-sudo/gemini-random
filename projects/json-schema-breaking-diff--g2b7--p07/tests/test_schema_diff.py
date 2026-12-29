@@ -35,3 +35,9 @@ class TestSchemaDiff(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestSchemaDiffV2(unittest.TestCase):
+    def test_circular_allof_no_recursion_error(self):
+        cyc = {"$defs": {"A": {"allOf": [{"$ref": "#/$defs/A"}]}}, "$ref": "#/$defs/A"}
+        rep = sd.diff_schemas(cyc, cyc)
+        self.assertEqual(rep["semver_verdict"], "PATCH")

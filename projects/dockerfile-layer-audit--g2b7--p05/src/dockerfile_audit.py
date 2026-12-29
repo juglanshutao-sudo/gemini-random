@@ -101,7 +101,7 @@ def audit_dockerfile(text: str, trusted_registries: Optional[List[str]] = None) 
                 "has_user": False,
                 "user_is_root": False,
                 "copied_all_line": None,
-                "copied_lockfile": False,
+                "copied_lockfile_line": None,
                 "dep_install_line": None,
                 "layers": 0,
             }
@@ -154,18 +154,20 @@ def audit_dockerfile(text: str, trusted_registries: Optional[List[str]] = None) 
                             "Pin external --from images with an explicit version tag or @sha256 digest."
                         ))
             clean_args = re.sub(r"--[a-z-]+=\S+\s*", "", rest).strip()
-            if any(lf in clean_args for lf in LOCKFILES):
-                cur_stage["copied_lockfile"] = True
+            tokens = [Path(tok).name for tok in clean_args.split()]
+            if any(tok in LOCKFILES for tok in tokens) and cur_stage["copied_lockfile_line"] is None:
+                cur_stage["copied_lockfile_line"] = ln
             if re.match(r"^\.\s+\S+", clean_args) or re.match(r"^\./\s+\S+", clean_args):
                 if cur_stage["copied_all_line"] is None:
                     cur_stage["copied_all_line"] = ln
 
         elif instr == "RUN":
-            has_cache_mount = "--mount=type=cache" in rest
+            apt_cache_mount = bool(re.search(r"--mount=[^\s]*type=cache[^\s]*target=/var/(?:cache/apt|lib/apt/lists)", rest))
+            apk_cache_mount = bool(re.search(r"--mount=[^\s]*type=cache[^\s]*target=(?:/var/cache/apk|/etc/apk/cache)", rest))
             # apt-get / apt cache bloat check (respecting BuildKit cache mounts & apt-get dist-clean!)
             if re.search(r"\bapt-get\s+install\b", rest):
                 has_cleanup = bool(
-                    has_cache_mount
+                    apt_cache_mount
                     or re.search(r"rm\s+-rf\s+/var/lib/apt/lists", rest)
                     or re.search(r"\bapt-get\s+dist-clean\b", rest)
                 )
@@ -181,7 +183,7 @@ def audit_dockerfile(text: str, trusted_registries: Optional[List[str]] = None) 
                         "apt-get install missing --no-install-recommends pulls unnecessary packages.",
                         "Pass '--no-install-recommends' to apt-get install."
                     ))
-            if re.search(r"\bapk\s+add\b", rest) and "--no-cache" not in rest and not has_cache_mount:
+            if re.search(r"\bapk\s+add\b", rest) and "--no-cache" not in rest and not apk_cache_mount:
                 findings.append(Finding(
                     "DLA003", "warning", ln, stage_name,
                     "apk add without --no-cache or BuildKit cache mount retains apk index in layer.",
@@ -189,7 +191,7 @@ def audit_dockerfile(text: str, trusted_registries: Optional[List[str]] = None) 
                 ))
             # Dependency install after COPY . . (cache busting!)
             if re.search(r"\b(pip3?\s+install|npm\s+(ci|install)|yarn\s+install|pnpm\s+install|go\s+mod\s+download|cargo\s+build)\b", rest):
-                if cur_stage["copied_all_line"] is not None and not cur_stage["copied_lockfile"]:
+                if cur_stage["copied_all_line"] is not None and (cur_stage["copied_lockfile_line"] is None or cur_stage["copied_all_line"] < cur_stage["copied_lockfile_line"]):
                     findings.append(Finding(
                         "DLA005", "error", ln, stage_name,
                         f"Cache-busting layer order: 'COPY . .' at line {cur_stage['copied_all_line']} runs before dependency install.",
