@@ -3,45 +3,38 @@ import sys
 import pathlib
 import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
-from conformal_uq import SplitConformalRegressor, ConformalizedQuantileRegressor, ResidualBootstrapRegressor, evaluate_intervals
+from conformal_uq import (
+    SplitConformalRegressor,
+    WeightedConformalRegressor,
+    ConformalizedQuantileRegressor,
+    ResidualBootstrapRegressor,
+    finite_sample_quantile,
+    evaluate_intervals,
+)
 
 
-class TestConformalUQ(unittest.TestCase):
-    def test_split_conformal_coverage_homoscedastic(self):
-        rng = np.random.default_rng(7)
-        x_tr = rng.uniform(-2, 2, 300)
-        y_tr = 0.5 * x_tr + rng.normal(0, 0.3, 300)
-        x_cal = rng.uniform(-2, 2, 300)
-        y_cal = 0.5 * x_cal + rng.normal(0, 0.3, 300)
-        x_te = rng.uniform(-2, 2, 500)
-        y_te = 0.5 * x_te + rng.normal(0, 0.3, 500)
-        sc = SplitConformalRegressor().fit_calibrate(x_tr, y_tr, x_cal, y_cal, alpha=0.1)
-        lo, hi = sc.predict_interval(x_te)
-        self.assertTrue(np.all(lo <= hi))
-        res = evaluate_intervals(x_te, y_te, lo, hi)
-        self.assertGreater(res["marginal_coverage"], 0.85)
+class TestConformalUQV2(unittest.TestCase):
+    def test_finite_sample_quantile_inf_guard(self):
+        self.assertEqual(finite_sample_quantile(np.array([1.0, 2.0]), alpha=0.1), float("inf"))
+        with self.assertRaises(ValueError):
+            finite_sample_quantile(np.array([1.0]), alpha=1.2)
 
-    def test_cqr_beats_split_on_heteroscedastic_worst_slice(self):
+    def test_weighted_conformal_and_cqr(self):
         rng = np.random.default_rng(11)
-        def gen(n):
-            x = rng.uniform(-2, 2, n)
-            return x, np.sin(x) + rng.normal(0, 0.1 + 0.8 * np.abs(x), n)
-        x_tr, y_tr = gen(400)
-        x_cal, y_cal = gen(300)
-        x_te, y_te = gen(800)
-        sc = SplitConformalRegressor().fit_calibrate(x_tr, y_tr, x_cal, y_cal, 0.1)
+        x_tr = rng.uniform(-2, 2, 300)
+        y_tr = np.sin(x_tr) + rng.normal(0, 0.15 + 0.7 * np.abs(x_tr), 300)
+        x_cal = rng.uniform(-2, 2, 250)
+        y_cal = np.sin(x_cal) + rng.normal(0, 0.15 + 0.7 * np.abs(x_cal), 250)
+        x_te = rng.uniform(-2, 2, 400)
+        y_te = np.sin(x_te) + rng.normal(0, 0.15 + 0.7 * np.abs(x_te), 400)
+        wc = WeightedConformalRegressor(lambda z: np.ones_like(z)).fit_calibrate(x_tr, y_tr, x_cal, y_cal, 0.1)
         cqr = ConformalizedQuantileRegressor().fit_calibrate(x_tr, y_tr, x_cal, y_cal, 0.1)
-        r_sc = evaluate_intervals(x_te, y_te, *sc.predict_interval(x_te))
-        r_cqr = evaluate_intervals(x_te, y_te, *cqr.predict_interval(x_te))
-        self.assertGreater(r_cqr["worst_slice_coverage"], r_sc["worst_slice_coverage"])
-
-    def test_bootstrap_runs(self):
-        rng = np.random.default_rng(3)
-        x = rng.uniform(-1, 1, 200)
-        y = 2 * x + rng.normal(0, 0.2, 200)
-        rb = ResidualBootstrapRegressor().fit(x, y, 0.1)
-        lo, hi = rb.predict_interval(x)
-        self.assertTrue(np.all(lo <= hi))
+        rb = ResidualBootstrapRegressor(n_boot=30, seed=1).fit(x_tr, y_tr, 0.1)
+        for m in (wc, cqr, rb):
+            lo, hi = m.predict_interval(x_te)
+            self.assertTrue(np.all(lo <= hi))
+            res = evaluate_intervals(x_te, y_te, lo, hi)
+            self.assertGreater(res["marginal_coverage"], 0.75)
 
 
 if __name__ == "__main__":

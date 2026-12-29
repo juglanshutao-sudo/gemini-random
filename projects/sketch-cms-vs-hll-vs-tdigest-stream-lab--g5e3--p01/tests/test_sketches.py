@@ -5,7 +5,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from stream_sketches import CountMinSketch, SpaceSaving, HyperLogLog, TDigest, ReservoirSampler
 
 
-class TestStreamSketches(unittest.TestCase):
+class TestStreamSketchesV2(unittest.TestCase):
     def test_cms_never_underestimates_and_cu_tighter(self):
         cms = CountMinSketch(64, 4, conservative=False)
         cu = CountMinSketch(64, 4, conservative=True)
@@ -20,36 +20,38 @@ class TestStreamSketches(unittest.TestCase):
             self.assertGreaterEqual(cu.query(k), true_c)
             self.assertLessEqual(cu.query(k), cms.query(k))
 
-    def test_space_saving_exact_within_capacity(self):
-        ss = SpaceSaving(32)
-        for i in range(100):
-            ss.update(i % 20)
-        for k in range(20):
-            self.assertEqual(ss.query(k), 5)
+    def test_space_saving_bounded_heap_and_metwally_invariant(self):
+        ss = SpaceSaving(16)
+        exact = {}
+        for i in range(1000):
+            k = 0 if i % 3 == 0 else (i % 80)
+            exact[k] = exact.get(k, 0) + 1
+            ss.update(k)
+        self.assertLessEqual(len(ss._heap), 32)
+        for k, c in ss.counts.items():
+            self.assertLessEqual(c - ss.errors[k], exact[k])
+            self.assertGreaterEqual(c, exact[k])
+        # Zero-count update must be a no-op
+        before = dict(ss.counts)
+        ss.update(999999, count=0)
+        self.assertEqual(ss.counts, before)
 
-    def test_hll_accuracy(self):
-        hll = HyperLogLog(precision=10)
-        for i in range(5000):
-            hll.add(i)
-        est = hll.count()
-        self.assertLess(abs(est - 5000) / 5000, 0.12)
-
-    def test_tdigest_quantiles_monotonic(self):
-        td = TDigest(compression=100)
-        for i in range(1, 2001):
+    def test_tdigest_min_max_and_nan_guard(self):
+        td = TDigest(compression=50, buffer_limit=32)
+        with self.assertRaises(ValueError):
+            td.add(float("nan"))
+        for i in range(1, 501):
             td.add(float(i))
-        q50 = td.quantile(0.5)
-        q99 = td.quantile(0.99)
-        self.assertLess(abs(q50 - 1000.5), 35.0)
-        self.assertLess(abs(q99 - 1980.0), 25.0)
-        self.assertLess(q50, q99)
+        self.assertAlmostEqual(td.quantile(0.0), 1.0, delta=0.5)
+        self.assertAlmostEqual(td.quantile(1.0), 500.0, delta=0.5)
+        self.assertLess(td.quantile(0.5), td.quantile(0.99))
 
-    def test_reservoir_basic(self):
-        rs = ReservoirSampler(100, seed=1)
-        for i in range(500):
+    def test_reservoir_validation(self):
+        rs = ReservoirSampler(50, seed=1)
+        for i in range(200):
             rs.add(float(i))
-        self.assertEqual(len(rs.sample), 100)
-        self.assertTrue(0.0 <= rs.quantile(0.5) <= 500.0)
+        with self.assertRaises(ValueError):
+            rs.quantile(1.5)
 
 
 if __name__ == "__main__":

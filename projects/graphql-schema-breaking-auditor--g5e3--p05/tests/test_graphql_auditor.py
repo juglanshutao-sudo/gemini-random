@@ -5,37 +5,25 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from graphql_auditor import diff_schemas
 
 
-class TestGraphQLAuditor(unittest.TestCase):
-    def test_detects_breaking_and_dangerous_independently(self):
-        old = """
-        enum Role { ADMIN USER }
-        input Filter { limit: Int = 10 }
-        type Query {
-          user(id: ID!, limit: Int = 20): String!
-        }
-        """
-        new = """
-        enum Role { ADMIN GUEST }
-        input Filter { limit: Int! = 25, tenant: String! }
-        type Query {
-          user(id: ID!, limit: Int = 50, region: String!): String
-        }
-        """
-        findings = diff_schemas(old, new)
-        ids = {f.rule_id for f in findings}
-        self.assertIn("GQL003", ids)  # removed enum USER
-        self.assertIn("GQL101", ids)  # added enum GUEST
-        self.assertIn("GQL102", ids)  # input default changed alongside type change
-        self.assertIn("GQL011", ids)  # new required input field tenant
-        self.assertIn("GQL007", ids)  # output field became nullable
-        self.assertIn("GQL010", ids)  # new required arg region
-        self.assertIn("GQL103", ids)  # arg default changed
+class TestGraphQLAuditorV2(unittest.TestCase):
+    def test_block_string_hash_and_extend_type_merge(self):
+        old = 'type A { """\n# Heading """\nid: ID! }\nextend type A { secret: String! }'
+        new = 'type A { id: ID! }'
+        ids = {f.rule_id for f in diff_schemas(old, new)}
+        self.assertIn("GQL004", ids)  # A.secret removed
 
-    def test_safe_addition_zero_breaking(self):
-        old = "type User { id: ID! }"
-        new = "type User { id: ID!, email: String }"
-        findings = diff_schemas(old, new)
-        self.assertEqual([f for f in findings if f.severity == "BREAKING"], [])
+    def test_covariant_list_output_is_safe(self):
+        old = "type Query { items: [String]! }"
+        new = "type Query { items: [String!]! }"
+        self.assertEqual([f for f in diff_schemas(old, new) if f.severity == "BREAKING"], [])
+
+    def test_union_removal_and_independent_default_change(self):
+        old = "union Search = User | Post\ninput F { n: Int = 5 }"
+        new = "union Search = User\ninput F { n: Int! = 10, req: String! }"
+        ids = {f.rule_id for f in diff_schemas(old, new)}
+        self.assertIn("GQL012", ids)
+        self.assertIn("GQL102", ids)
+        self.assertIn("GQL011", ids)
 
 
 if __name__ == "__main__":

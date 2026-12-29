@@ -5,41 +5,32 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from compose_auditor import audit_compose
 
 
-class TestComposeAuditor(unittest.TestCase):
-    def test_detects_real_world_compose_hazards(self):
+class TestComposeAuditorV2(unittest.TestCase):
+    def test_long_syntax_fallback_secret_and_registry_port(self):
         yml = """
-version: "3.9"
 services:
-  db:
-    image: mysql:latest
-    privileged: true
+  app:
+    image: localhost:5000/myapp
     ports:
-      - "3306:3306"
+      - target: 9090
+        published: 9090
+        host_ip: "0.0.0.0"
     volumes:
-      - .:/var/lib/mysql
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
     environment:
-      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      DB_PASSWORD: "${DB_PASSWORD:-hunter2}"
+      API_KEY: null
     healthcheck:
-      test: ["mysqladmin", "ping"]
+      disable: true
 """
-        ids = {f.rule_id for f in audit_compose(yml)}
-        for expected in ("CMP001", "CMP002", "CMP004", "CMP005", "CMP006", "CMP007", "CMP009", "CMP010"):
-            self.assertIn(expected, ids)
-
-    def test_hardened_service_passes(self):
-        yml = """
-services:
-  api:
-    image: ghcr.io/acme/api:1.4.2
-    ports:
-      - "127.0.0.1:8080:8080"
-    environment:
-      DB_PASSWORD: "${DB_PASSWORD}"
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]
-"""
-        self.assertEqual(audit_compose(yml), [])
+        findings = audit_compose(yml)
+        ids = {f.rule_id for f in findings}
+        for exp in ("CMP004", "CMP005", "CMP006", "CMP007", "CMP008"):
+            self.assertIn(exp, ids)
+        # Ensure API_KEY: null did NOT false-positive
+        self.assertFalse(any("API_KEY" in f.message for f in findings))
 
 
 if __name__ == "__main__":

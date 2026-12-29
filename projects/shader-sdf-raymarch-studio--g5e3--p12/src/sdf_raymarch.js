@@ -19,14 +19,20 @@ function sceneSDF(x, y, z, k = 0.3) {
 }
 
 function raymarch(ro, rd, maxSteps = 64, maxDist = 20.0, eps = 1e-3, k = 0.3) {
+  if (maxSteps < 1 || maxDist <= 0 || eps <= 0) throw new RangeError("invalid raymarch parameters");
+  const rdLen = Math.hypot(rd[0], rd[1], rd[2]);
+  if (!Number.isFinite(rdLen) || rdLen < 1e-9) throw new RangeError("ray direction must be non-zero");
+  const dx = rd[0] / rdLen, dy = rd[1] / rdLen, dz = rd[2] / rdLen;
   let t = 0.0;
+  const d0 = sceneSDF(ro[0], ro[1], ro[2], k);
+  if (d0 < -eps) return { hit: false, inside: true, dist: 0, steps: 0 };
   for (let i = 0; i < maxSteps; i++) {
-    const d = sceneSDF(ro[0] + rd[0] * t, ro[1] + rd[1] * t, ro[2] + rd[2] * t, k);
-    if (d < eps) return { hit: true, dist: t, steps: i + 1 };
+    const d = sceneSDF(ro[0] + dx * t, ro[1] + dy * t, ro[2] + dz * t, k);
+    if (Math.abs(d) < eps) return { hit: true, inside: false, dist: t, steps: i + 1 };
     t += d;
     if (t > maxDist) break;
   }
-  return { hit: false, dist: t, steps: maxSteps };
+  return { hit: false, inside: false, dist: t, steps: maxSteps };
 }
 
 function estimateNormal(x, y, z, k = 0.3, e = 1e-3) {

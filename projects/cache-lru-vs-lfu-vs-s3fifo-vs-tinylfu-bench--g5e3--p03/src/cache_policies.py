@@ -1,7 +1,8 @@
-"""In-memory cache eviction policies: LRU, LFU, W-TinyLFU, and S3-FIFO."""
+"""In-memory cache eviction policies (V2): LRU, LFU-DA (aged), W-TinyLFU, S3-FIFO (SOSP'23), and Belady's MIN."""
 from __future__ import annotations
 from collections import OrderedDict, deque
-from typing import Dict
+import heapq
+from typing import Dict, List
 
 
 class LRUCache:
@@ -20,30 +21,56 @@ class LRUCache:
         self._od[key] = None
         return False
 
+    def metadata_bytes(self) -> int:
+        return self.capacity * 16
+
     def __len__(self) -> int:
         return len(self._od)
 
 
-class LFUCache:
-    def __init__(self, capacity: int):
+class LFUDACache:
+    """Aged LFU (periodic frequency halving) to avoid un-aged strawman collapse on shifting working sets."""
+
+    def __init__(self, capacity: int, decay_window: int | None = None):
         if capacity < 1:
             raise ValueError("capacity must be >= 1")
         self.capacity = capacity
+        self.decay_window = max(256, capacity * 10) if decay_window is None else decay_window
+        self.ops = 0
         self.key_freq: Dict[int, int] = {}
         self.freq_buckets: Dict[int, OrderedDict[int, None]] = {}
         self.min_freq = 0
 
+    def _decay(self) -> None:
+        new_buckets: Dict[int, OrderedDict[int, None]] = {}
+        new_min = 1 << 30
+        for f, od in self.freq_buckets.items():
+            nf = max(1, f >> 1)
+            if nf < new_min:
+                new_min = nf
+            b = new_buckets.setdefault(nf, OrderedDict())
+            for k in od:
+                self.key_freq[k] = nf
+                b[k] = None
+        self.freq_buckets = new_buckets
+        self.min_freq = new_min if new_buckets else 0
+
     def access(self, key: int) -> bool:
+        self.ops += 1
+        if self.ops >= self.decay_window:
+            self.ops = 0
+            self._decay()
         if key in self.key_freq:
             f = self.key_freq[key]
             del self.freq_buckets[f][key]
             if not self.freq_buckets[f]:
                 del self.freq_buckets[f]
                 if self.min_freq == f:
-                    self.min_freq += 1
+                    self.min_freq = min(self.freq_buckets.keys(), default=f + 1)
             nf = f + 1
             self.key_freq[key] = nf
             self.freq_buckets.setdefault(nf, OrderedDict())[key] = None
+            self.min_freq = min(self.min_freq, nf)
             return True
         if len(self.key_freq) >= self.capacity:
             evict_k, _ = self.freq_buckets[self.min_freq].popitem(last=False)
@@ -55,13 +82,14 @@ class LFUCache:
         self.min_freq = 1
         return False
 
+    def metadata_bytes(self) -> int:
+        return self.capacity * 24
+
     def __len__(self) -> int:
         return len(self.key_freq)
 
 
 class _TinySketch:
-    """4-bit Count-Min Sketch with periodic halving reset for W-TinyLFU."""
-
     def __init__(self, sample_size: int):
         self.width = max(64, 1 << (sample_size - 1).bit_length())
         self.mask = self.width - 1
@@ -91,8 +119,6 @@ class _TinySketch:
 
 
 class WTinyLFUCache:
-    """W-TinyLFU: 1% Window LRU + 4-bit CMS admission filter + SLRU main cache."""
-
     def __init__(self, capacity: int):
         if capacity < 1:
             raise ValueError("capacity must be >= 1")
@@ -116,13 +142,14 @@ class WTinyLFUCache:
             return True
         if key in self.prob:
             del self.prob[key]
-            self.prot[key] = None
-            if len(self.prot) > self.prot_cap:
-                demoted, _ = self.prot.popitem(last=False)
-                self.prob[demoted] = None
+            if self.prot_cap > 0:
+                self.prot[key] = None
+                if len(self.prot) > self.prot_cap:
+                    demoted, _ = self.prot.popitem(last=False)
+                    self.prob[demoted] = None
+            else:
+                self.prob[key] = None
             return True
-
-        # Miss: insert into window
         self.window[key] = None
         if len(self.window) > self.win_cap:
             cand, _ = self.window.popitem(last=False)
@@ -141,12 +168,15 @@ class WTinyLFUCache:
                         self.prot[cand] = None
         return False
 
+    def metadata_bytes(self) -> int:
+        return self.capacity * 16 + self.sketch.width * 2  # 4 rows * 4 bits = 2B/col
+
     def __len__(self) -> int:
         return len(self.window) + len(self.prob) + len(self.prot)
 
 
 class S3FIFOCache:
-    """Yang et al. (SOSP'23) S3-FIFO: Small FIFO (10%), Main FIFO (90%), Ghost FIFO."""
+    """Yang et al. (SOSP'23) S3-FIFO with faithful evictS() loop."""
 
     def __init__(self, capacity: int):
         if capacity < 1:
@@ -180,7 +210,8 @@ class S3FIFOCache:
                 if len(self.main) >= self.m_cap:
                     self._evict_main()
                 self.main.append(k)
-                return
+                if len(self.small) < self.s_cap:
+                    return
             else:
                 self.freq.pop(k, None)
                 if self.g_cap > 0:
@@ -194,7 +225,6 @@ class S3FIFOCache:
             if self.freq[key] < 3:
                 self.freq[key] += 1
             return True
-        # Miss
         if key in self.ghost and self.m_cap > 0:
             del self.ghost[key]
             if len(self.main) >= self.m_cap:
@@ -208,5 +238,39 @@ class S3FIFOCache:
             self.freq[key] = 0
         return False
 
+    def metadata_bytes(self) -> int:
+        return self.capacity * 16 + self.g_cap * 8
+
     def __len__(self) -> int:
         return len(self.freq)
+
+
+def belady_min_hits(trace: List[int], capacity: int, warmup: int = 0) -> int:
+    """Offline Belady's MIN optimal cache oracle (O(N log C))."""
+    n = len(trace)
+    next_use = [n + 1] * n
+    last_pos: Dict[int, int] = {}
+    for i in range(n - 1, -1, -1):
+        k = trace[i]
+        if k in last_pos:
+            next_use[i] = last_pos[k]
+        last_pos[k] = i
+    resident = set()
+    max_heap: List[tuple[int, int]] = []  # (-next_pos, key)
+    hits = 0
+    for i, k in enumerate(trace):
+        nu = next_use[i]
+        if k in resident:
+            if i >= warmup:
+                hits += 1
+            heapq.heappush(max_heap, (-nu, k))
+        else:
+            if len(resident) >= capacity:
+                while max_heap:
+                    neg_p, cand = heapq.heappop(max_heap)
+                    if cand in resident:
+                        resident.remove(cand)
+                        break
+            resident.add(k)
+            heapq.heappush(max_heap, (-nu, k))
+    return hits

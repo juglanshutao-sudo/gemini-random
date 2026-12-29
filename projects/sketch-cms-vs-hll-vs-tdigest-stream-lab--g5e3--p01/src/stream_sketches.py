@@ -1,4 +1,4 @@
-"""Streaming approximation algorithms: CMS, CMS-CU, SpaceSaving, HyperLogLog, t-Digest, Reservoir."""
+"""Streaming approximation algorithms (V2): CMS, CMS-CU, bounded SpaceSaving, HLL, budgeted t-Digest, Reservoir."""
 from __future__ import annotations
 import heapq
 import math
@@ -20,19 +20,21 @@ def _hash_item(item: int, seed: int) -> int:
 class CountMinSketch:
     """Count-Min Sketch with optional Conservative Update (CMS-CU)."""
 
-    def __init__(self, width: int, depth: int, conservative: bool = False):
+    def __init__(self, width: int, depth: int, conservative: bool = False, seed_offset: int = 0):
         if width < 1 or depth < 1:
             raise ValueError("width and depth must be >= 1")
         self.width = width
         self.depth = depth
         self.conservative = conservative
         self.table = [[0] * width for _ in range(depth)]
-        self.seeds = [_splitmix64(0x123456789ABCDEF0 + i * 0x9E3779B9) for i in range(depth)]
+        self.seeds = [_splitmix64(0x123456789ABCDEF0 + (seed_offset * 31 + i) * 0x9E3779B9) for i in range(depth)]
         self.total = 0
 
     def update(self, item: int, count: int = 1) -> None:
         if count < 0:
             raise ValueError("count must be non-negative")
+        if count == 0:
+            return
         self.total += count
         idxs = [_hash_item(item, s) % self.width for s in self.seeds]
         if not self.conservative:
@@ -49,12 +51,11 @@ class CountMinSketch:
         return min(self.table[r][_hash_item(item, s) % self.width] for r, s in enumerate(self.seeds))
 
     def memory_bytes(self) -> int:
-        # 4-byte uint32 counters
         return self.width * self.depth * 4
 
 
 class SpaceSaving:
-    """Metwally et al. Space-Saving heavy-hitter frequency estimator."""
+    """Metwally et al. Space-Saving with bounded O(capacity) heap compaction."""
 
     def __init__(self, capacity: int):
         if capacity < 1:
@@ -62,12 +63,19 @@ class SpaceSaving:
         self.capacity = capacity
         self.counts: Dict[int, int] = {}
         self.errors: Dict[int, int] = {}
-        self._heap: List[Tuple[int, int, int]] = []  # (count, tie, item)
+        self._heap: List[Tuple[int, int, int]] = []
         self._seq = 0
+
+    def _compact_heap(self) -> None:
+        self._heap = [(c, i, k) for i, (k, c) in enumerate(self.counts.items())]
+        heapq.heapify(self._heap)
+        self._seq = len(self._heap)
 
     def update(self, item: int, count: int = 1) -> None:
         if count < 0:
             raise ValueError("count must be non-negative")
+        if count == 0:
+            return
         if item in self.counts:
             self.counts[item] += count
             self._seq += 1
@@ -78,7 +86,6 @@ class SpaceSaving:
             self._seq += 1
             heapq.heappush(self._heap, (count, self._seq, item))
         else:
-            # Pop true minimum
             while True:
                 min_c, _, min_item = heapq.heappop(self._heap)
                 if min_item in self.counts and self.counts[min_item] == min_c:
@@ -90,23 +97,26 @@ class SpaceSaving:
             self.errors[item] = min_c
             self._seq += 1
             heapq.heappush(self._heap, (new_c, self._seq, item))
+        if len(self._heap) > max(4, 2 * self.capacity):
+            self._compact_heap()
 
     def query(self, item: int) -> int:
         return self.counts.get(item, 0)
 
     def memory_bytes(self) -> int:
-        # 24 bytes per tracked entry (key 8B + count 8B + err 8B)
-        return self.capacity * 24
+        # 24B per entry (key+count+err) + 16B per bounded heap slot (max 2*capacity)
+        return self.capacity * 24 + len(self._heap) * 16
 
 
 class HyperLogLog:
-    """Flajolet et al. HyperLogLog cardinality estimator with Linear Counting small-range correction."""
+    """Flajolet et al. HyperLogLog with independent hash seed & Linear Counting small-range correction."""
 
-    def __init__(self, precision: int = 10):
+    def __init__(self, precision: int = 10, seed: int = 0):
         if not (4 <= precision <= 16):
             raise ValueError("precision must be in [4, 16]")
         self.p = precision
         self.m = 1 << precision
+        self.seed = _splitmix64(0xCAFEBABE12345678 + seed * 0x9E3779B9)
         self.registers = bytearray(self.m)
         if self.m == 16:
             self.alpha = 0.673
@@ -118,13 +128,10 @@ class HyperLogLog:
             self.alpha = 0.7213 / (1.0 + 1.079 / self.m)
 
     def add(self, item: int) -> None:
-        h = _hash_item(item, 0xCAFEBABE12345678)
+        h = _hash_item(item, self.seed)
         idx = h >> (64 - self.p)
         rem = (h << self.p) & 0xFFFFFFFFFFFFFFFF
-        if rem == 0:
-            rho = (64 - self.p) + 1
-        else:
-            rho = (64 - rem.bit_length()) + 1
+        rho = ((64 - self.p) + 1) if rem == 0 else ((64 - rem.bit_length()) + 1)
         if rho > self.registers[idx]:
             self.registers[idx] = rho
 
@@ -141,23 +148,32 @@ class HyperLogLog:
 
 
 class TDigest:
-    """Dunning's merging-centroid t-Digest for streaming tail quantiles."""
+    """Dunning's merging-centroid t-Digest with explicit memory-budgeted staging buffer & min/max tracking."""
 
-    def __init__(self, compression: float = 100.0):
+    def __init__(self, compression: float = 100.0, buffer_limit: int | None = None):
         if compression < 10.0:
             raise ValueError("compression must be >= 10")
         self.compression = float(compression)
-        self.centroids: List[List[float]] = []  # [mean, weight]
+        self.centroids: List[List[float]] = []
         self.total_weight: float = 0.0
+        self.min_val: float = float("inf")
+        self.max_val: float = float("-inf")
         self._buffer: List[float] = []
-        self._buf_limit = max(256, int(compression * 5))
+        self._buf_limit = max(16, int(compression)) if buffer_limit is None else max(8, int(buffer_limit))
 
     def _scale(self, q: float) -> float:
         q = min(max(q, 0.0), 1.0)
         return (self.compression / (2.0 * math.pi)) * math.asin(2.0 * q - 1.0)
 
     def add(self, x: float) -> None:
-        self._buffer.append(float(x))
+        xf = float(x)
+        if not math.isfinite(xf):
+            raise ValueError("TDigest only accepts finite numeric values")
+        if xf < self.min_val:
+            self.min_val = xf
+        if xf > self.max_val:
+            self.max_val = xf
+        self._buffer.append(xf)
         if len(self._buffer) >= self._buf_limit:
             self.compress()
 
@@ -199,8 +215,10 @@ class TDigest:
         if len(self.centroids) == 1:
             return self.centroids[0][0]
         target = q * self.total_weight
-        if target <= self.centroids[0][1] / 2.0:
-            return self.centroids[0][0]
+        m0, w0 = self.centroids[0]
+        if target <= w0 / 2.0:
+            frac = target / max(w0 / 2.0, 1e-12)
+            return self.min_val + frac * (m0 - self.min_val)
         cum = 0.0
         for i in range(len(self.centroids) - 1):
             m1, w1 = self.centroids[i]
@@ -211,11 +229,14 @@ class TDigest:
                 frac = (target - c1) / max(c2 - c1, 1e-12)
                 return m1 + frac * (m2 - m1)
             cum += w1
-        return self.centroids[-1][0]
+        ml, wl = self.centroids[-1]
+        c_last = self.total_weight - wl / 2.0
+        frac = (target - c_last) / max(wl / 2.0, 1e-12)
+        return ml + frac * (self.max_val - ml)
 
     def memory_bytes(self) -> int:
-        # 16 bytes per centroid (mean float64 + weight float64)
-        return max(len(self.centroids), int(self.compression)) * 16
+        # Includes both centroids (16B each) and staging buffer (8B each)
+        return len(self.centroids) * 16 + self._buf_limit * 8
 
 
 class ReservoirSampler:
@@ -239,6 +260,8 @@ class ReservoirSampler:
                 self.sample[j - 1] = float(x)
 
     def quantile(self, q: float) -> float:
+        if not (0.0 <= q <= 1.0):
+            raise ValueError("q must be in [0, 1]")
         if not self.sample:
             raise ValueError("empty reservoir")
         s = sorted(self.sample)

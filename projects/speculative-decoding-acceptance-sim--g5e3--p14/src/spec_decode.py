@@ -1,4 +1,4 @@
-"""Speculative decoding (Leviathan et al. 2023) acceptance & exact distribution preservation lab."""
+"""Speculative decoding (Leviathan et al. 2023) acceptance, distribution preservation, and speedup model (V2)."""
 from __future__ import annotations
 import json
 import pathlib
@@ -6,10 +6,24 @@ from typing import Dict, Tuple
 import numpy as np
 
 
+def _validate_probs(p: np.ndarray, q: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    p = np.asarray(p, dtype=float)
+    q = np.asarray(q, dtype=float)
+    if p.ndim != 1 or q.ndim != 1 or p.shape != q.shape or len(p) == 0:
+        raise ValueError("p and q must be non-empty 1D arrays of equal length")
+    if not (np.all(np.isfinite(p)) and np.all(np.isfinite(q))):
+        raise ValueError("p and q must contain only finite values")
+    if np.any(p < 0) or np.any(q < 0):
+        raise ValueError("probabilities must be non-negative")
+    if not (np.isclose(np.sum(p), 1.0, atol=1e-6) and np.isclose(np.sum(q), 1.0, atol=1e-6)):
+        raise ValueError("p and q must each sum to 1.0")
+    return p, q
+
+
 def speculative_step(p: np.ndarray, q: np.ndarray, gamma: int, rng: np.random.Generator) -> Tuple[list[int], int]:
-    """Run one speculative block of lookahead gamma; returns (emitted_tokens, accepted_draft_count)."""
-    if gamma < 1:
-        raise ValueError("gamma must be >= 1")
+    p, q = _validate_probs(p, q)
+    if not isinstance(gamma, int) or gamma < 1:
+        raise ValueError("gamma must be an integer >= 1")
     emitted = []
     accepted = 0
     for _ in range(gamma):
@@ -27,20 +41,28 @@ def speculative_step(p: np.ndarray, q: np.ndarray, gamma: int, rng: np.random.Ge
             else:
                 emitted.append(int(rng.choice(len(p), p=p)))
             return emitted, accepted
-    # All gamma accepted: sample 1 bonus token from target p
     emitted.append(int(rng.choice(len(p), p=p)))
     return emitted, accepted
 
 
 def theoretical_acceptance_rate(p: np.ndarray, q: np.ndarray) -> float:
-    """Leviathan et al. beta = 1 - TV(p, q) = sum(min(p, q))."""
+    p, q = _validate_probs(p, q)
     return float(np.sum(np.minimum(p, q)))
 
 
 def expected_tokens_per_step(beta: float, gamma: int) -> float:
+    if not (0.0 <= beta <= 1.0) or gamma < 1:
+        raise ValueError("beta must be in [0, 1] and gamma >= 1")
     if abs(1.0 - beta) < 1e-12:
         return float(gamma + 1)
     return (1.0 - (beta ** (gamma + 1))) / (1.0 - beta)
+
+
+def theoretical_speedup(beta: float, gamma: int, cost_ratio: float = 0.1) -> float:
+    """Wall-clock speedup E[tokens] / (gamma * c + 1) where c = T_draft / T_target."""
+    if cost_ratio < 0:
+        raise ValueError("cost_ratio must be >= 0")
+    return expected_tokens_per_step(beta, gamma) / (gamma * cost_ratio + 1.0)
 
 
 def run_demo() -> Dict[str, object]:
@@ -63,6 +85,7 @@ def run_demo() -> Dict[str, object]:
         "beta_theoretical": round(beta, 4),
         "expected_tokens_per_step": round(expected_tokens_per_step(beta, gamma), 4),
         "empirical_tokens_per_step": round(total_tokens / steps, 4),
+        "theoretical_speedup_c0.1": round(theoretical_speedup(beta, gamma, 0.1), 4),
         "empirical_tv_distance_to_target": round(tv_err, 5),
     }
     out = pathlib.Path(__file__).resolve().parents[1] / "results"

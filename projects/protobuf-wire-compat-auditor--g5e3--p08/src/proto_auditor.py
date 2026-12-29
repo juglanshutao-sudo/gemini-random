@@ -1,4 +1,4 @@
-"""Protocol Buffers (.proto v2/v3) wire-format & source backward-compatibility auditor."""
+"""Protocol Buffers (.proto v2/v3) wire-format & source backward-compatibility auditor (V2)."""
 from __future__ import annotations
 import argparse
 import json
@@ -16,19 +16,114 @@ class Finding:
     message: str
 
 
-WIRE_GROUP = {
-    "int32": "varint", "int64": "varint", "uint32": "varint", "uint64": "varint", "bool": "varint",
+MAX_FIELD_NUM = (1 << 29) - 1
+WIRE_TYPE_COMPAT = {
+    "int32": "i32_varint", "int64": "i64_varint",
+    "uint32": "u32_varint", "uint64": "u64_varint",
+    "bool": "bool_varint",
     "sint32": "zigzag32", "sint64": "zigzag64",
-    "fixed32": "i32", "sfixed32": "i32", "float": "i32",
-    "fixed64": "i64", "sfixed64": "i64", "double": "i64",
+    "fixed32": "f32", "sfixed32": "sf32", "float": "flt",
+    "fixed64": "f64", "sfixed64": "sf64", "double": "dbl",
     "string": "len_utf8", "bytes": "len_bytes",
 }
 
 
 def _strip_comments(text: str) -> str:
-    text = re.sub(r"/\*[\s\S]*?\*/", "", text)
-    text = re.sub(r"//.*", "", text)
-    return text
+    """String-literal-aware C/C++ comment stripper."""
+    out, i, n = [], 0, len(text)
+    in_str = False
+    while i < n:
+        ch = text[i]
+        if ch == '"' and (i == 0 or text[i - 1] != "\\"):
+            in_str = not in_str
+            out.append(ch)
+            i += 1
+        elif not in_str and text.startswith("//", i):
+            while i < n and text[i] != "\n":
+                i += 1
+        elif not in_str and text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _extract_block(text: str, open_idx: int) -> Tuple[str, int]:
+    depth = 0
+    for i in range(open_idx, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_idx + 1 : i], i + 1
+    return text[open_idx + 1 :], len(text)
+
+
+def _parse_block(body: str, prefix: str, messages: Dict[str, dict], enums: Dict[str, Dict[int, str]], cur_msg: Optional[str] = None):
+    i, n = 0, len(body)
+    stmt_buf: List[str] = []
+
+    def flush_stmt(s: str):
+        s = s.strip()
+        if not s or not cur_msg:
+            return
+        msg = messages[cur_msg]
+        rm = re.match(r"^reserved\s+(.+)$", s)
+        if rm:
+            for tok in rm.group(1).split(","):
+                tok = tok.strip()
+                if tok.startswith('"') and tok.endswith('"'):
+                    msg["reserved_names"].add(tok.strip('"'))
+                elif " to " in tok:
+                    a, b = tok.split(" to ", 1)
+                    a_s, b_s = a.strip(), b.strip()
+                    if a_s.isdigit():
+                        hi = MAX_FIELD_NUM if b_s == "max" else (int(b_s) if b_s.isdigit() else int(a_s))
+                        msg["reserved_ranges"].append((int(a_s), hi))
+                elif tok.isdigit():
+                    v = int(tok)
+                    msg["reserved_ranges"].append((v, v))
+            return
+        fm = re.match(r"^(?:(optional|required|repeated)\s+)?(map<[^>]+>|[\w.]+)\s+(\w+)\s*=\s*(\d+)", s)
+        if fm:
+            msg["fields"][int(fm.group(4))] = (fm.group(1) or "singular", fm.group(2), fm.group(3))
+
+    while i < n:
+        m = re.match(r"\s*(message|enum|oneof)\s+(\w+)\s*\{", body[i:])
+        if m:
+            flush_stmt("".join(stmt_buf))
+            stmt_buf = []
+            kind, name = m.group(1), m.group(2)
+            inner, nxt = _extract_block(body, i + m.end() - 1)
+            fqn = f"{prefix}.{name}" if prefix else name
+            if kind == "message":
+                messages[fqn] = {"fields": {}, "reserved_ranges": [], "reserved_names": set()}
+                _parse_block(inner, fqn, messages, enums, cur_msg=fqn)
+            elif kind == "oneof":
+                _parse_block(inner, prefix, messages, enums, cur_msg=cur_msg)
+            elif kind == "enum":
+                vals: Dict[int, str] = {}
+                for part in inner.split(";"):
+                    em = re.match(r"^\s*(\w+)\s*=\s*(-?\d+)", part.strip())
+                    if em:
+                        vals[int(em.group(2))] = em.group(1)
+                enums[fqn] = vals
+            i = nxt
+        elif body[i] == ";":
+            flush_stmt("".join(stmt_buf))
+            stmt_buf = []
+            i += 1
+        else:
+            stmt_buf.append(body[i])
+            i += 1
+    flush_stmt("".join(stmt_buf))
+
+
+def _is_tag_reserved(tag: int, ranges: List[Tuple[int, int]]) -> bool:
+    return any(lo <= tag <= hi for lo, hi in ranges)
 
 
 def parse_proto(text: str) -> dict:
@@ -37,47 +132,7 @@ def parse_proto(text: str) -> dict:
     pkg = pkg_m.group(1) if pkg_m else ""
     messages: Dict[str, dict] = {}
     enums: Dict[str, Dict[int, str]] = {}
-
-    for m in re.finditer(r"\bmessage\s+(\w+)\s*\{([^}]*)\}", clean):
-        mname, body = m.group(1), m.group(2)
-        fields: Dict[int, Tuple[str, str, str]] = {}  # tag -> (label, type, name)
-        res_nums: Set[int] = set()
-        res_names: Set[str] = set()
-        for ln in body.splitlines():
-            ln = ln.strip()
-            if not ln:
-                continue
-            rm = re.match(r"^reserved\s+(.+);", ln)
-            if rm:
-                for tok in rm.group(1).split(","):
-                    tok = tok.strip()
-                    if tok.startswith('"') and tok.endswith('"'):
-                        res_names.add(tok.strip('"'))
-                    elif " to " in tok:
-                        a, b = tok.split(" to ", 1)
-                        if a.strip().isdigit() and b.strip().isdigit():
-                            res_nums.update(range(int(a), int(b) + 1))
-                    elif tok.isdigit():
-                        res_nums.add(int(tok))
-                continue
-            fm = re.match(r"^(?:(optional|required|repeated)\s+)?(map<[^>]+>|[\w.]+)\s+(\w+)\s*=\s*(\d+)", ln)
-            if fm:
-                label = fm.group(1) or "singular"
-                ftype = fm.group(2)
-                fname = fm.group(3)
-                tag = int(fm.group(4))
-                fields[tag] = (label, ftype, fname)
-        messages[mname] = {"fields": fields, "reserved_nums": res_nums, "reserved_names": res_names}
-
-    for m in re.finditer(r"\benum\s+(\w+)\s*\{([^}]*)\}", clean):
-        ename, body = m.group(1), m.group(2)
-        vals: Dict[int, str] = {}
-        for ln in body.splitlines():
-            em = re.match(r"^\s*(\w+)\s*=\s*(-?\d+)", ln)
-            if em:
-                vals[int(em.group(2))] = em.group(1)
-        enums[ename] = vals
-
+    _parse_block(clean, "", messages, enums, cur_msg=None)
     return {"package": pkg, "messages": messages, "enums": enums}
 
 
@@ -96,21 +151,19 @@ def diff_protos(old_text: str, new_text: str) -> List[Finding]:
         nm = new["messages"][mname]
         for tag, (olabel, otype, oname) in om["fields"].items():
             if tag not in nm["fields"]:
-                if tag not in nm["reserved_nums"]:
+                if not _is_tag_reserved(tag, nm["reserved_ranges"]):
                     findings.append(Finding("PB003", "WIRE", f"{mname}.{oname}#{tag}", f"Deleted field tag {tag} ('{oname}') is not marked 'reserved'."))
                 if oname not in nm["reserved_names"]:
-                    findings.append(Finding("PB004", "WIRE_JSON", f"{mname}.{oname}#{tag}", f"Deleted field name '{oname}' is not marked 'reserved' (ProtoJSON collision risk)."))
+                    findings.append(Finding("PB004", "WIRE_JSON", f"{mname}.{oname}#{tag}", f"Deleted field name '{oname}' is not marked 'reserved'."))
                 continue
             nlabel, ntype, nname = nm["fields"][tag]
             if otype != ntype:
-                og = WIRE_GROUP.get(otype, otype)
-                ng = WIRE_GROUP.get(ntype, ntype)
-                if og != ng:
-                    findings.append(Finding("PB005", "WIRE", f"{mname}#{tag}", f"Wire-incompatible type change on tag {tag}: {otype} ({og}) -> {ntype} ({ng})."))
+                if WIRE_TYPE_COMPAT.get(otype, otype) != WIRE_TYPE_COMPAT.get(ntype, ntype):
+                    findings.append(Finding("PB005", "WIRE", f"{mname}#{tag}", f"Incompatible field type change on tag {tag}: {otype} -> {ntype}."))
             if olabel != nlabel and ("repeated" in (olabel, nlabel)):
-                findings.append(Finding("PB006", "WIRE", f"{mname}#{tag}", f"Label changed between singular and repeated on tag {tag} ({olabel} -> {nlabel})."))
+                findings.append(Finding("PB006", "WIRE", f"{mname}#{tag}", f"Label changed between singular and repeated on tag {tag}."))
             if oname != nname:
-                findings.append(Finding("PB007", "WIRE_JSON", f"{mname}#{tag}", f"Field renamed '{oname}' -> '{nname}' on tag {tag} (breaks ProtoJSON wire format)."))
+                findings.append(Finding("PB007", "WIRE_JSON", f"{mname}#{tag}", f"Field renamed '{oname}' -> '{nname}' on tag {tag}."))
 
     for ename, ovals in old["enums"].items():
         if ename not in new["enums"]:
@@ -120,8 +173,8 @@ def diff_protos(old_text: str, new_text: str) -> List[Finding]:
         for num, name in ovals.items():
             if num not in nvals:
                 findings.append(Finding("PB009", "WIRE", f"{ename}.{name}", f"Enum value {name}={num} was deleted."))
-            elif num == 0 and nvals[0] != name:
-                findings.append(Finding("PB010", "WIRE_JSON", f"{ename}", f"Enum zero value renamed '{name}' -> '{nvals[0]}'."))
+            elif nvals[num] != name:
+                findings.append(Finding("PB010", "WIRE_JSON", f"{ename}#{num}", f"Enum value {num} renamed '{name}' -> '{nvals[num]}' (breaks ProtoJSON)."))
 
     return findings
 

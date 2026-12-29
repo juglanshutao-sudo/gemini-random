@@ -1,4 +1,4 @@
-"""Minimal WebAssembly-inspired typed stack bytecode VM with linear memory & fuel metering."""
+"""Minimal WebAssembly-inspired typed stack bytecode VM with linear memory & fuel metering (V2)."""
 from __future__ import annotations
 import struct
 from typing import List, Tuple, Any
@@ -49,9 +49,16 @@ class WasmStackVM:
             elif op == "f64.const":
                 self.stack.append(("f64", float(ins[1])))
             elif op == "local.get":
-                self.stack.append(self.locals[int(ins[1])])
+                idx = int(ins[1])
+                if idx < 0 or idx >= len(self.locals):
+                    raise TrapError(f"invalid local index: {idx}")
+                self.stack.append(self.locals[idx])
             elif op == "local.set":
                 idx = int(ins[1])
+                if idx < 0:
+                    raise TrapError(f"invalid local index: {idx}")
+                if not self.stack:
+                    raise TrapError("stack underflow")
                 val = self.stack.pop()
                 while len(self.locals) <= idx:
                     self.locals.append(("i32", 0))
@@ -69,7 +76,12 @@ class WasmStackVM:
                 b, a = self._pop("i32"), self._pop("i32")
                 if b == 0:
                     raise TrapError("integer divide by zero")
-                self.stack.append(("i32", _i32(int(a / b))))
+                if a == -0x80000000 and b == -1:
+                    raise TrapError("integer overflow")
+                q = abs(a) // abs(b)
+                if (a < 0) ^ (b < 0):
+                    q = -q
+                self.stack.append(("i32", _i32(q)))
             elif op == "i32.lt_s":
                 b, a = self._pop("i32"), self._pop("i32")
                 self.stack.append(("i32", 1 if a < b else 0))
@@ -88,12 +100,18 @@ class WasmStackVM:
                     raise TrapError("out-of-bounds memory load")
                 self.stack.append(("i32", struct.unpack_from("<i", self.memory, addr)[0]))
             elif op == "br":
-                pc = int(ins[1])
+                target = int(ins[1])
+                if target < 0 or target >= n:
+                    raise TrapError(f"invalid branch target: {target}")
+                pc = target
                 continue
             elif op == "br_if":
+                target = int(ins[1])
                 cond = self._pop("i32")
                 if cond != 0:
-                    pc = int(ins[1])
+                    if target < 0 or target >= n:
+                        raise TrapError(f"invalid branch target: {target}")
+                    pc = target
                     continue
             elif op == "halt":
                 break

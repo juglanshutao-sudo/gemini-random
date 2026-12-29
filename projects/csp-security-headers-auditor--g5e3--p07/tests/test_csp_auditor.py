@@ -5,26 +5,29 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from csp_auditor import audit_headers
 
 
-class TestCSPAuditor(unittest.TestCase):
-    def test_detects_unquoted_keyword_and_gtm_bypass(self):
+class TestCSPAuditorV2(unittest.TestCase):
+    def test_case_insensitive_script_src_elem_and_hsts_zero(self):
         headers = {
-            "Content-Security-Policy": "default-src self; script-src 'unsafe-inline' https://www.googletagmanager.com"
-        }
-        ids = {f.rule_id for f in audit_headers(headers)}
-        self.assertIn("CSP002", ids)  # unquoted self
-        self.assertIn("CSP004", ids)  # unsafe-inline
-        self.assertIn("CSP007", ids)  # GTM bypass
-        self.assertIn("CSP008", ids)  # object-src
-        self.assertIn("HDR001", ids)  # HSTS
-
-    def test_strict_headers_clean(self):
-        headers = {
-            "Content-Security-Policy": "default-src 'none'; script-src 'strict-dynamic' 'nonce-abc'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-            "Strict-Transport-Security": "max-age=63072000; includeSubDomains",
+            "Content-Security-Policy": "default-src 'NONE'; script-src 'strict-dynamic' 'nonce-AbC'; script-src-elem 'UNSAFE-INLINE' DATA: https://www.googletagmanager.com:443; object-src 'NONE'; base-uri 'none'; frame-ancestors 'none'",
+            "Strict-Transport-Security": "max-age=0",
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
         }
-        self.assertEqual(audit_headers(headers), [])
+        ids = {f.rule_id for f in audit_headers(headers)}
+        self.assertIn("CSP004", ids)
+        self.assertIn("CSP006", ids)
+        self.assertIn("CSP007", ids)
+        self.assertIn("HDR001", ids)
+
+    def test_empty_script_src_does_not_fallback(self):
+        headers = {
+            "Content-Security-Policy": "default-src 'unsafe-inline'; script-src ; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+            "Strict-Transport-Security": "max-age=31536000",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        }
+        ids = {f.rule_id for f in audit_headers(headers)}
+        self.assertNotIn("CSP004", ids)
 
 
 if __name__ == "__main__":

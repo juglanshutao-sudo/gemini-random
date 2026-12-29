@@ -1,7 +1,8 @@
-"""Docker Compose production-readiness and security auditor CLI."""
+"""Docker Compose production-readiness and security auditor (V2)."""
 from __future__ import annotations
 import argparse
 import json
+import posixpath
 import re
 import sys
 from dataclasses import dataclass, asdict
@@ -18,6 +19,12 @@ class Finding:
 
 
 SECRET_PAT = re.compile(r"(PASSWORD|SECRET|TOKEN|API_KEY|PRIVATE_KEY|ALLOW_EMPTY_PASSWORD)", re.I)
+SENSITIVE_PATHS = {".", "/", "/var/run/docker.sock", "/etc", "/proc", "/sys", "/root"}
+
+
+def _is_pure_env_ref(val: str) -> bool:
+    # Matches $VAR or ${VAR} without a hardcoded default like ${VAR:-secret}
+    return bool(re.fullmatch(r"\$[A-Za-z_]\w*|\$\{[A-Za-z_]\w*\}", val.strip()))
 
 
 def audit_compose(yaml_text: str) -> List[Finding]:
@@ -32,45 +39,58 @@ def audit_compose(yaml_text: str) -> List[Finding]:
             continue
         if svc.get("privileged") is True:
             findings.append(Finding("CMP002", "HIGH", sname, "Container runs with 'privileged: true'."))
-        if svc.get("network_mode") == "host":
-            findings.append(Finding("CMP003", "HIGH", sname, "Container shares host network namespace ('network_mode: host')."))
+        if svc.get("network_mode") == "host" or svc.get("pid") == "host" or svc.get("ipc") == "host":
+            findings.append(Finding("CMP003", "HIGH", sname, "Container shares host namespace (network_mode/pid/ipc: host)."))
+        if any(str(c).upper() in ("ALL", "SYS_ADMIN", "NET_ADMIN") for c in (svc.get("cap_add") or [])):
+            findings.append(Finding("CMP011", "HIGH", sname, "Dangerous Linux capability added via 'cap_add'."))
 
         img = str(svc.get("image", ""))
-        if img and (":" not in img or img.endswith(":latest")):
-            findings.append(Finding("CMP004", "MEDIUM", sname, f"Image '{img}' is unpinned or uses ':latest'."))
+        if img:
+            last_seg = img.split("@")[0].rsplit("/", 1)[-1]
+            if ":" not in last_seg or last_seg.endswith(":latest"):
+                findings.append(Finding("CMP004", "MEDIUM", sname, f"Image '{img}' is unpinned or uses ':latest'."))
 
-        # Exposed 0.0.0.0 ports (addresses trivy#8729)
+        # Short, int, IPv6, and long-syntax ports
         for p in svc.get("ports") or []:
-            if isinstance(p, str):
-                parts = p.split(":")
-                if len(parts) == 2 or (len(parts) == 3 and parts[0] in ("0.0.0.0", "")):
-                    findings.append(Finding("CMP005", "MEDIUM", sname, f"Port mapping '{p}' binds to all host interfaces (0.0.0.0); bind 127.0.0.1 if internal."))
+            if isinstance(p, dict):
+                hip = str(p.get("host_ip") or "")
+                if hip in ("", "0.0.0.0", "::", "[::]"):
+                    findings.append(Finding("CMP005", "MEDIUM", sname, f"Long-syntax port {p.get('published')} binds to all interfaces."))
+            elif isinstance(p, int):
+                findings.append(Finding("CMP005", "MEDIUM", sname, f"Port '{p}' binds to all host interfaces (0.0.0.0)."))
+            elif isinstance(p, str):
+                if p.startswith("[::]:") or p.startswith(":::") or len(p.split(":")) <= 2 or p.startswith("0.0.0.0:"):
+                    findings.append(Finding("CMP005", "MEDIUM", sname, f"Port mapping '{p}' binds to all host interfaces."))
 
-        # Risky host bind mounts (addresses docker/compose#13215)
+        # Short and long-syntax volumes
         for v in svc.get("volumes") or []:
-            if isinstance(v, str):
-                src = v.split(":")[0]
-                if src in (".", "./", "/", "/var/run/docker.sock"):
-                    findings.append(Finding("CMP006", "HIGH", sname, f"Broad or sensitive host bind mount '{v}'."))
+            src = v.get("source", "") if isinstance(v, dict) else (v.split(":")[0] if isinstance(v, str) else "")
+            if src:
+                norm_src = posixpath.normpath(src)
+                if norm_src in SENSITIVE_PATHS:
+                    findings.append(Finding("CMP006", "HIGH", sname, f"Broad or sensitive host bind mount '{src}'."))
 
-        # Plaintext secrets / empty-password env vars
+        # Plaintext secrets & ${VAR:-fallback}, ignoring null host pass-through
         env = svc.get("environment") or {}
-        env_items = []
+        env_items: List[tuple[str, Optional[str]]] = []
         if isinstance(env, dict):
-            env_items = [(str(k), str(v)) for k, v in env.items()]
+            env_items = [(str(k), None if v is None else str(v)) for k, v in env.items()]
         elif isinstance(env, list):
             for item in env:
-                if "=" in str(item):
-                    k, v = str(item).split("=", 1)
+                s = str(item)
+                if "=" in s:
+                    k, v = s.split("=", 1)
                     env_items.append((k, v))
         for k, v in env_items:
-            if SECRET_PAT.search(k) and v and not v.startswith("${"):
-                findings.append(Finding("CMP007", "HIGH", sname, f"Hardcoded secret or insecure password env var '{k}' in environment."))
+            if v is None:
+                continue  # host pass-through
+            if SECRET_PAT.search(k):
+                if not _is_pure_env_ref(v):
+                    findings.append(Finding("CMP007", "HIGH", sname, f"Hardcoded secret, fallback default, or empty password in env var '{k}'."))
 
-        # Healthcheck validation (addresses docker/compose#10155)
         hc = svc.get("healthcheck")
-        if not hc:
-            findings.append(Finding("CMP008", "MEDIUM", sname, "Missing 'healthcheck' definition."))
+        if not hc or (isinstance(hc, dict) and hc.get("disable") is True):
+            findings.append(Finding("CMP008", "MEDIUM", sname, "Missing or disabled 'healthcheck' definition."))
         elif isinstance(hc, dict) and isinstance(hc.get("test"), list) and hc["test"]:
             first = str(hc["test"][0])
             if first not in ("CMD", "CMD-SHELL", "NONE"):

@@ -1,4 +1,4 @@
-"""Helm Chart.yaml, values.yaml, and template drift/deprecation auditor CLI."""
+"""Helm Chart.yaml, values.yaml, and template drift/deprecation auditor (V2)."""
 from __future__ import annotations
 import argparse
 import json
@@ -25,7 +25,30 @@ DEPRECATED_APIS = {
     "networking.k8s.io/v1beta1": "networking.k8s.io/v1",
     "policy/v1beta1": "policy/v1",
     "batch/v1beta1": "batch/v1",
+    "rbac.authorization.k8s.io/v1beta1": "rbac.authorization.k8s.io/v1",
+    "apiextensions.k8s.io/v1beta1": "apiextensions.k8s.io/v1",
+    "autoscaling/v2beta1": "autoscaling/v2",
+    "autoscaling/v2beta2": "autoscaling/v2",
+    "storage.k8s.io/v1beta1": "storage.k8s.io/v1",
 }
+
+
+def _deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Helm-compatible recursive dict merge (None deletes key)."""
+    out = dict(base)
+    for k, v in override.items():
+        if v is None:
+            out.pop(k, None)
+        elif isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def _strip_tpl_comments(text: str) -> str:
+    text = re.sub(r"\{\{-?\s*/\*[\s\S]*?\*/\s*-?\}\}", "", text)
+    return "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
 
 
 def _flatten_keys(obj: Any, prefix: str = "") -> Set[str]:
@@ -60,9 +83,8 @@ def audit_chart(chart_dir: pathlib.Path, env_values: Optional[pathlib.Path] = No
     if env_values and env_values.exists():
         override = yaml.safe_load(env_values.read_text(encoding="utf-8")) or {}
         if isinstance(override, dict):
-            values.update(override)
+            values = _deep_merge(values, override)
 
-    # Check values.schema.json required keys against merged values (addresses helm#11775)
     if schema_json.exists():
         schema = json.loads(schema_json.read_text(encoding="utf-8"))
         for req_key in schema.get("required", []):
@@ -70,24 +92,25 @@ def audit_chart(chart_dir: pathlib.Path, env_values: Optional[pathlib.Path] = No
                 sev = "ERROR" if env_values else "WARN"
                 findings.append(Finding("HLM004", sev, "values.schema.json", f"Required schema key '{req_key}' missing from {'merged' if env_values else 'default'} values."))
 
-    # Inspect templates
     templates_dir = chart_dir / "templates"
     referenced_keys: Set[str] = set()
     if templates_dir.exists():
-        for tpl in sorted(templates_dir.glob("*.y*ml")):
-            text = tpl.read_text(encoding="utf-8")
-            # Collect .Values.<path> references
-            for m in re.finditer(r"\.Values\.([A-Za-z0-9_.-]+)", text):
+        for tpl in sorted(templates_dir.rglob("*")):
+            if not tpl.is_file() or tpl.suffix.lower() not in {".yaml", ".yml", ".tpl"}:
+                continue
+            rel_name = tpl.relative_to(templates_dir).as_posix()
+            clean = _strip_tpl_comments(tpl.read_text(encoding="utf-8"))
+            for m in re.finditer(r"\.Values\.([A-Za-z0-9_.-]+)", clean):
                 referenced_keys.add(m.group(1))
-            # Deprecated API versions
-            for api, repl in DEPRECATED_APIS.items():
-                if re.search(rf"apiVersion:\s*{re.escape(api)}\b", text):
-                    findings.append(Finding("HLM005", "ERROR", tpl.name, f"Deprecated apiVersion '{api}'; migrate to '{repl}'."))
-            # Missing resources limits in Deployment/StatefulSet/DaemonSet
-            if re.search(r"kind:\s*(Deployment|StatefulSet|DaemonSet)\b", text) and "resources:" not in text:
-                findings.append(Finding("HLM006", "WARN", tpl.name, "Workload template does not define container 'resources:' limits/requests."))
+            if tpl.suffix.lower() == ".tpl":
+                continue
+            for doc in re.split(r"(?m)^---\s*$", clean):
+                for api, repl in DEPRECATED_APIS.items():
+                    if re.search(rf"apiVersion:\s*{re.escape(api)}\b", doc):
+                        findings.append(Finding("HLM005", "ERROR", rel_name, f"Deprecated apiVersion '{api}'; migrate to '{repl}'."))
+                if re.search(r"kind:\s*(Deployment|StatefulSet|DaemonSet)\b", doc) and "resources:" not in doc:
+                    findings.append(Finding("HLM006", "WARN", rel_name, "Workload template does not define container 'resources:' limits/requests."))
 
-    # Detect undefined .Values references & top-level orphan values
     flat_vals = _flatten_keys(values)
     for ref in sorted(referenced_keys):
         if ref not in flat_vals:
