@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knight's Tour &amp; Warnsdorff's Heuristic Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas { border: 1px solid var(--border); border-radius: 6px; cursor: pointer; max-width: 100%; height: auto; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 5px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Knight's Tour &amp; Warnsdorff's Heuristic Lab</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Click Any Square to Play or Auto-Solve via Warnsdorff + Backtracking</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="480" height="480"></canvas>
+    <div style="font-size:0.78rem;color:#8b949e">Click highlighted legal knight moves, or choose a starting square and run Warnsdorff's Solver.</div>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>Board Size N × N</label>
+      <select id="sizeSel">
+        <option value="5">5 × 5 (Open Tours Only)</option>
+        <option value="6">6 × 6</option>
+        <option value="8" selected>8 × 8 (Classic Chessboard)</option>
+        <option value="10">10 × 10</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="solveBtn" class="primary">Solve (Warnsdorff)</button>
+      <button id="undoBtn">Undo</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="stat" id="infoBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const MOVES = [[2,1],[1,2],[-1,2],[-2,1],[-2,-1],[-1,-2],[1,-2],[2,-1]];
+  let N = 8;
+  let path = [[0, 0]];
+  let animTimer = null;
+
+  function inBounds(r, c) { return r >= 0 && r < N && c >= 0 && c < N; }
+
+  function visitedSet(seq) {
+    const s = new Set();
+    for (const [r, c] of seq) s.add(r * N + c);
+    return s;
+  }
+
+  function legalNext(r, c, vis) {
+    const res = [];
+    for (const [dr, dc] of MOVES) {
+      const nr = r + dr, nc = c + dc;
+      if (inBounds(nr, nc) && !vis.has(nr * N + nc)) res.push([nr, nc]);
+    }
+    return res;
+  }
+
+  function solveWarnsdorff(startR, startC) {
+    const board = new Int16Array(N * N).fill(-1);
+    const seq = [[startR, startC]];
+    board[startR * N + startC] = 0;
+    const total = N * N;
+    let backtracks = 0;
+    const MAX_BT = 15000;
+
+    function degree(r, c) {
+      let cnt = 0;
+      for (const [dr, dc] of MOVES) {
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && board[nr * N + nc] === -1) cnt++;
+      }
+      return cnt;
+    }
+
+    function dfs(r, c, step) {
+      if (step === total) return true;
+      const cands = [];
+      for (const [dr, dc] of MOVES) {
+        const nr = r + dr, nc = c + dc;
+        if (inBounds(nr, nc) && board[nr * N + nc] === -1) {
+          cands.push([nr, nc, degree(nr, nc)]);
+        }
+      }
+      // Warnsdorff's rule: lowest onward degree first; tie-break farther from center
+      const mid = (N - 1) / 2;
+      cands.sort((a, b) => a[2] - b[2] || (Math.hypot(b[0]-mid, b[1]-mid) - Math.hypot(a[0]-mid, a[1]-mid)));
+      for (const [nr, nc] of cands) {
+        board[nr * N + nc] = step;
+        seq.push([nr, nc]);
+        if (dfs(nr, nc, step + 1)) return true;
+        seq.pop();
+        board[nr * N + nc] = -1;
+        backtracks++;
+        if (backtracks > MAX_BT) return false;
+      }
+      return false;
+    }
+
+    const ok = dfs(startR, startC, 1);
+    return { ok, seq, backtracks };
+  }
+
+  function isClosedTour(seq) {
+    if (seq.length !== N * N) return false;
+    const [r0, c0] = seq[0], [r1, c1] = seq[seq.length - 1];
+    return MOVES.some(([dr, dc]) => r1 + dr === r0 && c1 + dc === c0);
+  }
+
+  function render(extraMsg = '') {
+    const cell = cv.width / N;
+    const vis = visitedSet(path);
+    const [cr, cc] = path[path.length - 1];
+    const nexts = legalNext(cr, cc, vis);
+    const nextSet = new Set(nexts.map(([r, c]) => r * N + c));
+
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const id = r * N + c;
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#1f2937' : '#111827';
+        if (vis.has(id)) ctx.fillStyle = '#1e3a5f';
+        if (nextSet.has(id)) ctx.fillStyle = '#14532d';
+        ctx.fillRect(c * cell, r * cell, cell, cell);
+      }
+    }
+
+    // Draw path polyline
+    if (path.length > 1) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(2, cell * 0.06);
+      ctx.beginPath();
+      path.forEach(([r, c], i) => {
+        const x = (c + 0.5) * cell, y = (r + 0.5) * cell;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    // Numbers + Knight marker
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.max(10, Math.floor(cell * 0.28))}px ui-monospace, monospace`;
+    path.forEach(([r, c], i) => {
+      const x = (c + 0.5) * cell, y = (r + 0.5) * cell;
+      ctx.fillStyle = i === path.length - 1 ? '#fbbf24' : '#e6edf3';
+      ctx.fillText(i === path.length - 1 ? '♞' : String(i + 1), x, y);
+    });
+
+    const complete = path.length === N * N;
+    const closed = isClosedTour(path);
+    document.getElementById('infoBox').innerHTML =
+      `Board: <b>${N}×${N}</b> (${N * N} squares)<br>` +
+      `Visited: <b>${path.length} / ${N * N}</b><br>` +
+      `Legal Onward Moves: <b>${nexts.length}</b><br>` +
+      `Status: <b>${complete ? (closed ? 'Closed Tour!' : 'Complete Open Tour!') : (nexts.length === 0 ? 'Dead End' : 'In Progress')}</b>` +
+      (extraMsg ? `<br>${extraMsg}` : '');
+  }
+
+  function stopAnim() { if (animTimer) { clearInterval(animTimer); animTimer = null; } }
+
+  cv.addEventListener('click', (e) => {
+    stopAnim();
+    const rect = cv.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * N);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * N);
+    if (!inBounds(r, c)) return;
+    if (path.length === 1 && (r !== path[0][0] || c !== path[0][1])) {
+      const vis = visitedSet(path);
+      const isLegal = legalNext(path[0][0], path[0][1], vis).some(([nr, nc]) => nr === r && nc === c);
+      if (isLegal) path.push([r, c]);
+      else path = [[r, c]]; // Allow repositioning start square before moving
+      render();
+      return;
+    }
+    const vis = visitedSet(path);
+    const [cr, cc] = path[path.length - 1];
+    if (legalNext(cr, cc, vis).some(([nr, nc]) => nr === r && nc === c)) {
+      path.push([r, c]);
+      render();
+    }
+  });
+
+  function solveWarnsdorffFromPartial(prefix) {
+    const visited = new Int16Array(N * N);
+    visited.fill(-1);
+    for (let i = 0; i < prefix.length; i++) visited[prefix[i][0] * N + prefix[i][1]] = i;
+    const seq = prefix.map(p => [p[0], p[1]]);
+    let backtracks = 0;
+    const MAX_BT = 15000;
+    function dfs(r, c, step) {
+      if (step === N * N) return true;
+      const cands = [];
+      for (const [dr, dc] of MOVES) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < N && nc >= 0 && nc < N && visited[nr * N + nc] === -1) {
+          let deg = 0;
+          for (const [dr2, dc2] of MOVES) {
+            const r2 = nr + dr2, c2 = nc + dc2;
+            if (r2 >= 0 && r2 < N && c2 >= 0 && c2 < N && visited[r2 * N + c2] === -1) deg++;
+          }
+          cands.push([deg, nr, nc]);
+        }
+      }
+      cands.sort((a, b) => a[0] - b[0]);
+      for (const [, nr, nc] of cands) {
+        visited[nr * N + nc] = step;
+        seq.push([nr, nc]);
+        if (dfs(nr, nc, step + 1)) return true;
+        seq.pop();
+        visited[nr * N + nc] = -1;
+        backtracks++;
+        if (backtracks > MAX_BT) return false;
+      }
+      return false;
+    }
+    const [lr, lc] = prefix[prefix.length - 1];
+    const ok = dfs(lr, lc, prefix.length);
+    return { ok, seq, backtracks };
+  }
+
+  document.getElementById('solveBtn').addEventListener('click', () => {
+    stopAnim();
+    let res = path.length > 1 ? solveWarnsdorffFromPartial(path) : solveWarnsdorff(path[0][0], path[0][1]);
+    let restarted = false;
+    if (!res.ok && path.length > 1) {
+      res = solveWarnsdorff(path[0][0], path[0][1]);
+      restarted = true;
+    }
+    if (!res.ok) { render('No tour found within backtrack budget.'); return; }
+    let k = restarted ? 1 : path.length;
+    if (restarted) path = [res.seq[0]];
+    animTimer = setInterval(() => {
+      if (k >= res.seq.length) { stopAnim(); render(`Backtracks: <b>${res.backtracks}</b>`); return; }
+      path.push(res.seq[k++]);
+      render(`Solving... (Backtracks: <b>${res.backtracks}</b>)`);
+    }, 35);
+  });
+
+  document.getElementById('undoBtn').addEventListener('click', () => {
+    stopAnim();
+    if (path.length > 1) path.pop();
+    render();
+  });
+
+  function reset() {
+    stopAnim();
+    N = +document.getElementById('sizeSel').value;
+    path = [[0, 0]];
+    render();
+  }
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('sizeSel').addEventListener('change', reset);
+  reset();
+})();
+</script>
+</body>
+</html>

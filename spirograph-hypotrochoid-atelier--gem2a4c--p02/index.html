@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spirograph Hypotrochoid &amp; Epitrochoid Gear Atelier</title>
+<style>
+  :root { --bg: #0c0d14; --panel: #151724; --border: #282c42; --text: #eef0ff; --muted: #8f96b8; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas { border: 1px solid var(--border); border-radius: 8px; background: #07080d; max-width: 100%; height: auto; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #1f2338; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #4f46e5; border-color: #6366f1; font-weight: 600; }
+  .stat { background: #0a0b12; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; line-height: 1.5; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spirograph Hypotrochoid &amp; Epitrochoid Gear Atelier</h1>
+  <span style="font-size:0.84rem;color:#8f96b8">Exact Gear-Tooth LCM Periodicity &amp; Rolling-Circle Geometry</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="540" height="540"></canvas>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>Curve Family</label>
+      <select id="modeSel">
+        <option value="hypo" selected>Hypotrochoid (Inside Gear)</option>
+        <option value="epi">Epitrochoid (Outside Gear)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Fixed Ring Teeth R <span id="rVal">105</span></label>
+      <input id="rRange" type="range" min="24" max="144" step="1" value="105">
+    </div>
+    <div class="ctrl">
+      <label>Rolling Gear Teeth r <span id="srVal">42</span></label>
+      <input id="srRange" type="range" min="10" max="96" step="1" value="42">
+    </div>
+    <div class="ctrl">
+      <label>Pen Offset d <span id="dVal">34</span></label>
+      <input id="dRange" type="range" min="4" max="90" step="1" value="34">
+    </div>
+    <div class="row" id="presets">
+      <button data-m="hypo" data-r="105" data-sr="42" data-d="34">5-Star</button>
+      <button data-m="hypo" data-r="96" data-sr="36" data-d="30">8-Petal</button>
+      <button data-m="epi" data-r="72" data-sr="20" data-d="28">18-Lobe Epi</button>
+      <button data-m="hypo" data-r="120" data-sr="49" data-d="44">Dense Web</button>
+    </div>
+    <div class="row">
+      <button id="exportBtn" class="primary">Export PNG</button>
+    </div>
+    <div class="stat" id="infoBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+
+  function gcd(a, b) {
+    a = Math.abs(Math.round(a)); b = Math.abs(Math.round(b));
+    while (b) { const t = a % b; a = b; b = t; }
+    return a || 1;
+  }
+
+  function render() {
+    const mode = document.getElementById('modeSel').value;
+    const R = +document.getElementById('rRange').value;
+    const r = +document.getElementById('srRange').value;
+    const d = +document.getElementById('dRange').value;
+    document.getElementById('rVal').textContent = R;
+    document.getElementById('srVal').textContent = r;
+    document.getElementById('dVal').textContent = d;
+
+    const g = gcd(R, r);
+    const revolutions = r / g; // exact number of revolutions of rolling center to close curve
+    const cusps = R / g;
+    const tMax = Math.PI * 2 * revolutions;
+    const maxRadius = mode === 'hypo' ? (Math.abs(R - r) + d) : (R + r + d);
+    const scale = (W * 0.44) / Math.max(1, maxRadius);
+    const cx = W / 2, cy = H / 2;
+
+    ctx.fillStyle = '#07080d';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle reference ring
+    ctx.strokeStyle = 'rgba(143, 150, 184, 0.16)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * scale, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const steps = Math.min(18000, Math.max(1200, Math.ceil(revolutions * 360)));
+    const dt = tMax / steps;
+    const ratio = mode === 'hypo' ? (R - r) / r : (R + r) / r;
+
+    ctx.lineWidth = 1.35;
+    for (let seg = 0; seg < revolutions; seg++) {
+      const i0 = Math.floor((seg / revolutions) * steps);
+      const i1 = Math.floor(((seg + 1) / revolutions) * steps);
+      const hue = (200 + (seg / Math.max(1, revolutions)) * 130) % 360;
+      ctx.strokeStyle = `hsla(${hue}, 82%, 64%, 0.88)`;
+      ctx.beginPath();
+      for (let i = i0; i <= i1; i++) {
+        const t = i * dt;
+        let x, y;
+        if (mode === 'hypo') {
+          x = (R - r) * Math.cos(t) + d * Math.cos(ratio * t);
+          y = (R - r) * Math.sin(t) - d * Math.sin(ratio * t);
+        } else {
+          x = (R + r) * Math.cos(t) - d * Math.cos(ratio * t);
+          y = (R + r) * Math.sin(t) - d * Math.sin(ratio * t);
+        }
+        const px = cx + x * scale, py = cy + y * scale;
+        if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    document.getElementById('infoBox').innerHTML =
+      `gcd(R, r) = <b>${g}</b><br>` +
+      `LCM(R, r) = <b>${(R * r) / g}</b> teeth<br>` +
+      `Symmetry Lobes: <b>${cusps}</b><br>` +
+      `Closed-Loop Revolutions: <b>${revolutions}</b><br>` +
+      `Sampled Points: <b>${steps}</b>`;
+  }
+
+  ['modeSel', 'rRange', 'srRange', 'dRange'].forEach(id => {
+    document.getElementById(id).addEventListener('input', render);
+    document.getElementById(id).addEventListener('change', render);
+  });
+  document.getElementById('presets').addEventListener('click', (e) => {
+    if (e.target.tagName !== 'BUTTON') return;
+    document.getElementById('modeSel').value = e.target.dataset.m;
+    document.getElementById('rRange').value = e.target.dataset.r;
+    document.getElementById('srRange').value = e.target.dataset.sr;
+    document.getElementById('dRange').value = e.target.dataset.d;
+    render();
+  });
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.download = 'spirograph.png';
+    a.href = cv.toDataURL('image/png');
+    a.click();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

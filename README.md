@@ -7,10 +7,26 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 112 / 112，探索 28，真实需求 35）
+## 作品总览（已完成 128 / 128，探索 32，真实需求 40）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
+| P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
+| P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |
+| P04 | `N-Queens Backtracking vs Min-Conflicts Local Search CSP Lab` | B () | 常规 | V0 | 已完成 | 1 | `nqueens-minconflicts-lab--gem2a4c--p04/` |
+| P05 | `Offline OpenSSH sshd_config Security Hardening Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `ssh-config-sec-auditor--gem2a4c--p05/` |
+| P06 | `Offline Helm values.yaml & Chart.yaml Production Readiness & Security Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `helm-values-sec-lint--gem2a4c--p06/` |
+| P07 | `Offline .gitignore & .editorconfig Repository Hygiene Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `editorconfig-gitignore-lint--gem2a4c--p07/` |
+| P08 | `Offline Multi-Timezone Cron Maintenance Window & DST Collision Planner` | C () | 需求 | V0 | 已完成 | 1 | `cron-tz-window-planner--gem2a4c--p08/` |
+| P09 | `Wilson's Loop-Erased Random Walk (UST) vs Recursive Backtracker Maze Studio` | D () | 常规 | V0 | 已完成 | 1 | `maze-wilson-aldous-studio--gem2a4c--p09/` |
+| P10 | `Offline GraphQL SDL Schema Breaking-Change & Deprecation Diff CLI` | D () | 需求 | V0 | 已完成 | 1 | `graphql-schema-breaking-lint--gem2a4c--p10/` |
+| P11 | `Post-Hoc Probability Calibration under i.i.d. Overconfidence vs Covariate Shift Lab` | E () | 探索 | V0 | 已完成 | 3 | `calibration-temperature-ece-lab--gem2a4c--p11/` |
+| P12 | `ANN Recall@10 vs Distance-Eval Budget in 32D Clustered & Uniform Embeddings Lab` | E () | 探索 | V0 | 已完成 | 3 | `hnsw-vs-ivf-ann-recall-lab--gem2a4c--p12/` |
+| P13 | `19:1 Imbalanced Classification: Threshold Tuning vs Class Weighting vs SMOTE Lab` | E () | 探索 | V0 | 已完成 | 3 | `imbalanced-threshold-vs-smote-lab--gem2a4c--p13/` |
+| P14 | `Black-Scholes European Call Analytical vs Antithetic & Control Variate MC Lab` | F () | 常规 | V0 | 已完成 | 1 | `black-scholes-mc-antithetic--gem2a4c--p14/` |
+| P15 | `Microservice Cascading Failure & Circuit Breaker Policies under Brownout Lab` | E () | 探索 | V0 | 已完成 | 3 | `circuit-breaker-cascade-lab--gem2a4c--p15/` |
+| P16 | `From-Scratch O(n log n) Prefix-Doubling Suffix Array + Kasai O(n) LCP Engine` | G () | 常规 | V0 | 已完成 | 1 | `suffix-array-lcp-engine--gem2a4c--p16/` |
 | P01 | `Multi-Rule Langton's Ant & Turmite Symmetry Lab` | A () | 常规 | V0 | 已完成 | 1 | `langtons-ant-multi-rule--gem3f9e--p01/` |
 | P02 | `Lissajous & Damped Harmonograph Oscilloscope Studio` | A () | 常规 | V0 | 已完成 | 1 | `lissajous-phase-oscilloscope--gem3f9e--p02/` |
 | P03 | `Color Flood-Fill Puzzle & 2-Ply Lookahead Coach` | B () | 常规 | V0 | 已完成 | 1 | `flood-fill-optimal-puzzle--gem3f9e--p03/` |
@@ -123,3 +139,5 @@
 | P14 | `Kalman & EKF Sensor Fusion Studio` | F () | 常规 | V0 | 已完成 | 1 | `kalman-sensor-fusion--gem9b2e--p14/` |
 | P15 | `Raft Consensus Simulator` | G () | 探索 | V0 | 已完成 | 3 | `raft-consensus-sim--gem9b2e--p15/` |
 | P16 | `CRDT Collaborative Text Lab` | G () | 常规 | V0 | 已完成 | 1 | `crdt-collab-lab--gem9b2e--p16/` |
+
+| **Batch 8** | `20261230-gem-2a4c` | `已完成 (16/16, V3)` | 4 项 (`P11 成立` / `P12 部分成立` / `P13 成立` / `P15 有条件成立`) | 5 项 | 24 份 | [验收报告](batch-20261230-gem-2a4c-report.md) |

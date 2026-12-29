@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Black–Scholes European Option Pricing: Analytical vs Antithetic Monte Carlo</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  canvas { width: 100%; height: 390px; background: #0a0e13; border: 1px solid var(--border); border-radius: 6px; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 11px; }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  button { background: #1f6feb; color: #fff; border: 1px solid #388bfd; border-radius: 6px; padding: 8px 12px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.79rem; line-height: 1.55; font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Black–Scholes European Call: Analytical vs Antithetic Monte Carlo</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Crude MC vs Antithetic Variates Variance Reduction &amp; Convergence Trace</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="680" height="390"></canvas>
+    <div style="font-size:0.8rem;color:#8b949e">Green dashed: Exact Black–Scholes · Orange: Crude MC · Blue: Antithetic Variates MC</div>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>Spot S0 <span id="sVal">100</span></label>
+      <input id="sR" type="range" min="60" max="140" step="1" value="100">
+    </div>
+    <div class="ctrl">
+      <label>Strike K <span id="kVal">100</span></label>
+      <input id="kR" type="range" min="60" max="140" step="1" value="100">
+    </div>
+    <div class="ctrl">
+      <label>Volatility σ <span id="vVal">0.25</span></label>
+      <input id="vR" type="range" min="0.05" max="0.60" step="0.01" value="0.25">
+    </div>
+    <div class="ctrl">
+      <label>Rate r <span id="rVal">0.05</span></label>
+      <input id="rR" type="range" min="0.00" max="0.12" step="0.005" value="0.05">
+    </div>
+    <div class="ctrl">
+      <label>Maturity T (yrs) <span id="tVal">1.0</span></label>
+      <input id="tR" type="range" min="0.25" max="3.0" step="0.25" value="1.0">
+    </div>
+    <button id="simBtn">Run 8,000 Paths</button>
+    <div class="stat" id="infoBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+
+  function erf(x) {
+    const sign = x >= 0 ? 1 : -1;
+    x = Math.abs(x);
+    const t = 1 / (1 + 0.3275911 * x);
+    const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+    return sign * y;
+  }
+  function normCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
+
+  function bsCall(S, K, r, sigma, T) {
+    const sqrtT = Math.sqrt(T);
+    const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * sqrtT);
+    const d2 = d1 - sigma * sqrtT;
+    return S * normCdf(d1) - K * Math.exp(-r * T) * normCdf(d2);
+  }
+
+  function mulberry32(a) {
+    return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  function runSim(seed = 2026) {
+    const S = +document.getElementById('sR').value;
+    const K = +document.getElementById('kR').value;
+    const sigma = +document.getElementById('vR').value;
+    const r = +document.getElementById('rR').value;
+    const T = +document.getElementById('tR').value;
+    document.getElementById('sVal').textContent = S;
+    document.getElementById('kVal').textContent = K;
+    document.getElementById('vVal').textContent = sigma.toFixed(2);
+    document.getElementById('rVal').textContent = r.toFixed(3);
+    document.getElementById('tVal').textContent = T.toFixed(2);
+
+    const exact = bsCall(S, K, r, sigma, T);
+    const disc = Math.exp(-r * T);
+    const drift = (r - 0.5 * sigma * sigma) * T;
+    const vol = sigma * Math.sqrt(T);
+    const rand = mulberry32(seed);
+
+    const N = 8000;
+    let sumCrude = 0, sumCrude2 = 0;
+    let sumAnti = 0, sumAnti2 = 0;
+    const traceN = [], traceCrude = [], traceAnti = [];
+
+    for (let i = 1; i <= N / 2; i++) {
+      const u1 = Math.max(1e-12, rand()), u2 = rand();
+      const z1 = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      const z2 = Math.sqrt(-2 * Math.log(u1)) * Math.sin(2 * Math.PI * u2);
+
+      // Crude uses 2 independent normals (z1, z2) -> 2 paths
+      const c1 = disc * Math.max(0, S * Math.exp(drift + vol * z1) - K);
+      const c2 = disc * Math.max(0, S * Math.exp(drift + vol * z2) - K);
+      sumCrude += c1 + c2;
+      sumCrude2 += c1 * c1 + c2 * c2;
+
+      // Antithetic uses paired (z1, -z1) -> 2 paths
+      const a1 = c1;
+      const a2 = disc * Math.max(0, S * Math.exp(drift - vol * z1) - K);
+      const pairMean = 0.5 * (a1 + a2);
+      sumAnti += pairMean;
+      sumAnti2 += pairMean * pairMean;
+
+      if (i % 40 === 0) {
+        traceN.push(i * 2);
+        traceCrude.push(sumCrude / (i * 2));
+        traceAnti.push(sumAnti / i);
+      }
+    }
+
+    const estCrude = sumCrude / N;
+    const varCrude = (sumCrude2 / N - estCrude * estCrude) / N;
+    const estAnti = sumAnti / (N / 2);
+    const varAnti = (sumAnti2 / (N / 2) - estAnti * estAnti) / (N / 2);
+    const vrf = varCrude / Math.max(1e-12, varAnti);
+
+    const W = cv.width, H = cv.height, pad = 42;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#30363d';
+    ctx.strokeRect(pad, 18, W - pad - 16, H - pad - 18);
+
+    const allV = [...traceCrude, ...traceAnti, exact];
+    const minV = Math.min(...allV) - 0.35;
+    const maxV = Math.max(...allV) + 0.35;
+    const sx = i => pad + (i / (traceN.length - 1)) * (W - pad - 16);
+    const sy = v => (H - pad) - ((v - minV) / Math.max(1e-6, maxV - minV)) * (H - pad - 18);
+
+    // Exact line
+    ctx.strokeStyle = '#3fb950';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(pad, sy(exact)); ctx.lineTo(W - 16, sy(exact)); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const drawTrace = (arr, col) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      arr.forEach((v, i) => { if (i === 0) ctx.moveTo(sx(i), sy(v)); else ctx.lineTo(sx(i), sy(v)); });
+      ctx.stroke();
+    };
+    drawTrace(traceCrude, '#f0883e');
+    drawTrace(traceAnti, '#58a6ff');
+
+    document.getElementById('infoBox').innerHTML =
+      `Exact BS Call: <b>${exact.toFixed(4)}</b><br>` +
+      `Crude MC (8k): <b>${estCrude.toFixed(4)}</b> (±${(1.96 * Math.sqrt(varCrude)).toFixed(4)})<br>` +
+      `Antithetic MC: <b>${estAnti.toFixed(4)}</b> (±${(1.96 * Math.sqrt(varAnti)).toFixed(4)})<br>` +
+      `Variance Reduction Factor: <b style="color:#3fb950">${vrf.toFixed(2)}×</b>`;
+  }
+
+  ['sR', 'kR', 'vR', 'rR', 'tR'].forEach(id => document.getElementById(id).addEventListener('input', () => runSim(2026)));
+  document.getElementById('simBtn').addEventListener('click', () => runSim(Math.floor(Math.random() * 100000)));
+  runSim(2026);
+})();
+</script>
+</body>
+</html>

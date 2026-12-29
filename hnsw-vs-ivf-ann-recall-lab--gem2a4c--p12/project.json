@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "hnsw-vs-ivf-ann-recall-lab--gem2a4c--p12",
+  "batch_id": "20261230-gem-2a4c",
+  "name": "ANN Recall@10 vs Distance-Eval Budget in 32D Clustered & Uniform Embeddings Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "ann_lab.py",
+  "summary": "8-seed exploratory benchmark (N=2500, 32D, 60 queries/seed) comparing IVF-Flat, NSW Graph, and Random-Projection LSH on clustered vs uniform isotropic embeddings at matched evaluation budgets.",
+  "references": [
+    {
+      "title": "Malkov & Yashunin (2020) Efficient and Robust Approximate Nearest Neighbor Search Using HNSW Graphs, IEEE TPAMI",
+      "url": "https://arxiv.org/abs/1603.09320"
+    },
+    {
+      "title": "Johnson, Douze & Jégou (2019) Billion-Scale Similarity Search with GPUs (FAISS / IVF), IEEE TBD",
+      "url": "https://arxiv.org/abs/1702.08734"
+    },
+    {
+      "title": "Aumüller, Bernhardsson & Faithfull (2020) ANN-Benchmarks: A Benchmarking Tool for Approximate Nearest Neighbor Algorithms, Information Systems",
+      "url": "https://arxiv.org/abs/1807.05614"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 112 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) flagged 3x unmatched eval budgets across methods, missing LSH projection dot-product accounting, fixed NSW entry=0, and docstring N=3000 vs code N=2500 mismatch."
+    },
+    {
+      "stage": "V3",
+      "summary": "Aligned docstring & code (N=2500, 8 seeds), isolated per-algorithm RNGs, included LSH projection dot-products in eval cost, and matched budgets (~11%-15% clustered). Re-ran 8 seeds: H1 still falsified on 12 tight clusters (LSH 0.9996 vs IVF 0.9940, NSW 0.9002), while H2 strongly holds (IVF drops -0.4905 on uniform 32D; NSW wins uniform at 0.7890 vs LSH 0.3694). Verdict: 部分成立."
+    }
+  ],
+  "official_verdict": "部分成立"
+}
