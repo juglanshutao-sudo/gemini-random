@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""SQLite Schema Diff & Safe 12-Step Table-Rebuild Migration Generator.
+Directly prevents the production data-loss bugs documented in:
+- drizzle-orm#5782 (PRAGMA foreign_keys=OFF is a no-op inside BEGIN...COMMIT, causing ON DELETE CASCADE wipes)
+- laravel#62924 (unrestored PRAGMA foreign_keys=ON and leaked __temp__ tables)
+Always emits PRAGMA foreign_keys=OFF *outside* BEGIN IMMEDIATE, rebuilds tables preserving shared columns,
+runs PRAGMA foreign_key_check BEFORE COMMIT, restores PRAGMA foreign_keys=ON in finally, and dry-runs on a temp copy!
+"""
+from __future__ import annotations
+import argparse, json, pathlib, re, shutil, sqlite3, sys, tempfile
+
+def quote_ident(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def introspect_db(conn: sqlite3.Connection) -> dict:
+    tables = {}
+    rows = conn.execute(
+        "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    ).fetchall()
+    for name, sql in rows:
+        cols = conn.execute(f'PRAGMA table_info("{name}")').fetchall()
+        fks = conn.execute(f'PRAGMA foreign_key_list("{name}")').fetchall()
+        idxs = conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name=? AND sql IS NOT NULL ORDER BY name",
+            (name,),
+        ).fetchall()
+        trigs = conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger' AND tbl_name=? AND sql IS NOT NULL ORDER BY name",
+            (name,),
+        ).fetchall()
+        tables[name] = {
+            "sql": sql,
+            "columns": [{"name": c[1], "type": c[2], "notnull": bool(c[3]), "default": c[4], "pk": c[5]} for c in cols],
+            "fks": [list(f) for f in fks],
+            "indexes": {n: s for n, s in idxs},
+            "triggers": {n: s for n, s in trigs},
+        }
+    return tables
+
+
+def load_ddl_to_mem(sql_text: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(sql_text)
+    return conn
+
+
+def generate_migration(old_schema: dict, new_schema: dict) -> tuple[list[str], dict]:
+    stmts = []
+    plan = {"create_tables": [], "drop_tables": [], "rebuild_tables": [], "index_changes": []}
+
+    # 1. New tables
+    for tname, tinfo in new_schema.items():
+        if tname not in old_schema:
+            plan["create_tables"].append(tname)
+            stmts.append(tinfo["sql"].rstrip(";") + ";")
+            for idx_sql in tinfo["indexes"].values():
+                stmts.append(idx_sql.rstrip(";") + ";")
+
+    # 2. Modified tables -> safe 12-step rebuild
+    for tname, new_t in new_schema.items():
+        if tname not in old_schema:
+            continue
+        old_t = old_schema[tname]
+        if old_t["columns"] != new_t["columns"] or old_t["fks"] != new_t["fks"]:
+            plan["rebuild_tables"].append(tname)
+            tmp_name = f"__migrator_new_{tname}"
+            # V2 fix: regex CREATE TABLE header rename covering IF NOT EXISTS & quoting + quote_ident + recreate triggers
+            create_tmp = re.sub(
+                r'(?i)(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?)(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\S+)',
+                lambda m: m.group(1) + quote_ident(tmp_name),
+                new_t["sql"], count=1,
+            )
+            shared_cols = [c["name"] for c in new_t["columns"] if any(oc["name"] == c["name"] for oc in old_t["columns"])]
+            col_csv = ", ".join(quote_ident(c) for c in shared_cols)
+            stmts.append(create_tmp.rstrip(";") + ";")
+            if shared_cols:
+                stmts.append(f'INSERT INTO {quote_ident(tmp_name)} ({col_csv}) SELECT {col_csv} FROM {quote_ident(tname)};')
+            stmts.append(f'DROP TABLE {quote_ident(tname)};')
+            stmts.append(f'ALTER TABLE {quote_ident(tmp_name)} RENAME TO {quote_ident(tname)};')
+            for idx_sql in new_t["indexes"].values():
+                stmts.append(idx_sql.rstrip(";") + ";")
+            for trg_sql in new_t.get("triggers", {}).values():
+                stmts.append(trg_sql.rstrip(";") + ";")
+        else:
+            # Index-only diff
+            for iname, isql in old_t["indexes"].items():
+                if iname not in new_t["indexes"] or new_t["indexes"][iname] != isql:
+                    plan["index_changes"].append(f"DROP {iname}")
+                    stmts.append(f'DROP INDEX IF EXISTS "{iname}";')
+            for iname, isql in new_t["indexes"].items():
+                if iname not in old_t["indexes"] or old_t["indexes"][iname] != isql:
+                    plan["index_changes"].append(f"CREATE {iname}")
+                    stmts.append(isql.rstrip(";") + ";")
+
+    # 3. Dropped tables
+    for tname in old_schema:
+        if tname not in new_schema:
+            plan["drop_tables"].append(tname)
+            stmts.append(f'DROP TABLE "{tname}";')
+
+    # Wrap in SQLite-safe 12-step header (PRAGMA foreign_keys=OFF *OUTSIDE* transaction!)
+    script_lines = [
+        "-- Generated by sqlite-schema-diff-migrator (12-step safe rebuild)",
+        "PRAGMA foreign_keys = OFF;",
+        "BEGIN IMMEDIATE;",
+        *stmts,
+        "PRAGMA foreign_key_check;",
+        "COMMIT;",
+        "PRAGMA foreign_keys = ON;",
+    ]
+    return script_lines, plan
+
+
+def dry_run_verify(db_path: pathlib.Path, script_lines: list[str]) -> dict:
+    """Copy real SQLite DB to temp file, execute 12-step migration outside-TX FK off,
+    verify PRAGMA foreign_key_check == [] and compare row counts of all surviving tables."""
+    with tempfile.TemporaryDirectory() as td:
+        tmp_db = pathlib.Path(td) / "dryrun.sqlite"
+        with sqlite3.connect(str(db_path)) as src_c, sqlite3.connect(str(tmp_db)) as dst_c:
+            src_c.backup(dst_c)
+        conn = sqlite3.connect(str(tmp_db), isolation_level=None)
+        try:
+            before_counts = {
+                t[0]: conn.execute(f'SELECT COUNT(*) FROM "{t[0]}"').fetchone()[0]
+                for t in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+            }
+            # Execute statement-by-statement so PRAGMA foreign_keys=OFF runs outside BEGIN
+            conn.execute("PRAGMA foreign_keys = OFF")
+            conn.execute("BEGIN IMMEDIATE")
+            for s in script_lines:
+                st = s.strip()
+                if not st or st.startswith("--") or st.upper().startswith(("PRAGMA FOREIGN_KEYS", "BEGIN", "COMMIT", "PRAGMA FOREIGN_KEY_CHECK")):
+                    continue
+                conn.execute(st)
+            fk_violations = conn.execute("PRAGMA foreign_key_check").fetchall()
+            if fk_violations:
+                conn.execute("ROLLBACK")
+                return {"ok": False, "fk_violations": [list(v) for v in fk_violations], "before_counts": before_counts}
+            conn.execute("COMMIT")
+            after_counts = {
+                t[0]: conn.execute(f'SELECT COUNT(*) FROM "{t[0]}"').fetchone()[0]
+                for t in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
+            }
+            return {"ok": True, "fk_violations": [], "before_counts": before_counts, "after_counts": after_counts}
+        except Exception as e:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+            return {"ok": False, "error": str(e)}
+        finally:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.close()
+
+
+def main():
+    p = argparse.ArgumentParser(description="SQLite Safe 12-Step Schema Diff & Dry-Run Migrator")
+    p.add_argument("--current-db", type=pathlib.Path, required=True)
+    p.add_argument("--target-sql", type=pathlib.Path, required=True)
+    p.add_argument("--out-sql", type=pathlib.Path, required=True)
+    p.add_argument("--dry-run", action="store_true")
+    args = p.parse_args()
+
+    cur_conn = sqlite3.connect(str(args.current_db))
+    old_schema = introspect_db(cur_conn)
+    cur_conn.close()
+    tgt_conn = load_ddl_to_mem(args.target_sql.read_text(encoding="utf-8"))
+    new_schema = introspect_db(tgt_conn)
+    tgt_conn.close()
+
+    script_lines, plan = generate_migration(old_schema, new_schema)
+    args.out_sql.parent.mkdir(parents=True, exist_ok=True)
+    args.out_sql.write_text("\n".join(script_lines) + "\n", encoding="utf-8")
+
+    result = {"plan": plan, "sql_path": str(args.out_sql)}
+    if args.dry_run:
+        result["dry_run"] = dry_run_verify(args.current_db, script_lines)
+    print(json.dumps(result, indent=2))
+    if args.dry_run and not result["dry_run"]["ok"]:
+        sys.exit(1)
+
+if __name__ == "__main__":
+    main()

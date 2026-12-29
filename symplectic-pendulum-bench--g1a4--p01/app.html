@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Symplectic Pendulum Bench — 哈密顿积分器相空间探索器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --ink:#e6edf3; --muted:#8b949e; --line:#30363d; --acc:#a855f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:300px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:18px; display:flex; flex-direction:column; gap:14px; overflow:auto; }
+  h1 { margin:0; font-size:18px; }
+  .sub { font-size:12px; color:var(--muted); }
+  label { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+  select, input[type=range], button { background:#0d1117; color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:13px; }
+  button.primary { background:var(--acc); border-color:var(--acc); font-weight:600; cursor:pointer; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .kpi { background:#0d1117; border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .kpi span { display:block; font-size:11px; color:var(--muted); }
+  .kpi strong { font-size:15px; font-family:ui-monospace,monospace; }
+  main { display:grid; grid-template-rows:1fr 220px; gap:12px; padding:14px; }
+  canvas { width:100%; height:100%; background:#0b0f14; border:1px solid var(--line); border-radius:10px; display:block; }
+</style>
+</head>
+<body>
+<aside>
+  <div><h1>Symplectic Bench</h1><div class="sub">Hénon-Heiles 可分哈密顿实时对比</div></div>
+  <label>积分器
+    <select id="method">
+      <option value="yoshida4">Yoshida 4阶辛积分</option>
+      <option value="verlet">Velocity Verlet 2阶辛积分</option>
+      <option value="rk4">经典 RK4 (非辛)</option>
+      <option value="euler">显式 Euler (能量发散)</option>
+    </select>
+  </label>
+  <label>步长 dt: <span id="dtVal">0.08</span>
+    <input id="dt" type="range" min="0.02" max="0.25" step="0.01" value="0.08">
+  </label>
+  <label>初始能量 E0: <span id="eVal">0.0833</span>
+    <input id="e0" type="range" min="0.04" max="0.16" step="0.005" value="0.0833">
+  </label>
+  <div style="display:flex;gap:8px;">
+    <button id="toggle" class="primary" style="flex:1">暂停</button>
+    <button id="reset" style="flex:1">重置轨道</button>
+  </div>
+  <div class="metrics">
+    <div class="kpi"><span>时间 t</span><strong id="mT">0.0</strong></div>
+    <div class="kpi"><span>力计算 NFE</span><strong id="mNfe">0</strong></div>
+    <div class="kpi"><span>最大 |ΔE/E0|</span><strong id="mErr">0.00e+0</strong></div>
+    <div class="kpi"><span>庞加莱点数</span><strong id="mPts">0</strong></div>
+  </div>
+</aside>
+<main>
+  <canvas id="phase"></canvas>
+  <canvas id="drift"></canvas>
+</main>
+<script>
+const cbrt2 = Math.cbrt(2), w1 = 1/(2-cbrt2), w0 = -cbrt2/(2-cbrt2);
+const YC = [w1/2, (w0+w1)/2, (w0+w1)/2, w1/2], YD = [w1, w0, w1, 0];
+const hhE = ([x,y,px,py]) => 0.5*(px*px+py*py) + 0.5*(x*x+y*y) + x*x*y - y*y*y/3;
+const hhF = (x,y) => [-(x+2*x*y), -(y+x*x-y*y)];
+const rhs = ([x,y,px,py]) => { const [fx,fy]=hhF(x,y); return [px,py,fx,fy]; };
+
+function step(s, dt, m) {
+  let [x,y,px,py] = s;
+  if (m === 'euler') { const k=rhs(s); return [[x+dt*k[0],y+dt*k[1],px+dt*k[2],py+dt*k[3]], 1]; }
+  if (m === 'verlet') {
+    let [fx,fy]=hhF(x,y); px+=0.5*dt*fx; py+=0.5*dt*fy; x+=dt*px; y+=dt*py;
+    [fx,fy]=hhF(x,y); px+=0.5*dt*fx; py+=0.5*dt*fy; return [[x,y,px,py], 2];
+  }
+  if (m === 'yoshida4') {
+    let nfe=0;
+    for (let i=0;i<4;i++) { x+=YC[i]*dt*px; y+=YC[i]*dt*py; if (YD[i]!==0){ const [fx,fy]=hhF(x,y); px+=YD[i]*dt*fx; py+=YD[i]*dt*fy; nfe++; } }
+    return [[x,y,px,py], nfe];
+  }
+  const k1=rhs(s);
+  const k2=rhs(s.map((v,i)=>v+0.5*dt*k1[i]));
+  const k3=rhs(s.map((v,i)=>v+0.5*dt*k2[i]));
+  const k4=rhs(s.map((v,i)=>v+dt*k3[i]));
+  return [s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i])), 4];
+}
+
+let state, eInit, t, nfe, maxErr, trail, poincare, errHist, running = true;
+function reset() {
+  const E = parseFloat(document.getElementById('e0').value);
+  const y0 = 0.1, px0 = Math.sqrt(Math.max(1e-6, 2*(E - 0.5*y0*y0 + y0*y0*y0/3)));
+  state = [0, y0, px0, 0]; eInit = hhE(state); t = 0; nfe = 0; maxErr = 0;
+  trail = [[state[0], state[1]]]; poincare = []; errHist = [1e-12];
+}
+reset();
+
+const pC = document.getElementById('phase'), dC = document.getElementById('drift');
+function resize() {
+  for (const c of [pC, dC]) { c.width = c.clientWidth * devicePixelRatio; c.height = c.clientHeight * devicePixelRatio; }
+}
+window.addEventListener('resize', resize); resize();
+
+document.getElementById('dt').oninput = e => { document.getElementById('dtVal').textContent = e.target.value; };
+document.getElementById('e0').oninput = e => { document.getElementById('eVal').textContent = Number(e.target.value).toFixed(4); reset(); };
+document.getElementById('method').onchange = reset;
+document.getElementById('reset').onclick = reset;
+document.getElementById('toggle').onclick = e => { running = !running; e.target.textContent = running ? '暂停' : '继续'; };
+
+function tick() {
+  const dt = parseFloat(document.getElementById('dt').value);
+  const m = document.getElementById('method').value;
+  if (running && isFinite(state[0]) && Math.abs(state[0]) < 10) {
+    for (let k=0;k<6;k++) {
+      const prev = state;
+      const [ns, c] = step(state, dt, m);
+      state = ns; nfe += c; t += dt;
+      const rel = Math.abs(hhE(state) - eInit) / Math.max(Math.abs(eInit), 1e-12);
+      if (rel > maxErr) maxErr = rel;
+      trail.push([state[0], state[1]]); if (trail.length > 900) trail.shift();
+      if (prev[0] <= 0 && state[0] > 0 && state[2] > 0) {
+        const a = -prev[0] / (state[0] - prev[0] + 1e-15);
+        poincare.push([prev[1] + a*(state[1]-prev[1]), prev[3] + a*(state[3]-prev[3])]);
+      }
+      errHist.push(Math.max(rel, 1e-12)); if (errHist.length > 400) errHist.shift();
+    }
+  }
+  document.getElementById('mT').textContent = t.toFixed(1);
+  document.getElementById('mNfe').textContent = nfe;
+  document.getElementById('mErr').textContent = maxErr.toExponential(2);
+  document.getElementById('mPts').textContent = poincare.length;
+
+  // Draw phase & poincare side by side
+  const ctx = pC.getContext('2d'), W = pC.width, H = pC.height;
+  ctx.clearRect(0,0,W,H);
+  const mid = W/2, sc = Math.min(mid, H) * 0.65;
+  ctx.strokeStyle = '#30363d'; ctx.beginPath(); ctx.moveTo(mid,0); ctx.lineTo(mid,H); ctx.stroke();
+  ctx.fillStyle = '#8b949e'; ctx.font = `${12*devicePixelRatio}px sans-serif`;
+  ctx.fillText('实空间轨道 (x, y)', 14*devicePixelRatio, 22*devicePixelRatio);
+  ctx.fillText('庞加莱截面 (y, py | x=0, px>0)', mid + 14*devicePixelRatio, 22*devicePixelRatio);
+
+  ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 1.6*devicePixelRatio; ctx.beginPath();
+  trail.forEach(([x,y],i)=>{ const px=mid/2+x*sc, py=H/2-y*sc; i?ctx.lineTo(px,py):ctx.moveTo(px,py); });
+  ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  poincare.forEach(([y,py])=>{ ctx.beginPath(); ctx.arc(mid + mid/2 + y*sc, H/2 - py*sc, 2.5*devicePixelRatio, 0, Math.PI*2); ctx.fill(); });
+
+  // Draw log10 energy drift
+  const dctx = dC.getContext('2d'), dW = dC.width, dH = dC.height;
+  dctx.clearRect(0,0,dW,dH);
+  dctx.fillStyle = '#8b949e'; dctx.font = `${12*devicePixelRatio}px sans-serif`;
+  dctx.fillText('log10 相对能量漂移 |ΔE/E0|', 14*devicePixelRatio, 20*devicePixelRatio);
+  dctx.strokeStyle = '#f59e0b'; dctx.lineWidth = 2*devicePixelRatio; dctx.beginPath();
+  errHist.forEach((v,i)=>{
+    const x = (i/(Math.max(1,errHist.length-1))) * (dW-24) + 12;
+    const lv = Math.max(-12, Math.min(0, Math.log10(v)));
+    const y = dH - 18 - ((lv + 12)/12) * (dH - 42);
+    i ? dctx.lineTo(x,y) : dctx.moveTo(x,y);
+  });
+  dctx.stroke();
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>

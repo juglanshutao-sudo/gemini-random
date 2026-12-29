@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><title>Polytempo Pendulum Loom — Kuramoto 耦合复节奏乐器</title>
+<style>
+  body { margin:0; background:#0b0a12; color:#ecebf5; font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; display:grid; grid-template-columns:270px 1fr; height:100vh; }
+  aside { background:#141220; border-right:1px solid #2a2640; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  canvas { width:100%; height:100%; display:block; cursor:pointer; }
+  input, select, button { background:#1d1a2e; color:#ecebf5; border:1px solid #352f52; border-radius:8px; padding:8px; font-size:13px; }
+  button.primary { background:#c084fc; color:#12081c; font-weight:700; border-color:#c084fc; }
+</style>
+</head>
+<body>
+<aside>
+  <h2 style="margin:0">Polytempo Loom</h2>
+  <label>耦合强度 K: <strong id="kVal">1.40</strong><input id="kSlider" type="range" min="0" max="5" step="0.1" value="1.4"></label>
+  <label>随机种子 <input id="seedIn" type="number" value="2026"></label>
+  <div>全局相干度 R: <strong id="rVal">0.000</strong></div>
+  <button id="audioBtn" class="primary">启用 Web Audio 发声</button>
+  <button id="resetBtn">按种子重置</button>
+  <button id="pngBtn">导出 PNG 快照</button>
+  <div style="font-size:12px;color:#9e97b8;">点击画布任意处可注入高斯相位涟漪；当 K 增大时，复节奏钟摆由离散态锁相收敛（R→1）。</div>
+</aside>
+<canvas id="c"></canvas>
+<script src="src/kuramoto.js"></script>
+<script>
+const SCALE_HZ = [220, 247.5, 264, 293.3, 330, 396, 440, 495, 528, 586.6, 660, 792];
+let loom = createLoom(12, 2026), actx = null;
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+function resize(){ canvas.width = canvas.clientWidth*devicePixelRatio; canvas.height = canvas.clientHeight*devicePixelRatio; }
+window.addEventListener('resize', resize); resize();
+
+function playStrike(idx) {
+  if (!actx) return;
+  const now = actx.currentTime + 0.015; // Lookahead scheduling avoids rAF jitter
+  const osc = actx.createOscillator(), g = actx.createGain();
+  osc.type = 'triangle'; osc.frequency.setValueAtTime(SCALE_HZ[idx % SCALE_HZ.length], now);
+  g.gain.setValueAtTime(0.001, now); g.gain.exponentialRampToValueAtTime(0.09, now + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+  osc.connect(g); g.connect(actx.destination); osc.start(now); osc.stop(now + 0.48);
+}
+
+document.getElementById('audioBtn').onclick = () => { if (!actx) actx = new (window.AudioContext||window.webkitAudioContext)(); actx.resume(); };
+document.getElementById('resetBtn').onclick = () => { loom = createLoom(12, +document.getElementById('seedIn').value || 2026); };
+document.getElementById('pngBtn').onclick = () => { const a=document.createElement('a'); a.href=canvas.toDataURL('image/png'); a.download=`loom_seed_${loom.seed}.png`; a.click(); };
+document.getElementById('kSlider').oninput = e => { document.getElementById('kVal').textContent = Number(e.target.value).toFixed(2); };
+canvas.onclick = () => { for (let i=0;i<loom.n;i++) loom.phases[i] += Math.sin(i*0.7)*0.9; };
+
+function loop() {
+  const K = +document.getElementById('kSlider').value;
+  const hits = stepKuramoto(loom, 0.025, K);
+  hits.forEach(playStrike);
+  const R = orderParameterR(loom.phases);
+  document.getElementById('rVal').textContent = R.toFixed(3);
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = 'rgba(11,10,18,0.16)'; ctx.fillRect(0,0,W,H);
+  const cx = W/2, cy = H/2, maxR = Math.min(W,H)*0.42;
+  for (let i=0;i<loom.n;i++) {
+    const rad = maxR * (0.22 + 0.78 * i / (loom.n - 1));
+    const th = loom.phases[i];
+    const x = cx + Math.cos(th)*rad, y = cy + Math.sin(th)*rad;
+    ctx.strokeStyle = `hsla(${200 + i*14}, 80%, 60%, 0.25)`; ctx.lineWidth = 1.2*devicePixelRatio;
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = `hsl(${200 + i*14}, 85%, 65%)`;
+    ctx.beginPath(); ctx.arc(x, y, 6*devicePixelRatio, 0, Math.PI*2); ctx.fill();
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>

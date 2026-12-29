@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><title>Signal Circuit Triage — 双通道示波器故障推理</title>
+<style>
+  :root { --bg:#0a0f12; --panel:#121a20; --ink:#e2e8f0; --ch1:#34d399; --ch2:#f59e0b; --line:#243442; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; display:grid; grid-template-columns:320px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--line); padding:16px; display:flex; flex-direction:column; gap:12px; overflow:auto; }
+  h1 { margin:0; font-size:18px; }
+  .nodes { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  button, select { background:#0f171d; color:var(--ink); border:1px solid var(--line); border-radius:7px; padding:8px; cursor:pointer; font-size:12.5px; }
+  button.primary { background:var(--ch1); color:#05140d; font-weight:700; border-color:var(--ch1); }
+  main { padding:16px; display:flex; flex-direction:column; gap:12px; }
+  canvas { flex:1; background:#07110d; border:2px solid #1f3a2e; border-radius:10px; width:100%; }
+  .hud { display:flex; gap:16px; font-family:ui-monospace,monospace; font-size:13px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Signal Circuit Triage</h1>
+  <select id="cSel"></select>
+  <div>剩余探针预算：<strong id="budget">3</strong></div>
+  <div>点击节点将 CH1(绿) 探针接入测量：</div>
+  <div class="nodes" id="nodeBtns"></div>
+  <label><input type="checkbox" id="acToggle"> 开启真实 AC 耦合（滤除直流偏置）</label>
+  <label>指认故障节点：<select id="guessSel"></select></label>
+  <button id="submitBtn" class="primary">提交故障诊断</button>
+  <div id="verdict" style="font-size:13px;min-height:40px;"></div>
+</aside>
+<main>
+  <div class="hud"><span style="color:var(--ch1)" id="ch1Info">CH1: 未探测</span><span style="color:var(--ch2)">CH2: 健康参考信号</span></div>
+  <canvas id="scope"></canvas>
+</main>
+<script src="src/circuit_sim.js"></script>
+<script>
+const cSel = document.getElementById('cSel'), gSel = document.getElementById('guessSel'), nodeBox = document.getElementById('nodeBtns');
+CONTRACTS.forEach((c,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=c.title; cSel.appendChild(o); });
+let cur = 0, budget = 3, activeNode = null, probed = new Set();
+
+function loadContract(idx) {
+  cur = idx; const c = CONTRACTS[idx]; budget = c.budget; activeNode = null; probed = new Set();
+  document.getElementById('budget').textContent = budget;
+  document.getElementById('verdict').textContent = "请用有限探针测量上游/下游节点定位首个异常点。";
+  nodeBox.innerHTML = ''; gSel.innerHTML = '';
+  c.nodes.forEach(n => {
+    const b = document.createElement('button'); b.textContent = n;
+    b.onclick = () => {
+      if (!probed.has(n)) { if (budget <= 0) return; budget--; probed.add(n); document.getElementById('budget').textContent = budget; }
+      activeNode = n; draw();
+    };
+    nodeBox.appendChild(b);
+    const o = document.createElement('option'); o.value = n; o.textContent = n; gSel.appendChild(o);
+  });
+  draw();
+}
+
+const canvas = document.getElementById('scope'), ctx = canvas.getContext('2d');
+function draw() {
+  canvas.width = canvas.clientWidth * devicePixelRatio; canvas.height = canvas.clientHeight * devicePixelRatio;
+  const W = canvas.width, H = canvas.height, c = CONTRACTS[cur], ac = document.getElementById('acToggle').checked;
+  ctx.clearRect(0,0,W,H);
+  // 10x8 CRT graticule
+  ctx.strokeStyle = 'rgba(52,211,153,0.16)'; ctx.lineWidth = 1;
+  for (let i=1;i<10;i++){ ctx.beginPath(); ctx.moveTo(W*i/10,0); ctx.lineTo(W*i/10,H); ctx.stroke(); }
+  for (let j=1;j<8;j++){ ctx.beginPath(); ctx.moveTo(0,H*j/8); ctx.lineTo(W,H*j/8); ctx.stroke(); }
+  if (!activeNode) { document.getElementById('ch1Info').textContent = 'CH1: 请选择测试点'; return; }
+  const buf = sampleNodeWaveform(c, activeNode, 256, ac);
+  const trig = Math.min(findRisingTrigger(buf.slice(0, 260), ac ? 0 : 2.5), 259);
+  const vmin = Math.min(...buf), vmax = Math.max(...buf);
+  document.getElementById('ch1Info').textContent = `CH1 [${activeNode}]: Vpp=${(vmax-vmin).toFixed(2)}V, Vmax=${vmax.toFixed(2)}V, Trig@${trig}`;
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.5 * devicePixelRatio; ctx.beginPath();
+  for (let i=0;i<200;i++) {
+    const v = buf[trig + i];
+    const x = (i / 199) * W;
+    const y = H/2 - (v - (ac ? 0 : 2.5)) * (H / 7.5);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+}
+cSel.onchange = e => loadContract(+e.target.value);
+document.getElementById('acToggle').onchange = draw;
+document.getElementById('submitBtn').onclick = () => {
+  const c = CONTRACTS[cur], g = gSel.value;
+  document.getElementById('verdict').innerHTML = (g === c.faultNode)
+    ? `<span style="color:#34d399">诊断正确！故障为 ${c.faultNode} (${c.faultType})，剩余预算 ${budget}。</span>`
+    : `<span style="color:#ef4444">误判：${g} 并非首故障点，请继续二分排查。</span>`;
+};
+loadContract(0);
+</script>
+</body>
+</html>

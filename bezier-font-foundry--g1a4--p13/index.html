@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><title>Bezier Font Foundry — 参数化矢量字形工坊</title>
+<style>
+  body { margin:0; background:#111317; color:#e5e7eb; font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; display:grid; grid-template-columns:260px 1fr; height:100vh; }
+  aside { background:#181b21; border-right:1px solid #2a2f3a; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  button { background:#232833; color:#e5e7eb; border:1px solid #384052; border-radius:7px; padding:8px; cursor:pointer; }
+  button.primary { background:#f59e0b; color:#120d04; font-weight:700; border-color:#f59e0b; }
+  main { display:grid; grid-template-rows:1fr 110px; padding:16px; gap:12px; }
+  canvas { width:100%; height:100%; background:#0c0e12; border:1px solid #2a2f3a; border-radius:10px; }
+  #kernStrip { background:#0c0e12; border:1px solid #2a2f3a; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:6px; padding:8px; }
+</style>
+</head>
+<body>
+<aside>
+  <h2 style="margin:0">Bezier Foundry</h2>
+  <label><input type="checkbox" id="combChk" checked> 显示实时曲率梳 (Curvature Comb)</label>
+  <label><input type="checkbox" id="symChk"> 水平镜像对称约束</label>
+  <div style="display:flex;gap:8px;"><button id="undoBtn" style="flex:1">撤销</button><button id="redoBtn" style="flex:1">重做</button></div>
+  <button id="svgBtn" class="primary">导出 SVG 字形</button>
+  <div style="font-size:12px;color:#9ca3af;line-height:1.5;">拖动橙色锚点或蓝色手柄编辑字形；按住 <b>Alt</b> 断开手柄实现尖点，按住 <b>Shift</b> 保持切线共线（G1连续）。</div>
+</aside>
+<main>
+  <canvas id="ed"></canvas>
+  <div id="kernStrip"></div>
+</main>
+<script src="src/bezier_core.js"></script>
+<script>
+let nodes = [
+  { x:250, y:90,  inX:150, inY:90,  outX:350, outY:90 },
+  { x:390, y:250, inX:390, inY:150, outX:390, outY:350 },
+  { x:250, y:410, inX:350, inY:410, outX:150, outY:410 },
+  { x:110, y:250, inX:110, inY:350, outX:110, outY:150 },
+];
+const hist = new HistoryStack(nodes);
+const canvas = document.getElementById('ed'), ctx = canvas.getContext('2d');
+let drag = null;
+
+function draw() {
+  canvas.width = canvas.clientWidth*devicePixelRatio; canvas.height = canvas.clientHeight*devicePixelRatio;
+  const W = canvas.width, H = canvas.height, sc = Math.min(W,H)/500, ox = (W-500*sc)/2, oy = (H-500*sc)/2;
+  ctx.clearRect(0,0,W,H); ctx.save(); ctx.translate(ox,oy); ctx.scale(sc,sc);
+  // Metric guides: ascender / baseline / symmetry axis
+  ctx.strokeStyle = '#232833'; ctx.lineWidth = 1;
+  [90, 250, 410].forEach(y=>{ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(500,y); ctx.stroke(); });
+  ctx.beginPath(); ctx.moveTo(250,0); ctx.lineTo(250,500); ctx.stroke();
+
+  // Fill glyph
+  ctx.fillStyle = 'rgba(245,158,11,0.18)'; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(nodes[0].x, nodes[0].y);
+  for (let i=0;i<nodes.length;i++) {
+    const a = nodes[i], b = nodes[(i+1)%nodes.length];
+    ctx.bezierCurveTo(a.outX, a.outY, b.inX, b.inY, b.x, b.y);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Curvature comb
+  if (document.getElementById('combChk').checked) {
+    ctx.strokeStyle = 'rgba(56,189,248,0.65)'; ctx.lineWidth = 1;
+    for (let i=0;i<nodes.length;i++) {
+      const a = nodes[i], b = nodes[(i+1)%nodes.length];
+      const p0=[a.x,a.y], p1=[a.outX,a.outY], p2=[b.inX,b.inY], p3=[b.x,b.y];
+      for (let k=0;k<=16;k++) {
+        const t = k/16, pt = evalCubic(p0,p1,p2,p3,t), {kappa, normal} = evalCurvature(p0,p1,p2,p3,t);
+        const len = Math.max(-70, Math.min(70, kappa * 4200));
+        ctx.beginPath(); ctx.moveTo(pt[0], pt[1]); ctx.lineTo(pt[0]+normal[0]*len, pt[1]+normal[1]*len); ctx.stroke();
+      }
+    }
+  }
+  // Handles & anchors
+  nodes.forEach(n => {
+    ctx.strokeStyle = '#60a5fa'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(n.inX,n.inY); ctx.lineTo(n.x,n.y); ctx.lineTo(n.outX,n.outY); ctx.stroke();
+    ctx.fillStyle = '#38bdf8'; [[n.inX,n.inY],[n.outX,n.outY]].forEach(([x,y])=>{ ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill(); });
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(n.x-5,n.y-5,10,10);
+  });
+  ctx.restore();
+  // Kerning preview strip (5x repeated SVG)
+  const svg = glyphToSvg(nodes, true, 500, 500).replace('fill="#111827"', 'fill="#e5e7eb"');
+  document.getElementById('kernStrip').innerHTML = Array(5).fill(`<div style="width:74px;height:74px">${svg}</div>`).join('');
+}
+
+function getPt(e) {
+  const r = canvas.getBoundingClientRect(), sc = Math.min(r.width,r.height)/500;
+  return [(e.clientX - r.left - (r.width-500*sc)/2)/sc, (e.clientY - r.top - (r.height-500*sc)/2)/sc];
+}
+canvas.onpointerdown = e => {
+  const [x,y] = getPt(e);
+  for (let i=0;i<nodes.length;i++) {
+    const n = nodes[i];
+    for (const part of ['in','out','anchor']) {
+      const px = part==='anchor'?n.x:(part==='in'?n.inX:n.outX), py = part==='anchor'?n.y:(part==='in'?n.inY:n.outY);
+      if (Math.hypot(x-px, y-py) < 14) { drag = {i, part}; return; }
+    }
+  }
+};
+canvas.onpointermove = e => {
+  if (!drag) return;
+  const [x,y] = getPt(e), n = nodes[drag.i];
+  if (drag.part === 'anchor') { const dx=x-n.x, dy=y-n.y; n.x=x; n.y=y; n.inX+=dx; n.inY+=dy; n.outX+=dx; n.outY+=dy; }
+  else if (drag.part === 'out') {
+    n.outX=x; n.outY=y;
+    if (!e.altKey) { n.inX = 2*n.x - x; n.inY = 2*n.y - y; }
+  } else {
+    n.inX=x; n.inY=y;
+    if (!e.altKey) { n.outX = 2*n.x - x; n.outY = 2*n.y - y; }
+  }
+  if (document.getElementById('symChk').checked && drag) applyHorizontalSymmetry(nodes, drag.idx, 250);
+  draw();
+};
+window.onpointerup = () => { if (drag) { hist.push(nodes); drag = null; } };
+document.getElementById('undoBtn').onclick = () => { nodes = hist.undo(); draw(); };
+document.getElementById('redoBtn').onclick = () => { nodes = hist.redo(); draw(); };
+document.getElementById('combChk').onchange = draw;
+document.getElementById('svgBtn').onclick = () => {
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([glyphToSvg(nodes)],{type:'image/svg+xml'})); a.download='glyph.svg'; a.click();
+};
+draw();
+</script>
+</body>
+</html>
