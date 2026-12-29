@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sokoban Solver &amp; Deadlock Detector Studio</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.1rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+  canvas { border: 1px solid var(--border); border-radius: 8px; background: #0b0f14; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.84rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 1rem; font-weight: 600; margin-top: 2px; }
+  .status { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.82rem; line-height: 1.45; }
+  .warn { color: #f85149; font-weight: 600; }
+  .ok { color: #3fb950; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sokoban Solver &amp; Deadlock Detector Studio</h1>
+  <span style="font-size:0.84rem;color:#8b949e">BFS Move-Optimal Hint Solver + Corner Deadlock Guard</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="480" height="400"></canvas>
+    <div style="font-size:0.82rem;color:#8b949e">Arrow Keys / WASD to move · Z to undo · R to reset</div>
+  </section>
+  <aside class="sidebar">
+    <div class="row">
+      <select id="lvlSelect">
+        <option value="0">Level 1: Warmup Corridor (2 boxes)</option>
+        <option value="1">Level 2: Crossroad Vault (3 boxes)</option>
+        <option value="2">Level 3: Twin Alcoves (3 boxes)</option>
+        <option value="3">Level 4: Warehouse Shift (4 boxes)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="hintBtn" class="primary">Solve Next Step</button>
+      <button id="undoBtn">Undo</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Moves</div><div class="v" id="stMoves">0</div></div>
+      <div class="stat"><div class="k">Pushes</div><div class="v" id="stPushes">0</div></div>
+      <div class="stat"><div class="k">Boxes on Goal</div><div class="v" id="stGoals">0/0</div></div>
+      <div class="stat"><div class="k">Deadlock</div><div class="v" id="stDead">None</div></div>
+    </div>
+    <div class="status" id="msgBox">Push every crate onto a glowing target pad. Red highlight flags static corner deadlocks immediately.</div>
+  </aside>
+</main>
+<script>
+(() => {
+  const LEVELS = [
+    [
+      "#######",
+      "#  .  #",
+      "#  $  #",
+      "#.$@  #",
+      "#     #",
+      "#######"
+    ],
+    [
+      "########",
+      "#   .  #",
+      "#  $$  #",
+      "# .@$  #",
+      "#  .   #",
+      "########"
+    ],
+    [
+      "########",
+      "# .  . #",
+      "# $##$ #",
+      "#  @$  #",
+      "#  .   #",
+      "########"
+    ],
+    [
+      "#########",
+      "#  . .  #",
+      "#  $ $  #",
+      "# .$@$. #",
+      "#       #",
+      "#########"
+    ]
+  ];
+
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  let walls = [], goals = new Set(), boxes = new Set(), player = [0, 0];
+  let H = 0, W = 0, moves = 0, pushes = 0, history = [];
+
+  function key(r, c) { return `${r},${c}`; }
+
+  function loadLevel(idx) {
+    const raw = LEVELS[idx];
+    H = raw.length;
+    W = Math.max(...raw.map(s => s.length));
+    walls = Array.from({ length: H }, () => Array(W).fill(false));
+    goals = new Set();
+    boxes = new Set();
+    history = [];
+    moves = 0; pushes = 0;
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < raw[r].length; c++) {
+        const ch = raw[r][c];
+        if (ch === '#') walls[r][c] = true;
+        else if (ch === '.') goals.add(key(r, c));
+        else if (ch === '$') boxes.add(key(r, c));
+        else if (ch === '*') { goals.add(key(r, c)); boxes.add(key(r, c)); }
+        else if (ch === '@') player = [r, c];
+        else if (ch === '+') { goals.add(key(r, c)); player = [r, c]; }
+      }
+    }
+    document.getElementById('msgBox').textContent = 'Level loaded. Use Arrow Keys/WASD or click "Solve Next Step".';
+    render();
+  }
+
+  function isCornerDeadlock(r, c) {
+    if (goals.has(key(r, c))) return false;
+    const up = walls[r - 1]?.[c], down = walls[r + 1]?.[c];
+    const left = walls[r]?.[c - 1], right = walls[r]?.[c + 1];
+    return (up && left) || (up && right) || (down && left) || (down && right);
+  }
+
+  function deadlockedBoxes(boxSet) {
+    const dead = new Set();
+    for (const k of boxSet) {
+      const [r, c] = k.split(',').map(Number);
+      if (isCornerDeadlock(r, c)) dead.add(k);
+    }
+    return dead;
+  }
+
+  function isSolved(boxSet) {
+    for (const g of goals) if (!boxSet.has(g)) return false;
+    return true;
+  }
+
+  function tryMove(dr, dc) {
+    if (isSolved(boxes)) return false;
+    const nr = player[0] + dr, nc = player[1] + dc;
+    if (walls[nr]?.[nc]) return false;
+    const nk = key(nr, nc);
+    if (boxes.has(nk)) {
+      const br = nr + dr, bc = nc + dc;
+      const bk = key(br, bc);
+      if (walls[br]?.[bc] || boxes.has(bk)) return false;
+      history.push({ player: [...player], boxes: new Set(boxes), moves, pushes });
+      boxes.delete(nk);
+      boxes.add(bk);
+      player = [nr, nc];
+      moves++; pushes++;
+    } else {
+      history.push({ player: [...player], boxes: new Set(boxes), moves, pushes });
+      player = [nr, nc];
+      moves++;
+    }
+    render();
+    return true;
+  }
+
+  function bfsHint() {
+    if (isSolved(boxes)) return null;
+    const startBoxes = Array.from(boxes).sort().join('|');
+    const startKey = `${player[0]},${player[1]};${startBoxes}`;
+    const q = [{ pr: player[0], pc: player[1], bset: new Set(boxes), firstDir: null }];
+    const seen = new Set([startKey]);
+    const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    let expanded = 0, head = 0;
+
+    while (head < q.length && expanded < 45000) {
+      const cur = q[head++];
+      expanded++;
+      for (const [dr, dc] of DIRS) {
+        const nr = cur.pr + dr, nc = cur.pc + dc;
+        if (walls[nr]?.[nc]) continue;
+        const nk = key(nr, nc);
+        let nextBoxes = cur.bset;
+        if (cur.bset.has(nk)) {
+          const br = nr + dr, bc = nc + dc;
+          const bk = key(br, bc);
+          if (walls[br]?.[bc] || cur.bset.has(bk)) continue;
+          if (isCornerDeadlock(br, bc)) continue;
+          nextBoxes = new Set(cur.bset);
+          nextBoxes.delete(nk);
+          nextBoxes.add(bk);
+        }
+        const dir0 = cur.firstDir || [dr, dc];
+        if (isSolved(nextBoxes)) return dir0;
+        const sk = `${nr},${nc};${Array.from(nextBoxes).sort().join('|')}`;
+        if (!seen.has(sk)) {
+          seen.add(sk);
+          q.push({ pr: nr, pc: nc, bset: nextBoxes, firstDir: dir0 });
+        }
+      }
+    }
+    return null;
+  }
+
+  function render() {
+    const cell = Math.min(Math.floor(cv.width / W), Math.floor(cv.height / H));
+    const ox = Math.floor((cv.width - cell * W) / 2);
+    const oy = Math.floor((cv.height - cell * H) / 2);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const dead = deadlockedBoxes(boxes);
+
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        const x = ox + c * cell, y = oy + r * cell;
+        const k = key(r, c);
+        if (walls[r][c]) {
+          ctx.fillStyle = '#30363d';
+          ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+        } else {
+          ctx.fillStyle = '#161b22';
+          ctx.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+          if (goals.has(k)) {
+            ctx.fillStyle = 'rgba(63,185,80,0.32)';
+            ctx.beginPath();
+            ctx.arc(x + cell / 2, y + cell / 2, cell * 0.24, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (boxes.has(k)) {
+            ctx.fillStyle = dead.has(k) ? '#f85149' : (goals.has(k) ? '#3fb950' : '#d29922');
+            ctx.fillRect(x + 6, y + 6, cell - 12, cell - 12);
+          }
+          if (player[0] === r && player[1] === c) {
+            ctx.fillStyle = '#58a6ff';
+            ctx.beginPath();
+            ctx.arc(x + cell / 2, y + cell / 2, cell * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+    let onGoal = 0;
+    for (const g of goals) if (boxes.has(g)) onGoal++;
+    document.getElementById('stMoves').textContent = moves;
+    document.getElementById('stPushes').textContent = pushes;
+    document.getElementById('stGoals').textContent = `${onGoal}/${goals.size}`;
+    document.getElementById('stDead').innerHTML = dead.size > 0 ? `<span class="warn">${dead.size} box</span>` : '<span class="ok">None</span>';
+    if (isSolved(boxes)) {
+      document.getElementById('msgBox').innerHTML = '<span class="ok">Level Solved!</span> All crates placed on goals.';
+    } else if (dead.size > 0) {
+      document.getElementById('msgBox').innerHTML = '<span class="warn">Corner Deadlock Detected!</span> Press Z or Undo to recover.';
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    const map = { ArrowUp: [-1, 0], w: [-1, 0], ArrowDown: [1, 0], s: [1, 0], ArrowLeft: [0, -1], a: [0, -1], ArrowRight: [0, 1], d: [0, 1] };
+    if (map[e.key]) { e.preventDefault(); tryMove(...map[e.key]); }
+    else if (e.key === 'z' || e.key === 'Z') document.getElementById('undoBtn').click();
+    else if (e.key === 'r' || e.key === 'R') document.getElementById('resetBtn').click();
+  });
+
+  document.getElementById('lvlSelect').addEventListener('change', (e) => loadLevel(+e.target.value));
+  document.getElementById('resetBtn').addEventListener('click', () => loadLevel(+document.getElementById('lvlSelect').value));
+  document.getElementById('undoBtn').addEventListener('click', () => {
+    const prev = history.pop();
+    if (!prev) return;
+    player = prev.player; boxes = prev.boxes; moves = prev.moves; pushes = prev.pushes;
+    render();
+  });
+  document.getElementById('hintBtn').addEventListener('click', () => {
+    const d = bfsHint();
+    if (!d) {
+      document.getElementById('msgBox').innerHTML = '<span class="warn">No solution reachable from current state (deadlocked).</span> Try Undo or Reset.';
+      return;
+    }
+    tryMove(d[0], d[1]);
+  });
+
+  loadLevel(0);
+})();
+</script>
+</body>
+</html>

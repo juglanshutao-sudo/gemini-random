@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Abelian Sandpile Self-Organized Criticality Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --accent: #f0883e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; min-height: 100vh; }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--panel); }
+  header h1 { font-size: 1.1rem; font-weight: 600; }
+  header span { font-size: 0.85rem; color: var(--muted); }
+  main { display: grid; grid-template-columns: 1fr 340px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas#grid { border: 1px solid var(--border); border-radius: 6px; image-rendering: pixelated; cursor: crosshair; max-width: 100%; height: auto; }
+  .legend { display: flex; gap: 14px; font-size: 0.82rem; color: var(--muted); flex-wrap: wrap; }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .group label { font-size: 0.82rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.84rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .stat .k { font-size: 0.72rem; color: var(--muted); }
+  .stat .v { font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  canvas#hist { width: 100%; height: 140px; background: #0d1117; border: 1px solid var(--border); border-radius: 6px; }
+  .note { font-size: 0.78rem; color: var(--muted); line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Abelian Sandpile SOC Lab</h1>
+  <span>Bak–Tang–Wiesenfeld Criticality &amp; Power-Law Avalanches</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="grid" width="520" height="520"></canvas>
+    <div class="legend">
+      <span><i class="swatch" style="background:#0d1117;border:1px solid #30363d"></i>0 grains</span>
+      <span><i class="swatch" style="background:#1f6feb"></i>1 grain</span>
+      <span><i class="swatch" style="background:#2ea043"></i>2 grains</span>
+      <span><i class="swatch" style="background:#f0883e"></i>3 grains</span>
+      <span><i class="swatch" style="background:#f85149"></i>&ge;4 (toppling)</span>
+    </div>
+  </section>
+  <aside class="sidebar">
+    <div class="group">
+      <div class="row">
+        <button id="toggleBtn" class="primary">Pause</button>
+        <button id="stepBtn">Drop 1</button>
+        <button id="drop100Btn">Drop 200</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+    </div>
+    <div class="group">
+      <label>Drop Mode</label>
+      <select id="modeSelect">
+        <option value="center">Center Pile (Symmetric Fractal)</option>
+        <option value="random">Random Rain (SOC Power-Law)</option>
+        <option value="quad">4-Corner Symmetric Sources</option>
+        <option value="identity">Dual-Spike Interference</option>
+      </select>
+    </div>
+    <div class="group">
+      <label>Grid Size <span id="sizeVal">65×65</span></label>
+      <input id="sizeRange" type="range" min="31" max="101" step="10" value="65">
+    </div>
+    <div class="group">
+      <label>Topple Steps / Frame <span id="speedVal">24</span></label>
+      <input id="speedRange" type="range" min="1" max="120" step="1" value="24">
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">Total Grains Dropped</div><div class="v" id="stDrops">0</div></div>
+      <div class="stat"><div class="k">Total Topplings</div><div class="v" id="stTopples">0</div></div>
+      <div class="stat"><div class="k">Last Avalanche Size</div><div class="v" id="stLastAv">0</div></div>
+      <div class="stat"><div class="k">Est. Power-Law Slope &tau;</div><div class="v" id="stSlope">-</div></div>
+    </div>
+    <div class="group">
+      <label>Avalanche Size Distribution (Log-Log)</label>
+      <canvas id="hist" width="300" height="140"></canvas>
+    </div>
+    <p class="note">Click anywhere on the grid to drop +16 grains locally. Open boundary absorbs grains at edges, driving the lattice to a self-organized critical state where avalanche sizes follow P(s) ~ s<sup>-&tau;</sup>.</p>
+  </aside>
+</main>
+<script>
+(() => {
+  const canvas = document.getElementById('grid');
+  const ctx = canvas.getContext('2d');
+  const histCanvas = document.getElementById('hist');
+  const hctx = histCanvas.getContext('2d');
+
+  const COLORS = [
+    [13, 17, 23],
+    [31, 111, 235],
+    [46, 160, 67],
+    [240, 136, 62],
+    [248, 81, 73]
+  ];
+
+  let N = 65;
+  let grid = new Int32Array(N * N);
+  let nextGrid = new Int32Array(N * N);
+  let running = true;
+  let totalDrops = 0;
+  let totalTopples = 0;
+  let currentAvalanche = 0;
+  let lastAvalanche = 0;
+  let avalancheCounts = new Map();
+  let unstable = false;
+  let dropIdx = 0;
+  let singleGrainAv = false;
+  const offCanvas = document.createElement('canvas');
+
+  function init(size) {
+    N = size;
+    grid = new Int32Array(N * N);
+    nextGrid = new Int32Array(N * N);
+    totalDrops = 0;
+    totalTopples = 0;
+    currentAvalanche = 0;
+    lastAvalanche = 0;
+    avalancheCounts.clear();
+    unstable = false;
+    dropIdx = 0;
+    singleGrainAv = false;
+    const mode = document.getElementById('modeSelect').value;
+    if (mode === 'center') {
+      const c = Math.floor(N / 2);
+      grid[c * N + c] = 2000;
+      totalDrops = 2000;
+      unstable = true;
+    } else if (mode === 'identity') {
+      const y = Math.floor(N / 2);
+      const x1 = Math.floor(N / 3);
+      const x2 = N - 1 - x1;
+      grid[y * N + x1] = 1200;
+      grid[y * N + x2] = 1200;
+      totalDrops = 2400;
+      unstable = true;
+    } else if (mode === 'random') {
+      for (let i = 0; i < N * N; i++) grid[i] = Math.floor(Math.random() * 3);
+    }
+    render();
+    renderHist();
+  }
+
+  function dropGrain(count) {
+    const mode = document.getElementById('modeSelect').value;
+    const c = Math.floor(N / 2);
+    for (let k = 0; k < count; k++) {
+      if (mode === 'center') {
+        grid[c * N + c] += 1;
+      } else if (mode === 'random') {
+        const idx = Math.floor(Math.random() * N * N);
+        grid[idx] += 1;
+      } else if (mode === 'quad') {
+        const q = Math.floor(N / 4);
+        const pts = [[q, q], [q, N - 1 - q], [N - 1 - q, q], [N - 1 - q, N - 1 - q]];
+        const p = pts[dropIdx % 4];
+        grid[p[0] * N + p[1]] += 1;
+      } else {
+        const x1 = Math.floor(N / 3);
+        const x2 = N - 1 - x1;
+        grid[c * N + (dropIdx % 2 === 0 ? x1 : x2)] += 1;
+      }
+      dropIdx += 1;
+      totalDrops += 1;
+    }
+    singleGrainAv = (count === 1 && !unstable);
+    unstable = true;
+  }
+
+  function toppleStep() {
+    nextGrid.set(grid);
+    let toppledThisStep = 0;
+    for (let r = 0; r < N; r++) {
+      const rowOff = r * N;
+      for (let c = 0; c < N; c++) {
+        const idx = rowOff + c;
+        const val = grid[idx];
+        if (val >= 4) {
+          const spill = Math.floor(val / 4);
+          nextGrid[idx] -= spill * 4;
+          if (r > 0) nextGrid[idx - N] += spill;
+          if (r + 1 < N) nextGrid[idx + N] += spill;
+          if (c > 0) nextGrid[idx - 1] += spill;
+          if (c + 1 < N) nextGrid[idx + 1] += spill;
+          toppledThisStep += spill;
+        }
+      }
+    }
+    const tmp = grid;
+    grid = nextGrid;
+    nextGrid = tmp;
+    if (toppledThisStep > 0) {
+      totalTopples += toppledThisStep;
+      currentAvalanche += toppledThisStep;
+      return true;
+    }
+    if (currentAvalanche > 0) {
+      lastAvalanche = currentAvalanche;
+      if (singleGrainAv) {
+        const bin = Math.floor(Math.log2(currentAvalanche));
+        avalancheCounts.set(bin, (avalancheCounts.get(bin) || 0) + 1);
+      }
+      currentAvalanche = 0;
+    }
+    unstable = false;
+    dropIdx = 0;
+    singleGrainAv = false;
+    return false;
+  }
+
+  function estimateSlope() {
+    const pts = [];
+    for (const [bin, cnt] of avalancheCounts.entries()) {
+      if (cnt >= 2 && bin >= 1) {
+        pts.push([bin * Math.LN2, Math.log(cnt / Math.pow(2, bin))]);
+      }
+    }
+    if (pts.length < 3) return null;
+    let mx = 0, my = 0;
+    for (const [x, y] of pts) { mx += x; my += y; }
+    mx /= pts.length; my /= pts.length;
+    let num = 0, den = 0;
+    for (const [x, y] of pts) {
+      num += (x - mx) * (y - my);
+      den += (x - mx) * (x - mx);
+    }
+    return den > 0 ? -(num / den) : null;
+  }
+
+  function render() {
+    const w = canvas.width;
+    const h = canvas.height;
+    const img = ctx.createImageData(N, N);
+    const data = img.data;
+    for (let i = 0; i < N * N; i++) {
+      const v = grid[i] >= 4 ? 4 : grid[i];
+      const col = COLORS[v];
+      const p = i * 4;
+      data[p] = col[0];
+      data[p + 1] = col[1];
+      data[p + 2] = col[2];
+      data[p + 3] = 255;
+    }
+    if (offCanvas.width !== N) { offCanvas.width = N; offCanvas.height = N; }
+    offCanvas.getContext('2d').putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(offCanvas, 0, 0, w, h);
+
+    document.getElementById('stDrops').textContent = totalDrops.toLocaleString();
+    document.getElementById('stTopples').textContent = totalTopples.toLocaleString();
+    document.getElementById('stLastAv').textContent = lastAvalanche.toLocaleString();
+    const slope = estimateSlope();
+    document.getElementById('stSlope').textContent = slope !== null ? slope.toFixed(2) : '-';
+  }
+
+  function renderHist() {
+    const w = histCanvas.width;
+    const h = histCanvas.height;
+    hctx.clearRect(0, 0, w, h);
+    hctx.strokeStyle = '#30363d';
+    hctx.strokeRect(28, 10, w - 38, h - 28);
+    if (avalancheCounts.size === 0) return;
+    const bins = Array.from(avalancheCounts.keys()).sort((a, b) => a - b);
+    const maxBin = Math.max(8, bins[bins.length - 1]);
+    const densities = bins.map(b => Math.log10(avalancheCounts.get(b) / Math.pow(2, b) + 1e-6));
+    const minY = Math.min(...densities), maxY = Math.max(minY + 0.5, ...densities);
+    hctx.fillStyle = '#f0883e';
+    for (let i = 0; i < bins.length; i++) {
+      const b = bins[i];
+      const x = 32 + (b / maxBin) * (w - 48);
+      const y = (h - 22) - ((densities[i] - minY) / (maxY - minY)) * (h - 38);
+      hctx.beginPath();
+      hctx.arc(x, y, 3, 0, Math.PI * 2);
+      hctx.fill();
+    }
+    hctx.fillStyle = '#8b949e';
+    hctx.font = '10px system-ui';
+    hctx.fillText('log2(size)', w - 58, h - 5);
+    hctx.fillText('log(N)', 4, 18);
+  }
+
+  function tick() {
+    if (running) {
+      const steps = parseInt(document.getElementById('speedRange').value, 10);
+      for (let i = 0; i < steps; i++) {
+        if (!unstable) {
+          dropGrain(1);
+        }
+        toppleStep();
+      }
+      render();
+      renderHist();
+    }
+    requestAnimationFrame(tick);
+  }
+
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * N);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * N);
+    if (r >= 0 && r < N && c >= 0 && c < N) {
+      grid[r * N + c] += 16;
+      totalDrops += 16;
+      unstable = true;
+      render();
+    }
+  });
+
+  document.getElementById('toggleBtn').addEventListener('click', (e) => {
+    running = !running;
+    e.target.textContent = running ? 'Pause' : 'Resume';
+  });
+  document.getElementById('stepBtn').addEventListener('click', () => {
+    dropGrain(1);
+    while (toppleStep()) {}
+    render();
+    renderHist();
+  });
+  document.getElementById('drop100Btn').addEventListener('click', () => {
+    dropGrain(200);
+    for (let i = 0; i < 400 && unstable; i++) toppleStep();
+    render();
+    renderHist();
+  });
+  document.getElementById('resetBtn').addEventListener('click', () => init(N));
+  document.getElementById('modeSelect').addEventListener('change', () => init(N));
+  document.getElementById('sizeRange').addEventListener('input', (e) => {
+    const s = parseInt(e.target.value, 10);
+    document.getElementById('sizeVal').textContent = `${s}×${s}`;
+    init(s);
+  });
+  document.getElementById('speedRange').addEventListener('input', (e) => {
+    document.getElementById('speedVal').textContent = e.target.value;
+  });
+
+  init(65);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

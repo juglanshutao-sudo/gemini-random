@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 80 / 80，探索 20，真实需求 25）
+## 作品总览（已完成 96 / 96，探索 24，真实需求 30）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,22 @@
 | P14 | `PID vs LQR Inverted Pendulum Studio` | F () | 常规 | V0 | 已完成 | 1 | `pid-inverted-pendulum--gem4c8d--p14/` |
 | P15 | `Epidemic Gossip Protocol Scaling Lab (Push vs Pull vs Push-Pull)` | E () | 探索 | V0 | 已完成 | 3 | `gossip-epidemic-sim--gem4c8d--p15/` |
 | P16 | `Consistent Hash Ring with Bounded Load` | G () | 常规 | V0 | 已完成 | 1 | `consistent-hash-ring--gem4c8d--p16/` |
+| P01 | `Abelian Sandpile Self-Organized Criticality Lab` | A () | 常规 | V0 | 已完成 | 1 | `sandpile-avalanche-lab--gem5d7b--p01/` |
+| P02 | `Chladni Plate Acoustic Standing Wave Studio` | A () | 常规 | V0 | 已完成 | 1 | `chladni-plate-modes--gem5d7b--p02/` |
+| P03 | `Minesweeper Constraint & Probability Coach` | B () | 常规 | V0 | 已完成 | 1 | `minesweeper-sat-coach--gem5d7b--p03/` |
+| P04 | `Sokoban Solver & Deadlock Detector Studio` | B () | 常规 | V0 | 已完成 | 1 | `sokoban-deadlock-studio--gem5d7b--p04/` |
+| P05 | `Kubernetes Manifest Security & Resource Hygiene Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `k8s-manifest-sec-audit--gem5d7b--p05/` |
+| P06 | `Offline Nginx Configuration Security & Best-Practice Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `nginx-config-linter--gem5d7b--p06/` |
+| P07 | `Python pyproject.toml Packaging & Dependency Hygiene Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `toml-pyproject-auditor--gem5d7b--p07/` |
+| P08 | `Offline CORS & Preflight Policy Debugger` | C () | 需求 | V0 | 已完成 | 1 | `cors-preflight-simulator--gem5d7b--p08/` |
+| P09 | `Hydraulic Erosion & Procedural Island Heightmap Studio` | D () | 常规 | V0 | 已完成 | 1 | `procedural-terrain-erosion--gem5d7b--p09/` |
+| P10 | `Markdown Internal Link, Heading Anchor & Code-Fence Linter CLI` | D () | 需求 | V0 | 已完成 | 1 | `markdown-link-anchor-lint--gem5d7b--p10/` |
+| P11 | `Active Learning Query Strategies under Label Budget & Class Imbalance` | E () | 探索 | V0 | 已完成 | 3 | `active-learning-query-lab--gem5d7b--p11/` |
+| P12 | `Differential Privacy Mechanism Utility–Privacy Tradeoff Lab` | E () | 探索 | V0 | 已完成 | 3 | `differential-privacy-budget-lab--gem5d7b--p12/` |
+| P13 | `Graph Community Detection & Modularity Resolution Limit Lab` | E () | 探索 | V0 | 已完成 | 3 | `graph-community-modularity-lab--gem5d7b--p13/` |
+| P14 | `Predator–Prey Phase Space & Hopf Bifurcation Lab` | F () | 常规 | V0 | 已完成 | 1 | `lotka-volterra-spatial-lab--gem5d7b--p14/` |
+| P15 | `Geo-Distributed Quorum Replication Tail-Latency & Availability Lab` | E () | 探索 | V0 | 已完成 | 3 | `consensus-quorum-latency-lab--gem5d7b--p15/` |
+| P16 | `From-Scratch AVL-Balanced Rope Text Buffer Engine` | G () | 常规 | V0 | 已完成 | 1 | `rope-text-buffer-engine--gem5d7b--p16/` |
 | P01 | `Boids Flocking Ecosystem (Toroidal Reynolds Flocking + Predator)` | A () | 常规 | V0 | 已完成 | 1 | `boids-flocking-ecosystem--gem6e1f--p01/` |
 | P02 | `Mandelbrot & Linked Julia Fractal Explorer` | A () | 常规 | V0 | 已完成 | 1 | `mandelbrot-julia-explorer--gem6e1f--p02/` |
 | P03 | `Nonogram Picross Forge` | B () | 常规 | V0 | 已完成 | 1 | `nonogram-picross-forge--gem6e1f--p03/` |
