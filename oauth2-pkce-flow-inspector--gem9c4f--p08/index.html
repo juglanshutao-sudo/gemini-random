@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OAuth 2.0 + PKCE (RFC 7636) Flow Simulator & Redirect-URI Auditor</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 16px; max-width: 860px; width: 100%; margin-bottom: 14px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { font-size: 0.82rem; color: #c9d1d9; display: block; margin-bottom: 4px; }
+  input, select { width: 100%; box-sizing: border-box; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 7px 9px; font-family: ui-monospace, monospace; font-size: 0.82rem; }
+  button { background: #238636; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; margin-top: 10px; }
+  pre { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 0.8rem; line-height: 1.45; }
+  .ok { color: #3fb950; } .warn { color: #d29922; } .crit { color: #f85149; }
+</style>
+</head>
+<body>
+<h1>OAuth 2.0 + PKCE (RFC 7636) Flow Inspector & Redirect-URI Auditor</h1>
+<div class="sub">Offline SHA-256 S256 challenge generator (WebCrypto + JS fallback), state/CSRF validator, and exact redirect URI linter</div>
+<div class="card">
+  <div class="grid">
+    <div><label>Client ID</label><input id="clientId" value="spa-web-client-prod" /></div>
+    <div><label>PKCE Method</label><select id="method"><option value="S256">S256 (Recommended)</option><option value="plain">plain (Insecure)</option><option value="none">None (Vulnerable)</option></select></div>
+    <div><label>Registered Redirect URI</label><input id="regUri" value="https://app.example.com/auth/callback" /></div>
+    <div><label>Requested Redirect URI</label><input id="reqUri" value="https://app.example.com/auth/callback" /></div>
+    <div><label>OAuth Scope</label><input id="scope" value="openid profile email" /></div>
+    <div><label>State / Nonce Protection</label><select id="csrfMode"><option value="both">High-Entropy State + Nonce</option><option value="missing">Missing State (CSRF Risk)</option></select></div>
+  </div>
+  <button id="genBtn">Generate PKCE Challenge & Audit Flow</button>
+</div>
+<div class="card">
+  <div id="auditOut"></div>
+  <pre id="urlOut"></pre>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function base64Url(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function randomToken(nBytes = 32) {
+  const buf = new Uint8Array(nBytes);
+  crypto.getRandomValues(buf);
+  return base64Url(buf);
+}
+// Compact pure-JS SHA-256 fallback for non-secure contexts (e.g., file://)
+function sha256Fallback(data) {
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  const msgLen = data.length;
+  const totalLen = Math.ceil((msgLen + 9) / 64) * 64;
+  const buf = new Uint8Array(totalLen);
+  buf.set(data);
+  buf[msgLen] = 0x80;
+  const bitLen = msgLen * 8;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(totalLen - 4, bitLen >>> 0, false);
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const W = new Uint32Array(64);
+  for (let off = 0; off < totalLen; off += 64) {
+    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+      const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+      W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H = [H[0]+a, H[1]+b, H[2]+c, H[3]+d, H[4]+e, H[5]+f, H[6]+g, H[7]+h].map(x => x >>> 0);
+  }
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  H.forEach((v, i) => odv.setUint32(i * 4, v, false));
+  return out;
+}
+async function sha256Base64Url(str) {
+  const data = new TextEncoder().encode(str);
+  try {
+    if (crypto && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+      const hash = await crypto.subtle.digest('SHA-256', data);
+      return base64Url(new Uint8Array(hash));
+    }
+  } catch { /* fall through to pure-JS SHA-256 */ }
+  return base64Url(sha256Fallback(data));
+}
+
+function isLoopbackHost(host) {
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+function auditRedirectUri(regStr, reqStr) {
+  const findings = [];
+  let reg, req;
+  try { reg = new URL(regStr); } catch { findings.push(['CRITICAL', 'OAUTH001', 'Registered redirect_uri is not a valid absolute URL.']); return findings; }
+  try { req = new URL(reqStr); } catch { findings.push(['CRITICAL', 'OAUTH002', 'Requested redirect_uri is not a valid absolute URL.']); return findings; }
+  const schemeAllowed = req.protocol === 'https:' || (req.protocol === 'http:' && isLoopbackHost(req.hostname));
+  if (!schemeAllowed) {
+    findings.push(['CRITICAL', 'OAUTH003', `Insecure or disallowed scheme '${req.protocol}' on '${req.host}' (only https: or loopback http: allowed).`]);
+  }
+  if (req.hash) findings.push(['HIGH', 'OAUTH004', 'RFC 6749 prohibits URL fragments (#) in redirect_uri.']);
+  if (req.username || req.password) {
+    findings.push(['CRITICAL', 'OAUTH005', 'Userinfo (user:pass@) in redirect_uri is forbidden (phishing / parser confusion risk).']);
+  } else if (reg.origin !== req.origin || reg.pathname !== req.pathname || reg.search !== req.search) {
+    findings.push(['CRITICAL', 'OAUTH005', `Exact redirect_uri mismatch (origin/path/query): requested '${req.origin}${req.pathname}${req.search}' != registered '${reg.origin}${reg.pathname}${reg.search}'.`]);
+  }
+  let decodedReq = reqStr;
+  try { decodedReq = decodeURIComponent(reqStr); } catch { /* keep raw */ }
+  if (reqStr.includes('*') || reqStr.includes('..') || decodedReq.includes('..') || /%2e%2e/i.test(reqStr)) {
+    findings.push(['HIGH', 'OAUTH006', 'Wildcard or path-traversal sequence (including percent-encoded %2e%2e) detected in redirect_uri.']);
+  }
+  return findings;
+}
+
+async function runAudit() {
+  const clientId = document.getElementById('clientId').value.trim();
+  const method = document.getElementById('method').value;
+  const regUri = document.getElementById('regUri').value.trim();
+  const reqUri = document.getElementById('reqUri').value.trim();
+  const scope = document.getElementById('scope').value.trim();
+  const csrfMode = document.getElementById('csrfMode').value;
+
+  const verifier = randomToken(32); // 43 chars, RFC 7636 compliant (43..128)
+  const challenge = method === 'S256' ? await sha256Base64Url(verifier) : method === 'plain' ? verifier : '';
+  const state = csrfMode === 'both' ? randomToken(16) : '';
+  const nonce = csrfMode === 'both' ? randomToken(16) : '';
+
+  const findings = auditRedirectUri(regUri, reqUri);
+  if (method === 'none') findings.push(['CRITICAL', 'PKCE001', 'PKCE omitted — public clients are vulnerable to authorization code interception.']);
+  if (method === 'plain') findings.push(['HIGH', 'PKCE002', 'PKCE plain method does not protect against code-challenge eavesdropping; use S256.']);
+  if (!state) findings.push(['HIGH', 'CSRF001', 'Missing OAuth state parameter exposes client to login CSRF.']);
+  if (scope.split(/\s+/).includes('openid') && !nonce) findings.push(['MEDIUM', 'OIDC001', 'OpenID Connect flow missing nonce parameter (ID token replay risk).']);
+
+  const params = new URLSearchParams({ response_type: 'code', client_id: clientId, redirect_uri: reqUri, scope });
+  if (method !== 'none') { params.set('code_challenge', challenge); params.set('code_challenge_method', method); }
+  if (state) params.set('state', state);
+  if (nonce) params.set('nonce', nonce);
+
+  const authUrl = `https://auth.example.com/oauth2/authorize?${params.toString()}`;
+  const html = findings.length === 0
+    ? '<div class="ok"><b>PASS (0 findings)</b>: Flow satisfies RFC 7636 S256 PKCE, exact redirect_uri match, and CSRF state/nonce guards.</div>'
+    : findings.map(([sev, code, msg]) => `<div class="${sev === 'CRITICAL' || sev === 'HIGH' ? 'crit' : 'warn'}"><b>[${escapeHtml(sev)}] ${escapeHtml(code)}</b>: ${escapeHtml(msg)}</div>`).join('');
+  document.getElementById('auditOut').innerHTML = html;
+  document.getElementById('urlOut').textContent =
+    `code_verifier  (43 chars): ${verifier}\n` +
+    `code_challenge (${method.padEnd(4)}):     ${challenge || '(none)'}\n\n` +
+    `Authorization Request URL:\n${authUrl}`;
+}
+
+document.getElementById('genBtn').onclick = runAudit;
+runAudit();
+</script>
+</body>
+</html>

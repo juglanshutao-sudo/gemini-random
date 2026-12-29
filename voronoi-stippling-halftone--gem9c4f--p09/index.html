@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Voronoi Stippling, Bayer Ordered & Floyd-Steinberg Halftone Studio</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0e1116; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #fff; border: 1px solid #30363d; border-radius: 8px; image-rendering: pixelated; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  select, input[type=range] { width: 100%; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.82rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Voronoi Stippling, Bayer & Floyd-Steinberg Halftone Studio</h1>
+<div class="sub">1-bit quantization & density-weighted Voronoi stippling with linear-light local-tone RMSE</div>
+<div class="row">
+  <canvas id="srcCv" width="256" height="256"></canvas>
+  <canvas id="outCv" width="256" height="256"></canvas>
+  <div class="panel">
+    <label>Test Target</label>
+    <select id="scene">
+      <option value="sphere">Shaded Lambertian Sphere</option>
+      <option value="waves">Interference Sine Grating</option>
+      <option value="gradient">Radial + Linear Ramp</option>
+    </select>
+    <label>Halftone Algorithm</label>
+    <select id="algo">
+      <option value="stipple">Weighted Voronoi Stippling (Lloyd)</option>
+      <option value="bayer4">Bayer 4&times;4 Ordered Matrix</option>
+      <option value="bayer8">Bayer 8&times;8 Ordered Matrix</option>
+      <option value="fs">Floyd-Steinberg (Serpentine)</option>
+      <option value="thresh">Naive 50% Threshold</option>
+    </select>
+    <label>Gamma <span id="vGam">1.0</span></label>
+    <input id="gamma" type="range" min="0.5" max="2.2" step="0.1" value="1.0" />
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const W = 256, H = 256;
+const srcCtx = document.getElementById('srcCv').getContext('2d');
+const outCtx = document.getElementById('outCv').getContext('2d');
+const B4 = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+function makeB8() {
+  const m = Array.from({ length: 8 }, () => new Array(8).fill(0));
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const q = B4[y % 4][x % 4];
+    const sub = ((y >= 4 ? 2 : 0) + (x >= 4 ? 1 : 0));
+    const ord = [0, 2, 3, 1][sub];
+    m[y][x] = 4 * q + ord;
+  }
+  return m;
+}
+const B8 = makeB8();
+
+function buildGray(scene, gamma) {
+  const g = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      let v = 0;
+      if (scene === 'sphere') {
+        const nx = (x - W / 2) / (W * 0.42), ny = (y - H / 2) / (H * 0.42);
+        const r2 = nx * nx + ny * ny;
+        if (r2 < 1) {
+          const nz = Math.sqrt(1 - r2);
+          const dot = Math.max(0, nx * -0.45 + ny * -0.55 + nz * 0.70);
+          v = 0.08 + 0.92 * dot;
+        } else v = 0.14 + 0.25 * (y / H);
+      } else if (scene === 'waves') {
+        v = 0.5 + 0.45 * Math.sin(x * 0.09) * Math.cos(y * 0.07) + 0.05 * (x / W);
+      } else {
+        v = 0.55 * (x / W) + 0.45 * (1 - Math.hypot(x - W / 2, y - H / 2) / (W * 0.72));
+      }
+      g[y * W + x] = Math.pow(Math.max(0, Math.min(1, v)), gamma);
+    }
+  }
+  return g;
+}
+
+// Deterministic density-weighted Voronoi stippling with 2 Lloyd relaxation steps on 64x64 coarse grid
+function runVoronoiStippling(gray, bin) {
+  bin.fill(1);
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const nSites = 900;
+  const sx = new Float32Array(nSites), sy = new Float32Array(nSites);
+  let k = 0, tries = 0;
+  while (k < nSites && tries < 60000) {
+    tries++;
+    const x = rnd() * W, y = rnd() * H;
+    const dens = 1 - gray[Math.floor(y) * W + Math.floor(x)];
+    if (rnd() < dens * dens + 0.04) { sx[k] = x; sy[k] = y; k++; }
+  }
+  const S = k;
+  const sumX = new Float32Array(S), sumY = new Float32Array(S), sumW = new Float32Array(S);
+  // 2 weighted Lloyd centroidal Voronoi iterations on 4px-strided sample grid
+  for (let it = 0; it < 2; it++) {
+    sumX.fill(0); sumY.fill(0); sumW.fill(0);
+    for (let y = 2; y < H; y += 4) {
+      for (let x = 2; x < W; x += 4) {
+        const w = 1.02 - gray[y * W + x];
+        let best = 0, bestD = 1e18;
+        for (let i = 0; i < S; i++) {
+          const dx = x - sx[i], dy = y - sy[i], d = dx * dx + dy * dy;
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        sumX[best] += x * w; sumY[best] += y * w; sumW[best] += w;
+      }
+    }
+    for (let i = 0; i < S; i++) {
+      if (sumW[i] > 0) { sx[i] = sumX[i] / sumW[i]; sy[i] = sumY[i] / sumW[i]; }
+    }
+  }
+  // Rasterize dark stipple disks proportional to local darkness
+  for (let i = 0; i < S; i++) {
+    const cx = Math.round(sx[i]), cy = Math.round(sy[i]);
+    if (cx < 0 || cx >= W || cy < 0 || cy >= H) continue;
+    const dark = 1 - gray[cy * W + cx];
+    const rad = Math.max(1, Math.round(1.1 + dark * 2.1));
+    const r2 = rad * rad;
+    for (let dy = -rad; dy <= rad; dy++) {
+      const yy = cy + dy;
+      if (yy < 0 || yy >= H) continue;
+      for (let dx = -rad; dx <= rad; dx++) {
+        const xx = cx + dx;
+        if (xx >= 0 && xx < W && dx * dx + dy * dy <= r2) bin[yy * W + xx] = 0;
+      }
+    }
+  }
+}
+
+function render() {
+  const scene = document.getElementById('scene').value;
+  const algo = document.getElementById('algo').value;
+  const gamma = Number(document.getElementById('gamma').value);
+  document.getElementById('vGam').textContent = gamma.toFixed(1);
+
+  const gray = buildGray(scene, gamma);
+  const srcImg = srcCtx.createImageData(W, H);
+  const outImg = outCtx.createImageData(W, H);
+  const bin = new Float32Array(W * H);
+
+  if (algo === 'stipple') {
+    runVoronoiStippling(gray, bin);
+  } else if (algo === 'fs') {
+    const buf = new Float32Array(gray);
+    for (let y = 0; y < H; y++) {
+      const rev = (y & 1) === 1;
+      const xStart = rev ? W - 1 : 0, xEnd = rev ? -1 : W, step = rev ? -1 : 1;
+      for (let x = xStart; x !== xEnd; x += step) {
+        const i = y * W + x;
+        const oldv = Math.max(0, Math.min(1, buf[i]));
+        const newv = oldv >= 0.5 ? 1 : 0;
+        bin[i] = newv;
+        const err = oldv - newv;
+        const xn = x + step, xp = x - step;
+        if (xn >= 0 && xn < W) buf[i + step] += err * 7 / 16;
+        if (y + 1 < H) {
+          if (xp >= 0 && xp < W) buf[i + W - step] += err * 3 / 16;
+          buf[i + W] += err * 5 / 16;
+          if (xn >= 0 && xn < W) buf[i + W + step] += err * 1 / 16;
+        }
+      }
+    }
+  } else {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        let t = 0.5;
+        if (algo === 'bayer4') t = (B4[y & 3][x & 3] + 0.5) / 16;
+        else if (algo === 'bayer8') t = (B8[y & 7][x & 7] + 0.5) / 64;
+        bin[i] = gray[i] >= t ? 1 : 0;
+      }
+    }
+  }
+
+  let ink = 0;
+  for (let i = 0; i < W * H; i++) {
+    const s = Math.round(gray[i] * 255), o = bin[i] ? 255 : 0;
+    if (!bin[i]) ink++;
+    srcImg.data[4 * i] = srcImg.data[4 * i + 1] = srcImg.data[4 * i + 2] = s; srcImg.data[4 * i + 3] = 255;
+    outImg.data[4 * i] = outImg.data[4 * i + 1] = outImg.data[4 * i + 2] = o; outImg.data[4 * i + 3] = 255;
+  }
+  srcCtx.putImageData(srcImg, 0, 0);
+  outCtx.putImageData(outImg, 0, 0);
+
+  // 8x8 block-mean tone preservation RMSE in linear light (sRGB^2.2 vs 1-bit binary)
+  let mse = 0, blocks = 0;
+  for (let by = 0; by < H; by += 8) {
+    for (let bx = 0; bx < W; bx += 8) {
+      let sg = 0, sb = 0;
+      for (let dy = 0; dy < 8; dy++) for (let dx = 0; dx < 8; dx++) {
+        sg += Math.pow(gray[(by + dy) * W + (bx + dx)], 2.2);
+        sb += bin[(by + dy) * W + (bx + dx)];
+      }
+      const diff = (sg - sb) / 64;
+      mse += diff * diff;
+      blocks++;
+    }
+  }
+  const blockRmse = Math.sqrt(mse / blocks);
+  document.getElementById('stats').innerHTML =
+    `Algorithm: <b>${algo.toUpperCase()}</b><br>` +
+    `Black Ink Coverage: <b>${(ink / (W * H) * 100).toFixed(1)}%</b><br>` +
+    `8&times;8 Linear-Light RMSE: <b>${blockRmse.toFixed(4)}</b><br>` +
+    `(Lower RMSE = truer perceptual tone)`;
+}
+
+['scene', 'algo'].forEach(id => document.getElementById(id).addEventListener('change', render));
+document.getElementById('gamma').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Phyllotaxis Golden-Angle Spiral & Fibonacci Lattice Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.88rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1020px; width: 100%; }
+  canvas { background: #070a0f; border: 1px solid #30363d; border-radius: 10px; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; color: #c9d1d9; display: flex; justify-content: space-between; }
+  input[type=range], select { width: 100%; accent-color: #f2cc60; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 0.82rem; }
+  button:hover { background: #30363d; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.82rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Phyllotaxis Golden-Angle Spiral & Fibonacci Lattice Lab</h1>
+<div class="sub">Vogel's model: r = c&radic;n, &theta; = n&middot;&alpha; — observe packing collapse away from 137.507764&deg;</div>
+<div class="wrap">
+  <canvas id="cv" width="540" height="540"></canvas>
+  <div class="panel">
+    <label>Divergence &alpha; (&deg;) <span id="vAngle">137.508</span></label>
+    <input id="angle" type="range" min="130" max="145" step="0.001" value="137.508" />
+    <label>Florets (N) <span id="vN">600</span></label>
+    <input id="count" type="range" min="80" max="1600" step="20" value="600" />
+    <label>Scale c <span id="vC">9.2</span></label>
+    <input id="scale" type="range" min="5" max="15" step="0.2" value="9.2" />
+    <label>Color Mode</label>
+    <select id="colorMode">
+      <option value="fib21">Fibonacci mod 21 (Parastichy Arms)</option>
+      <option value="fib34">Fibonacci mod 34</option>
+      <option value="radial">Radial Botanical Gradient</option>
+    </select>
+    <div class="btns">
+      <button id="btnGolden">Golden 137.508&deg;</button>
+      <button id="btnSilver">Lucas 99.502&deg;*</button>
+      <button id="btnDegenerate">Rational 137.000&deg;</button>
+      <button id="btnSweep">Animate Sweep</button>
+    </div>
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const elAngle = document.getElementById('angle'), elN = document.getElementById('count'), elC = document.getElementById('scale'), elMode = document.getElementById('colorMode');
+const GOLDEN = 360 * (1 - 1 / ((1 + Math.sqrt(5)) / 2)); // 137.50776405...
+let sweepTimer = null;
+
+function stopSweep() { if (sweepTimer) { clearInterval(sweepTimer); sweepTimer = null; document.getElementById('btnSweep').textContent = 'Animate Sweep'; } }
+
+function minNeighborStats(pts) {
+  if (pts.length < 30) return { meanMinDist: 0, cvDist: 0 };
+  const sampleStart = Math.floor(pts.length * 0.25);
+  const sampleEnd = Math.min(pts.length, sampleStart + 180);
+  const dmins = [];
+  // Full-array nearest-neighbor scan so rational/spoke degeneracies are measured accurately
+  for (let i = sampleStart; i < sampleEnd; i++) {
+    let best = Infinity;
+    const [x1, y1] = pts[i];
+    for (let j = 0; j < pts.length; j++) {
+      if (i === j) continue;
+      const dx = x1 - pts[j][0], dy = y1 - pts[j][1];
+      const d2 = dx * dx + dy * dy;
+      if (d2 < best) best = d2;
+    }
+    dmins.push(Math.sqrt(best));
+  }
+  const mean = dmins.reduce((a, b) => a + b, 0) / dmins.length;
+  const sd = Math.sqrt(dmins.reduce((a, b) => a + (b - mean) ** 2, 0) / dmins.length);
+  return { meanMinDist: mean, cvDist: mean > 0 ? sd / mean : 0 };
+}
+
+function draw() {
+  const alphaDeg = Number(elAngle.value);
+  const N = Number(elN.value);
+  const c = Number(elC.value);
+  const mode = elMode.value;
+  document.getElementById('vAngle').textContent = alphaDeg.toFixed(3);
+  document.getElementById('vN').textContent = String(N);
+  document.getElementById('vC').textContent = c.toFixed(1);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2;
+  const alphaRad = alphaDeg * Math.PI / 180;
+  const pts = [];
+  for (let n = 0; n < N; n++) {
+    const r = c * Math.sqrt(n);
+    const th = n * alphaRad;
+    const x = cx + r * Math.cos(th);
+    const y = cy + r * Math.sin(th);
+    pts.push([x, y]);
+    const rad = Math.max(1.8, Math.min(5.2, 2.0 + 2.6 * Math.sqrt(n / N)));
+    if (mode === 'fib21') ctx.fillStyle = `hsl(${((n % 21) / 21) * 360}, 78%, 60%)`;
+    else if (mode === 'fib34') ctx.fillStyle = `hsl(${((n % 34) / 34) * 360}, 75%, 58%)`;
+    else ctx.fillStyle = `hsl(${42 + (n / N) * 115}, 82%, ${66 - (n / N) * 24}%)`;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const st = minNeighborStats(pts);
+  const errGolden = Math.abs(alphaDeg - GOLDEN);
+  document.getElementById('stats').innerHTML =
+    `Golden Angle &phi;&deg;: <b>${GOLDEN.toFixed(6)}&deg;</b><br>` +
+    `Deviation |&alpha; &minus; &phi;|: <b>${errGolden.toFixed(4)}&deg;</b><br>` +
+    `Mean Nearest-Floret Dist: <b>${st.meanMinDist.toFixed(2)} px</b><br>` +
+    `Packing Uniformity CV: <b>${(st.cvDist * 100).toFixed(1)}%</b> (lower = tighter)`;
+}
+
+[elAngle, elN, elC].forEach(el => el.addEventListener('input', () => { stopSweep(); draw(); }));
+elMode.addEventListener('change', draw);
+document.getElementById('btnGolden').onclick = () => { stopSweep(); elAngle.min = '130'; elAngle.max = '145'; elAngle.value = GOLDEN.toFixed(3); draw(); };
+document.getElementById('btnSilver').onclick = () => { stopSweep(); elAngle.min = '95'; elAngle.max = '145'; elAngle.value = '99.502'; draw(); };
+document.getElementById('btnDegenerate').onclick = () => { stopSweep(); elAngle.min = '130'; elAngle.max = '145'; elAngle.value = '137.000'; draw(); };
+document.getElementById('btnSweep').onclick = () => {
+  if (sweepTimer) { stopSweep(); return; }
+  elAngle.min = '130'; elAngle.max = '145';
+  let cur = 136.5;
+  document.getElementById('btnSweep').textContent = 'Stop Sweep';
+  sweepTimer = setInterval(() => {
+    cur += 0.02;
+    if (cur > 138.5) cur = 136.5;
+    elAngle.value = cur.toFixed(3);
+    draw();
+  }, 40);
+};
+draw();
+</script>
+</body>
+</html>

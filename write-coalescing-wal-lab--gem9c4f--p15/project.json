@@ -1,0 +1,46 @@
+{
+  "slot": "P15",
+  "project_id": "write-coalescing-wal-lab--gem9c4f--p15",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "WAL Group Commit vs Sync-Per-Write vs Periodic Flush Durability Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "wal_lab.py",
+  "summary": "12-seed discrete-event WAL durability benchmark (2500 bursty writes, fsync=4ms, overload rho=6.23x) comparing Sync_Per_Write, Group_Commit (with batch fsync overhead), and Periodic_Flush_50ms (with realistic flush completion window).",
+  "references": [
+    {
+      "title": "DeWitt et al. (1984) Implementation Techniques for Main Memory Database Systems (Group Commit), SIGMOD",
+      "url": "https://dl.acm.org/doi/10.1145/602259.602261"
+    },
+    {
+      "title": "PostgreSQL Documentation — Write-Ahead Logging (WAL) & commit_delay",
+      "url": "https://www.postgresql.org/docs/current/wal-async-commit.html"
+    },
+    {
+      "title": "SQLite Documentation — Write-Ahead Logging (WAL) Mode",
+      "url": "https://www.sqlite.org/wal.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) recommended verdict 有条件成立 because Sync_Per_Write operates in burst overload (rho~6.3x), Periodic_Flush ignored fsync_ms=4.0 flush duration, Group_Commit omitted batch-size overhead, import math sat mid-file, and 0.15ms rounded to 0.1ms on chart."
+    },
+    {
+      "stage": "V3",
+      "summary": "Moved import math to top, added batch-size fsync overhead (4.0+0.02*batch), modeled realistic fsync_ms=4.0 flush window in Periodic_Flush, formatted <1ms labels with .2f, and reported overload rho=6.23x across 12 seeds: Group_Commit achieves 6.21x throughput (1551.8 vs 249.7 wps), 99.90% P99 cut (8.51 vs 8325.92 ms), 0.0 loss; Periodic_Flush achieves 0.15ms P99 with 46.42 writes lost. Official Verdict: 有条件成立."
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

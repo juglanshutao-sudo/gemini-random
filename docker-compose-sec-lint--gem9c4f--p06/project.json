@@ -1,0 +1,46 @@
+{
+  "slot": "P06",
+  "project_id": "docker-compose-sec-lint--gem9c4f--p06",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "Offline docker-compose.yml Security & Production Readiness Linter CLI",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "compose_lint.py",
+  "summary": "Offline static security linter for docker-compose.yml auditing privileged mode, host namespaces (network/pid/ipc/uts/cgroup/userns), container runtime sockets, registry-port-aware image pinning, root UID, hardcoded secrets, healthchecks, and memory limits.",
+  "references": [
+    {
+      "title": "CIS Docker Benchmark — Container Runtime Security Controls",
+      "url": "https://www.cisecurity.org/benchmark/docker"
+    },
+    {
+      "title": "Compose Specification (compose-spec.io)",
+      "url": "https://compose-spec.io/"
+    },
+    {
+      "title": "OWASP Docker Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Independent Reviewer B flagged registry-port image bypass (registry:5000/app:latest), secret regex false positives on password_file/token_ttl and missed $-prefixed literals, quoted privileged:'true', extra namespaces/sockets, and YAML comment stripping."
+    },
+    {
+      "stage": "V3",
+      "summary": "Implemented last-segment tag parser, safe-key suffix allowlist + $-prefix secret detection, quoted privileged & extra host namespace/socket rules, and YAML whitespace-preceded comment rule; self-test 2/2 PASS."
+    }
+  ],
+  "demand_evidence": "Platform engineers need fast pre-commit/CI checks for docker-compose.yml to block privileged containers, host namespaces, runtime socket mounts, unpinned :latest images, root UIDs, and hardcoded secrets before deployment."
+}

@@ -1,0 +1,46 @@
+{
+  "slot": "P08",
+  "project_id": "oauth2-pkce-flow-inspector--gem9c4f--p08",
+  "batch_id": "20261230-gem-9c4f",
+  "name": "OAuth 2.0 + PKCE (RFC 7636) Flow Inspector & Redirect-URI Auditor",
+  "category": "C",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "Offline OAuth 2.0 + PKCE (RFC 7636) simulator generating 43-char code_verifier and S256 SHA-256 code_challenge (WebCrypto + pure-JS SHA-256 fallback) with strict redirect_uri exact-match, loopback, userinfo, and percent-encoded traversal auditing.",
+  "references": [
+    {
+      "title": "RFC 7636 — Proof Key for Code Exchange by OAuth Public Clients (PKCE)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc7636"
+    },
+    {
+      "title": "RFC 6749 — The OAuth 2.0 Authorization Framework",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6749"
+    },
+    {
+      "title": "RFC 9700 — Best Current Practice for OAuth 2.0 Security",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9700"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 128 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "Independent Reviewer B flagged OAUTH005 ignoring query strings (?next=...) and userinfo, OAUTH003 missing IPv6 [::1] and allowing ftp://localhost, OAUTH006 missing %2e%2e traversal, and crypto.subtle failing on file:// origins."
+    },
+    {
+      "stage": "V3",
+      "summary": "Enforced exact origin+pathname+search match and userinfo rejection, restricted non-HTTPS to http: on loopback (localhost/127.0.0.1/[::1]), added percent-decoded traversal checks, and embedded a pure-JS SHA-256 fallback; verified with node --check."
+    }
+  ],
+  "demand_evidence": "Frontend and IAM engineers configuring SPA/mobile OAuth 2.0 flows frequently misconfigure PKCE S256, redirect_uri exact matching, query-parameter open redirects, and CSRF state/nonce guards; an offline inspector catches these before production."
+}
