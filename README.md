@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 48
-- **探索研发项目数**: 12
-- **真实需求项目数**: 15
+- **收录项目总数**: 64
+- **探索研发项目数**: 16
+- **真实需求项目数**: 20
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -60,3 +60,19 @@
 | `20261230-g3c9` | P14 | **RAG Chunking & Hybrid Retrieval Benchmark (BM25 vs Truncated-LSA vs RRF)** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`rag-chunking-retrieval-bench--g3c9--p14`](./projects/rag-chunking-retrieval-bench--g3c9--p14/README.md) |
 | `20261230-g3c9` | P15 | **CPU Perspective-Correct Software Rasterizer & Z-Buffer** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`software-rasterizer-zbuf-cpu--g3c9--p15`](./projects/software-rasterizer-zbuf-cpu--g3c9--p15/README.md) |
 | `20261230-g3c9` | P16 | **Deterministic Raft Consensus & Network Partition Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`raft-consensus-partition-sim--g3c9--p16`](./projects/raft-consensus-partition-sim--g3c9--p16/README.md) |
+| `20261230-g4d2` | P01 | **MCMC Geometry Lab: RWMH vs HMC (Fixed & Dual-Averaging) on Neal's Funnel** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`mcmc-hmc-vs-rwmh-funnel-lab--g4d2--p01`](./projects/mcmc-hmc-vs-rwmh-funnel-lab--g4d2--p01/README.md) |
+| `20261230-g4d2` | P02 | **Ordered In-Memory Index Lab: B+Tree(32) vs SkipList vs Adaptive Radix Tree (ART)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`b-tree-vs-skiplist-vs-art-bench--g4d2--p02`](./projects/b-tree-vs-skiplist-vs-art-bench--g4d2--p02/README.md) |
+| `20261230-g4d2` | P03 | **Lossless Compression Lab: LZ77+Huff vs BWT+MTF+RLE0+Huff vs Adaptive Arithmetic** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`lz77-vs-bwt-mtf-huffman-lab--g4d2--p03`](./projects/lz77-vs-bwt-mtf-huffman-lab--g4d2--p03/README.md) |
+| `20261230-g4d2` | P04 | **Ill-Conditioned Optimization Lab: SGD+Mom vs AdamW vs Muon (NS-5) vs L-BFGS** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats) | [`adamw-vs-muon-vs-lbfgs-illcond-lab--g4d2--p04`](./projects/adamw-vs-muon-vs-lbfgs-illcond-lab--g4d2--p04/README.md) |
+| `20261230-g4d2` | P05 | **OpenAPI 3.x Spec Breaking-Change & Schema Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`openapi-spec-breaking-auditor--g4d2--p05`](./projects/openapi-spec-breaking-auditor--g4d2--p05/README.md) |
+| `20261230-g4d2` | P06 | **pyproject.toml / Lockfile / .python-version Drift Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`pyproject-lock-drift-auditor--g4d2--p06`](./projects/pyproject-lock-drift-auditor--g4d2--p06/README.md) |
+| `20261230-g4d2` | P07 | **Kubernetes Manifest Pod Security Standards (PSS) Linter CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`k8s-manifest-pod-security-linter--g4d2--p07`](./projects/k8s-manifest-pod-security-linter--g4d2--p07/README.md) |
+| `20261230-g4d2` | P08 | **Terraform HCL IAM Blast-Radius & Policy Linter CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`terraform-hcl-iam-blast-linter--g4d2--p08`](./projects/terraform-hcl-iam-blast-linter--g4d2--p08/README.md) |
+| `20261230-g4d2` | P09 | **systemd Unit Sandboxing & Exposure Score Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`systemd-unit-hardening-auditor--g4d2--p09`](./projects/systemd-unit-hardening-auditor--g4d2--p09/README.md) |
+| `20261230-g4d2` | P10 | **A* / Jump Point Search (JPS) / Dijkstra Pathfinding Arena** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`astar-jps-dstar-pathfinding-arena--g4d2--p10`](./projects/astar-jps-dstar-pathfinding-arena--g4d2--p10/README.md) |
+| `20261230-g4d2` | P11 | **Wave Function Collapse (WFC) Adjacency Tile Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`wave-function-collapse-tile-studio--g4d2--p11`](./projects/wave-function-collapse-tile-studio--g4d2--p11/README.md) |
+| `20261230-g4d2` | P12 | **L-System Botanical Fractal Loom & Turtle Renderer** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`l-system-botanical-fractal-loom--g4d2--p12`](./projects/l-system-botanical-fractal-loom--g4d2--p12/README.md) |
+| `20261230-g4d2` | P13 | **Cubic-Bezier Easing & Damped Harmonic Spring Motion Lab** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`bezier-easing-spring-motion-lab--g4d2--p13`](./projects/bezier-easing-spring-motion-lab--g4d2--p13/README.md) |
+| `20261230-g4d2` | P14 | **BM25 + Reranker Probability Calibration & IR Evaluation Lab** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`bm25-rerank-calib-eval-lab--g4d2--p14`](./projects/bm25-rerank-calib-eval-lab--g4d2--p14/README.md) |
+| `20261230-g4d2` | P15 | **Chord DHT Finger-Table & Bounded-Load Consistent Hashing Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`chord-dht-consistent-hash-sim--g4d2--p15`](./projects/chord-dht-consistent-hash-sim--g4d2--p15/README.md) |
+| `20261230-g4d2` | P16 | **MVCC & Serializable Snapshot Isolation (SSI) Anomaly Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`mvcc-ssi-transaction-anomaly-sim--g4d2--p16`](./projects/mvcc-ssi-transaction-anomaly-sim--g4d2--p16/README.md) |
