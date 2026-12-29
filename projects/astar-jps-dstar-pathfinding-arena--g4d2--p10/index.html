@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Pathfinding Arena — A* vs JPS vs Dijkstra</title>
+<style>
+body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px;gap:12px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button,select{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 12px;cursor:pointer}
+canvas{border:1px solid #334155;border-radius:8px;background:#020617}
+</style>
+</head>
+<body>
+<h2>Grid Pathfinding Arena</h2>
+<div class="bar">
+  <select id="algo"><option value="astar">A* (Optimal)</option><option value="jps">Jump Point Search</option><option value="weighted">Weighted A* (1.6x)</option><option value="dijkstra">Dijkstra</option></select>
+  <button id="run">Run</button>
+  <button id="clear">Clear Walls</button>
+  <span id="stats"></span>
+</div>
+<canvas id="cv" width="600" height="420"></canvas>
+<script src="src/pathfinder.js"></script>
+<script>
+const W=30,H=21,S=20,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let grid=Array.from({length:H},()=>Array(W).fill(0));
+for(let y=3;y<17;y++) grid[y][14]=1;
+const start=[2,10],goal=[27,10];
+function draw(res){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  if(res) for(const [x,y] of res.visitedOrder){ctx.fillStyle='#1d4ed844';ctx.fillRect(x*S,y*S,S-1,S-1);}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(grid[y][x]){ctx.fillStyle='#475569';ctx.fillRect(x*S,y*S,S-1,S-1);}}
+  if(res&&res.found){ctx.strokeStyle='#38bdf8';ctx.lineWidth=3;ctx.beginPath();res.path.forEach(([x,y],i)=>i?ctx.lineTo(x*S+S/2,y*S+S/2):ctx.moveTo(x*S+S/2,y*S+S/2));ctx.stroke();}
+  ctx.fillStyle='#22c55e';ctx.fillRect(start[0]*S,start[1]*S,S-1,S-1);
+  ctx.fillStyle='#ef4444';ctx.fillRect(goal[0]*S,goal[1]*S,S-1,S-1);
+}
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/S),y=Math.floor((e.clientY-r.top)/S);if(x>=0&&x<W&&y>=0&&y<H){grid[y][x]^=1;run();}};
+function run(){const a=document.getElementById('algo').value;const res=searchGrid(grid,start,goal,a,1.6);document.getElementById('stats').textContent=`Cost: ${res.cost.toFixed(2)} | Expanded: ${res.expanded}`;draw(res);}
+document.getElementById('run').onclick=run;
+document.getElementById('clear').onclick=()=>{grid=Array.from({length:H},()=>Array(W).fill(0));run();};
+run();
+</script>
+</body></html>

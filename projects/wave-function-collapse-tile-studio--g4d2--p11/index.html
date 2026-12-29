@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Wave Function Collapse Tile Studio</title>
+<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px;gap:12px}button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:6px 14px;cursor:pointer}canvas{border:1px solid #334155;border-radius:8px}</style>
+</head>
+<body>
+<h2>Wave Function Collapse Procedural Map Studio</h2>
+<div><button id="gen">Generate New Seed</button> <span id="info"></span></div>
+<canvas id="cv" width="480" height="480"></canvas>
+<script src="src/wfc_engine.js"></script>
+<script>
+let seed=1;const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+function render(){
+  const res=solveWFC(12,12,seed++);const S=40;
+  ctx.fillStyle='#14532d';ctx.fillRect(0,0,480,480);
+  if(!res.success) return;
+  for(let y=0;y<12;y++)for(let x=0;x<12;x++){
+    const s=TILES[res.grid[y*12+x]].sockets;
+    const cx=x*S+S/2,cy=y*S+S/2;
+    ctx.strokeStyle='#cbd5e1';ctx.lineWidth=10;ctx.lineCap='round';
+    if(s[0]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,y*S);ctx.stroke();}
+    if(s[1]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo((x+1)*S,cy);ctx.stroke();}
+    if(s[2]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx,(y+1)*S);ctx.stroke();}
+    if(s[3]){ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(x*S,cy);ctx.stroke();}
+  }
+  document.getElementById('info').textContent=`Seed ${seed-1} | Attempts: ${res.attempts}`;
+}
+document.getElementById('gen').onclick=render;render();
+</script>
+</body></html>
