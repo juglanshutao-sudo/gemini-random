@@ -1,9 +1,285 @@
 {
   "schema_version": "1.0",
   "generated_from": "project.json",
-  "project_count": 0,
-  "completed_count": 0,
-  "exploratory_count": 0,
-  "demand_count": 0,
-  "projects": []
+  "project_count": 4,
+  "completed_count": 4,
+  "exploratory_count": 2,
+  "demand_count": 1,
+  "projects": [
+    {
+      "slot": "P01",
+      "project_id": "chronos-caustics--gem7f4a--p01",
+      "batch_id": "20261230-gem-7f4a",
+      "name": "Chronos Caustics",
+      "category": "A",
+      "category_name": "视觉与交互作品",
+      "is_exploratory": false,
+      "has_demand_evidence": false,
+      "status": "已完成",
+      "current_stage": "V3",
+      "independent_review_count": 1,
+      "summary": "Real-time 2D spectral Snell/Fresnel photon caustics & refractive glass sculpture studio with Narkowicz ACES filmic tonemapping, 4 optical presets, interactive manipulation, and PNG/JSON export.",
+      "visual_directions_considered": [
+        "Obsidian Optical Bench (chosen: pitch-black optical table with cyan/amber HUD telemetry and crisp dielectric outlines)",
+        "Bauhaus Blueprint Grid (rejected: light background reduces caustic contrast)",
+        "Warm Amber Darkroom (rejected: tints spectral violet dispersion)",
+        "Minimalist Full-Bleed Canvas (rejected: hides live IOR/dispersion controls)"
+      ],
+      "references": [
+        {
+          "name": "Ray Optics Simulation (ricktu288)",
+          "url": "https://phydemo.app/ray-optics/",
+          "how_checked": "Web spec & feature comparison",
+          "gap": "2D Snell/Fresnel interactivity and lens presets; added progressive ACES caustic accumulation"
+        },
+        {
+          "name": "WebGL Water Caustics (Evan Wallace)",
+          "url": "https://madebyevan.com/webgl-water/",
+          "how_checked": "Rendering technique comparison",
+          "gap": "GPU shader speed vs our CPU Canvas2D progressive photon tracer"
+        },
+        {
+          "name": "Shadertoy Optical Studies",
+          "url": "https://www.shadertoy.com/",
+          "how_checked": "Tonemapping & dispersion reference",
+          "gap": "Upgraded from exponential tonemap to Narkowicz ACES + sRGB transfer in V3"
+        }
+      ],
+      "iterations": [
+        {
+          "stage": "V0",
+          "goal": "Verify 2D Snell refraction, Fresnel reflection, and progressive RGB photon accumulation",
+          "changes": "Built initial HTML5 Canvas ray-tracer with 6-band spectral dispersion",
+          "verification": "Verified JS syntax via node --check and physics path formulas",
+          "remaining": "Need presets, interactive drag/rotate, export"
+        },
+        {
+          "stage": "V1",
+          "goal": "Complete interactive studio with 4 presets, element creation, and PNG/JSON export",
+          "changes": "Added Cardioid/Prism/Doublet/Cathedral presets, drag/wheel UX, PNG & JSON export",
+          "verification": "JS syntax check passed; headless Chromium screenshot blocked by container dbus/zygote (recorded honestly)",
+          "remaining": "Independent V2 review"
+        },
+        {
+          "stage": "V2",
+          "goal": "Fix all physics and UX bugs found by Independent Reviewer #1",
+          "changes": "Fixed glass->air Schlick cosT, clamped nGlass>=1.0001, reduced ray offset 0.5->0.02px, added emitter angle slider & Delete shortcut, reused ImageData buffer",
+          "verification": "Re-verified via node --check and code inspection",
+          "remaining": "Upgrade tonemapping"
+        },
+        {
+          "stage": "V3",
+          "goal": "Improve caustic color fidelity and dynamic range",
+          "changes": "Replaced exponential curve with Narkowicz ACES filmic tonemap + 1/2.2 sRGB transfer",
+          "verification": "Verified zero syntax errors and tonemap monotonicity",
+          "remaining": "Future GPU WebGL backend for 10x photon rate"
+        }
+      ],
+      "review_summary": "Independent Reviewer #1 audited optical physics, UX, and reference gaps; 8 findings identified in V2 and fixed/re-verified in V2-V3.",
+      "_rel_dir": "chronos-caustics--gem7f4a--p01"
+    },
+    {
+      "slot": "P05",
+      "project_id": "diffscope-cli--gem7f4a--p05",
+      "batch_id": "20261230-gem-7f4a",
+      "name": "DiffScope",
+      "category": "C",
+      "category_name": "实用独立软件",
+      "is_exploratory": false,
+      "has_demand_evidence": true,
+      "demand_evidence": "CI/CD pipelines and backend teams routinely break downstream clients when JSON payloads, OpenAPI specs, CSV feeds, or SQLite schemas change silently (column drops, nullable->NOT NULL, required param additions, key renames). Existing tools are single-format (oasdiff for OpenAPI only, jd for JSON only, daff for CSV only).",
+      "status": "已完成",
+      "current_stage": "V3",
+      "independent_review_count": 1,
+      "summary": "Multi-format semantic structural diff & breaking-change auditor for JSON, OpenAPI, CSV, and SQLite schemas with CI exit codes (0/1/2) and interactive HTML audit reports.",
+      "references": [
+        {
+          "name": "oasdiff",
+          "url": "https://github.com/Tufin/oasdiff",
+          "how_checked": "Docs & rule comparison",
+          "gap": "Full OpenAPI $ref/YAML support vs our zero-dependency Python JSON/OpenAPI/CSV/SQLite auditor"
+        },
+        {
+          "name": "jd (JSON diff)",
+          "url": "https://github.com/josephburnett/jd",
+          "how_checked": "Structural diff semantics",
+          "gap": "RFC 6902 patch generation vs our severity-classified breaking-change audit + rename detection"
+        },
+        {
+          "name": "daff",
+          "url": "https://github.com/paulfitz/daff",
+          "how_checked": "Tabular diff design",
+          "gap": "LCS row alignment vs our primary-key & schema breaking-change audit"
+        }
+      ],
+      "iterations": [
+        {
+          "stage": "V0",
+          "goal": "Verify recursive JSON/OpenAPI/CSV/SQLite structural diffing and severity classification",
+          "changes": "Implemented diffscope.py core diff engines and CLI",
+          "verification": "4 initial unit tests passed (0.005s)",
+          "remaining": "Independent V2 edge-case audit"
+        },
+        {
+          "stage": "V1",
+          "goal": "Add interactive HTML filterable audit report and CI --fail-on-breaking exit code 2",
+          "changes": "Added render_html_report and JSON/HTML export flags",
+          "verification": "End-to-end SQLite CLI test exited 2 and generated valid HTML/JSON",
+          "remaining": "Independent V2 review"
+        },
+        {
+          "stage": "V2",
+          "goal": "Fix all 7 edge-case bugs found by Independent Reviewer #1",
+          "changes": "Fixed header-only CSV fieldnames, duplicate/None PK handling, --format openapi override, OpenAPI boolean required: false->true, parameter alignment by (in,name), k_sim>=0.50 floor, SQLite PK/FK/DEFAULT/index-body diffing, and pre-escape HTML truncation",
+          "verification": "5 unit tests including all V2 regression cases passed (0.004s)",
+          "remaining": "None blocking"
+        },
+        {
+          "stage": "V3",
+          "goal": "Align OpenAPI integer->number widening consistency and tooltip inspection for truncated HTML cells",
+          "changes": "Unified widening warning semantics and added full-value hover tooltips in HTML report",
+          "verification": "All 5 unit tests pass cleanly",
+          "remaining": "Optional YAML OpenAPI parser when PyYAML is available"
+        }
+      ],
+      "review_summary": "Independent Reviewer #1 identified 7 real edge-case bugs; all 7 fixed and covered by regression unit tests.",
+      "_rel_dir": "diffscope-cli--gem7f4a--p05"
+    },
+    {
+      "slot": "P12",
+      "project_id": "gray-scott-bifurcation--gem7f4a--p12",
+      "batch_id": "20261230-gem-7f4a",
+      "name": "Gray-Scott Bifurcation Atlas",
+      "category": "F",
+      "category_name": "工程与科研",
+      "is_exploratory": true,
+      "has_demand_evidence": false,
+      "research_conclusion": "仅部分获得支持",
+      "hypothesis": "Adaptive spatial-frequency boundary sampling in (F,k) parameter space achieves higher phase-boundary localization F1 and phase accuracy per compute budget than uniform grid sweeps, while higher-order integrators extend CFL stability.",
+      "status": "已完成",
+      "current_stage": "V3",
+      "independent_review_count": 3,
+      "summary": "Exploratory numerical PDE study of 2D Gray-Scott reaction-diffusion phase boundaries comparing Uniform vs Balanced Adaptive sampling across 3 seeds and Forward Euler vs Heun RK2 vs RK4 CFL stability.",
+      "references": [
+        {
+          "name": "Pearson (1993) Science",
+          "url": "https://www.science.org/doi/10.1126/science.261.5118.189",
+          "how_checked": "Canonical (F,k) parameter range & pattern taxonomy",
+          "gap": "256x256 long-time runs vs our 32x32-64x64 rapid parameter sweep"
+        },
+        {
+          "name": "Karl Sims Reaction-Diffusion Tutorial",
+          "url": "https://www.karlsims.com/rd.html",
+          "how_checked": "9-point isotropic Laplacian stencil",
+          "gap": "Documented 0.3x continuous Laplacian scaling explicitly per V2 review"
+        },
+        {
+          "name": "Ready Reaction-Diffusion Simulator",
+          "url": "https://github.com/GollyGang/ready",
+          "how_checked": "Numerical solver verification reference",
+          "gap": "GPU speed vs our reproducible Python/NumPy quantitative experiment harness"
+        }
+      ],
+      "iterations": [
+        {
+          "stage": "V0",
+          "goal": "Implement vectorized 9-point Gray-Scott PDE solver and spectral entropy classifier",
+          "changes": "Built gray_scott_lab.py and initial 16x16 sweep",
+          "verification": "256-point sweep ran in 23.37s; uniform F1=0.7583 vs naive adaptive F1=0.6872",
+          "remaining": "3-reviewer exploratory audit"
+        },
+        {
+          "stage": "V1",
+          "goal": "Render canonical pattern plates and phase atlas visualization",
+          "changes": "Generated evidence/phase_atlas_plates.png and experiment_results.json",
+          "verification": "Visual inspection via view_file confirmed clear Turing patterns & extinction cliff",
+          "remaining": "Independent 3-reviewer V2 audit"
+        },
+        {
+          "stage": "V2",
+          "goal": "Resolve all flaws caught by Independent Reviewers #1, #2, and #3",
+          "changes": "Extended CFL sweep to dt=1.0..10.5 with RK4 + L2 accuracy vs dt=0.25 ref; replaced inverted pure-entropy threshold with spatio-temporal classifier (rfft2 + temporal_delta); added boundary-inclusive [0,5,10,15] balanced adaptive sampler across 3 seeds",
+          "verification": "Euler/RK2 diverged at dt=8.0 while RK4 stayed stable through dt=9.5 (L2=0.0641); canonical Mitosis/Coral/Worms all classified accurately",
+          "remaining": "Synthesize honest partial-support conclusion"
+        },
+        {
+          "stage": "V3",
+          "goal": "Multi-seed ablation and honest scientific verdict",
+          "changes": "Ran 3-seed comparison (seeds 1, 7, 42) and generated evidence/phase_atlas_v3.png + experiment_results_v3.json",
+          "verification": "Balanced Adaptive beat Uniform on Phase Accuracy (0.8672 vs 0.8555) across all 3 seeds, while Uniform retained slight Boundary F1 edge (0.7402 vs 0.7193) -> honest label: 仅部分获得支持",
+          "remaining": "Future 32x32+ fine-grid study"
+        }
+      ],
+      "review_summary": "3 independent reviewers (Problem/Literature, Method/Code, Reproduction/Counterexamples) audited P12. Major classifier inversion, CFL range gap, and exploration-collapse flaws were all fixed and re-verified.",
+      "_rel_dir": "gray-scott-bifurcation--gem7f4a--p12"
+    },
+    {
+      "slot": "P15",
+      "project_id": "lsm-kv-lab--gem7f4a--p15",
+      "batch_id": "20261230-gem-7f4a",
+      "name": "LSM-KV Lab",
+      "category": "G",
+      "category_name": "基础系统",
+      "is_exploratory": true,
+      "has_demand_evidence": false,
+      "research_conclusion": "仅部分获得支持",
+      "hypothesis": "Leveled Compaction incurs >1.25x higher Write Amplification than Tiered Compaction while achieving lower Space Amplification and lower p99 point-read latency, except under Zipfian skew where MemTable coalescing narrows both WA and SA gaps.",
+      "status": "已完成",
+      "current_stage": "V3",
+      "independent_review_count": 3,
+      "summary": "From-scratch durable LSM-Tree storage engine (CRC32 WAL, MemTable, SSTables, Bloom filters, range scan) experimentally comparing Leveled vs Tiered Compaction across 3 seeds on Uniform and Zipfian workloads.",
+      "references": [
+        {
+          "name": "RocksDB",
+          "url": "https://github.com/facebook/rocksdb",
+          "how_checked": "Leveled vs Universal compaction architecture",
+          "gap": "Adopted RocksDB minimal-overlap Leveled victim selection in V3; single-threaded Python vs C++"
+        },
+        {
+          "name": "LevelDB",
+          "url": "https://github.com/google/leveldb",
+          "how_checked": "WAL + MemTable + SSTable layout",
+          "gap": "Compact educational binary format with manifest-before-WAL-truncate durability"
+        },
+        {
+          "name": "RUM Conjecture / Monkey",
+          "url": "https://github.com/codecrafters-io/build-your-own-x",
+          "how_checked": "WA/SA/RA trade-off framework",
+          "gap": "Empirically quantified WA/SA/Bloom-skip trade-offs across Uniform vs Zipfian workloads"
+        }
+      ],
+      "iterations": [
+        {
+          "stage": "V0",
+          "goal": "Build working WAL + MemTable + SSTable + Bloom filter engine with Leveled & Tiered compaction",
+          "changes": "Implemented lsm_kv.py and durability/scan unit tests",
+          "verification": "2 unit tests passed (0.019s)",
+          "remaining": "Run compaction benchmark"
+        },
+        {
+          "stage": "V1",
+          "goal": "Run Uniform vs Zipfian compaction benchmark and plot WA/SA/p99",
+          "changes": "Implemented benchmark.py; generated compaction_comparison.png",
+          "verification": "Uniform Leveled WA=5.18 vs Tiered 3.45; SA=1.24 vs 2.68",
+          "remaining": "Independent 3-reviewer V2 audit"
+        },
+        {
+          "stage": "V2",
+          "goal": "Fix critical bugs caught by Independent Reviewers #1, #2, and #3",
+          "changes": "Fixed Tiered tombstone resurrection (l>=lvl+1), WAL tail truncation on recovery, manifest-before-WAL-truncate durability ordering, CRC32 over klen/vlen, and in-range odd-key Bloom negative lookups",
+          "verification": "1500-op put/delete fuzz test passed with 0 resurrections on BOTH strategies; multi-restart WAL corruption test passed",
+          "remaining": "V3 RocksDB victim selection & 3-seed benchmark"
+        },
+        {
+          "stage": "V3",
+          "goal": "Reduce Leveled WA via minimal-overlap victim selection and run 3-seed mixed-delete benchmark",
+          "changes": "Added minimal-overlap victim picker, sparse-index range_scan, 8% deletes, and 3-seed (42,99,137) benchmark",
+          "verification": "Uniform Leveled WA dropped 5.18->4.783±0.015 vs Tiered 3.613±0.005; SA 1.524 vs 2.617; Bloom filters skipped 1808-2458 probes (~1.1% FP). Honest conclusion: 仅部分获得支持",
+          "remaining": "Optional block cache for larger-than-RAM benchmarks"
+        }
+      ],
+      "review_summary": "3 independent reviewers caught critical Tiered tombstone resurrection, WAL tail truncation bug, manifest ordering, and Bloom benchmark bypass; all fixed and verified via 1500-op fuzzing and 3-seed benchmarks.",
+      "_rel_dir": "lsm-kv-lab--gem7f4a--p15"
+    }
+  ]
 }
