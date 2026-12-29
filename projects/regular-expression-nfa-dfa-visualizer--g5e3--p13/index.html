@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Regex NFA/DFA Compiler &amp; ReDoS Analyzer</title>
+<style>body{font-family:system-ui;max-width:760px;margin:24px auto;background:#0f172a;color:#e2e8f0;padding:0 16px}input{padding:6px 10px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px}pre{background:#1e293b;padding:12px;border-radius:8px}</style>
+</head><body>
+<h2>Regex → Thompson NFA → Subset DFA &amp; ReDoS Analyzer</h2>
+<p>Pattern: <input id="pat" value="(a|b)*abb"> Test string: <input id="str" value="aabbabb"> <button id="go">Compile &amp; Match</button></p>
+<pre id="out"></pre>
+<script src="src/regex_automata.js"></script>
+<script>
+function run() {
+  const pat = document.getElementById("pat").value, str = document.getElementById("str").value;
+  const nfa = buildThompsonNFA(pat), dfa = subsetConstructionDFA(nfa), risk = detectReDoSRisk(pat);
+  document.getElementById("out").textContent = JSON.stringify({ nfaStates: nfa.stateCount, dfaStates: dfa.states.length, matched: matchDFA(dfa, str), redos: risk }, null, 2);
+}
+document.getElementById("go").onclick = run;
+run();
+</script></body></html>
