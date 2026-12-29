@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>N-Queens: Backtracking vs Min-Conflicts Local Search Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+  canvas { border: 1px solid var(--border); border-radius: 6px; cursor: pointer; max-width: 100%; height: auto; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 5px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<header>
+  <h1>N-Queens: Backtracking vs Min-Conflicts CSP Lab</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Click Column to Move Queen · Red Squares Show Attacking Conflicts</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="480" height="480"></canvas>
+  </section>
+  <aside class="sidebar">
+    <div class="ctrl">
+      <label>Board Size N <span id="nVal">8</span></label>
+      <input id="nRange" type="range" min="4" max="24" step="1" value="8">
+    </div>
+    <div class="row">
+      <button id="mcStepBtn" class="primary">Min-Conflicts Step</button>
+      <button id="mcSolveBtn">Solve Min-Conflicts</button>
+      <button id="btSolveBtn">Solve Backtracking</button>
+      <button id="shuffleBtn">Randomize</button>
+    </div>
+    <div class="stat" id="infoBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  let N = 8;
+  let queens = []; // queens[col] = row
+  let steps = 0;
+  let lastAlgo = 'Manual / Random';
+
+  function conflictsFor(col, row, arr = queens) {
+    let c = 0;
+    for (let j = 0; j < N; j++) {
+      if (j === col) continue;
+      const r = arr[j];
+      if (r === row || Math.abs(r - row) === Math.abs(j - col)) c++;
+    }
+    return c;
+  }
+
+  function totalConflictPairs(arr = queens) {
+    let pairs = 0;
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        if (arr[i] === arr[j] || Math.abs(arr[i] - arr[j]) === (j - i)) pairs++;
+      }
+    }
+    return pairs;
+  }
+
+  function minConflictsStep() {
+    const conflicted = [];
+    for (let c = 0; c < N; c++) if (conflictsFor(c, queens[c]) > 0) conflicted.push(c);
+    if (conflicted.length === 0) return true;
+    const col = conflicted[Math.floor(Math.random() * conflicted.length)];
+    let bestC = Infinity, bestRows = [];
+    for (let r = 0; r < N; r++) {
+      const cf = conflictsFor(col, r);
+      if (cf < bestC) { bestC = cf; bestRows = [r]; }
+      else if (cf === bestC) bestRows.push(r);
+    }
+    queens[col] = bestRows[Math.floor(Math.random() * bestRows.length)];
+    steps++;
+    lastAlgo = 'Min-Conflicts';
+    return totalConflictPairs() === 0;
+  }
+
+  function solveMinConflicts() {
+    let totalSteps = 0;
+    steps = 0;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      if (attempt > 0) {
+        const saved = totalSteps;
+        randomize(false);
+        totalSteps = saved;
+      }
+      for (let s = 0; s < N * 15; s++) {
+        const solved = minConflictsStep();
+        totalSteps++;
+        if (solved) { steps = totalSteps; lastAlgo = 'Min-Conflicts'; render(); return; }
+      }
+    }
+    steps = totalSteps;
+    lastAlgo = `Min-Conflicts hit restart cap (${totalSteps} steps)`;
+    render();
+  }
+
+  function solveBacktracking() {
+    const arr = new Int16Array(N).fill(-1);
+    const usedRow = new Uint8Array(N);
+    const usedD1 = new Uint8Array(2 * N);
+    const usedD2 = new Uint8Array(2 * N);
+    let nodes = 0;
+    const MAX_NODES = 300000;
+
+    function dfs(col) {
+      if (col === N) return true;
+      for (let r = 0; r < N; r++) {
+        const d1 = r - col + N, d2 = r + col;
+        if (!usedRow[r] && !usedD1[d1] && !usedD2[d2]) {
+          nodes++;
+          if (nodes > MAX_NODES) return false;
+          arr[col] = r; usedRow[r] = usedD1[d1] = usedD2[d2] = 1;
+          if (dfs(col + 1)) return true;
+          usedRow[r] = usedD1[d1] = usedD2[d2] = 0;
+        }
+      }
+      return false;
+    }
+    const ok = dfs(0);
+    if (ok) { queens = Array.from(arr); steps = nodes; lastAlgo = 'Backtracking DFS'; }
+    else { steps = nodes; lastAlgo = `Backtracking hit ${MAX_NODES} node cap`; }
+    render();
+  }
+
+  function render() {
+    const cell = cv.width / N;
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#1f2937' : '#111827';
+        ctx.fillRect(c * cell, r * cell, cell, cell);
+      }
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${Math.max(12, Math.floor(cell * 0.62))}px serif`;
+    for (let c = 0; c < N; c++) {
+      const r = queens[c];
+      const cf = conflictsFor(c, r);
+      if (cf > 0) {
+        ctx.fillStyle = 'rgba(248, 81, 73, 0.35)';
+        ctx.fillRect(c * cell, r * cell, cell, cell);
+      }
+      ctx.fillStyle = cf > 0 ? '#ff7b72' : '#3fb950';
+      ctx.fillText('♛', (c + 0.5) * cell, (r + 0.52) * cell);
+    }
+    const pairs = totalConflictPairs();
+    document.getElementById('infoBox').innerHTML =
+      `Board: <b>${N} × ${N}</b><br>` +
+      `Attacking Pairs: <b style="color:${pairs === 0 ? '#3fb950' : '#f85149'}">${pairs}</b><br>` +
+      `Last Solver: <b>${lastAlgo}</b><br>` +
+      `Steps / Nodes: <b>${steps}</b>`;
+  }
+
+  function randomize(doRender = true) {
+    N = +document.getElementById('nRange').value;
+    document.getElementById('nVal').textContent = N;
+    queens = Array.from({ length: N }, () => Math.floor(Math.random() * N));
+    steps = 0;
+    lastAlgo = 'Randomized';
+    if (doRender) render();
+  }
+
+  cv.addEventListener('click', (e) => {
+    const rect = cv.getBoundingClientRect();
+    const c = Math.floor(((e.clientX - rect.left) / rect.width) * N);
+    const r = Math.floor(((e.clientY - rect.top) / rect.height) * N);
+    if (c >= 0 && c < N && r >= 0 && r < N) {
+      queens[c] = r;
+      steps++;
+      lastAlgo = 'Manual Move';
+      render();
+    }
+  });
+
+  document.getElementById('nRange').addEventListener('input', () => randomize(true));
+  document.getElementById('shuffleBtn').addEventListener('click', () => randomize(true));
+  document.getElementById('mcStepBtn').addEventListener('click', () => { minConflictsStep(); render(); });
+  document.getElementById('mcSolveBtn').addEventListener('click', solveMinConflicts);
+  document.getElementById('btSolveBtn').addEventListener('click', solveBacktracking);
+  randomize(true);
+})();
+</script>
+</body>
+</html>

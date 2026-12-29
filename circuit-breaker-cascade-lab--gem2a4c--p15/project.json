@@ -1,0 +1,46 @@
+{
+  "slot": "P15",
+  "project_id": "circuit-breaker-cascade-lab--gem2a4c--p15",
+  "batch_id": "20261230-gem-2a4c",
+  "name": "Microservice Cascading Failure & Circuit Breaker Policies under Brownout Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "cb_lab.py",
+  "summary": "12-seed discrete-event microservice simulation comparing No_Breaker, Consec_Breaker, Sliding_Breaker, and latency-driven Adaptive_Limit under 60-tick downstream brownout with CRN arrival-cohort accounting.",
+  "references": [
+    {
+      "title": "Nygard (2018) Release It! Design and Deploy Production-Ready Software (2nd Ed.)",
+      "url": "https://pragprog.com/titles/mnee2/release-it-second-edition/"
+    },
+    {
+      "title": "Google SRE Book — Addressing Cascading Failures",
+      "url": "https://sre.google/sre-book/addressing-cascading-failures/"
+    },
+    {
+      "title": "Netflix TechBlog — Performance Under Load (Adaptive Concurrency Limits)",
+      "url": "https://netflixtechblog.medium.com/performance-under-load-3e6fa9a60581"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 112 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) flagged CRITICAL metric contamination (0.2-tick fast-fails mixed into P95), completion-vs-arrival tick healthy-cohort mismatch, stale HALF_OPEN probe hijacking, and error-driven Adaptive_Limit collapse."
+    },
+    {
+      "stage": "V3",
+      "summary": "Separated served-request P95 from overall P95, tagged arrival ticks with full drain, tracked explicit is_probe in HALF_OPEN, switched Adaptive_Limit to latency-based AIMD, added Sliding_Breaker pool-overflow trip, and fixed chart label overlap. Re-ran 12 seeds: breakers cut served P95 63.33% (15.0->5.5) and keep 88.08% healthy goodput, while Adaptive_Limit dominates (1.0 P95, 89.91% goodput). Verdict: 有条件成立."
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

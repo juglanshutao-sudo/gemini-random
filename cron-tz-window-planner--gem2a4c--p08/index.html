@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Offline Multi-Timezone Cron Maintenance Window &amp; DST Planner</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 16px; max-width: 1220px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .card h2 { font-size: 0.95rem; color: #58a6ff; }
+  label { font-size: 0.8rem; color: var(--muted); display: block; margin-bottom: 4px; }
+  input, select { width: 100%; background: #0d1117; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; }
+  button { background: #1f6feb; color: #fff; border: 1px solid #388bfd; border-radius: 6px; padding: 8px 12px; font-size: 0.83rem; font-weight: 600; cursor: pointer; align-self: flex-start; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.79rem; font-family: ui-monospace, monospace; }
+  th, td { border-bottom: 1px solid var(--border); padding: 7px 6px; text-align: left; }
+  th { color: var(--muted); }
+  .warn { background: rgba(248, 81, 73, 0.14); border: 1px solid #f85149; color: #ff7b72; border-radius: 6px; padding: 9px; font-size: 0.8rem; }
+  .ok { background: rgba(63, 185, 80, 0.14); border: 1px solid #3fb950; color: #7ee787; border-radius: 6px; padding: 9px; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Multi-Timezone Cron Maintenance Window &amp; DST Collision Planner</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Intl IANA Timezone Engine · DST Skip/Duplicate Guard · Business-Hour Overlap</span>
+</header>
+<main>
+  <section class="card">
+    <h2>Schedule Parameters</h2>
+    <div>
+      <label>Cron Expression (UTC, 5-field: min hour dom mon dow)</label>
+      <input id="cronIn" value="30 2 * * 0">
+    </div>
+    <div>
+      <label>Reference Start Date (UTC YYYY-MM-DD)</label>
+      <input id="dateIn" value="2026-03-01">
+    </div>
+    <div>
+      <label>Primary Local Timezone (for DST Hazard Check)</label>
+      <select id="tzSel">
+        <option value="America/New_York" selected>America/New_York (US Eastern)</option>
+        <option value="America/Los_Angeles">America/Los_Angeles (US Pacific)</option>
+        <option value="Europe/London">Europe/London (UK)</option>
+        <option value="Europe/Berlin">Europe/Berlin (Central Europe)</option>
+        <option value="Asia/Tokyo">Asia/Tokyo (No DST)</option>
+        <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
+      </select>
+    </div>
+    <div>
+      <label>Number of Upcoming Runs</label>
+      <input id="cntIn" type="number" min="3" max="20" value="8">
+    </div>
+    <button id="runBtn">Simulate Schedule &amp; DST Collisions</button>
+    <div id="dstAlert"></div>
+  </section>
+  <section class="card">
+    <h2>Upcoming Executions Across Regions</h2>
+    <div id="tableOut"></div>
+  </section>
+</main>
+<script>
+(() => {
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function parseField(str, min, max, isDow = false) {
+    const out = new Set();
+    if (!str) return null;
+    for (const part of str.split(',')) {
+      const segs = part.split('/');
+      if (segs.length > 2) return null;
+      const [rangeStr, stepStr] = segs;
+      if (!rangeStr) return null;
+      let step = 1;
+      if (segs.length === 2) {
+        if (!stepStr || !/^\d+$/.test(stepStr)) return null;
+        step = Number(stepStr);
+        if (step <= 0) return null;
+      }
+      let start = min, end = max;
+      if (rangeStr !== '*') {
+        const hi = isDow ? 7 : max;
+        if (rangeStr.includes('-')) {
+          const rsegs = rangeStr.split('-');
+          if (rsegs.length !== 2 || !/^\d+$/.test(rsegs[0]) || !/^\d+$/.test(rsegs[1])) return null;
+          const a = Number(rsegs[0]), b = Number(rsegs[1]);
+          if (a < min || b > hi || a > b) return null;
+          start = a; end = b;
+        } else {
+          if (!/^\d+$/.test(rangeStr)) return null;
+          const v = Number(rangeStr);
+          if (v < min || v > hi) return null;
+          start = v; end = segs.length === 2 ? max : v;
+        }
+      }
+      for (let v = start; v <= end; v += step) out.add(isDow && v === 7 ? 0 : v);
+    }
+    return out;
+  }
+
+  function parseCron(expr) {
+    const parts = expr.trim().split(/\s+/);
+    if (parts.length !== 5) return null;
+    const min = parseField(parts[0], 0, 59);
+    const hr = parseField(parts[1], 0, 23);
+    const dom = parseField(parts[2], 1, 31);
+    const mon = parseField(parts[3], 1, 12);
+    const dow = parseField(parts[4], 0, 6, true);
+    if (!min || !hr || !dom || !mon || !dow) return null;
+    return { min, hr, dom, mon, dow, domWild: parts[2] === '*', dowWild: parts[4] === '*' };
+  }
+
+  function fmtTz(date, tz) {
+    const dtf = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short'
+    });
+    return dtf.format(date);
+  }
+  function tzOffsetMin(date, tz) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+    }).formatToParts(date);
+    const m = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    const asUtc = Date.UTC(Number(m.year), Number(m.month) - 1, Number(m.day), Number(m.hour), Number(m.minute), Number(m.second));
+    return Math.round((asUtc - date.getTime()) / 60000);
+  }
+
+  function tzHour(date, tz) {
+    const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: '2-digit', hour12: false }).format(date));
+    return h % 24;
+  }
+
+  function run() {
+    const expr = document.getElementById('cronIn').value;
+    const startStr = document.getElementById('dateIn').value.trim();
+    const tz = document.getElementById('tzSel').value;
+    const maxRuns = Math.max(3, Math.min(20, Number(document.getElementById('cntIn').value) || 8));
+    const parsed = parseCron(expr);
+    const alertBox = document.getElementById('dstAlert');
+    const tblBox = document.getElementById('tableOut');
+
+    if (!parsed) {
+      alertBox.innerHTML = `<div class="warn">Invalid 5-field cron expression: ${escapeHtml(expr)}</div>`;
+      tblBox.innerHTML = '';
+      return;
+    }
+    const base = new Date(`${startStr}T00:00:00Z`);
+    if (Number.isNaN(base.getTime())) {
+      alertBox.innerHTML = `<div class="warn">Invalid start date (use YYYY-MM-DD).</div>`;
+      tblBox.innerHTML = '';
+      return;
+    }
+
+    const runs = [];
+    let t = base.getTime();
+    const limit = t + 366 * 86400000;
+    while (runs.length < maxRuns && t <= limit) {
+      const d = new Date(t);
+      const m = d.getUTCMonth() + 1, day = d.getUTCDate(), w = d.getUTCDay();
+      const domMatch = parsed.dom.has(day), dowMatch = parsed.dow.has(w);
+      const dayOk = (parsed.domWild && parsed.dowWild) ? true : (parsed.domWild ? dowMatch : (parsed.dowWild ? domMatch : (domMatch || dowMatch)));
+      if (parsed.mon.has(m) && dayOk && parsed.hr.has(d.getUTCHours()) && parsed.min.has(d.getUTCMinutes())) {
+        runs.push(d);
+      }
+      t += 60000;
+    }
+
+    // Detect DST offset shifts across the generated window
+    let dstShifts = 0;
+    let prevOff = null;
+    const rows = runs.map((d, idx) => {
+      const localStr = fmtTz(d, tz);
+      const tok = localStr.split(' ').pop();
+      const shifted = prevOff !== null && tok !== prevOff;
+      if (shifted) dstShifts++;
+      prevOff = tok;
+      const tokyoH = tzHour(d, 'Asia/Tokyo');
+      const nyH = tzHour(d, 'America/New_York');
+      const lonH = tzHour(d, 'Europe/London');
+      const bizHit = [];
+      if (nyH >= 9 && nyH < 17) bizHit.push('NYC');
+      if (lonH >= 9 && lonH < 17) bizHit.push('LON');
+      if (tokyoH >= 9 && tokyoH < 17) bizHit.push('TYO');
+      return `<tr>
+        <td>#${idx + 1}</td>
+        <td>${d.toISOString().slice(0, 16).replace('T', ' ')}Z</td>
+        <td>${escapeHtml(localStr)}${shifted ? ' <b>(DST SHIFT)</b>' : ''}</td>
+        <td>${escapeHtml(fmtTz(d, 'Asia/Tokyo'))}</td>
+        <td>${bizHit.length ? `<span style="color:#ff7b72">Hits ${bizHit.join(', ')}</span>` : '<span style="color:#3fb950">Off-hours globally</span>'}</td>
+      </tr>`;
+    });
+
+    const localRisk = parsed.hr.has(1) || parsed.hr.has(2);
+    alertBox.innerHTML = dstShifts > 0
+      ? `<div class="warn">Detected <b>${dstShifts}</b> DST offset transition(s) in ${escapeHtml(tz)} during this window! Running cron in UTC avoids skipped/duplicated local 02:00 triggers.</div>`
+      : `<div class="ok">0 DST transitions in this window for ${escapeHtml(tz)}.${localRisk ? ' (Note: UTC hours 01–02 are safe, whereas local-TZ 02:00 crons risk DST skip/double-fire.)' : ''}</div>`;
+
+    tblBox.innerHTML = `<table>
+      <thead><tr><th>Run</th><th>UTC Time</th><th>${escapeHtml(tz)}</th><th>Asia/Tokyo</th><th>Business-Hour Impact</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table>`;
+  }
+
+  document.getElementById('runBtn').addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>

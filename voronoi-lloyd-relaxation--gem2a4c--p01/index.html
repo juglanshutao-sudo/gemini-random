@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lloyd's Algorithm Centroidal Voronoi Relaxation Lab</title>
+<style>
+  :root { --bg: #0d1117; --panel: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  header h1 { font-size: 1.08rem; }
+  main { display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px; flex: 1; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  canvas { border: 1px solid var(--border); border-radius: 6px; background: #090d12; max-width: 100%; height: auto; }
+  .sidebar { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .ctrl { display: flex; flex-direction: column; gap: 5px; }
+  .ctrl label { font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, select { background: #21262d; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 7px 11px; font-size: 0.82rem; cursor: pointer; }
+  button.primary { background: #1f6feb; border-color: #388bfd; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 0.8rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lloyd's Algorithm: Centroidal Voronoi Relaxation Lab</h1>
+  <span style="font-size:0.84rem;color:#8b949e">Iterative CVT Energy Minimization &amp; Blue-Noise Stippling</span>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="cv" width="480" height="480"></canvas>
+    <canvas id="chart" width="480" height="110"></canvas>
+  </section>
+  <aside class="sidebar">
+    <div class="row">
+      <button id="stepBtn" class="primary">Relax 1 Step</button>
+      <button id="runBtn">Auto Relax</button>
+      <button id="resetBtn">Reset Seeds</button>
+    </div>
+    <div class="ctrl">
+      <label>Site Count K <span id="kVal">42</span></label>
+      <input id="kRange" type="range" min="12" max="90" step="2" value="42">
+    </div>
+    <div class="ctrl">
+      <label>Initial Distribution</label>
+      <select id="distSel">
+        <option value="clustered">Clustered (High Energy)</option>
+        <option value="uniform">Uniform Random</option>
+        <option value="ring">Off-Center Ring</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>Density Weighting</label>
+      <select id="weightSel">
+        <option value="uniform">Uniform Density ρ(x)=1</option>
+        <option value="radial">Radial Focus ρ(x)=1+3e^(-r²)</option>
+      </select>
+    </div>
+    <div class="stat" id="infoBox"></div>
+  </aside>
+</main>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const chart = document.getElementById('chart');
+  const cctx = chart.getContext('2d');
+  const GRID = 160;
+  const W = cv.width, H = cv.height;
+  const off = document.createElement('canvas');
+  off.width = GRID; off.height = GRID;
+  const octx = off.getContext('2d');
+  const imgData = octx.createImageData(GRID, GRID);
+
+  let sites = [];
+  let colors = [];
+  let owner = new Int16Array(GRID * GRID);
+  let iter = 0;
+  let energyHist = [];
+  let autoTimer = null;
+
+  function mulberry32(a) {
+    return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  function density(gx, gy) {
+    if (document.getElementById('weightSel').value === 'uniform') return 1.0;
+    const dx = (gx / GRID - 0.5) * 2.5, dy = (gy / GRID - 0.5) * 2.5;
+    return 1.0 + 3.0 * Math.exp(-(dx * dx + dy * dy));
+  }
+
+  function assignAndEnergy() {
+    const K = sites.length;
+    let totalE = 0;
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        let best = 0, bestD = Infinity;
+        for (let k = 0; k < K; k++) {
+          const dx = x + 0.5 - sites[k][0];
+          const dy = y + 0.5 - sites[k][1];
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD) { bestD = d2; best = k; }
+        }
+        owner[y * GRID + x] = best;
+        totalE += density(x, y) * bestD;
+      }
+    }
+    return totalE / (GRID * GRID);
+  }
+
+  function lloydStep() {
+    const K = sites.length;
+    const sx = new Float64Array(K), sy = new Float64Array(K), sw = new Float64Array(K);
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const k = owner[y * GRID + x];
+        const w = density(x, y);
+        sx[k] += (x + 0.5) * w;
+        sy[k] += (y + 0.5) * w;
+        sw[k] += w;
+      }
+    }
+    let maxShift = 0;
+    for (let k = 0; k < K; k++) {
+      if (sw[k] > 0) {
+        const nx = sx[k] / sw[k], ny = sy[k] / sw[k];
+        maxShift = Math.max(maxShift, Math.hypot(nx - sites[k][0], ny - sites[k][1]));
+        sites[k][0] = nx;
+        sites[k][1] = ny;
+      }
+    }
+    iter++;
+    const e = assignAndEnergy();
+    energyHist.push(e);
+    render(maxShift);
+    return maxShift;
+  }
+
+  function render(lastShift = 0) {
+    const d = imgData.data;
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const idx = y * GRID + x;
+        const k = owner[idx];
+        const edge = (x + 1 < GRID && owner[idx + 1] !== k) || (y + 1 < GRID && owner[idx + GRID] !== k);
+        const col = colors[k];
+        const p = idx * 4;
+        d[p] = edge ? 18 : col[0];
+        d[p + 1] = edge ? 24 : col[1];
+        d[p + 2] = edge ? 32 : col[2];
+        d[p + 3] = 255;
+      }
+    }
+    octx.putImageData(imgData, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(off, 0, 0, W, H);
+
+    const scale = W / GRID;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#0d1117';
+    ctx.lineWidth = 1.5;
+    for (const [x, y] of sites) {
+      ctx.beginPath();
+      ctx.arc(x * scale, y * scale, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Draw CVT Energy Decay Curve
+    cctx.fillStyle = '#090d12';
+    cctx.fillRect(0, 0, chart.width, chart.height);
+    if (energyHist.length > 0) {
+      const eMax = Math.max(...energyHist, 1);
+      const eMin = Math.min(...energyHist) * 0.9;
+      cctx.strokeStyle = '#388bfd';
+      cctx.lineWidth = 2;
+      cctx.beginPath();
+      energyHist.forEach((v, i) => {
+        const px = 12 + (i / Math.max(1, energyHist.length - 1)) * (chart.width - 24);
+        const py = chart.height - 14 - ((v - eMin) / Math.max(1e-6, eMax - eMin)) * (chart.height - 32);
+        if (i === 0) cctx.moveTo(px, py); else cctx.lineTo(px, py);
+      });
+      cctx.stroke();
+      cctx.fillStyle = '#8b949e';
+      cctx.font = '11px ui-monospace, monospace';
+      cctx.fillText(`CVT Energy E = ${energyHist[energyHist.length - 1].toFixed(2)} (Start: ${energyHist[0].toFixed(2)})`, 12, 16);
+    }
+
+    const e0 = energyHist[0] || 1, eNow = energyHist[energyHist.length - 1] || 1;
+    const drop = ((1 - eNow / e0) * 100).toFixed(1);
+    document.getElementById('infoBox').innerHTML =
+      `Iteration: <b>${iter}</b><br>` +
+      `Sites K: <b>${sites.length}</b><br>` +
+      `CVT Energy: <b>${eNow.toFixed(2)}</b> (-${drop}%)<br>` +
+      `Max Centroid Shift: <b>${lastShift.toFixed(3)} px</b>`;
+  }
+
+  function reset() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; document.getElementById('runBtn').textContent = 'Auto Relax'; }
+    const K = +document.getElementById('kRange').value;
+    document.getElementById('kVal').textContent = K;
+    const dist = document.getElementById('distSel').value;
+    const rand = mulberry32(42 + K * 7);
+    sites = [];
+    colors = [];
+    for (let k = 0; k < K; k++) {
+      let x, y;
+      if (dist === 'clustered') {
+        x = GRID * 0.25 + rand() * GRID * 0.45;
+        y = GRID * 0.25 + rand() * GRID * 0.45;
+      } else if (dist === 'ring') {
+        const ang = (k / K) * Math.PI * 2 + rand() * 0.15;
+        const rad = GRID * (0.28 + rand() * 0.08);
+        x = GRID * 0.55 + Math.cos(ang) * rad;
+        y = GRID * 0.45 + Math.sin(ang) * rad;
+      } else {
+        x = 6 + rand() * (GRID - 12);
+        y = 6 + rand() * (GRID - 12);
+      }
+      sites.push([x, y]);
+      const hue = (k * 137.508) % 360;
+      const c = hslToRgb(hue / 360, 0.42, 0.34);
+      colors.push(c);
+    }
+    iter = 0;
+    energyHist = [assignAndEnergy()];
+    render(0);
+  }
+
+  function hslToRgb(h, s, l) {
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const f = t => {
+      if (t < 0) t += 1; if (t > 1) t -= 1;
+      if (t < 1/6) return p + (q - p) * 6 * t;
+      if (t < 1/2) return q;
+      if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+      return p;
+    };
+    return [Math.round(f(h + 1/3) * 255), Math.round(f(h) * 255), Math.round(f(h - 1/3) * 255)];
+  }
+
+  document.getElementById('stepBtn').addEventListener('click', lloydStep);
+  document.getElementById('resetBtn').addEventListener('click', reset);
+  document.getElementById('kRange').addEventListener('input', reset);
+  document.getElementById('distSel').addEventListener('change', reset);
+  document.getElementById('weightSel').addEventListener('change', () => { energyHist = [assignAndEnergy()]; render(0); });
+  document.getElementById('runBtn').addEventListener('click', (e) => {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; e.target.textContent = 'Auto Relax'; return; }
+    e.target.textContent = 'Stop';
+    autoTimer = setInterval(() => {
+      const shift = lloydStep();
+      if (shift < 0.08 || iter >= 40) { clearInterval(autoTimer); autoTimer = null; e.target.textContent = 'Auto Relax'; }
+    }, 110);
+  });
+
+  reset();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "slot": "P11",
+  "project_id": "calibration-temperature-ece-lab--gem2a4c--p11",
+  "batch_id": "20261230-gem-2a4c",
+  "name": "Post-Hoc Probability Calibration under i.i.d. Overconfidence vs Covariate Shift Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "calib_lab.py",
+  "summary": "12-seed exploratory benchmark comparing Uncalibrated, Temperature Scaling, Vector Scaling, and Laplace-smoothed Histogram Binning on 10-class overconfident logits (gamma=2.6) and noise-shifted OOD inputs (noise_sd=1.6).",
+  "references": [
+    {
+      "title": "Guo, Pleiss, Sun & Weinberger (2017) On Calibration of Modern Neural Networks, ICML",
+      "url": "https://arxiv.org/abs/1706.04599"
+    },
+    {
+      "title": "Ovadia et al. (2019) Can You Trust Your Model's Uncertainty? Evaluating Predictive Uncertainty Under Dataset Shift, NeurIPS",
+      "url": "https://arxiv.org/abs/1906.02530"
+    },
+    {
+      "title": "Kull et al. (2019) Beyond Temperature Scaling: Obtaining Well-Calibrated Multiclass Probabilities with Dirichlet Calibration, NeurIPS",
+      "url": "https://arxiv.org/abs/1910.12656"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 112 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) flagged a CRITICAL DGP bug in V1 where gamma=2.6 was near Bayes-optimal mu=2.35 (T*=1.106), weak unsmoothed Histogram Binning, and inaccurate +60% variance wording."
+    },
+    {
+      "stage": "V3",
+      "summary": "Fixed DGP to apply gamma=2.6 overconfidence onto exact Bayes-optimal base logits (mean fitted T=2.595), added Laplace-smoothed Histogram Binning and exact per-seed accuracy checks. Re-ran 12 seeds: i.i.d. ECE cut 85.26% (0.1465->0.0216), exact accuracy preserved (0.7744), NLL beats Hist Binning (0.6652 vs 0.8774), OOD shift ECE explodes 12.82x (0.0216->0.2769). Verdict: 成立."
+    }
+  ],
+  "official_verdict": "成立"
+}

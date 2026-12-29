@@ -1,0 +1,46 @@
+{
+  "slot": "P13",
+  "project_id": "imbalanced-threshold-vs-smote-lab--gem2a4c--p13",
+  "batch_id": "20261230-gem-2a4c",
+  "name": "19:1 Imbalanced Classification: Threshold Tuning vs Class Weighting vs SMOTE Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "imbalance_lab.py",
+  "summary": "12-seed exploratory benchmark on 19:1 (5% positive) imbalanced classification comparing Base (t=0.5), Threshold Tuning, Class-Weighted (t=0.5 & tuned), and SMOTE (t=0.5 & tuned) on F1, PR-AUC, and Brier calibration.",
+  "references": [
+    {
+      "title": "Chawla, Bowyer, Hall & Kegelmeyer (2002) SMOTE: Synthetic Minority Over-sampling Technique, JAIR",
+      "url": "https://arxiv.org/abs/1106.1813"
+    },
+    {
+      "title": "Elor & Averbuch-Elor (2022) To SMOTE, or not to SMOTE?, arXiv",
+      "url": "https://arxiv.org/abs/2201.08528"
+    },
+    {
+      "title": "Dal Pozzolo et al. (2015) Calibrating Probability with Undersampling for Unbalanced Classification, IEEE SSCI",
+      "url": "https://ieeexplore.ieee.org/document/7376606"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Zero-overlap verification against 112 historical projects, lab/coordination claim registration, and isolated batch branch creation."
+    },
+    {
+      "stage": "V1",
+      "summary": "Full core implementation, unit self-tests / numerical verifiers, and multi-seed reproducible benchmarks."
+    },
+    {
+      "stage": "V2",
+      "summary": "All 3 Independent Reviewers (A, B, C) flagged a CRITICAL fairness bug in V1 where Class_Weighted and SMOTE were evaluated only at hardcoded t=0.5 while Threshold_Tuned optimized t on validation data."
+    },
+    {
+      "stage": "V3",
+      "summary": "Added CW_Tuned and SMOTE_Tuned alongside fixed t=0.5 baselines and re-ran 12 seeds: all three tuned methods gain +0.24 to +0.25 F1 over Base_t05 (0.2097 -> 0.4575 / 0.4634 / 0.4508), while CW (3.35x) and SMOTE (3.23x) distort Brier score without improving PR-AUC (-0.0045). Verdict: 成立."
+    }
+  ],
+  "official_verdict": "成立"
+}
