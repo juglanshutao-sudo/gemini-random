@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Bezier & Spring Motion Lab</title>
+<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px;gap:12px}canvas{background:#020617;border:1px solid #334155;border-radius:10px}</style>
+</head>
+<body>
+<h2>CSS Cubic-Bezier & RK4 Spring Motion Lab</h2>
+<div>Stiffness: <input id="k" type="range" min="50" max="400" value="180"> Damping: <input id="c" type="range" min="4" max="45" value="14"> <span id="info"></span></div>
+<canvas id="cv" width="560" height="320"></canvas>
+<script src="src/motion_curves.js"></script>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+function draw(){
+  const k=Number(document.getElementById('k').value),c=Number(document.getElementById('c').value);
+  const sp=simulateSpring({stiffness:k,damping:c});
+  const bz=cubicBezier(0.22,1,0.36,1);
+  ctx.clearRect(0,0,560,320);
+  ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(40,80);ctx.lineTo(520,80);ctx.stroke();
+  ctx.strokeStyle='#38bdf8';ctx.lineWidth=2.2;ctx.beginPath();
+  sp.points.forEach((p,i)=>{const px=40+(p.t/sp.settleTime)*480,py=260-p.x*180;i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.stroke();
+  ctx.strokeStyle='#a855f7';ctx.setLineDash([5,4]);ctx.beginPath();
+  for(let i=0;i<=100;i++){const u=i/100,px=40+u*480,py=260-bz(u)*180;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.stroke();ctx.setLineDash([]);
+  document.getElementById('info').textContent=`Overshoot: ${sp.overshootPct.toFixed(1)}% | Settle: ${sp.settleTime.toFixed(2)}s | zeta=${sp.dampingRatio.toFixed(2)}`;
+}
+document.getElementById('k').oninput=draw;document.getElementById('c').oninput=draw;draw();
+</script>
+</body></html>
