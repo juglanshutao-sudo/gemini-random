@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Boids Flocking &amp; Predator Ecosystem</title>
+<style>
+  :root{--bg:#060913;--panel:#0f172a;--line:#1e293b;--fg:#e2e8f0;--muted:#94a3b8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:Inter,system-ui,sans-serif;display:grid;grid-template-columns:270px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{margin:0;font-size:17px}
+  p{margin:0;font-size:12px;color:var(--muted)}
+  label{font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  input[type=range],button{width:100%}
+  button{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#1e293b;color:var(--fg);cursor:pointer;font-size:12.5px}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#020617;border:1px solid var(--line);border-radius:12px;max-width:100%;height:auto;cursor:crosshair}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Boids Flocking Ecosystem</h1>
+  <p>Toroidal Reynolds flocking (minimum-image separation, alignment, cohesion) with predator evasion. Click canvas to place predator.</p>
+  <label>Separation <span id="sepV">1.6</span></label>
+  <input id="sep" type="range" min="0" max="3" step="0.1" value="1.6" />
+  <label>Alignment <span id="aliV">1.1</span></label>
+  <input id="ali" type="range" min="0" max="3" step="0.1" value="1.1" />
+  <label>Cohesion <span id="cohV">1.0</span></label>
+  <input id="coh" type="range" min="0" max="3" step="0.1" value="1.0" />
+  <label>Boid Count <span id="cntV">140</span></label>
+  <input id="cnt" type="range" min="40" max="260" step="10" value="140" />
+  <button id="btnTrails">Toggle Trails: ON</button>
+  <button id="btnPred">Toggle Predator: ON</button>
+  <button id="btnReset">Respawn Flock</button>
+  <button id="btnExport">Export PNG</button>
+  <p id="stats">Flock: 140 | Avg Speed: 0.0</p>
+</aside>
+<main><canvas id="cv" width="760" height="520"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+let boids = [], pred = {x: W/2, y: H/2, vx: 1.5, vy: 1.1, active: true}, trails = true;
+
+function torusDelta(d, span) {
+  if (d > span * 0.5) return d - span;
+  if (d < -span * 0.5) return d + span;
+  return d;
+}
+
+function spawn(n) {
+  boids = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    boids.push({x: Math.random()*W, y: Math.random()*H, vx: Math.cos(a)*2.2, vy: Math.sin(a)*2.2, hue: 190 + Math.random()*40});
+  }
+}
+
+function step() {
+  const sepW = Number(document.getElementById('sep').value);
+  const aliW = Number(document.getElementById('ali').value);
+  const cohW = Number(document.getElementById('coh').value);
+  const percep = 54, sepDist = 22, maxSpd = 3.6, minSpd = 1.4;
+
+  if (pred.active && boids.length) {
+    let bestDx = 0, bestDy = 0, bestD2 = 1e12;
+    for (const b of boids) {
+      const dx = torusDelta(b.x - pred.x, W), dy = torusDelta(b.y - pred.y, H);
+      const d2 = dx*dx + dy*dy;
+      if (d2 < bestD2) { bestD2 = d2; bestDx = dx; bestDy = dy; }
+    }
+    const dm = Math.sqrt(bestD2) || 1;
+    pred.vx += (bestDx / dm) * 0.14; pred.vy += (bestDy / dm) * 0.14;
+    const ps = Math.hypot(pred.vx, pred.vy) || 1;
+    if (ps > 2.9) { pred.vx = pred.vx/ps*2.9; pred.vy = pred.vy/ps*2.9; }
+    pred.x = (pred.x + pred.vx + W) % W;
+    pred.y = (pred.y + pred.vy + H) % H;
+  }
+
+  let speedSum = 0;
+  for (let i = 0; i < boids.length; i++) {
+    const b = boids[i];
+    let sx=0, sy=0, ax=0, ay=0, cx=0, cy=0, n=0;
+    for (let j = 0; j < boids.length; j++) {
+      if (i === j) continue;
+      const o = boids[j];
+      const dx = torusDelta(o.x - b.x, W), dy = torusDelta(o.y - b.y, H);
+      const d2 = dx*dx + dy*dy;
+      if (d2 > 0 && d2 < percep*percep) {
+        const d = Math.sqrt(d2);
+        ax += o.vx; ay += o.vy;
+        cx += dx; cy += dy;
+        if (d < sepDist) {
+          const w = (sepDist - d) / (d * sepDist);
+          sx -= dx * w; sy -= dy * w;
+        }
+        n++;
+      }
+    }
+    if (n > 0) {
+      ax = (ax/n - b.vx) * 0.05 * aliW;
+      ay = (ay/n - b.vy) * 0.05 * aliW;
+      cx = (cx/n * 0.004) * cohW;
+      cy = (cy/n * 0.004) * cohW;
+      b.vx += sx * 0.35 * sepW + ax + cx;
+      b.vy += sy * 0.35 * sepW + ay + cy;
+    }
+    if (pred.active) {
+      const pdx = torusDelta(b.x - pred.x, W), pdy = torusDelta(b.y - pred.y, H);
+      const pd = Math.hypot(pdx, pdy);
+      if (pd > 0 && pd < 110) {
+        b.vx += (pdx / pd) * 0.45;
+        b.vy += (pdy / pd) * 0.45;
+      }
+    }
+    const spd = Math.hypot(b.vx, b.vy) || 1;
+    const clamped = Math.max(minSpd, Math.min(maxSpd, spd));
+    b.vx = b.vx / spd * clamped;
+    b.vy = b.vy / spd * clamped;
+    b.x = (b.x + b.vx + W) % W;
+    b.y = (b.y + b.vy + H) % H;
+    speedSum += clamped;
+  }
+
+  ctx.fillStyle = trails ? 'rgba(2, 6, 23, 0.22)' : '#020617';
+  ctx.fillRect(0, 0, W, H);
+  for (const b of boids) {
+    const ang = Math.atan2(b.vy, b.vx);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang);
+    ctx.fillStyle = `hsl(${b.hue}, 85%, 65%)`;
+    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, 3.5); ctx.lineTo(-3, 0); ctx.lineTo(-5, -3.5); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  if (pred.active) {
+    const pang = Math.atan2(pred.vy, pred.vx);
+    ctx.save(); ctx.translate(pred.x, pred.y); ctx.rotate(pang);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-8, 6); ctx.lineTo(-4, 0); ctx.lineTo(-8, -6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  document.getElementById('stats').textContent = `Flock: ${boids.length} | Avg Speed: ${(speedSum / Math.max(1, boids.length)).toFixed(2)}`;
+  requestAnimationFrame(step);
+}
+
+['sep','ali','coh'].forEach(id => document.getElementById(id).addEventListener('input', e => { document.getElementById(id+'V').textContent = e.target.value; }));
+document.getElementById('cnt').addEventListener('input', e => { document.getElementById('cntV').textContent = e.target.value; spawn(Number(e.target.value)); });
+document.getElementById('btnTrails').addEventListener('click', e => { trails = !trails; e.target.textContent = `Toggle Trails: ${trails?'ON':'OFF'}`; });
+document.getElementById('btnPred').addEventListener('click', e => { pred.active = !pred.active; e.target.textContent = `Toggle Predator: ${pred.active?'ON':'OFF'}`; });
+document.getElementById('btnReset').addEventListener('click', () => spawn(Number(document.getElementById('cnt').value)));
+document.getElementById('btnExport').addEventListener('click', () => { const a = document.createElement('a'); a.download = 'boids-flock.png'; a.href = cv.toDataURL('image/png'); a.click(); });
+cv.addEventListener('click', e => {
+  const r = cv.getBoundingClientRect();
+  pred.x = (e.clientX - r.left) / r.width * W;
+  pred.y = (e.clientY - r.top) / r.height * H;
+  pred.active = true;
+  document.getElementById('btnPred').textContent = 'Toggle Predator: ON';
+});
+spawn(140);
+step();
+</script>
+</body>
+</html>

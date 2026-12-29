@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 48 / 48，探索 12，真实需求 15）
+## 作品总览（已完成 64 / 64，探索 16，真实需求 20）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,22 @@
 | P14 | `PID vs LQR Inverted Pendulum Studio` | F () | 常规 | V0 | 已完成 | 1 | `pid-inverted-pendulum--gem4c8d--p14/` |
 | P15 | `Epidemic Gossip Protocol Scaling Lab (Push vs Pull vs Push-Pull)` | E () | 探索 | V0 | 已完成 | 3 | `gossip-epidemic-sim--gem4c8d--p15/` |
 | P16 | `Consistent Hash Ring with Bounded Load` | G () | 常规 | V0 | 已完成 | 1 | `consistent-hash-ring--gem4c8d--p16/` |
+| P01 | `Boids Flocking Ecosystem (Toroidal Reynolds Flocking + Predator)` | A () | 常规 | V0 | 已完成 | 1 | `boids-flocking-ecosystem--gem6e1f--p01/` |
+| P02 | `Mandelbrot & Linked Julia Fractal Explorer` | A () | 常规 | V0 | 已完成 | 1 | `mandelbrot-julia-explorer--gem6e1f--p02/` |
+| P03 | `Nonogram Picross Forge` | B () | 常规 | V0 | 已完成 | 1 | `nonogram-picross-forge--gem6e1f--p03/` |
+| P04 | `Lights Out Matrix Lab (GF(2) Optimal Null-Space Solver)` | B () | 常规 | V0 | 已完成 | 1 | `lights-out-matrix-lab--gem6e1f--p04/` |
+| P05 | `Dockerfile Lint Guard CLI` | C () | 需求 | V0 | 已完成 | 1 | `dockerfile-lint-guard--gem6e1f--p05/` |
+| P06 | `OpenAPI 3.x Breaking-Change Diff CLI` | C () | 需求 | V0 | 已完成 | 1 | `openapi-breaking-diff--gem6e1f--p06/` |
+| P07 | `SemVer & Conventional Commits Changelog Generator CLI` | C () | 需求 | V0 | 已完成 | 1 | `semver-changelog-gen--gem6e1f--p07/` |
+| P08 | `Offline JWT Inspector & WebCrypto HS256 Auditor` | C () | 需求 | V0 | 已完成 | 1 | `jwt-inspector-audit--gem6e1f--p08/` |
+| P09 | `Markdown Slide Studio & Themed HTML Deck Exporter` | D () | 常规 | V0 | 已完成 | 1 | `markdown-slide-studio--gem6e1f--p09/` |
+| P10 | `Offline Prompt Injection & Jailbreak Static Guard CLI` | D () | 需求 | V0 | 已完成 | 1 | `prompt-injection-guard--gem6e1f--p10/` |
+| P11 | `Optimizer Landscape Lab (SGD vs Momentum vs RMSProp vs Adam on Rosenbrock)` | E () | 探索 | V0 | 已完成 | 3 | `optimizer-landscape-lab--gem6e1f--p11/` |
+| P12 | `Cache Eviction Lab (LRU vs LFU vs 2Q under Scan Bursts & Hotspot Shift)` | E () | 探索 | V0 | 已完成 | 3 | `cache-eviction-lab--gem6e1f--p12/` |
+| P13 | `Streaming Sketch Lab (HyperLogLog vs KMV & CMS vs Conservative Update)` | E () | 探索 | V0 | 已完成 | 3 | `sketch-cardinality-lab--gem6e1f--p13/` |
+| P14 | `Spring-Mass Verlet Cloth Physics Simulator` | F () | 常规 | V0 | 已完成 | 1 | `spring-mass-cloth-sim--gem6e1f--p14/` |
+| P15 | `TCP Congestion Control Lab (AIMD Reno vs Delay-Based Vegas)` | E () | 探索 | V0 | 已完成 | 3 | `tcp-congestion-sim--gem6e1f--p15/` |
+| P16 | `Rate Limiter Benchmark & Core Implementations` | G () | 常规 | V0 | 已完成 | 1 | `rate-limiter-bench--gem6e1f--p16/` |
 | P01 | `Chronos Caustics` | A (视觉与交互作品) | 常规 | V3 | 已完成 | 1 | `chronos-caustics--gem7f4a--p01/` |
 | P02 | `Polyrhythm Pendulum Loom` | A (视觉与交互作品) | 常规 | V3 | 已完成 | 1 | `polyrhythm-pendulum-loom--gem7f4a--p02/` |
 | P03 | `Tectonic Relay` | B (游戏与互动体验) | 常规 | V3 | 已完成 | 1 | `tectonic-relay--gem7f4a--p03/` |
