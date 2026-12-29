@@ -74,7 +74,7 @@ class SandWorld {
               if (this.get(x + d, y) === EMPTY) { swap(x, y, x + d, y); break; }
             }
           }
-
+        }
       }
     }
     // Top-down for rising steam
