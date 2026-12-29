@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>MIDI Chord Voicing & Arpeggiator Studio</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; max-width: 780px; margin: auto; }
+  input, button { padding: 8px 12px; border-radius: 6px; border: 1px solid #334155; }
+  button { background: #38bdf8; color: #0f172a; font-weight: 700; cursor: pointer; border: none; }
+  pre { background: #1e293b; padding: 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <h2>MIDI Chord Voicing Optimizer & SMF Type-0 Exporter</h2>
+  <input id="prog" value="Dm7, G7, Cmaj7, Am7" size="32" />
+  <button id="run">Optimize & Export .mid</button>
+  <pre id="out"></pre>
+<script type="module">
+import { optimizeProgression, exportSMFType0 } from "./src/midi_voicing.js";
+function update(download = false) {
+  const chords = document.getElementById("prog").value.split(",").map(s => s.trim()).filter(Boolean);
+  const res = optimizeProgression(chords);
+  const bytes = exportSMFType0(res.voicings, { bpm: 112, arpeggiate: true });
+  document.getElementById("out").textContent = `Optimal Voice-Leading Cost: ${res.totalCost} semitones\nVoicings (MIDI): ${JSON.stringify(res.voicings)}\nSMF Type-0 Size: ${bytes.length} bytes`;
+  if (download) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "audio/midi" }));
+    a.download = "progression.mid";
+    a.click();
+  }
+}
+document.getElementById("run").onclick = () => update(true);
+update(false);
+</script>
+</body>
+</html>
