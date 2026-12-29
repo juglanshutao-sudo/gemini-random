@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OKLCH Contrast Forge — Accessible Design Token Studio (P08)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:300px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range], select { width:100%; background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:5px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:7px; padding:8px; font-weight:600; cursor:pointer; }
+  main { padding:18px; overflow-y:auto; display:flex; flex-direction:column; gap:16px; }
+  .ramp { display:grid; grid-template-columns:repeat(9, 1fr); gap:8px; }
+  .swatch { border-radius:10px; padding:12px 8px; min-height:110px; display:flex; flex-direction:column; justify-content:space-between; font-family:ui-monospace,monospace; font-size:11px; border:1px solid rgba(255,255,255,0.1); }
+  .badge { font-size:10px; font-weight:700; padding:2px 5px; border-radius:4px; background:rgba(0,0,0,0.35); width:fit-content; }
+  pre { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:12px; font-size:12px; overflow-x:auto; color:#cbd5e1; margin:0; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>OKLCH Contrast Forge</h1>
+    <div class="sub">Perceptual Palette & WCAG 2.1 Audit Studio (P08)</div>
+  </div>
+  <div class="card">
+    <h2>OKLCH Seed Axes</h2>
+    <label>Hue H° <span id="hVal">245°</span></label>
+    <input id="hSlider" type="range" min="0" max="360" step="1" value="245" />
+    <label>Peak Chroma C <span id="cVal">0.16</span></label>
+    <input id="cSlider" type="range" min="0.02" max="0.28" step="0.01" value="0.16" />
+    <label>CVD Simulation</label>
+    <select id="cvdSel">
+      <option value="none">Normal Trichromacy</option>
+      <option value="protan">Protanopia (Red-Blind)</option>
+      <option value="deutan">Deuteranopia (Green-Blind)</option>
+      <option value="tritan">Tritanopia (Blue-Blind)</option>
+    </select>
+    <button id="btnCopy">Copy CSS Tokens</button>
+  </div>
+</aside>
+<main>
+  <div id="ramp" class="ramp"></div>
+  <div>
+    <h3 style="margin:0 0 8px;font-size:13px;color:var(--accent)">Generated CSS Custom Properties (OKLCH + sRGB Fallback)</h3>
+    <pre id="cssOut"></pre>
+  </div>
+</main>
+<script>
+(() => {
+  const STEPS = [
+    { name:'50', L:0.97, cScale:0.22 }, { name:'100', L:0.92, cScale:0.42 }, { name:'200', L:0.84, cScale:0.68 },
+    { name:'300', L:0.74, cScale:0.88 }, { name:'400', L:0.64, cScale:1.00 }, { name:'500', L:0.54, cScale:1.00 },
+    { name:'600', L:0.44, cScale:0.92 }, { name:'700', L:0.35, cScale:0.78 }, { name:'800', L:0.24, cScale:0.56 },
+  ];
+
+  // Exact Björn Ottosson OKLab -> Linear sRGB -> sRGB conversion
+  function oklchToSrgb(L, C, Hdeg) {
+    const h = Hdeg * Math.PI / 180;
+    const a = C * Math.cos(h), b = C * Math.sin(h);
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.2914855480 * b;
+    const l = l_*l_*l_, m = m_*m_*m_, s = s_*s_*s_;
+    let r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    let g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    let bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const enc = (v) => v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1/2.4) - 0.055;
+    return [enc(clamp01(r)), enc(clamp01(g)), enc(clamp01(bl))];
+  }
+
+  function simCvd([r, g, b], mode) {
+    if (mode === 'protan') return [0.567*r + 0.433*g, 0.558*r + 0.442*g, 0.242*g + 0.758*b];
+    if (mode === 'deutan') return [0.625*r + 0.375*g, 0.70*r + 0.30*g, 0.30*g + 0.70*b];
+    if (mode === 'tritan') return [0.95*r + 0.05*g, 0.433*g + 0.567*b, 0.475*g + 0.525*b];
+    return [r, g, b];
+  }
+
+  function relLum([r, g, b]) {
+    const lin = (c) => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  function contrast(l1, l2) {
+    const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  function toHex([r, g, b]) {
+    const h = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+    return `#${h(r)}${h(g)}${h(b)}`;
+  }
+
+  const hSlider = document.getElementById('hSlider'), cSlider = document.getElementById('cSlider');
+  const hVal = document.getElementById('hVal'), cVal = document.getElementById('cVal');
+  const cvdSel = document.getElementById('cvdSel'), ramp = document.getElementById('ramp'), cssOut = document.getElementById('cssOut');
+
+  function render() {
+    const H = parseFloat(hSlider.value), C = parseFloat(cSlider.value), cvd = cvdSel.value;
+    hVal.textContent = `${H}°`; cVal.textContent = C.toFixed(2);
+    const lines = [':root {'];
+    ramp.innerHTML = STEPS.map(st => {
+      const c = +(C * st.cScale).toFixed(3);
+      const rawRgb = oklchToSrgb(st.L, c, H);
+      const dispRgb = simCvd(rawRgb, cvd);
+      const hex = toHex(rawRgb);
+      const dispHex = toHex(dispRgb);
+      const lum = relLum(rawRgb);
+      const cW = contrast(lum, 1.0), cB = contrast(lum, 0.0);
+      const fg = cW >= cB ? '#ffffff' : '#070b14';
+      const bestC = Math.max(cW, cB);
+      const grade = bestC >= 7 ? 'AAA' : bestC >= 4.5 ? 'AA' : bestC >= 3 ? 'AA-Lg' : 'FAIL';
+      lines.push(`  --brand-${st.name}: ${hex}; /* oklch(${(st.L*100).toFixed(0)}% ${c} ${H}) | WCAG ${bestC.toFixed(2)}:1 (${grade}) */`);
+      return `<div class="swatch" style="background:${dispHex};color:${fg}">
+        <div><b>${st.name}</b><br>${hex}</div>
+        <div class="badge">${bestC.toFixed(1)}:1 ${grade}</div>
+      </div>`;
+    }).join('');
+    lines.push('}');
+    cssOut.textContent = lines.join('\n');
+  }
+
+  hSlider.addEventListener('input', render);
+  cSlider.addEventListener('input', render);
+  cvdSel.addEventListener('change', render);
+  document.getElementById('btnCopy').addEventListener('click', () => navigator.clipboard?.writeText(cssOut.textContent));
+  render();
+})();
+</script>
+</body>
+</html>

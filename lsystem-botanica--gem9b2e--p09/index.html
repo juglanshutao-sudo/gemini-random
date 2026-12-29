@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>L-System Botanica — Lindenmayer Fractal Studio (P09)</title>
+<style>
+  :root { --bg:#060a10; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#10b981; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:300px 1fr; height:100vh; overflow:hidden; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range], select, input[type=text] { width:100%; background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:6px; font-family:ui-monospace,monospace; font-size:12px; }
+  button { background:#059669; color:#fff; border:none; border-radius:7px; padding:8px; font-weight:600; cursor:pointer; }
+  main { display:flex; align-items:center; justify-content:center; padding:12px; }
+  canvas { width:100%; height:100%; background:#060a10; border:1px solid var(--border); border-radius:12px; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>L-System Botanica</h1>
+    <div class="sub">Parametric Lindenmayer Botanical Generator (P09)</div>
+  </div>
+  <div class="card">
+    <h2>Botanical Grammar</h2>
+    <select id="preset">
+      <option value="fern">Barnsley Fractal Fern</option>
+      <option value="willow">Weeping Willow Canopy</option>
+      <option value="bush">Stochastic Alpine Shrub</option>
+      <option value="dragon">Heighway Dragon Curve</option>
+    </select>
+    <label>Axiom</label><input id="axiom" type="text" value="X" />
+    <label>Rule X →</label><input id="ruleX" type="text" value="F+[[X]-X]-F[-FX]+X" />
+    <label>Rule F →</label><input id="ruleF" type="text" value="FF" />
+  </div>
+  <div class="card">
+    <h2>Morphology</h2>
+    <label>Iterations <span id="itVal">5</span></label>
+    <input id="itSlider" type="range" min="1" max="7" step="1" value="5" />
+    <label>Branch Angle <span id="angVal">25°</span></label>
+    <input id="angSlider" type="range" min="5" max="90" step="1" value="25" />
+    <label>Wind Sway <span id="windVal">0.4</span></label>
+    <input id="windSlider" type="range" min="0" max="2.0" step="0.1" value="0.4" />
+    <button id="btnSvg">Export SVG</button>
+  </div>
+  <div class="card">
+    <h2>String Stats</h2>
+    <div id="stats" style="font-family:ui-monospace,monospace;font-size:12px;color:#cbd5e1">Symbols: 0</div>
+  </div>
+</aside>
+<main>
+  <canvas id="canvas"></canvas>
+</main>
+<script>
+(() => {
+  const PRESETS = {
+    fern: { axiom:'X', ruleX:'F+[[X]-X]-F[-FX]+X', ruleF:'FF', iter:5, angle:25 },
+    willow: { axiom:'F', ruleX:'', ruleF:'FF+[+F-F-F]-[-F+F+F]', iter:4, angle:22 },
+    bush: { axiom:'X', ruleX:'F[+X]F[-X]+X', ruleF:'FF', iter:5, angle:20 },
+    dragon: { axiom:'FX', ruleX:'X+YF+', ruleF:'F', ruleY:'-FX-Y', iter:10, angle:90 },
+  };
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const ui = {
+    preset: document.getElementById('preset'),
+    axiom: document.getElementById('axiom'),
+    ruleX: document.getElementById('ruleX'),
+    ruleF: document.getElementById('ruleF'),
+    it: document.getElementById('itSlider'), itVal: document.getElementById('itVal'),
+    ang: document.getElementById('angSlider'), angVal: document.getElementById('angVal'),
+    wind: document.getElementById('windSlider'), windVal: document.getElementById('windVal'),
+    stats: document.getElementById('stats'), btnSvg: document.getElementById('btnSvg'),
+  };
+
+  let lstr = '', lastSegs = [], t = 0;
+
+  function expand() {
+    let s = ui.axiom.value.trim() || 'F';
+    const rX = ui.ruleX.value.trim(), rF = ui.ruleF.value.trim();
+    const rY = ui.preset.value === 'dragon' ? '-FX-Y' : '';
+    const iters = Math.min(parseInt(ui.it.value, 10), ui.preset.value === 'dragon' ? 11 : 6);
+    for (let k = 0; k < iters; k++) {
+      let next = '';
+      for (const ch of s) {
+        if (ch === 'X' && rX) next += rX;
+        else if (ch === 'F' && rF) next += rF;
+        else if (ch === 'Y' && rY) next += rY;
+        else next += ch;
+        if (next.length > 140000) break;
+      }
+      s = next;
+    }
+    lstr = s;
+    ui.stats.textContent = `Symbols: ${lstr.length.toLocaleString()}`;
+  }
+
+  function buildSegments(sway) {
+    const baseAng = parseFloat(ui.ang.value) * Math.PI / 180;
+    let x = 0, y = 0, a = -Math.PI / 2, depth = 0;
+    const stack = [], segs = [];
+    for (let i = 0; i < lstr.length; i++) {
+      const ch = lstr[i];
+      if (ch === 'F') {
+        const nx = x + Math.cos(a), ny = y + Math.sin(a);
+        segs.push([x, y, nx, ny, depth]);
+        x = nx; y = ny;
+      } else if (ch === '+') a += baseAng + sway * 0.02 * Math.min(depth, 6);
+      else if (ch === '-') a -= baseAng - sway * 0.02 * Math.min(depth, 6);
+      else if (ch === '[') { stack.push([x, y, a, depth]); depth++; }
+      else if (ch === ']') { if (stack.length) [x, y, a, depth] = stack.pop(); }
+    }
+    return segs;
+  }
+
+  function resize() {
+    canvas.width = canvas.clientWidth * devicePixelRatio;
+    canvas.height = canvas.clientHeight * devicePixelRatio;
+  }
+  window.addEventListener('resize', resize);
+
+  function render() {
+    const W = canvas.width, H = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#060a10';
+    ctx.fillRect(0, 0, W, H);
+    const sway = Math.sin(t) * parseFloat(ui.wind.value);
+    const segs = buildSegments(sway);
+    lastSegs = segs;
+    if (!segs.length) return;
+
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (const s of segs) {
+      if (s[0] < minX) minX = s[0]; if (s[0] > maxX) maxX = s[0];
+      if (s[2] < minX) minX = s[2]; if (s[2] > maxX) maxX = s[2];
+      if (s[1] < minY) minY = s[1]; if (s[1] > maxY) maxY = s[1];
+      if (s[3] < minY) minY = s[3]; if (s[3] > maxY) maxY = s[3];
+    }
+    const pad = 36 * devicePixelRatio;
+    const sc = Math.min((W - 2*pad) / Math.max(1e-3, maxX - minX), (H - 2*pad) / Math.max(1e-3, maxY - minY));
+    const ox = (W - (maxX - minX)*sc)/2 - minX*sc;
+    const oy = (H - (maxY - minY)*sc)/2 - minY*sc;
+
+    for (const s of segs) {
+      const d = Math.min(s[4], 6);
+      ctx.strokeStyle = d >= 3 ? '#10b981' : d >= 1 ? '#34d399' : '#a16207';
+      ctx.lineWidth = Math.max(0.8, (2.6 - d * 0.35)) * devicePixelRatio;
+      ctx.beginPath();
+      ctx.moveTo(ox + s[0]*sc, oy + s[1]*sc);
+      ctx.lineTo(ox + s[2]*sc, oy + s[3]*sc);
+      ctx.stroke();
+    }
+  }
+
+  function loop() { t += 0.03; render(); requestAnimationFrame(loop); }
+
+  ui.preset.addEventListener('change', () => {
+    const p = PRESETS[ui.preset.value];
+    ui.axiom.value = p.axiom; ui.ruleX.value = p.ruleX; ui.ruleF.value = p.ruleF;
+    ui.it.value = Math.min(7, p.iter); ui.itVal.textContent = ui.it.value;
+    ui.ang.value = p.angle; ui.angVal.textContent = p.angle + '°';
+    expand();
+  });
+  [ui.axiom, ui.ruleX, ui.ruleF].forEach(el => el.addEventListener('input', expand));
+  ui.it.addEventListener('input', () => { ui.itVal.textContent = ui.it.value; expand(); });
+  ui.ang.addEventListener('input', () => ui.angVal.textContent = ui.ang.value + '°');
+  ui.wind.addEventListener('input', () => ui.windVal.textContent = parseFloat(ui.wind.value).toFixed(1));
+  ui.btnSvg.addEventListener('click', () => {
+    const lines = lastSegs.slice(0, 12000).map(s => `<line x1="${(s[0]*10).toFixed(1)}" y1="${(s[1]*10).toFixed(1)}" x2="${(s[2]*10).toFixed(1)}" y2="${(s[3]*10).toFixed(1)}" stroke="#10b981" stroke-width="1"/>`).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-400 -700 800 800">${lines}</svg>`;
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'lsystem-botanica.svg'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  resize(); expand(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

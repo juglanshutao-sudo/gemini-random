@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Signal Switchyard — Railway Interlocking Puzzle (P03)</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:grid; grid-template-columns:290px 1fr; height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:16px; margin:0; }
+  .sub { font-size:12px; color:var(--muted); }
+  .card { background:#09101d; border:1px solid var(--border); border-radius:10px; padding:11px; display:flex; flex-direction:column; gap:8px; }
+  .card h2 { font-size:11px; text-transform:uppercase; letter-spacing:0.8px; color:var(--accent); margin:0; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:7px; padding:8px; font-size:12px; font-weight:600; cursor:pointer; }
+  button.primary { background:#0284c7; border-color:#38bdf8; color:#fff; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  main { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#080e1c; border:1px solid var(--border); border-radius:12px; cursor:pointer; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Signal Switchyard</h1>
+    <div class="sub">Deterministic Railway Interlocking Puzzle (P03)</div>
+  </div>
+  <div class="card">
+    <h2>Sector Timetable</h2>
+    <select id="levelSel"></select>
+    <div class="row">
+      <button id="btnRun" class="primary">Run Dispatch</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <div style="font-size:11px;color:var(--muted);line-height:1.5">Click any <b>amber junction</b> to toggle turnout (Straight / Branch). Click any <b>signal light</b> to toggle Green / Red hold. Route every train to its matching color depot without collision!</div>
+  </div>
+  <div class="card">
+    <h2>Dispatch Telemetry</h2>
+    <div id="hud" style="font-family:ui-monospace,monospace;font-size:12px;color:#cbd5e1;line-height:1.6">Tick: 0<br>Arrived: 0 / 2<br>Status: Planning</div>
+  </div>
+</aside>
+<main>
+  <canvas id="yard" width="760" height="460"></canvas>
+</main>
+<script>
+(() => {
+  // Directed track graph: nodes have (x, y), switches have two outgoing edges [straight, branch], signals can hold trains
+  const LEVELS = [
+    {
+      name: '1. Twin Siding Split',
+      nodes: [
+        {x:80,y:230,next:[1]}, {x:230,y:230,sw:true,state:0,next:[2,3]},
+        {x:430,y:140,next:[4]}, {x:430,y:320,next:[5]},
+        {x:660,y:140,depot:'#38bdf8',next:[]}, {x:660,y:320,depot:'#f59e0b',next:[]},
+      ],
+      trains: [
+        {color:'#38bdf8', node:0, delay:0},
+        {color:'#f59e0b', node:0, delay:35},
+      ]
+    },
+    {
+      name: '2. Diamond Crossing Hold',
+      nodes: [
+        {x:80,y:140,next:[1]}, {x:250,y:140,sig:true,green:true,next:[2]},
+        {x:400,y:230,next:[3]}, {x:660,y:320,depot:'#38bdf8',next:[]},
+        {x:80,y:320,next:[5]}, {x:250,y:320,sig:true,green:true,next:[2]},
+        {x:660,y:140,depot:'#f59e0b',next:[]},
+      ],
+      trains: [
+        {color:'#38bdf8', node:0, delay:0},
+        {color:'#f59e0b', node:4, delay:0},
+      ]
+    },
+    {
+      name: '3. Three-Way Express Yard',
+      nodes: [
+        {x:70,y:230,next:[1]}, {x:210,y:230,sw:true,state:0,next:[2,3]},
+        {x:390,y:130,sig:true,green:true,next:[4]},
+        {x:390,y:330,sw:true,state:0,next:[5,6]},
+        {x:670,y:130,depot:'#38bdf8',next:[]},
+        {x:670,y:260,depot:'#10b981',next:[]},
+        {x:670,y:390,depot:'#f59e0b',next:[]},
+      ],
+      trains: [
+        {color:'#38bdf8', node:0, delay:0},
+        {color:'#10b981', node:0, delay:30},
+        {color:'#f59e0b', node:0, delay:60},
+      ]
+    },
+  ];
+  // Fix level 2 junction to route train 1 to node 6 and train 0 to node 3 via switch at node 2
+  LEVELS[1].nodes[2] = {x:400,y:230,sw:true,state:0,next:[3,6]};
+
+  const canvas = document.getElementById('yard');
+  const ctx = canvas.getContext('2d');
+  const levelSel = document.getElementById('levelSel');
+  const btnRun = document.getElementById('btnRun');
+  const btnReset = document.getElementById('btnReset');
+  const hud = document.getElementById('hud');
+
+  LEVELS.forEach((lv, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = lv.name; levelSel.appendChild(opt);
+  });
+
+  let lvIdx = 0, nodes = [], trains = [], running = false, tick = 0, status = 'Planning';
+
+  function load(idx) {
+    lvIdx = idx;
+    const L = LEVELS[idx];
+    nodes = L.nodes.map(n => ({ ...n, next: [...n.next] }));
+    trains = L.trains.map((t, i) => ({
+      id: i, color: t.color, from: t.node, to: null, prog: 0, delay: t.delay,
+      x: nodes[t.node].x, y: nodes[t.node].y, done: false, crashed: false,
+    }));
+    running = false; tick = 0; status = 'Planning';
+    btnRun.textContent = 'Run Dispatch';
+  }
+
+  function stepSim() {
+    tick++;
+    for (const tr of trains) {
+      if (tr.done || tr.crashed) continue;
+      if (tick < tr.delay) continue;
+      if (tr.to === null) {
+        const cur = nodes[tr.from];
+        if (cur.sig && !cur.green) continue; // held at red signal
+        if (cur.depot) {
+          tr.done = true;
+          if (cur.depot !== tr.color) { tr.crashed = true; status = 'WRONG DEPOT!'; running = false; }
+          continue;
+        }
+        const nextIdx = cur.sw ? cur.next[cur.state] : cur.next[0];
+        if (nextIdx === undefined) { tr.done = true; continue; }
+        tr.to = nextIdx; tr.prog = 0;
+      }
+      tr.prog += 0.028;
+      const a = nodes[tr.from], b = nodes[tr.to];
+      if (tr.prog >= 1) {
+        tr.from = tr.to; tr.to = null; tr.prog = 0;
+        tr.x = b.x; tr.y = b.y;
+      } else {
+        tr.x = a.x + (b.x - a.x) * tr.prog;
+        tr.y = a.y + (b.y - a.y) * tr.prog;
+      }
+    }
+    // Collision check
+    for (let i = 0; i < trains.length; i++) {
+      for (let j = i + 1; j < trains.length; j++) {
+        const a = trains[i], b = trains[j];
+        if (a.done || b.done || tick < a.delay || tick < b.delay) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 22) {
+          a.crashed = b.crashed = true; status = 'COLLISION!'; running = false;
+        }
+      }
+    }
+    if (trains.every(t => t.done && !t.crashed)) { status = 'SECTOR CLEARED!'; running = false; }
+  }
+
+  function draw() {
+    ctx.fillStyle = '#080e1c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Draw tracks
+    nodes.forEach((n, idx) => {
+      n.next.forEach((toIdx, eIdx) => {
+        const dst = nodes[toIdx];
+        const active = !n.sw || n.state === eIdx;
+        ctx.strokeStyle = active ? '#475569' : '#1e293b';
+        ctx.lineWidth = active ? 6 : 3;
+        ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(dst.x, dst.y); ctx.stroke();
+      });
+    });
+
+    // Draw switches, signals, depots
+    nodes.forEach((n) => {
+      if (n.depot) {
+        ctx.fillStyle = n.depot;
+        ctx.fillRect(n.x - 16, n.y - 16, 32, 32);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(n.x - 16, n.y - 16, 32, 32);
+      } else if (n.sw) {
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath(); ctx.arc(n.x, n.y, 13, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#070b14'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+        ctx.fillText(n.state === 0 ? 'S' : 'B', n.x, n.y + 4);
+      } else if (n.sig) {
+        ctx.fillStyle = n.green ? '#10b981' : '#ef4444';
+        ctx.beginPath(); ctx.arc(n.x, n.y - 22, 9, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x, n.y - 13); ctx.stroke();
+      }
+    });
+
+    // Draw trains
+    trains.forEach((tr) => {
+      if (tick < tr.delay && running) return;
+      ctx.fillStyle = tr.crashed ? '#ef4444' : tr.color;
+      ctx.beginPath(); ctx.arc(tr.x, tr.y, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    });
+
+    const arrived = trains.filter(t => t.done && !t.crashed).length;
+    hud.innerHTML = `Tick: ${tick}<br>Arrived: ${arrived} / ${trains.length}<br>Status: <b>${status}</b>`;
+  }
+
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+    for (const n of nodes) {
+      if (n.sw && Math.hypot(mx - n.x, my - n.y) < 22) { n.state = 1 - n.state; return; }
+      if (n.sig && Math.hypot(mx - n.x, my - (n.y - 22)) < 20) { n.green = !n.green; return; }
+    }
+  });
+
+  levelSel.addEventListener('change', () => load(parseInt(levelSel.value, 10)));
+  btnReset.addEventListener('click', () => load(lvIdx));
+  btnRun.addEventListener('click', () => {
+    if (status === 'COLLISION!' || status === 'WRONG DEPOT!' || status === 'SECTOR CLEARED!') load(lvIdx);
+    running = !running;
+    status = running ? 'Dispatching' : 'Paused';
+    btnRun.textContent = running ? 'Pause' : 'Run Dispatch';
+  });
+
+  function loop() { if (running) stepSim(); draw(); requestAnimationFrame(loop); }
+  load(0); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
