@@ -1,8 +1,14 @@
-"""Pure-Python Block Compression Engine: LZW Dictionary Coding vs LZ4 Block Format Coding."""
+"""Pure-Python Block Compression Engine (V2): LZW Dictionary Coding vs LZ4 Block Format Coding."""
 import struct
 
 
+def _validate_max_codes(max_codes: int):
+    if not isinstance(max_codes, int) or not (256 <= max_codes <= 65535):
+        raise ValueError(f"max_codes must be an integer in [256, 65535], got {max_codes}")
+
+
 def lzw_compress(data: bytes, max_codes: int = 4096) -> bytes:
+    _validate_max_codes(max_codes)
     if not data:
         return b""
     dictionary = {bytes([i]): i for i in range(256)}
@@ -24,6 +30,7 @@ def lzw_compress(data: bytes, max_codes: int = 4096) -> bytes:
 
 
 def lzw_decompress(payload: bytes, max_codes: int = 4096) -> bytes:
+    _validate_max_codes(max_codes)
     if not payload:
         return b""
     if len(payload) % 2 != 0:
@@ -31,6 +38,8 @@ def lzw_decompress(payload: bytes, max_codes: int = 4096) -> bytes:
     codes = struct.unpack(f">{len(payload)//2}H", payload)
     dictionary = {i: bytes([i]) for i in range(256)}
     next_code = 256
+    if codes[0] not in dictionary:
+        raise ValueError(f"Invalid initial LZW code: {codes[0]}")
     w = dictionary[codes[0]]
     out = [w]
     for k in codes[1:]:
@@ -65,14 +74,13 @@ def lz4_block_compress(data: bytes) -> bytes:
     anchor = 0
     pos = 0
     min_match = 4
-    limit = n - 12  # LZ4 spec: last 5 bytes are always literals
+    limit = n - 12
 
     while pos < limit:
         seq = data[pos : pos + 4]
         ref = table.get(seq)
         table[seq] = pos
         if ref is not None and 0 < pos - ref <= 65535 and data[ref : ref + 4] == seq:
-            # Extend match
             mlen = 4
             while pos + mlen < n - 5 and data[ref + mlen] == data[pos + mlen]:
                 mlen += 1
@@ -91,7 +99,6 @@ def lz4_block_compress(data: bytes) -> bytes:
         else:
             pos += 1
 
-    # Emit trailing literals
     lit_len = n - anchor
     tok_lit = min(lit_len, 15)
     out.append(tok_lit << 4)
@@ -142,7 +149,6 @@ def lz4_block_decompress(payload: bytes) -> bytes:
                 mat_len += b
                 if b != 255:
                     break
-        # Byte-by-byte copy handles overlapping RLE-style matches (offset < mat_len)
         for _ in range(mat_len):
             out.append(out[-offset])
     return bytes(out)

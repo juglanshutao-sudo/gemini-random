@@ -5,16 +5,19 @@
 <title>Kakuro Cross-Sum CSP Studio</title>
 <style>
   body { background: #111827; color: #f3f4f6; font-family: system-ui, sans-serif; padding: 24px; }
-  table { border-collapse: collapse; margin-top: 12px; }
-  td { width: 48px; height: 48px; border: 1px solid #374151; text-align: center; font-size: 18px; }
-  .clue { background: #1f2937; color: #93c5fd; font-size: 11px; }
+  table { border-collapse: collapse; margin-top: 16px; }
+  td { width: 52px; height: 52px; border: 1px solid #374151; text-align: center; font-size: 20px; font-weight: 600; }
+  .wall { background: #1f2937; color: #64748b; }
+  .val { background: #0f172a; color: #38bdf8; }
   button { padding: 8px 14px; background: #2563eb; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+  #meta { margin-top: 10px; color: #94a3b8; font-size: 14px; }
 </style>
 </head>
 <body>
   <h2>Kakuro Cross-Sum CSP Solver Studio</h2>
   <button id="solve">Solve Sample 4x4 Puzzle</button>
-  <pre id="out"></pre>
+  <div id="meta"></div>
+  <div id="board"></div>
 <script type="module">
 import { solveKakuro } from "./src/kakuro.js";
 const sample = {
@@ -30,7 +33,20 @@ const sample = {
 };
 document.getElementById("solve").onclick = () => {
   const res = solveKakuro(sample);
-  document.getElementById("out").textContent = JSON.stringify(res, null, 2);
+  document.getElementById("meta").textContent = `Solvable: ${res.solvable} | Unique: ${res.unique} | Search Nodes: ${res.nodes}`;
+  const board = document.getElementById("board");
+  if (!res.solvable) { board.textContent = "No solution."; return; }
+  const g = res.solutions[0];
+  let html = "<table>";
+  for (let r = 0; r < g.length; r++) {
+    html += "<tr>";
+    for (let c = 0; c < g[r].length; c++) {
+      html += g[r][c] ? `<td class="val">${g[r][c]}</td>` : `<td class="wall">&nbsp;</td>`;
+    }
+    html += "</tr>";
+  }
+  html += "</table>";
+  board.innerHTML = html;
 };
 </script>
 </body>

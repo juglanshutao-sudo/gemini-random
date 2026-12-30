@@ -1,6 +1,11 @@
-// Kakuro Cross-Sum CSP Solver with Bitmask Domain Propagation & Backtracking
+// Kakuro Cross-Sum CSP Solver (V2) with Strict Validation, Bitmask Propagation & MRV Backtracking
 export function possibleMasks(length, targetSum) {
-  if (length < 1 || length > 9) throw new RangeError("Run length must be in 1..9");
+  if (!Number.isInteger(length) || length < 1 || length > 9) {
+    throw new RangeError("Run length must be an integer in 1..9");
+  }
+  if (!Number.isInteger(targetSum) || targetSum < 1 || targetSum > 45) {
+    throw new RangeError("Target sum must be an integer in 1..45");
+  }
   const valid = [];
   function dfs(start, remLen, remSum, mask) {
     if (remLen === 0) {
@@ -17,13 +22,41 @@ export function possibleMasks(length, targetSum) {
 }
 
 export function solveKakuro(gridSpec, maxSolutions = 2) {
-  // gridSpec: { rows, cols, runs: [{ sum, cells: [[r,c], ...] }] }
+  if (!gridSpec || typeof gridSpec !== "object") {
+    throw new RangeError("gridSpec must be an object");
+  }
   const { rows, cols, runs } = gridSpec;
+  if (!Number.isInteger(rows) || rows <= 0 || !Number.isInteger(cols) || cols <= 0) {
+    throw new RangeError("rows and cols must be positive integers");
+  }
+  if (!Array.isArray(runs) || runs.length === 0) {
+    throw new RangeError("runs must be a non-empty array");
+  }
+
   const cellIndex = new Map();
   const cells = [];
-  for (const run of runs) {
-    for (const [r, c] of run.cells) {
+  for (let rIdx = 0; rIdx < runs.length; rIdx++) {
+    const run = runs[rIdx];
+    if (!run || !Array.isArray(run.cells) || run.cells.length < 1 || run.cells.length > 9) {
+      throw new RangeError(`Run ${rIdx} must have 1..9 cells`);
+    }
+    if (!Number.isInteger(run.sum) || run.sum < 1 || run.sum > 45) {
+      throw new RangeError(`Run ${rIdx} sum must be an integer in 1..45`);
+    }
+    const seenInRun = new Set();
+    for (const pair of run.cells) {
+      if (!Array.isArray(pair) || pair.length !== 2) {
+        throw new RangeError(`Run ${rIdx} contains invalid cell coordinate`);
+      }
+      const [r, c] = pair;
+      if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || r >= rows || c < 0 || c >= cols) {
+        throw new RangeError(`Cell [${r},${c}] is out of bounds for ${rows}x${cols} grid`);
+      }
       const key = `${r},${c}`;
+      if (seenInRun.has(key)) {
+        throw new RangeError(`Duplicate cell [${r},${c}] in run ${rIdx}`);
+      }
+      seenInRun.add(key);
       if (!cellIndex.has(key)) {
         cellIndex.set(key, cells.length);
         cells.push([r, c]);
@@ -41,11 +74,12 @@ export function solveKakuro(gridSpec, maxSolutions = 2) {
     })
   );
 
-  // Initialize each cell domain to union of valid digits across its runs
-  const initDomains = new Int32Array(nCells).fill(0x3fe); // bits 1..9
+  const initDomains = new Int32Array(nCells).fill(0x3fe);
   for (let rIdx = 0; rIdx < runs.length; rIdx++) {
     const masks = possibleMasks(runCells[rIdx].length, runs[rIdx].sum);
-    if (masks.length === 0) return { solvable: false, solutions: [], nodes: 0 };
+    if (masks.length === 0) {
+      return { solvable: false, unique: false, solutions: [], nodes: 0 };
+    }
     let union = 0;
     for (const m of masks) union |= m;
     for (const ci of runCells[rIdx]) initDomains[ci] &= union;
@@ -72,7 +106,6 @@ export function solveKakuro(gridSpec, maxSolutions = 2) {
     const rem = runs[rIdx].sum - partialSum;
     if (rem < 0) return false;
     if (empty === 0) return rem === 0;
-    // Quick min/max remaining sum bound using unused digits
     let minS = 0, maxS = 0, cnt = 0;
     for (let d = 1; d <= 9 && cnt < empty; d++) {
       if (!(usedMask & (1 << d))) { minS += d; cnt++; }
@@ -88,7 +121,6 @@ export function solveKakuro(gridSpec, maxSolutions = 2) {
   function backtrack(domains) {
     if (solutions.length >= maxSolutions) return;
     nodes++;
-    // MRV heuristic: pick unassigned cell with fewest valid candidates
     let bestCell = -1;
     let bestCount = 10;
     for (let i = 0; i < nCells; i++) {

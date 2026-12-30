@@ -1,4 +1,4 @@
-"""Consistent Hashing Simulator: Virtual-Node Ring vs Jump Consistent Hash vs Google Maglev LUT."""
+"""Consistent Hashing Simulator (V2): Virtual-Node Ring vs Jump Consistent Hash vs Google Maglev LUT."""
 import bisect
 import hashlib
 import math
@@ -10,17 +10,35 @@ def _hash64(key, salt=b""):
     return int.from_bytes(h, "big")
 
 
+def _is_prime(n: int) -> bool:
+    if not isinstance(n, int) or n < 2:
+        return False
+    if n in (2, 3):
+        return True
+    if n % 2 == 0 or n % 3 == 0:
+        return False
+    i = 5
+    while i * i <= n:
+        if n % i == 0 or n % (i + 2) == 0:
+            return False
+        i += 6
+    return True
+
+
 class VirtualNodeRing:
     def __init__(self, backends, vnodes=100):
         if not backends:
             raise ValueError("backends must be non-empty")
+        if not isinstance(vnodes, int) or vnodes < 1:
+            raise ValueError("vnodes must be an integer >= 1")
         self.ring = []
         self.map = {}
         for b in backends:
             for v in range(vnodes):
                 h = _hash64(f"{b}#{v}")
-                self.ring.append(h)
-                self.map[h] = b
+                if h not in self.map:
+                    self.ring.append(h)
+                    self.map[h] = b
         self.ring.sort()
 
     def lookup(self, key):
@@ -50,6 +68,8 @@ class MaglevHash:
     def __init__(self, backends, table_size=65537):
         if not backends:
             raise ValueError("backends must be non-empty")
+        if not _is_prime(table_size):
+            raise ValueError(f"table_size must be a prime integer >= 2 (got {table_size})")
         self.backends = list(backends)
         self.M = table_size
         self.lut = self._build_lut()

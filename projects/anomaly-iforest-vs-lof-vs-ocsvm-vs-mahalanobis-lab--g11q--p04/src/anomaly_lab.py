@@ -1,4 +1,6 @@
-"""Pure NumPy/SciPy Unsupervised Anomaly Detection Lab: Mahalanobis, Isolation Forest, LOF, and RBF OC-SVM."""
+"""Pure NumPy/SciPy Unsupervised Anomaly Detection Lab (V2):
+Classical & Robust Mahalanobis, Isolation Forest, LOF, and RBF OC-SVM.
+"""
 import numpy as np
 from scipy.spatial.distance import cdist
 
@@ -50,13 +52,42 @@ def generate_anomaly_dataset(regime, n_inliers=300, n_outliers=20, seed=0):
 
 
 def score_mahalanobis(X):
-    """Regularized Mahalanobis distance anomaly score (higher = more anomalous)."""
+    """Classical regularized Mahalanobis distance anomaly score (higher = more anomalous)."""
     X = np.asarray(X, dtype=np.float64)
+    if X.ndim != 2 or X.shape[0] < 2:
+        raise ValueError("X must be 2D with at least 2 samples")
     mu = np.mean(X, axis=0)
     xc = X - mu
     cov = np.cov(xc, rowvar=False) + 1e-6 * np.eye(X.shape[1])
-    inv_cov = np.linalg.inv(cov)
-    return np.sqrt(np.clip(np.einsum("ij,jk,ik->i", xc, inv_cov, xc), 0.0, None))
+    sol = np.linalg.solve(cov, xc.T).T
+    return np.sqrt(np.clip(np.sum(xc * sol, axis=1), 0.0, None))
+
+
+def score_robust_mahalanobis(X, keep_frac=0.80, n_steps=5):
+    """Iterative C-step trimmed-covariance Robust Mahalanobis (MCD-style)."""
+    X = np.asarray(X, dtype=np.float64)
+    if X.ndim != 2 or X.shape[0] < 4:
+        raise ValueError("X must be 2D with at least 4 samples")
+    n, d = X.shape
+    h = max(d + 2, int(np.floor(keep_frac * n)))
+    h = min(h, n)
+    # Initialize with coordinate median
+    mu = np.median(X, axis=0)
+    d2 = np.sum((X - mu) ** 2, axis=1)
+    subset = np.argsort(d2)[:h]
+    for _ in range(n_steps):
+        Xs = X[subset]
+        mu = np.mean(Xs, axis=0)
+        xc_s = Xs - mu
+        cov = (xc_s.T @ xc_s) / max(h - 1, 1) + 1e-5 * np.eye(d)
+        xc = X - mu
+        sol = np.linalg.solve(cov, xc.T).T
+        d2 = np.clip(np.sum(xc * sol, axis=1), 0.0, None)
+        new_sub = np.argsort(d2)[:h]
+        if np.array_equal(new_sub, subset):
+            break
+        subset = new_sub
+    return np.sqrt(d2)
 
 
 def _c_factor(n):
@@ -121,40 +152,44 @@ def score_lof(X, n_neighbors=20):
     """Exact Breunig et al. (2000) Local Outlier Factor (LOF)."""
     X = np.asarray(X, dtype=np.float64)
     n = X.shape[0]
-    k = min(n_neighbors, n - 1)
-    if k < 1:
-        raise ValueError("n_neighbors must be >= 1 and < n_samples")
+    if n_neighbors < 1 or n_neighbors >= n:
+        raise ValueError("n_neighbors must satisfy 1 <= n_neighbors < n_samples")
     D = cdist(X, X, metric="euclidean")
     np.fill_diagonal(D, np.inf)
-    # k nearest neighbor indices for each point
-    knn_idx = np.argpartition(D, k, axis=1)[:, :k]
+    knn_idx = np.argpartition(D, n_neighbors, axis=1)[:, :n_neighbors]
     knn_dists = np.take_along_axis(D, knn_idx, axis=1)
     k_dist = np.max(knn_dists, axis=1)
-    # reachability distance: max(k_dist(o), d(p, o))
     reach_dists = np.maximum(k_dist[knn_idx], knn_dists)
     lrd = 1.0 / np.clip(np.mean(reach_dists, axis=1), 1e-12, None)
-    lof = np.mean(lrd[knn_idx], axis=1) / lrd
-    return lof
+    return np.mean(lrd[knn_idx], axis=1) / lrd
 
 
 def _project_capped_simplex(v, cap):
     """Euclidean projection onto {a: 0 <= a_i <= cap, sum(a_i) = 1} via bisection."""
+    if cap <= 0 or cap * len(v) < 1.0 - 1e-12:
+        raise ValueError("Infeasible capped simplex: cap * n must be >= 1")
     lo = float(np.min(v) - cap)
     hi = float(np.max(v))
-    for _ in range(40):
+    for _ in range(48):
         mid = 0.5 * (lo + hi)
-        s = float(np.sum(np.clip(v - mid, 0.0, cap)))
-        if s > 1.0:
+        if float(np.sum(np.clip(v - mid, 0.0, cap))) > 1.0:
             lo = mid
         else:
             hi = mid
     return np.clip(v - 0.5 * (lo + hi), 0.0, cap)
 
 
-def score_ocsvm(X, nu=0.25, n_iter=80):
-    """RBF One-Class SVM via projected gradient on the Scholkopf et al. (2001) dual QP."""
+def score_ocsvm(X, nu=0.25, max_iter=250, tol=1e-6):
+    """RBF One-Class SVM via FISTA-accelerated projected gradient on Scholkopf et al. (2001) dual QP.
+
+    Returns ranking score -(K @ alpha) (higher = more anomalous).
+    """
     X = np.asarray(X, dtype=np.float64)
-    n, d = X.shape
+    if X.ndim != 2 or X.shape[0] < 2:
+        raise ValueError("X must be 2D with at least 2 samples")
+    if not (0.0 < nu <= 1.0):
+        raise ValueError("nu must be in (0, 1]")
+    n = X.shape[0]
     X_std = (X - np.mean(X, axis=0)) / np.clip(np.std(X, axis=0), 1e-8, None)
     D2 = cdist(X_std, X_std, metric="sqeuclidean")
     k_bw = min(15, n - 1)
@@ -164,48 +199,67 @@ def score_ocsvm(X, nu=0.25, n_iter=80):
 
     cap = 1.0 / (nu * n)
     alpha = np.full(n, 1.0 / n, dtype=np.float64)
-    # Step size bounded by 1 / L where L <= spectral norm of K
+    y_acc = alpha.copy()
     lip = float(np.max(np.sum(K, axis=1)))
     step = 1.0 / max(lip, 1e-8)
-    for _ in range(n_iter):
-        grad = K @ alpha
-        alpha = _project_capped_simplex(alpha - step * grad, cap)
-    # Decision value f(x) = sum_j alpha_j K(x, x_j); lower f(x) => more anomalous
+    t_fista = 1.0
+    for _ in range(max_iter):
+        grad = K @ y_acc
+        alpha_next = _project_capped_simplex(y_acc - step * grad, cap)
+        if np.linalg.norm(alpha_next - alpha) < tol:
+            alpha = alpha_next
+            break
+        t_next = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * t_fista * t_fista))
+        y_acc = alpha_next + ((t_fista - 1.0) / t_next) * (alpha_next - alpha)
+        alpha = alpha_next
+        t_fista = t_next
     return -(K @ alpha)
 
 
 def roc_auc_pure(y_true, scores):
+    """Exact tie-invariant ROC-AUC using grouped distinct score thresholds."""
     y_true = np.asarray(y_true, dtype=np.int64)
     scores = np.asarray(scores, dtype=np.float64)
-    order = np.argsort(-scores, kind="mergesort")
-    y_sorted = y_true[order]
     n_pos = int(np.sum(y_true == 1))
     n_neg = len(y_true) - n_pos
     if n_pos == 0 or n_neg == 0:
         raise ValueError("y_true must contain both positive and negative samples")
-    tps = np.cumsum(y_sorted == 1)
-    fps = np.cumsum(y_sorted == 0)
-    tpr = np.concatenate([[0.0], tps / n_pos])
-    fpr = np.concatenate([[0.0], fps / n_neg])
-    return float(np.trapezoid(tpr, fpr))
+    uniq = np.unique(scores)[::-1]
+    tps, fps = [0.0], [0.0]
+    cum_tp = 0.0
+    cum_fp = 0.0
+    for u in uniq:
+        mask = scores == u
+        cum_tp += float(np.sum(y_true[mask] == 1))
+        cum_fp += float(np.sum(y_true[mask] == 0))
+        tps.append(cum_tp / n_pos)
+        fps.append(cum_fp / n_neg)
+    return float(np.trapezoid(tps, fps))
 
 
 def pr_auc_pure(y_true, scores):
+    """Exact tie-invariant Average Precision (PR-AUC) over grouped distinct score thresholds."""
     y_true = np.asarray(y_true, dtype=np.int64)
     scores = np.asarray(scores, dtype=np.float64)
-    order = np.argsort(-scores, kind="mergesort")
-    y_sorted = y_true[order]
     n_pos = int(np.sum(y_true == 1))
     if n_pos == 0:
         raise ValueError("y_true must contain positive samples")
-    tps = np.cumsum(y_sorted == 1)
-    ranks = np.arange(1, len(y_true) + 1)
-    prec = tps / ranks
-    return float(np.sum(prec[y_sorted == 1]) / n_pos)
+    uniq = np.unique(scores)[::-1]
+    cum_tp = 0.0
+    cum_tot = 0.0
+    prev_rec = 0.0
+    ap = 0.0
+    for u in uniq:
+        mask = scores == u
+        tp_g = float(np.sum(y_true[mask] == 1))
+        cum_tp += tp_g
+        cum_tot += float(np.sum(mask))
+        rec = cum_tp / n_pos
+        prec = cum_tp / cum_tot
+        ap += (rec - prev_rec) * prec
+        prev_rec = rec
+    return float(ap)
 
 
 def evaluate_detector(scores, y):
-    return {
-        "pr_auc": pr_auc_pure(y, scores),
-        "roc_auc": roc_auc_pure(y, scores),
-    }
+    return {"pr_auc": pr_auc_pure(y, scores), "roc_auc": roc_auc_pure(y, scores)}

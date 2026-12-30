@@ -1,4 +1,4 @@
-"""Benchmark Exact EMD vs Log-Sinkhorn vs Sliced Wasserstein."""
+"""V2 Benchmark: Exact EMD (Assignment & HiGHS LP) vs Log-Sinkhorn vs Sinkhorn Divergence vs Sliced Wasserstein."""
 import json
 import pathlib
 import time
@@ -7,144 +7,206 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from ot_solvers import exact_emd_lp, sinkhorn_log, sliced_wasserstein_sq, pairwise_sq_euclidean, make_clouds
+from ot_solvers import (
+    exact_emd_lp,
+    sinkhorn_log,
+    sinkhorn_divergence_log,
+    sliced_wasserstein_sq,
+    pairwise_sq_euclidean,
+    make_clouds,
+)
+
+
+def _iqr_stats(vals):
+    arr = np.asarray(vals, dtype=np.float64)
+    return {
+        "median": float(np.median(arr)),
+        "p25": float(np.percentile(arr, 25)),
+        "p75": float(np.percentile(arr, 75)),
+    }
 
 
 def bench_all():
     out_dir = pathlib.Path(__file__).resolve().parent.parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Runtime & Accuracy scaling with N (d=4, gaussian_shift, 3 seeds)
+    # Warmup all solvers to eliminate cold-start artifacts
+    Xw, Yw = make_clouds("gaussian_shift", 32, 4, seed=999)
+    Cw = pairwise_sq_euclidean(Xw, Yw)
+    exact_emd_lp(Cw, use_assignment_fastpath=True)
+    exact_emd_lp(Cw, use_assignment_fastpath=False)
+    sinkhorn_log(Cw, eps=0.05 * float(np.median(Cw)), max_iter=200)
+    sinkhorn_divergence_log(Xw, Yw, eps=0.05 * float(np.median(Cw)), max_iter=200)
+    sliced_wasserstein_sq(Xw, Yw, n_projections=64, seed=0)
+
+    # 1. Runtime scaling with N (d=4, 7 seeds, warmed)
     n_list = [24, 48, 80, 128, 192]
     scaling = []
     for n in n_list:
-        emd_t, sink_t, sw_t = [], [], []
-        sink_rel, sw_rel = [], []
-        for s in range(3):
+        assign_t, lp_t, sink_t, div_t, sw_t = [], [], [], [], []
+        for s in range(7):
             X, Y = make_clouds("gaussian_shift", n, 4, seed=100 + s)
             C = pairwise_sq_euclidean(X, Y)
             C_med = float(np.median(C))
 
             t0 = time.perf_counter()
-            w_emd, _, _ = exact_emd_lp(C)
-            emd_t.append((time.perf_counter() - t0) * 1e3)
+            exact_emd_lp(C, use_assignment_fastpath=True)
+            assign_t.append((time.perf_counter() - t0) * 1e3)
+
+            if n <= 80:
+                t0 = time.perf_counter()
+                exact_emd_lp(C, use_assignment_fastpath=False)
+                lp_t.append((time.perf_counter() - t0) * 1e3)
 
             t0 = time.perf_counter()
-            w_sink, _, _, _ = sinkhorn_log(C, eps=0.05 * C_med, max_iter=1000, tol=1e-6)
+            sinkhorn_log(C, eps=0.05 * C_med, max_iter=1500, tol=1e-6)
             sink_t.append((time.perf_counter() - t0) * 1e3)
-            sink_rel.append(abs(w_sink - w_emd) / max(w_emd, 1e-12))
 
             t0 = time.perf_counter()
-            _, w_sw_scaled = sliced_wasserstein_sq(X, Y, n_projections=256, seed=s)
+            sinkhorn_divergence_log(X, Y, eps=0.05 * C_med, max_iter=1500, tol=1e-6)
+            div_t.append((time.perf_counter() - t0) * 1e3)
+
+            t0 = time.perf_counter()
+            sliced_wasserstein_sq(X, Y, n_projections=256, seed=s)
             sw_t.append((time.perf_counter() - t0) * 1e3)
-            sw_rel.append(abs(w_sw_scaled - w_emd) / max(w_emd, 1e-12))
 
         scaling.append({
             "n": n,
-            "emd_ms": float(np.median(emd_t)),
-            "sinkhorn_ms": float(np.median(sink_t)),
-            "sw_ms": float(np.median(sw_t)),
-            "sinkhorn_rel_err": float(np.mean(sink_rel)),
-            "sw_scaled_rel_err": float(np.mean(sw_rel)),
+            "emd_assign": _iqr_stats(assign_t),
+            "emd_lp": _iqr_stats(lp_t) if lp_t else None,
+            "sinkhorn": _iqr_stats(sink_t),
+            "sinkhorn_div": _iqr_stats(div_t),
+            "sw": _iqr_stats(sw_t),
         })
 
-    # 2. Sinkhorn epsilon-accuracy-iteration tradeoff (n=80, d=4, 3 regimes)
-    eps_scales = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5]
+    # 2. Biased Sinkhorn vs Debiased Sinkhorn Divergence across eps (N=64, d=4, 5 seeds)
+    eps_scales = [0.01, 0.025, 0.05, 0.1, 0.25, 0.5]
     eps_sweep = {}
-    for regime in ["gaussian_shift", "multimodal_mix", "heavy_tailed"]:
-        X, Y = make_clouds(regime, 80, 4, seed=42)
-        C = pairwise_sq_euclidean(X, Y)
-        C_med = float(np.median(C))
-        w_emd, _, _ = exact_emd_lp(C)
+    for regime in ["gaussian_shift", "multimodal_mix"]:
         rows = []
         for es in eps_scales:
-            t0 = time.perf_counter()
-            w_s, _, merr, iters = sinkhorn_log(C, eps=es * C_med, max_iter=2000, tol=1e-7)
-            dt = (time.perf_counter() - t0) * 1e3
+            err_b, err_d, convs = [], [], []
+            for s in range(5):
+                X, Y = make_clouds(regime, 64, 4, seed=40 + s)
+                C = pairwise_sq_euclidean(X, Y)
+                C_med = float(np.median(C))
+                w_emd, _, _ = exact_emd_lp(C)
+                w_s, _, _, _, c1 = sinkhorn_log(C, eps=es * C_med, max_iter=3000, tol=1e-6)
+                w_d, _, _, c2 = sinkhorn_divergence_log(X, Y, eps=es * C_med, max_iter=3000, tol=1e-6)
+                err_b.append(abs(w_s - w_emd) / max(w_emd, 1e-12))
+                err_d.append(abs(w_d - w_emd) / max(w_emd, 1e-12))
+                convs.append(c1 and c2)
             rows.append({
                 "eps_ratio": es,
-                "rel_err": float(abs(w_s - w_emd) / max(w_emd, 1e-12)),
-                "iters": int(iters),
-                "marg_err": float(merr),
-                "ms": float(dt),
+                "biased_rel_err": _iqr_stats(err_b),
+                "debiased_rel_err": _iqr_stats(err_d),
+                "all_converged": all(convs),
             })
         eps_sweep[regime] = rows
 
-    # 3. Dimensionality scaling (n=64, d in [2, 4, 8, 16, 32, 64])
+    # 3. Dimensionality scaling (N=64, d in [2..64], 7 seeds): Sinkhorn vs Sinkhorn Divergence vs SW2 rank correlation
     d_list = [2, 4, 8, 16, 32, 64]
     dim_rows = []
     for d in d_list:
-        errs_sw, errs_sink = [], []
-        for s in range(5):
+        eb, ed, esw = [], [], []
+        for s in range(7):
             X, Y = make_clouds("gaussian_shift", 64, d, seed=200 + s)
             C = pairwise_sq_euclidean(X, Y)
             C_med = float(np.median(C))
             w_emd, _, _ = exact_emd_lp(C)
-            w_s, _, _, _ = sinkhorn_log(C, eps=0.05 * C_med, max_iter=1500, tol=1e-6)
-            _, w_sw_sc = sliced_wasserstein_sq(X, Y, n_projections=256, seed=s)
-            errs_sink.append(abs(w_s - w_emd) / max(w_emd, 1e-12))
-            errs_sw.append(abs(w_sw_sc - w_emd) / max(w_emd, 1e-12))
+            w_s, _, _, _, _ = sinkhorn_log(C, eps=0.05 * C_med, max_iter=2000, tol=1e-6)
+            w_d, _, _, _ = sinkhorn_divergence_log(X, Y, eps=0.05 * C_med, max_iter=2000, tol=1e-6)
+            raw_sw, scaled_sw = sliced_wasserstein_sq(X, Y, n_projections=256, seed=s)
+            eb.append(abs(w_s - w_emd) / max(w_emd, 1e-12))
+            ed.append(abs(w_d - w_emd) / max(w_emd, 1e-12))
+            esw.append(abs(scaled_sw - w_emd) / max(w_emd, 1e-12))
         dim_rows.append({
             "d": d,
-            "sinkhorn_rel_err": float(np.mean(errs_sink)),
-            "sw_scaled_rel_err": float(np.mean(errs_sw)),
-            "sw_rel_sd": float(np.std(errs_sw, ddof=1)),
+            "biased": _iqr_stats(eb),
+            "debiased": _iqr_stats(ed),
+            "sw_scaled": _iqr_stats(esw),
         })
 
     metrics = {"scaling": scaling, "eps_sweep": eps_sweep, "dim_scaling": dim_rows}
     (out_dir / "ot_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
-    # Plot 3-panel summary
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), dpi=160)
+    # 3-panel plot with shared top legend and zero occlusion
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.1), dpi=160)
 
-    # Panel 1: Runtime vs N
+    # Panel 1: Runtime vs N (log2 x, log10 y, median + IQR shading)
     ax = axes[0]
     ns = [r["n"] for r in scaling]
-    ax.plot(ns, [r["emd_ms"] for r in scaling], "o-", color="#d62728", lw=2, label="Exact EMD (HiGHS LP)")
-    ax.plot(ns, [r["sinkhorn_ms"] for r in scaling], "s-", color="#1f77b4", lw=2, label="Log-Sinkhorn (eps=0.05*med)")
-    ax.plot(ns, [r["sw_ms"] for r in scaling], "^-", color="#2ca02c", lw=2, label="Sliced Wasserstein (256 proj)")
+    for key, label, col, fmt in [
+        ("emd_lp", "Exact EMD (HiGHS LP, N<=80)", "#9467bd", "v--"),
+        ("sinkhorn_div", "Sinkhorn Divergence (3x OT)", "#ff7f0e", "D-"),
+        ("sinkhorn", "Log-Sinkhorn (biased OT)", "#1f77b4", "s-"),
+        ("emd_assign", "Exact EMD (Assignment, uniform)", "#d62728", "o-"),
+        ("sw", "Sliced Wasserstein (256 proj)", "#2ca02c", "^-"),
+    ]:
+        xs = [r["n"] for r in scaling if r[key] is not None]
+        med = [r[key]["median"] for r in scaling if r[key] is not None]
+        p25 = [r[key]["p25"] for r in scaling if r[key] is not None]
+        p75 = [r[key]["p75"] for r in scaling if r[key] is not None]
+        ax.plot(xs, med, fmt, color=col, lw=2, label=label)
+        ax.fill_between(xs, p25, p75, color=col, alpha=0.14)
+    ax.set_xscale("log", base=2)
     ax.set_yscale("log")
+    ax.set_xticks(ns)
+    ax.set_xticklabels([str(x) for x in ns])
     ax.set_xlabel("Sample Size N")
-    ax.set_ylabel("Median Wall Time (ms, log)")
-    ax.set_title("Runtime Scaling (d=4)")
+    ax.set_ylabel("Wall Time (ms, median & IQR)")
+    ax.set_title("Runtime Scaling (d=4, warmed, 7 seeds)")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.5, loc="upper left")
+    ax.legend(fontsize=7.6, loc="upper left", framealpha=0.9)
 
-    # Panel 2: Sinkhorn eps tradeoff
+    # Panel 2: Biased vs Debiased Sinkhorn across eps
     ax = axes[1]
-    colors = {"gaussian_shift": "#1f77b4", "multimodal_mix": "#ff7f0e", "heavy_tailed": "#9467bd"}
-    for reg, rows in eps_sweep.items():
-        ax.plot([r["eps_ratio"] for r in rows], [r["rel_err"] for r in rows], "o-", color=colors[reg], lw=2, label=reg)
+    for reg, col, pretty in [("gaussian_shift", "#1f77b4", "Gaussian Shift"), ("multimodal_mix", "#d62728", "Multimodal Mix")]:
+        rows = eps_sweep[reg]
+        xs = [r["eps_ratio"] for r in rows]
+        yb = [r["biased_rel_err"]["median"] for r in rows]
+        yd = [r["debiased_rel_err"]["median"] for r in rows]
+        ax.plot(xs, yb, "o--", color=col, lw=1.8, alpha=0.75, label=f"{pretty} (Biased OT)")
+        ax.plot(xs, yd, "s-", color=col, lw=2.2, label=f"{pretty} (Debiased S_eps)")
+        # Flag any non-converged points with open white center
+        for r in rows:
+            if not r["all_converged"]:
+                ax.scatter([r["eps_ratio"]], [r["debiased_rel_err"]["median"]], s=45, facecolors="white", edgecolors=col, zorder=5)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("Regularization Ratio eps / median(C)")
-    ax.set_ylabel("Relative Cost Error vs Exact EMD")
-    ax.set_title("Sinkhorn Entropic Bias vs eps (N=80)")
+    ax.set_ylabel("Relative Error vs Exact W2^2")
+    ax.set_title("Entropic Bias Removal: OT_eps vs S_eps (N=64)")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.5, loc="lower right")
+    ax.legend(fontsize=7.6, loc="lower right", framealpha=0.9)
 
-    # Panel 3: Dimensionality scaling of relative error
+    # Panel 3: Dimensionality scaling (symmetric IQR shading for all 3 curves)
     ax = axes[2]
     ds = [r["d"] for r in dim_rows]
-    ax.plot(ds, [r["sinkhorn_rel_err"] for r in dim_rows], "s-", color="#1f77b4", lw=2, label="Log-Sinkhorn (eps=0.05*med)")
-    ax.errorbar(
-        ds,
-        [r["sw_scaled_rel_err"] for r in dim_rows],
-        yerr=[r["sw_rel_sd"] for r in dim_rows],
-        fmt="^-", color="#2ca02c", lw=2, capsize=3, label="d * Sliced W2^2 (256 proj)"
-    )
+    for key, label, col, fmt in [
+        ("sw_scaled", "d * Sliced W2^2 (isotropic scale)", "#2ca02c", "^-"),
+        ("biased", "Log-Sinkhorn Biased (eps=0.05*med)", "#1f77b4", "s--"),
+        ("debiased", "Sinkhorn Divergence S_eps (debiased)", "#ff7f0e", "D-"),
+    ]:
+        med = [r[key]["median"] for r in dim_rows]
+        p25 = [r[key]["p25"] for r in dim_rows]
+        p75 = [r[key]["p75"] for r in dim_rows]
+        ax.plot(ds, med, fmt, color=col, lw=2, label=label)
+        ax.fill_between(ds, p25, p75, color=col, alpha=0.14)
     ax.set_xscale("log", base=2)
-    ax.set_xlabel("Ambient Dimension d (log2)")
-    ax.set_ylabel("Relative Error vs Exact W2^2")
-    ax.set_title("Approximation Error vs Dimension (N=64)")
+    ax.set_xticks(ds)
+    ax.set_xticklabels([str(x) for x in ds])
+    ax.set_xlabel("Ambient Dimension d")
+    ax.set_ylabel("Relative Error vs Exact W2^2 (median & IQR)")
+    ax.set_title("High-Dim Approximation Error (N=64, 7 seeds)")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8.5, loc="upper left")
+    ax.legend(fontsize=7.6, loc="upper left", framealpha=0.9)
 
-    fig.suptitle("Optimal Transport Lab: Exact EMD vs Log-Domain Sinkhorn vs Sliced Wasserstein", fontsize=12.5, fontweight="bold")
+    fig.suptitle("Optimal Transport Lab (V2): Exact EMD vs Biased Sinkhorn vs Sinkhorn Divergence vs SW2", fontsize=12.2, fontweight="bold")
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(out_dir / "ot_benchmark.png")
     plt.close(fig)
-    print("P01 benchmark complete:", scaling[-1])
+    print("P01 V2 complete:", scaling[-1]["emd_assign"]["median"], "ms assign vs", scaling[-1]["sinkhorn"]["median"], "ms sinkhorn")
 
 
 if __name__ == "__main__":

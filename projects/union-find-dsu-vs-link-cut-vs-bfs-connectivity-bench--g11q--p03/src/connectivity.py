@@ -1,5 +1,10 @@
-"""Dynamic graph/forest connectivity structures: Quick-Find, DSU (Path Compression+Rank), Link-Cut Tree, and BFS."""
+"""Dynamic graph/forest connectivity structures (V2): Quick-Find, DSU, Link-Cut Tree, and Dynamic BFS."""
 from collections import deque
+
+
+def _check_vertex(n, x):
+    if not isinstance(x, int) or x < 0 or x >= n:
+        raise IndexError(f"Vertex {x} out of bounds [0, {n})")
 
 
 class QuickFind:
@@ -12,10 +17,14 @@ class QuickFind:
         self.ops = 0
 
     def connected(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
         self.ops += 1
         return self.comp[u] == self.comp[v]
 
     def union(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
         cu, cv = self.comp[u], self.comp[v]
         if cu == cv:
             self.ops += 1
@@ -32,11 +41,13 @@ class DSU:
     def __init__(self, n):
         if n <= 0:
             raise ValueError("n must be positive")
+        self.n = n
         self.parent = list(range(n))
         self.rank = [0] * n
         self.ops = 0
 
     def find(self, x):
+        _check_vertex(self.n, x)
         while self.parent[x] != x:
             self.ops += 1
             self.parent[x] = self.parent[self.parent[x]]
@@ -69,6 +80,10 @@ class DynamicBFS:
         self.ops = 0
 
     def link(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
+        if u == v:
+            return False
         if v not in self.adj[u]:
             self.adj[u].add(v)
             self.adj[v].add(u)
@@ -77,6 +92,10 @@ class DynamicBFS:
         return False
 
     def cut(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
+        if u == v:
+            return False
         if v in self.adj[u]:
             self.adj[u].remove(v)
             self.adj[v].remove(u)
@@ -85,6 +104,8 @@ class DynamicBFS:
         return False
 
     def connected(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
         if u == v:
             self.ops += 1
             return True
@@ -121,6 +142,7 @@ class LinkCutTree:
 
     def _push(self, x):
         if self.rev[x]:
+            self.ops += 1
             self.left[x], self.right[x] = self.right[x], self.left[x]
             if self.left[x] != -1:
                 self.rev[self.left[x]] = not self.rev[self.left[x]]
@@ -158,6 +180,7 @@ class LinkCutTree:
         while not self._is_root(cur):
             cur = self.parent[cur]
             stack.append(cur)
+            self.ops += 1
         for node in reversed(stack):
             self._push(node)
         while not self._is_root(x):
@@ -183,38 +206,53 @@ class LinkCutTree:
         return last
 
     def make_root(self, x):
+        _check_vertex(self.n, x)
         self._access(x)
         self.rev[x] = not self.rev[x]
         self._push(x)
 
     def find_root(self, x):
+        _check_vertex(self.n, x)
         self._access(x)
-        while self.left[x] != -1:
+        while True:
             self._push(x)
+            if self.left[x] == -1:
+                break
             x = self.left[x]
             self.ops += 1
         self._splay(x)
         return x
 
     def connected(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
         if u == v:
             self.ops += 1
             return True
-        self.make_root(u)
-        return self.find_root(v) == u
+        return self.find_root(u) == self.find_root(v)
 
     def link(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
+        if u == v:
+            return False
         self.make_root(u)
         if self.find_root(v) == u:
             return False
         self.parent[u] = v
+        self.ops += 1
         return True
 
     def cut(self, u, v):
+        _check_vertex(self.n, u)
+        _check_vertex(self.n, v)
+        if u == v:
+            return False
         self.make_root(u)
         self._access(v)
         if self.left[v] == u and self.right[u] == -1:
             self.left[v] = -1
             self.parent[u] = -1
+            self.ops += 1
             return True
         return False

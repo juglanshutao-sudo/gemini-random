@@ -7,32 +7,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from connectivity import QuickFind, DSU, DynamicBFS, LinkCutTree
 
 
-class TestConnectivity(unittest.TestCase):
+class TestConnectivityV2(unittest.TestCase):
     def test_incremental_equivalence(self):
         n = 40
         rng = random.Random(42)
         qf, dsu, lct, bfs = QuickFind(n), DSU(n), LinkCutTree(n), DynamicBFS(n)
         for _ in range(120):
             u, v = rng.randrange(n), rng.randrange(n)
-            if rng.random() < 0.4:
-                c1 = qf.connected(u, v)
-                c2 = dsu.connected(u, v)
-                c3 = lct.connected(u, v)
-                c4 = bfs.connected(u, v)
-                self.assertEqual(c1, c2)
-                self.assertEqual(c2, c3)
-                self.assertEqual(c3, c4)
-                if not c1:
-                    qf.union(u, v)
-                    dsu.union(u, v)
-                    lct.link(u, v)
-                    bfs.link(u, v)
+            c1, c2, c3, c4 = qf.connected(u, v), dsu.connected(u, v), lct.connected(u, v), bfs.connected(u, v)
+            self.assertEqual((c1, c2, c3), (c2, c3, c4))
+            if not c1 and rng.random() < 0.5:
+                qf.union(u, v); dsu.union(u, v); lct.link(u, v); bfs.link(u, v)
 
     def test_dynamic_link_cut_matches_bfs_fuzz(self):
         n = 35
         rng = random.Random(99)
-        lct = LinkCutTree(n)
-        bfs = DynamicBFS(n)
+        lct, bfs = LinkCutTree(n), DynamicBFS(n)
         edges = []
         for _ in range(300):
             r = rng.random()
@@ -49,6 +39,23 @@ class TestConnectivity(unittest.TestCase):
             else:
                 u, v = rng.randrange(n), rng.randrange(n)
                 self.assertEqual(lct.connected(u, v), bfs.connected(u, v))
+
+    def test_edge_cases_and_bounds(self):
+        for cls in (QuickFind, DSU, DynamicBFS, LinkCutTree):
+            ds = cls(5)
+            with self.assertRaises(IndexError):
+                ds.connected(-1, 4)
+            with self.assertRaises(IndexError):
+                ds.connected(0, 5)
+        bfs = DynamicBFS(5)
+        self.assertFalse(bfs.link(0, 0))
+        self.assertFalse(bfs.cut(0, 0))
+        lct = LinkCutTree(5)
+        self.assertFalse(lct.cut(0, 1))  # non-existent edge
+        lct.link(0, 1); lct.link(1, 2)
+        lct.make_root(2)
+        self.assertEqual(lct.find_root(0), 2)
+        self.assertEqual(lct.find_root(2), 2)
 
 
 if __name__ == "__main__":

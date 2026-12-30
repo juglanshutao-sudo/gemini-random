@@ -1,9 +1,22 @@
-"""Offline MongoDB mongod.conf Security & TLS Auditor CLI."""
+"""Offline MongoDB mongod.conf Security & TLS Auditor CLI (V2)."""
 import argparse
 import json
 import sys
 from pathlib import Path
 import yaml
+
+
+def _as_bool(val, default=False):
+    if val is None:
+        return default
+    if isinstance(val, bool):
+        return val
+    s = str(val).strip().lower()
+    if s in ("true", "yes", "1", "on"):
+        return True
+    if s in ("false", "no", "0", "off"):
+        return False
+    return default
 
 
 def audit_mongod_text(text):
@@ -28,38 +41,58 @@ def audit_mongod_text(text):
             "message": f"security.authorization is '{auth}'; set to 'enabled' to enforce RBAC.",
         })
 
-    # MNG002: exposed bindIpAll / 0.0.0.0 / ::
-    bind_all = net.get("bindIpAll") is True
+    # MNG002: exposed bindIpAll / 0.0.0.0 / :: (strip IPv6 brackets)
+    bind_all = _as_bool(net.get("bindIpAll"), default=False)
     bind_ip = str(net.get("bindIp", "127.0.0.1"))
-    ips = [p.strip() for p in bind_ip.split(",")]
+    ips = [p.strip().strip("[]") for p in bind_ip.split(",")]
     exposed = bind_all or any(ip in ("0.0.0.0", "::", "*") for ip in ips)
 
+    using_legacy_ssl = "tls" not in net and isinstance(net.get("ssl"), dict)
     tls = net.get("tls") or net.get("ssl") or {}
     tls_mode = str(tls.get("mode", "disabled")).lower()
+    strict_tls = tls_mode in ("requiretls", "requiressl")
 
-    if exposed and tls_mode != "requiretls":
+    if exposed and not strict_tls:
         findings.append({
             "rule": "MNG002",
             "severity": "CRITICAL",
             "message": f"MongoDB binds public interface (bindIp='{bind_ip}', bindIpAll={bind_all}) without net.tls.mode: requireTLS.",
         })
-    elif tls_mode in ("disabled", "allowtls", ""):
+    elif not strict_tls:
         findings.append({
             "rule": "MNG003",
             "severity": "HIGH",
-            "message": f"net.tls.mode is '{tls_mode or 'unset'}'; require 'requireTLS' for encrypted connections.",
+            "message": f"net.tls.mode is '{tls_mode or 'unset'}'; require 'requireTLS' (preferTLS/allowTLS allow downgrade).",
+        })
+
+    if using_legacy_ssl and tls_mode == "requiressl":
+        findings.append({
+            "rule": "MNG009",
+            "severity": "LOW",
+            "message": "Legacy net.ssl.mode: requireSSL is deprecated; migrate to net.tls.mode: requireTLS.",
         })
 
     # MNG004: allowInvalidCertificates / allowInvalidHostnames
-    if tls.get("allowInvalidCertificates") is True or tls.get("allowInvalidHostnames") is True:
+    if _as_bool(tls.get("allowInvalidCertificates")) or _as_bool(tls.get("allowInvalidHostnames")):
         findings.append({
             "rule": "MNG004",
             "severity": "HIGH",
             "message": "TLS certificate or hostname validation is bypassed (allowInvalidCertificates/allowInvalidHostnames: true).",
         })
 
+    # MNG008: disabledProtocols must disable TLS1_0 and TLS1_1 when TLS is configured
+    if strict_tls or tls_mode in ("prefertls", "preferssl", "allowtls", "allowssl"):
+        disabled_raw = str(tls.get("disabledProtocols", ""))
+        disabled_set = {p.strip().upper() for p in disabled_raw.split(",") if p.strip()}
+        if not {"TLS1_0", "TLS1_1"}.issubset(disabled_set):
+            findings.append({
+                "rule": "MNG008",
+                "severity": "HIGH",
+                "message": "net.tls.disabledProtocols should explicitly disable 'TLS1_0,TLS1_1'.",
+            })
+
     # MNG005: javascriptEnabled
-    if sec.get("javascriptEnabled") is not False:
+    if _as_bool(sec.get("javascriptEnabled"), default=True) is not False:
         findings.append({
             "rule": "MNG005",
             "severity": "MEDIUM",

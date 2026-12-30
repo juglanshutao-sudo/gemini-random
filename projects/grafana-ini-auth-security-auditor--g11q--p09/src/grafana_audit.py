@@ -1,4 +1,4 @@
-"""Offline Grafana grafana.ini Authentication & Security Auditor CLI."""
+"""Offline Grafana grafana.ini Authentication & Security Auditor CLI (V2)."""
 import argparse
 import configparser
 import json
@@ -10,20 +10,42 @@ def _is_true(val):
     return str(val or "").strip().lower() in ("true", "1", "yes", "on")
 
 
+def _strip_unquoted_inline_comments(text):
+    cleaned = []
+    for raw in text.splitlines():
+        in_sq = False
+        in_dq = False
+        out = []
+        for idx, ch in enumerate(raw):
+            if ch == "'" and not in_dq:
+                in_sq = not in_sq
+            elif ch == '"' and not in_sq:
+                in_dq = not in_dq
+            elif ch in (";", "#") and not in_sq and not in_dq:
+                if idx == 0 or raw[idx - 1].isspace():
+                    break
+            out.append(ch)
+        cleaned.append("".join(out))
+    return "\n".join(cleaned)
+
+
 def audit_grafana_ini_text(text):
     findings = []
     cp = configparser.ConfigParser(interpolation=None, strict=False)
     try:
-        cp.read_string(text)
+        cp.read_string(_strip_unquoted_inline_comments(text))
     except configparser.Error as exc:
         return [{"rule": "GRF000", "severity": "HIGH", "message": f"Invalid INI syntax: {exc}"}]
 
-    def get(sec, key, default=""):
-        if cp.has_option(sec, key):
-            return cp.get(sec, key).strip()
-        return default
+    # Case-insensitive section & key lookup
+    cfg = {}
+    for sec in cp.sections():
+        cfg[sec.strip().lower()] = {k.strip().lower(): v.strip() for k, v in cp.items(sec)}
 
-    # GRF001: anonymous auth enabled (especially Admin/Editor)
+    def get(sec, key, default=""):
+        return cfg.get(sec.lower(), {}).get(key.lower(), default)
+
+    # GRF001: anonymous auth enabled
     if _is_true(get("auth.anonymous", "enabled", "false")):
         role = get("auth.anonymous", "org_role", "Viewer")
         sev = "CRITICAL" if role.lower() in ("admin", "editor") else "MEDIUM"
@@ -41,7 +63,7 @@ def audit_grafana_ini_text(text):
             "message": "[security] cookie_secure is not true; session cookies can leak over HTTP.",
         })
 
-    # GRF003: disable_sanitize_html = true (stored XSS)
+    # GRF003: disable_sanitize_html = true
     if _is_true(get("panels", "disable_sanitize_html", "false")):
         findings.append({
             "rule": "GRF003",
@@ -49,7 +71,7 @@ def audit_grafana_ini_text(text):
             "message": "[panels] disable_sanitize_html = true enables stored XSS via text panels.",
         })
 
-    # GRF004: allow_embedding = true (clickjacking)
+    # GRF004: allow_embedding = true
     if _is_true(get("security", "allow_embedding", "false")):
         findings.append({
             "rule": "GRF004",
@@ -57,7 +79,7 @@ def audit_grafana_ini_text(text):
             "message": "[security] allow_embedding = true removes X-Frame-Options clickjacking protection.",
         })
 
-    # GRF005: default/weak secret_key or admin_password
+    # GRF005: default/weak secret_key
     secret_key = get("security", "secret_key", "")
     if secret_key in ("", "SW2YcwTIb9zpOOhoPsMm"):
         findings.append({
@@ -65,12 +87,20 @@ def audit_grafana_ini_text(text):
             "severity": "HIGH",
             "message": "[security] secret_key is missing or left at Grafana's well-known default.",
         })
+
+    # GRF006 & GRF011: trivial or plaintext admin_password
     admin_pw = get("security", "admin_password", "")
     if admin_pw.lower() in ("admin", "password", "grafana"):
         findings.append({
             "rule": "GRF006",
             "severity": "CRITICAL",
             "message": "[security] admin_password is set to a trivial default password.",
+        })
+    elif admin_pw and not admin_pw.startswith(("$__env{", "$__file{", "$__vault{")):
+        findings.append({
+            "rule": "GRF011",
+            "severity": "MEDIUM",
+            "message": "[security] admin_password is stored in plaintext; prefer $__env{}, $__file{}, or $__vault{}.",
         })
 
     # GRF007: allow_sign_up = true
@@ -81,13 +111,32 @@ def audit_grafana_ini_text(text):
             "message": "[users] allow_sign_up = true allows open public self-registration.",
         })
 
-    # GRF008: allow_loading_unsigned_plugins
-    unsigned = get("plugins", "allow_loading_unsigned_plugins", "")
-    if unsigned:
+    # GRF008: allow_loading_unsigned_plugins (filter empty/whitespace comma tokens)
+    unsigned_raw = get("plugins", "allow_loading_unsigned_plugins", "")
+    unsigned_list = [p.strip() for p in unsigned_raw.split(",") if p.strip()]
+    if unsigned_list:
         findings.append({
             "rule": "GRF008",
             "severity": "HIGH",
-            "message": f"[plugins] allow_loading_unsigned_plugins permits unsigned plugin execution: {unsigned}.",
+            "message": f"[plugins] allow_loading_unsigned_plugins permits unsigned plugin execution: {', '.join(unsigned_list)}.",
+        })
+
+    # GRF009: cookie_samesite = disabled / none
+    samesite = get("security", "cookie_samesite", "lax").lower()
+    if samesite in ("disabled", "none"):
+        findings.append({
+            "rule": "GRF009",
+            "severity": "HIGH",
+            "message": f"[security] cookie_samesite = {samesite} weakens CSRF protection; use 'lax' or 'strict'.",
+        })
+
+    # GRF010: [server] protocol = http
+    proto = get("server", "protocol", "http").lower()
+    if proto == "http":
+        findings.append({
+            "rule": "GRF010",
+            "severity": "HIGH",
+            "message": "[server] protocol is 'http'; configure 'https' or 'h2' for encrypted transport.",
         })
 
     return findings

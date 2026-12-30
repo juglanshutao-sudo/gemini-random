@@ -1,49 +1,51 @@
-import sys
 import unittest
+import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from grafana_audit import audit_grafana_ini_text
 
 
-class TestGrafanaAudit(unittest.TestCase):
-    def test_insecure_grafana_ini(self):
+class TestGrafanaAuditV2(unittest.TestCase):
+    def test_case_insensitive_sections_inline_comments_and_new_rules(self):
         ini = """
-[auth.anonymous]
-enabled = true
-org_role = Admin
+[Server]
+protocol = http ; plaintext
 
-[security]
-cookie_secure = false
-allow_embedding = true
-secret_key = SW2YcwTIb9zpOOhoPsMm
-admin_password = admin
+[Auth.Anonymous]
+enabled = true ; bad
+org_role = Admin # critical
 
-[panels]
-disable_sanitize_html = true
+[Security]
+cookie_secure = true ; comment
+cookie_samesite = disabled
+secret_key = strong-random-key
+admin_password = MyPlaintextPassword123!
 
-[users]
-allow_sign_up = true
-
-[plugins]
-allow_loading_unsigned_plugins = evil-datasource
+[Plugins]
+allow_loading_unsigned_plugins = , ,
 """
         rules = {f["rule"] for f in audit_grafana_ini_text(ini)}
-        for r in ("GRF001", "GRF002", "GRF003", "GRF004", "GRF005", "GRF006", "GRF007", "GRF008"):
-            self.assertIn(r, rules)
+        self.assertIn("GRF001", rules)
+        self.assertNotIn("GRF002", rules)
+        self.assertNotIn("GRF008", rules)
+        self.assertIn("GRF009", rules)
+        self.assertIn("GRF010", rules)
+        self.assertIn("GRF011", rules)
 
-    def test_hardened_grafana_ini(self):
+    def test_hardened_grafana_clean(self):
         ini = """
-[auth.anonymous]
-enabled = false
+[server]
+protocol = https
 
 [security]
 cookie_secure = true
-allow_embedding = false
-secret_key = $__file{/run/secrets/grafana_secret}
+cookie_samesite = strict
+secret_key = $__file{/run/secrets/grafana_key}
+admin_password = $__vault{secret/grafana/admin}
 
-[panels]
-disable_sanitize_html = false
+[auth.anonymous]
+enabled = false
 
 [users]
 allow_sign_up = false

@@ -1,4 +1,4 @@
-// 2D Geometric Optics Ray Engine: Thin Lens, Snell's Law Refraction, Total Internal Reflection & Cauchy Dispersion
+// 2D Geometric Optics Ray Engine (V2): Arbitrary-Orientation Thin Lens, Snell's Law, TIR & Cauchy Dispersion
 export function cauchyIndex(wavelengthNm, A = 1.5046, B = 4200) {
   if (!(wavelengthNm > 0)) throw new RangeError("wavelengthNm must be positive");
   return A + B / (wavelengthNm * wavelengthNm);
@@ -29,7 +29,6 @@ export function refractRay(dx, dy, nx, ny, n1, n2) {
   const eta = n1 / n2;
   const sin2T = eta * eta * Math.max(0, 1 - cosI * cosI);
   if (sin2T > 1.0) {
-    // Total Internal Reflection
     const refl = reflectRay(d.dx, d.dy, n.dx, n.dy);
     return { ...refl, tir: true };
   }
@@ -55,12 +54,30 @@ export function intersectSegment(ox, oy, dx, dy, x1, y1, x2, y2) {
 }
 
 export function thinLensDeflect(ray, lens) {
-  // Ideal thin lens along vertical segment at x = lens.x, centered at lens.y, focal length f
-  const dyOffset = ray.y - lens.y;
-  const slopeIn = ray.dy / (Math.abs(ray.dx) < 1e-9 ? 1e-9 : ray.dx);
-  const slopeOut = slopeIn - dyOffset / lens.f;
-  const sign = ray.dx >= 0 ? 1 : -1;
-  return normalize(sign, sign * slopeOut);
+  if (!Number.isFinite(lens.f) || lens.f === 0) {
+    throw new RangeError("Focal length f must be finite and non-zero");
+  }
+  // Unit tangent along lens plane (default vertical: tx=0, ty=1)
+  const tVec = (lens.tx !== undefined && lens.ty !== undefined)
+    ? normalize(lens.tx, lens.ty)
+    : { dx: 0, dy: 1 };
+  const tx = tVec.dx;
+  const ty = tVec.dy;
+  // Unit normal perpendicular to lens plane, oriented along incoming ray propagation
+  let nx = ty;
+  let ny = -tx;
+  const d = normalize(ray.dx, ray.dy);
+  let vN = d.dx * nx + d.dy * ny;
+  if (vN < 0) {
+    nx = -nx;
+    ny = -ny;
+    vN = -vN;
+  }
+  const vT = d.dx * tx + d.dy * ty;
+  const h = (ray.x - lens.x) * tx + (ray.y - lens.y) * ty;
+  const slopeIn = vT / Math.max(vN, 1e-9);
+  const slopeOut = slopeIn - h / lens.f;
+  return normalize(nx + slopeOut * tx, ny + slopeOut * ty);
 }
 
 export function traceScene(rayIn, elements, maxBounces = 8) {
@@ -88,13 +105,21 @@ export function traceScene(rayIn, elements, maxBounces = 8) {
       const r = reflectRay(cur.dx, cur.dy, nx, ny);
       cur = { x: hit.x, y: hit.y, ...r };
     } else if (el.type === "thin_lens") {
+      if (!Number.isFinite(el.f) || el.f === 0) {
+        throw new RangeError("Focal length f must be finite and non-zero");
+      }
       const cx = 0.5 * (el.x1 + el.x2);
       const cy = 0.5 * (el.y1 + el.y2);
-      // Chromatic focal shift via Cauchy index if dispersion enabled
       const nLam = el.dispersive ? cauchyIndex(wavelength) : 1.52;
+      if (Math.abs(nLam - 1) < 1e-12) {
+        throw new RangeError("Refractive index cannot equal 1.0 for dispersive thin lens");
+      }
       const nRef = 1.52;
       const fEff = el.f * ((nRef - 1) / (nLam - 1));
-      const r = thinLensDeflect({ x: hit.x, y: hit.y, dx: cur.dx, dy: cur.dy }, { x: cx, y: cy, f: fEff });
+      const r = thinLensDeflect(
+        { x: hit.x, y: hit.y, dx: cur.dx, dy: cur.dy },
+        { x: cx, y: cy, f: fEff, tx: el.x2 - el.x1, ty: el.y2 - el.y1 }
+      );
       cur = { x: hit.x, y: hit.y, ...r };
     } else if (el.type === "glass_interface") {
       const nx = -(el.y2 - el.y1);

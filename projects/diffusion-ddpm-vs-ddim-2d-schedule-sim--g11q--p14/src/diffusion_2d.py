@@ -1,8 +1,12 @@
-"""2D Diffusion Sampler Lab: Exact GMM Score with DDPM (Linear/Cosine) vs DDIM (eta=0, 0.5)."""
+"""2D Diffusion Sampler Lab (V2): Exact GMM Score with DDPM (Linear/Cosine) vs DDIM (eta=0, 0.5)."""
 import numpy as np
 
 
 def make_gmm_ring(k=8, radius=3.0, sigma=0.25):
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    if sigma <= 0:
+        raise ValueError("sigma must be > 0")
     angles = np.linspace(0, 2 * np.pi, k, endpoint=False)
     means = np.column_stack([radius * np.cos(angles), radius * np.sin(angles)])
     return means, float(sigma)
@@ -31,16 +35,15 @@ def beta_schedule(T, kind="linear"):
 
 def exact_eps_pred_gmm(x_t, abar_t, means, sigma0):
     """Exact Bayes-optimal noise prediction eps_hat(x_t, t) for isotropic 2D GMM."""
-    # Posterior over mixture components at x_t ~ N(sqrt(abar)*mu_k, (abar*sigma0^2 + 1 - abar) I)
+    if sigma0 <= 0:
+        raise ValueError("sigma0 must be > 0")
     var_t = abar_t * (sigma0 ** 2) + (1.0 - abar_t)
-    scaled_means = np.sqrt(abar_t) * means  # (K, 2)
-    diff = x_t[:, None, :] - scaled_means[None, :, :]  # (N, K, 2)
+    scaled_means = np.sqrt(abar_t) * means
+    diff = x_t[:, None, :] - scaled_means[None, :, :]
     log_w = -0.5 * np.sum(diff ** 2, axis=-1) / var_t
     log_w -= np.max(log_w, axis=1, keepdims=True)
     w = np.exp(log_w)
     w /= np.sum(w, axis=1, keepdims=True)
-    # Posterior mean of x_0 given x_t for each component k
-    # E[x_0 | x_t, k] = (sqrt(abar)*sigma0^2 * x_t + (1-abar)*mu_k) / var_t
     post_mu_k = (np.sqrt(abar_t) * (sigma0 ** 2) * x_t[:, None, :] + (1.0 - abar_t) * means[None, :, :]) / var_t
     x0_hat = np.sum(w[:, :, None] * post_mu_k, axis=1)
     eps_hat = (x_t - np.sqrt(abar_t) * x0_hat) / np.sqrt(max(1.0 - abar_t, 1e-12))
@@ -48,6 +51,10 @@ def exact_eps_pred_gmm(x_t, abar_t, means, sigma0):
 
 
 def sample_ddpm(n_samples, T, schedule, means, sigma0, seed=0):
+    if n_samples < 1:
+        raise ValueError("n_samples must be >= 1")
+    if sigma0 <= 0:
+        raise ValueError("sigma0 must be > 0")
     rng = np.random.default_rng(seed)
     betas, alphas, abar = beta_schedule(T, schedule)
     x = rng.normal(0.0, 1.0, size=(n_samples, 2))
@@ -64,6 +71,12 @@ def sample_ddpm(n_samples, T, schedule, means, sigma0, seed=0):
 
 
 def sample_ddim(n_samples, T_train, n_steps, schedule, means, sigma0, eta=0.0, seed=0):
+    if n_samples < 1:
+        raise ValueError("n_samples must be >= 1")
+    if sigma0 <= 0:
+        raise ValueError("sigma0 must be > 0")
+    if not (1 <= n_steps <= T_train):
+        raise ValueError("n_steps must satisfy 1 <= n_steps <= T_train")
     if not (0.0 <= eta <= 1.0):
         raise ValueError("eta must be in [0, 1]")
     rng = np.random.default_rng(seed)
@@ -85,6 +98,8 @@ def sample_ddim(n_samples, T_train, n_steps, schedule, means, sigma0, eta=0.0, s
 
 
 def rbf_mmd2(X, Y, sigma=1.0):
+    if sigma <= 0:
+        raise ValueError("sigma must be > 0")
     def kmat(A, B):
         d2 = np.sum((A[:, None, :] - B[None, :, :]) ** 2, axis=-1)
         return np.exp(-d2 / (2.0 * sigma * sigma))
