@@ -1,98 +1,126 @@
-"""Run P01 Community Detection V1 benchmark."""
+"""P01 V2 Benchmark: k-Free Community Detection (2-Phase Louvain, LPA, GN, Spectral Modularity)."""
 import json, os, time
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from community_algos import generate_sbm, modularity, nmi_score, louvain_detect, label_propagation_detect, girvan_newman_detect, spectral_modularity_detect
+from community_algos import (
+    generate_sbm, modularity, nmi_score,
+    louvain_detect, label_propagation_detect, girvan_newman_detect, spectral_modularity_detect,
+)
 
-def qstats(vals):
-    a = np.asarray(vals, dtype=float)
-    return {"med": float(np.median(a)), "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75))}
+os.makedirs("results", exist_ok=True)
+algos = ["Louvain (2-Phase)", "Label Prop", "Girvan-Newman", "Spectral (k-free)"]
 
-def main():
-    os.makedirs("results", exist_ok=True)
-    regimes = [
-        ("clear_sbm", "Clear SBM (p_out=0.04)", 14, 3, 0.55, 0.04),
-        ("noisy_sbm", "Noisy SBM (p_out=0.14)", 14, 3, 0.50, 0.14),
-        ("4block_sbm", "4-Block SBM (p_out=0.08)", 12, 4, 0.55, 0.08),
-    ]
-    algos = [
-        ("Louvain", lambda adj, k, s: louvain_detect(adj, seed=s)),
-        ("Label Prop", lambda adj, k, s: label_propagation_detect(adj, seed=s)),
-        ("Girvan-Newman", lambda adj, k, s: girvan_newman_detect(adj, max_splits=k + 2)),
-        ("Spectral Mod", lambda adj, k, s: spectral_modularity_detect(adj, k=k, seed=s)),
-    ]
-    seeds = list(range(10))
-    nmi_res = {rk: {a: [] for a, _ in algos} for rk, *_ in regimes}
-    mod_res = {rk: {a: [] for a, _ in algos} for rk, *_ in regimes}
+def run_algo(name, adj, seed):
+    if name == "Louvain (2-Phase)":
+        return louvain_detect(adj, seed=seed)
+    if name == "Label Prop":
+        return label_propagation_detect(adj, seed=seed)
+    if name == "Girvan-Newman":
+        return girvan_newman_detect(adj, max_splits=8)
+    return spectral_modularity_detect(adj, k=None, k_max=6, seed=seed)
 
-    for rk, _, npb, nb, pin, pout in regimes:
+regimes = [
+    ("Clear SBM\n(3x14, p_out=0.04)", [14, 14, 14], 0.55, 0.04),
+    ("Noisy SBM\n(3x14, p_out=0.14)", [14, 14, 14], 0.50, 0.14),
+    ("Unequal SBM\n(24/12/6, p_out=0.06)", [24, 12, 6], 0.55, 0.06),
+]
+
+metrics = {"protocol": "all_k_free_15_seeds", "nmi": {}, "k_hat": {}, "collapse_rate": {}, "runtime_ms": {}}
+seeds = list(range(15))
+for rname, sizes, pin, pout in regimes:
+    rkey = rname.replace("\n", " ")
+    metrics["nmi"][rkey] = {}
+    metrics["k_hat"][rkey] = {}
+    metrics["collapse_rate"][rkey] = {}
+    for a in algos:
+        nmis, ks = [], []
         for s in seeds:
-            adj, y = generate_sbm(npb, nb, pin, pout, seed=100 + s)
-            for a, fn in algos:
-                pred = fn(adj, nb, 1000 + s)
-                nmi_res[rk][a].append(nmi_score(y, pred))
-                mod_res[rk][a].append(modularity(adj, pred))
+            adj, y = generate_sbm(sizes, pin, pout, seed=100 + s)
+            pred = run_algo(a, adj, seed=s)
+            nmis.append(nmi_score(y, pred))
+            ks.append(len(set(pred)))
+        metrics["nmi"][rkey][a] = {"med": float(np.median(nmis)), "p25": float(np.percentile(nmis, 25)), "p75": float(np.percentile(nmis, 75))}
+        metrics["k_hat"][rkey][a] = {"med": float(np.median(ks)), "p25": float(np.percentile(ks, 25)), "p75": float(np.percentile(ks, 75))}
+        metrics["collapse_rate"][rkey][a] = float(np.mean([1.0 if k == 1 else 0.0 for k in ks]))
 
-    ns = [24, 36, 48, 60]
-    scale_ms = {a: {"med": [], "p25": [], "p75": []} for a, _ in algos}
+ns = [24, 36, 48, 60, 72]
+for a in algos:
+    metrics["runtime_ms"][a] = {}
     for n in ns:
-        tm = {a: [] for a, _ in algos}
-        for s in range(6):
-            adj, _ = generate_sbm(n // 3, 3, 0.45, 0.06, seed=500 + n + s)
-            for a, fn in algos:
-                t0 = time.perf_counter()
-                fn(adj, 3, 2000 + s)
-                tm[a].append((time.perf_counter() - t0) * 1e3)
-        for a, _ in algos:
-            q = qstats(tm[a])
-            for fld in ("med", "p25", "p75"):
-                scale_ms[a][fld].append(q[fld])
+        ts = []
+        for s in range(10):
+            adj, _ = generate_sbm([n // 3] * 3, 0.5, 0.06, seed=300 + s)
+            reps = 5 if a != "Girvan-Newman" else 1
+            t0 = time.perf_counter()
+            for _ in range(reps):
+                run_algo(a, adj, seed=s)
+            ts.append((time.perf_counter() - t0) * 1000.0 / reps)
+        metrics["runtime_ms"][a][str(n)] = {"med": float(np.median(ts)), "p25": float(np.percentile(ts, 25)), "p75": float(np.percentile(ts, 75))}
 
-    metrics = {
-        "seeds": len(seeds),
-        "nmi": {rk: {a: qstats(nmi_res[rk][a]) for a, _ in algos} for rk, *_ in regimes},
-        "modularity": {rk: {a: qstats(mod_res[rk][a]) for a, _ in algos} for rk, *_ in regimes},
-        "ns": ns, "scale_ms": scale_ms,
-    }
-    json.dump(metrics, open("results/community_metrics.json", "w"), indent=2)
+with open("results/community_metrics.json", "w") as f:
+    json.dump(metrics, f, indent=2)
 
-    colors = {"Louvain": "#2563eb", "Label Prop": "#16a34a", "Girvan-Newman": "#ea580c", "Spectral Mod": "#9333ea"}
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.6), dpi=160)
-    fig.suptitle("Community Detection: Louvain vs Label Prop vs Girvan-Newman vs Spectral Modularity (g23c P01)", fontsize=11.5, fontweight="bold")
+colors = {"Louvain (2-Phase)": "#1d63dc", "Label Prop": "#16a34a", "Girvan-Newman": "#ea580c", "Spectral (k-free)": "#9333ea"}
+fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.2), dpi=160)
+fig.suptitle("Community Detection (All k-Free, 15 Seeds): 2-Phase Louvain vs LPA vs Girvan-Newman vs Spectral (g23c P01 V2)", fontsize=12.5, fontweight="bold")
 
-    offs = np.linspace(-0.25, 0.25, len(algos))
-    for panel_idx, (metric_key, ylabel, title) in enumerate([("nmi", "NMI vs Ground Truth (Median + IQR)", "A. Community Recovery NMI (10 seeds)"), ("modularity", "Modularity Q (Median + IQR)", "B. Achieved Modularity Q (10 seeds)")]):
-        ax = axes[panel_idx]
-        for i, (a, _) in enumerate(algos):
-            xs = np.arange(len(regimes)) + offs[i]
-            meds = [metrics[metric_key][rk][a]["med"] for rk, *_ in regimes]
-            lo = [meds[j] - metrics[metric_key][regimes[j][0]][a]["p25"] for j in range(len(regimes))]
-            hi = [metrics[metric_key][regimes[j][0]][a]["p75"] - meds[j] for j in range(len(regimes))]
-            ax.errorbar(xs, meds, yerr=[lo, hi], fmt="o", ms=6, capsize=3, color=colors[a], label=a)
-        ax.set_xticks(range(len(regimes)))
-        ax.set_xticklabels([r[1] for r in regimes], fontsize=8)
-        ax.set_ylabel(ylabel)
-        ax.set_title(title, fontsize=10, fontweight="bold")
-        ax.grid(alpha=0.25)
+x = np.arange(len(regimes))
+offsets = [-0.24, -0.08, 0.08, 0.24]
+rkeys = [r[0].replace("\n", " ") for r in regimes]
+rlabels = [r[0] for r in regimes]
 
-    ax = axes[2]
-    for a, _ in algos:
-        ax.plot(ns, scale_ms[a]["med"], "-s", lw=2, ms=5, color=colors[a], label=a)
-        ax.fill_between(ns, scale_ms[a]["p25"], scale_ms[a]["p75"], color=colors[a], alpha=0.14)
-    ax.set_yscale("log")
-    ax.set_xticks(ns)
-    ax.set_xlabel("Vertices N (3-Block SBM, 6 seeds)")
-    ax.set_ylabel("Single-Thread Runtime (ms, Log)")
-    ax.set_title("C. Runtime Scaling", fontsize=10, fontweight="bold")
-    ax.grid(alpha=0.25, which="both")
+# Panel A: NMI
+ax = axes[0]
+for a, off in zip(algos, offsets):
+    meds = [metrics["nmi"][rk][a]["med"] for rk in rkeys]
+    lo = [max(0.0, metrics["nmi"][rk][a]["med"] - metrics["nmi"][rk][a]["p25"]) for rk in rkeys]
+    hi = [max(0.0, metrics["nmi"][rk][a]["p75"] - metrics["nmi"][rk][a]["med"]) for rk in rkeys]
+    ax.errorbar(x + off, meds, yerr=[lo, hi], fmt="o", color=colors[a], capsize=3.5, markersize=6.5, label=a)
+ax.annotate("LPA collapses\n(k_hat=1, Q=0)", xy=(1 - 0.08, 0.02), xytext=(0.68, 0.22),
+            arrowprops=dict(arrowstyle="->", color="#16a34a", lw=1.1), fontsize=8.5, color="#16a34a", fontweight="bold")
+ax.set_xticks(x); ax.set_xticklabels(rlabels, fontsize=8.8)
+ax.set_ylim(-0.06, 1.08)
+ax.set_ylabel("NMI vs Ground Truth (Median + IQR)")
+ax.set_title("A. Community Recovery (k-Free Protocol)", fontweight="bold")
+ax.grid(True, alpha=0.25)
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=8.5, frameon=True, bbox_to_anchor=(0.5, -0.05))
-    plt.tight_layout(rect=[0, 0.08, 1, 0.94])
-    plt.savefig("results/community_benchmark.png", dpi=160, bbox_inches="tight")
-    print("P01 V1 done.")
+# Panel B: Estimated k_hat vs True k=3
+ax = axes[1]
+ax.axhline(3.0, color="#dc2626", ls="--", lw=1.2, label="True k = 3")
+for a, off in zip(algos, offsets):
+    meds = [metrics["k_hat"][rk][a]["med"] for rk in rkeys]
+    lo = [max(0.0, metrics["k_hat"][rk][a]["med"] - metrics["k_hat"][rk][a]["p25"]) for rk in rkeys]
+    hi = [max(0.0, metrics["k_hat"][rk][a]["p75"] - metrics["k_hat"][rk][a]["med"]) for rk in rkeys]
+    ax.errorbar(x + off, meds, yerr=[lo, hi], fmt="s", color=colors[a], capsize=3.5, markersize=6)
+ax.set_xticks(x); ax.set_xticklabels(rlabels, fontsize=8.8)
+ax.set_ylim(0.4, 5.6)
+ax.set_ylabel("Detected Community Count k_hat (Median + IQR)")
+ax.set_title("B. Model Selection Accuracy (True k=3)", fontweight="bold")
+ax.grid(True, alpha=0.25)
+ax.legend(loc="upper left", fontsize=8.5)
 
-if __name__ == "__main__":
-    main()
+# Panel C: Log-log runtime scaling with empirical slope
+ax = axes[2]
+log_n = np.log(np.array(ns, dtype=float))
+for a in algos:
+    meds = np.array([metrics["runtime_ms"][a][str(n)]["med"] for n in ns])
+    p25 = np.array([metrics["runtime_ms"][a][str(n)]["p25"] for n in ns])
+    p75 = np.array([metrics["runtime_ms"][a][str(n)]["p75"] for n in ns])
+    slope = float(np.polyfit(log_n, np.log(meds), 1)[0])
+    ax.plot(ns, meds, "-s", color=colors[a], lw=2, markersize=5.5, label=f"{a} (~N^{slope:.1f})")
+    ax.fill_between(ns, p25, p75, color=colors[a], alpha=0.14)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xticks(ns); ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+ax.set_xlabel("Vertices N (3-Block SBM, 10 seeds, Log)")
+ax.set_ylabel("Runtime (ms, Log)")
+ax.set_title("C. Empirical Runtime Scaling (Log-Log)", fontweight="bold")
+ax.grid(True, which="both", alpha=0.2)
+ax.legend(loc="upper left", fontsize=8)
+
+handles, labels = axes[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.01), frameon=True, fontsize=9.5)
+plt.tight_layout(rect=[0, 0.07, 1, 0.94])
+plt.savefig("results/community_benchmark.png")
+print("P01 V2 done.")

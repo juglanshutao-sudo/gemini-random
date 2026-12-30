@@ -1,101 +1,115 @@
-"""Run P04 Nonlinear Least Squares V1 benchmark."""
-import json, os, time
+"""P04 V2 Benchmark: Discriminative Stress Tests (Far-Start Robustness, Box-Constrained Fitting, Wrapped Res Calls)."""
+import json, os
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from nls_algos import make_exp_decay_data, make_gaussian_peak_data, run_gauss_newton, run_scipy_nls
+from nls_algos import make_exp_decay_data, make_rosenbrock_nls, run_solver_instrumented
 
-def qstats(vals):
-    a = np.asarray(vals, dtype=float)
-    return {"med": float(np.median(a)), "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75))}
+os.makedirs("results", exist_ok=True)
+solvers = [("Gauss-Newton", "gauss_newton"), ("LM (MINPACK)", "lm"), ("TRF", "trf"), ("Dogbox", "dogbox")]
+metrics = {"far_start_success": {}, "bounded_err": {}, "rosenbrock_res_calls": {}}
 
-def main():
-    os.makedirs("results", exist_ok=True)
-    methods = ["Gauss-Newton", "LM (MINPACK)", "TRF", "Dogbox"]
-    noises = [0.005, 0.02, 0.06, 0.15]
-    rmse_exp = {m: {str(ns): [] for ns in noises} for m in methods}
-    nfev_exp = {m: [] for m in methods}
-    rmse_peak = {m: [] for m in methods}
+# Panel A: Far-Start Convergence Success Rate on Exp Decay across perturbation radius R (15 seeds)
+radii = [0.5, 1.5, 3.0, 5.0]
+for sname, _ in solvers:
+    metrics["far_start_success"][sname] = {}
+for rad in radii:
+    for sname, mkey in solvers:
+        succ = 0
+        for s in range(15):
+            res, jac, th = make_exp_decay_data(n=80, noise=0.01, seed=100 + s)
+            rng = np.random.default_rng(700 + s)
+            x0 = th + rng.uniform(-rad, rad, size=3)
+            out = run_solver_instrumented(mkey, res, x0, jac_fn=jac)
+            if np.linalg.norm(out["x"] - th) < 0.15:
+                succ += 1
+        metrics["far_start_success"][sname][str(rad)] = succ / 15.0 * 100.0
 
-    for ns in noises:
-        for s in range(10):
-            res, jac, th = make_exp_decay_data(100 + s, noise=ns)
-            x0 = th + np.random.default_rng(500 + s).uniform(-0.8, 0.8, size=len(th))
-            x0[1] = max(0.2, x0[1])
-            for m, fn in [
-                ("Gauss-Newton", lambda: run_gauss_newton(res, jac, x0)),
-                ("LM (MINPACK)", lambda: run_scipy_nls("lm", res, jac, x0)),
-                ("TRF", lambda: run_scipy_nls("trf", res, jac, x0)),
-                ("Dogbox", lambda: run_scipy_nls("dogbox", res, jac, x0)),
-            ]:
-                out = fn()
-                rmse_exp[m][str(ns)].append(float(np.linalg.norm(out["x"] - th)))
-                if ns == 0.02:
-                    nfev_exp[m].append(out["nfev"])
-
-    for s in range(10):
-        res, jac, th = make_gaussian_peak_data(200 + s, noise=0.03)
-        x0 = th + np.random.default_rng(800 + s).uniform(-0.25, 0.25, size=len(th))
-        for m, fn in [
-            ("Gauss-Newton", lambda: run_gauss_newton(res, jac, x0)),
-            ("LM (MINPACK)", lambda: run_scipy_nls("lm", res, jac, x0)),
-            ("TRF", lambda: run_scipy_nls("trf", res, jac, x0)),
-            ("Dogbox", lambda: run_scipy_nls("dogbox", res, jac, x0)),
-        ]:
-            out = fn()
-            rmse_peak[m].append(float(np.linalg.norm(out["x"] - th)))
-
-    metrics = {
-        "noises": noises, "seeds": 10,
-        "rmse_exp": {m: {str(ns): qstats(rmse_exp[m][str(ns)]) for ns in noises} for m in methods},
-        "nfev_exp_002": {m: qstats(nfev_exp[m]) for m in methods},
-        "rmse_peak": {m: qstats(rmse_peak[m]) for m in methods},
+# Panel B: Box-Constrained Exp Decay (high noise=0.35, true decay rate near boundary 0.15, bounds=[0.1, 0.1, 0.0]..[5, 3, 2])
+# Unconstrained GN/LM can drift to negative decay rates, while TRF/Dogbox enforce physical bounds!
+bounds = (np.array([0.1, 0.1, 0.0]), np.array([5.0, 3.0, 2.0]))
+for sname, mkey in solvers:
+    errs = []
+    for s in range(15):
+        rng = np.random.default_rng(800 + s)
+        t = np.linspace(0.0, 3.0, 30)
+        th = np.array([1.2, 0.15, 0.1])
+        y = th[0] * np.exp(-th[1] * t) + th[2] + rng.normal(0.0, 0.35, size=len(t))
+        res = lambda p, t=t, y=y: p[0] * np.exp(-np.clip(p[1], -5.0, 10.0) * t) + p[2] - y
+        jac = lambda p, t=t: np.column_stack([np.exp(-np.clip(p[1], -5.0, 10.0) * t), -p[0] * t * np.exp(-np.clip(p[1], -5.0, 10.0) * t), np.ones_like(t)])
+        x0 = np.array([1.0, 0.4, 0.3])
+        out = run_solver_instrumented(mkey, res, x0, jac_fn=jac, bounds=bounds)
+        errs.append(float(np.linalg.norm(out["x"] - th)))
+    metrics["bounded_err"][sname] = {
+        "med": float(np.median(errs)), "p25": float(np.percentile(errs, 25)), "p75": float(np.percentile(errs, 75))
     }
-    json.dump(metrics, open("results/nls_metrics.json", "w"), indent=2)
 
-    colors = {"Gauss-Newton": "#64748b", "LM (MINPACK)": "#2563eb", "TRF": "#16a34a", "Dogbox": "#ea580c"}
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.6), dpi=160)
-    fig.suptitle("Nonlinear Least Squares: Gauss-Newton vs LM vs TRF vs Dogbox (g23c P04)", fontsize=11.5, fontweight="bold")
+# Panel C: True Wrapped Residual Calls on High-Curvature Rosenbrock (scale=10, 15 far starts)
+res_r, jac_r, th_r = make_rosenbrock_nls(scale=10.0)
+for sname, mkey in solvers:
+    calls = []
+    for s in range(15):
+        rng = np.random.default_rng(900 + s)
+        x0 = np.array([rng.uniform(-2.0, -0.5), rng.uniform(-1.0, 2.0)])
+        out = run_solver_instrumented(mkey, res_r, x0, jac_fn=jac_r, max_nfev=200)
+        calls.append(out["res_calls"])
+    metrics["rosenbrock_res_calls"][sname] = {
+        "med": float(np.median(calls)), "p25": float(np.percentile(calls, 25)), "p75": float(np.percentile(calls, 75))
+    }
 
-    ax = axes[0]
-    for m in methods:
-        meds = [metrics["rmse_exp"][m][str(ns)]["med"] for ns in noises]
-        ax.plot(noises, meds, "-o", lw=2, ms=5, color=colors[m], label=m)
-    ax.set_xscale("log"); ax.set_yscale("log")
-    ax.set_xlabel("Observation Noise σ (Exp Decay, 10 seeds)")
-    ax.set_ylabel("Parameter Error ||θ - θ*||2 (Log)")
-    ax.set_title("A. Noise Scaling on Exp Decay", fontsize=10, fontweight="bold")
-    ax.grid(alpha=0.25, which="both")
+with open("results/nls_metrics.json", "w") as f:
+    json.dump(metrics, f, indent=2)
 
-    ax = axes[1]
-    for i, m in enumerate(methods):
-        st = metrics["rmse_peak"][m]
-        ax.errorbar(i, st["med"], yerr=[[st["med"] - st["p25"]], [st["p75"] - st["med"]]], fmt="o", ms=7, capsize=4, color=colors[m])
-    ax.set_yscale("log")
-    ax.set_xticks(range(len(methods)))
-    ax.set_xticklabels(methods, fontsize=8)
-    ax.set_ylabel("6-Param Peak Mixture Error (Log)")
-    ax.set_title("B. Double-Gaussian Mixture (σ=0.03)", fontsize=10, fontweight="bold")
-    ax.grid(alpha=0.25, which="both")
+colors = {"Gauss-Newton": "#64748b", "LM (MINPACK)": "#1d63dc", "TRF": "#16a34a", "Dogbox": "#ea580c"}
+fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.2), dpi=160)
+fig.suptitle("Nonlinear Least Squares V2: Far-Start Robustness, Box Constraints & Wrapped Eval Cost (g23c P04, 15 Seeds)", fontsize=12.5, fontweight="bold")
 
-    ax = axes[2]
-    for i, m in enumerate(methods):
-        st = metrics["nfev_exp_002"][m]
-        ax.errorbar(st["med"], i, xerr=[[st["med"] - st["p25"]], [st["p75"] - st["med"]]], fmt="D", ms=7, capsize=4, color=colors[m])
-        ax.text(st["p75"] + 1.5, i, f"{st['med']:.1f} fev", va="center", fontsize=8, fontweight="bold")
-    ax.set_yticks(range(len(methods)))
-    ax.set_yticklabels(methods, fontsize=8.5)
-    ax.set_xlim(0, max(metrics["nfev_exp_002"][m]["p75"] for m in methods) + 15)
-    ax.set_xlabel("Residual Evaluations (Exp Decay σ=0.02)")
-    ax.set_title("C. Evaluation Efficiency", fontsize=10, fontweight="bold")
-    ax.grid(alpha=0.25, axis="x")
+# Panel A: Far-Start Success Rate
+ax = axes[0]
+for sname, _ in solvers:
+    ys = [metrics["far_start_success"][sname][str(r)] for r in radii]
+    ax.plot(radii, ys, "-o", color=colors[sname], lw=2.2, markersize=6, label=sname)
+ax.set_xticks(radii)
+ax.set_ylim(-5, 108)
+ax.set_xlabel("Initial Perturbation Radius R (Exp Decay)")
+ax.set_ylabel("Convergence Success Rate (%)")
+ax.set_title("A. Far-Initialization Robustness", fontweight="bold")
+ax.grid(True, alpha=0.25)
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=8.5, frameon=True, bbox_to_anchor=(0.5, -0.05))
-    plt.tight_layout(rect=[0, 0.08, 1, 0.94])
-    plt.savefig("results/nls_benchmark.png", dpi=160, bbox_inches="tight")
-    print("P04 V1 done.")
+# Panel B: Box-Constrained Parameter Error (Linear scale, IQR)
+ax = axes[1]
+xs = np.arange(len(solvers))
+meds = [metrics["bounded_err"][s]["med"] for s, _ in solvers]
+lo = [max(0.0, metrics["bounded_err"][s]["med"] - metrics["bounded_err"][s]["p25"]) for s, _ in solvers]
+hi = [max(0.0, metrics["bounded_err"][s]["p75"] - metrics["bounded_err"][s]["med"]) for s, _ in solvers]
+ax.bar(xs, meds, yerr=[lo, hi], color=[colors[s] for s, _ in solvers], alpha=0.85, capsize=5, width=0.55)
+ax.set_yscale("log")
+ax.set_ylim(0.1, max(meds[i] + hi[i] for i in range(len(meds))) * 2.2)
+for i, v in enumerate(meds):
+    ax.text(i, v * 1.18, f"{v:.2f}", ha="center", va="bottom", fontsize=8.3, fontweight="bold")
+ax.set_xticks(xs); ax.set_xticklabels([s for s, _ in solvers], fontsize=8.8)
+ax.set_ylabel("Parameter L2 Error (Log, Lower Better)")
+ax.set_title("B. Noisy Boundary Fit (TRF/Dogbox Bounded)", fontweight="bold")
+ax.grid(True, axis="y", alpha=0.25)
 
-if __name__ == "__main__":
-    main()
+# Panel C: True Wrapped Residual Calls on Rosenbrock
+ax = axes[2]
+y_pos = np.arange(len(solvers))
+meds_c = [metrics["rosenbrock_res_calls"][s]["med"] for s, _ in solvers]
+lo_c = [max(0.0, metrics["rosenbrock_res_calls"][s]["med"] - metrics["rosenbrock_res_calls"][s]["p25"]) for s, _ in solvers]
+hi_c = [max(0.0, metrics["rosenbrock_res_calls"][s]["p75"] - metrics["rosenbrock_res_calls"][s]["med"]) for s, _ in solvers]
+ax.barh(y_pos, meds_c, xerr=[lo_c, hi_c], color=[colors[s] for s, _ in solvers], alpha=0.85, capsize=4, height=0.52)
+for i, v in enumerate(meds_c):
+    ax.text(v + hi_c[i] + 1.5, i, f"{v:.0f} calls", va="center", fontsize=8.8, fontweight="bold")
+ax.set_yticks(y_pos); ax.set_yticklabels([s for s, _ in solvers], fontsize=9)
+ax.set_xlim(0, max(meds_c) * 1.35)
+ax.set_xlabel("Wrapped Residual Evaluations (Rosenbrock, Median+IQR)")
+ax.set_title("C. True Residual Call Cost (Symmetric Counter)", fontweight="bold")
+ax.grid(True, axis="x", alpha=0.25)
+
+handles, labels = axes[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.005), frameon=True, fontsize=9.5)
+plt.tight_layout(rect=[0, 0.08, 1, 0.94])
+plt.savefig("results/nls_benchmark.png")
+print("P04 V2 done.")
