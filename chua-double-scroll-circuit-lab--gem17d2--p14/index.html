@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Chua's Double-Scroll Chaotic Circuit Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; min-height: 100vh; }
+  aside { width: 300px; padding: 18px; background: #111827; border-right: 1px solid #1f2937; display: flex; flex-direction: column; gap: 12px; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  canvas { background: #030712; border: 1px solid #334155; border-radius: 8px; }
+  label { font-size: 13px; color: #94a3b8; display: flex; justify-content: space-between; }
+  input[type=range], select { width: 100%; margin-top: 4px; }
+  .stat { background: #1e293b; padding: 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.6; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #f59e0b; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Chua Double-Scroll Lab</h1>
+    <div style="font-size:12px;color:#94a3b8">Piecewise-Linear Chua Diode Autonomous Chaotic Circuit</div>
+  </div>
+  <div>
+    <label><span>Parameter α</span><b id="aVal">15.60</b></label>
+    <input id="alpha" type="range" min="8.0" max="16.5" step="0.1" value="15.6">
+  </div>
+  <div>
+    <label><span>Parameter β</span><b id="bVal">28.00</b></label>
+    <input id="beta" type="range" min="14.0" max="32.0" step="0.2" value="28.0">
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="620"></canvas>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const M0 = -8 / 7, M1 = -5 / 7;
+
+function chuaH(x) {
+  return M1 * x + 0.5 * (M0 - M1) * (Math.abs(x + 1) - Math.abs(x - 1));
+}
+
+function rk4Step(x, y, z, dt, alpha, beta) {
+  const f = (xx, yy, zz) => [alpha * (yy - xx - chuaH(xx)), xx - yy + zz, -beta * yy];
+  const [k1x, k1y, k1z] = f(x, y, z);
+  const [k2x, k2y, k2z] = f(x + 0.5*dt*k1x, y + 0.5*dt*k1y, z + 0.5*dt*k1z);
+  const [k3x, k3y, k3z] = f(x + 0.5*dt*k2x, y + 0.5*dt*k2y, z + 0.5*dt*k2z);
+  const [k4x, k4y, k4z] = f(x + dt*k3x, y + dt*k3y, z + dt*k3z);
+  return [
+    x + (dt/6)*(k1x + 2*k2x + 2*k3x + k4x),
+    y + (dt/6)*(k1y + 2*k2y + 2*k3y + k4y),
+    z + (dt/6)*(k1z + 2*k2z + 2*k3z + k4z),
+  ];
+}
+
+function render() {
+  const alpha = parseFloat($('alpha').value), beta = parseFloat($('beta').value);
+  $('aVal').textContent = alpha.toFixed(2);
+  $('bVal').textContent = beta.toFixed(2);
+  let x = 0.7, y = 0.0, z = 0.0;
+  const dt = 0.005;
+  for (let i = 0; i < 2000; i++) [x, y, z] = rk4Step(x, y, z, dt, alpha, beta);
+  const pts = [];
+  let leftLobe = 0, rightLobe = 0;
+  for (let i = 0; i < 10000; i++) {
+    [x, y, z] = rk4Step(x, y, z, dt, alpha, beta);
+    if (x < 0) leftLobe++; else rightLobe++;
+    pts.push([x, y, z]);
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2;
+  ctx.lineWidth = 1.0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1] = pts[i - 1], [x2, y2] = pts[i];
+    ctx.strokeStyle = x2 >= 0 ? 'rgba(56,189,248,0.65)' : 'rgba(245,158,11,0.65)';
+    ctx.beginPath();
+    ctx.moveTo(cx + x1 * 125, cy - y1 * 420);
+    ctx.lineTo(cx + x2 * 125, cy - y2 * 420);
+    ctx.stroke();
+  }
+  const regime = (leftLobe > 500 && rightLobe > 500) ? 'Double-Scroll Chaotic Attractor' : 'Single-Scroll / Periodic Regime';
+  $('stats').innerHTML = `
+    <div>Regime: <b>${regime}</b></div>
+    <div>Left / Right Lobe Visits: <b>${leftLobe} / ${rightLobe}</b></div>
+    <div>Diode Slopes: <b>m₀ = -8/7, m₁ = -5/7</b></div>
+  `;
+}
+
+$('alpha').addEventListener('input', render);
+$('beta').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

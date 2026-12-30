@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "apache-httpd-sec-auditor--gem17d2--p05",
+  "batch_id": "20261230-gem-17d2",
+  "name": "Apache HTTPD 配置安全审计器（CIS Benchmark 对齐）",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "apache_sec_audit.py",
+  "summary": "零依赖离线 Apache httpd.conf/vhost 安全审计 CLI（规则 APA-001 至 APA-007），支持块级作用域栈、严格 Header 指令锚定与 ipaddress 回环 CIDR 校验。",
+  "references": [
+    {
+      "title": "Apache HTTP Server 2.4 Official Security Tips",
+      "url": "https://httpd.apache.org/docs/2.4/misc/security_tips.html"
+    },
+    {
+      "title": "CIS Apache HTTP Server 2.4 Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/apache_http_server"
+    },
+    {
+      "title": "Mozilla SSL Configuration Generator (Apache)",
+      "url": "https://ssl-config.mozilla.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（MAJOR）：V1 中 APA-005 仅做子串匹配易被 CustomLog 或 Header unset 绕过；APA-007 误报 Require all denied 且未覆盖 LocationMatch；APA-001 吞掉 ServerSignature 缺失告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "新增块级栈追踪（含 LocationMatch）、严格锚定 Header set/add/append/merge、使用 ipaddress 校验回环 CIDR 并放行 Require all denied、拆分 ServerTokens/ServerSignature 独立告警与精确 SSLProtocol 令牌匹配，自测全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Apache HTTPD 长期暴露于 ServerTokens/ServerSignature 信息泄露、已弃用 TLSv1.0/1.1、Options Indexes 目录遍历及未限制 /server-status 监控端点（CVE-2021-41773 周边加固与 CIS Apache HTTP Server 2.4 Benchmark 是运维高频刚需）。"
+}

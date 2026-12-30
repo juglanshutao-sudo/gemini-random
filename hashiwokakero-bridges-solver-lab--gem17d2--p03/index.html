@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hashiwokakero (Bridges) Solver Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  button, select { background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #334155; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 8px; cursor: pointer; }
+  #status { margin-top: 12px; font-size: 14px; color: #38bdf8; }
+</style>
+</head>
+<body>
+<h1 style="margin:0 0 8px;font-size:20px;color:#38bdf8">Hashiwokakero (Bridges) Constraint Solver</h1>
+<div class="bar">
+  <select id="puzzleSel"></select>
+  <button id="btnSolve">Auto-Solve</button>
+  <button id="btnReset">Reset</button>
+  <span style="font-size:12px;color:#94a3b8">Click between two aligned islands to cycle 0 → 1 → 2 bridges</span>
+</div>
+<canvas id="cv" width="520" height="520"></canvas>
+<div id="status"></div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+// Verified unique-solution Hashiwokakero puzzles
+const PUZZLES = [
+  {
+    name: "5x5 Verified Unique #1",
+    size: 5,
+    islands: [
+      {r:0,c:0,d:2},{r:0,c:3,d:3},
+      {r:1,c:1,d:2},{r:1,c:4,d:1},
+      {r:3,c:1,d:4},{r:3,c:3,d:4},
+      {r:4,c:0,d:2},{r:4,c:4,d:2}
+    ]
+  },
+  {
+    name: "5x5 Verified Unique #2",
+    size: 5,
+    islands: [
+      {r:0,c:0,d:3},{r:0,c:3,d:1},
+      {r:1,c:2,d:3},{r:1,c:4,d:3},
+      {r:2,c:0,d:3},
+      {r:3,c:2,d:2},
+      {r:4,c:0,d:3},{r:4,c:4,d:4}
+    ]
+  }
+];
+
+function buildEdges(pz) {
+  const isl = pz.islands;
+  const edges = [];
+  const byPos = new Map(isl.map((o, i) => [`${o.r},${o.c}`, i]));
+  for (let i = 0; i < isl.length; i++) {
+    // Look right
+    for (let c = isl[i].c + 1; c < pz.size; c++) {
+      const k = `${isl[i].r},${c}`;
+      if (byPos.has(k)) { edges.push({ u: i, v: byPos.get(k), dir: 'H' }); break; }
+    }
+    // Look down
+    for (let r = isl[i].r + 1; r < pz.size; r++) {
+      const k = `${r},${isl[i].c}`;
+      if (byPos.has(k)) { edges.push({ u: i, v: byPos.get(k), dir: 'V' }); break; }
+    }
+  }
+  return edges;
+}
+
+function crosses(e1, e2, isl) {
+  if (e1.dir === e2.dir) return false;
+  const h = e1.dir === 'H' ? e1 : e2;
+  const v = e1.dir === 'V' ? e1 : e2;
+  const hr = isl[h.u].r, hc1 = Math.min(isl[h.u].c, isl[h.v].c), hc2 = Math.max(isl[h.u].c, isl[h.v].c);
+  const vc = isl[v.u].c, vr1 = Math.min(isl[v.u].r, isl[v.v].r), vr2 = Math.max(isl[v.u].r, isl[v.v].r);
+  return vc > hc1 && vc < hc2 && hr > vr1 && hr < vr2;
+}
+
+function isConnected(n, edges, vals) {
+  const adj = Array.from({ length: n }, () => []);
+  edges.forEach((e, i) => { if (vals[i] > 0) { adj[e.u].push(e.v); adj[e.v].push(e.u); } });
+  const vis = new Set([0]);
+  const q = [0];
+  while (q.length) {
+    const u = q.shift();
+    for (const w of adj[u]) if (!vis.has(w)) { vis.add(w); q.push(w); }
+  }
+  return vis.size === n;
+}
+
+function solveHashi(pz) {
+  const isl = pz.islands;
+  const edges = buildEdges(pz);
+  const vals = new Array(edges.length).fill(0);
+  const deg = new Array(isl.length).fill(0);
+  const remMax = new Array(isl.length).fill(0);
+  edges.forEach(e => { remMax[e.u] += 2; remMax[e.v] += 2; });
+
+  function bt(idx) {
+    if (idx === edges.length) {
+      for (let i = 0; i < isl.length; i++) if (deg[i] !== isl[i].deg) return false;
+      return isConnected(isl.length, edges, vals);
+    }
+    const e = edges[idx];
+    remMax[e.u] -= 2; remMax[e.v] -= 2;
+    let blocked = false;
+    for (let j = 0; j < idx; j++) {
+      if (vals[j] > 0 && crosses(edges[j], e, isl)) { blocked = true; break; }
+    }
+    const maxW = blocked ? 0 : Math.min(2, isl[e.u].deg - deg[e.u], isl[e.v].deg - deg[e.v]);
+    for (let w = maxW; w >= 0; w--) {
+      vals[idx] = w;
+      deg[e.u] += w; deg[e.v] += w;
+      if (deg[e.u] + remMax[e.u] >= isl[e.u].deg && deg[e.v] + remMax[e.v] >= isl[e.v].deg) {
+        if (bt(idx + 1)) return true;
+      }
+      deg[e.u] -= w; deg[e.v] -= w;
+    }
+    vals[idx] = 0;
+    remMax[e.u] += 2; remMax[e.v] += 2;
+    return false;
+  }
+  return bt(0) ? vals : null;
+}
+
+let cur = PUZZLES[0], edges = [], vals = [];
+PUZZLES.forEach((p, i) => {
+  const o = document.createElement('option');
+  o.value = i; o.textContent = p.name;
+  $('puzzleSel').appendChild(o);
+});
+
+function loadPuzzle(idx) {
+  cur = PUZZLES[idx];
+  edges = buildEdges(cur);
+  vals = new Array(edges.length).fill(0);
+  render();
+}
+
+function pos(r, c) {
+  const pad = 64, step = (cv.width - 2 * pad) / (cur.size - 1);
+  return [pad + c * step, pad + r * step];
+}
+
+function render() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const isl = cur.islands;
+  const deg = new Array(isl.length).fill(0);
+  edges.forEach((e, i) => { deg[e.u] += vals[i]; deg[e.v] += vals[i]; });
+
+  // Draw bridges
+  edges.forEach((e, i) => {
+    const [x1, y1] = pos(isl[e.u].r, isl[e.u].c);
+    const [x2, y2] = pos(isl[e.v].r, isl[e.v].c);
+    if (vals[i] === 0) {
+      ctx.strokeStyle = 'rgba(148,163,184,0.14)';
+      ctx.setLineDash([4, 6]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (vals[i] === 1) {
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 2.6;
+      const off = 5;
+      const dx = e.dir === 'V' ? off : 0, dy = e.dir === 'H' ? off : 0;
+      ctx.beginPath(); ctx.moveTo(x1 - dx, y1 - dy); ctx.lineTo(x2 - dx, y2 - dy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x1 + dx, y1 + dy); ctx.lineTo(x2 + dx, y2 + dy); ctx.stroke();
+    }
+  });
+
+  // Draw islands
+  isl.forEach((o, i) => {
+    const [x, y] = pos(o.r, o.c);
+    const exact = deg[i] === o.deg, over = deg[i] > o.deg;
+    ctx.fillStyle = over ? '#ef4444' : exact ? '#16a34a' : '#1e293b';
+    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 18px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(o.deg), x, y);
+  });
+
+  const allExact = isl.every((o, i) => deg[i] === o.deg);
+  const conn = isConnected(isl.length, edges, vals);
+  $('status').textContent = allExact && conn ? 'Solved! All island degrees satisfied and single connected component verified.' : `Bridges placed: ${vals.reduce((a, b) => a + b, 0)} | Connected: ${conn ? 'Yes' : 'No'}`;
+}
+
+cv.addEventListener('click', ev => {
+  const rect = cv.getBoundingClientRect();
+  const mx = (ev.clientX - rect.left) * (cv.width / rect.width);
+  const my = (ev.clientY - rect.top) * (cv.height / rect.height);
+  const isl = cur.islands;
+  let best = -1, bestD = 22;
+  edges.forEach((e, i) => {
+    const [x1, y1] = pos(isl[e.u].r, isl[e.u].c);
+    const [x2, y2] = pos(isl[e.v].r, isl[e.v].c);
+    const t = Math.max(0, Math.min(1, ((mx - x1) * (x2 - x1) + (my - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)));
+    const d = Math.hypot(mx - (x1 + t * (x2 - x1)), my - (y1 + t * (y2 - y1)));
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  if (best >= 0) {
+    const nextVal = (vals[best] + 1) % 3;
+    if (nextVal > 0 && edges.some((e2, j) => j !== best && vals[j] > 0 && crosses(edges[best], e2, isl))) return;
+    vals[best] = nextVal;
+    render();
+  }
+});
+
+$('puzzleSel').addEventListener('change', e => loadPuzzle(Number(e.target.value)));
+$('btnReset').addEventListener('click', () => loadPuzzle(Number($('puzzleSel').value)));
+$('btnSolve').addEventListener('click', () => {
+  const s = solveHashi(cur);
+  if (s) { vals = s; render(); } else { $('status').textContent = 'No valid solution found.'; }
+});
+loadPuzzle(0);
+</script>
+</body>
+</html>

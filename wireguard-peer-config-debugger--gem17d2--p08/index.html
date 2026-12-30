@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WireGuard Peer Config &amp; AllowedIPs Debugger</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; padding: 20px; max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 20px; color: #38bdf8; margin: 0 0 6px; }
+  textarea { width: 100%; height: 240px; background: #111827; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; box-sizing: border-box; }
+  .card { background: #111827; border: 1px solid #1e293b; border-radius: 8px; padding: 14px; margin-top: 14px; }
+  .ok { color: #4ade80; } .warn { color: #f59e0b; } .err { color: #f87171; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #1e293b; }
+</style>
+</head>
+<body>
+<h1>WireGuard Peer Config &amp; AllowedIPs Debugger</h1>
+<div style="font-size:13px;color:#94a3b8;margin-bottom:10px">Offline parser for wg0.conf: checks IPv4/IPv6 CIDR conflicts, same-peer duplicates, split-tunnel vs overlapping routes, missing PresharedKey, full-tunnel (0.0.0.0/0, ::/0) leaks, and Base64 Curve25519 key format.</div>
+<textarea id="cfg">[Interface]
+Address = 10.66.0.1/24, fd42:42:42::1/64
+ListenPort = 51820
+PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+[Peer]
+# Office Gateway
+PublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA=
+PresharedKey = CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA=
+AllowedIPs = 10.66.0.2/32, 192.168.10.0/24, fd42:42:42::2/128
+Endpoint = 198.51.100.10:51820
+PersistentKeepalive = 25
+
+[Peer]
+# Laptop Client (overlapping subnet example)
+PublicKey = DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA=
+AllowedIPs = 192.168.10.128/25, 0.0.0.0/0</textarea>
+<div id="out" class="card"></div>
+<script>
+const $ = id => document.getElementById(id);
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function parseIPv4(ip) {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let n = 0n;
+  for (const p of parts) {
+    if (!/^(0|[1-9]\d{0,2})$/.test(p)) return null;
+    const v = Number(p);
+    if (v > 255) return null;
+    n = (n << 8n) | BigInt(v);
+  }
+  return n;
+}
+
+function parseIPv6(ip) {
+  if (!ip || ip.includes(':::')) return null;
+  const halves = ip.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const total = left.length + right.length;
+  if (halves.length === 1 && total !== 8) return null;
+  if (halves.length === 2 && total >= 8) return null;
+  const groups = [...left, ...Array(8 - total).fill('0'), ...right];
+  let n = 0n;
+  for (const g of groups) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(g)) return null;
+    n = (n << 16n) | BigInt(parseInt(g, 16));
+  }
+  return n;
+}
+
+function parseCIDR(tok) {
+  const idx = tok.indexOf('/');
+  if (idx <= 0 || tok.indexOf('/', idx + 1) !== -1) return null;
+  const ipStr = tok.slice(0, idx);
+  const pfxStr = tok.slice(idx + 1);
+  if (!/^(0|[1-9]\d{0,2})$/.test(pfxStr)) return null;
+  const pfx = Number(pfxStr);
+  if (ipStr.includes(':')) {
+    if (pfx > 128) return null;
+    const addr = parseIPv6(ipStr);
+    if (addr === null) return null;
+    const allOnes = (1n << 128n) - 1n;
+    const mask = pfx === 0 ? 0n : (allOnes << BigInt(128 - pfx)) & allOnes;
+    const start = addr & mask;
+    const end = start | (allOnes ^ mask);
+    return { raw: tok, fam: 6, pfx, start, end };
+  } else {
+    if (pfx > 32) return null;
+    const addr = parseIPv4(ipStr);
+    if (addr === null) return null;
+    const allOnes = (1n << 32n) - 1n;
+    const mask = pfx === 0 ? 0n : (allOnes << BigInt(32 - pfx)) & allOnes;
+    const start = addr & mask;
+    const end = start | (allOnes ^ mask);
+    return { raw: tok, fam: 4, pfx, start, end };
+  }
+}
+
+function isValidWgKey(k) {
+  return /^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(k);
+}
+
+function analyze(text) {
+  const lines = text.split(/\r?\n/);
+  let section = null;
+  const iface = { address: [], listenPort: null, privateKey: null };
+  const peers = [];
+  let curPeer = null;
+  const findings = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i].replace(/#.*$/, '').trim();
+    if (!raw) continue;
+    const mSec = raw.match(/^\[(Interface|Peer)\]$/i);
+    if (mSec) {
+      section = mSec[1].toLowerCase();
+      if (section === 'peer') {
+        curPeer = { idx: peers.length + 1, pub: '', psk: '', allowed: [], endpoint: '', keepalive: '' };
+        peers.push(curPeer);
+      }
+      continue;
+    }
+    const eq = raw.indexOf('=');
+    if (eq === -1) { findings.push({ sev: 'err', msg: `Line ${i+1}: malformed directive "${raw}".` }); continue; }
+    const key = raw.slice(0, eq).trim().toLowerCase();
+    const val = raw.slice(eq + 1).trim();
+    if (section === 'interface') {
+      if (key === 'privatekey') {
+        iface.privateKey = val;
+        if (!isValidWgKey(val)) findings.push({ sev: 'err', msg: `Line ${i+1}: [Interface] PrivateKey is not a valid 32-byte Base64 Curve25519 key.` });
+      } else if (key === 'address') {
+        for (const t of val.split(',').map(s => s.trim()).filter(Boolean)) {
+          const c = parseCIDR(t);
+          if (!c) findings.push({ sev: 'err', msg: `Line ${i+1}: invalid [Interface] Address CIDR "${t}".` });
+          else iface.address.push(c);
+        }
+      } else if (key === 'listenport') {
+        const port = Number(val);
+        if (!/^\d+$/.test(val) || port < 1 || port > 65535) findings.push({ sev: 'err', msg: `Line ${i+1}: invalid ListenPort "${val}".` });
+        else iface.listenPort = port;
+      }
+    } else if (section === 'peer' && curPeer) {
+      if (key === 'publickey') {
+        curPeer.pub = val;
+        if (!isValidWgKey(val)) findings.push({ sev: 'err', msg: `Peer #${curPeer.idx}: PublicKey is not a valid 32-byte Base64 Curve25519 key.` });
+      } else if (key === 'presharedkey') {
+        curPeer.psk = val;
+        if (!isValidWgKey(val)) findings.push({ sev: 'err', msg: `Peer #${curPeer.idx}: PresharedKey is not a valid 32-byte Base64 key.` });
+      } else if (key === 'allowedips') {
+        for (const t of val.split(',').map(s => s.trim()).filter(Boolean)) {
+          const c = parseCIDR(t);
+          if (!c) findings.push({ sev: 'err', msg: `Peer #${curPeer.idx}: invalid AllowedIPs CIDR "${t}".` });
+          else curPeer.allowed.push(c);
+        }
+      } else if (key === 'endpoint') curPeer.endpoint = val;
+      else if (key === 'persistentkeepalive') curPeer.keepalive = val;
+    }
+  }
+
+  if (!iface.privateKey) findings.push({ sev: 'err', msg: '[Interface] missing PrivateKey.' });
+  const allRoutes = [];
+  for (const p of peers) {
+    if (!p.pub) findings.push({ sev: 'err', msg: `Peer #${p.idx}: missing PublicKey.` });
+    if (!p.psk) findings.push({ sev: 'warn', msg: `Peer #${p.idx}: missing PresharedKey (recommended for post-quantum defense-in-depth).` });
+    for (let i = 0; i < p.allowed.length; i++) {
+      const a = p.allowed[i];
+      if (a.pfx === 0) findings.push({ sev: 'warn', msg: `Peer #${p.idx}: full-tunnel route "${a.raw}" captures all IPv${a.fam} traffic.` });
+      for (let j = i + 1; j < p.allowed.length; j++) {
+        const b = p.allowed[j];
+        if (a.fam === b.fam && a.start <= b.end && b.start <= a.end) {
+          findings.push({ sev: 'warn', msg: `Peer #${p.idx}: redundant/overlapping AllowedIPs within same peer (${a.raw} vs ${b.raw}).` });
+        }
+      }
+      allRoutes.push({ peer: p.idx, ...a });
+    }
+  }
+
+  for (let i = 0; i < allRoutes.length; i++) {
+    for (let j = i + 1; j < allRoutes.length; j++) {
+      const a = allRoutes[i], b = allRoutes[j];
+      if (a.peer === b.peer || a.fam !== b.fam) continue;
+      if (a.start <= b.end && b.start <= a.end) {
+        if (a.start === b.start && a.end === b.end) {
+          findings.push({ sev: 'err', msg: `Exact duplicate AllowedIPs "${a.raw}" on Peer #${a.peer} and Peer #${b.peer} (WireGuard drops earlier peer route).` });
+        } else if (a.pfx === 0 || b.pfx === 0) {
+          findings.push({ sev: 'warn', msg: `Split-tunnel overlap: Peer #${a.peer} (${a.raw}) and Peer #${b.peer} (${b.raw}); longest-prefix match routes narrower subnet first.` });
+        } else {
+          findings.push({ sev: 'err', msg: `Overlapping non-default CIDRs: Peer #${a.peer} (${a.raw}) overlaps Peer #${b.peer} (${b.raw}); verify intended longest-prefix routing.` });
+        }
+      }
+    }
+  }
+  return { iface, peers, findings };
+}
+
+function render() {
+  const { peers, findings } = analyze($('cfg').value);
+  let html = `<div><b>Peers:</b> ${peers.length} · <b>Findings:</b> ${findings.length}</div>`;
+  if (!findings.length) {
+    html += `<div class="ok" style="margin-top:8px">PASS: No routing conflicts or configuration issues detected.</div>`;
+  } else {
+    html += '<ul>' + findings.map(f => `<li class="${escHtml(f.sev)}">[${escHtml(f.sev.toUpperCase())}] ${escHtml(f.msg)}</li>`).join('') + '</ul>';
+  }
+  html += `<table><thead><tr><th>Peer</th><th>PublicKey</th><th>AllowedIPs</th><th>PSK</th></tr></thead><tbody>`;
+  for (const p of peers) {
+    html += `<tr><td>#${p.idx}</td><td><code>${escHtml(p.pub.slice(0,16))}...</code></td><td>${escHtml(p.allowed.map(a => a.raw).join(', '))}</td><td>${p.psk ? '<span class="ok">Yes</span>' : '<span class="warn">No</span>'}</td></tr>`;
+  }
+  html += '</tbody></table>';
+  $('out').innerHTML = html;
+}
+
+$('cfg').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

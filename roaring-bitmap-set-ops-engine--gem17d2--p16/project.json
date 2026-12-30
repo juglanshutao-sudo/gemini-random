@@ -1,0 +1,48 @@
+{
+  "slot": "P16",
+  "project_id": "roaring-bitmap-set-ops-engine--gem17d2--p16",
+  "batch_id": "20261230-gem-17d2",
+  "name": "Roaring Bitmap 混合容器集合运算引擎（Array / Bitset / Run）",
+  "category": "F",
+  "category_name": "高性能数据结构与系统工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": false,
+  "independent_review_count": 1,
+  "entrypoint": "roaring_bitmap.py",
+  "summary": "纯 Python 实现 32 位无符号整数 Roaring Bitmap 引擎，支持 16 位高键分块、Array（≤4096）↔ Bitset（>4096）自动转换、RunContainer 游程压缩、copy()、位集快路径与并/交/差/异或集合运算。",
+  "references": [
+    {
+      "title": "Chambi, Lemire, Kaser & Godin (2016) — Better Bitmap Performance with Roaring Bitmaps (Software: Practice and Experience)",
+      "url": "https://arxiv.org/abs/1402.6407"
+    },
+    {
+      "title": "Lemire et al. (2016) — Consistently Faster and Smaller Compressed Bitmaps with Roaring (Run Containers)",
+      "url": "https://arxiv.org/abs/1603.06549"
+    },
+    {
+      "title": "RoaringBitmap Format Specification",
+      "url": "https://github.com/RoaringBitmap/RoaringFormatSpec"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（MINOR）：确认 4096/4097 阈值、满块 65536 RunContainer 与 uint32 边界均正确；建议抽取共享 _container_bytes 计费函数、在 _binop 中保留 Run 压缩并补充 copy() 与差集运算。"
+    },
+    {
+      "stage": "V3",
+      "summary": "抽取共享 _container_bytes、为 bitset-bitset 增加按字位运算快路径并在含 Run 输入的 _binop 中保留 RunContainer 优化、新增 copy() 与差集 __sub__，自测确认 3.87 bits/element 全通过。"
+    }
+  ],
+  "official_verdict": null
+}
