@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Minkowski Sausage 二次科赫岛 L-System 分形曲线工作室</title>
+<style>
+  body { margin: 0; background: #0b1020; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #38bdf8; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; background: #131c31; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #070b16; border-radius: 12px; border: 1px solid #1e293b; }
+  button { background: #0284c7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .stats { margin-top: 8px; font-size: 12px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Minkowski Sausage 二次科赫岛 L-System 分形曲线工作室</h1>
+<div class="sub">重写规则：F → F+F−F−FF+F+F−F（90° 旋转，8 段替换，尺度 1/4，Hausdorff 维数 log(8)/log(4) = 1.5）</div>
+<div class="bar">
+  <label>阶数 n: <input id="order" type="range" min="0" max="4" value="3"><span id="orderVal">3</span></label>
+  <label>形态: <select id="mode"><option value="open">开放曲线</option><option value="island">闭合二次科赫岛 (方形起始)</option></select></label>
+  <label>进度: <input id="prog" type="range" min="1" max="100" value="100"><span id="progVal">100%</span></label>
+  <button id="exportBtn">导出 PNG</button>
+</div>
+<canvas id="cv" width="800" height="540"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const orderEl = document.getElementById('order');
+const modeEl = document.getElementById('mode');
+const progEl = document.getElementById('prog');
+let pts = [];
+
+function expandLSystem(axiom, n) {
+  let s = axiom;
+  for (let i = 0; i < n; i++) {
+    let next = '';
+    for (const ch of s) {
+      next += ch === 'F' ? 'F+F-F-FF+F+F-F' : ch;
+    }
+    s = next;
+  }
+  return s;
+}
+
+function tracePoints(str) {
+  let x = 0, y = 0, dir = 0; // 0:E, 1:N, 2:W, 3:S
+  const dx = [1, 0, -1, 0], dy = [0, 1, 0, -1];
+  const out = [{x, y}];
+  for (const ch of str) {
+    if (ch === 'F') { x += dx[dir]; y += dy[dir]; out.push({x, y}); }
+    else if (ch === '+') dir = (dir + 1) & 3;
+    else if (ch === '-') dir = (dir + 3) & 3;
+  }
+  return out;
+}
+
+function render() {
+  const n = parseInt(orderEl.value, 10);
+  const pct = parseInt(progEl.value, 10) / 100;
+  document.getElementById('orderVal').textContent = n;
+  document.getElementById('progVal').textContent = Math.round(pct * 100) + '%';
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (pts.length < 2) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of pts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  const pad = 40;
+  const spanX = Math.max(maxX - minX, 1e-6), spanY = Math.max(maxY - minY, 1e-6);
+  const scale = Math.min((cv.width - 2*pad) / spanX, (cv.height - 2*pad) / spanY);
+  const ox = (cv.width - spanX * scale) / 2 - minX * scale;
+  const oy = (cv.height - spanY * scale) / 2 - minY * scale;
+  const total = pts.length - 1;
+  const drawN = Math.max(1, Math.floor(total * pct));
+  ctx.lineWidth = n >= 4 ? 1.0 : 1.8;
+  const batch = Math.max(1, Math.floor(total / 240));
+  for (let i = 0; i < drawN; i += batch) {
+    const end = Math.min(drawN, i + batch);
+    ctx.beginPath();
+    ctx.strokeStyle = `hsl(${(190 + (i / total) * 200) % 360}, 85%, 62%)`;
+    ctx.moveTo(pts[i].x * scale + ox, cv.height - (pts[i].y * scale + oy));
+    for (let j = i + 1; j <= end; j++) {
+      ctx.lineTo(pts[j].x * scale + ox, cv.height - (pts[j].y * scale + oy));
+    }
+    ctx.stroke();
+  }
+  document.getElementById('stats').textContent =
+    `阶数 n=${n} | 线段总数=${total.toLocaleString()} | 相对总长度=2^${n}=${Math.pow(2, n)} | 分形维数 D = ln(8)/ln(4) = 1.5000`;
+}
+
+function rebuild() {
+  const n = parseInt(orderEl.value, 10);
+  const axiom = modeEl.value === 'island' ? 'F-F-F-F' : 'F';
+  pts = tracePoints(expandLSystem(axiom, n));
+  render();
+}
+[orderEl, modeEl].forEach(el => el.addEventListener('input', rebuild));
+progEl.addEventListener('input', render);
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.download = `minkowski-sausage-n${orderEl.value}.png`;
+  a.href = cv.toDataURL('image/png');
+  a.click();
+});
+rebuild();
+</script>
+</body>
+</html>

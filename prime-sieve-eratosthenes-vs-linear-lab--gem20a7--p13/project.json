@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "prime-sieve-eratosthenes-vs-linear-lab--gem20a7--p13",
+  "batch_id": "20261230-gem-20a7",
+  "name": "探索研发：素数筛法渐近复杂度与 CPython 常数因子（埃氏筛 vs 奇偶压缩 vs 欧拉线性筛 vs 分段筛）实验室",
+  "category": "E",
+  "category_name": "探索性算法与基准研究",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "prime_sieve_lab.py",
+  "summary": "12 次随机顺序试验在 N=10^5..2×10^6 规模下对比经典埃氏筛、奇数压缩 bytearray 筛、理论 O(N) 欧拉线性筛与 32KB 分段埃氏筛，实证量化 CPython 字节码解释开销与 C 层切片赋值的常数因子鸿沟。",
+  "references": [
+    {
+      "title": "Gries & Misra (1978) — A Linear Sieve Algorithm for Finding Prime Numbers (CACM)",
+      "url": "https://dl.acm.org/doi/10.1145/359657.359660"
+    },
+    {
+      "title": "CP-Algorithms — Sieve of Eratosthenes & Linear Sieve",
+      "url": "https://cp-algorithms.com/algebra/prime-sieve-linear.html"
+    },
+    {
+      "title": "Kim Walisch — Segmented Sieve of Eratosthenes (primesieve)",
+      "url": "https://github.com/kimwalisch/primesieve/wiki/Segmented-sieve-of-Eratosthenes"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 304 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-20a7。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审确认四算法在 n=0..1000 及 pi(10^5)=9592 严格一致、随机化执行顺序设计严谨，指出 results.json 缺少 IQR 离散度统计及分段筛未做奇数压缩的对比说明。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 results.json 补齐全部 4 规模的 IQR 离散度统计并重跑 12 种子基准：N=2×10^6（pi=148,933）下奇数压缩 bytearray 筛（11.33ms）较理论 O(N) 欧拉线性筛（218.06ms）快 19.25×（H1 通过）；32KB 分段筛（14.09ms）受 Python 外层块循环与分片分配开销拖累未超过奇数压缩筛（1.24×，H2 否证），官方结论维持「部分成立」。"
+    }
+  ],
+  "official_verdict": "部分成立"
+}
