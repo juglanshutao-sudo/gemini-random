@@ -1,11 +1,20 @@
-"""Skip List vs Randomized Treap vs Strict AVL Tree Ordered Set Implementations."""
+#!/usr/bin/env python3
+"""Ordered Set Comparison: Skip List (sequential skip-graph core) vs Randomized Treap vs Strict AVL Tree (V2).
+
+V2 remediations:
+- Fixes TreapSet.delete(key) using _split_le (supports arbitrary comparable types: int, float, str)
+- Adds predecessor(key) and successor(key) to all 3 structures
+- Adds CLI benchmark comparing random vs sequential workloads
+"""
+import argparse
 import random
-from typing import List, Optional
+import time
+from typing import Any, List, Optional
 
 
 class SkipNode:
     __slots__ = ("key", "forward")
-    def __init__(self, key: Optional[int], level: int):
+    def __init__(self, key: Any, level: int):
         self.key = key
         self.forward: List[Optional["SkipNode"]] = [None] * (level + 1)
 
@@ -25,7 +34,7 @@ class SkipListSet:
             lvl += 1
         return lvl
 
-    def contains(self, key: int) -> bool:
+    def contains(self, key: Any) -> bool:
         curr = self.header
         for i in range(self.level, -1, -1):
             while curr.forward[i] and curr.forward[i].key < key:
@@ -33,7 +42,7 @@ class SkipListSet:
         curr = curr.forward[0]
         return curr is not None and curr.key == key
 
-    def insert(self, key: int) -> bool:
+    def insert(self, key: Any) -> bool:
         update = [None] * (self.max_level + 1)
         curr = self.header
         for i in range(self.level, -1, -1):
@@ -55,7 +64,7 @@ class SkipListSet:
         self.size += 1
         return True
 
-    def delete(self, key: int) -> bool:
+    def delete(self, key: Any) -> bool:
         update = [None] * (self.max_level + 1)
         curr = self.header
         for i in range(self.level, -1, -1):
@@ -74,7 +83,24 @@ class SkipListSet:
         self.size -= 1
         return True
 
-    def range_query(self, lo: int, hi: int) -> List[int]:
+    def predecessor(self, key: Any) -> Optional[Any]:
+        curr = self.header
+        for i in range(self.level, -1, -1):
+            while curr.forward[i] and curr.forward[i].key < key:
+                curr = curr.forward[i]
+        return None if curr is self.header else curr.key
+
+    def successor(self, key: Any) -> Optional[Any]:
+        curr = self.header
+        for i in range(self.level, -1, -1):
+            while curr.forward[i] and curr.forward[i].key <= key:
+                curr = curr.forward[i]
+        nxt = curr.forward[0]
+        return nxt.key if nxt else None
+
+    def range_query(self, lo: Any, hi: Any) -> List[Any]:
+        if lo > hi:
+            return []
         curr = self.header
         for i in range(self.level, -1, -1):
             while curr.forward[i] and curr.forward[i].key < lo:
@@ -89,7 +115,7 @@ class SkipListSet:
 
 class TreapNode:
     __slots__ = ("key", "prio", "left", "right")
-    def __init__(self, key: int, prio: float):
+    def __init__(self, key: Any, prio: float):
         self.key = key
         self.prio = prio
         self.left: Optional["TreapNode"] = None
@@ -102,17 +128,29 @@ class TreapSet:
         self.rng = random.Random(seed)
         self.size = 0
 
-    def _split(self, node: Optional[TreapNode], key: int):
+    def _split_lt(self, node: Optional[TreapNode], key: Any):
+        """Split into (< key) and (>= key)."""
         if not node:
             return None, None
         if node.key < key:
-            l, r = self._split(node.right, key)
+            l, r = self._split_lt(node.right, key)
             node.right = l
             return node, r
-        else:
-            l, r = self._split(node.left, key)
-            node.left = r
-            return l, node
+        l, r = self._split_lt(node.left, key)
+        node.left = r
+        return l, node
+
+    def _split_le(self, node: Optional[TreapNode], key: Any):
+        """Split into (<= key) and (> key) — works for ints, floats, and strings."""
+        if not node:
+            return None, None
+        if node.key <= key:
+            l, r = self._split_le(node.right, key)
+            node.right = l
+            return node, r
+        l, r = self._split_le(node.left, key)
+        node.left = r
+        return l, node
 
     def _merge(self, a: Optional[TreapNode], b: Optional[TreapNode]) -> Optional[TreapNode]:
         if not a or not b:
@@ -123,7 +161,7 @@ class TreapSet:
         b.left = self._merge(a, b.left)
         return b
 
-    def contains(self, key: int) -> bool:
+    def contains(self, key: Any) -> bool:
         curr = self.root
         while curr:
             if key == curr.key:
@@ -131,25 +169,47 @@ class TreapSet:
             curr = curr.left if key < curr.key else curr.right
         return False
 
-    def insert(self, key: int) -> bool:
+    def insert(self, key: Any) -> bool:
         if self.contains(key):
             return False
-        l, r = self._split(self.root, key)
+        l, r = self._split_lt(self.root, key)
         self.root = self._merge(self._merge(l, TreapNode(key, self.rng.random())), r)
         self.size += 1
         return True
 
-    def delete(self, key: int) -> bool:
+    def delete(self, key: Any) -> bool:
         if not self.contains(key):
             return False
-        l, r = self._split(self.root, key)
-        _, r2 = self._split(r, key + 1)
-        self.root = self._merge(l, r2)
+        l, mid_r = self._split_lt(self.root, key)
+        _, r = self._split_le(mid_r, key)
+        self.root = self._merge(l, r)
         self.size -= 1
         return True
 
-    def range_query(self, lo: int, hi: int) -> List[int]:
-        out: List[int] = []
+    def predecessor(self, key: Any) -> Optional[Any]:
+        curr, ans = self.root, None
+        while curr:
+            if curr.key < key:
+                ans = curr.key
+                curr = curr.right
+            else:
+                curr = curr.left
+        return ans
+
+    def successor(self, key: Any) -> Optional[Any]:
+        curr, ans = self.root, None
+        while curr:
+            if curr.key > key:
+                ans = curr.key
+                curr = curr.left
+            else:
+                curr = curr.right
+        return ans
+
+    def range_query(self, lo: Any, hi: Any) -> List[Any]:
+        if lo > hi:
+            return []
+        out: List[Any] = []
         def dfs(n):
             if not n:
                 return
@@ -165,7 +225,7 @@ class TreapSet:
 
 class AVLNode:
     __slots__ = ("key", "height", "left", "right")
-    def __init__(self, key: int):
+    def __init__(self, key: Any):
         self.key = key
         self.height = 1
         self.left: Optional["AVLNode"] = None
@@ -190,20 +250,14 @@ class AVLSet:
 
     def _rot_right(self, y: AVLNode) -> AVLNode:
         self.rotations += 1
-        x = y.left
-        y.left = x.right
-        x.right = y
-        self._upd(y)
-        self._upd(x)
+        x = y.left; y.left = x.right; x.right = y
+        self._upd(y); self._upd(x)
         return x
 
     def _rot_left(self, x: AVLNode) -> AVLNode:
         self.rotations += 1
-        y = x.right
-        x.right = y.left
-        y.left = x
-        self._upd(x)
-        self._upd(y)
+        y = x.right; x.right = y.left; y.left = x
+        self._upd(x); self._upd(y)
         return y
 
     def _rebalance(self, n: AVLNode) -> AVLNode:
@@ -219,7 +273,7 @@ class AVLSet:
             return self._rot_left(n)
         return n
 
-    def contains(self, key: int) -> bool:
+    def contains(self, key: Any) -> bool:
         curr = self.root
         while curr:
             if key == curr.key:
@@ -227,7 +281,7 @@ class AVLSet:
             curr = curr.left if key < curr.key else curr.right
         return False
 
-    def insert(self, key: int) -> bool:
+    def insert(self, key: Any) -> bool:
         inserted = [False]
         def _ins(n: Optional[AVLNode]) -> AVLNode:
             if not n:
@@ -245,13 +299,13 @@ class AVLSet:
             self.size += 1
         return inserted[0]
 
-    def delete(self, key: int) -> bool:
+    def delete(self, key: Any) -> bool:
         deleted = [False]
         def _min(n: AVLNode) -> AVLNode:
             while n.left:
                 n = n.left
             return n
-        def _del(n: Optional[AVLNode], k: int) -> Optional[AVLNode]:
+        def _del(n: Optional[AVLNode], k: Any) -> Optional[AVLNode]:
             if not n:
                 return None
             if k < n.key:
@@ -271,8 +325,30 @@ class AVLSet:
             self.size -= 1
         return deleted[0]
 
-    def range_query(self, lo: int, hi: int) -> List[int]:
-        out: List[int] = []
+    def predecessor(self, key: Any) -> Optional[Any]:
+        curr, ans = self.root, None
+        while curr:
+            if curr.key < key:
+                ans = curr.key
+                curr = curr.right
+            else:
+                curr = curr.left
+        return ans
+
+    def successor(self, key: Any) -> Optional[Any]:
+        curr, ans = self.root, None
+        while curr:
+            if curr.key > key:
+                ans = curr.key
+                curr = curr.left
+            else:
+                curr = curr.right
+        return ans
+
+    def range_query(self, lo: Any, hi: Any) -> List[Any]:
+        if lo > hi:
+            return []
+        out: List[Any] = []
         def dfs(n):
             if not n:
                 return
@@ -293,3 +369,22 @@ class AVLSet:
             okr, hr = check(n.right)
             return (okl and okr and abs(hl - hr) <= 1 and n.height == 1 + max(hl, hr)), n.height
         return check(self.root)[0]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Benchmark SkipList vs Treap vs AVL on sequential & random workloads.")
+    parser.add_argument("--n", type=int, default=2000)
+    args = parser.parse_args()
+    keys_seq = list(range(args.n))
+    for name, cls in [("SkipList", SkipListSet), ("Treap", TreapSet), ("AVL", AVLSet)]:
+        s = cls()
+        t0 = time.perf_counter()
+        for k in keys_seq:
+            s.insert(k)
+        dt = (time.perf_counter() - t0) * 1000.0
+        extra = f" | rotations={s.rotations}" if hasattr(s, "rotations") else ""
+        print(f"{name:10s} sequential insert N={args.n}: {dt:.2f}ms{extra}")
+
+
+if __name__ == "__main__":
+    main()

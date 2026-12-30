@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>2D FDTD Wave Interference &amp; Diffraction Sandbox</title>
+<title>2D FDTD Wave Interference &amp; Diffraction Sandbox (V2)</title>
 <style>
   :root { --bg:#0b101b; --panel:#131b2e; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#1e293b; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -17,14 +17,16 @@
   .row { display:flex; gap:8px; }
   .row button { flex:1; }
   main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; gap:12px; }
-  canvas { border:1px solid var(--border); border-radius:8px; cursor:crosshair; image-rendering:pixelated; width:min(76vh, 640px); height:min(76vh, 640px); }
+  .stage { display:flex; gap:12px; align-items:stretch; }
+  canvas#cv { border:1px solid var(--border); border-radius:8px; cursor:crosshair; image-rendering:pixelated; width:min(72vh, 560px); height:min(72vh, 560px); }
+  canvas#det { border:1px solid var(--border); border-radius:8px; background:#0f172a; width:130px; height:min(72vh, 560px); }
   .stats { font-family:ui-monospace,monospace; font-size:12px; color:var(--muted); display:flex; gap:16px; }
 </style>
 </head>
 <body>
 <aside>
   <h1>2D FDTD Wave Lab</h1>
-  <p class="sub">Real-time 2D finite-difference time-domain wave solver with Mur 1st-order absorbing boundaries. Drag on canvas to paint/erase barriers.</p>
+  <p class="sub">Real-time 2D FDTD solver with diagonal Mur 1st-order ABC and live diffraction screen intensity detector (right panel).</p>
   <div>
     <label>Preset Experiment</label>
     <select id="preset">
@@ -52,19 +54,25 @@
   </div>
 </aside>
 <main>
-  <canvas id="cv" width="160" height="160"></canvas>
+  <div class="stage">
+    <canvas id="cv" width="160" height="160"></canvas>
+    <canvas id="det" width="130" height="320" title="Time-averaged screen intensity"></canvas>
+  </div>
   <div class="stats"><span id="stStep">Step: 0</span><span id="stCfl">CFL: 0.50 (&lt;= 0.707)</span><span id="stEnergy">Energy: 0.00</span></div>
 </main>
 <script>
-const N = 160, cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const N = 160, X_DET = N - 14;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const detCv = document.getElementById('det'), dctx = detCv.getContext('2d');
 const img = ctx.createImageData(N, N);
 let uPrev = new Float32Array(N*N), uCurr = new Float32Array(N*N), uNext = new Float32Array(N*N);
-let wall = new Uint8Array(N*N);
+let intensity = new Float32Array(N), wall = new Uint8Array(N*N);
 let running = true, stepCount = 0, drawMode = 1, drawing = false, sources = [];
-const cfl = 0.5, cfl2 = cfl * cfl, murK = (cfl - 1) / (cfl + 1);
+const dt = 0.5, cfl = 0.5, cfl2 = cfl * cfl, murK = (cfl - 1) / (cfl + 1);
+const murKc = (cfl / Math.SQRT2 - 1) / (cfl / Math.SQRT2 + 1);
 
 function loadPreset(name) {
-  uPrev.fill(0); uCurr.fill(0); uNext.fill(0); wall.fill(0); stepCount = 0; sources = [];
+  uPrev.fill(0); uCurr.fill(0); uNext.fill(0); intensity.fill(0); wall.fill(0); stepCount = 0; sources = [];
   if (name === 'double_slit') {
     sources.push({x:25, y:N/2, phase:0});
     for (let y=0; y<N; y++) if (Math.abs(y - (N/2 - 14)) > 4 && Math.abs(y - (N/2 + 14)) > 4) { wall[y*N+65]=1; wall[y*N+66]=1; }
@@ -95,15 +103,22 @@ function stepSim() {
       uNext[i] = (2*uCurr[i] - uPrev[i] + cfl2*lap) * decay;
     }
   }
-  for (let i=0; i<N; i++) {
+  for (let i=1; i<N-1; i++) {
     uNext[i] = uCurr[N+i] + murK*(uNext[N+i] - uCurr[i]);
     uNext[(N-1)*N+i] = uCurr[(N-2)*N+i] + murK*(uNext[(N-2)*N+i] - uCurr[(N-1)*N+i]);
     uNext[i*N] = uCurr[i*N+1] + murK*(uNext[i*N+1] - uCurr[i*N]);
     uNext[i*N+N-1] = uCurr[i*N+N-2] + murK*(uNext[i*N+N-2] - uCurr[i*N+N-1]);
   }
-  for (const s of sources) uNext[s.y*N + s.x] = Math.sin(2*Math.PI*freq*stepCount + s.phase);
+  uNext[0] = uCurr[N+1] + murKc*(uNext[N+1] - uCurr[0]);
+  uNext[N-1] = uCurr[2*N-2] + murKc*(uNext[2*N-2] - uCurr[N-1]);
+  uNext[(N-1)*N] = uCurr[(N-2)*N+1] + murKc*(uNext[(N-2)*N+1] - uCurr[(N-1)*N]);
+  uNext[N*N-1] = uCurr[(N-2)*N+N-2] + murKc*(uNext[(N-2)*N+N-2] - uCurr[N*N-1]);
+
+  const t = stepCount * dt;
+  for (const s of sources) if (!wall[s.y*N + s.x]) uNext[s.y*N + s.x] = Math.sin(2*Math.PI*freq*t + s.phase);
   [uPrev, uCurr, uNext] = [uCurr, uNext, uPrev];
   stepCount++;
+  for (let y=0; y<N; y++) { const v = uCurr[y*N + X_DET]; intensity[y] += v*v; }
 }
 
 function render() {
@@ -113,12 +128,23 @@ function render() {
     if (wall[i]) { img.data[p]=226; img.data[p+1]=232; img.data[p+2]=240; img.data[p+3]=255; continue; }
     const v = uCurr[i]; energy += v*v;
     const c = Math.max(-1, Math.min(1, v * 2.4));
-    img.data[p]   = c > 0 ? Math.round(15 + 240*c) : 11;
+    img.data[p] = c > 0 ? Math.round(15 + 240*c) : 11;
     img.data[p+1] = Math.round(16 + 180*Math.abs(c));
     img.data[p+2] = c < 0 ? Math.round(27 + 228*(-c)) : 27;
     img.data[p+3] = 255;
   }
   ctx.putImageData(img, 0, 0);
+  // Render live detector intensity profile
+  dctx.clearRect(0, 0, detCv.width, detCv.height);
+  let maxI = 1e-6;
+  for (let y=0; y<N; y++) if (intensity[y] > maxI) maxI = intensity[y];
+  dctx.strokeStyle = '#38bdf8'; dctx.lineWidth = 2; dctx.beginPath();
+  for (let y=0; y<N; y++) {
+    const py = y * detCv.height / N;
+    const px = 8 + (intensity[y] / maxI) * (detCv.width - 16);
+    if (y === 0) dctx.moveTo(px, py); else dctx.lineTo(px, py);
+  }
+  dctx.stroke();
   document.getElementById('stStep').textContent = `Step: ${stepCount}`;
   document.getElementById('stEnergy').textContent = `Energy: ${energy.toFixed(2)}`;
 }

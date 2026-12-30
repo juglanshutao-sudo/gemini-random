@@ -1,155 +1,231 @@
-"""V1 Benchmark for P01: Coordinate Descent vs ISTA vs FISTA-Restart vs ADMM."""
+"""V2 Benchmark for P01: Lasso Solvers (CD vs ISTA vs FISTA-Restart vs ADMM).
+
+Remediates all Wave-2 findings:
+- Setup/factorization time included inside wall-clock timer (setup_ms + iter_ms = total_ms)
+- Unbiased f_star = min(CD, FISTA-Restart) certified via KKT residual
+- Explicit convergence_rate tracking (no silent right-censoring of DNC runs)
+- Panel 2 IQR bands + explicit x-ticks; Panel 3 labels anchored above p75 error bar caps
+"""
 from __future__ import annotations
 
 import json
+import os
+import sys
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lasso_solvers import (
     solve_coordinate_descent,
     solve_ista,
     solve_fista,
     solve_admm,
-    make_correlated_lasso,
+    make_lasso_problem,
+    kkt_residual,
 )
 
-RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
-RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+ROOT = Path(__file__).resolve().parent.parent
+RES = ROOT / "results"
+RES.mkdir(parents=True, exist_ok=True)
 
 
-def main() -> None:
-    seeds = list(range(6))
+def compute_certified_f_star(X, y, lam):
+    r_cd = solve_coordinate_descent(X, y, lam, max_iter=2500, tol=1e-13)
+    r_fr = solve_fista(X, y, lam, max_iter=2500, tol=1e-13, restart=True)
+    f_cd = r_cd["history"][-1]
+    f_fr = r_fr["history"][-1]
+    best_beta = r_cd["beta"] if f_cd <= f_fr else r_fr["beta"]
+    return min(f_cd, f_fr), kkt_residual(X, y, best_beta, lam)
+
+
+def main():
     # Warmup
-    Xw, yw, _, lw = make_correlated_lasso(60, 40, 6, 0.5, 0.5, 99)
-    solve_coordinate_descent(Xw, yw, lw, 30)
-    solve_ista(Xw, yw, lw, 30)
-    solve_fista(Xw, yw, lw, 30)
-    solve_admm(Xw, yw, lw, 1.0, 30)
+    Xw, yw, lw, _ = make_lasso_problem(n=60, p=40, corr=0.5, seed=99)
+    solve_coordinate_descent(Xw, yw, lw, max_iter=10)
+    solve_ista(Xw, yw, lw, max_iter=10)
+    solve_fista(Xw, yw, lw, max_iter=10, restart=True)
+    solve_admm(Xw, yw, lw, max_iter=10)
 
-    # Panel 1: Convergence on Correlated Design (n=240, p=160, corr=0.85)
-    methods = ["CD", "FISTA-Restart", "ADMM", "ISTA"]
-    max_it = 250
-    gaps_by_m = {m: [] for m in methods}
-    times_by_m = {m: [] for m in methods}
+    methods = ["CD (PyLoop)", "ISTA", "FISTA", "FISTA-Restart", "ADMM"]
+    seeds = list(range(6))
+
+    # 1) Convergence trajectories at high correlation (corr=0.88, n=200, p=120)
+    iters_curve = 250
+    curve_gaps = {m: [] for m in methods}
     for s in seeds:
-        X, y, _, lam = make_correlated_lasso(240, 160, 15, 0.85, 0.5, s)
-        # Reference optimum via high-precision CD
-        ref = solve_coordinate_descent(X, y, lam, max_iter=2000, tol=1e-13)
-        f_star = min(ref["history"])
-
+        X, y, lam, _ = make_lasso_problem(n=200, p=120, k_sparse=12, corr=0.88, seed=s)
+        f_star, _ = compute_certified_f_star(X, y, lam)
         runs = {
-            "CD": solve_coordinate_descent(X, y, lam, max_it, 0.0),
-            "FISTA-Restart": solve_fista(X, y, lam, max_it, 0.0, restart=True),
-            "ADMM": solve_admm(X, y, lam, rho=1.0, max_iter=max_it, tol=0.0),
-            "ISTA": solve_ista(X, y, lam, max_it, 0.0),
+            "CD (PyLoop)": solve_coordinate_descent(X, y, lam, max_iter=iters_curve, tol=0.0),
+            "ISTA": solve_ista(X, y, lam, max_iter=iters_curve, tol=0.0),
+            "FISTA": solve_fista(X, y, lam, max_iter=iters_curve, tol=0.0, restart=False),
+            "FISTA-Restart": solve_fista(X, y, lam, max_iter=iters_curve, tol=0.0, restart=True),
+            "ADMM": solve_admm(X, y, lam, rho=1.0, max_iter=iters_curve, tol=0.0),
         }
-        for m, r in runs.items():
-            gap = np.maximum(np.array(r["history"]) - f_star, 1e-13)
-            gaps_by_m[m].append(gap)
-            times_by_m[m].append(r["times_ms"])
-
-    # Panel 2: Correlation sweep (time to reach gap <= 1e-5)
-    corrs = [0.0, 0.5, 0.8, 0.92]
-    corr_rows = []
-    for c in corrs:
-        row = {"corr": c}
         for m in methods:
-            ts = []
-            for s in seeds:
-                X, y, _, lam = make_correlated_lasso(240, 160, 15, c, 0.5, s)
-                f_star = min(solve_coordinate_descent(X, y, lam, 2000, 1e-13)["history"])
-                if m == "CD":
-                    r = solve_coordinate_descent(X, y, lam, 400, 0.0)
-                elif m == "FISTA-Restart":
-                    r = solve_fista(X, y, lam, 400, 0.0, True)
-                elif m == "ADMM":
-                    r = solve_admm(X, y, lam, 1.0, 400, 0.0)
+            h = np.asarray(runs[m]["history"], dtype=np.float64)
+            curve_gaps[m].append(np.maximum(h - f_star, 1e-13))
+
+    # 2) Correlation sweep: wall-clock time (including setup) to reach 1e-5 gap (max_iter=600)
+    corrs = [0.0, 0.5, 0.8, 0.92]
+    corr_summary = {m: [] for m in methods}
+    for corr in corrs:
+        per_m = {m: [] for m in methods}
+        conv_m = {m: 0 for m in methods}
+        setup_m = {m: [] for m in methods}
+        for s in seeds:
+            X, y, lam, _ = make_lasso_problem(n=200, p=120, k_sparse=12, corr=corr, seed=s)
+            f_star, _ = compute_certified_f_star(X, y, lam)
+            solvers = {
+                "CD (PyLoop)": lambda: solve_coordinate_descent(X, y, lam, max_iter=600, tol=0.0),
+                "ISTA": lambda: solve_ista(X, y, lam, max_iter=600, tol=0.0),
+                "FISTA": lambda: solve_fista(X, y, lam, max_iter=600, tol=0.0, restart=False),
+                "FISTA-Restart": lambda: solve_fista(X, y, lam, max_iter=600, tol=0.0, restart=True),
+                "ADMM": lambda: solve_admm(X, y, lam, rho=1.0, max_iter=600, tol=0.0),
+            }
+            for m, fn in solvers.items():
+                r = fn()
+                setup_m[m].append(r["setup_ms"])
+                hit = next((t for h, t in zip(r["history"], r["times_ms"]) if h - f_star <= 1e-5), None)
+                if hit is not None:
+                    conv_m[m] += 1
+                    per_m[m].append(hit)
                 else:
-                    r = solve_ista(X, y, lam, 400, 0.0)
-                hit = next((t for h, t in zip(r["history"], r["times_ms"]) if h - f_star <= 1e-5), r["times_ms"][-1])
-                ts.append(hit)
-            row[m] = {"median_ms": float(np.median(ts)), "p25": float(np.percentile(ts, 25)), "p75": float(np.percentile(ts, 75))}
-        corr_rows.append(row)
+                    per_m[m].append(r["times_ms"][-1])
+        for m in methods:
+            arr = np.array(per_m[m])
+            corr_summary[m].append({
+                "corr": corr,
+                "median_ms": round(float(np.median(arr)), 3),
+                "p25": round(float(np.percentile(arr, 25)), 3),
+                "p75": round(float(np.percentile(arr, 75)), 3),
+                "setup_median_ms": round(float(np.median(setup_m[m])), 3),
+                "converged": conv_m[m],
+                "trials": len(seeds),
+            })
 
-    # Panel 3: High-dim p > n (n=120, p=400, corr=0.7) runtime to 1e-5
-    hd_times = {m: [] for m in methods}
-    for s in seeds:
-        X, y, _, lam = make_correlated_lasso(120, 400, 12, 0.7, 0.5, s)
-        f_star = min(solve_coordinate_descent(X, y, lam, 2000, 1e-13)["history"])
-        runs = {
-            "CD": solve_coordinate_descent(X, y, lam, 350, 0.0),
-            "FISTA-Restart": solve_fista(X, y, lam, 350, 0.0, True),
-            "ADMM": solve_admm(X, y, lam, 1.0, 350, 0.0),
-            "ISTA": solve_ista(X, y, lam, 350, 0.0),
+    # 3) High-dimensional p > n regime (n=120, p=400, corr=0.6)
+    hd_summary = {}
+    for m in methods:
+        times, setups, conv = [], [], 0
+        for s in seeds:
+            X, y, lam, _ = make_lasso_problem(n=120, p=400, k_sparse=15, corr=0.6, seed=s)
+            f_star, _ = compute_certified_f_star(X, y, lam)
+            if m == "CD (PyLoop)":
+                r = solve_coordinate_descent(X, y, lam, max_iter=500, tol=0.0)
+            elif m == "ISTA":
+                r = solve_ista(X, y, lam, max_iter=500, tol=0.0)
+            elif m == "FISTA":
+                r = solve_fista(X, y, lam, max_iter=500, tol=0.0, restart=False)
+            elif m == "FISTA-Restart":
+                r = solve_fista(X, y, lam, max_iter=500, tol=0.0, restart=True)
+            else:
+                r = solve_admm(X, y, lam, rho=1.0, max_iter=500, tol=0.0)
+            setups.append(r["setup_ms"])
+            hit = next((t for h, t in zip(r["history"], r["times_ms"]) if h - f_star <= 1e-5), None)
+            if hit is not None:
+                conv += 1
+                times.append(hit)
+            else:
+                times.append(r["times_ms"][-1])
+        arr = np.array(times)
+        hd_summary[m] = {
+            "median_ms": round(float(np.median(arr)), 3),
+            "p25": round(float(np.percentile(arr, 25)), 3),
+            "p75": round(float(np.percentile(arr, 75)), 3),
+            "setup_median_ms": round(float(np.median(setups)), 3),
+            "converged": conv,
+            "trials": len(seeds),
         }
-        for m, r in runs.items():
-            hit = next((t for h, t in zip(r["history"], r["times_ms"]) if h - f_star <= 1e-5), r["times_ms"][-1])
-            hd_times[m].append(hit)
 
-    hd_summary = {m: {"median_ms": float(np.median(v)), "p25": float(np.percentile(v, 25)), "p75": float(np.percentile(v, 75))} for m, v in hd_times.items()}
-
-    payload = {
-        "metadata": {"n_seeds": len(seeds), "seeds": seeds},
-        "corr_sweep": corr_rows,
+    metrics = {
+        "metadata": {
+            "seeds": seeds,
+            "n_corr": 200, "p_corr": 120, "k_sparse": 12,
+            "n_hd": 120, "p_hd": 400, "k_hd": 15,
+            "lam_ratio": 0.15, "admm_rho": 1.0,
+            "target_gap": 1e-5, "includes_setup_time": True,
+            "omp_threads": os.environ.get("OMP_NUM_THREADS", "unset"),
+        },
+        "corr_sweep": corr_summary,
         "high_dim_p400_n120": hd_summary,
     }
-    (RESULTS_DIR / "lasso_metrics.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    (RES / "lasso_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.2, 4.9), dpi=160)
-    cols = {"CD": "#1f77b4", "FISTA-Restart": "#2ca02c", "ADMM": "#ff7f0e", "ISTA": "#d62728"}
+    # Visual chart (V2 polished: zero overlapping labels, IQR bands on Panel 2, DNC markers)
+    plt.rcParams.update({"font.size": 10, "axes.spines.top": False, "axes.spines.right": False})
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 5.2), dpi=160)
+    cols = {"CD (PyLoop)": "#1f77b4", "ISTA": "#7f7f7f", "FISTA": "#ff7f0e", "FISTA-Restart": "#d62728", "ADMM": "#2ca02c"}
 
+    # Panel 1: Convergence trajectory
     ax = axes[0]
-    xs = np.arange(1, max_it + 1)
+    xs = np.arange(1, iters_curve + 1)
     for m in methods:
-        arr = np.array(gaps_by_m[m])
-        med = np.median(arr, axis=0)
-        p25, p75 = np.percentile(arr, 25, axis=0), np.percentile(arr, 75, axis=0)
-        ax.plot(xs, med, lw=2.2, color=cols[m], label=m)
-        ax.fill_between(xs, p25, p75, color=cols[m], alpha=0.14)
+        mat = np.vstack(curve_gaps[m])
+        med = np.median(mat, axis=0)
+        q25 = np.percentile(mat, 25, axis=0)
+        q75 = np.percentile(mat, 75, axis=0)
+        ax.plot(xs, med, label=m, color=cols[m], lw=2.0)
+        ax.fill_between(xs, q25, q75, color=cols[m], alpha=0.14)
     ax.set_yscale("log")
+    ax.set_title("Convergence at High Correlation (r=0.88, 6 Seeds)", fontweight="bold")
     ax.set_xlabel("Iteration")
-    ax.set_ylabel("Suboptimality Gap F(x^k) - F(x*)")
-    ax.set_title("Convergence on Correlated Lasso (corr=0.85)")
-    ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=8.5, loc="upper right")
+    ax.set_ylabel(r"$F(x^k) - F(x^*)$ (floored at $10^{-13}$)")
+    ax.grid(alpha=0.25)
 
+    # Panel 2: Correlation sweep with IQR bands & explicit x-ticks
     ax = axes[1]
-    cv = [r["corr"] for r in corr_rows]
     for m in methods:
-        ym = [r[m]["median_ms"] for r in corr_rows]
-        ax.plot(cv, ym, marker="o", lw=2.2, color=cols[m], label=m)
-    ax.set_yscale("log")
-    ax.set_xlabel("Feature Correlation rho (Toeplitz)")
-    ax.set_ylabel("Wall-Clock Time to 1e-5 Gap (ms, log)")
-    ax.set_title("Conditioning Sensitivity (n=240, p=160)")
-    ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=8.5, loc="upper left")
+        rows = corr_summary[m]
+        cv = [r["corr"] for r in rows]
+        mv = [r["median_ms"] for r in rows]
+        p25 = [r["p25"] for r in rows]
+        p75 = [r["p75"] for r in rows]
+        ax.plot(cv, mv, marker="o", lw=2.0, label=m, color=cols[m])
+        ax.fill_between(cv, p25, p75, color=cols[m], alpha=0.14)
+        for r in rows:
+            if r["converged"] < r["trials"]:
+                ax.scatter([r["corr"]], [r["median_ms"]], facecolors="white", edgecolors=cols[m], s=55, zorder=5, lw=1.8)
+    ax.set_xticks(corrs)
+    ax.set_title(r"Total Time to $10^{-5}$ Gap vs Correlation (Incl. Setup)", fontweight="bold")
+    ax.set_xlabel("Feature Toeplitz Correlation r (hollow = DNC)")
+    ax.set_ylabel("Total Wall-Clock Time (ms, Median & IQR)")
+    ax.grid(alpha=0.25)
 
+    # Panel 3: High-dim p=400 > n=120 with labels anchored strictly ABOVE p75
     ax = axes[2]
-    x = np.arange(len(methods))
     vals = [hd_summary[m]["median_ms"] for m in methods]
-    errs = [
-        [hd_summary[m]["median_ms"] - hd_summary[m]["p25"] for m in methods],
-        [hd_summary[m]["p75"] - hd_summary[m]["median_ms"] for m in methods],
-    ]
-    bars = ax.bar(x, vals, yerr=errs, capsize=4, color=[cols[m] for m in methods], alpha=0.88, width=0.55)
-    for b, v in zip(bars, vals):
-        ax.text(b.get_x() + b.get_width() / 2, v * 1.08, f"{v:.1f}ms", ha="center", va="bottom", fontsize=9, fontweight="bold")
-    ax.set_xticks(x)
-    ax.set_xticklabels(methods, rotation=12, fontsize=9)
-    ax.set_ylim(0, max(vals) * 1.32)
-    ax.set_ylabel("Time to 1e-5 Gap (ms, Median ± IQR)")
-    ax.set_title("High-Dim p > n (n=120, p=400, Woodbury ADMM)")
-    ax.grid(True, axis="y", alpha=0.25)
+    p75s = [hd_summary[m]["p75"] for m in methods]
+    err_lo = [max(0.0, hd_summary[m]["median_ms"] - hd_summary[m]["p25"]) for m in methods]
+    err_hi = [max(0.0, hd_summary[m]["p75"] - hd_summary[m]["median_ms"]) for m in methods]
+    bars = ax.bar(range(len(methods)), vals, yerr=[err_lo, err_hi], capsize=4, color=[cols[m] for m in methods], alpha=0.88)
+    y_max = max(p75s) * 1.26
+    ax.set_ylim(0, y_max)
+    for idx_b, (b, m, v, hi) in enumerate(zip(bars, methods, vals, p75s)):
+        conv = hd_summary[m]["converged"]
+        tr = hd_summary[m]["trials"]
+        if conv < tr:
+            b.set_hatch("//")
+            lbl = f">{v:.1f}ms\n({conv}/{tr})"
+        else:
+            lbl = f"{v:.1f}ms"
+        ax.text(b.get_x() + b.get_width() / 2, max(v, hi) + 0.03 * y_max, lbl, ha="center", va="bottom", fontsize=8.5, fontweight="bold")
+    ax.set_xticks(range(len(methods)))
+    ax.set_xticklabels(methods, rotation=16, ha="right", fontsize=8.5)
+    ax.set_title("High-Dim p=400, n=120 (Incl. Setup, 6 Seeds)", fontweight="bold")
+    ax.set_ylabel("Total Time to 1e-5 Gap (ms, Median & IQR)")
+    ax.grid(axis="y", alpha=0.25)
 
-    fig.suptitle("L1 Lasso Optimization Benchmark: CD vs ISTA vs FISTA-Restart vs ADMM (6 Seeds)", fontsize=13, fontweight="bold")
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
-    fig.savefig(RESULTS_DIR / "lasso_benchmark.png")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.94), ncol=5, frameon=False, fontsize=9.5)
+    fig.suptitle("Batch 13 P01: L1 Lasso Solvers (CD vs ISTA vs FISTA-Restart vs Woodbury ADMM)", fontsize=13, fontweight="bold", y=0.99)
+    fig.subplots_adjust(top=0.80, bottom=0.16, left=0.06, right=0.98, wspace=0.26)
+    fig.savefig(RES / "lasso_benchmark.png", dpi=160)
     plt.close(fig)
-    print(f"P01 V1 done: high-dim p=400 -> " + ", ".join(f"{m}={hd_summary[m]['median_ms']:.1f}ms" for m in methods))
+    print(f"P01 V2 done: p=400 total_ms -> CD={hd_summary['CD (PyLoop)']['median_ms']:.1f}ms, FISTA-R={hd_summary['FISTA-Restart']['median_ms']:.1f}ms, ADMM={hd_summary['ADMM']['median_ms']:.1f}ms, ISTA={hd_summary['ISTA']['median_ms']:.1f}ms (conv={hd_summary['ISTA']['converged']}/6)")
 
 
 if __name__ == "__main__":

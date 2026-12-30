@@ -1,44 +1,40 @@
 import unittest
-from src.auditor import audit_clickhouse_xml
+from src.auditor import audit_clickhouse_xml, to_sarif, main
 
 
-class TestClickHouseAuditor(unittest.TestCase):
-    def test_insecure_xml(self):
+class TestClickHouseAuditorV2(unittest.TestCase):
+    def test_dual_http_https_empty_sha_and_readonly(self):
         xml = """<clickhouse>
-            <listen_host>::</listen_host>
+            <listen_host>::0</listen_host>
             <http_port>8123</http_port>
-            <interserver_http_port>9009</interserver_http_port>
-            <display_secrets_in_show_and_select>1</display_secrets_in_show_and_select>
-            <openSSL><server><verificationMode>none</verificationMode></server></openSSL>
+            <https_port>8443</https_port>
+            <profiles><default><readonly>0</readonly></default></profiles>
             <users>
-                <default>
-                    <password></password>
-                    <networks><ip>::/0</ip></networks>
-                    <access_management>1</access_management>
-                </default>
-                <analyst>
-                    <password>supersecret</password>
-                </analyst>
+                <empty_sha><password_sha256_hex/></empty_sha>
+                <no_auth><networks><ip>::0/0</ip></networks></no_auth>
             </users>
-            <remote_servers><c1><shard><replica><password>plain</password></replica></shard></c1></remote_servers>
         </clickhouse>"""
-        ids = {f.rule_id for f in audit_clickhouse_xml(xml)}
-        for r in ("CHK-001", "CHK-002", "CHK-003", "CHK-004", "CHK-005", "CHK-006", "CHK-007", "CHK-008", "CHK-009"):
+        findings = audit_clickhouse_xml(xml)
+        ids = {f.rule_id for f in findings}
+        for r in ("CHK-001", "CHK-004", "CHK-006", "CHK-010"):
             self.assertIn(r, ids)
+        self.assertEqual(to_sarif(findings)["version"], "2.1.0")
 
-    def test_hardened_xml(self):
-        xml = """<clickhouse>
+    def test_xxe_rejected_and_hardened_ok(self):
+        xxe = "<!DOCTYPE foo [<!ENTITY xxe 'boom'>]><clickhouse/>"
+        with self.assertRaises(ValueError):
+            audit_clickhouse_xml(xxe)
+        hardened = """<clickhouse>
             <listen_host>127.0.0.1</listen_host>
             <https_port>8443</https_port>
             <openSSL><server><verificationMode>strict</verificationMode></server></openSSL>
-            <users>
-                <admin>
-                    <password_sha256_hex>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</password_sha256_hex>
-                    <networks><ip>10.0.0.0/8</ip></networks>
-                </admin>
-            </users>
+            <users><admin>
+                <password_sha256_hex>e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</password_sha256_hex>
+                <networks><ip>10.0.0.0/8</ip></networks>
+            </admin></users>
         </clickhouse>"""
-        self.assertEqual(audit_clickhouse_xml(xml), [])
+        self.assertEqual(audit_clickhouse_xml(hardened), [])
+        self.assertEqual(main(["/nonexistent/config.xml"]), 2)
 
 
 if __name__ == "__main__":

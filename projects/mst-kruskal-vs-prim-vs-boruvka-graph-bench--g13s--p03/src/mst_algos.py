@@ -1,39 +1,50 @@
-"""Minimum Spanning Tree: Kruskal (DSU), Binary-Heap Prim, Dense-Array Prim, Boruvka."""
+"""Minimum Spanning Tree / Forest Algorithms: Kruskal, Binary-Heap Prim, Dense-Array Prim O(V^2), Boruvka.
+
+V2 remediations:
+- Empty graph (n==0) handled uniformly across all 4 algorithms
+- Disconnected graphs: all 4 algorithms compute exact Minimum Spanning Forest (MSF)
+- Flat-array cheapest tracking in Boruvka (no Python dict overhead)
+- Edge deduplication in make_sparse_graph (simple graphs, no multi-edges)
+"""
 from __future__ import annotations
 
 import heapq
 import math
-import random
+import numpy as np
 
 
-class _DSU:
+class DSU:
+    __slots__ = ("parent", "rank")
+
     def __init__(self, n: int):
-        self.p = list(range(n))
-        self.r = [0] * n
+        self.parent = list(range(n))
+        self.rank = [0] * n
 
     def find(self, x: int) -> int:
-        while self.p[x] != x:
-            self.p[x] = self.p[self.p[x]]
-            x = self.p[x]
+        p = self.parent
+        while p[x] != x:
+            p[x] = p[p[x]]
+            x = p[x]
         return x
 
     def union(self, a: int, b: int) -> bool:
         ra, rb = self.find(a), self.find(b)
         if ra == rb:
             return False
-        if self.r[ra] < self.r[rb]:
+        if self.rank[ra] < self.rank[rb]:
             ra, rb = rb, ra
-        self.p[rb] = ra
-        if self.r[ra] == self.r[rb]:
-            self.r[ra] += 1
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
         return True
 
 
 def kruskal_mst(n: int, edges: list[tuple[int, int, float]]) -> tuple[float, int]:
-    dsu = _DSU(n)
-    total = 0.0
-    used = 0
-    for u, v, w in sorted(edges, key=lambda e: (e[2], min(e[0], e[1]), max(e[0], e[1]))):
+    if n <= 1:
+        return 0.0, 0
+    dsu = DSU(n)
+    total, used = 0.0, 0
+    for u, v, w in sorted(edges, key=lambda e: e[2]):
         if dsu.union(u, v):
             total += w
             used += 1
@@ -43,117 +54,157 @@ def kruskal_mst(n: int, edges: list[tuple[int, int, float]]) -> tuple[float, int
 
 
 def prim_heap_mst(n: int, adj: list[list[tuple[int, float]]]) -> tuple[float, int]:
+    if n <= 1:
+        return 0.0, 0
     vis = [False] * n
-    vis[0] = True
-    pq = [(w, v) for v, w in adj[0]]
-    heapq.heapify(pq)
-    total = 0.0
-    used = 0
-    while pq and used < n - 1:
-        w, u = heapq.heappop(pq)
-        if vis[u]:
+    total, used = 0.0, 0
+    for start in range(n):
+        if vis[start]:
             continue
-        vis[u] = True
-        total += w
-        used += 1
-        for v, nw in adj[u]:
-            if not vis[v]:
-                heapq.heappush(pq, (nw, v))
+        vis[start] = True
+        heap: list[tuple[float, int]] = [(w, v) for v, w in adj[start]]
+        heapq.heapify(heap)
+        while heap:
+            w, u = heapq.heappop(heap)
+            if vis[u]:
+                continue
+            vis[u] = True
+            total += w
+            used += 1
+            if used == n - 1:
+                return total, used
+            for nxt, nw in adj[u]:
+                if not vis[nxt]:
+                    heapq.heappush(heap, (nw, nxt))
     return total, used
 
 
-def prim_dense_mst(n: int, mat: list[list[float]]) -> tuple[float, int]:
-    """O(V^2) array-based Prim without heap overhead — optimal on dense complete graphs."""
-    in_mst = [False] * n
+def prim_dense_mst(n: int, weight_matrix: np.ndarray) -> tuple[float, int]:
+    """O(V^2) Dense-Array Prim (MSF across all components)."""
+    if n <= 1:
+        return 0.0, 0
+    vis = [False] * n
     key = [math.inf] * n
-    key[0] = 0.0
-    total = 0.0
-    used = 0
-    for _ in range(n):
-        u = -1
-        best = math.inf
-        for i in range(n):
-            if not in_mst[i] and key[i] < best:
-                best = key[i]
-                u = i
-        if u == -1:
-            break
-        in_mst[u] = True
-        if best > 0.0 or u != 0:
-            total += best
-            used += 1
-        row = mat[u]
-        for v in range(n):
-            if not in_mst[v] and row[v] < key[v]:
-                key[v] = row[v]
+    total, used = 0.0, 0
+    for start in range(n):
+        if vis[start]:
+            continue
+        key[start] = 0.0
+        while True:
+            u = -1
+            best = math.inf
+            for i in range(n):
+                if not vis[i] and key[i] < best:
+                    best = key[i]
+                    u = i
+            if u == -1:
+                break
+            vis[u] = True
+            if u != start:
+                total += best
+                used += 1
+                if used == n - 1:
+                    return total, used
+            row = weight_matrix[u]
+            for v in range(n):
+                if not vis[v]:
+                    w = float(row[v])
+                    if w < key[v]:
+                        key[v] = w
     return total, used
 
 
 def boruvka_mst(n: int, edges: list[tuple[int, int, float]]) -> tuple[float, int]:
-    """Boruvka's parallel-phase MST with deterministic (w, min(u,v), max(u,v)) tie-breaking."""
-    dsu = _DSU(n)
-    total = 0.0
-    used = 0
-    comps = n
-    while comps > 1:
-        cheapest: dict[int, tuple[tuple[float, int, int], int, int, float]] = {}
+    """Boruvka MSF with deterministic edge tie-breaking and flat component arrays."""
+    if n <= 1:
+        return 0.0, 0
+    dsu = DSU(n)
+    total, used = 0.0, 0
+    while used < n - 1:
+        best_key: list[tuple[float, int, int] | None] = [None] * n
+        best_edge: list[tuple[int, int, float] | None] = [None] * n
         for u, v, w in edges:
             ru, rv = dsu.find(u), dsu.find(v)
             if ru == rv:
                 continue
             ekey = (w, u, v) if u < v else (w, v, u)
-            if ru not in cheapest or ekey < cheapest[ru][0]:
-                cheapest[ru] = (ekey, u, v, w)
-            if rv not in cheapest or ekey < cheapest[rv][0]:
-                cheapest[rv] = (ekey, u, v, w)
-        if not cheapest:
-            break
+            cur_u = best_key[ru]
+            if cur_u is None or ekey < cur_u:
+                best_key[ru] = ekey
+                best_edge[ru] = (u, v, w)
+            cur_v = best_key[rv]
+            if cur_v is None or ekey < cur_v:
+                best_key[rv] = ekey
+                best_edge[rv] = (u, v, w)
         merged = False
-        for _, u, v, w in cheapest.values():
-            if dsu.union(u, v):
-                total += w
-                used += 1
-                comps -= 1
-                merged = True
+        for i in range(n):
+            e = best_edge[i]
+            if e is not None:
+                u, v, w = e
+                if dsu.union(u, v):
+                    total += w
+                    used += 1
+                    merged = True
         if not merged:
             break
     return total, used
 
 
-def make_sparse_graph(n: int, avg_deg: int = 8, seed: int = 0):
-    rng = random.Random(seed)
-    edges = []
+def edges_to_adj(n: int, edges: list[tuple[int, int, float]]) -> list[list[tuple[int, float]]]:
     adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
-    # Guarantee connectivity via random spanning tree
-    for i in range(1, n):
-        p = rng.randrange(0, i)
-        w = rng.uniform(0.1, 10.0)
-        edges.append((p, i, w))
-        adj[p].append((i, w))
-        adj[i].append((p, w))
+    for u, v, w in edges:
+        adj[u].append((v, w))
+        adj[v].append((u, w))
+    return adj
+
+
+def edges_to_matrix(n: int, edges: list[tuple[int, int, float]]) -> np.ndarray:
+    mat = np.full((n, n), math.inf, dtype=np.float64)
+    for u, v, w in edges:
+        if w < mat[u, v]:
+            mat[u, v] = w
+            mat[v, u] = w
+    return mat
+
+
+def make_sparse_graph(n: int, avg_deg: int = 8, seed: int = 0):
+    rng = np.random.default_rng(seed)
+    edges = []
+    seen = set()
+    # Random spanning tree guarantees connectivity
+    for v in range(1, n):
+        u = int(rng.integers(0, v))
+        w = float(rng.uniform(0.1, 100.0))
+        edges.append((u, v, w))
+        seen.add((min(u, v), max(u, v)))
     extra = max(0, (n * avg_deg) // 2 - (n - 1))
-    for _ in range(extra):
-        u = rng.randrange(0, n)
-        v = rng.randrange(0, n)
-        if u != v:
-            w = rng.uniform(0.1, 10.0)
-            edges.append((u, v, w))
-            adj[u].append((v, w))
-            adj[v].append((u, w))
-    return edges, adj
+    attempts = 0
+    while len(edges) < (n - 1) + extra and attempts < extra * 5 + 100:
+        attempts += 1
+        u = int(rng.integers(0, n))
+        v = int(rng.integers(0, n))
+        if u == v:
+            continue
+        key = (u, v) if u < v else (v, u)
+        if key in seen:
+            continue
+        seen.add(key)
+        edges.append((u, v, float(rng.uniform(0.1, 100.0))))
+    return edges, edges_to_adj(n, edges)
 
 
 def make_dense_graph(n: int, seed: int = 0):
-    rng = random.Random(seed)
-    mat = [[math.inf] * n for _ in range(n)]
+    rng = np.random.default_rng(seed)
+    mat = rng.uniform(0.1, 100.0, size=(n, n))
+    mat = 0.5 * (mat + mat.T)
+    np.fill_diagonal(mat, math.inf)
     edges = []
     adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
-    for i in range(n):
-        mat[i][i] = 0.0
-        for j in range(i + 1, n):
-            w = rng.uniform(0.1, 10.0)
-            mat[i][j] = mat[j][i] = w
-            edges.append((i, j, w))
-            adj[i].append((j, w))
-            adj[j].append((i, w))
+    for u in range(n):
+        row = mat[u]
+        for v in range(u + 1, n):
+            w = float(row[v])
+            edges.append((u, v, w))
+            adj[u].append((v, w))
+            adj[v].append((u, w))
     return edges, adj, mat

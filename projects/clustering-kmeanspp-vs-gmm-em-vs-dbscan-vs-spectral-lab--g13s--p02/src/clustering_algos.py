@@ -1,14 +1,27 @@
-"""Unsupervised Clustering: k-Means++, Full-Covariance GMM (EM), DBSCAN, Normalized Spectral."""
+"""Unsupervised Clustering: k-Means++, Full-Covariance GMM (EM), DBSCAN, Normalized Spectral.
+
+V2 remediations:
+- kmeans_pp guards degenerate d2==0 duplicate points
+- gmm_em uses matched n_init=5 restarts + Cholesky (cho_factor/cho_solve) with jitter escalation
+- dbscan deduplicates BFS queue with in_queue boolean mask + unsupervised k-NN eps heuristic
+- spectral_clustering vectorizes affinity construction and guards small-n / zero-sigma edge cases
+"""
 from __future__ import annotations
 
 import numpy as np
 from scipy.spatial.distance import cdist
-from scipy.linalg import eigh
+from scipy.linalg import cho_factor, cho_solve, eigh, LinAlgError
 
 
 def kmeans_pp(X: np.ndarray, k: int, n_init: int = 5, max_iter: int = 100, seed: int = 0) -> np.ndarray:
     X = np.asarray(X, dtype=np.float64)
+    if X.ndim == 1:
+        X = X[:, None]
     n, d = X.shape
+    if k <= 1 or n <= 1:
+        return np.zeros(n, dtype=int)
+    if k >= n:
+        return np.arange(n, dtype=int)
     rng = np.random.default_rng(seed)
     best_labels = np.zeros(n, dtype=int)
     best_inertia = np.inf
@@ -18,8 +31,11 @@ def kmeans_pp(X: np.ndarray, k: int, n_init: int = 5, max_iter: int = 100, seed:
         centers[0] = X[rng.integers(0, n)]
         for c in range(1, k):
             d2 = np.min(cdist(X, centers[:c], metric="sqeuclidean"), axis=1)
-            probs = d2 / max(float(np.sum(d2)), 1e-15)
-            centers[c] = X[rng.choice(n, p=probs)]
+            tot = float(np.sum(d2))
+            if tot <= 1e-15:
+                centers[c] = X[rng.integers(0, n)]
+            else:
+                centers[c] = X[rng.choice(n, p=d2 / tot)]
 
         labels = np.zeros(n, dtype=int)
         for _ in range(max_iter):
@@ -39,54 +55,94 @@ def kmeans_pp(X: np.ndarray, k: int, n_init: int = 5, max_iter: int = 100, seed:
     return best_labels
 
 
-def gmm_em(X: np.ndarray, k: int, max_iter: int = 100, reg_covar: float = 1e-5, seed: int = 0) -> np.ndarray:
+def _safe_cholesky(cov: np.ndarray, reg_covar: float) -> tuple[np.ndarray, bool]:
+    d = cov.shape[0]
+    jitter = reg_covar
+    for _ in range(6):
+        try:
+            return cho_factor(cov + jitter * np.eye(d), lower=True)
+        except LinAlgError:
+            jitter *= 10.0
+    return cho_factor(np.eye(d), lower=True)
+
+
+def gmm_em(X: np.ndarray, k: int, n_init: int = 5, max_iter: int = 100, reg_covar: float = 1e-5, seed: int = 0) -> np.ndarray:
     X = np.asarray(X, dtype=np.float64)
+    if X.ndim == 1:
+        X = X[:, None]
     n, d = X.shape
-    init_labels = kmeans_pp(X, k, n_init=3, seed=seed)
-    weights = np.full(k, 1.0 / k)
-    means = np.zeros((k, d))
-    covs = np.zeros((k, d, d))
-    for j in range(k):
-        mask = init_labels == j
-        if np.sum(mask) > 1:
-            means[j] = np.mean(X[mask], axis=0)
-            covs[j] = np.cov(X[mask], rowvar=False) + reg_covar * np.eye(d)
-            weights[j] = float(np.mean(mask))
-        else:
-            means[j] = X[j % n]
-            covs[j] = np.eye(d)
+    if k <= 1 or n <= 1:
+        return np.zeros(n, dtype=int)
+    best_ll = -np.inf
+    best_labels = np.zeros(n, dtype=int)
 
-    prev_ll = -np.inf
-    resp = np.full((n, k), 1.0 / k)
-    for _ in range(max_iter):
-        log_prob = np.empty((n, k), dtype=np.float64)
+    for init_i in range(n_init):
+        init_labels = kmeans_pp(X, k, n_init=1, seed=seed + 101 * init_i)
+        weights = np.full(k, 1.0 / k)
+        means = np.zeros((k, d))
+        covs = np.zeros((k, d, d))
         for j in range(k):
-            cov = covs[j] + reg_covar * np.eye(d)
-            sign, logdet = np.linalg.slogdet(cov)
-            inv_cov = np.linalg.inv(cov)
-            diff = X - means[j]
-            maha = np.sum((diff @ inv_cov) * diff, axis=1)
-            log_prob[:, j] = np.log(max(weights[j], 1e-12)) - 0.5 * (d * np.log(2 * np.pi) + logdet + maha)
-        m = np.max(log_prob, axis=1, keepdims=True)
-        lse = m + np.log(np.sum(np.exp(log_prob - m), axis=1, keepdims=True))
-        ll = float(np.sum(lse))
-        resp = np.exp(log_prob - lse)
+            mask = init_labels == j
+            if np.sum(mask) > 1:
+                means[j] = np.mean(X[mask], axis=0)
+                covs[j] = np.atleast_2d(np.cov(X[mask], rowvar=False)) + reg_covar * np.eye(d)
+                weights[j] = float(np.mean(mask))
+            else:
+                means[j] = X[(j + init_i) % n]
+                covs[j] = np.eye(d)
+        weights /= np.sum(weights)
 
-        nk = np.sum(resp, axis=0) + 1e-10
-        weights = nk / np.sum(nk)
-        for j in range(k):
-            means[j] = (resp[:, j] @ X) / nk[j]
-            diff = X - means[j]
-            covs[j] = (diff.T * resp[:, j]) @ diff / nk[j] + reg_covar * np.eye(d)
-        if abs(ll - prev_ll) < 1e-5:
-            break
-        prev_ll = ll
-    return np.argmax(resp, axis=1)
+        prev_ll = -np.inf
+        resp = np.full((n, k), 1.0 / k)
+        ll = -np.inf
+        for _ in range(max_iter):
+            log_prob = np.empty((n, k), dtype=np.float64)
+            for j in range(k):
+                c_fac = _safe_cholesky(covs[j], reg_covar)
+                L = c_fac[0]
+                logdet = 2.0 * float(np.sum(np.log(np.maximum(np.diag(L), 1e-15))))
+                diff = X - means[j]
+                sol = cho_solve(c_fac, diff.T)
+                maha = np.sum(diff.T * sol, axis=0)
+                log_prob[:, j] = np.log(max(weights[j], 1e-12)) - 0.5 * (d * np.log(2.0 * np.pi) + logdet + maha)
+            m = np.max(log_prob, axis=1, keepdims=True)
+            lse = m + np.log(np.sum(np.exp(log_prob - m), axis=1, keepdims=True))
+            ll = float(np.sum(lse))
+            resp = np.exp(log_prob - lse)
+
+            nk = np.sum(resp, axis=0) + 1e-10
+            weights = nk / np.sum(nk)
+            for j in range(k):
+                means[j] = (resp[:, j] @ X) / nk[j]
+                diff = X - means[j]
+                covs[j] = (diff.T * resp[:, j]) @ diff / nk[j] + reg_covar * np.eye(d)
+            if abs(ll - prev_ll) < 1e-5:
+                break
+            prev_ll = ll
+        if ll > best_ll:
+            best_ll = ll
+            best_labels = np.argmax(resp, axis=1)
+    return best_labels
 
 
-def dbscan(X: np.ndarray, eps: float = 0.35, min_samples: int = 5) -> np.ndarray:
+def auto_dbscan_eps(X: np.ndarray, min_samples: int = 6, quantile: float = 0.85) -> float:
+    """Unsupervised k-NN distance heuristic for DBSCAN eps (no ground-truth oracle)."""
     X = np.asarray(X, dtype=np.float64)
+    if X.ndim == 1:
+        X = X[:, None]
+    D = cdist(X, X, metric="euclidean")
+    k_idx = min(max(1, min_samples - 1), len(X) - 1)
+    k_dists = np.sort(D, axis=1)[:, k_idx]
+    return float(np.quantile(k_dists, quantile)) + 1e-8
+
+
+def dbscan(X: np.ndarray, eps: float | None = None, min_samples: int = 5) -> np.ndarray:
+    X = np.asarray(X, dtype=np.float64)
+    if X.ndim == 1:
+        X = X[:, None]
     n = len(X)
+    if eps is None:
+        eps = auto_dbscan_eps(X, min_samples=min_samples)
     D = cdist(X, X, metric="euclidean")
     labels = np.full(n, -1, dtype=int)
     visited = np.zeros(n, dtype=bool)
@@ -95,19 +151,24 @@ def dbscan(X: np.ndarray, eps: float = 0.35, min_samples: int = 5) -> np.ndarray
         if visited[i]:
             continue
         visited[i] = True
-        nbrs = list(np.where(D[i] <= eps)[0])
-        if len(nbrs) < min_samples:
+        nbrs_arr = np.where(D[i] <= eps)[0]
+        if len(nbrs_arr) < min_samples:
             continue
         labels[i] = cid
+        in_queue = np.zeros(n, dtype=bool)
+        in_queue[nbrs_arr] = True
+        queue = nbrs_arr.tolist()
         idx = 0
-        while idx < len(nbrs):
-            q = nbrs[idx]
+        while idx < len(queue):
+            q = queue[idx]
             idx += 1
             if not visited[q]:
                 visited[q] = True
                 qn = np.where(D[q] <= eps)[0]
                 if len(qn) >= min_samples:
-                    nbrs.extend(qn.tolist())
+                    new_pts = qn[~in_queue[qn]]
+                    in_queue[new_pts] = True
+                    queue.extend(new_pts.tolist())
             if labels[q] == -1:
                 labels[q] = cid
         cid += 1
@@ -115,21 +176,29 @@ def dbscan(X: np.ndarray, eps: float = 0.35, min_samples: int = 5) -> np.ndarray
 
 
 def spectral_clustering(X: np.ndarray, k: int, n_neighbors: int = 12, seed: int = 0) -> np.ndarray:
-    """Ng-Jordan-Weiss Normalized Spectral Clustering with symmetric k-NN affinity."""
+    """Ng-Jordan-Weiss Normalized Spectral Clustering with vectorized symmetric k-NN affinity."""
     X = np.asarray(X, dtype=np.float64)
+    if X.ndim == 1:
+        X = X[:, None]
     n = len(X)
+    if k <= 1 or n <= 1:
+        return np.zeros(n, dtype=int)
+    if k >= n:
+        return np.arange(n, dtype=int)
     D = cdist(X, X, metric="euclidean")
-    W = np.zeros((n, n), dtype=np.float64)
     kn = min(n_neighbors, n - 1)
     nn_idx = np.argsort(D, axis=1)[:, 1 : kn + 1]
-    sigma = float(np.median(D[np.arange(n)[:, None], nn_idx])) + 1e-8
-    for i in range(n):
-        for j in nn_idx[i]:
-            w = float(np.exp(-(D[i, j] ** 2) / (2.0 * sigma * sigma)))
-            W[i, j] = max(W[i, j], w)
-            W[j, i] = max(W[j, i], w)
+    nn_d = D[np.arange(n)[:, None], nn_idx]
+    pos_d = nn_d[nn_d > 0]
+    sigma = float(np.median(pos_d)) if pos_d.size else 1.0
+    W = np.zeros((n, n), dtype=np.float64)
+    rows = np.repeat(np.arange(n), kn)
+    cols = nn_idx.ravel()
+    weights = np.exp(-(nn_d.ravel() ** 2) / (2.0 * sigma * sigma))
+    W[rows, cols] = weights
+    W = np.maximum(W, W.T)
     deg = np.sum(W, axis=1)
-    inv_sqrt_d = 1.0 / np.sqrt(np.maximum(deg, 1e-12))
+    inv_sqrt_d = np.where(deg > 1e-12, 1.0 / np.sqrt(np.maximum(deg, 1e-12)), 0.0)
     L_sym = np.eye(n) - (W * inv_sqrt_d[:, None]) * inv_sqrt_d[None, :]
     L_sym = 0.5 * (L_sym + L_sym.T)
     _, vecs = eigh(L_sym, subset_by_index=[0, k - 1])

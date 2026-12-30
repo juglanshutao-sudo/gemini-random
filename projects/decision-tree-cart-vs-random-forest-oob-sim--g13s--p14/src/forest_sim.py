@@ -1,6 +1,8 @@
-"""Pure-NumPy CART Decision Tree vs Random Forest with OOB Error & Permutation Importance."""
+#!/usr/bin/env python3
+"""Pure-NumPy CART Decision Tree vs Random Forest with OOB Error & Permutation Importance (V2)."""
+import argparse
 from dataclasses import dataclass
-from typing import Optional
+from typing import Dict, Optional
 import numpy as np
 
 
@@ -43,7 +45,8 @@ class CARTClassifier:
                 continue
             thrs = 0.5 * (vals[:-1] + vals[1:])
             if len(thrs) > 32:
-                thrs = np.quantile(vals, np.linspace(0.05, 0.95, 24))
+                idx = np.linspace(0, len(thrs) - 1, 32, dtype=int)
+                thrs = thrs[idx]
             for thr in thrs:
                 left_mask = col <= thr
                 nl = int(np.sum(left_mask))
@@ -91,7 +94,7 @@ class RandomForestOOB:
         self.max_depth = max_depth
         self.seed = seed
         self.trees = []
-        self.oob_score_: float = 0.0
+        self.oob_score_: float = float("nan")
 
     def fit(self, X: np.ndarray, y: np.ndarray):
         n, d = X.shape
@@ -116,8 +119,11 @@ class RandomForestOOB:
                     oob_votes[i_sample, c_idx] += 1
                     oob_counts[i_sample] += 1
         valid = oob_counts > 0
-        oob_pred = classes[np.argmax(oob_votes[valid], axis=1)]
-        self.oob_score_ = float(np.mean(oob_pred == y[valid]))
+        if np.any(valid):
+            oob_pred = classes[np.argmax(oob_votes[valid], axis=1)]
+            self.oob_score_ = float(np.mean(oob_pred == y[valid]))
+        else:
+            self.oob_score_ = float("nan")
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
@@ -127,3 +133,40 @@ class RandomForestOOB:
             vals, counts = np.unique(all_preds[:, j], return_counts=True)
             out.append(int(vals[np.argmax(counts)]))
         return np.array(out, dtype=int)
+
+
+def permutation_importance(model, X: np.ndarray, y: np.ndarray, n_repeats: int = 5, seed: int = 42) -> Dict[str, np.ndarray]:
+    """Compute model-agnostic permutation feature importance (accuracy drop)."""
+    rng = np.random.default_rng(seed)
+    base_acc = float(np.mean(model.predict(X) == y))
+    d = X.shape[1]
+    drops = np.zeros((d, n_repeats), dtype=np.float64)
+    for f in range(d):
+        Xp = X.copy()
+        for r in range(n_repeats):
+            Xp[:, f] = rng.permutation(X[:, f])
+            drops[f, r] = base_acc - float(np.mean(model.predict(Xp) == y))
+    return {"importances_mean": np.mean(drops, axis=1), "importances_std": np.std(drops, axis=1), "baseline_acc": base_acc}
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Compare CART Decision Tree vs Random Forest OOB & Permutation Importance.")
+    parser.add_argument("--n-estimators", type=int, default=25)
+    parser.add_argument("--max-depth", type=int, default=8)
+    parser.add_argument("--seed", type=int, default=7)
+    args = parser.parse_args()
+
+    rng = np.random.default_rng(args.seed)
+    X = rng.normal(size=(360, 6))
+    y = ((X[:, 0] + X[:, 1] + 0.6 * X[:, 0] * X[:, 1]) > 0).astype(int)
+    X_tr, y_tr, X_te, y_te = X[:260], y[:260], X[260:], y[260:]
+    tree = CARTClassifier(max_depth=args.max_depth).fit(X_tr, y_tr)
+    rf = RandomForestOOB(n_estimators=args.n_estimators, max_depth=args.max_depth, seed=args.seed).fit(X_tr, y_tr)
+    imp = permutation_importance(rf, X_te, y_te, n_repeats=5, seed=args.seed)
+    print(f"CART Test Acc: {np.mean(tree.predict(X_te) == y_te):.3f}")
+    print(f"RF   Test Acc: {np.mean(rf.predict(X_te) == y_te):.3f} | OOB Acc: {rf.oob_score_:.3f}")
+    print("Permutation Importance:", [round(float(v), 4) for v in imp["importances_mean"]])
+
+
+if __name__ == "__main__":
+    main()

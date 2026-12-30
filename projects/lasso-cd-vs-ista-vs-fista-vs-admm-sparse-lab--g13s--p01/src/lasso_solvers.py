@@ -1,4 +1,8 @@
-"""L1 Lasso Optimization: Coordinate Descent, ISTA, FISTA (Adaptive Restart), and ADMM."""
+"""Sparse L1 Lasso Solvers: Coordinate Descent, ISTA, FISTA (Adaptive Restart), ADMM (Woodbury).
+
+Objective: F(beta) = (1 / (2n)) * ||X beta - y||_2^2 + lam * ||beta||_1.
+All solvers time from immediately after input validation (reporting setup_ms + iter_ms = total_ms).
+"""
 from __future__ import annotations
 
 import time
@@ -6,125 +10,161 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 
 
-def soft_threshold(x: np.ndarray, thresh: float) -> np.ndarray:
-    return np.sign(x) * np.maximum(np.abs(x) - thresh, 0.0)
-
-
 def lasso_objective(X: np.ndarray, y: np.ndarray, beta: np.ndarray, lam: float) -> float:
-    n = len(y)
+    n = X.shape[0]
     r = X @ beta - y
-    return float(0.5 / n * np.dot(r, r) + lam * np.sum(np.abs(beta)))
+    return float(0.5 * np.dot(r, r) / n + lam * np.sum(np.abs(beta)))
 
 
-def _validate(X: np.ndarray, y: np.ndarray, lam: float) -> tuple[np.ndarray, np.ndarray]:
+def kkt_residual(X: np.ndarray, y: np.ndarray, beta: np.ndarray, lam: float) -> float:
+    """Infinity-norm KKT stationarity residual for L1 Lasso."""
+    n = X.shape[0]
+    grad = (X.T @ (X @ beta - y)) / n
+    res = np.zeros_like(beta)
+    nz = np.abs(beta) > 1e-12
+    res[nz] = np.abs(grad[nz] + lam * np.sign(beta[nz]))
+    res[~nz] = np.maximum(0.0, np.abs(grad[~nz]) - lam)
+    return float(np.max(res)) if res.size else 0.0
+
+
+def soft_threshold(v: np.ndarray | float, thresh: float):
+    return np.sign(v) * np.maximum(np.abs(v) - thresh, 0.0)
+
+
+def _validate(X: np.ndarray, y: np.ndarray, lam: float):
     X = np.asarray(X, dtype=np.float64)
     y = np.asarray(y, dtype=np.float64)
-    if X.ndim != 2 or y.ndim != 1 or len(X) != len(y) or len(y) == 0:
-        raise ValueError("Invalid X/y shapes")
-    if lam < 0 or not np.isfinite(lam):
-        raise ValueError("lam must be finite non-negative")
+    if X.ndim != 2 or y.ndim != 1 or X.shape[0] != y.shape[0] or X.shape[0] == 0:
+        raise ValueError("Invalid X/y shapes for Lasso")
+    if not (np.all(np.isfinite(X)) and np.all(np.isfinite(y))):
+        raise ValueError("X and y must contain only finite values")
+    if not np.isfinite(lam) or lam < 0.0:
+        raise ValueError("lam must be finite and non-negative")
     return X, y
 
 
-def solve_coordinate_descent(
-    X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8
-) -> dict:
-    """Cyclic Coordinate Descent with incremental residual maintenance."""
+def solve_coordinate_descent(X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8) -> dict:
+    """Cyclical Coordinate Descent (Python loop over coordinates; periodic residual refresh)."""
     X, y = _validate(X, y, lam)
+    t_start = time.perf_counter()
     n, p = X.shape
     beta = np.zeros(p, dtype=np.float64)
     r = y.copy()
     col_norms = np.sum(X * X, axis=0) / n
-    history, times = [], []
-    t0 = time.perf_counter()
+    setup_ms = (time.perf_counter() - t_start) * 1000.0
 
-    for it in range(max_iter):
+    history, times_ms = [], []
+    for it in range(1, max_iter + 1):
         max_diff = 0.0
         for j in range(p):
-            c = col_norms[j]
-            if c <= 1e-15:
+            cj = col_norms[j]
+            if cj <= 1e-15:
                 continue
             old = beta[j]
             xj = X[:, j]
-            rho = np.dot(xj, r) / n + c * old
-            new = float(np.sign(rho) * max(abs(rho) - lam, 0.0) / c)
+            rho = np.dot(xj, r) / n + cj * old
+            new = float(soft_threshold(rho, lam) / cj)
             if new != old:
-                r -= xj * (new - old)
                 beta[j] = new
+                r -= xj * (new - old)
                 diff = abs(new - old)
                 if diff > max_diff:
                     max_diff = diff
-        history.append(lasso_objective(X, y, beta, lam))
-        times.append((time.perf_counter() - t0) * 1000.0)
-        if max_diff < tol:
+        if it % 50 == 0:
+            r = y - X @ beta
+        t_now = (time.perf_counter() - t_start) * 1000.0
+        obj = float(0.5 * np.dot(r, r) / n + lam * np.sum(np.abs(beta)))
+        history.append(obj)
+        times_ms.append(t_now)
+        if tol > 0.0 and max_diff < tol:
             break
-    return {"beta": beta, "history": history, "times_ms": times, "iters": len(history)}
+    total_ms = times_ms[-1] if times_ms else setup_ms
+    return {"beta": beta, "history": history, "times_ms": times_ms, "setup_ms": setup_ms, "iter_ms": max(0.0, total_ms - setup_ms), "iters": len(history)}
 
 
-def solve_ista(
-    X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8
-) -> dict:
-    """Proximal Gradient Descent (ISTA) with Lipschitz step 1/L."""
-    X, y = _validate(X, y, lam)
+def _estimate_lipschitz_power(X: np.ndarray, n_iters: int = 25) -> float:
+    """Fast power iteration for L = ||X||_2^2 / n (avoids full SVD)."""
     n, p = X.shape
-    L = float(np.linalg.norm(X, ord=2) ** 2 / n)
-    step = 1.0 / max(L, 1e-12)
-    beta = np.zeros(p, dtype=np.float64)
-    history, times = [], []
-    t0 = time.perf_counter()
+    v = np.ones(p, dtype=np.float64) / np.sqrt(max(p, 1))
+    for _ in range(n_iters):
+        u = X @ v
+        nu = np.linalg.norm(u)
+        if nu <= 1e-15:
+            return 1e-12
+        v = X.T @ (u / nu)
+        nv = np.linalg.norm(v)
+        if nv <= 1e-15:
+            return 1e-12
+        v /= nv
+    u = X @ v
+    return float(np.dot(u, u) / n) * 1.01 + 1e-12
 
+
+def solve_ista(X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8) -> dict:
+    X, y = _validate(X, y, lam)
+    t_start = time.perf_counter()
+    n, p = X.shape
+    L = _estimate_lipschitz_power(X)
+    step = 1.0 / L
+    beta = np.zeros(p, dtype=np.float64)
+    setup_ms = (time.perf_counter() - t_start) * 1000.0
+
+    history, times_ms = [], []
     for _ in range(max_iter):
-        grad = (X.T @ (X @ beta - y)) / n
-        nxt = soft_threshold(beta - step * grad, step * lam)
+        res = X @ beta - y
+        grad = (X.T @ res) / n
+        nxt = soft_threshold(beta - step * grad, lam * step)
         diff = float(np.max(np.abs(nxt - beta)))
         beta = nxt
+        t_now = (time.perf_counter() - t_start) * 1000.0
         history.append(lasso_objective(X, y, beta, lam))
-        times.append((time.perf_counter() - t0) * 1000.0)
-        if diff < tol:
+        times_ms.append(t_now)
+        if tol > 0.0 and diff < tol:
             break
-    return {"beta": beta, "history": history, "times_ms": times, "iters": len(history)}
+    total_ms = times_ms[-1] if times_ms else setup_ms
+    return {"beta": beta, "history": history, "times_ms": times_ms, "setup_ms": setup_ms, "iter_ms": max(0.0, total_ms - setup_ms), "iters": len(history)}
 
 
-def solve_fista(
-    X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8, restart: bool = True
-) -> dict:
-    """Fast ISTA (Beck & Teboulle 2009) with O'Donoghue-Candes adaptive gradient restart."""
+def solve_fista(X: np.ndarray, y: np.ndarray, lam: float, max_iter: int = 300, tol: float = 1e-8, restart: bool = True) -> dict:
+    """FISTA (Beck & Teboulle 2009) with O'Donoghue & Candes (2012) adaptive gradient restart."""
     X, y = _validate(X, y, lam)
+    t_start = time.perf_counter()
     n, p = X.shape
-    L = float(np.linalg.norm(X, ord=2) ** 2 / n)
-    step = 1.0 / max(L, 1e-12)
+    L = _estimate_lipschitz_power(X)
+    step = 1.0 / L
     beta = np.zeros(p, dtype=np.float64)
     z = beta.copy()
-    tk = 1.0
-    history, times = [], []
-    t0 = time.perf_counter()
+    t_k = 1.0
+    setup_ms = (time.perf_counter() - t_start) * 1000.0
 
+    history, times_ms = [], []
     for _ in range(max_iter):
         grad = (X.T @ (X @ z - y)) / n
-        nxt = soft_threshold(z - step * grad, step * lam)
-        if restart and np.dot(z - nxt, nxt - beta) > 0.0:
-            tk = 1.0
+        nxt = soft_threshold(z - step * grad, lam * step)
+        if restart and float(np.dot(z - nxt, nxt - beta)) > 0.0:
+            t_k = 1.0
             z = nxt.copy()
         else:
-            t_next = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * tk * tk))
-            z = nxt + ((tk - 1.0) / t_next) * (nxt - beta)
-            tk = t_next
+            t_next = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * t_k * t_k))
+            z = nxt + ((t_k - 1.0) / t_next) * (nxt - beta)
+            t_k = t_next
         diff = float(np.max(np.abs(nxt - beta)))
         beta = nxt
+        t_now = (time.perf_counter() - t_start) * 1000.0
         history.append(lasso_objective(X, y, beta, lam))
-        times.append((time.perf_counter() - t0) * 1000.0)
-        if diff < tol:
+        times_ms.append(t_now)
+        if tol > 0.0 and diff < tol:
             break
-    return {"beta": beta, "history": history, "times_ms": times, "iters": len(history)}
+    total_ms = times_ms[-1] if times_ms else setup_ms
+    return {"beta": beta, "history": history, "times_ms": times_ms, "setup_ms": setup_ms, "iter_ms": max(0.0, total_ms - setup_ms), "iters": len(history)}
 
 
-def solve_admm(
-    X: np.ndarray, y: np.ndarray, lam: float, rho: float = 1.0, max_iter: int = 300, tol: float = 1e-8
-) -> dict:
-    """ADMM for Lasso with cached Cholesky factorization (Woodbury when p > n)."""
+def solve_admm(X: np.ndarray, y: np.ndarray, lam: float, rho: float = 1.0, max_iter: int = 300, tol: float = 1e-8) -> dict:
+    """ADMM (Boyd et al. 2011) with cached Cholesky / Woodbury factorization (setup timed)."""
     X, y = _validate(X, y, lam)
-    if rho <= 0:
-        raise ValueError("rho must be positive")
+    if not np.isfinite(rho) or rho <= 0.0:
+        raise ValueError("rho must be finite and positive")
+    t_start = time.perf_counter()
     n, p = X.shape
     Xs = X / np.sqrt(n)
     ys = y / np.sqrt(n)
@@ -132,49 +172,47 @@ def solve_admm(
 
     use_woodbury = p > n
     if use_woodbury:
-        # (Xs^T Xs + rho I)^-1 = (1/rho) (I - Xs^T (rho I_n + Xs Xs^T)^-1 Xs)
         M = rho * np.eye(n) + Xs @ Xs.T
-        cM = cho_factor(M, lower=True)
+        c_fac = cho_factor(M)
     else:
         M = Xs.T @ Xs + rho * np.eye(p)
-        cM = cho_factor(M, lower=True)
+        c_fac = cho_factor(M)
 
     x = np.zeros(p, dtype=np.float64)
     z = np.zeros(p, dtype=np.float64)
     u = np.zeros(p, dtype=np.float64)
-    history, times = [], []
-    t0 = time.perf_counter()
+    setup_ms = (time.perf_counter() - t_start) * 1000.0
 
+    history, times_ms = [], []
     for _ in range(max_iter):
         q = Xty + rho * (z - u)
         if use_woodbury:
-            x = (q - Xs.T @ cho_solve(cM, Xs @ q)) / rho
+            rhs = Xs @ q
+            x = (q - Xs.T @ cho_solve(c_fac, rhs)) / rho
         else:
-            x = cho_solve(cM, q)
+            x = cho_solve(c_fac, q)
         z_old = z
         z = soft_threshold(x + u, lam / rho)
         u = u + x - z
+        t_now = (time.perf_counter() - t_start) * 1000.0
         history.append(lasso_objective(X, y, z, lam))
-        times.append((time.perf_counter() - t0) * 1000.0)
-        if float(np.linalg.norm(x - z)) < tol and float(np.linalg.norm(rho * (z - z_old))) < tol:
+        times_ms.append(t_now)
+        if tol > 0.0 and np.linalg.norm(x - z) < tol and np.linalg.norm(rho * (z - z_old)) < tol:
             break
-    return {"beta": z, "history": history, "times_ms": times, "iters": len(history)}
+    total_ms = times_ms[-1] if times_ms else setup_ms
+    return {"beta": z, "history": history, "times_ms": times_ms, "setup_ms": setup_ms, "iter_ms": max(0.0, total_ms - setup_ms), "iters": len(history)}
 
 
-def make_correlated_lasso(
-    n: int = 200, p: int = 120, k_sparse: int = 12, corr: float = 0.7, noise: float = 0.5, seed: int = 0
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-    """Generate Toeplitz-correlated Gaussian design matrix (Sigma_ij = corr^|i-j|)."""
+def make_lasso_problem(n: int = 200, p: int = 120, k_sparse: int = 12, corr: float = 0.5, noise_std: float = 0.3, seed: int = 0):
     rng = np.random.default_rng(seed)
     idx = np.arange(p)
-    Sigma = corr ** np.abs(idx[:, None] - idx[None, :])
-    L = np.linalg.cholesky(Sigma + 1e-10 * np.eye(p))
-    X = rng.normal(0.0, 1.0, size=(n, p)) @ L.T
-    X = (X - X.mean(axis=0)) / np.maximum(X.std(axis=0), 1e-8)
-
-    beta_true = np.zeros(p)
-    supp = rng.choice(p, size=min(k_sparse, p), replace=False)
-    beta_true[supp] = rng.choice([-1.0, 1.0], size=len(supp)) * rng.uniform(1.0, 2.5, size=len(supp))
-    y = X @ beta_true + rng.normal(0.0, noise, size=n)
+    cov = corr ** np.abs(idx[:, None] - idx[None, :])
+    L_cov = np.linalg.cholesky(cov + 1e-10 * np.eye(p))
+    X = rng.standard_normal((n, p)) @ L_cov.T
+    X = (X - X.mean(axis=0)) / (X.std(axis=0) + 1e-12)
+    beta_true = np.zeros(p, dtype=np.float64)
+    support = rng.choice(p, size=min(k_sparse, p), replace=False)
+    beta_true[support] = rng.choice([-1.0, 1.0], size=len(support)) * rng.uniform(0.8, 2.0, size=len(support))
+    y = X @ beta_true + rng.normal(0.0, noise_std, size=n)
     lam_max = float(np.max(np.abs(X.T @ y)) / n)
-    return X, y, beta_true, 0.15 * lam_max
+    return X, y, 0.15 * lam_max, beta_true

@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g13s",
+  "slot": "P06",
+  "slug": "squid-conf-proxy-ssrf-acl-security-auditor--g13s--p06",
+  "name": "Squid 出口代理 SSRF 与 ACL 安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "静态审计 Squid 代理配置（squid.conf）的 SSRF 防护与访问控制风险，精准检测宽松 `http_access allow all` 别名绕过、被注释或顺序错位的 `Safe_ports`/`SSL_ports` 规则、内网/IPv6 元数据段放行以及 `forwarded_for`/`via` 隐私头泄露。",
+  "core_mechanism": "执行按行顺序（first-match-wins）的 `http_access` 规则流模拟，解析自定义 ACL 别名（如 `acl src_all src all`）、端口区间展开（`1-65535`）以及 IPv4/IPv6 私有与链路本地网段（如 `fe80::/10`、`fc00::/7`、`169.254.169.254`）拦截完整性。",
+  "references": [
+    "https://www.squid-cache.org/Doc/config/http_access/",
+    "https://www.squid-cache.org/Doc/config/forwarded_for/",
+    "https://www.squid-cache.org/Doc/config/http_port/",
+    "https://www.squid-cache.org/Doc/config/access_log/"
+  ],
+  "reviewers": "1 independent red-team reviewer (Security CLI)",
+  "review_summary": "1 独立红队评审 (Security CLI)",
+  "visual_verification": "not_applicable_cli",
+  "tests_passed": true,
+  "demand_evidence": [
+    "https://github.com/langgenius/dify/issues/25801",
+    "https://github.com/github/gh-aw/issues/78",
+    "https://github.com/langgenius/dify/issues/23264",
+    "https://github.com/langgenius/dify/issues/19615",
+    "https://github.com/opnsense/plugins/issues/3827"
+  ]
+}
