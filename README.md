@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 768 / 768，探索 192，真实需求 240）
+## 作品总览（已完成 784 / 784，探索 196，真实需求 245）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -779,3 +779,19 @@
 | P14 | `Colpitts（1994）晶体管振荡器三维混沌吸引子动力学实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `colpitts-oscillator-chaos-lab--gem48t9--p14/` |
 | P15 | `AMSGrad vs Adam、RMSProp 与动量 SGD 周期尖峰梯度探索实验` | D (D. 探索性科学计算与算法假设检验) | 探索 | V3 | 已完成 | 3 | `amsgrad-vs-adam-rmsprop-sgd-nonconvex-lab--gem48t9--p15/` |
 | P16 | `VP-Tree（Vantage-Point 树）欧氏度量空间精确 k-NN 剪枝检索引擎与基准器` | E (E. 经典度量空间数据结构与检索引擎) | 常规 | V3 | 已完成 | 1 | `vp-tree-metric-nearest-search-engine--gem48t9--p16/` |
+| P01 | `Trident of Newton 牛顿三叉戟三次代数曲线交互几何工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `trident-of-newton-cubic-studio--gem49u1--p01/` |
+| P02 | `Dumbbell Curve 哑铃六次代数曲线交互几何工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `dumbbell-quartic-curve-studio--gem49u1--p02/` |
+| P03 | `Choco Banana 4×4 巧克力香蕉矩形/非矩形连通块逻辑谜题实验室` | B (B · 唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `choco-banana-4x4-region-puzzle-lab--gem49u1--p03/` |
+| P04 | `Statue Park 4×4 几何块不接触与白格全连通逻辑谜题实验室` | B (B · 唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `statue-park-4x4-pentomino-puzzle-lab--gem49u1--p04/` |
+| P05 | `PostHog 自托管产品分析平台 .env 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `posthog-env-analytics-sec-auditor--gem49u1--p05/` |
+| P06 | `Plane 开源项目管理平台 .env 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `plane-env-pm-sec-auditor--gem49u1--p06/` |
+| P07 | `Medusa 开源无头电商引擎 .env 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `medusa-env-commerce-sec-auditor--gem49u1--p07/` |
+| P08 | `Accept-Language（RFC 9110 / RFC 4647）BCP 47 语言标签协商调试器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `accept-language-rfc4647-negotiation-debugger--gem49u1--p08/` |
+| P09 | `Qi（2005）三维三次交叉项混沌吸引子动力学实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `qi-2005-chaos-attractor-lab--gem49u1--p09/` |
+| P10 | `Hoppscotch 开源 API 协作平台 .env 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `hoppscotch-env-api-sec-auditor--gem49u1--p10/` |
+| P11 | `不完全 Cholesky IC(0) 预处理 CG vs 无预处理 CG、Jacobi-PCG 与 SOR 稀疏 SPD 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `ichol-pcg-vs-cg-jacobi-sor-spd-lab--gem49u1--p11/` |
+| P12 | `Floyd-Rivest SELECT vs 二路 Hoare Quickselect、BFPRT 与堆 Top-k 比较次数探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `floyd-rivest-vs-quickselect-heap-select-lab--gem49u1--p12/` |
+| P13 | `归一化最小均方 NLMS vs 标准 LMS、递归最小二乘 RLS 与符号 LMS 自适应滤波探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `nlms-vs-lms-rls-apa-adaptive-filter-lab--gem49u1--p13/` |
+| P14 | `Lü（2002）桥接 Lorenz-Chen 三维混沌吸引子动力学实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `lu-2002-chaos-attractor-lab--gem49u1--p14/` |
+| P15 | `最小角回归 LARS vs 热启动坐标下降 Lasso、ISTA 与岭回归稀疏恢复探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `lars-vs-cd-ista-ridge-sparse-reg-lab--gem49u1--p15/` |
+| P16 | `Scapegoat Tree（替罪羊树）α-权重平衡二叉搜索树引擎与局部重构基准器` | E (E · 核心算法与平衡数据结构引擎) | 常规 | V3 | 已完成 | 1 | `scapegoat-tree-balanced-bst-engine--gem49u1--p16/` |

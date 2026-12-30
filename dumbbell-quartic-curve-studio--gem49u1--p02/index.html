@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Dumbbell Curve 哑铃六次代数曲线工作室</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1fr 310px; gap: 18px; }
+  canvas { width: 100%; height: 500px; background: #020617; border: 1px solid #334155; border-radius: 12px; display: block; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+  h1 { margin: 0 0 8px; font-size: 1.2rem; color: #a78bfa; }
+  p { margin: 0 0 12px; font-size: 0.85rem; color: #94a3b8; line-height: 1.45; }
+  label { display: flex; justify-content: space-between; font-size: 0.84rem; margin-top: 8px; }
+  input[type=range] { width: 100%; }
+  .metrics { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px; }
+  .k { font-size: 0.72rem; color: #94a3b8; }
+  .v { font-size: 0.92rem; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div><canvas id="cv" width="720" height="500"></canvas></div>
+  <div class="panel">
+    <h1>Dumbbell Curve 哑铃六次曲线</h1>
+    <p>方程 a^4 y^2 = x^4(a^2 - x^2)，参数化 x(t)=a\sin t,\; y(t)=a\sin^2 t \cos t。总解析面积为 4\int_0^a \frac{x^2}{a^2}\sqrt{a^2-x^2}\,dx = \frac{\pi a^2}{4}。</p>
+    <label>半宽参数 a <span id="va">2.40</span></label>
+    <input id="a" type="range" min="1.0" max="3.4" step="0.05" value="2.40" />
+    <label>参数角 t (rad) <span id="vt">0.95</span></label>
+    <input id="t" type="range" min="0" max="6.283" step="0.01" value="0.95" />
+    <div class="metrics">
+      <div class="card"><div class="k">总解析面积 πa²/4</div><div class="v" id="mExact">—</div></div>
+      <div class="card"><div class="k">格林数值积分面积</div><div class="v" id="mNum">—</div></div>
+      <div class="card"><div class="k">最大纵坐标 ±2a/(3√3)</div><div class="v" id="mYmax">—</div></div>
+      <div class="card"><div class="k">探针曲率 κ(t)</div><div class="v" id="mKap">—</div></div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+// Note: x(t) = a sin t, y(t) = a sin^2(t) cos(t) satisfies a^4 y^2 = x^4 (a^2 - x^2)!
+// Wait: x = a sin t -> x^4(a^2 - x^2) = a^6 sin^4 t cos^2 t -> y = +/- a sin^2 t cos t.
+// Total area of BOTH lobes = 4 * int_0^a (x^2/a^2) sqrt(a^2-x^2) dx = 4*a^2 * int_0^{pi/2} sin^2 u cos^2 u du = 4*a^2*(pi/16) = pi*a^2/4!
+function pt(a, t) { const s = Math.sin(t), c = Math.cos(t); return [a*s, a*s*s*c]; }
+function d1(a, t) { const s = Math.sin(t), c = Math.cos(t); return [a*c, a*(2*s*c*c - s*s*s)]; }
+function d2(a, t) { const s = Math.sin(t), c = Math.cos(t); return [-a*s, a*(2*c*c*c - 7*s*s*c)]; }
+
+function draw() {
+  const a = parseFloat(document.getElementById("a").value);
+  const t0 = parseFloat(document.getElementById("t").value);
+  document.getElementById("va").textContent = a.toFixed(2);
+  document.getElementById("vt").textContent = t0.toFixed(2);
+
+  const W = cv.width, H = cv.height, cx = W/2, cy = H/2, sc = 92;
+  const toX = x => cx + x*sc, toY = y => cy - y*sc;
+  ctx.clearRect(0,0,W,H);
+
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let gx = -3; gx <= 3; gx++) { ctx.beginPath(); ctx.moveTo(toX(gx),0); ctx.lineTo(toX(gx),H); ctx.stroke(); }
+  for (let gy = -2; gy <= 2; gy++) { ctx.beginPath(); ctx.moveTo(0,toY(gy)); ctx.lineTo(W,toY(gy)); ctx.stroke(); }
+  ctx.strokeStyle = "#475569"; ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(W,cy); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+
+  // Fill both lobes (right t in [0, pi], left t in [pi, 2pi])
+  ctx.fillStyle = "rgba(167,139,250,0.16)"; ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let i=0; i<=600; i++) {
+    const [x,y] = pt(a, 2*Math.PI*i/600);
+    if (i===0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Numerical Green area of each lobe summed
+  function lobeArea(ta, tb, N = 400) {
+    let acc = 0, p0 = pt(a, ta);
+    for (let i=1; i<=N; i++) {
+      const p1 = pt(a, ta + (tb-ta)*i/N);
+      acc += p0[0]*p1[1] - p1[0]*p0[1];
+      p0 = p1;
+    }
+    return Math.abs(0.5*acc);
+  }
+  const exactArea = Math.PI * a * a / 4;
+  const numArea = lobeArea(0, Math.PI) + lobeArea(Math.PI, 2*Math.PI);
+
+  // Extrema at x = +/- a*sqrt(2/3), y = +/- 2a/(3*sqrt(3))
+  const xe = a * Math.sqrt(2/3), ye = 2*a / (3*Math.sqrt(3));
+  ctx.fillStyle = "#f59e0b";
+  for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+    ctx.beginPath(); ctx.arc(toX(sx*xe), toY(sy*ye), 4, 0, Math.PI*2); ctx.fill();
+  }
+
+  // Probe & tangent
+  const [px, py] = pt(a, t0), [dx, dy] = d1(a, t0), [ddx, ddy] = d2(a, t0);
+  const spd = Math.hypot(dx, dy);
+  const kappa = spd > 1e-6 ? Math.abs(dx*ddy - dy*ddx)/(spd*spd*spd) : 0;
+  ctx.strokeStyle = "#fb7185"; ctx.lineWidth = 2;
+  const ux = (dx/Math.max(spd,1e-6))*0.55, uy = (dy/Math.max(spd,1e-6))*0.55;
+  ctx.beginPath(); ctx.moveTo(toX(px-ux), toY(py-uy)); ctx.lineTo(toX(px+ux), toY(py+uy)); ctx.stroke();
+  ctx.fillStyle = "#fb7185"; ctx.beginPath(); ctx.arc(toX(px), toY(py), 5.5, 0, Math.PI*2); ctx.fill();
+
+  document.getElementById("mExact").textContent = exactArea.toFixed(4);
+  document.getElementById("mNum").textContent = numArea.toFixed(4);
+  document.getElementById("mYmax").textContent = `±${ye.toFixed(4)}`;
+  document.getElementById("mKap").textContent = kappa.toFixed(4);
+}
+["a","t"].forEach(id => document.getElementById(id).addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>
