@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battleship Solitaire 5x5 舰队逻辑谜题实验室</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:740px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .grid{display:grid;grid-template-columns:repeat(6,54px);gap:4px;margin:14px 0}
+  .cell{width:54px;height:54px;background:#161b22;border:1px solid #30363d;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer;user-select:none}
+  .hdr{background:transparent;border:none;color:#ffa657;cursor:default}
+  .ship{background:#58a6ff;color:#0d1117} .water{background:#090d12;color:#6e7681} .locked{box-shadow:inset 0 0 0 2px #ffa657;cursor:default}
+  button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:7px 14px;cursor:pointer;margin-right:8px}
+  .msg{margin-top:10px;padding:8px 10px;border-radius:6px;background:#161b22;border:1px solid #30363d}
+</style>
+</head>
+<body>
+<h1>Battleship Solitaire（Bimaru）5×5 舰队谜题实验室</h1>
+<p class="sub">舰队配置：1 艘 3 格巡洋舰、1 艘 2 格驱逐舰、2 艘 1 格潜艇。舰船不得正交或斜向相邻，行列数字表示该行/列舰船格数（橙框为锁定线索）。</p>
+<div>
+  <button id="b1">题面 1</button><button id="b2">题面 2</button>
+  <button id="bChk">校验规则</button><button id="bSol">显示唯一解</button>
+</div>
+<div class="grid" id="board"></div>
+<div class="msg" id="msg">点击格子切换：空 → 舰船(■) → 海水(~)。</div>
+<script>
+(() => {
+  const PUZZLES = [
+    { rc:[3,1,2,0,1], cc:[2,2,1,0,2], fs:['0,1','4,1'], fw:['2,2'],
+      sol:[[1,1,1,0,0],[0,0,0,0,1],[1,0,0,0,1],[0,0,0,0,0],[0,1,0,0,0]] },
+    { rc:[2,1,3,0,1], cc:[1,3,0,1,2], fs:['2,4'], fw:['0,0'],
+      sol:[[0,1,0,0,1],[0,1,0,0,0],[0,1,0,1,1],[0,0,0,0,0],[1,0,0,0,0]] }
+  ];
+  let cur = 0, grid = [];
+  const board = document.getElementById('board'), msg = document.getElementById('msg');
+  function load(idx) {
+    cur = idx; const P = PUZZLES[cur];
+    grid = Array.from({length:5}, (_,r) => Array.from({length:5}, (_,c) => {
+      const k = `${r},${c}`;
+      return P.fs.includes(k) ? 1 : (P.fw.includes(k) ? 0 : -1);
+    }));
+    render();
+    msg.textContent = `已载入 Battleship-${cur+1}（经精确回溯验证唯一解）。`;
+  }
+  function render() {
+    board.innerHTML = ''; const P = PUZZLES[cur];
+    for (let r=0;r<5;r++) {
+      for (let c=0;c<5;c++) {
+        const d = document.createElement('div');
+        const k = `${r},${c}`, locked = P.fs.includes(k) || P.fw.includes(k);
+        const v = grid[r][c];
+        d.className = 'cell' + (v===1?' ship':(v===0?' water':'')) + (locked?' locked':'');
+        d.textContent = v===1 ? '■' : (v===0 ? '~' : '');
+        if (!locked) d.onclick = () => { grid[r][c] = v===-1 ? 1 : (v===1 ? 0 : -1); render(); };
+        board.appendChild(d);
+      }
+      const rh = document.createElement('div'); rh.className = 'cell hdr'; rh.textContent = String(P.rc[r]); board.appendChild(rh);
+    }
+    for (let c=0;c<5;c++) { const ch = document.createElement('div'); ch.className = 'cell hdr'; ch.textContent = String(P.cc[c]); board.appendChild(ch); }
+    const sp = document.createElement('div'); sp.className = 'cell hdr'; board.appendChild(sp);
+  }
+  function validate() {
+    const P = PUZZLES[cur];
+    const g = grid.map(r => r.map(v => v===1 ? 1 : 0));
+    for (let r=0;r<5;r++) if (g[r].reduce((a,b)=>a+b,0) !== P.rc[r]) { msg.textContent = `第 ${r+1} 行舰船数不匹配。`; return; }
+    for (let c=0;c<5;c++) {
+      let s=0; for (let r=0;r<5;r++) s+=g[r][c];
+      if (s !== P.cc[c]) { msg.textContent = `第 ${c+1} 列舰船数不匹配。`; return; }
+    }
+    // Check diagonal touching
+    for (let r=0;r<5;r++) for (let c=0;c<5;c++) if (g[r][c]) {
+      for (const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        const nr=r+dr, nc=c+dc;
+        if (nr>=0 && nr<5 && nc>=0 && nc<5 && g[nr][nc]) { msg.textContent = `(${r+1},${c+1}) 处存在舰船斜向接触。`; return; }
+      }
+    }
+    // Extract connected components & verify straight fleet [3,2,1,1]
+    const vis = Array.from({length:5}, () => Array(5).fill(false));
+    const sizes = [];
+    for (let r=0;r<5;r++) for (let c=0;c<5;c++) if (g[r][c] && !vis[r][c]) {
+      const comp = [], q = [[r,c]]; vis[r][c] = true;
+      while (q.length) {
+        const [rr,cc] = q.shift(); comp.push([rr,cc]);
+        for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr=rr+dr, nc=cc+dc;
+          if (nr>=0 && nr<5 && nc>=0 && nc<5 && g[nr][nc] && !vis[nr][nc]) { vis[nr][nc]=true; q.push([nr,nc]); }
+        }
+      }
+      const rs = new Set(comp.map(x=>x[0])), cs = new Set(comp.map(x=>x[1]));
+      if (rs.size > 1 && cs.size > 1) { msg.textContent = '舰船必须为直线形，不可弯折。'; return; }
+      sizes.push(comp.length);
+    }
+    sizes.sort((a,b)=>b-a);
+    if (sizes.join(',') !== '3,2,1,1') { msg.textContent = `舰队组成不符（需 3,2,1,1，当前 ${sizes.join(',') || '空'}）。`; return; }
+    msg.textContent = '恭喜通过！全部行列计数、不接触规则与 [3,2,1,1] 舰队配置均已满足。';
+  }
+  document.getElementById('b1').onclick = () => load(0);
+  document.getElementById('b2').onclick = () => load(1);
+  document.getElementById('bChk').onclick = validate;
+  document.getElementById('bSol').onclick = () => { grid = PUZZLES[cur].sol.map(r => r.slice()); render(); validate(); };
+  load(0);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "mattermost-json-chat-sec-auditor--gem39h6--p05",
+  "batch_id": "20261231-gem-39h6",
+  "name": "Mattermost config.json 静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_mattermost.py",
+  "summary": "零第三方依赖的 Mattermost config.json 安全审计器，支持 JSON 重复键（object_pairs_hook）检测、全网段回环识别（ipaddress）、TLS/SiteURL、数据库明文密码、加密盐值、通配 CORS 与开发调试开关审计。",
+  "references": [
+    {
+      "title": "Mattermost Docs — Configuration Settings Reference",
+      "url": "https://docs.mattermost.com/configure/configuration-settings.html"
+    },
+    {
+      "title": "Mattermost Security — Hardening & Deployment Guidelines",
+      "url": "https://docs.mattermost.com/deploy/deployment-overview.html"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P05（Mattermost config.json 静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_mattermost.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出非 dict 节崩溃、127.0.0.2 回环漏认及 bool 被视为 int（MINOR）；V3 已补齐 dict 类型保护、ipaddress.is_loopback 全网段判定与非 bool 整数校验，自测 4/4 通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Mattermost 私有化部署常通过 config.json 管理数据库 DSN、AtRestEncryptKey、TLS 与开放注册策略，误配明文连接或开启 EnableDeveloper/EnableOpenServer 会直接导致会话劫持与数据泄露。"
+}

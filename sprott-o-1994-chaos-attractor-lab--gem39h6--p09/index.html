@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprott O (1994) 混沌吸引子实验室</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:920px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+  .panel{flex:1;min-width:230px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+  input[type=range]{width:100%}
+  .stat{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Sprott O (1994) 混沌吸引子 RK4 实验室</h1>
+<p class="sub">ODE：ẋ = y, ẏ = x − z, ż = x + xz + ay（散度 ∇·F = x，经典参数 a=2.70，λ₁≈0.0414，画布采用动态包围盒自适应居中缩放）。</p>
+<div class="row">
+  <canvas id="cv" width="520" height="420"></canvas>
+  <div class="panel">
+    <label>耦合参数 a: <span id="va">2.70</span></label>
+    <input id="sa" type="range" min="2.66" max="2.86" step="0.01" value="2.70">
+    <label>视角方位角 φ: <span id="vp">0.70</span></label>
+    <input id="sp" type="range" min="0" max="6.28" step="0.05" value="0.70">
+    <div class="stat" id="info"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const sa = document.getElementById('sa'), sp = document.getElementById('sp');
+  const va = document.getElementById('va'), vp = document.getElementById('vp'), info = document.getElementById('info');
+  function f(s, a) { return [s[1], s[0] - s[2], s[0] + s[0]*s[2] + a*s[1]]; }
+  function rk4(s, dt, a) {
+    const k1 = f(s, a);
+    const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+    const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+    const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+    return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+  }
+  function draw() {
+    const a = +sa.value, phi = +sp.value;
+    va.textContent = a.toFixed(2); vp.textContent = phi.toFixed(2);
+    let s = [0.1, 0.1, 0.1]; const dt = 0.02;
+    for (let i=0;i<600;i++) s = rk4(s, dt, a);
+    const pts = []; let rmax = 0, divSum = 0;
+    for (let i=0;i<6000;i++) { s = rk4(s, dt, a); pts.push(s); divSum += s[0]; const r = Math.hypot(s[0],s[1],s[2]); if (r>rmax) rmax=r; }
+    const W = cv.width, H = cv.height, pad = 26, cp = Math.cos(phi), sp_ = Math.sin(phi);
+    const uv = pts.map(([x,y,z]) => [x*cp - y*sp_, (x*sp_ + y*cp)*0.45 + z*0.85]);
+    let u0=Infinity,u1=-Infinity,v0=Infinity,v1=-Infinity;
+    for (const [u,v] of uv) { if(u<u0)u0=u; if(u>u1)u1=u; if(v<v0)v0=v; if(v>v1)v1=v; }
+    const sc = Math.min((W-2*pad)/Math.max(u1-u0,1e-6), (H-2*pad)/Math.max(v1-v0,1e-6));
+    const um = 0.5*(u0+u1), vm = 0.5*(v0+v1);
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 0.85; ctx.beginPath();
+    for (let i=0;i<uv.length;i++) {
+      const px = W/2 + (uv[i][0]-um)*sc, py = H/2 - (uv[i][1]-vm)*sc;
+      if (i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    info.textContent = `Sprott Case O (1994)
+均值散度 <∇·F>=<x> = ${(divSum/pts.length).toFixed(4)}
+当前参数 a = ${a.toFixed(2)}
+轨线最大模长 ||x||_max = ${rmax.toFixed(3)}
+经典 a=2.70 下 λ₁ = 0.0414 > 0`;
+  }
+  [sa, sp].forEach(el => el.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

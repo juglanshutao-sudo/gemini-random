@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Reporting-Endpoints &amp; NEL Header Debugger</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --fg:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#d29922; --med:#58a6ff; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:24px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.5rem; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:.92rem; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
+  textarea { width:100%; min-height:130px; background:#090d12; color:#c9d1d9; border:1px solid var(--bd); border-radius:6px; padding:10px; font-family:ui-monospace,monospace; font-size:.86rem; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  button { background:#21262d; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:7px 12px; cursor:pointer; font-size:.85rem; }
+  button.pri { background:#1f6feb; border-color:#388bfd; }
+  .score { font-size:1.25rem; font-weight:700; margin-bottom:10px; }
+  .item { border-left:4px solid var(--med); background:#0d1117; padding:10px 12px; margin:8px 0; border-radius:4px; }
+  .item.CRITICAL { border-color:var(--crit); }
+  .item.HIGH { border-color:var(--high); }
+  .item.MEDIUM { border-color:var(--med); }
+  .item.OK { border-color:var(--ok); }
+  .badge { font-weight:700; font-size:.78rem; margin-right:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Reporting-Endpoints &amp; NEL Header Debugger</h1>
+  <p class="sub">Offline W3C Reporting API v1 (<code>Reporting-Endpoints</code>), Network Error Logging (<code>NEL</code>), and legacy <code>Report-To</code> security &amp; cross-reference auditor.</p>
+  <div class="card">
+    <textarea id="hdr" spellcheck="false"></textarea>
+    <div class="bar">
+      <button class="pri" id="btnAudit">Audit Headers</button>
+      <button id="btnVuln">Load Vulnerable Sample</button>
+      <button id="btnBroken">Load Broken Cross-Ref</button>
+      <button id="btnHard">Load Hardened Sample</button>
+    </div>
+  </div>
+  <div class="card">
+    <div id="summary" class="score">Ready</div>
+    <div id="results"></div>
+  </div>
+</div>
+<script>
+const PRESETS = {
+  vuln: [
+    'Report-To: {"group":"nel-group","max_age":86400,"endpoints":[{"url":"http://collector.example.com/nel"}]}',
+    'NEL: {"report_to":"nel-group","max_age":0,"success_fraction":0.8,"failure_fraction":0,"include_subdomains":true}'
+  ].join('\n'),
+  broken: [
+    'Reporting-Endpoints: csp-endpoint="https://reports.example.com/csp"',
+    'NEL: {"report_to":"missing-nel","max_age":86400,"failure_fraction":1.0}'
+  ].join('\n'),
+  hard: [
+    'Reporting-Endpoints: nel-ep="https://reports.example.com/nel", csp-ep="https://reports.example.com/csp"',
+    'NEL: {"report_to":"nel-ep","max_age":2592000,"success_fraction":0.01,"failure_fraction":1.0}'
+  ].join('\n')
+};
+
+function parseReportingEndpoints(val) {
+  const map = Object.create(null);
+  const dups = [];
+  const parts = val.split(',');
+  for (const part of parts) {
+    const core = part.split(';')[0].trim();
+    const m = /^([a-zA-Z0-9_.*-]+)\s*=\s*"([^"]*)"$/.exec(core);
+    if (!m) continue;
+    const name = m[1], url = m[2];
+    if (Object.prototype.hasOwnProperty.call(map, name)) dups.push(name);
+    map[name] = url;
+  }
+  return { map, dups };
+}
+
+function auditHeaders(rawText) {
+  const findings = [];
+  const add = (rule, sev, msg, fix) => findings.push({ rule, sev, msg, fix });
+  const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const headers = {};
+  for (const line of lines) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    headers[k] = headers[k] ? headers[k] + ', ' + v : v;
+  }
+
+  const endpoints = Object.create(null);
+  if (headers['reporting-endpoints']) {
+    const parsed = parseReportingEndpoints(headers['reporting-endpoints']);
+    for (const d of parsed.dups) {
+      add('NEL-006', 'MEDIUM', 'Duplicate endpoint key "' + d + '" in Reporting-Endpoints.', 'Keep each endpoint token unique.');
+    }
+    for (const [k, u] of Object.entries(parsed.map)) {
+      endpoints[k] = u;
+      try {
+        const parsedUrl = new URL(u);
+        if (parsedUrl.protocol !== 'https:') {
+          add('NEL-001', 'CRITICAL', 'Endpoint "' + k + '" uses non-HTTPS URL: ' + u, 'Serve all Reporting-Endpoints over HTTPS.');
+        }
+      } catch (_) {
+        add('NEL-001', 'CRITICAL', 'Endpoint "' + k + '" has an invalid URL: ' + u, 'Provide a valid absolute HTTPS URL.');
+      }
+    }
+  }
+
+  if (headers['report-to']) {
+    if (!headers['reporting-endpoints']) {
+      add('NEL-003', 'HIGH', 'Legacy Report-To header used without modern Reporting-Endpoints (Reporting API v1).', 'Migrate to Reporting-Endpoints structured dictionary.');
+    }
+    try {
+      const wrapped = '[' + headers['report-to'] + ']';
+      const groups = JSON.parse(wrapped);
+      for (const g of groups) {
+        const gname = g.group || 'default';
+        const eps = Array.isArray(g.endpoints) ? g.endpoints : [];
+        for (const ep of eps) {
+          const u = String(ep.url || '');
+          if (!endpoints[gname]) endpoints[gname] = u;
+          try {
+            if (new URL(u).protocol !== 'https:') {
+              add('NEL-001', 'CRITICAL', 'Report-To group "' + gname + '" uses non-HTTPS URL: ' + u, 'Use HTTPS collector URLs.');
+            }
+          } catch (_) {
+            add('NEL-001', 'CRITICAL', 'Report-To group "' + gname + '" has invalid URL: ' + u, 'Fix collector URL syntax.');
+          }
+        }
+      }
+    } catch (_) {
+      add('NEL-003', 'HIGH', 'Malformed JSON in Report-To header.', 'Validate Report-To JSON objects.');
+    }
+  }
+
+  if (headers['nel']) {
+    try {
+      const nel = JSON.parse(headers['nel']);
+      const target = nel.report_to;
+      if (!target || !Object.prototype.hasOwnProperty.call(endpoints, target)) {
+        add('NEL-002', 'HIGH', 'NEL.report_to "' + String(target || '(missing)') + '" is not declared in Reporting-Endpoints or Report-To.', 'Declare matching endpoint token in Reporting-Endpoints.');
+      }
+      const maxAge = Number(nel.max_age);
+      if (!Number.isFinite(maxAge) || maxAge <= 0) {
+        add('NEL-004', 'MEDIUM', 'NEL.max_age is <= 0 (disables or removes NEL policy).', 'Set max_age between 86400 and 31536000 seconds.');
+      } else if (maxAge < 86400 || maxAge > 31536000) {
+        add('NEL-004', 'MEDIUM', 'NEL.max_age (' + maxAge + 's) is outside recommended [86400, 31536000] range.', 'Use a bounded TTL such as 2592000 (30 days).');
+      }
+      if (nel.success_fraction !== undefined) {
+        const sf = Number(nel.success_fraction);
+        if (!Number.isFinite(sf) || sf < 0 || sf > 1) {
+          add('NEL-005', 'MEDIUM', 'NEL.success_fraction out of [0, 1] range.', 'Set success_fraction between 0.0 and 0.1.');
+        } else if (sf > 0.1) {
+          add('NEL-005', 'MEDIUM', 'NEL.success_fraction (' + sf + ') > 0.1 risks telemetry flood and user-tracking exposure.', 'Keep success_fraction <= 0.05.');
+        }
+      }
+      if (nel.failure_fraction !== undefined) {
+        const ff = Number(nel.failure_fraction);
+        if (!Number.isFinite(ff) || ff < 0 || ff > 1) {
+          add('NEL-005', 'MEDIUM', 'NEL.failure_fraction out of [0, 1] range.', 'Set failure_fraction between 0.1 and 1.0.');
+        } else if (ff === 0) {
+          add('NEL-005', 'MEDIUM', 'NEL.failure_fraction is 0, so network errors will never be reported.', 'Set failure_fraction > 0 (typically 1.0).');
+        }
+      }
+    } catch (_) {
+      add('NEL-002', 'HIGH', 'Malformed JSON in NEL header.', 'Ensure NEL header contains a valid JSON object.');
+    }
+  } else {
+    add('NEL-002', 'MEDIUM', 'No NEL header found in input.', 'Include a NEL response header to monitor network errors.');
+  }
+
+  const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+  for (const f of findings) counts[f.sev] = (counts[f.sev] || 0) + 1;
+  const score = Math.max(0, 100 - counts.CRITICAL * 25 - counts.HIGH * 15 - counts.MEDIUM * 8);
+  return { score, counts, findings };
+}
+
+function render(res) {
+  const sum = document.getElementById('summary');
+  const box = document.getElementById('results');
+  sum.textContent = 'Score: ' + res.score + '/100 | CRITICAL: ' + res.counts.CRITICAL + ' | HIGH: ' + res.counts.HIGH + ' | MEDIUM: ' + res.counts.MEDIUM;
+  box.textContent = '';
+  if (res.findings.length === 0) {
+    const ok = document.createElement('div');
+    ok.className = 'item OK';
+    ok.textContent = 'All Reporting-Endpoints and NEL checks passed.';
+    box.appendChild(ok);
+    return;
+  }
+  for (const f of res.findings) {
+    const div = document.createElement('div');
+    div.className = 'item ' + f.sev;
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = '[' + f.sev + ' ' + f.rule + ']';
+    const msg = document.createElement('span');
+    msg.textContent = f.msg + ' — Fix: ' + f.fix;
+    div.appendChild(badge);
+    div.appendChild(msg);
+    box.appendChild(div);
+  }
+}
+
+if (typeof document !== 'undefined') {
+  const ta = document.getElementById('hdr');
+  ta.value = PRESETS.vuln;
+  document.getElementById('btnAudit').addEventListener('click', () => render(auditHeaders(ta.value)));
+  document.getElementById('btnVuln').addEventListener('click', () => { ta.value = PRESETS.vuln; render(auditHeaders(ta.value)); });
+  document.getElementById('btnBroken').addEventListener('click', () => { ta.value = PRESETS.broken; render(auditHeaders(ta.value)); });
+  document.getElementById('btnHard').addEventListener('click', () => { ta.value = PRESETS.hard; render(auditHeaders(ta.value)); });
+  render(auditHeaders(ta.value));
+}
+</script>
+</body>
+</html>
