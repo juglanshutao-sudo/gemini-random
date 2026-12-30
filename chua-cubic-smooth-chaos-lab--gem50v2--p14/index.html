@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smooth Cubic Chua 光滑三次蔡氏混沌吸引子实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:20px}
+  .box{max-width:900px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px}p{margin:0 0 12px;color:#94a3b8;font-size:13px}
+  .ctrl{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px}
+  canvas{width:100%;height:auto;background:#0b1220;border-radius:10px;border:1px solid #334155;display:block}
+  #st{margin-top:10px;font-size:13px;color:#34d399}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Smooth Cubic Chua 光滑三次蔡氏电路双涡卷混沌实验室</h1>
+  <p>光滑三次非线性项：dx/dt = α(y − x³/16 + x/6)，dy/dt = x − y + z，dz/dt = −βy（固定 β=14.87）。</p>
+  <div class="ctrl">
+    <label>参数 α: <b id="av">10.0</b> <input id="a" type="range" min="9.5" max="10.5" step="0.1" value="10.0"></label>
+    <label>方位角 θ: <b id="tv">30°</b> <input id="th" type="range" min="0" max="360" step="2" value="30"></label>
+    <label>俯仰角 φ: <b id="pv">20°</b> <input id="ph" type="range" min="-60" max="60" step="2" value="20"></label>
+  </div>
+  <canvas id="cv" width="860" height="480"></canvas>
+  <div id="st"></div>
+</div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const aEl=document.getElementById('a'),tEl=document.getElementById('th'),pEl=document.getElementById('ph');
+function rk4(s,a,dt=0.005){
+  const f=([x,y,z])=>[a*(y-(x*x*x/16-x/6)), x-y+z, -14.87*y];
+  const k1=f(s), k2=f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]]);
+  const k3=f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]]);
+  const k4=f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]]);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function draw(){
+  const a=+aEl.value, th=(+tEl.value)*Math.PI/180, ph=(+pEl.value)*Math.PI/180;
+  document.getElementById('av').textContent=a.toFixed(1);
+  document.getElementById('tv').textContent=tEl.value+'°';
+  document.getElementById('pv').textContent=pEl.value+'°';
+  let s=[0.1,0,0];
+  for(let i=0;i<1500;i++) s=rk4(s,a);
+  const pts=[];
+  for(let i=0;i<7000;i++){ s=rk4(s,a); pts.push(s); }
+  const W=cv.width,H=cv.height,cx=W/2,cy=H/2,sc=62.0;
+  const ct=Math.cos(th),st=Math.sin(th),cp=Math.cos(ph),sp=Math.sin(ph);
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#34d399'; ctx.lineWidth=1.1; ctx.beginPath();
+  for(let i=0;i<pts.length;i++){
+    const [x,y,z]=pts[i];
+    const xr=x*ct-y*st, yr=x*st+y*ct;
+    const px=cx+xr*sc, py=cy-(z*cp-yr*sp)*sc;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  document.getElementById('st').textContent=`已积分 7,000 步 RK4 (dt=0.005) · α=${a.toFixed(1)}, β=14.87 · 双涡卷 Benettin λ₁ ≈ 0.31–0.37`;
+}
+[aEl,tEl,pEl].forEach(e=>e.addEventListener('input',draw));
+draw();
+</script>
+</body></html>

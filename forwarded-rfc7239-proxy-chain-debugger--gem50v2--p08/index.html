@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTTP Forwarded (RFC 7239) 代理链与信任边界调试器</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:22px}
+  .box{max-width:900px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px}p{margin:0 0 12px;color:#94a3b8;font-size:13px}
+  textarea,input{width:100%;background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:10px;font-family:monospace;font-size:13px;box-sizing:border-box}
+  .row{display:grid;grid-template-columns:1fr 220px;gap:12px;margin:10px 0}
+  button{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:9px 16px;cursor:pointer;font-size:13px}
+  .out{background:#0b1220;border:1px solid #334155;border-radius:10px;padding:14px;margin-top:12px;font-size:13px}
+  .ok{color:#34d399}.warn{color:#fbbf24}.err{color:#f87171}
+  pre{margin:8px 0 0;white-space:pre-wrap;color:#cbd5e1}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>HTTP Forwarded（RFC 7239）代理链与防伪造信任边界调试器</h1>
+  <p>严格解析 RFC 7239 forwarded-element（含引号转义、IPv6 方括号 "[2001:db8::1]:4711"、obfuscated "_hidden" 与 proto/host/by），按右向左信任跳数（trustedHops）提取真实客户端 IP，防范客户端伪造最左侧 Forwarded 头。</p>
+  <label style="font-size:12px;color:#94a3b8">Forwarded 请求头（支持多跳逗号分隔）：</label>
+  <textarea id="hdr" rows="2">for=198.51.100.99;proto=http, for="[2001:db8:cafe::17]:4711";by=203.0.113.43;proto=https;host=api.example.com, for=10.0.0.5;by=10.0.0.1;proto=https</textarea>
+  <div class="row">
+    <div><label style="font-size:12px;color:#94a3b8">直连远端 Peer IP（REMOTE_ADDR）：</label><input id="peer" value="10.0.0.1"></div>
+    <div><label style="font-size:12px;color:#94a3b8">可信反向代理跳数：</label><input id="hops" type="number" min="0" max="10" value="2"></div>
+  </div>
+  <button id="runBtn">解析并校验信任边界</button>
+  <div class="out" id="out"></div>
+</div>
+<script>
+function splitOutsideQuotes(str, sep) {
+  const res = []; let cur = '', inQ = false, esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === '\\' && inQ) { cur += ch; esc = true; continue; }
+    if (ch === '"') { inQ = !inQ; cur += ch; continue; }
+    if (ch === sep && !inQ) { res.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (inQ) return { error: 'Unclosed quoted-string in Forwarded header' };
+  if (cur.trim() !== '') res.push(cur.trim());
+  return { parts: res };
+}
+function unquote(v) {
+  if (v.startsWith('"') && v.endsWith('"')) return v.slice(1, -1).replace(/\\(.)/g, '$1');
+  return v;
+}
+function parseForwarded(headerStr) {
+  if (!headerStr || !headerStr.trim()) return { elements: [], error: null };
+  const s1 = splitOutsideQuotes(headerStr, ',');
+  if (s1.error) return { elements: [], error: s1.error };
+  const elements = [];
+  for (const elem of s1.parts) {
+    const s2 = splitOutsideQuotes(elem, ';');
+    if (s2.error) return { elements: [], error: s2.error };
+    const obj = {};
+    for (const pair of s2.parts) {
+      const eq = pair.indexOf('=');
+      if (eq <= 0) return { elements: [], error: `Invalid forwarded-pair: ${pair}` };
+      const k = pair.slice(0, eq).trim().toLowerCase();
+      const rawV = pair.slice(eq + 1).trim();
+      if (!/^[a-z0-9!#$%&'*+\-.^_`|~]+$/.test(k)) return { elements: [], error: `Invalid token key: ${k}` };
+      if (k in obj) return { elements: [], error: `Duplicate parameter "${k}" in single forwarded-element` };
+      // RFC 7239 §6: IPv6 addresses MUST be quoted
+      if (rawV.includes(':') && !rawV.startsWith('"')) return { elements: [], error: `Unquoted IPv6/port value for ${k}: ${rawV}` };
+      obj[k] = unquote(rawV);
+    }
+    elements.push(obj);
+  }
+  return { elements, error: null };
+}
+function resolveClient(headerStr, peerIp, trustedHops) {
+  const parsed = parseForwarded(headerStr);
+  if (parsed.error) return { status: 400, error: parsed.error, elements: [] };
+  const els = parsed.elements;
+  if (trustedHops <= 0 || els.length === 0) {
+    return { status: 200, clientIp: peerIp, proto: 'direct', spoofWarning: els.length > 0, elements: els };
+  }
+  // Right-to-left: strip trustedHops proxies; index = els.length - trustedHops
+  const idx = els.length - trustedHops;
+  if (idx < 0) {
+    return { status: 200, clientIp: peerIp, proto: 'direct', spoofWarning: true, chainTooShort: true, note: 'trustedHops > elements.length (conservative fallback to peerIp)', elements: els };
+  }
+  const chosen = els[idx];
+  return { status: 200, clientIp: chosen.for || peerIp, proto: chosen.proto || 'unknown', host: chosen.host || '', spoofWarning: idx > 0, ignoredUntrustedLeft: els.slice(0, idx), elements: els };
+}
+function escHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function run() {
+  const r = resolveClient(document.getElementById('hdr').value, document.getElementById('peer').value.trim(), +document.getElementById('hops').value);
+  const out = document.getElementById('out');
+  if (r.status === 400) { out.innerHTML = `<b class="err">400 Bad Request: ${escHtml(r.error)}</b>`; return; }
+  const warn = r.chainTooShort ? `<div class="warn">⚠ Forwarded 链长 (${r.elements.length}) 小于 trustedHops，已保守回退至直连对端 peerIp。</div>` : (r.spoofWarning ? `<div class="warn">⚠ 已丢弃左侧 ${r.ignoredUntrustedLeft ? r.ignoredUntrustedLeft.length : r.elements.length} 跳不可信 Forwarded 声明（防范客户端 IP 伪造）。</div>` : '<div class="ok">✓ 代理链长度与可信跳数完全匹配。</div>');
+  out.innerHTML = `<b class="ok">200 OK · 可信客户端：${escHtml(r.clientIp)} · 协议：${escHtml(r.proto)}</b>${warn}<pre>${escHtml(JSON.stringify(r.elements, null, 2))}</pre>`;
+}
+document.getElementById('runBtn').addEventListener('click', run);
+run();
+</script>
+</body></html>

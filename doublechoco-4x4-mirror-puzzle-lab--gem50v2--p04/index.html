@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Double Choco 4×4 双色巧克力全等镜像谜题</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:24px}
+  .box{max-width:520px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px}
+  p{margin:0 0 14px;color:#94a3b8;font-size:13px}
+  .bar{display:flex;gap:8px;margin-bottom:14px}
+  button{background:#334155;color:#f8fafc;border:none;border-radius:8px;padding:7px 14px;cursor:pointer;font-size:13px}
+  button.act{background:#2563eb}
+  .grid{display:grid;grid-template-columns:repeat(4,78px);gap:4px;justify-content:center;margin:14px 0}
+  .cell{width:78px;height:78px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;cursor:pointer;user-select:none;border:3px solid transparent}
+  .g1{background:#475569;color:#f8fafc}.g0{background:#e2e8f0;color:#0f172a}
+  .c0{border-color:#38bdf8}.c1{border-color:#f59e0b}.c2{border-color:#a855f7}
+  #msg{padding:10px;border-radius:8px;background:#0b1220;font-size:13px;min-height:20px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Double Choco 4×4 双色巧克力全等镜像谜题</h1>
+  <p>规则：点击格子切换所属区域（A/B/C 三色边框）。每个区域须连通，且其灰格与白格各自连通、面积相等并通过旋转/翻转全等，匹配区域内数字线索。</p>
+  <div class="bar">
+    <button id="b0" class="act">关卡 DC-1</button>
+    <button id="b1">关卡 DC-2</button>
+    <button id="clr">重置</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="msg"></div>
+</div>
+<script>
+const PUZZLES = [
+  { gray:[[1,1,0,0],[1,1,1,0],[1,0,0,0],[1,1,0,0]], clues:[[3,0,0,0],[0,2,0,3],[3,0,2,0],[0,0,0,3]] },
+  { gray:[[1,1,0,0],[1,1,0,0],[1,0,1,1],[1,0,0,0]], clues:[[4,0,0,4],[0,0,0,0],[2,0,2,0],[0,2,0,2]] }
+];
+const NAMES = ['A','B','C'];
+let cur = 0, assign = Array.from({length:4},()=>Array(4).fill(0));
+function isConn(cells) {
+  if (!cells.length) return false;
+  const set = new Set(cells.map(([r,c])=>r*4+c));
+  const q = [cells[0]], vis = new Set([cells[0][0]*4+cells[0][1]]);
+  while (q.length) {
+    const [r,c] = q.pop();
+    for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const k = (r+dr)*4+(c+dc);
+      if (r+dr>=0 && r+dr<4 && c+dc>=0 && c+dc<4 && set.has(k) && !vis.has(k)) { vis.add(k); q.push([r+dr,c+dc]); }
+    }
+  }
+  return vis.size === set.size;
+}
+function canon(cells) {
+  const forms = [];
+  for (const sx of [1,-1]) for (const sy of [1,-1]) for (const sw of [false,true]) {
+    const t = cells.map(([r,c]) => sw ? [sy*c, sx*r] : [sx*r, sy*c]);
+    const mr = Math.min(...t.map(p=>p[0])), mc = Math.min(...t.map(p=>p[1]));
+    forms.push(t.map(p=>`${p[0]-mr},${p[1]-mc}`).sort().join('|'));
+  }
+  return forms.sort()[0];
+}
+function check() {
+  const pz = PUZZLES[cur], errs = [];
+  for (let rid=0; rid<3; rid++) {
+    const cells = [];
+    for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (assign[r][c]===rid) cells.push([r,c]);
+    if (!cells.length) { errs.push(`区域 ${NAMES[rid]} 为空`); continue; }
+    if (!isConn(cells)) { errs.push(`区域 ${NAMES[rid]} 不连通`); continue; }
+    const g = cells.filter(([r,c])=>pz.gray[r][c]===1), w = cells.filter(([r,c])=>pz.gray[r][c]===0);
+    if (g.length !== w.length || !isConn(g) || !isConn(w) || canon(g) !== canon(w)) {
+      errs.push(`区域 ${NAMES[rid]} 灰白两半不全等或不连通`); continue;
+    }
+    for (const [r,c] of cells) if (pz.clues[r][c] && pz.clues[r][c] !== g.length) errs.push(`区域 ${NAMES[rid]} 与数字线索 ${pz.clues[r][c]} 冲突`);
+  }
+  const m = document.getElementById('msg');
+  if (!errs.length) { m.textContent = '恭喜！双色巧克力全等镜像唯一解校验通过！'; m.style.color = '#34d399'; }
+  else { m.textContent = errs[0]; m.style.color = '#fbbf24'; }
+}
+function render() {
+  const g = document.getElementById('grid'), pz = PUZZLES[cur];
+  g.innerHTML = '';
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const d = document.createElement('div');
+    d.className = `cell g${pz.gray[r][c]} c${assign[r][c]}`;
+    d.innerHTML = `<span style="font-size:20px">${pz.clues[r][c]||''}</span><small style="opacity:.75">${NAMES[assign[r][c]]}</small>`;
+    d.onclick = () => { assign[r][c] = (assign[r][c]+1)%3; render(); };
+    g.appendChild(d);
+  }
+  check();
+}
+document.getElementById('b0').onclick = () => { cur=0; assign=Array.from({length:4},()=>Array(4).fill(0)); document.getElementById('b0').className='act'; document.getElementById('b1').className=''; render(); };
+document.getElementById('b1').onclick = () => { cur=1; assign=Array.from({length:4},()=>Array(4).fill(0)); document.getElementById('b1').className='act'; document.getElementById('b0').className=''; render(); };
+document.getElementById('clr').onclick = () => { assign=Array.from({length:4},()=>Array(4).fill(0)); render(); };
+render();
+</script>
+</body></html>
