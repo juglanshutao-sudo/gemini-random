@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g15u",
+  "slot": "P05",
+  "slug": "dovecot-conf-imap-tls-auth-security-auditor--g15u--p05",
+  "name": "Dovecot IMAP/POP3 配置安全静态审计器 (dovecot.conf TLS & Auth Auditor)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "面向邮件服务器运维与 CI/CD 的 Dovecot dovecot.conf 静态安全审计 CLI，自动检测 TLS 降级、明文认证、弱协议/弱加密套件、密码日志泄露与未加密监听端口，原生支持 JSON 与 SARIF 2.1.0 输出及 --fail-on 门禁退出码。",
+  "core_mechanism": "基于块栈与单行花括号解析器提取 Dovecot 配置键值，按词元独立解析 ssl_protocols 与 OpenSSL ssl_cipher_list（免疫 !SSLv2 TLSv1 与 !aNULL+RC4 绕过），并结合顶层 ssl 模式联动判定 143/110 端口风险。",
+  "references": [
+    "https://doc.dovecot.org/main/core/config/ssl.html",
+    "https://doc.dovecot.org/main/core/config/auth/overview.html",
+    "https://doc.dovecot.org/2.3/settings/core/"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "通过全部红队对抗单测与 CLI SARIF 2.1.0 端到端测试：精准拦截 ssl=off、!SSLv2 TLSv1 混合弱协议、!aNULL+RC4/ADH 弱套件、单行块 protocol imap { ssl = no } 与 auth_verbose_passwords=yes，且加固配置（含 ssl=required + STARTTLS 143 端口）零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-7923-h3mf-4442",
+    "https://github.com/advisories/GHSA-fx6f-5qgf-9fmx",
+    "https://github.com/advisories/GHSA-3322-wpc2-p4m7",
+    "https://github.com/dovecot/docker/issues/19",
+    "https://github.com/advisories/GHSA-fx63-vgj4-88r8"
+  ]
+}

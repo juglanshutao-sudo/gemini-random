@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g15u",
+  "slot": "P08",
+  "slug": "proftpd-conf-ftp-tls-chroot-security-auditor--g15u--p08",
+  "name": "ProFTPD FTP TLS 与 Chroot 安全静态审计器 (proftpd.conf Security Auditor)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "面向 FTP/FTPS 文件服务的 ProFTPD proftpd.conf 静态安全审计 CLI，自动审计 DefaultRoot chroot 逃逸、RootLogin、匿名写入 <Limit>、FTPS 强制加密与协议/套件强度，支持 SARIF 2.1.0 与 --fail-on。",
+  "core_mechanism": "基于块栈追踪 global/<VirtualHost>/<Anonymous>/<Limit> 多层作用域，对 DefaultRoot 执行 posixpath.normpath 规范化防 /var/.. 绕过，并对 TLSProtocol 逐词元排除 -SSLv2/-TLSv1 否定项。",
+  "references": [
+    "http://www.proftpd.org/docs/contrib/mod_tls.html",
+    "http://www.proftpd.org/docs/directives/configuration_full.html",
+    "http://www.proftpd.org/docs/howto/TLS.html",
+    "http://www.proftpd.org/docs/howto/Limit.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "通过红队测试与 SARIF 2.1.0 验证：精准检出 DefaultRoot /var/..、TLSRequired auth 半加密、<VirtualHost> 内 TLSEngine off、!aNULL+RC4 弱套件与匿名 <Limit ALL> AllowAll；加固配置 TLSProtocol ALL -SSLv2 -SSLv3 -TLSv1 -TLSv1.1 彻底消除误报。",
+  "demand_evidence": [
+    "https://github.com/proftpd/proftpd/issues/2170",
+    "https://github.com/advisories/ghsa-wxc2-grp8-f55h",
+    "https://github.com/proftpd/proftpd/issues/1931",
+    "https://github.com/advisories/GHSA-cf42-x7h8-3v3q",
+    "https://github.com/advisories/GHSA-mw3w-3jx9-mhff"
+  ]
+}
