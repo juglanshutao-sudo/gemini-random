@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Timing-Allow-Origin / Server-Timing / NEL 响应头安全调试器</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;padding:20px;max-width:920px;margin:0 auto}
+textarea{width:100%;height:150px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px;font-family:monospace;font-size:13px;box-sizing:border-box}
+.bar{display:flex;gap:10px;margin:12px 0}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:7px 14px;cursor:pointer}
+.item{padding:10px 12px;border-radius:8px;margin-bottom:8px;border-left:4px solid #58a6ff;background:#161b22;font-size:13px}
+.CRITICAL{border-color:#f85149}.HIGH{border-color:#f0883e}.MEDIUM{border-color:#d29922}.OK{border-color:#3fb950}
+.sum{font-family:monospace;font-size:14px;margin-bottom:10px;color:#79c0ff}
+</style>
+</head>
+<body>
+<h2>Timing-Allow-Origin / Server-Timing / NEL / Report-To 安全调试器</h2>
+<textarea id="inp"></textarea>
+<div class="bar">
+  <button onclick="loadPreset('vuln')">加载高危示例</button>
+  <button onclick="loadPreset('hard')">加载加固示例</button>
+  <button onclick="run()">执行安全审计</button>
+</div>
+<div id="sum" class="sum"></div>
+<div id="out"></div>
+<script>
+const PRESETS = {
+  vuln: [
+    'Timing-Allow-Origin: *',
+    'Server-Timing: db;desc="SELECT * FROM users";dur=53.2, cache;desc="redis-internal-01"',
+    'NEL: {"report_to":"default","max_age":31536000,"include_subdomains":true,"success_fraction":1.0}',
+    'Report-To: {"group":"default","max_age":31536000,"endpoints":[{"url":"http://collector.untrusted.example/nel"}]}'
+  ].join('\n'),
+  hard: [
+    'Timing-Allow-Origin: https://telemetry.example.com',
+    'Server-Timing: edge;dur=12.4',
+    'NEL: {"report_to":"nel-ep","max_age":86400,"failure_fraction":0.1}',
+    'Reporting-Endpoints: nel-ep="https://reports.example.com/nel"'
+  ].join('\n')
+};
+
+function auditHeaders(raw) {
+  const map = Object.create(null);
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    map[k] = map[k] ? (map[k] + ', ' + v) : v;
+  }
+  const findings = [];
+  const add = (id, sev, msg, fix) => findings.push({ id, sev, msg, fix });
+
+  const tao = map['timing-allow-origin'] || '';
+  if (tao) {
+    const origins = tao.split(',').map(s => s.trim());
+    if (origins.includes('*')) {
+      add('TAO-001', 'HIGH', 'Timing-Allow-Origin: * exposes high-resolution Resource Timing to all third-party origins (XS-Leaks side-channel).', 'Restrict TAO to explicit trusted telemetry origins.');
+    }
+    if (origins.some(o => /^http:\/\//i.test(o))) {
+      add('TAO-002', 'MEDIUM', 'Timing-Allow-Origin grants access to an insecure http:// origin.', 'Use https:// origins only.');
+    }
+  }
+
+  const st = map['server-timing'] || '';
+  if (st) {
+    if (/(select\s|insert\s|update\s|redis|postgres|mysql|\binternal\b|\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b)/i.test(st)) {
+      add('ST-001', 'HIGH', 'Server-Timing description leaks internal infrastructure, SQL query, or private IP details.', 'Strip internal hostnames and SQL from Server-Timing desc fields.');
+    }
+  }
+
+  const nel = map['nel'] || '';
+  if (nel) {
+    try {
+      const obj = JSON.parse(nel);
+      if (obj.success_fraction !== undefined && (Number(obj.success_fraction) < 0 || Number(obj.success_fraction) > 1)) {
+        add('NEL-004', 'MEDIUM', 'NEL success_fraction=' + obj.success_fraction + ' is outside valid [0, 1] range.', 'Set success_fraction between 0.0 and 1.0.');
+      } else if (obj.success_fraction && Number(obj.success_fraction) > 0.25) {
+        add('NEL-001', 'MEDIUM', 'NEL success_fraction=' + obj.success_fraction + ' causes excessive client telemetry & potential tracking/DoS.', 'Keep success_fraction <= 0.05 or omit it.');
+      }
+      if (obj.max_age && Number(obj.max_age) > 2592000) {
+        add('NEL-002', 'MEDIUM', 'NEL max_age (' + obj.max_age + 's) exceeds 30 days, persisting stale or hijacked reporting policies.', 'Cap NEL max_age at <= 2592000 seconds.');
+      }
+    } catch (_) {
+      add('NEL-003', 'MEDIUM', 'NEL header is not valid JSON.', 'Provide valid RFC/W3C NEL JSON object.');
+    }
+  }
+
+  const rt = map['report-to'] || '';
+  const rep = map['reporting-endpoints'] || '';
+  if (rt) {
+    if (/http:\/\//i.test(rt)) {
+      add('REP-001', 'CRITICAL', 'Report-To endpoint uses cleartext http:// URL; browser error reports will leak or be rejected.', 'Use https:// endpoints exclusively.');
+    }
+    if (!rep) {
+      add('REP-002', 'MEDIUM', 'Deprecated Report-To header used without modern Reporting-Endpoints (v1).', 'Migrate to Reporting-Endpoints header.');
+    }
+  }
+  if (rep && /http:\/\//i.test(rep)) {
+    add('REP-001', 'CRITICAL', 'Reporting-Endpoints specifies a cleartext http:// collector URL.', 'Use https:// endpoints exclusively.');
+  }
+
+  const pen = { CRITICAL: 25, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((a, f) => a + (pen[f.sev] || 0), 0));
+  return { score, findings };
+}
+
+function render(res) {
+  document.getElementById('sum').textContent = `Score: ${res.score}/100 | Findings: ${res.findings.length}`;
+  const out = document.getElementById('out');
+  out.textContent = '';
+  if (res.findings.length === 0) {
+    const d = document.createElement('div');
+    d.className = 'item OK';
+    d.textContent = 'PASS: No timing or reporting header security issues detected.';
+    out.appendChild(d);
+    return;
+  }
+  for (const f of res.findings) {
+    const d = document.createElement('div');
+    d.className = 'item ' + f.sev;
+    d.textContent = `[${f.sev}] ${f.id}: ${f.msg} -> ${f.fix}`;
+    out.appendChild(d);
+  }
+}
+
+function loadPreset(k) { document.getElementById('inp').value = PRESETS[k]; run(); }
+function run() { render(auditHeaders(document.getElementById('inp').value)); }
+loadPreset('vuln');
+</script>
+</body></html>

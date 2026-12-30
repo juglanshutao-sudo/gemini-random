@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Dosun-Fuwari 4x4 气球铁球逻辑谜题实验室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:10px;margin-bottom:12px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:7px 14px;cursor:pointer}
+table{border-collapse:collapse;background:#161b22}
+td{width:64px;height:64px;text-align:center;font-size:24px;font-weight:700;cursor:pointer;border:1px solid #30363d;user-select:none}
+td.wall{background:#010409;cursor:default}
+.msg{margin-top:12px;font-family:monospace;font-size:13px;color:#79c0ff}
+</style>
+</head>
+<body>
+<h2>Dosun-Fuwari 4×4 气球铁球区域谜题</h2>
+<p style="font-size:13px;color:#8b949e">点击格子循环切换：空 → ○ 气球(浮顶/顶墙/顶气球) → ● 铁球(沉底/坐墙/坐铁球)。每区恰含 1 个气球与 1 个铁球。</p>
+<div class="bar">
+  <button onclick="load(0)">关卡 DF-1</button>
+  <button onclick="load(1)">关卡 DF-2</button>
+  <button onclick="reset()">清空</button>
+  <button onclick="solveShow()">显示唯一解</button>
+</div>
+<table id="tb"></table>
+<div id="msg" class="msg"></div>
+<script>
+const PUZZLES = [{"name": "DF-1", "walls": [[1, 3], [2, 3]], "regions": [[2, 2, 0, 0], [1, 2, 0, -1], [1, 1, 0, -1], [3, 3, 3, 3]], "solution": [["B", ".", "B", "I"], ["B", "I", ".", "#"], [".", "I", ".", "#"], [".", "I", ".", "B"]]}, {"name": "DF-2", "walls": [[0, 1], [2, 1]], "regions": [[3, -1, 0, 0], [3, 3, 0, 1], [2, -1, 1, 1], [2, 2, 2, 1]], "solution": [["B", "#", ".", "B"], [".", "I", "I", "B"], [".", "#", "I", "."], [".", "B", "I", "."]]}];
+let cur = 0, board = [];
+function isWall(p, r, c){return p.walls.some(w => w[0]===r && w[1]===c);}
+function load(i){cur=i;reset();}
+function reset(){
+  const p = PUZZLES[cur];
+  board = Array.from({length:4}, (_,r) => Array.from({length:4}, (_,c) => isWall(p,r,c)?'#':'.'));
+  render();
+}
+function solveShow(){board = PUZZLES[cur].solution.map(row => row.slice());render();}
+function validate(){
+  const p = PUZZLES[cur];
+  const regB = {}, regI = {};
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    const v = board[r][c];
+    if(v==='#') continue;
+    const rid = p.regions[r][c];
+    if(!(rid in regB)){regB[rid]=0;regI[rid]=0;}
+    if(v==='B'){
+      regB[rid]++;
+      if(r>0 && board[r-1][c]!=='#' && board[r-1][c]!=='B') return {ok:false,msg:`(${r+1},${c+1}) 气球未上浮到位`};
+    }
+    if(v==='I'){
+      regI[rid]++;
+      if(r<3 && board[r+1][c]!=='#' && board[r+1][c]!=='I') return {ok:false,msg:`(${r+1},${c+1}) 铁球未下沉到位`};
+    }
+  }
+  for(const rid of Object.keys(regB)){
+    if(regB[rid]!==1 || regI[rid]!==1) return {ok:false,msg:`区域 #${rid} 需要恰含 1 气球与 1 铁球`};
+  }
+  return {ok:true,msg:`恭喜！${p.name} 唯一解验证通过！`};
+}
+function render(){
+  const p = PUZZLES[cur], tb = document.getElementById('tb');
+  tb.textContent = '';
+  for(let r=0;r<4;r++){
+    const tr = document.createElement('tr');
+    for(let c=0;c<4;c++){
+      const td = document.createElement('td');
+      const v = board[r][c];
+      const rid = p.regions[r][c];
+      if(v==='#'){td.className='wall';td.textContent='■';}
+      else{
+        td.textContent = v==='B'?'○':(v==='I'?'●':'');
+        td.style.color = v==='B'?'#58a6ff':'#f0883e';
+        td.onclick = () => {board[r][c] = v==='.'?'B':(v==='B'?'I':'.');render();};
+      }
+      if(r===0 || p.regions[r-1][c]!==rid) td.style.borderTop='3px solid #e6edf3';
+      if(r===3 || p.regions[r+1][c]!==rid) td.style.borderBottom='3px solid #e6edf3';
+      if(c===0 || p.regions[r][c-1]!==rid) td.style.borderLeft='3px solid #e6edf3';
+      if(c===3 || p.regions[r][c+1]!==rid) td.style.borderRight='3px solid #e6edf3';
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+  const res = validate();
+  const el = document.getElementById('msg');
+  el.textContent = res.msg;
+  el.style.color = res.ok ? '#3fb950' : '#79c0ff';
+}
+load(0);
+</script>
+</body></html>

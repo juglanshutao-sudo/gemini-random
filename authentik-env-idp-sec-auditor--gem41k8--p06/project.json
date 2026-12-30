@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "authentik-env-idp-sec-auditor--gem41k8--p06",
+  "batch_id": "20261231-gem-41k8",
+  "name": "Authentik .env 身份提供商安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全审计与协议诊断工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_authentik.py",
+  "summary": "针对自托管 Authentik IdP 的 .env 静态安全审计工具，检测缺失或弱 AUTHENTIK_SECRET_KEY、硬编码 PostgreSQL 凭据、关闭 TLS 校验、开发调试/trace 日志与异常遥测暴露。",
+  "references": [
+    {
+      "title": "Authentik Docs — Configuration & Environment Variables",
+      "url": "https://docs.goauthentik.io/docs/installation/configuration"
+    },
+    {
+      "title": "Authentik Docs — Docker Compose Installation",
+      "url": "https://docs.goauthentik.io/docs/install-config/install/docker-compose"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（Authentik .env 身份提供商安全配置审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_authentik.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审发现 file:// 密钥 URI 误报（MAJOR）与漏检 trace 日志（MINOR）；V3 新增 is_secret_ref 支持 file:// 与 env://，并将 AUTHENTIK_LOG_LEVEL 扩展至 debug/trace，对抗回归与 --self-test 全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Authentik 官方部署文档明确支持 file:// 与 env:// 密钥引用，并警告弱 SECRET_KEY 或错误暴露的调试日志会直接危及 SSO/OIDC 令牌签名安全。"
+}
