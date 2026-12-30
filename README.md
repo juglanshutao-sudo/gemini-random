@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 128
-- **探索研发项目数**: 32
-- **真实需求项目数**: 40
+- **收录项目总数**: 144
+- **探索研发项目数**: 36
+- **真实需求项目数**: 45
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -140,3 +140,19 @@
 | `20261230-g8m3` | P14 | **Autoregressive Decoding Lab: Greedy vs Beam vs Top-p vs Contrastive Search** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`beam-search-vs-nucleus-contrastive-sim--g8m3--p14`](./projects/beam-search-vs-nucleus-contrastive-sim--g8m3--p14/README.md) |
 | `20261230-g8m3` | P15 | **Multi-Paxos & Leader-Lease Consensus Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`paxos-multi-leader-lease-sim--g8m3--p15`](./projects/paxos-multi-leader-lease-sim--g8m3--p15/README.md) |
 | `20261230-g8m3` | P16 | **Garbage Collection Simulator: Mark-Sweep vs Cheney Copying vs Incremental Tri-Color** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`gc-mark-sweep-vs-copying-vs-tri-color-sim--g8m3--p16`](./projects/gc-mark-sweep-vs-copying-vs-tri-color-sim--g8m3--p16/README.md) |
+| `20261230-g9k4` | P01 | **Stiff ODE Solver Lab: Explicit (RK45, DOP853) vs Implicit (BDF Analytic/FD, Radau IIA)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`ode-stiff-rk45-vs-bdf-vs-radau-robertson-lab--g9k4--p01`](./projects/ode-stiff-rk45-vs-bdf-vs-radau-robertson-lab--g9k4--p01/README.md) |
+| `20261230-g9k4` | P02 | **Length Extrapolation Positional Encoding Lab: Sinusoidal vs RoPE vs ALiBi vs YaRN-NTK** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`rope-vs-alibi-vs-yarn-length-extrapolation-lab--g9k4--p02`](./projects/rope-vs-alibi-vs-yarn-length-extrapolation-lab--g9k4--p02/README.md) |
+| `20261230-g9k4` | P03 | **CPU Scheduler Benchmark: Round-Robin vs MLFQ vs CFS vs EEVDF vs WFQ** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`scheduler-cfs-vs-eevdf-vs-mlfq-vs-wfq-bench--g9k4--p03`](./projects/scheduler-cfs-vs-eevdf-vs-mlfq-vs-wfq-bench--g9k4--p03/README.md) |
+| `20261230-g9k4` | P04 | **Probability Calibration Lab: Temperature Scaling vs Platt Scaling vs Isotonic PAVA** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`calib-temperature-vs-platt-vs-isotonic-ece-lab--g9k4--p04`](./projects/calib-temperature-vs-platt-vs-isotonic-ece-lab--g9k4--p04/README.md) |
+| `20261230-g9k4` | P05 | **Caddyfile Reverse Proxy & TLS Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`caddyfile-reverse-proxy-security-auditor--g9k4--p05`](./projects/caddyfile-reverse-proxy-security-auditor--g9k4--p05/README.md) |
+| `20261230-g9k4` | P06 | **Cargo.toml & Cargo.lock Supply-Chain Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`cargo-toml-lock-supplychain-auditor--g9k4--p06`](./projects/cargo-toml-lock-supplychain-auditor--g9k4--p06/README.md) |
+| `20261230-g9k4` | P07 | **HAProxy Configuration TLS & ACL Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`haproxy-cfg-tls-acl-security-auditor--g9k4--p07`](./projects/haproxy-cfg-tls-acl-security-auditor--g9k4--p07/README.md) |
+| `20261230-g9k4` | P08 | **Vite Config & Bundle Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`vite-config-bundle-security-auditor--g9k4--p08`](./projects/vite-config-bundle-security-auditor--g9k4--p08/README.md) |
+| `20261230-g9k4` | P09 | **DNS Zonefile SPF, DKIM & DMARC Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`dns-zonefile-spf-dmarc-security-auditor--g9k4--p09`](./projects/dns-zonefile-spf-dmarc-security-auditor--g9k4--p09/README.md) |
+| `20261230-g9k4` | P10 | **2D Planar Inverse Kinematics Sandbox: FABRIK vs CCD vs Damped Least Squares** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`ik-fabrik-vs-ccd-robot-arm-sandbox--g9k4--p10`](./projects/ik-fabrik-vs-ccd-robot-arm-sandbox--g9k4--p10/README.md) |
+| `20261230-g9k4` | P11 | **Sudoku Algorithm X / Dancing Links (DLX) Exact-Cover Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`sudoku-dlx-exact-cover-studio--g9k4--p11`](./projects/sudoku-dlx-exact-cover-studio--g9k4--p11/README.md) |
+| `20261230-g9k4` | P12 | **Chladni Nodal Plate Pattern & Marching-Squares SVG Loom** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`chladni-nodal-plate-synth-loom--g9k4--p12`](./projects/chladni-nodal-plate-synth-loom--g9k4--p12/README.md) |
+| `20261230-g9k4` | P13 | **Isometric Voxel CSG & Auto-Fit SVG Export Studio** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`isometric-voxel-csg-svg-studio--g9k4--p13`](./projects/isometric-voxel-csg-svg-studio--g9k4--p13/README.md) |
+| `20261230-g9k4` | P14 | **RAG Retrieval Lab: BM25 vs Bi-Encoder vs HyDE vs ColBERT MaxSim** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`rag-hyde-vs-bm25-vs-colbert-late-sim--g9k4--p14`](./projects/rag-hyde-vs-bm25-vs-colbert-late-sim--g9k4--p14/README.md) |
+| `20261230-g9k4` | P15 | **Distributed Transaction Simulator: 2PC-Classic vs 2PC-Presumed-Abort vs Saga** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`two-phase-commit-vs-saga-compensation-sim--g9k4--p15`](./projects/two-phase-commit-vs-saga-compensation-sim--g9k4--p15/README.md) |
+| `20261230-g9k4` | P16 | **Regex Engine Benchmark: Backtracking vs Thompson NFA vs PikeVM Captures** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`regex-backtrack-vs-thompson-pikevm-sim--g9k4--p16`](./projects/regex-backtrack-vs-thompson-pikevm-sim--g9k4--p16/README.md) |
