@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Foucault Pendulum &amp; Coriolis Precession Simulator (P09)</title>
+<style>
+  :root { --bg:#080d1a; --panel:#121a30; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#253358; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:300px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:18px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:1.08rem; margin:0; }
+  .sub { font-size:.8rem; color:var(--muted); margin:0; line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.8rem; color:var(--muted); }
+  input[type=range], select, button { width:100%; background:#0a1122; color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:7px 9px; font-size:.83rem; }
+  button { background:#2563eb; border-color:#3b82f6; font-weight:600; cursor:pointer; }
+  button.sec { background:#1e293b; border-color:#334155; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat { background:#0a1122; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:.79rem; line-height:1.6; }
+  .stat b { color:var(--accent); }
+  main { display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#050812; border:1px solid var(--border); border-radius:50%; max-width:90vh; max-height:90vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Foucault Pendulum &amp; Coriolis Lab</h1>
+  <p class="sub">RK4 integration of horizontal Earth-frame Coriolis equations: x'' = −ω₀²x + 2Ωsin(φ)y', y'' = −ω₀²y − 2Ωsin(φ)x'.</p>
+  <label>Latitude φ: <span id="latVal">48.85° N (Paris Panthéon)</span>
+    <input id="lat" type="range" min="-90" max="90" step="0.05" value="48.85">
+  </label>
+  <label>Visual Ω Amplification: <span id="ampVal">400×</span>
+    <input id="amp" type="range" min="100" max="1200" step="50" value="400">
+  </label>
+  <label>Initial Release Mode
+    <select id="release">
+      <option value="rest">Released from Rest (Cusped Rosette)</option>
+      <option value="impulse">Tangential Impulse (Elliptical Precession)</option>
+    </select>
+  </label>
+  <div class="row">
+    <button id="pauseBtn">Pause</button>
+    <button id="resetBtn" class="sec">Reset Pendulum</button>
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="640" height="640"></canvas></main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+const OMEGA_EARTH = 2 * Math.PI / 86164.09; // sidereal rad/s
+const g = 9.81, L = 67.0;
+const w0 = Math.sqrt(g / L);
+
+let state = [1.0, 0.0, 0.0, 0.0];
+let trail = [];
+let simPrecessRad = 0; // V3: incrementally integrated ∫(-fCor) dt so dragging sliders never jumps!
+let running = true;
+
+function deriv(s, fCor) {
+  const [x, y, vx, vy] = s;
+  const w2 = w0 * w0;
+  return [vx, vy, -w2 * x + 2 * fCor * vy, -w2 * y - 2 * fCor * vx];
+}
+
+function rk4Step(s, dt, fCor) {
+  const k1 = deriv(s, fCor);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), fCor);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), fCor);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), fCor);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+
+function reset() {
+  const rel = $('release').value;
+  state = rel === 'rest' ? [1.0, 0.0, 0.0, 0.0] : [1.0, 0.0, 0.0, 0.12 * w0];
+  trail = [[state[0], state[1]]];
+  simPrecessRad = 0;
+}
+
+function loop() {
+  const latDeg = parseFloat($('lat').value);
+  const amp = parseFloat($('amp').value);
+  const sinPhi = Math.sin(latDeg * Math.PI / 180);
+  const fCor = OMEGA_EARTH * amp * sinPhi;
+
+  if (running) {
+    const dt = 0.05;
+    for (let i = 0; i < 4; i++) {
+      state = rk4Step(state, dt, fCor);
+      simPrecessRad += -fCor * dt;
+      trail.push([state[0], state[1]]);
+      if (trail.length > 2400) trail.shift();
+    }
+  }
+
+  const cx = cv.width / 2, cy = cv.height / 2, R = cv.width * 0.43;
+  ctx.fillStyle = '#050812';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  for (let a = 0; a < 360; a += 15) {
+    const rad = a * Math.PI / 180;
+    const r0 = a % 45 === 0 ? R - 14 : R - 7;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(rad) * r0, cy + Math.sin(rad) * r0);
+    ctx.lineTo(cx + Math.cos(rad) * R, cy + Math.sin(rad) * R);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < trail.length; i++) {
+    const px = cx + trail[i][0] * R * 0.92;
+    const py = cy - trail[i][1] * R * 0.92;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const bx = cx + state[0] * R * 0.92;
+  const by = cy - state[1] * R * 0.92;
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill();
+
+  const hemi = latDeg >= 0 ? 'N' : 'S';
+  $('latVal').textContent = `${Math.abs(latDeg).toFixed(2)}° ${hemi}`;
+  $('ampVal').textContent = `${amp}×`;
+  const realDegPerHr = 15.041 * sinPhi;
+  const realPeriodHr = Math.abs(sinPhi) > 1e-4 ? (23.9345 / Math.abs(sinPhi)).toFixed(2) + ' h' : '∞ (Equator)';
+  const simPrecessDeg = ((simPrecessRad * 180 / Math.PI) % 360 + 360) % 360;
+  $('stats').innerHTML = `
+    <div>Real Precession Rate: <b>${realDegPerHr.toFixed(2)}° / hr</b></div>
+    <div>Full Rotation Period: <b>${realPeriodHr}</b></div>
+    <div>Pendulum Natural T₀: <b>${(2 * Math.PI / w0).toFixed(2)} s</b></div>
+    <div>Integrated Plane Angle: <b>${simPrecessDeg.toFixed(1)}°</b></div>
+    <div>Direction: <b>${latDeg > 0 ? 'Clockwise (NH)' : (latDeg < 0 ? 'Counter-Clockwise (SH)' : 'None')}</b></div>
+  `;
+  requestAnimationFrame(loop);
+}
+
+$('pauseBtn').onclick = () => { running = !running; $('pauseBtn').textContent = running ? 'Pause' : 'Resume'; };
+$('resetBtn').onclick = reset;
+$('release').onchange = reset;
+reset();
+loop();
+</script>
+</body>
+</html>

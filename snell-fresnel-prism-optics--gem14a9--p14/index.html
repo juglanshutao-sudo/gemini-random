@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snell's Law, Fresnel Reflectance &amp; Cauchy Prism Dispersion Studio (P14)</title>
+<style>
+  :root { --bg:#070b16; --panel:#12192e; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#253358; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:310px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:18px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:1.06rem; margin:0; }
+  .sub { font-size:.8rem; color:var(--muted); margin:0; line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.8rem; color:var(--muted); }
+  select, input[type=range] { width:100%; background:#0a1122; color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:7px 9px; font-size:.83rem; }
+  .stat { background:#0a1122; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:.78rem; line-height:1.6; }
+  .stat b { color:var(--accent); }
+  main { display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#04070f; border:1px solid var(--border); border-radius:12px; max-width:100%; max-height:90vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Snell, Fresnel &amp; Cauchy Prism Optics</h1>
+  <p class="sub">Dispersive glass prism tracing 7 visible wavelengths via Cauchy's equation n(λ) = A + B/λ², Snell's Law, Total Internal Reflection (with base-face bounce), and Fresnel s/p reflectance.</p>
+  <label>Optical Medium (Cauchy A, B)
+    <select id="glass">
+      <option value="bk7">Borosilicate Crown (N-BK7)</option>
+      <option value="sf11">Dense Flint (N-SF11, High Dispersion)</option>
+      <option value="fused">Fused Silica (Low Dispersion)</option>
+      <option value="diamond">Diamond (Extreme Dispersion)</option>
+    </select>
+  </label>
+  <label>Prism Apex Angle α: <span id="apexVal">60°</span>
+    <input id="apex" type="range" min="35" max="75" step="1" value="60">
+  </label>
+  <label>Incidence Angle θ₁: <span id="incVal">48°</span>
+    <input id="inc" type="range" min="5" max="82" step="1" value="48">
+  </label>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="840" height="560"></canvas></main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+const MEDIA = {
+  bk7: { name: 'N-BK7', A: 1.5046, B: 0.00420 },
+  sf11: { name: 'N-SF11', A: 1.7460, B: 0.01342 },
+  fused: { name: 'Fused Silica', A: 1.4580, B: 0.00354 },
+  diamond: { name: 'Diamond', A: 2.3800, B: 0.01450 },
+};
+
+const BANDS = [
+  { nm: 656, col: '#ef4444', name: 'Red (656nm)' },
+  { nm: 610, col: '#f97316', name: 'Orange' },
+  { nm: 589, col: '#eab308', name: 'Yellow (589nm)' },
+  { nm: 532, col: '#22c55e', name: 'Green' },
+  { nm: 486, col: '#06b6d4', name: 'Cyan (486nm)' },
+  { nm: 450, col: '#3b82f6', name: 'Blue' },
+  { nm: 405, col: '#a855f7', name: 'Violet (405nm)' },
+];
+
+function nCauchy(med, nm) {
+  const um = nm / 1000;
+  return med.A + med.B / (um * um);
+}
+
+function fresnelAirToGlass(theta1, n) {
+  const sinT2 = Math.sin(theta1) / n;
+  const cosT1 = Math.cos(theta1);
+  const cosT2 = Math.sqrt(Math.max(0, 1 - sinT2 * sinT2));
+  const rs = Math.pow((cosT1 - n * cosT2) / (cosT1 + n * cosT2), 2);
+  const rp = Math.pow((n * cosT1 - cosT2) / (n * cosT1 + cosT2), 2);
+  return { rs, rp, rAvg: 0.5 * (rs + rp) };
+}
+
+function intersectRaySeg(ox, oy, dx, dy, p1, p2) {
+  const fx = p2[0] - p1[0], fy = p2[1] - p1[1];
+  const det = dx * fy - dy * fx;
+  if (Math.abs(det) < 1e-9) return null;
+  const t = ((p1[0] - ox) * fy - (p1[1] - oy) * fx) / det;
+  const u = ((p1[0] - ox) * dy - (p1[1] - oy) * dx) / det;
+  if (t > 1e-4 && u >= 0 && u <= 1) return { t, u, x: ox + t * dx, y: oy + t * dy };
+  return null;
+}
+
+function render() {
+  const med = MEDIA[$('glass').value];
+  const apexDeg = parseFloat($('apex').value);
+  const incDeg = parseFloat($('inc').value);
+  $('apexVal').textContent = `${apexDeg}°`;
+  $('incVal').textContent = `${incDeg}°`;
+
+  const apex = apexDeg * Math.PI / 180;
+  const inc = incDeg * Math.PI / 180;
+
+  ctx.fillStyle = '#04070f';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  const cx = 390, topY = 120, H = 310;
+  const halfBase = H * Math.tan(apex / 2);
+  const top = [cx, topY];
+  const bl = [cx - halfBase, topY + H];
+  const br = [cx + halfBase, topY + H];
+
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+  ctx.strokeStyle = '#60a5fa';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(top[0], top[1]); ctx.lineTo(br[0], br[1]); ctx.lineTo(bl[0], bl[1]); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  const ex = (top[0] + bl[0]) / 2;
+  const ey = (top[1] + bl[1]) / 2;
+  const lAng = Math.atan2(top[1] - bl[1], top[0] - bl[0]);
+  const nLeftOut = lAng - Math.PI / 2;
+  const rayInAng = nLeftOut + Math.PI - inc;
+
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 3.2;
+  ctx.beginPath();
+  ctx.moveTo(ex - Math.cos(rayInAng) * 260, ey - Math.sin(rayInAng) * 260);
+  ctx.lineTo(ex, ey);
+  ctx.stroke();
+
+  const transmittedDevs = [];
+  let tirCount = 0;
+
+  for (const b of BANDS) {
+    const n = nCauchy(med, b.nm);
+    const r1 = Math.asin(Math.sin(inc) / n);
+    const insideAng = nLeftOut + Math.PI - r1;
+    const dx = Math.cos(insideAng), dy = Math.sin(insideAng);
+
+    // V3: Bounded segment intersection with right face (top->br) or base (bl->br)
+    const hitRight = intersectRaySeg(ex, ey, dx, dy, top, br);
+    const hitBase = intersectRaySeg(ex, ey, dx, dy, bl, br);
+    const hit = hitRight || hitBase;
+    if (!hit) continue;
+
+    ctx.strokeStyle = b.col;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey); ctx.lineTo(hit.x, hit.y);
+    ctx.stroke();
+
+    if (hitRight) {
+      const r2 = apex - r1;
+      const sinOut = n * Math.sin(r2);
+      const rFaceAng = Math.atan2(br[1] - top[1], br[0] - top[0]);
+      const nRightOut = rFaceAng - Math.PI / 2;
+
+      if (Math.abs(sinOut) <= 1.0) {
+        const theta2 = Math.asin(sinOut);
+        const outAng = nRightOut + theta2;
+        const devDeg = (inc + theta2 - apex) * 180 / Math.PI;
+        transmittedDevs.push(devDeg);
+        ctx.beginPath();
+        ctx.moveTo(hit.x, hit.y);
+        ctx.lineTo(hit.x + Math.cos(outAng) * 320, hit.y + Math.sin(outAng) * 320);
+        ctx.stroke();
+      } else {
+        // V3: Trace TIR bounce cleanly to prism base (or left face)
+        tirCount++;
+        const reflAng = nRightOut + Math.PI - r2;
+        const rdx = Math.cos(reflAng), rdy = Math.sin(reflAng);
+        const bounce = intersectRaySeg(hit.x, hit.y, rdx, rdy, bl, br) || intersectRaySeg(hit.x, hit.y, rdx, rdy, bl, top);
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(hit.x, hit.y);
+        if (bounce) ctx.lineTo(bounce.x, bounce.y);
+        else ctx.lineTo(hit.x + rdx * 150, hit.y + rdy * 150);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
+  const nD = nCauchy(med, 589);
+  const nF = nCauchy(med, 486);
+  const nC = nCauchy(med, 656);
+  const abbe = (nD - 1) / (nF - nC);
+  const critDeg = Math.asin(1 / nD) * 180 / Math.PI;
+  const brewsterDeg = Math.atan(nD) * 180 / Math.PI;
+  const fr = fresnelAirToGlass(inc, nD);
+  const spread = transmittedDevs.length >= 2
+    ? `${(Math.max(...transmittedDevs) - Math.min(...transmittedDevs)).toFixed(2)}° (${transmittedDevs.length}/7 bands)`
+    : 'TIR Blocked';
+
+  $('stats').innerHTML = `
+    <div>n(589nm Yellow): <b>${nD.toFixed(4)}</b> | Abbe V<sub>d</sub>: <b>${abbe.toFixed(1)}</b></div>
+    <div>Critical Angle θ<sub>c</sub>: <b>${critDeg.toFixed(2)}°</b></div>
+    <div>Brewster Angle θ<sub>B</sub>: <b>${brewsterDeg.toFixed(2)}°</b></div>
+    <div>Fresnel R<sub>s</sub> / R<sub>p</sub>: <b>${(fr.rs * 100).toFixed(2)}% / ${(fr.rp * 100).toFixed(2)}%</b></div>
+    <div>Transmitted Spread: <b>${spread}</b></div>
+    <div>TIR Wavelengths: <b>${tirCount} / ${BANDS.length}</b></div>
+  `;
+}
+
+['glass', 'apex', 'inc'].forEach(id => $(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

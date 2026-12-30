@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 208 / 208，探索 52，真实需求 65）
+## 作品总览（已完成 224 / 224，探索 56，真实需求 70）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,6 +75,22 @@
 | P14 | `Relativistic/Acoustic Doppler Effect & Supersonic Mach Cone Simulator` | F (科学与物理仿真) | 常规 | V3 | 已完成 | 1 | `doppler-mach-cone-acoustics--gem13f2--p14/` |
 | P15 | `Exploratory Lab: Near-Duplicate Document Detection (MinHash 128 vs SimHash 64-bit vs Exact Jaccard)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `simhash-vs-minhash-dedup-lab--gem13f2--p15/` |
 | P16 | `van Emde Boas Tree O(log log U) Priority Queue & Predecessor Engine` | G (算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `van-emde-boas-priority-engine--gem13f2--p16/` |
+| P01 | `Heighway Dragon, Terdragon & Twindragon Paper-Folding Fractal Studio` | A (生成艺术与视觉实验室) | 常规 | V3 | 已完成 | 1 | `dragon-heighway-fractal-studio--gem14a9--p01/` |
+| P02 | `Schnakenberg Reaction-Diffusion Turing Pattern PDE Simulator` | A (生成艺术与视觉实验室) | 常规 | V3 | 已完成 | 1 | `reaction-diffusion-schnakenberg-lab--gem14a9--p02/` |
+| P03 | `Nim & Misère-Nim Sprague-Grundy XOR Strategy Arena` | B (交互式游戏与博弈系统) | 常规 | V3 | 已完成 | 1 | `nim-sprague-grundy-arena--gem14a9--p03/` |
+| P04 | `Slitherlink Single-Loop Nikoli Constraint Puzzle Lab` | B (交互式游戏与博弈系统) | 常规 | V3 | 已完成 | 1 | `slitherlink-loop-puzzle-lab--gem14a9--p04/` |
+| P05 | `Zero-Dependency Redis redis.conf & ACL Security Policy Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `redis-acl-config-sec-lint--gem14a9--p05/` |
+| P06 | `PostgreSQL pg_hba.conf Authentication & CIDR Exposure Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `postgres-pg-hba-sec-lint--gem14a9--p06/` |
+| P07 | `JWKS (/.well-known/jwks.json) Keyset & Cryptographic Hygiene Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `jwt-jwks-keyset-rotation-lint--gem14a9--p07/` |
+| P08 | `SemVer 2.0.0 & npm Caret/Tilde Range Resolver Workbench` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `semver-range-solver-workbench--gem14a9--p08/` |
+| P09 | `Foucault Pendulum Coriolis Precession Physics Simulator` | D (物理仿真与开发工作流) | 常规 | V3 | 已完成 | 1 | `foucault-pendulum-coriolis-sim--gem14a9--p09/` |
+| P10 | `.pre-commit-config.yaml Supply-Chain & Commit-SHA Pinning Auditor` | D (物理仿真与开发工作流) | 需求 | V3 | 已完成 | 1 | `precommit-config-sec-lint--gem14a9--p10/` |
+| P11 | `Exploratory Lab: Randomized Ordered Set Balancing (Skip List vs Treap vs Sorted Array vs Unbalanced BST)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `skip-list-vs-treap-ordered-lab--gem14a9--p11/` |
+| P12 | `Exploratory Lab: Streaming Distinct-Count Sketches at 256-Byte Budget (HyperLogLog vs KMV vs Linear Counting)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `hyperloglog-vs-kmv-cardinality-lab--gem14a9--p12/` |
+| P13 | `Exploratory Lab: MinHash-LSH Banding S-Curve Calibration ((b=32,r=4) vs (b=16,r=8) vs (b=8,r=16))` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `lsh-minhash-bands-recall-lab--gem14a9--p13/` |
+| P14 | `Snell-Fresnel Chromatic Prism Dispersion & Polarization Optics Lab` | F (光学仿真与数值验证) | 常规 | V3 | 已完成 | 1 | `snell-fresnel-prism-optics--gem14a9--p14/` |
+| P15 | `Exploratory Lab: Binomial 95% CI Coverage Collapse (Wald vs Wilson Score vs Agresti-Coull vs Clopper-Pearson)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `wilson-vs-wald-ci-coverage-lab--gem14a9--p15/` |
+| P16 | `Zero-Dependency Self-Adjusting Top-Down Splay Tree Engine` | G (算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `splay-tree-self-adjust-engine--gem14a9--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |
