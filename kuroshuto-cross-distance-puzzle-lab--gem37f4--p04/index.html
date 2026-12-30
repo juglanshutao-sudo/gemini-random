@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuroshuto 4x4 十字距离涂黑谜题实验室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--err:#f85149}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px;max-width:760px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px}
+  .board{display:grid;grid-template-columns:repeat(4,72px);gap:4px;margin:12px 0}
+  .cell{width:72px;height:72px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;cursor:pointer;border:2px solid #30363d;user-select:none}
+  .white{background:#e6edf3;color:#0d1117}
+  .black{background:#161b22;color:#58a6ff;border-color:#58a6ff}
+  .clue{background:#c9d1d9;color:#0d1117;border-color:#8b949e;cursor:default}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--acc)}
+  #msg{margin-top:10px;font-size:13px;min-height:20px}
+</style>
+</head>
+<body>
+<h1>Kuroshuto 4×4 十字距离涂黑谜题实验室</h1>
+<p class="sub">规则：数字格必为白格；任意两个黑格不得正交相邻；全部白格正交连通；每个数字 k 在上下左右恰距离 k 格处至少存在 1 个黑格。</p>
+<div class="card">
+  <div class="btns">
+    <button id="b0">关卡 1（5 线索）</button>
+    <button id="b1">关卡 2（4 线索）</button>
+    <button id="bChk">校验解答</button>
+    <button id="bSol">显示唯一解</button>
+    <button id="bClr">重置</button>
+  </div>
+  <div class="board" id="board"></div>
+  <div id="msg"></div>
+</div>
+<script>
+(() => {
+  const PUZZLES = [
+    {
+      clues: {'0,3':3,'1,1':1,'2,0':3,'3,2':3,'3,3':3},
+      sol: [[1,0,1,0],[0,0,0,0],[0,1,0,1],[1,0,0,0]]
+    },
+    {
+      clues: {'0,0':2,'1,1':2,'3,0':3,'3,1':3},
+      sol: [[0,1,0,0],[0,0,0,1],[1,0,0,0],[0,0,0,1]]
+    }
+  ];
+  let idx = 0, grid = [];
+  const board = document.getElementById('board'), msg = document.getElementById('msg');
+
+  function load(i) {
+    idx = i; grid = Array.from({length:4}, () => [0,0,0,0]);
+    msg.textContent = `已加载 Kuroshuto 关卡 ${i + 1}（2^16 穷举证明唯一解）。`;
+    msg.style.color = '#8b949e'; render();
+  }
+  function render() {
+    board.innerHTML = '';
+    const clues = PUZZLES[idx].clues;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const k = `${r},${c}`, d = document.createElement('div');
+      if (k in clues) { d.className = 'cell clue'; d.textContent = String(clues[k]); }
+      else {
+        d.className = 'cell ' + (grid[r][c] ? 'black' : 'white');
+        d.textContent = grid[r][c] ? '■' : '';
+        d.addEventListener('click', () => { grid[r][c] ^= 1; render(); });
+      }
+      board.appendChild(d);
+    }
+  }
+  function validate() {
+    const clues = PUZZLES[idx].clues, whites = [];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === 0) whites.push([r, c]);
+      else {
+        if (r+1 < 4 && grid[r+1][c] === 1) return '存在正交相邻的黑格。';
+        if (c+1 < 4 && grid[r][c+1] === 1) return '存在正交相邻的黑格。';
+      }
+    }
+    if (!whites.length) return '白格集合不能为空。';
+    const ws = new Set([`${whites[0][0]},${whites[0][1]}`]), q = [whites[0]];
+    while (q.length) {
+      const [r, c] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r+dr, nc = c+dc, k = `${nr},${nc}`;
+        if (nr>=0&&nr<4&&nc>=0&&nc<4&&grid[nr][nc]===0&&!ws.has(k)) { ws.add(k); q.push([nr,nc]); }
+      }
+    }
+    if (ws.size !== whites.length) return '白格未正交连通。';
+    for (const [key, dist] of Object.entries(clues)) {
+      const [r, c] = key.split(',').map(Number);
+      let ok = false;
+      for (const [dr, dc] of [[-dist,0],[dist,0],[0,-dist],[0,dist]]) {
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0&&nr<4&&nc>=0&&nc<4&&grid[nr][nc]===1) { ok = true; break; }
+      }
+      if (!ok) return `线索 (${r},${c})=${dist} 在十字距离 ${dist} 处缺少黑格。`;
+    }
+    return '';
+  }
+
+  document.getElementById('b0').onclick = () => load(0);
+  document.getElementById('b1').onclick = () => load(1);
+  document.getElementById('bChk').onclick = () => {
+    const e = validate();
+    msg.textContent = e || '无相邻黑格、白格连通与全部距离线索均已通过！';
+    msg.style.color = e ? '#f85149' : '#3fb950';
+  };
+  document.getElementById('bSol').onclick = () => {
+    grid = PUZZLES[idx].sol.map(r => r.slice()); render();
+    msg.textContent = '已填入唯一标准解。'; msg.style.color = '#58a6ff';
+  };
+  document.getElementById('bClr').onclick = () => load(idx);
+  load(0);
+})();
+</script>
+</body>
+</html>

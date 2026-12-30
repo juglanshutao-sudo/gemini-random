@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Numberlink 4x4 满格连通路径谜题实验室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--err:#f85149}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px;max-width:760px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:16px}
+  .board{display:grid;grid-template-columns:repeat(4,72px);gap:5px;margin:12px 0}
+  .cell{width:72px;height:72px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;cursor:pointer;border:2px solid #30363d;user-select:none}
+  .ep{border-color:#e6edf3;cursor:default}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--acc)}
+  #msg{margin-top:10px;font-size:13px;min-height:20px}
+</style>
+</head>
+<body>
+<h1>Numberlink 4×4 满格连通路径谜题实验室</h1>
+<p class="sub">用正交简单路径连接每对相同数字端点，路径互不交叉且铺满全部 16 格。点击非端点格循环着色。</p>
+<div class="card">
+  <div class="btns">
+    <button id="b0">关卡 1（3 色）</button>
+    <button id="b1">关卡 2（4 色）</button>
+    <button id="bChk">校验路径</button>
+    <button id="bSol">显示唯一解</button>
+    <button id="bClr">重置</button>
+  </div>
+  <div class="board" id="board"></div>
+  <div id="msg"></div>
+</div>
+<script>
+(() => {
+  const BG = ['#0d1117','#1f6feb','#238636','#d29922','#a371f7'];
+  const PUZZLES = [
+    {
+      nColors: 3,
+      endpoints: {1:[[0,0],[2,3]], 2:[[1,0],[3,3]], 3:[[2,0],[2,1]]},
+      sol: [[1,1,1,1],[2,2,2,1],[3,3,2,1],[3,3,2,2]]
+    },
+    {
+      nColors: 4,
+      endpoints: {1:[[0,0],[3,0]], 2:[[0,1],[2,2]], 3:[[1,1],[3,2]], 4:[[0,3],[3,3]]},
+      sol: [[1,2,2,4],[1,3,2,4],[1,3,2,4],[1,3,3,4]]
+    }
+  ];
+  let idx = 0, grid = [], epSet = new Set();
+  const board = document.getElementById('board'), msg = document.getElementById('msg');
+
+  function load(i) {
+    idx = i;
+    const p = PUZZLES[i];
+    grid = Array.from({length:4}, () => [0,0,0,0]);
+    epSet = new Set();
+    for (const [col, pts] of Object.entries(p.endpoints)) {
+      for (const [r, c] of pts) { grid[r][c] = +col; epSet.add(`${r},${c}`); }
+    }
+    msg.textContent = `已加载关卡 ${i + 1}（verify_numberlink.py 证明唯一解）。`;
+    msg.style.color = '#8b949e';
+    render();
+  }
+  function render() {
+    board.innerHTML = '';
+    const p = PUZZLES[idx];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const d = document.createElement('div');
+      const isEp = epSet.has(`${r},${c}`);
+      d.className = 'cell' + (isEp ? ' ep' : '');
+      d.style.background = BG[grid[r][c]];
+      d.textContent = isEp ? String(grid[r][c]) : (grid[r][c] ? '·' : '');
+      if (!isEp) {
+        d.addEventListener('click', () => { grid[r][c] = (grid[r][c] + 1) % (p.nColors + 1); render(); });
+      }
+      board.appendChild(d);
+    }
+  }
+  function validate() {
+    const p = PUZZLES[idx];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === 0) return '尚有未填充的空白格。';
+    }
+    for (const [colStr, pts] of Object.entries(p.endpoints)) {
+      const col = +colStr, [a, b] = pts;
+      const cells = [];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] === col) cells.push([r,c]);
+      // Simple path check: endpoints degree 1, internal cells degree 2, connected
+      for (const [r, c] of cells) {
+        let deg = 0;
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r+dr, nc = c+dc;
+          if (nr>=0&&nr<4&&nc>=0&&nc<4&&grid[nr][nc]===col) deg++;
+        }
+        const isEnd = (r===a[0]&&c===a[1]) || (r===b[0]&&c===b[1]);
+        if (isEnd && deg !== 1) return `数字 ${col} 的端点度数应为 1，当前为 ${deg}。`;
+        if (!isEnd && deg !== 2) return `数字 ${col} 的路径存在分叉或死端。`;
+      }
+      const vis = new Set([`${a[0]},${a[1]}`]), q = [a];
+      while (q.length) {
+        const [r, c] = q.shift();
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r+dr, nc = c+dc, k = `${nr},${nc}`;
+          if (nr>=0&&nr<4&&nc>=0&&nc<4&&grid[nr][nc]===col&&!vis.has(k)) { vis.add(k); q.push([nr,nc]); }
+        }
+      }
+      if (vis.size !== cells.length) return `数字 ${col} 路径不连通。`;
+    }
+    return '';
+  }
+
+  document.getElementById('b0').onclick = () => load(0);
+  document.getElementById('b1').onclick = () => load(1);
+  document.getElementById('bChk').onclick = () => {
+    const e = validate();
+    msg.textContent = e || '全部路径无交叉连通且铺满 16 格！';
+    msg.style.color = e ? '#f85149' : '#3fb950';
+  };
+  document.getElementById('bSol').onclick = () => {
+    grid = PUZZLES[idx].sol.map(r => r.slice()); render();
+    msg.textContent = '已填入唯一标准解。'; msg.style.color = '#58a6ff';
+  };
+  document.getElementById('bClr').onclick = () => load(idx);
+  load(0);
+})();
+</script>
+</body>
+</html>

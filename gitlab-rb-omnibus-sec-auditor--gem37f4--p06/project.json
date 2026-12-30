@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "gitlab-rb-omnibus-sec-auditor--gem37f4--p06",
+  "batch_id": "20261231-gem-37f4",
+  "name": "GitLab Omnibus gitlab.rb 静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_gitlab_rb.py",
+  "summary": "静态扫描 GitLab Omnibus 主配置文件 gitlab.rb，检测非 HTTPS external_url、关闭 HTTP→HTTPS 重定向、过短 HSTS max-age、公开注册、Prometheus/PostgreSQL 通配监听与硬编码密钥等 8 类高危项。",
+  "references": [
+    {
+      "title": "GitLab Docs — Omnibus GitLab SSL & NGINX Settings",
+      "url": "https://docs.gitlab.com/omnibus/settings/nginx.html"
+    },
+    {
+      "title": "GitLab Docs — Security Hardening for Self-Managed Instances",
+      "url": "https://docs.gitlab.com/ee/security/"
+    },
+    {
+      "title": "CIS Benchmark & OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（GitLab Omnibus gitlab.rb 静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_gitlab_rb.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出引号内 # 被误剥离、空字符串密码误报、ENV.fetch 未识别及 hsts_max_age=1 未拦截；V3 改用引号感知解析、支持 ENV.fetch/ENV[...]、强制 hsts_max_age>=15768000 并兼容 Ruby 无等号 external_url DSL，自测通过（insecure=8, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管 GitLab Omnibus 实例长期是企业源代码与 CI/CD 密钥核心资产，公开注册与数据库/监控端口暴露是真实攻防中的高频初始访问向量。"
+}

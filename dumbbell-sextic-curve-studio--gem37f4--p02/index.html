@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dumbbell Sextic 哑铃六次曲线工作室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#3fb950}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:14px;max-width:1100px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#090d12}
+  label{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .stat{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0;font-size:13px}
+  .stat span:last-child{font-family:ui-monospace,monospace;color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>哑铃六次曲线（Dumbbell Sextic）解析面积与极值工作室</h1>
+<p class="sub">隐式方程 a⁴y² = x⁴(a² − x²)，x ∈ [−a, a]，闭合双瓣总面积严格等于 (π/4)a²，最大半高 y_max = (2√3/9)a 位于 x = ±√(2/3)a。</p>
+<div class="grid">
+  <div class="card"><canvas id="cv" width="760" height="520"></canvas></div>
+  <div class="card">
+    <label>半宽参数 a <span id="va">1.50</span></label>
+    <input id="sa" type="range" min="0.5" max="2.5" step="0.05" value="1.5">
+    <label>采样点 N <span id="vn">1200</span></label>
+    <input id="sn" type="range" min="200" max="3000" step="100" value="1200">
+    <div style="margin-top:12px">
+      <div class="stat"><span>解析总面积 (π/4)a²</span><span id="aEx">—</span></div>
+      <div class="stat"><span>数值面积 (中点积分)</span><span id="aNum">—</span></div>
+      <div class="stat"><span>面积相对误差</span><span id="aErr">—</span></div>
+      <div class="stat"><span>极值位置 ±√(2/3)a</span><span id="xMax">—</span></div>
+      <div class="stat"><span>最大半高 (2√3/9)a</span><span id="yMax">—</span></div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const el = id => document.getElementById(id);
+  const sa = el('sa'), sn = el('sn');
+
+  function yPos(x, a) {
+    const inside = a * a - x * x;
+    return inside <= 0 ? 0 : (x * x / (a * a)) * Math.sqrt(inside);
+  }
+
+  function draw() {
+    const a = +sa.value, N = +sn.value;
+    el('va').textContent = a.toFixed(2); el('vn').textContent = N;
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    const px = Math.min(W * 0.42, H * 0.44) / Math.max(a, 0.5);
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+    // Fill closed dumbbell region
+    ctx.fillStyle = 'rgba(63,185,80,0.16)';
+    ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const x = -a + 2 * a * i / N, y = yPos(x, a);
+      i ? ctx.lineTo(cx + x * px, cy - y * px) : ctx.moveTo(cx + x * px, cy - y * px);
+    }
+    for (let i = N; i >= 0; i--) {
+      const x = -a + 2 * a * i / N, y = -yPos(x, a);
+      ctx.lineTo(cx + x * px, cy - y * px);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Mark 4 extrema
+    const xm = Math.sqrt(2 / 3) * a, ym = (2 * Math.sqrt(3) / 9) * a;
+    ctx.fillStyle = '#f78166';
+    for (const [xx, yy] of [[xm, ym], [xm, -ym], [-xm, ym], [-xm, -ym]]) {
+      ctx.beginPath(); ctx.arc(cx + xx * px, cy - yy * px, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Midpoint numerical area
+    const dx = 2 * a / N;
+    let areaNum = 0;
+    for (let i = 0; i < N; i++) {
+      const x = -a + (i + 0.5) * dx;
+      areaNum += 2 * yPos(x, a) * dx;
+    }
+    const areaEx = Math.PI * a * a / 4;
+    el('aEx').textContent = areaEx.toFixed(6);
+    el('aNum').textContent = areaNum.toFixed(6);
+    el('aErr').textContent = (Math.abs(areaNum - areaEx) / areaEx).toExponential(2);
+    el('xMax').textContent = `±${xm.toFixed(4)}`;
+    el('yMax').textContent = ym.toFixed(4);
+  }
+  [sa, sn].forEach(i => i.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

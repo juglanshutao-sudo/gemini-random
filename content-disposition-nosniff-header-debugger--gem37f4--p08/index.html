@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Content-Disposition &amp; nosniff 响应头调试器</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px;max-width:900px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+  textarea{width:100%;height:120px;background:#090d12;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:7px 14px;cursor:pointer;font-size:13px;margin:8px 8px 0 0}
+  button:hover{border-color:var(--acc)}
+  .row{padding:8px 10px;border-left:3px solid var(--bd);margin:6px 0;background:#0d1117;border-radius:4px}
+  .ok{border-color:var(--ok)} .warn{border-color:var(--warn)} .err{border-color:var(--err)}
+</style>
+</head>
+<body>
+<h1>Content-Disposition 与 X-Content-Type-Options: nosniff 下载安全响应头调试器</h1>
+<p class="sub">依据 RFC 6266 与 Fetch 规范检查下载响应头，识别 inline 活跃内容 XSS、文件名路径穿越（../）、缺失 nosniff 与 X-Frame-Options（纯本地 textContent 渲染）。</p>
+<div class="card">
+  <textarea id="inp">Content-Disposition: attachment; filename="report-2026.pdf"; filename*=UTF-8''report-2026.pdf
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY</textarea>
+  <div>
+    <button id="bRun">解析审计</button>
+    <button id="bBad">载入高风险示例</button>
+    <button id="bGood">载入推荐示例</button>
+  </div>
+</div>
+<div class="card" id="out"></div>
+<script>
+(() => {
+  const inp = document.getElementById('inp'), out = document.getElementById('out');
+  function addRow(cls, text) {
+    const d = document.createElement('div');
+    d.className = 'row ' + cls;
+    d.textContent = text;
+    out.appendChild(d);
+  }
+  function splitSemi(str) {
+    const parts = [];
+    let cur = '', q = false;
+    for (let i = 0; i < str.length; i++) {
+      const c = str[i];
+      if (c === '"' && (i === 0 || str[i - 1] !== '\\')) q = !q;
+      if (c === ';' && !q) { parts.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  }
+  function safeDecode(v) {
+    try { return decodeURIComponent(v); } catch (_) { return v; }
+  }
+  function analyze() {
+    out.innerHTML = '';
+    const hdrs = {};
+    const counts = {};
+    for (const line of inp.value.split(/\r?\n/)) {
+      const idx = line.indexOf(':');
+      if (idx > 0) {
+        const k = line.slice(0, idx).trim().toLowerCase();
+        const v = line.slice(idx + 1).trim();
+        counts[k] = (counts[k] || 0) + 1;
+        if (counts[k] > 1 && hdrs[k] !== v) {
+          addRow('err', `[HIGH] HDR-DUP: 检测到重复且冲突的响应头 ${k}（第 ${counts[k]} 次出现），可能触发代理/浏览器解析差异`);
+        }
+        hdrs[k] = v;
+      }
+    }
+    const cd = hdrs['content-disposition'] || '';
+    const ct = (hdrs['content-type'] || '').toLowerCase();
+    const xcto = (hdrs['x-content-type-options'] || '').toLowerCase();
+    const xfo = (hdrs['x-frame-options'] || '').toLowerCase();
+
+    if (xcto !== 'nosniff') {
+      addRow('err', '[HIGH] XCTO-01: 缺少或未设置 X-Content-Type-Options: nosniff，浏览器可能执行 MIME 嗅探');
+    } else {
+      addRow('ok', '[OK] XCTO-01: 已启用 X-Content-Type-Options: nosniff');
+    }
+    if (!cd) {
+      addRow('warn', '[MEDIUM] CD-01: 未设置 Content-Disposition，若提供用户上传文件下载建议显式声明 attachment');
+    } else {
+      const parts = splitSemi(cd);
+      const disp = (parts[0] || '').toLowerCase();
+      if (disp === 'inline' && (ct.includes('svg') || ct.includes('html') || ct.includes('xml'))) {
+        addRow('err', `[CRITICAL] CD-INLINE: Content-Disposition: inline 搭配可执行类型 (${ct}) 可导致同源 XSS`);
+      } else if (disp !== 'attachment' && disp !== 'inline') {
+        addRow('warn', `[MEDIUM] CD-TYPE: 非标准 disposition 类型: ${disp}`);
+      } else {
+        addRow('ok', `[OK] CD-TYPE: Disposition 类型合法: ${disp}`);
+      }
+      let hasStar = false;
+      for (const p of parts.slice(1)) {
+        const eq = p.indexOf('=');
+        if (eq < 0) continue;
+        const pk = p.slice(0, eq).trim().toLowerCase();
+        let pv = p.slice(eq + 1).trim();
+        if (pv.startsWith('"') && pv.endsWith('"')) pv = pv.slice(1, -1);
+        if (pk === 'filename*') {
+          hasStar = true;
+          const m = pv.match(/^([^']+)'[^']*'(.*)$/);
+          pv = safeDecode(m ? m[2] : pv);
+        } else if (pk === 'filename') {
+          pv = safeDecode(pv);
+        }
+        if (pk === 'filename' || pk === 'filename*') {
+          if (pv.includes('..') || pv.includes('/') || pv.includes('\\')) {
+            addRow('err', `[CRITICAL] CD-TRAVERSAL: 参数 ${pk} 解码后含路径遍历或目录分隔符: ${pv}`);
+          }
+          if (/\.(svg|html?|xhtml|xml|js|mjs|hta)$/i.test(pv) && disp !== 'attachment') {
+            addRow('err', `[HIGH] CD-EXT: 危险可执行扩展名 (${pv}) 未配合 attachment 强制下载`);
+          }
+        }
+      }
+      if (!hasStar && /[^\x20-\x7E]/.test(cd)) {
+        addRow('warn', "[LOW] CD-RFC6266: 检测到非 ASCII 文件名但缺少 RFC 5987/6266 filename*=UTF-8'' 编码");
+      }
+    }
+    if (!xfo && !(hdrs['content-security-policy'] || '').toLowerCase().includes('frame-ancestors')) {
+      addRow('warn', '[LOW] XFO-01: 未设置 X-Frame-Options 或 CSP frame-ancestors，存在点击劫持风险');
+    } else {
+      addRow('ok', '[OK] XFO-01: 已配置点击劫持防护响应头');
+    }
+  }
+  document.getElementById('bRun').onclick = analyze;
+  document.getElementById('bBad').onclick = () => {
+    inp.value = "Content-Type: image/svg+xml\nContent-Disposition: inline; filename*=UTF-8''..%2F..%2Fevil.svg";
+    analyze();
+  };
+  document.getElementById('bGood').onclick = () => {
+    inp.value = "Content-Type: application/pdf\nContent-Disposition: attachment; filename=\"report;v1.pdf\"; filename*=UTF-8''report-2026.pdf\nX-Content-Type-Options: nosniff\nX-Frame-Options: DENY";
+    analyze();
+  };
+  analyze();
+})();
+</script>
+</body>
+</html>

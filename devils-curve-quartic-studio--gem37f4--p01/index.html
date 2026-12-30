@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Devil's Curve 魔鬼四次曲线工作室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#f78166;--hi:#58a6ff}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:14px;max-width:1100px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#090d12}
+  label{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .stat{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0;font-size:13px}
+  .stat span:last-child{font-family:ui-monospace,monospace;color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>魔鬼四次曲线（Devil's Curve, Cramer 1750）极坐标与等值线工作室</h1>
+<p class="sub">隐式方程 y²(y² − a²) = x²(x² − b²)，极坐标 r²(θ) = (a²sin²θ − b²cos²θ) / (sin²θ − cos²θ)，渐近线 y = ±x，默认经典比 a=0.98, b=1.00。</p>
+<div class="grid">
+  <div class="card"><canvas id="cv" width="760" height="520"></canvas></div>
+  <div class="card">
+    <label>纵向参数 a <span id="va">0.98</span></label>
+    <input id="sa" type="range" min="0.40" max="1.60" step="0.02" value="0.98">
+    <label>横向参数 b <span id="vb">1.00</span></label>
+    <input id="sb" type="range" min="0.40" max="1.60" step="0.02" value="1.00">
+    <label>显示视野范围 R <span id="vr">2.4</span></label>
+    <input id="sr" type="range" min="1.4" max="3.6" step="0.1" value="2.4">
+    <div style="margin-top:12px">
+      <div class="stat"><span>x 轴截距 (±b, 0)</span><span id="ix">—</span></div>
+      <div class="stat"><span>y 轴截距 (0, ±a)</span><span id="iy">—</span></div>
+      <div class="stat"><span>中心环形态</span><span id="morph">—</span></div>
+      <div class="stat"><span>临界角 tan²θ_c = b²/a²</span><span id="tc">—</span></div>
+      <div class="stat"><span>渐近线斜率</span><span>±1.000</span></div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const el = id => document.getElementById(id);
+  const sa = el('sa'), sb = el('sb'), sr = el('sr');
+
+  function draw() {
+    const a = +sa.value, b = +sb.value, R = +sr.value;
+    el('va').textContent = a.toFixed(2); el('vb').textContent = b.toFixed(2); el('vr').textContent = R.toFixed(1);
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    const px = Math.min(W, H) * 0.44 / R;
+    ctx.clearRect(0, 0, W, H);
+
+    // Axes & y=±x asymptotes
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.strokeStyle = 'rgba(88,166,255,0.28)'; ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(cx - R * px, cy + R * px); ctx.lineTo(cx + R * px, cy - R * px);
+    ctx.moveTo(cx - R * px, cy - R * px); ctx.lineTo(cx + R * px, cy + R * px);
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // Polar trace split at discontinuities (r^2 < 0 or |cos 2θ| < eps)
+    const N = 2400;
+    ctx.strokeStyle = '#f78166'; ctx.lineWidth = 2.4;
+    let penDown = false;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const th = 2 * Math.PI * i / N;
+      const s2 = Math.sin(th) ** 2, c2 = Math.cos(th) ** 2;
+      const den = s2 - c2;
+      if (Math.abs(den) < 1e-3) { penDown = false; continue; }
+      const r2 = (a * a * s2 - b * b * c2) / den;
+      if (r2 < 0) { penDown = false; continue; }
+      const r = Math.sqrt(r2);
+      if (r > R * 1.6) { penDown = false; continue; }
+      const x = cx + r * Math.cos(th) * px, y = cy - r * Math.sin(th) * px;
+      if (!penDown) { ctx.moveTo(x, y); penDown = true; } else { ctx.lineTo(x, y); }
+    }
+    ctx.stroke();
+
+    // Also mark exact intercepts
+    ctx.fillStyle = '#3fb950';
+    for (const [xx, yy] of [[b,0],[-b,0],[0,a],[0,-a]]) {
+      ctx.beginPath(); ctx.arc(cx + xx * px, cy - yy * px, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    el('ix').textContent = `±${b.toFixed(2)}`;
+    el('iy').textContent = `±${a.toFixed(2)}`;
+    el('morph').textContent = Math.abs(a - b) < 1e-3 ? '退化为圆+十字 (a=b)' : (b > a ? '垂直哑铃双纽环 (b>a)' : '水平哑铃双纽环 (a>b)');
+    el('tc').textContent = (Math.atan(b / a) * 180 / Math.PI).toFixed(2) + '°';
+  }
+  [sa, sb, sr].forEach(i => i.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

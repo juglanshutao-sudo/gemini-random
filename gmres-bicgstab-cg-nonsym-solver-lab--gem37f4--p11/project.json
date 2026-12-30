@@ -1,0 +1,48 @@
+{
+  "slot": "P11",
+  "project_id": "gmres-bicgstab-cg-nonsym-solver-lab--gem37f4--p11",
+  "batch_id": "20261231-gem-37f4",
+  "name": "非对称线性方程组 Krylov 求解器（GMRES/BiCGSTAB/NormalEq-CG/Richardson）12 种子对照实验室",
+  "category": "D",
+  "category_name": "探索研发与对照基准实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 12 个随机种子生成的 40×40 强非对称斜移矩阵（均值 cond(A)=2.29）上对照 4 种迭代求解器至 1e-6 相对残差。V3 修正精确 MatVec 计数后：GMRES 仅需 19.25 次矩阵向量乘，显著优于 BiCGSTAB（26.92, t=-23.000）与 NormalEq-CG（29.67, t=-36.222），Richardson 为 110.25。官方结论：成立。",
+  "references": [
+    {
+      "title": "Saad, Y. & Schultz, M. H. (1986) — GMRES: A Generalized Minimal Residual Algorithm, SIAM J. Sci. Stat. Comput.",
+      "url": "https://epubs.siam.org/doi/10.1137/0907058"
+    },
+    {
+      "title": "van der Vorst, H. A. (1992) — Bi-CGSTAB: A Fast and Smoothly Converging Variant of Bi-CG, SIAM J. Sci. Stat. Comput.",
+      "url": "https://epubs.siam.org/doi/10.1137/0913035"
+    },
+    {
+      "title": "Saad, Y. (2003) — Iterative Methods for Sparse Linear Systems (2nd Ed.)",
+      "url": "https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P11（非对称线性方程组 Krylov 求解器（GMRES/BiCGSTAB/NormalEq-CG/Richardson）12 种子对照实验室）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（experiment.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "3 名独立评审确认统计公式与成立结论无误，同时指出初始 x=0 时冗余计入 1 次 A@0 且 NormalEq-CG 循环内未计残差校验乘法；V3 改为 x=0 零初始化乘法并递推更新残差 res-=alpha*Ap，重跑 12 种子实验并视觉复核图表（GMRES 19.25 vs BiCGSTAB 26.92, t=-23.000；vs NormalEq-CG 29.67, t=-36.222），结论稳健成立。"
+    }
+  ],
+  "official_verdict": "成立"
+}
