@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Trident of Newton 牛顿三叉戟三次代数曲线工作室</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1fr 310px; gap: 18px; }
+  canvas { width: 100%; height: 500px; background: #020617; border: 1px solid #334155; border-radius: 12px; display: block; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+  h1 { margin: 0 0 8px; font-size: 1.2rem; color: #38bdf8; }
+  p { margin: 0 0 12px; font-size: 0.85rem; color: #94a3b8; line-height: 1.45; }
+  label { display: flex; justify-content: space-between; font-size: 0.84rem; margin-top: 8px; }
+  input[type=range] { width: 100%; }
+  .metrics { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 8px; }
+  .k { font-size: 0.72rem; color: #94a3b8; }
+  .v { font-size: 0.92rem; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <canvas id="cv" width="720" height="500"></canvas>
+  </div>
+  <div class="panel">
+    <h1>Trident of Newton 牛顿三叉戟</h1>
+    <p>方程 xy = cx^3 + dx^2 + ex + f（x \neq 0），即 y = cx^2 + dx + e + \frac{f}{x}。虚线为渐近抛物线 y = cx^2 + dx + e 与垂直渐近线 x=0。</p>
+    <label>c (二次项) <span id="vc">0.60</span></label>
+    <input id="c" type="range" min="0.2" max="1.6" step="0.05" value="0.60" />
+    <label>d (一次项) <span id="vd">-0.40</span></label>
+    <input id="d" type="range" min="-2.0" max="2.0" step="0.1" value="-0.40" />
+    <label>e (常数项) <span id="ve">-0.50</span></label>
+    <input id="e" type="range" min="-2.0" max="2.0" step="0.1" value="-0.50" />
+    <label>f (双曲极点) <span id="vf">1.20</span></label>
+    <input id="f" type="range" min="-2.5" max="2.5" step="0.1" value="1.20" />
+    <label>探针 x₀ <span id="vx">1.40</span></label>
+    <input id="x0" type="range" min="-3.5" max="3.5" step="0.05" value="1.40" />
+    <div class="metrics">
+      <div class="card"><div class="k">探针坐标 (x₀, y)</div><div class="v" id="mPt">—</div></div>
+      <div class="card"><div class="k">一阶导 y'(x₀)</div><div class="v" id="mDy">—</div></div>
+      <div class="card"><div class="k">解析曲率 κ(x₀)</div><div class="v" id="mKap">—</div></div>
+      <div class="card"><div class="k">渐近残差 f/x₀</div><div class="v" id="mAsym">—</div></div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const ids = ["c","d","e","f","x0"];
+function val(id) { return parseFloat(document.getElementById(id).value); }
+function yFn(c,d,e,f,x) { return c*x*x + d*x + e + f/x; }
+function dyFn(c,d,f,x) { return 2*c*x + d - f/(x*x); }
+function d2yFn(c,f,x) { return 2*c + 2*f/(x*x*x); }
+
+function draw() {
+  const c = val("c"), d = val("d"), e = val("e"), f = val("f");
+  let x0 = val("x0");
+  if (Math.abs(x0) < 0.15) x0 = x0 >= 0 ? 0.15 : -0.15;
+  document.getElementById("vc").textContent = c.toFixed(2);
+  document.getElementById("vd").textContent = d.toFixed(2);
+  document.getElementById("ve").textContent = e.toFixed(2);
+  document.getElementById("vf").textContent = f.toFixed(2);
+  document.getElementById("vx").textContent = x0.toFixed(2);
+
+  const W = cv.width, H = cv.height, cx = W/2, cy = H/2, sc = 56;
+  const toX = x => cx + x*sc, toY = y => cy - y*sc;
+  ctx.clearRect(0,0,W,H);
+
+  // Grid & axes
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let gx = -6; gx <= 6; gx++) { ctx.beginPath(); ctx.moveTo(toX(gx),0); ctx.lineTo(toX(gx),H); ctx.stroke(); }
+  for (let gy = -4; gy <= 4; gy++) { ctx.beginPath(); ctx.moveTo(0,toY(gy)); ctx.lineTo(W,toY(gy)); ctx.stroke(); }
+  ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(W,cy); ctx.stroke();
+
+  // Vertical asymptote x = 0 & asymptotic parabola y = c x^2 + d x + e
+  ctx.save(); ctx.setLineDash([6,5]); ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+  ctx.strokeStyle = "#94a3b8";
+  ctx.beginPath();
+  for (let i=0; i<=300; i++) {
+    const x = -6 + 12*i/300, y = c*x*x + d*x + e;
+    if (i===0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+  }
+  ctx.stroke(); ctx.restore();
+
+  // Curve branches (left x < 0, right x > 0)
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.4;
+  for (const [xa, xb] of [[-6.0, -0.08], [0.08, 6.0]]) {
+    ctx.beginPath(); let started = false;
+    for (let i=0; i<=400; i++) {
+      const x = xa + (xb - xa)*i/400, y = yFn(c,d,e,f,x);
+      if (Math.abs(y) > 9) { started = false; continue; }
+      if (!started) { ctx.moveTo(toX(x), toY(y)); started = true; }
+      else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.stroke();
+  }
+
+  // Probe & tangent
+  const y0 = yFn(c,d,e,f,x0), dy = dyFn(c,d,f,x0), d2y = d2yFn(c,f,x0);
+  const kappa = Math.abs(d2y) / Math.pow(1 + dy*dy, 1.5);
+  const dxT = 0.8 / Math.hypot(1, dy), dyT = dy * dxT;
+  ctx.strokeStyle = "#fb7185"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(toX(x0-dxT), toY(y0-dyT)); ctx.lineTo(toX(x0+dxT), toY(y0+dyT)); ctx.stroke();
+  ctx.fillStyle = "#fb7185"; ctx.beginPath(); ctx.arc(toX(x0), toY(y0), 5.5, 0, Math.PI*2); ctx.fill();
+
+  document.getElementById("mPt").textContent = `(${x0.toFixed(2)}, ${y0.toFixed(2)})`;
+  document.getElementById("mDy").textContent = dy.toFixed(4);
+  document.getElementById("mKap").textContent = kappa.toFixed(4);
+  document.getElementById("mAsym").textContent = (f/x0).toFixed(4);
+}
+ids.forEach(id => document.getElementById(id).addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

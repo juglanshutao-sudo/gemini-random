@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Statue Park 4×4 几何块逻辑谜题实验室</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; padding: 24px; }
+  .box { max-width: 560px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 20px; }
+  h1 { margin: 0 0 8px; font-size: 1.25rem; color: #34d399; }
+  p { margin: 0 0 14px; font-size: 0.86rem; color: #cbd5e1; line-height: 1.5; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 6px; justify-content: center; margin: 16px 0; }
+  .cell { width: 72px; height: 72px; border-radius: 8px; border: 2px solid #475569; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .w { background: #f8fafc; }
+  .b { background: #1e293b; border-color: #34d399; }
+  .dot-b { width: 22px; height: 22px; border-radius: 50%; background: #020617; border: 2px solid #34d399; }
+  .dot-w { width: 22px; height: 22px; border-radius: 50%; background: #ffffff; border: 2px solid #334155; }
+  .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+  button.sec { background: #334155; }
+  .status { margin-top: 14px; padding: 10px 12px; border-radius: 8px; background: #0f172a; font-size: 0.88rem; text-align: center; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Statue Park 4×4 逻辑谜题实验室</h1>
+  <p>骨牌库：<strong>1 块 L 型三格骨牌 + 1 块 I 型三格骨牌</strong>（允许旋转与镜像）。规则：① 两块黑骨牌互不正交接触；② 黑圆必黑、白圆必白；③ 所有白格四连通。</p>
+  <div class="bar">
+    <button onclick="load(0)">关卡 SP-1 (唯一解)</button>
+    <button onclick="load(1)">关卡 SP-2 (唯一解)</button>
+    <button class="sec" onclick="clearGrid()">清空</button>
+    <button class="sec" onclick="showSol()">显示唯一解</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">点击格子放置或移除黑色骨牌</div>
+</div>
+<script>
+const PUZZLES = [
+  { id: "SP-1", clues: {"1,0":1,"3,1":0,"0,1":1,"3,3":1,"3,0":0}, sol: [[0,0],[0,1],[1,0],[1,3],[2,3],[3,3]] },
+  { id: "SP-2", clues: {"2,1":0,"2,2":0,"0,3":1,"1,1":1,"2,0":1}, sol: [[0,3],[1,0],[1,1],[1,3],[2,0],[2,3]] }
+];
+let cur = 0, board = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+
+function shapeType(cells) {
+  if (cells.length !== 3) return "OTHER";
+  const rs = cells.map(p=>p[0]), cs = cells.map(p=>p[1]);
+  const dr = Math.max(...rs)-Math.min(...rs), dc = Math.max(...cs)-Math.min(...cs);
+  if ((dr === 2 && dc === 0) || (dr === 0 && dc === 2)) return "I3";
+  if (dr === 1 && dc === 1) return "L3";
+  return "OTHER";
+}
+function check() {
+  const seen = Array.from({length:4}, () => Array(4).fill(false));
+  const blkComps = [], whtComps = [];
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) if (!seen[r][c]) {
+    const col = board[r][c], q = [[r,c]], cells = [];
+    seen[r][c] = true;
+    while (q.length) {
+      const [cr,cc] = q.pop(); cells.push([cr,cc]);
+      for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nr = cr+dr, nc = cc+dc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4 && !seen[nr][nc] && board[nr][nc]===col) { seen[nr][nc]=true; q.push([nr,nc]); }
+      }
+    }
+    if (col === 1) blkComps.push(cells); else whtComps.push(cells);
+  }
+  const errs = [];
+  for (const [k,v] of Object.entries(PUZZLES[cur].clues)) {
+    const [r,c] = k.split(",").map(Number);
+    if (board[r][c] !== v) errs.push(`(${r+1},${c+1}) 圆点约束未满足`);
+  }
+  const types = blkComps.map(shapeType).sort().join(",");
+  if (types !== "I3,L3") errs.push(`黑色连通块需恰好为 1 块 I3 与 1 块 L3（当前: ${types || "无"}）`);
+  if (whtComps.length !== 1) errs.push(`白格必须四连通为单一区域（当前 ${whtComps.length} 块）`);
+  const el = document.getElementById("status");
+  if (errs.length === 0) { el.textContent = `PASS! 关卡 ${PUZZLES[cur].id} 满足全部 Statue Park 约束。`; el.style.color = "#4ade80"; }
+  else { el.textContent = errs[0]; el.style.color = "#f87171"; }
+}
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) {
+    const d = document.createElement("div");
+    d.className = "cell " + (board[r][c] ? "b" : "w");
+    const cl = PUZZLES[cur].clues[`${r},${c}`];
+    if (cl === 1) d.innerHTML = '<div class="dot-b"></div>';
+    else if (cl === 0) d.innerHTML = '<div class="dot-w"></div>';
+    d.onclick = () => { board[r][c] ^= 1; render(); check(); };
+    g.appendChild(d);
+  }
+}
+function load(i) { cur = i; clearGrid(); }
+function clearGrid() { board = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]; render(); check(); }
+function showSol() {
+  board = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+  for (const [r,c] of PUZZLES[cur].sol) board[r][c] = 1;
+  render(); check();
+}
+load(0);
+</script>
+</body>
+</html>

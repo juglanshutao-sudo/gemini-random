@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Accept-Language (RFC 9110 / RFC 4647) 语言协商调试器</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; padding: 24px; }
+  .wrap { max-width: 880px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 18px; }
+  h1 { margin: 0 0 8px; font-size: 1.2rem; color: #38bdf8; }
+  label { display: block; font-size: 0.84rem; color: #cbd5e1; margin: 10px 0 4px; }
+  input, select { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 8px; padding: 8px 10px; font-family: monospace; }
+  .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; font-weight: 700; font-size: 0.88rem; margin-bottom: 10px; }
+  .ok { background: #065f46; color: #a7f3d0; }
+  .err { background: #991b1b; color: #fecaca; }
+  .log { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: monospace; font-size: 0.82rem; white-space: pre-wrap; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Accept-Language 协商调试器</h1>
+    <label>Accept-Language 请求头</label>
+    <input id="hdr" value="zh-Hans-CN;q=0.9, ja-JP;q=0.8, en-US;q=0.7, *;q=0.1" />
+    <label>服务端可用语言（逗号分隔）</label>
+    <input id="srv" value="en, zh-Hans, ja, fr-FR" />
+    <label>RFC 4647 匹配模式</label>
+    <select id="mode">
+      <option value="lookup">Lookup 回退匹配 (§3.4: zh-Hans-CN → zh-Hans → zh)</option>
+      <option value="basic">Basic Filtering 前缀匹配 (§3.3.1)</option>
+    </select>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:1.05rem;">协商诊断结果</h2>
+    <div id="badge" class="badge ok">200 OK</div>
+    <div id="trace" class="log"></div>
+  </div>
+</div>
+<script>
+const Q_RE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
+const LANG_RE = /^(?:\*|[A-Za-z]{1,8}(?:-[A-Za-z0-9]{1,8})*)$/;
+
+function parseAcceptLanguage(header) {
+  const raw = (header || "").trim();
+  if (!raw) return { empty: true, ranges: [], error: null };
+  const ranges = [];
+  for (const segRaw of raw.split(",")) {
+    const seg = segRaw.trim();
+    if (!seg) continue;
+    const parts = seg.split(";").map(s => s.trim());
+    const tag = parts[0].toLowerCase();
+    if (!LANG_RE.test(tag)) {
+      return { empty: false, ranges: [], error: `非法 BCP 47 language-range: '${parts[0]}'` };
+    }
+    let q = 1.0, seenQ = false;
+    for (let i = 1; i < parts.length; i++) {
+      const m = /^q=(.+)$/i.exec(parts[i]);
+      if (!m || !Q_RE.test(m[1])) {
+        return { empty: false, ranges: [], error: `非法 qvalue '${parts[i]}'（RFC 9110 §12.4.2）` };
+      }
+      if (seenQ) {
+        return { empty: false, ranges: [], error: `同一语言项存在重复 q 参数: '${seg}'` };
+      }
+      seenQ = true;
+      q = parseFloat(m[1]);
+    }
+    ranges.push({ tag, q });
+  }
+  return { empty: ranges.length === 0, ranges, error: null };
+}
+
+function lookupFallbacks(tag) {
+  const sub = tag.split("-");
+  const out = [];
+  for (let len = sub.length; len >= 1; len--) {
+    const cur = sub.slice(0, len);
+    // RFC 4647 §3.4: strip trailing singleton subtag (length 1) if present
+    if (cur.length > 1 && cur[cur.length - 1].length === 1) continue;
+    out.push(cur.join("-"));
+  }
+  return out;
+}
+
+function negotiateLanguage(header, serverSupported, mode = "lookup") {
+  const parsed = parseAcceptLanguage(header);
+  const trace = [];
+  if (parsed.error) {
+    return { status: 400, selected: null, label: "400 Bad Request", cls: "err", trace: [`解析失败: ${parsed.error}`] };
+  }
+  const srv = serverSupported.map(s => s.trim()).filter(Boolean);
+  const srvMap = new Map(srv.map(s => [s.toLowerCase(), s]));
+  if (parsed.empty) {
+    const def = srv[0] || "en";
+    trace.push("Accept-Language 为空 -> 使用服务端默认语言: " + def);
+    return { status: 200, selected: def, label: `200 OK (Content-Language: ${def})`, cls: "ok", trace };
+  }
+  const ordered = parsed.ranges
+    .map((r, idx) => ({ ...r, idx }))
+    .sort((a, b) => (b.q - a.q) || (a.idx - b.idx));
+
+  const rejected = new Set(ordered.filter(r => r.q === 0).map(r => r.tag));
+  for (const r of ordered) {
+    trace.push(`范围: ${r.tag} ; q=${r.q.toFixed(3)}`);
+  }
+
+  for (const r of ordered) {
+    if (r.q <= 0) continue;
+    if (r.tag === "*") {
+      const cand = srv.find(s => ![...rejected].some(r => s.toLowerCase() === r || s.toLowerCase().startsWith(r + '-')));
+      if (cand) {
+        trace.push(`通配符 * 命中服务端首选未拒绝语言: ${cand} (Vary: Accept-Language)`);
+        return { status: 200, selected: cand, label: `200 OK (Content-Language: ${cand})`, cls: "ok", trace };
+      }
+      continue;
+    }
+    if (mode === "lookup") {
+      const chain = lookupFallbacks(r.tag);
+      trace.push(`Lookup 回退链 (${r.tag}): ${chain.join(" -> ")}`);
+      for (const candTag of chain) {
+        if (rejected.has(candTag)) continue;
+        if (srvMap.has(candTag)) {
+          const hit = srvMap.get(candTag);
+          trace.push(`命中: ${hit} (q=${r.q.toFixed(3)}, Vary: Accept-Language)`);
+          return { status: 200, selected: hit, label: `200 OK (Content-Language: ${hit})`, cls: "ok", trace };
+        }
+      }
+    } else {
+      const hit = srv.find(s => {
+        const low = s.toLowerCase();
+        return !rejected.has(low) && (low === r.tag || low.startsWith(r.tag + "-"));
+      });
+      if (hit) {
+        trace.push(`Basic Filtering 前缀命中: ${r.tag} -> ${hit} (q=${r.q.toFixed(3)}, Vary: Accept-Language)`);
+        return { status: 200, selected: hit, label: `200 OK (Content-Language: ${hit})`, cls: "ok", trace };
+      }
+    }
+  }
+  trace.push("无可用语言匹配（或均被 q=0 拒绝）-> 返回 406 Not Acceptable。");
+  return { status: 406, selected: null, label: "406 Not Acceptable", cls: "err", trace };
+}
+
+function run() {
+  const res = negotiateLanguage(
+    document.getElementById("hdr").value,
+    document.getElementById("srv").value.split(","),
+    document.getElementById("mode").value
+  );
+  const b = document.getElementById("badge");
+  b.textContent = res.label;
+  b.className = "badge " + res.cls;
+  document.getElementById("trace").textContent = res.trace.join("\n");
+}
+["hdr","srv","mode"].forEach(id => document.getElementById(id).addEventListener("input", run));
+run();
+</script>
+</body>
+</html>

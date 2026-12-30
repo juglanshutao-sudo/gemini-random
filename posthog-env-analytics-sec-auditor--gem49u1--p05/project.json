@@ -1,0 +1,48 @@
+{
+  "slot": "P05",
+  "project_id": "posthog-env-analytics-sec-auditor--gem49u1--p05",
+  "batch_id": "20261231-gem-49u1",
+  "name": "PostHog 自托管产品分析平台 .env 生产安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_posthog.py",
+  "summary": "面向 PostHog 自托管部署的 10 项生产 .env 安全审计器（覆盖 SECRET_KEY、DEBUG、DATABASE_URL 强密码与 sslmode 白名单、REDIS rediss://、IS_BEHIND_PROXY、SITE_URL HTTPS 等）。",
+  "references": [
+    {
+      "title": "PostHog Self-Host Environment Variables",
+      "url": "https://posthog.com/docs/self-host/configure/environment-variables"
+    },
+    {
+      "title": "PostHog Securing Your Instance",
+      "url": "https://posthog.com/docs/self-host/configure/securing-posthog"
+    },
+    {
+      "title": "OWASP Configuration Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Configuration_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 768 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮自测。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "按评审员 #2 意见升级 PH-006 为 parse_qs 严格 sslmode 白名单（拦截 prefer/allow 降级）并修复自测 URL 中 %23 密码编码，--self-test 全通过。"
+    }
+  ],
+  "demand_evidence": "PostHog 自托管文档明确要求生产环境更换默认 SECRET_KEY、关闭 DEBUG、强制 PostgreSQL TLS (sslmode=require) 与 Redis 鉴权加密，社区频繁出现因 sslmode=prefer 降级或弱密钥导致的数据泄露风险。"
+}
