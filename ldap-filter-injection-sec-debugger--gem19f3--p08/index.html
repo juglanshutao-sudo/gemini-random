@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>RFC 4515 LDAP 查询过滤器离线语法树解析与注入风险调试器</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; padding: 20px; max-width: 960px; margin-inline: auto; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #38bdf8; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+  textarea { width: 100%; height: 90px; background: #0b1120; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; box-sizing: border-box; }
+  .bar { display: flex; gap: 10px; margin: 10px 0 14px; flex-wrap: wrap; }
+  button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  button.primary { background: #0284c7; border-color: #0284c7; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { background: #131c31; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 15px; color: #93c5fd; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; font-family: ui-monospace, monospace; color: #cbd5e1; }
+  .finding { padding: 8px; border-radius: 6px; margin-bottom: 8px; font-size: 13px; border-left: 4px solid; }
+  .err { background: #3b0a0a; border-color: #ef4444; }
+  .warn { background: #3b2607; border-color: #f59e0b; }
+  .ok { background: #063522; border-color: #10b981; }
+</style>
+</head>
+<body>
+<h1>RFC 4515 LDAP 查询过滤器离线语法树解析与注入风险调试器</h1>
+<div class="sub">纯浏览器本地零上传：递归下降 RFC 4515 解析器，检测鉴权绕过通配符、永真逻辑注入、未转义 NUL 字节与敏感属性枚举（CWE-90）</div>
+<textarea id="inp">(&(uid=admin)(|(userPassword=*)(objectClass=*)))</textarea>
+<div class="bar">
+  <button class="primary" id="runBtn">解析并审计</button>
+  <button id="exBad">加载高危注入样例</button>
+  <button id="exGood">加载安全查询样例</button>
+  <button id="escBtn">转义输入值 (RFC 4515)</button>
+</div>
+<div class="grid">
+  <div class="card"><h2>安全审计发现</h2><div id="findings"></div></div>
+  <div class="card"><h2>RFC 4515 抽象语法树 (AST)</h2><pre id="ast"></pre></div>
+</div>
+<script>
+function escapeRfc4515(val) {
+  return String(val).replace(/[\\*()\0]/g, ch => {
+    const hex = ch.charCodeAt(0).toString(16).padStart(2, '0');
+    return '\\' + hex;
+  });
+}
+
+function parseFilter(src) {
+  let i = 0;
+  function skipWs() { while (i < src.length && /\s/.test(src[i])) i++; }
+  function parseNode() {
+    skipWs();
+    if (src[i] !== '(') throw new Error(`位置 ${i}: 期望 '('`);
+    i++;
+    if (i >= src.length) throw new Error('意外结束');
+    const ch = src[i];
+    if (ch === '&' || ch === '|' || ch === '!') {
+      i++;
+      const children = [];
+      skipWs();
+      while (i < src.length && src[i] === '(') {
+        children.push(parseNode());
+        skipWs();
+      }
+      if (src[i] !== ')') throw new Error(`位置 ${i}: 组合过滤器缺少闭合 ')'`);
+      i++;
+      if (ch === '!' && children.length !== 1) throw new Error("否定过滤器 '!' 必须恰好包含 1 个子节点");
+      if ((ch === '&' || ch === '|') && children.length === 0) throw new Error(`组合过滤器 '${ch}' 至少需要 1 个子节点`);
+      return {type: 'logic', op: ch, children};
+    }
+    const start = i;
+    while (i < src.length && src[i] !== ')' && src[i] !== '(') i++;
+    if (src[i] !== ')') throw new Error(`位置 ${i}: 项过滤器存在未闭合或未转义括号`);
+    const body = src.slice(start, i);
+    i++;
+    const m = body.match(/^([A-Za-z0-9;._:-]+)(>=|<=|~=|:=|=)(.*)$/s);
+    if (!m) throw new Error(`非法过滤项语法: (${body})`);
+    return {type: 'item', attr: m[1], op: m[2], value: m[3]};
+  }
+  const ast = parseNode();
+  skipWs();
+  if (i < src.length) throw new Error(`位置 ${i}: 过滤器末尾存在多余尾随内容（疑似闭合注入）: ${src.slice(i)}`);
+  return ast;
+}
+
+function auditAst(ast, raw) {
+  const findings = [];
+  if (/\\00|\x00/.test(raw)) {
+    findings.push({sev: 'err', code: 'LDAP-001', msg: '检测到 NUL 字节 (\\00)，可能触发后端 C 字符串截断绕过。'});
+  }
+  const sensitiveAttrs = new Set(['userpassword', 'unicodepwd', 'sambantpassword', 'ntpassword', 'shadowlastchange']);
+  function walk(node, parentOp) {
+    if (node.type === 'logic') {
+      function hasTautologyWildcard(n) {
+        if (n.type === 'item') return n.op === '=' && n.value === '*';
+        if (n.op === '&') return n.children.every(hasTautologyWildcard);
+        if (n.op === '|') return n.children.some(hasTautologyWildcard);
+        return false;
+      }
+      if (node.op === '|' && node.children.some(hasTautologyWildcard)) {
+        findings.push({sev: 'err', code: 'LDAP-002', msg: '析取条件 (|...) 中包含存在性通配符 (*)，构成典型永真鉴权绕过（CWE-90）。'});
+      }
+      if (node.op === '&' && node.children.length === 1) {
+        findings.push({sev: 'warn', code: 'LDAP-005', msg: '单子节点 (&(...)) 常见于尾部注释/截断注入痕迹。'});
+      }
+      node.children.forEach(c => walk(c, node.op));
+    } else {
+      const attrLow = node.attr.toLowerCase();
+      if (sensitiveAttrs.has(attrLow)) {
+        if (/\*/.test(node.value) && node.value !== '*') {
+          findings.push({sev: 'err', code: 'LDAP-006', msg: `对敏感凭据属性 ${node.attr} 使用前缀/子串通配符 (${node.value})，存在逐字符盲注枚举风险。`});
+        } else {
+          findings.push({sev: 'err', code: 'LDAP-003', msg: `过滤条件直接查询敏感凭据属性 ${node.attr}，易导致盲注凭据枚举。`});
+        }
+      }
+      if (node.value === '*' && parentOp !== '&') {
+        findings.push({sev: 'warn', code: 'LDAP-004', msg: `属性 ${node.attr}=* 使用无约束全通配匹配，可能导致全目录数据泄露或 DoS。`});
+      }
+      const badEsc = node.value.match(/\\(?![0-9a-fA-F]{2})/);
+      if (badEsc) {
+        findings.push({sev: 'err', code: 'LDAP-007', msg: `属性 ${node.attr} 含非法反斜杠转义（RFC 4515 要求 \\XX 两位十六进制）。`});
+      }
+    }
+  }
+  walk(ast, null);
+  return findings;
+}
+
+function run() {
+  const raw = document.getElementById('inp').value.trim();
+  const fEl = document.getElementById('findings');
+  const astEl = document.getElementById('ast');
+  fEl.innerHTML = '';
+  try {
+    const ast = parseFilter(raw);
+    astEl.textContent = JSON.stringify(ast, null, 2);
+    const fs = auditAst(ast, raw);
+    if (fs.length === 0) {
+      fEl.innerHTML = '<div class="finding ok">PASS：语法符合 RFC 4515，未发现注入或敏感属性枚举风险。</div>';
+    } else {
+      fs.forEach(f => {
+        const d = document.createElement('div');
+        d.className = 'finding ' + f.sev;
+        d.textContent = `[${f.code}] ${f.msg}`;
+        fEl.appendChild(d);
+      });
+    }
+  } catch (e) {
+    astEl.textContent = '解析失败';
+    fEl.innerHTML = `<div class="finding err">[LDAP-SYNTAX] ${e.message}</div>`;
+  }
+}
+
+document.getElementById('runBtn').addEventListener('click', run);
+document.getElementById('exBad').addEventListener('click', () => {
+  document.getElementById('inp').value = '(&(uid=admin)(|(userPassword=a*)(objectClass=*)))';
+  run();
+});
+document.getElementById('exGood').addEventListener('click', () => {
+  document.getElementById('inp').value = '(&(objectClass=inetOrgPerson)(uid=alice.chen)(departmentNumber=eng-04))';
+  run();
+});
+document.getElementById('escBtn').addEventListener('click', () => {
+  const v = document.getElementById('inp').value;
+  alert('RFC 4515 安全转义值：\n' + escapeRfc4515(v));
+});
+run();
+</script>
+</body>
+</html>

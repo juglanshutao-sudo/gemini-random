@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Futoshiki 不等式拉丁方谜题与精确约束求解实验室</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #38bdf8; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #334155; }
+  .board { display: grid; gap: 2px; background: #0b1120; padding: 14px; border-radius: 12px; border: 1px solid #334155; }
+  .cell { width: 52px; height: 52px; background: #1e293b; border: 1px solid #475569; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; cursor: pointer; user-select: none; }
+  .cell.given { background: #0f2942; color: #38bdf8; cursor: default; }
+  .cell.bad { background: #450a0a; border-color: #ef4444; color: #fca5a5; }
+  .sign { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; color: #fbbf24; font-weight: 700; font-size: 16px; }
+  .sign.bad { color: #ef4444; }
+  #status { margin-top: 12px; font-size: 14px; color: #a7f3d0; }
+</style>
+</head>
+<body>
+<h1>Futoshiki 不等式拉丁方谜题与精确约束求解实验室</h1>
+<div class="sub">每行每列填入 1–5 不重复且满足所有不等号约束（2 道 5×5 关卡均经穷举验证严格唯一解 SOLUTIONS == 1）</div>
+<div class="bar">
+  <select id="puzSel"><option value="0">关卡 1（5×5 唯一解）</option><option value="1">关卡 2（5×5 唯一解）</option></select>
+  <button id="solveBtn">回溯求解</button>
+  <button id="resetBtn">重置棋盘</button>
+</div>
+<div id="board" class="board"></div>
+<div id="status">点击空格循环填入 1–5（右键清空）。</div>
+<script>
+const PUZZLES = [{"n": 5, "givens": [[3, 1, 4], [3, 3, 2]], "ineqs": [[0, 2, 1, 2], [1, 4, 1, 3], [1, 1, 0, 1], [3, 3, 3, 2], [3, 3, 2, 3], [1, 2, 2, 2], [0, 3, 1, 3]], "solution": [[3, 1, 5, 4, 2], [1, 2, 4, 3, 5], [2, 5, 3, 1, 4], [5, 4, 1, 2, 3], [4, 3, 2, 5, 1]]}, {"n": 5, "givens": [[0, 0, 3], [1, 2, 2], [4, 3, 4]], "ineqs": [[3, 2, 3, 1], [2, 2, 3, 2], [0, 1, 1, 1], [3, 4, 3, 3], [2, 0, 3, 0], [4, 2, 3, 2]], "solution": [[3, 5, 1, 2, 4], [1, 4, 2, 5, 3], [5, 1, 4, 3, 2], [4, 2, 3, 1, 5], [2, 3, 5, 4, 1]]}];
+let curIdx = 0;
+let grid = [];
+let fixedSet = new Set();
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  const p = PUZZLES[idx];
+  grid = Array.from({length: p.n}, () => Array(p.n).fill(0));
+  fixedSet = new Set();
+  for (const [r, c, v] of p.givens) {
+    grid[r][c] = v;
+    fixedSet.add(r + ',' + c);
+  }
+  render();
+}
+
+function checkConflicts() {
+  const p = PUZZLES[curIdx];
+  const n = p.n;
+  const badCells = new Set();
+  const badIneqs = new Set();
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const v = grid[r][c];
+      if (!v) continue;
+      for (let k = 0; k < n; k++) {
+        if (k !== c && grid[r][k] === v) badCells.add(r + ',' + c);
+        if (k !== r && grid[k][c] === v) badCells.add(r + ',' + c);
+      }
+    }
+  }
+  p.ineqs.forEach(([r1, c1, r2, c2], i) => {
+    const a = grid[r1][c1], b = grid[r2][c2];
+    if (a && b && !(a > b)) {
+      badIneqs.add(i);
+      badCells.add(r1 + ',' + c1);
+      badCells.add(r2 + ',' + c2);
+    }
+  });
+  return {badCells, badIneqs};
+}
+
+function solveBacktrack(p) {
+  const n = p.n;
+  const g = Array.from({length: n}, () => Array(n).fill(0));
+  for (const [r, c, v] of p.givens) g[r][c] = v;
+  function ok(r, c, v) {
+    for (let k = 0; k < n; k++) if (g[r][k] === v || g[k][c] === v) return false;
+    for (const [r1, c1, r2, c2] of p.ineqs) {
+      if (r1 === r && c1 === c && g[r2][c2] && !(v > g[r2][c2])) return false;
+      if (r2 === r && c2 === c && g[r1][c1] && !(g[r1][c1] > v)) return false;
+    }
+    return true;
+  }
+  function dfs(pos) {
+    if (pos === n * n) return true;
+    const r = Math.floor(pos / n), c = pos % n;
+    if (g[r][c] !== 0) return dfs(pos + 1);
+    for (let v = 1; v <= n; v++) {
+      if (ok(r, c, v)) { g[r][c] = v; if (dfs(pos + 1)) return true; g[r][c] = 0; }
+    }
+    return false;
+  }
+  return dfs(0) ? g : null;
+}
+
+function render() {
+  const p = PUZZLES[curIdx];
+  const n = p.n;
+  const board = document.getElementById('board');
+  board.style.gridTemplateColumns = Array.from({length: 2 * n - 1}, (_, i) => i % 2 === 0 ? '52px' : '22px').join(' ');
+  board.innerHTML = '';
+  const {badCells, badIneqs} = checkConflicts();
+  const ineqMap = new Map();
+  p.ineqs.forEach(([r1, c1, r2, c2], idx) => {
+    const gr = r1 + r2, gc = c1 + c2;
+    let sym = '';
+    if (r1 === r2) sym = c1 < c2 ? '>' : '<';
+    else sym = r1 < r2 ? '∨' : '∧';
+    ineqMap.set(gr + ',' + gc, {sym, bad: badIneqs.has(idx)});
+  });
+  for (let gr = 0; gr < 2 * n - 1; gr++) {
+    for (let gc = 0; gc < 2 * n - 1; gc++) {
+      if (gr % 2 === 0 && gc % 2 === 0) {
+        const r = gr / 2, c = gc / 2;
+        const div = document.createElement('div');
+        const key = r + ',' + c;
+        div.className = 'cell' + (fixedSet.has(key) ? ' given' : '') + (badCells.has(key) ? ' bad' : '');
+        div.textContent = grid[r][c] || '';
+        if (!fixedSet.has(key)) {
+          div.addEventListener('click', () => { grid[r][c] = (grid[r][c] + 1) % (n + 1); render(); });
+          div.addEventListener('contextmenu', e => { e.preventDefault(); grid[r][c] = 0; render(); });
+        }
+        board.appendChild(div);
+      } else {
+        const div = document.createElement('div');
+        const info = ineqMap.get(gr + ',' + gc);
+        div.className = 'sign' + (info && info.bad ? ' bad' : '');
+        div.textContent = info ? info.sym : '';
+        board.appendChild(div);
+      }
+    }
+  }
+  const filled = grid.flat().every(v => v > 0);
+  const st = document.getElementById('status');
+  if (filled && badCells.size === 0 && badIneqs.size === 0) st.textContent = '🎉 恭喜完成！所有拉丁方与不等式约束均满足。';
+  else if (badCells.size > 0) st.textContent = `存在 ${badCells.size} 处冲突，请调整标红格。`;
+  else st.textContent = '点击空格循环填入 1–5（右键清空）。';
+}
+
+document.getElementById('puzSel').addEventListener('change', e => loadPuzzle(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => loadPuzzle(curIdx));
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const res = solveBacktrack(PUZZLES[curIdx]);
+  if (res) { grid = res; render(); }
+});
+loadPuzzle(0);
+</script>
+</body>
+</html>

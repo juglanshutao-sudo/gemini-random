@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "ldap-filter-injection-sec-debugger--gem19f3--p08",
+  "batch_id": "20261230-gem-19f3",
+  "name": "RFC 4515 LDAP 查询过滤器离线语法树解析与注入风险调试器",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯浏览器本地零上传 RFC 4515 LDAP 过滤器递归下降 AST 解析器与安全调试工具，检测 NUL 截断、嵌套析取永真鉴权绕过、敏感凭据属性盲注枚举、非法转义序列并提供安全转义工具。",
+  "references": [
+    {
+      "title": "RFC 4515 — Lightweight Directory Access Protocol (LDAP): String Representation of Search Filters",
+      "url": "https://datatracker.ietf.org/doc/html/rfc4515"
+    },
+    {
+      "title": "OWASP LDAP Injection Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html"
+    },
+    {
+      "title": "MITRE CWE-90 — Improper Neutralization of Special Elements used in an LDAP Query",
+      "url": "https://cwe.mitre.org/data/definitions/90.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 288 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-19f3。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #1（MAJOR）：V1 第 87 行字符串字面量 (\\00) 缺少双反斜杠导致渲染出真实 NUL 字节；LDAP-002 仅检直接子节点漏报嵌套 (|(uid=admin)(&(objectClass=*)))；敏感属性通配同时触发 LDAP-003 与 LDAP-006 产生重复告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "修正第 87 行转义为 (\\\\00)、升级 LDAP-002 递归检测嵌套析取永真通配、去重敏感属性 LDAP-003/006 分支，并通过 Node.js vm.Script 语法核验。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "企业目录服务（Active Directory / OpenLDAP）鉴权与搜索过滤器极易因未转义用户输入触发 CWE-90 LDAP 注入，离线 AST 调试器可避免将生产目录查询泄露给第三方在线工具。"
+}

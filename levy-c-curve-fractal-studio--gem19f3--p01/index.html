@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lévy C-Curve L-System 连续分形曲线工作室</title>
+<style>
+  body { margin: 0; background: #0b1020; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #38bdf8; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; background: #131c31; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; border: 1px solid #1e293b; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #070b16; border-radius: 12px; border: 1px solid #1e293b; box-shadow: 0 10px 30px rgba(0,0,0,0.45); }
+  button { background: #0284c7; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button:hover { background: #0369a1; }
+  .stats { margin-top: 8px; font-size: 12px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Lévy C-Curve L-System 连续分形曲线工作室</h1>
+<div class="sub">重写规则：F → +F−−F+（旋转角 45°），每次迭代线段数 2ⁿ、尺度因子 1/√2、边界 Hausdorff 维数 ≈ 1.9340</div>
+<div class="controls">
+  <label>阶数 n: <input id="order" type="range" min="0" max="14" value="11"><span id="orderVal">11</span></label>
+  <label>绘制进度: <input id="prog" type="range" min="1" max="100" value="100"><span id="progVal">100%</span></label>
+  <label>色彩: <select id="palette"><option value="rainbow">彩虹相位</option><option value="cyan">青蓝渐变</option><option value="gold">琥珀暖金</option></select></label>
+  <button id="animBtn">播放生长动画</button>
+  <button id="exportBtn">导出 PNG</button>
+</div>
+<canvas id="cv" width="820" height="560"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const orderEl = document.getElementById('order');
+const progEl = document.getElementById('prog');
+const paletteEl = document.getElementById('palette');
+let points = [];
+let animId = null;
+
+function generateLevyPoints(n) {
+  let pts = [{x: 0, y: 0}, {x: 1, y: 0}];
+  for (let step = 0; step < n; step++) {
+    const next = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      // Rotate midpoint vector by +45 deg and scale by 1/sqrt(2): (dx - dy)/2, (dx + dy)/2
+      const mx = a.x + (dx - dy) * 0.5;
+      const my = a.y + (dx + dy) * 0.5;
+      next.push({x: mx, y: my}, b);
+    }
+    pts = next;
+  }
+  return pts;
+}
+
+function getColor(t, mode) {
+  if (mode === 'rainbow') return `hsl(${(t * 300 + 180) % 360}, 88%, 62%)`;
+  if (mode === 'cyan') return `hsl(${190 + t * 45}, 85%, ${45 + t * 25}%)`;
+  return `hsl(${32 + t * 24}, 92%, ${48 + t * 20}%)`;
+}
+
+function render() {
+  const n = parseInt(orderEl.value, 10);
+  const pct = parseInt(progEl.value, 10) / 100;
+  document.getElementById('orderVal').textContent = n;
+  document.getElementById('progVal').textContent = Math.round(pct * 100) + '%';
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (points.length < 2) return;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  const pad = 42;
+  const spanX = Math.max(maxX - minX, 1e-6), spanY = Math.max(maxY - minY, 1e-6);
+  const scale = Math.min((cv.width - 2 * pad) / spanX, (cv.height - 2 * pad) / spanY);
+  const ox = (cv.width - spanX * scale) / 2 - minX * scale;
+  const oy = (cv.height - spanY * scale) / 2 - minY * scale;
+
+  const totalSegs = points.length - 1;
+  const drawSegs = Math.max(1, Math.floor(totalSegs * pct));
+  const mode = paletteEl.value;
+  ctx.lineWidth = n >= 12 ? 1.0 : (n >= 9 ? 1.4 : 2.2);
+  ctx.lineCap = 'round';
+  const batch = Math.max(1, Math.floor(totalSegs / 240));
+  for (let i = 0; i < drawSegs; i += batch) {
+    const end = Math.min(drawSegs, i + batch);
+    ctx.beginPath();
+    ctx.strokeStyle = getColor(i / totalSegs, mode);
+    ctx.moveTo(points[i].x * scale + ox, cv.height - (points[i].y * scale + oy));
+    for (let j = i + 1; j <= end; j++) {
+      ctx.lineTo(points[j].x * scale + ox, cv.height - (points[j].y * scale + oy));
+    }
+    ctx.stroke();
+  }
+  const totalLen = Math.pow(Math.SQRT2, n);
+  document.getElementById('stats').textContent =
+    `当前阶数 n=${n} | 线段总数=${totalSegs.toLocaleString()} (2^${n}) | 理论总弧长=(√2)^${n} ≈ ${totalLen.toFixed(2)} | 单段长度=${(1/Math.pow(Math.SQRT2, n)).toExponential(3)}`;
+}
+
+function stopAnim() {
+  if (animId) { cancelAnimationFrame(animId); animId = null; document.getElementById('animBtn').textContent = '播放生长动画'; }
+}
+function rebuild() {
+  stopAnim();
+  points = generateLevyPoints(parseInt(orderEl.value, 10));
+  render();
+}
+orderEl.addEventListener('input', rebuild);
+progEl.addEventListener('input', () => { stopAnim(); render(); });
+paletteEl.addEventListener('change', render);
+document.getElementById('animBtn').addEventListener('click', () => {
+  if (animId) { stopAnim(); return; }
+  document.getElementById('animBtn').textContent = '停止动画';
+  let p = 1;
+  function tick() {
+    progEl.value = p;
+    render();
+    p += 2;
+    if (p <= 100) animId = requestAnimationFrame(tick);
+    else stopAnim();
+  }
+  animId = requestAnimationFrame(tick);
+});
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.download = `levy-c-curve-n${orderEl.value}.png`;
+  a.href = cv.toDataURL('image/png');
+  a.click();
+});
+rebuild();
+</script>
+</body>
+</html>
