@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "harbor-yml-registry-sec-auditor--gem34c1--p06",
+  "batch_id": "20261231-gem-34c1",
+  "name": "Harbor (harbor.yml) 镜像仓库 TLS 与密钥安全配置审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "harbor_auditor.py",
+  "summary": "静态审计 Harbor 私有镜像仓库 harbor.yml，检测 HTTPS 证书缺失、空/弱/默认 harbor_admin_password 与 database.password、明文 HTTP external_url、Trivy 漏洞库停更/ignore_unfixed/insecure 与 internal_tls 关闭。",
+  "references": [
+    {
+      "title": "Harbor Official Documentation — Configure harbor.yml",
+      "url": "https://goharbor.io/docs/main/install-config/configure-yml-file/"
+    },
+    {
+      "title": "Harbor Security & Internal TLS Configuration",
+      "url": "https://goharbor.io/docs/main/install-config/configure-internal-tls/"
+    },
+    {
+      "title": "CIS Docker & Container Supply Chain Security",
+      "url": "https://www.cisecurity.org/benchmark/docker"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（Harbor (harbor.yml) 镜像仓库 TLS 与密钥安全配置审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（harbor_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 指出 3 项 MINOR：空密码未被 HARBOR-002/003 告警、$UPPER 形态明文可能绕过 ENV_REF_RE，且 trivy.ignore_unfixed 尚未落地检测。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 收紧 ENV_REF_RE 至 ${VAR}、补齐空密码与 trivy.ignore_unfixed 审计，复验 --self-test 2/2 PASSED。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "企业私有镜像仓库部署 Harbor 时，沿用默认密码 Harbor12345、遗漏 internal_tls 或关闭 Trivy 扫描更新易导致供应链镜像投毒与凭据泄露。"
+}

@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "emqx-conf-mqtt-sec-auditor--gem34c1--p10",
+  "batch_id": "20261231-gem-34c1",
+  "name": "EMQX (emqx.conf) MQTT 代理认证与 TLS 安全配置审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "emqx_auditor.py",
+  "summary": "块级解析 EMQX emqx.conf（HOCON / Key-Value），支持行内注释剥离，审计 allow_anonymous=true、authorization.no_match=allow、verify_none / fail_if_no_peer_cert=false、默认密码 public、TLSv1.0/1.1 及多行 listeners.tcp/ssl enable=false 状态。",
+  "references": [
+    {
+      "title": "EMQX 5.x Official Documentation — Security & Authentication",
+      "url": "https://docs.emqx.com/en/emqx/latest/access-control/authn/authn.html"
+    },
+    {
+      "title": "EMQX 5.x — Enable SSL/TLS for MQTT Listeners",
+      "url": "https://docs.emqx.com/en/emqx/latest/network/emqx-mqtt-tls.html"
+    },
+    {
+      "title": "OASIS MQTT v5.0 Security Considerations",
+      "url": "https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P10（EMQX (emqx.conf) MQTT 代理认证与 TLS 安全配置审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（emqx_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 发现 2 项 MAJOR 与 2 项 MINOR：多行 HOCON 块中 listeners.tcp.default { enable = false } 会误报 EMQX-006，禁用态 listeners.ssl.default { enable = false } 会漏报 EMQX-007；需剥离行内注释并检查 fail_if_no_peer_cert=false。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 实现括号栈追踪的 HOCON 监听器块解析、引号感知行内注释剥离与 fail_if_no_peer_cert 检测，复验 --self-test 2/2 PASSED。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "工业物联网与车联网 MQTT 代理（EMQX）常因保留 allow_anonymous=true、默认控制台密码 public 或未关闭明文 1883 端口导致设备遥测窃听与指令注入。"
+}

@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "authelia-yml-auth-sec-auditor--gem34c1--p07",
+  "batch_id": "20261231-gem-34c1",
+  "name": "Authelia (configuration.yml) 身份认证与会话安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "authelia_auditor.py",
+  "summary": "静态审计 Authelia configuration.yml 认证网关配置，检测空/短/硬编码 jwt_secret、session.secret、storage.encryption_key、Cookie same_site: none、default_policy: bypass/one_factor、防爆破 max_retries <= 0 与 SMTP TLS 降级。",
+  "references": [
+    {
+      "title": "Authelia Official Documentation — Configuration Reference",
+      "url": "https://www.authelia.com/configuration/prologue/introduction/"
+    },
+    {
+      "title": "Authelia Security — Secrets & Access Control Policies",
+      "url": "https://www.authelia.com/configuration/methods/secrets/"
+    },
+    {
+      "title": "OWASP Session Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Authelia (configuration.yml) 身份认证与会话安全审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（authelia_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 指出 3 项 MINOR：需告警空/缺失密钥、收紧 ENV_REF_RE 为 ${VAR}、兼容字符串或负值 max_retries 及提示全局 one_factor 风险。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 完整落地上述 4 项加固改进，复验 --self-test 2/2 PASSED。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管零信任网关（Authelia + Traefik/Nginx）若误将 default_policy 设为 bypass、关闭防爆破 regulation 或明文提交弱 jwt_secret，会直接导致内网 SSO 认证体系失守。"
+}

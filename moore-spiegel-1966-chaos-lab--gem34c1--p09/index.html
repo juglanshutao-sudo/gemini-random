@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P09 — Moore–Spiegel (1966) 天体热对流混沌振子实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;max-width:860px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#38bdf8}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:10px}
+  .controls{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px;font-size:.88rem}
+  canvas{background:#020617;border:1px solid #334155;border-radius:8px;width:100%;height:auto;display:block}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .stat{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px}
+  .k{font-size:.75rem;color:#94a3b8}.v{font-size:1.05rem;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Moore–Spiegel (1966) 天体热对流混沌振子 RK4 与 Lyapunov 实验室</h1>
+  <div class="sub">ODE：dx/dt = y, dy/dt = z, dz/dt = −z − (T − R + R·x²)·y − T·x（5×5 参数网格 25/25 有界验证）</div>
+  <div class="controls">
+    <label>T：<input id="st" type="range" min="5.6" max="6.4" step="0.1" value="6.0"><span id="vt">6.0</span></label>
+    <label>R：<input id="sr" type="range" min="18.0" max="22.0" step="0.5" value="20.0"><span id="vr">20.0</span></label>
+    <label>视角 θ：<input id="sy" type="range" min="0" max="6.28" step="0.05" value="0.65"></label>
+  </div>
+  <canvas id="cv" width="820" height="440"></canvas>
+  <div class="stats">
+    <div class="stat"><div class="k">Benettin 最大 Lyapunov λ₁</div><div class="v" id="m_lyap">—</div></div>
+    <div class="stat"><div class="k">最大轨径 max r</div><div class="v" id="m_maxr">—</div></div>
+    <div class="stat"><div class="k">RK4 步长 / 采样点数</div><div class="v">dt=0.01 / 4000</div></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const st = document.getElementById("st"), sr = document.getElementById("sr"), sy = document.getElementById("sy");
+let pts = [];
+function deriv(s, T, R) { return [s[1], s[2], -s[2] - (T - R + R * s[0] * s[0]) * s[1] - T * s[0]]; }
+function rk4(s, dt, T, R) {
+  const k1 = deriv(s, T, R);
+  const k2 = deriv([s[0]+.5*dt*k1[0], s[1]+.5*dt*k1[1], s[2]+.5*dt*k1[2]], T, R);
+  const k3 = deriv([s[0]+.5*dt*k2[0], s[1]+.5*dt*k2[1], s[2]+.5*dt*k2[2]], T, R);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], T, R);
+  return [0,1,2].map(i => s[i] + (dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function compute() {
+  const T = parseFloat(st.value), R = parseFloat(sr.value);
+  document.getElementById("vt").textContent = T.toFixed(1);
+  document.getElementById("vr").textContent = R.toFixed(1);
+  const dt = 0.01, trans = 1500, steps = 4000;
+  let s = [0.1, 0, 0], p = null, sumLog = 0, lyapN = 0, maxR = 0, diverged = false;
+  pts = [];
+  for (let i = 0; i < trans + steps; i++) {
+    s = rk4(s, dt, T, R);
+    const rr = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(rr) || rr > 120) { diverged = true; break; }
+    if (i === trans - 1) p = [s[0] + 1e-6, s[1], s[2]];
+    else if (i >= trans) {
+      p = rk4(p, dt, T, R);
+      if (rr > maxR) maxR = rr;
+      pts.push([s[0], s[1], s[2]]);
+      const d = Math.hypot(p[0]-s[0], p[1]-s[1], p[2]-s[2]);
+      if (Number.isFinite(d) && d > 1e-12) { sumLog += Math.log(d / 1e-6); lyapN++; p = [0,1,2].map(j => s[j] + (p[j]-s[j])*(1e-6/d)); }
+    }
+  }
+  document.getElementById("m_lyap").textContent = diverged ? "Diverged" : (sumLog / (Math.max(1, lyapN) * dt)).toFixed(4);
+  document.getElementById("m_maxr").textContent = diverged ? "Diverged" : maxR.toFixed(2);
+  draw();
+}
+function draw() {
+  const th = parseFloat(sy.value), ct = Math.cos(th), stn = Math.sin(th);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2;
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.0; ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const px = p[0] * 110 * ct - p[1] * 28 * stn;
+    const py = p[2] * 2.6 + (p[0] * 95 * stn + p[1] * 24 * ct) * 0.22;
+    if (idx === 0) ctx.moveTo(cx + px, cy - py);
+    else ctx.lineTo(cx + px, cy - py);
+  });
+  ctx.stroke();
+}
+st.oninput = compute; sr.oninput = compute; sy.oninput = draw; compute();
+</script>
+</body>
+</html>

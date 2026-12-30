@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P08 — HTTP Permissions-Policy (W3C) 安全响应头解析与审计调试器</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:18px;display:flex;justify-content:center}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;max-width:860px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#38bdf8}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:12px}
+  textarea{width:100%;height:82px;background:#020617;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:10px;font-family:monospace;font-size:.9rem;box-sizing:border-box}
+  .bar{display:flex;gap:8px;margin:10px 0 14px;flex-wrap:wrap}
+  button{background:#334155;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:6px 12px;cursor:pointer}
+  .item{padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:.88rem;border-left:4px solid #34d399;background:#0f172a}
+  .item.CRITICAL,.item.HIGH{border-left-color:#f87171}.item.MEDIUM,.item.WARN{border-left-color:#fbbf24}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>HTTP Permissions-Policy (W3C / RFC 8941) 安全响应头解析与审计调试器</h1>
+  <div class="sub">校验 Structured Field 字典语法、高危传感器通配符 *、不安全 http:// 来源、重复指令及遗留 Feature-Policy 语法（XSS 安全渲染）。</div>
+  <textarea id="inp"></textarea>
+  <div class="bar">
+    <button id="pGood">加固合规示例</button>
+    <button id="pBad">高危/畸形示例（含 XSS）</button>
+    <button id="pRun">立即审计</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+const HIGH_RISK = new Set(["camera", "microphone", "geolocation", "payment", "usb", "display-capture", "serial", "bluetooth", "hid", "midi"]);
+const PRESETS = {
+  good: 'camera=(), microphone=(), geolocation=(self), payment=(self "https://pay.example.com"), usb=()',
+  bad: 'camera=*, geolocation=(self "http://insecure.example.com"), usb=("javascript:<script>alert(1)<\/script>"), camera=(self); microphone \'none\''
+};
+const inp = document.getElementById("inp"), out = document.getElementById("out");
+function audit(raw) {
+  const findings = [];
+  const txt = raw.trim();
+  if (!txt) { findings.push({sev:"HIGH", code:"PP-001", msg:"Permissions-Policy 响应头为空"}); return findings; }
+  if (txt.includes(";") || /'none'|'self'/.test(txt)) {
+    findings.push({sev:"MEDIUM", code:"PP-002", msg:"检测到遗留 Feature-Policy 分号或单引号语法，浏览器在 Permissions-Policy 中会忽略此类片段。"});
+  }
+  const parts = txt.split(",").map(s => s.trim()).filter(Boolean);
+  const seen = new Set();
+  for (const part of parts) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) { findings.push({sev:"HIGH", code:"PP-003", msg:`语法错误：指令缺少 '='：${part}`}); continue; }
+    const feat = part.slice(0, eq).trim().toLowerCase();
+    const val = part.slice(eq + 1).trim();
+    if (!/^[a-z0-9-]+$/.test(feat)) findings.push({sev:"MEDIUM", code:"PP-004", msg:`非法特性标识符 "${feat}"`});
+    if (seen.has(feat)) findings.push({sev:"MEDIUM", code:"PP-005", msg:`重复指令 "${feat}"（RFC 8941 中后值会静默覆盖前值）`});
+    seen.add(feat);
+    if (val === "*" || val === "(*)") {
+      const sev = HIGH_RISK.has(feat) ? "CRITICAL" : "MEDIUM";
+      findings.push({sev, code:"PP-006", msg:`指令 "${feat}=${val}" 允许任意第三方跨源 iframe 调用敏感能力。`});
+    } else if (val.startsWith("(") && val.endsWith(")")) {
+      const inner = val.slice(1, -1).trim();
+      if (inner) {
+        const tokens = inner.match(/"[^"]*"|\S+/g) || [];
+        for (const tk of tokens) {
+          if (tk === "self") continue;
+          if (tk === "*") {
+            findings.push({sev: HIGH_RISK.has(feat) ? "CRITICAL" : "MEDIUM", code:"PP-006", msg:`指令 "${feat}" 的允许列表包含通配符 '*'。`});
+          } else if (tk.startsWith('"') && tk.endsWith('"')) {
+            const origin = tk.slice(1, -1);
+            if (/^http:\/\//i.test(origin)) findings.push({sev:"HIGH", code:"PP-007", msg:`指令 "${feat}" 授权了明文 http:// 来源 ${origin}`});
+            else if (!/^https:\/\/(?:localhost|127\.0\.0\.1|[a-z0-9.-]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+))(:\d{1,5})?$/i.test(origin))
+              findings.push({sev:"HIGH", code:"PP-008", msg:`指令 "${feat}" 包含非法或危险来源 ${origin}`});
+          } else {
+            findings.push({sev:"HIGH", code:"PP-009", msg:`指令 "${feat}" 中存在未加双引号的来源令牌 ${tk}（违反 RFC 8941）`});
+          }
+        }
+      }
+    } else {
+      findings.push({sev:"HIGH", code:"PP-010", msg:`指令 "${feat}" 的值 "${val}" 必须为 '*' 或括号包裹的允许列表 '(...)'`});
+    }
+  }
+  if (!findings.length) findings.push({sev:"OK", code:"PP-PASS", msg:"Permissions-Policy 响应头语法规范，无高危通配符或明文来源暴露。"});
+  return findings;
+}
+function run() {
+  out.textContent = "";
+  for (const f of audit(inp.value)) {
+    const d = document.createElement("div");
+    d.className = `item ${f.sev}`;
+    d.textContent = `[${f.sev}] ${f.code}: ${f.msg}`;
+    out.appendChild(d);
+  }
+}
+document.getElementById("pGood").onclick = () => { inp.value = PRESETS.good; run(); };
+document.getElementById("pBad").onclick = () => { inp.value = PRESETS.bad; run(); };
+document.getElementById("pRun").onclick = run;
+inp.value = PRESETS.good; run();
+</script>
+</body>
+</html>
