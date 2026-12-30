@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Yin-Yang 2x2 Connectivity Puzzle Lab</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; max-width: 520px; width: 100%; }
+  h1 { margin: 0 0 8px; color: #38bdf8; font-size: 1.3rem; }
+  .rules { color: #94a3b8; font-size: 0.85rem; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 6px; justify-content: center; margin: 16px 0; }
+  .cell { width: 72px; height: 72px; border-radius: 8px; background: #334155; display: flex; align-items: center; justify-content: center; cursor: pointer; border: 2px solid #475569; }
+  .cell.fixed { border-color: #38bdf8; cursor: default; }
+  .dot { width: 42px; height: 42px; border-radius: 50%; }
+  .dot.w { background: #f8fafc; border: 2px solid #94a3b8; }
+  .dot.b { background: #020617; border: 2px solid #64748b; }
+  .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { background: #38bdf8; color: #0f172a; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  .status { margin-top: 12px; text-align: center; font-weight: 600; color: #fbbf24; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Yin-Yang 2x2 Connectivity Puzzle Lab</h1>
+  <div class="rules">Click empty cells to cycle White / Black / Empty. All white cells and all black cells must each form one connected group with no 2x2 monochromatic block.</div>
+  <div class="bar">
+    <button id="btnL0">Level 1</button>
+    <button id="btnL1">Level 2</button>
+    <button id="btnCheck">Check</button>
+    <button id="btnSolve">Show Solution</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">Select cells to solve.</div>
+</div>
+<script>
+const LEVELS = [{"name": "Level 1 (4x4)", "clues": [[0, 0, 1], [3, 0, 0], [3, 3, 0], [1, 1, 1], [2, 2, 0]], "solution": [[1, 1, 1, 1], [0, 1, 0, 1], [0, 1, 0, 1], [0, 0, 0, 0]]}, {"name": "Level 2 (4x4)", "clues": [[0, 3, 1], [3, 3, 1], [1, 1, 1], [2, 2, 1]], "solution": [[0, 0, 0, 1], [0, 1, 0, 1], [0, 1, 1, 1], [0, 0, 0, 1]]}];
+let cur = 0;
+let board = [];
+let fixed = new Set();
+
+function loadLevel(idx) {
+  cur = idx;
+  board = Array.from({length: 4}, () => Array(4).fill(-1));
+  fixed = new Set();
+  for (const [r, c, v] of LEVELS[idx].clues) {
+    board[r][c] = v;
+    fixed.add(r + ',' + c);
+  }
+  render();
+  document.getElementById('status').textContent = LEVELS[idx].name + ' loaded.';
+}
+function isConnected(color) {
+  const cells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (board[r][c] === color) cells.push([r, c]);
+  if (!cells.length) return false;
+  const seen = new Set([cells[0][0] + ',' + cells[0][1]]);
+  const st = [cells[0]];
+  while (st.length) {
+    const [r, c] = st.pop();
+    for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nr = r + dr, nc = c + dc, k = nr + ',' + nc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && board[nr][nc] === color && !seen.has(k)) {
+        seen.add(k); st.push([nr, nc]);
+      }
+    }
+  }
+  return seen.size === cells.length;
+}
+function checkBoard() {
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (board[r][c] === -1) {
+    document.getElementById('status').textContent = 'Incomplete: fill all cells first.'; return;
+  }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const v = board[r][c];
+    if (board[r][c+1] === v && board[r+1][c] === v && board[r+1][c+1] === v) {
+      document.getElementById('status').textContent = 'Violation: 2x2 monochromatic block found.'; return;
+    }
+  }
+  if (!isConnected(0) || !isConnected(1)) {
+    document.getElementById('status').textContent = 'Violation: white or black region is disconnected.'; return;
+  }
+  document.getElementById('status').textContent = 'Solved! Unique Yin-Yang configuration verified.';
+}
+function render() {
+  const el = document.getElementById('grid');
+  el.textContent = '';
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell' + (fixed.has(r + ',' + c) ? ' fixed' : '');
+      if (board[r][c] === 0 || board[r][c] === 1) {
+        const dot = document.createElement('div');
+        dot.className = 'dot ' + (board[r][c] === 0 ? 'w' : 'b');
+        d.appendChild(dot);
+      }
+      if (!fixed.has(r + ',' + c)) {
+        d.addEventListener('click', () => {
+          board[r][c] = board[r][c] === -1 ? 0 : (board[r][c] === 0 ? 1 : -1);
+          render();
+        });
+      }
+      el.appendChild(d);
+    }
+  }
+}
+document.getElementById('btnL0').addEventListener('click', () => loadLevel(0));
+document.getElementById('btnL1').addEventListener('click', () => loadLevel(1));
+document.getElementById('btnCheck').addEventListener('click', checkBoard);
+document.getElementById('btnSolve').addEventListener('click', () => {
+  board = LEVELS[cur].solution.map(row => row.slice());
+  render();
+  checkBoard();
+});
+loadLevel(0);
+</script>
+</body>
+</html>

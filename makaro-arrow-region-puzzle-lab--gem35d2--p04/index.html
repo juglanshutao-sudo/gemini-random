@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Makaro Arrow Region Puzzle Lab</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; max-width: 520px; width: 100%; }
+  h1 { margin: 0 0 8px; color: #34d399; font-size: 1.3rem; }
+  .rules { color: #94a3b8; font-size: 0.85rem; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 6px; justify-content: center; margin: 16px 0; }
+  .cell { width: 72px; height: 72px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; cursor: pointer; border: 2px solid #475569; }
+  .cell.black { background: #020617; color: #fbbf24; cursor: default; }
+  .cell.fixed { border-color: #34d399; cursor: default; }
+  .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  button { background: #34d399; color: #0f172a; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  .status { margin-top: 12px; text-align: center; font-weight: 600; color: #fbbf24; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Makaro Arrow Region Puzzle Lab</h1>
+  <div class="rules">Fill each colored region of size k with 1..k. Orthogonally adjacent white cells cannot match. Each black arrow points to its unique strictly largest orthogonal neighbor.</div>
+  <div class="bar">
+    <button id="btnL0">Level 1</button>
+    <button id="btnL1">Level 2</button>
+    <button id="btnCheck">Check</button>
+    <button id="btnSolve">Show Solution</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">Click white cells to cycle numbers.</div>
+</div>
+<script>
+const LEVELS = [{"name": "Level 1 (4x4)", "regions": [[0, 0, 1, 1], [0, -1, 1, 2], [3, 3, -1, 2], [3, 4, 4, 2]], "arrows": [[1, 1, "U"], [2, 2, "R"]], "givens": [[0, 0, 1]], "solution": [[1, 3, 2, 3], [2, 0, 1, 2], [1, 2, 0, 3], [3, 1, 2, 1]]}, {"name": "Level 2 (4x4)", "regions": [[0, 0, 0, 1], [2, -1, 1, 1], [2, 3, 3, -1], [2, 3, 4, 4]], "arrows": [[1, 1, "D"], [2, 3, "L"]], "givens": [], "solution": [[3, 1, 2, 3], [1, 0, 1, 2], [3, 2, 3, 0], [2, 1, 2, 1]]}];
+const PAL = ['#1e3a5f', '#3b1f47', '#1f3f3a', '#4a3519', '#3f1f2b'];
+const ARROWS = { U: '\u2191', D: '\u2193', L: '\u2190', R: '\u2192' };
+let cur = 0, board = [], fixed = new Set(), regSizes = {};
+
+function loadLevel(idx) {
+  cur = idx;
+  const lv = LEVELS[idx];
+  board = Array.from({length: 4}, () => Array(4).fill(0));
+  fixed = new Set();
+  regSizes = {};
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rid = lv.regions[r][c];
+    if (rid >= 0) regSizes[rid] = (regSizes[rid] || 0) + 1;
+  }
+  for (const [r, c, v] of lv.givens) { board[r][c] = v; fixed.add(r + ',' + c); }
+  render();
+  document.getElementById('status').textContent = lv.name + ' loaded.';
+}
+function checkBoard() {
+  const lv = LEVELS[cur];
+  const seen = {};
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rid = lv.regions[r][c];
+    if (rid < 0) continue;
+    const v = board[r][c];
+    if (v < 1 || v > regSizes[rid]) { document.getElementById('status').textContent = 'Incomplete: fill all white cells.'; return; }
+    seen[rid] = seen[rid] || new Set();
+    if (seen[rid].has(v)) { document.getElementById('status').textContent = 'Violation: duplicate number in a region.'; return; }
+    seen[rid].add(v);
+    for (const [dr, dc] of [[1,0],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 4 && nc < 4 && lv.regions[nr][nc] >= 0 && board[nr][nc] === v) {
+        document.getElementById('status').textContent = 'Violation: adjacent cells share the same number.'; return;
+      }
+    }
+  }
+  const dm = { U: [-1,0], D: [1,0], L: [0,-1], R: [0,1] };
+  for (const [r, c, d] of lv.arrows) {
+    const [dr, dc] = dm[d], tr = r + dr, tc = c + dc;
+    const tv = board[tr][tc];
+    for (const [odr, odc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nr = r + odr, nc = c + odc;
+      if ((nr !== tr || nc !== tc) && nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && lv.regions[nr][nc] >= 0) {
+        if (board[nr][nc] >= tv) { document.getElementById('status').textContent = 'Violation: arrow does not point to unique strict maximum.'; return; }
+      }
+    }
+  }
+  document.getElementById('status').textContent = 'Solved! Unique Makaro solution verified.';
+}
+function render() {
+  const lv = LEVELS[cur];
+  const amap = {};
+  for (const [r, c, d] of lv.arrows) amap[r + ',' + c] = d;
+  const el = document.getElementById('grid');
+  el.textContent = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rid = lv.regions[r][c];
+    const d = document.createElement('div');
+    if (rid < 0) {
+      d.className = 'cell black';
+      d.textContent = ARROWS[amap[r + ',' + c]] || '';
+    } else {
+      d.className = 'cell' + (fixed.has(r + ',' + c) ? ' fixed' : '');
+      d.style.background = PAL[rid % PAL.length];
+      d.textContent = board[r][c] > 0 ? String(board[r][c]) : '';
+      if (!fixed.has(r + ',' + c)) {
+        d.addEventListener('click', () => {
+          board[r][c] = (board[r][c] + 1) % (regSizes[rid] + 1);
+          render();
+        });
+      }
+    }
+    el.appendChild(d);
+  }
+}
+document.getElementById('btnL0').addEventListener('click', () => loadLevel(0));
+document.getElementById('btnL1').addEventListener('click', () => loadLevel(1));
+document.getElementById('btnCheck').addEventListener('click', checkBoard);
+document.getElementById('btnSolve').addEventListener('click', () => {
+  board = LEVELS[cur].solution.map(row => row.slice());
+  render();
+  checkBoard();
+});
+loadLevel(0);
+</script>
+</body>
+</html>

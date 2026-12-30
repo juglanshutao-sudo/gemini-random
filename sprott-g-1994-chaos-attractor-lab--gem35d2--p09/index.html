@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sprott Case G (1994) Chaos Attractor Lab</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; max-width: 780px; width: 100%; }
+  h1 { margin: 0 0 6px; color: #f59e0b; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 12px; }
+  canvas { background: #020617; border-radius: 8px; width: 100%; height: 420px; display: block; }
+  .controls { display: flex; gap: 16px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  .stats { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 0.85rem; }
+  .stat strong { display: block; color: #f59e0b; font-size: 1rem; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Sprott Case G (1994) Chaos Attractor Lab</h1>
+  <div class="sub">dx/dt = a x + z, dy/dt = x z - y, dz/dt = -x + y (RK4, dt = 0.02, 5500 total steps)</div>
+  <canvas id="cv" width="740" height="420"></canvas>
+  <div class="controls">
+    <label>Param a: <input id="slA" type="range" min="0.34" max="0.44" step="0.01" value="0.40" /> <span id="valA">0.40</span></label>
+    <label>Yaw (rad): <input id="slYaw" type="range" min="0" max="6.28" step="0.05" value="0.65" /> <span id="valYaw">0.65</span></label>
+  </div>
+  <div class="stats">
+    <div class="stat">Lyapunov lambda_1<strong id="stLam">-</strong></div>
+    <div class="stat">Max Radius ||r||<strong id="stMaxR">-</strong></div>
+    <div class="stat">Bounded Status<strong id="stOk">-</strong></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const slA = document.getElementById('slA');
+const slYaw = document.getElementById('slYaw');
+
+function rk4(s, a, dt) {
+  const f = v => [a * v[0] + v[2], v[0] * v[2] - v[1], -v[0] + v[1]];
+  const k1 = f(s);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]]);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]]);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]]);
+  return [
+    s[0] + dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    s[1] + dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    s[2] + dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+function render() {
+  const a = parseFloat(slA.value), yaw = parseFloat(slYaw.value);
+  document.getElementById('valA').textContent = a.toFixed(2);
+  document.getElementById('valYaw').textContent = yaw.toFixed(2);
+  const dt = 0.02, warmup = 500, steps = 5000, eps = 1e-7;
+  let s = [0.1, 0.1, 0.1], sp = [0.1 + eps, 0.1, 0.1];
+  let maxR = 0, lyapSum = 0, ok = true;
+  const pts = [];
+  for (let i = 0; i < warmup + steps; i++) {
+    s = rk4(s, a, dt); sp = rk4(sp, a, dt);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(r) || r > 1e3) { ok = false; break; }
+    if (i >= warmup) {
+      if (r > maxR) maxR = r;
+      pts.push(s);
+      const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+      if (d > 0) {
+        lyapSum += Math.log(d / eps);
+        sp = [s[0]+eps*(sp[0]-s[0])/d, s[1]+eps*(sp[1]-s[1])/d, s[2]+eps*(sp[2]-s[2])/d];
+      }
+    }
+  }
+  const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2, sc = 56;
+  ctx.clearRect(0, 0, w, h);
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const px = x * cyaw - y * syaw;
+    const py = z * 0.85 + (x * syaw + y * cyaw) * 0.35;
+    const sx = cx + px * sc, sy = cy - py * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+  document.getElementById('stLam').textContent = ok ? (lyapSum / (steps * dt)).toFixed(4) : 'NaN';
+  document.getElementById('stMaxR').textContent = ok ? maxR.toFixed(2) : 'Diverged';
+  document.getElementById('stOk').textContent = ok ? 'Bounded' : 'Unbounded';
+}
+slA.addEventListener('input', render);
+slYaw.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

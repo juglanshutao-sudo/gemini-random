@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 544 / 544，探索 136，真实需求 170）
+## 作品总览（已完成 560 / 560，探索 140，真实需求 175）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -555,3 +555,19 @@
 | P14 | `Rikitake (1958) 地磁双盘发电机倒转混沌吸引子 RK4 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `rikitake-1958-dynamo-chaos-lab--gem34c1--p14/` |
 | P15 | `线性与非线性错配上下文多臂老虎机中 LinUCB、Linear-TS 与 UCB1 对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `linucb-lints-contextual-bandit-lab--gem34c1--p15/` |
 | P16 | `匈牙利算法（Kuhn–Munkres O(n³) 势能归约）最优指派与差分验证引擎` | E (数据结构、算法引擎与差分验证) | 常规 | V3 | 已完成 | 1 | `hungarian-kuhn-munkres-engine--gem34c1--p16/` |
+| P01 | `角状六次曲线（Cornoid Sextic）解析面积与曲率工作室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `cornoid-sextic-curve-studio--gem35d2--p01/` |
+| P02 | `圣甲虫六次曲线（Scarabaeus）极坐标与解析积分工作室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `scarabaeus-sextic-curve-studio--gem35d2--p02/` |
+| P03 | `阴阳连通（Yin-Yang / Shiromaru-Kuromaru）4x4 唯一解谜题实验室` | B (约束逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `yinyang-2x2-connectivity-puzzle-lab--gem35d2--p03/` |
+| P04 | `Makaro 箭头区域极大值逻辑谜题与唯一解验证实验室` | B (约束逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `makaro-arrow-region-puzzle-lab--gem35d2--p04/` |
+| P05 | `Keycloak (keycloak.conf) 身份认证安全配置审计器` | C (真实需求安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `keycloak-conf-iam-sec-auditor--gem35d2--p05/` |
+| P06 | `MinIO 对象存储环境变量（minio.env）安全配置审计器` | C (真实需求安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `minio-env-s3-sec-auditor--gem35d2--p06/` |
+| P07 | `Gitea (app.ini) 代码托管服务器安全配置审计器` | C (真实需求安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `gitea-app-ini-sec-auditor--gem35d2--p07/` |
+| P08 | `COOP / COEP / CORP 跨源隔离与 SharedArrayBuffer 响应头调试器` | C (真实需求安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `cross-origin-coop-coep-header-debugger--gem35d2--p08/` |
+| P09 | `Sprott Case G (1994) 极简混沌吸引子与 Lyapunov 指数实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-g-1994-chaos-attractor-lab--gem35d2--p09/` |
+| P10 | `OpenSearch (opensearch.yml) 集群安全配置审计器` | C (真实需求安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `opensearch-yml-cluster-sec-auditor--gem35d2--p10/` |
+| P11 | `各向异性稀疏梯度与各向同性噪声下自适应一阶优化器（SGD-M/AdaGrad/RMSProp/Adam/AdamW）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `adagrad-rmsprop-adam-adamw-opt-lab--gem35d2--p11/` |
+| P12 | `有符号非高斯与稀疏非负混合下的盲源分离（PCA-SVD/FastICA/NMF-MU）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `pca-fastica-nmf-separation-lab--gem35d2--p12/` |
+| P13 | `多模态变密度与相关单峰高斯下的无监督异常检测（Z-Score/Mahalanobis/LOF/Isolation-Forest）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `isolation-forest-lof-zscore-anomaly-lab--gem35d2--p13/` |
+| P14 | `Sprott Case H (1994) 极简混沌吸引子与 Lyapunov 指数实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-h-1994-chaos-attractor-lab--gem35d2--p14/` |
+| P15 | `非凸双月流形与各向异性高斯簇下的无监督聚类（K-Means++/GMM-EM/DBSCAN/Spectral-RBF）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `dbscan-kmeans-gmm-spectral-cluster-lab--gem35d2--p15/` |
+| P16 | `迭代式 Tarjan SCC 线性时间 2-SAT 求解器与冲突环证据引擎` | E (经典数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `two-sat-tarjan-implication-engine--gem35d2--p16/` |

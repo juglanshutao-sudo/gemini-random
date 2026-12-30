@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Scarabaeus Sextic Curve Studio</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; max-width: 780px; width: 100%; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+  h1 { margin: 0 0 6px; font-size: 1.4rem; color: #a78bfa; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 14px; }
+  canvas { background: #020617; border-radius: 8px; display: block; width: 100%; height: 420px; }
+  .controls { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  label { font-size: 0.9rem; color: #cbd5e1; }
+  .stats { margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .stat { background: #0f172a; padding: 10px 12px; border-radius: 8px; font-size: 0.85rem; }
+  .stat strong { display: block; color: #a78bfa; font-size: 1rem; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Scarabaeus Sextic Curve Studio</h1>
+  <div class="sub">Polar equation: r(theta) = b cos(2 theta) - a cos(theta), theta in [0, 2pi]</div>
+  <canvas id="cv" width="740" height="420"></canvas>
+  <div class="controls">
+    <label>Param a: <input id="slA" type="range" min="0.2" max="2.0" step="0.1" value="0.8" /> <span id="valA">0.8</span></label>
+    <label>Param b: <input id="slB" type="range" min="0.4" max="2.4" step="0.1" value="1.6" /> <span id="valB">1.6</span></label>
+  </div>
+  <div class="stats">
+    <div class="stat">Exact Integral (pi/2 (a^2+b^2))<strong id="stExact">-</strong></div>
+    <div class="stat">Simpson Integral (N=400)<strong id="stSimp">-</strong></div>
+    <div class="stat">Absolute Error<strong id="stErr">-</strong></div>
+    <div class="stat">Max Radius |a|+|b|<strong id="stMaxR">-</strong></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const slA = document.getElementById('slA');
+const slB = document.getElementById('slB');
+
+function radius(a, b, t) { return b * Math.cos(2 * t) - a * Math.cos(t); }
+function simpsonPolar(a, b, N = 400) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const r = radius(a, b, i * h);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+function render() {
+  const a = parseFloat(slA.value), b = parseFloat(slB.value);
+  document.getElementById('valA').textContent = a.toFixed(1);
+  document.getElementById('valB').textContent = b.toFixed(1);
+  const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2, sc = 78;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const t = (i / 720) * 2 * Math.PI;
+    const r = radius(a, b, t);
+    const sx = cx + r * Math.cos(t) * sc, sy = cy - r * Math.sin(t) * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.closePath(); ctx.stroke();
+  const exact = 0.5 * Math.PI * (a * a + b * b);
+  const simp = simpsonPolar(a, b, 400);
+  document.getElementById('stExact').textContent = exact.toFixed(6);
+  document.getElementById('stSimp').textContent = simp.toFixed(6);
+  document.getElementById('stErr').textContent = Math.abs(exact - simp).toExponential(2);
+  document.getElementById('stMaxR').textContent = (a + b).toFixed(2);
+}
+slA.addEventListener('input', render);
+slB.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
