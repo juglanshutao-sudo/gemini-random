@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>(p, q)-Torus Knot 3D Projection Studio</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: #a78bfa; }
+  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #111827; padding: 10px 16px; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 12px; font-size: 13px; }
+  canvas { background: #020617; border: 1px solid #1e293b; border-radius: 8px; max-width: 100%; }
+  #stats { margin-top: 8px; font-size: 13px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>(p, q)-Torus Knot 3D Projection Studio</h1>
+<div class="bar">
+  <label>p: <input id="pVal" type="range" min="2" max="9" value="3"><span id="pLbl">3</span></label>
+  <label>q: <input id="qVal" type="range" min="2" max="9" value="5"><span id="qLbl">5</span></label>
+  <label>Tilt X: <input id="rx" type="range" min="0" max="360" value="42"><span id="rxLbl">42°</span></label>
+  <label>Spin Y: <input id="ry" type="range" min="0" max="360" value="28"><span id="ryLbl">28°</span></label>
+</div>
+<canvas id="cv" width="660" height="600"></canvas>
+<div id="stats"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const pEl = document.getElementById('pVal'), qEl = document.getElementById('qVal');
+const rxEl = document.getElementById('rx'), ryEl = document.getElementById('ry');
+const statsEl = document.getElementById('stats');
+
+function gcd(a, b) { while (b) { const t = a % b; a = b; b = t; } return a; }
+
+function render() {
+  const p = parseInt(pEl.value, 10), q = parseInt(qEl.value, 10);
+  const rx = parseInt(rxEl.value, 10) * Math.PI / 180;
+  const ry = parseInt(ryEl.value, 10) * Math.PI / 180;
+  document.getElementById('pLbl').textContent = String(p);
+  document.getElementById('qLbl').textContent = String(q);
+  document.getElementById('rxLbl').textContent = rxEl.value + '°';
+  document.getElementById('ryLbl').textContent = ryEl.value + '°';
+
+  const g = gcd(p, q);
+  const N = 720, R = 145, r = 60;
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const phi = (2 * Math.PI * i) / N;
+    const rr = R + r * Math.cos(q * phi);
+    const x0 = rr * Math.cos(p * phi);
+    const y0 = rr * Math.sin(p * phi);
+    const z0 = -r * Math.sin(q * phi);
+    // Rotate X then Y
+    const y1 = y0 * Math.cos(rx) - z0 * Math.sin(rx);
+    const z1 = y0 * Math.sin(rx) + z0 * Math.cos(rx);
+    const x2 = x0 * Math.cos(ry) + z1 * Math.sin(ry);
+    const z2 = -x0 * Math.sin(ry) + z1 * Math.cos(ry);
+    const persp = 620 / (620 - z2);
+    pts.push({ x: cv.width / 2 + x2 * persp, y: cv.height / 2 + y1 * persp, z: z2, t: i / N });
+  }
+  const segs = [];
+  for (let i = 0; i < N; i++) {
+    segs.push({ a: pts[i], b: pts[i + 1], z: 0.5 * (pts[i].z + pts[i + 1].z), t: pts[i].t });
+  }
+  segs.sort((u, v) => u.z - v.z);
+
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.lineCap = 'round';
+  for (const s of segs) {
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
+    const light = Math.max(35, Math.min(72, 52 + s.z * 0.12));
+    ctx.strokeStyle = `hsl(${(210 + s.t * 140) % 360}, 82%, ${light}%)`;
+    ctx.lineWidth = 6.5;
+    ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
+  }
+  const crossing = Math.min(p * (q - 1), q * (p - 1));
+  statsEl.textContent = g === 1
+    ? `Prime Torus Knot T(${p}, ${q}) · Single component (gcd=1) · Crossing number c = min(p(q-1), q(p-1)) = ${crossing}`
+    : `Torus Link L(${p}, ${q}) · ${g} linked components (gcd=${g}; choose coprime p, q for a single knot)`;
+}
+
+[pEl, qEl, rxEl, ryEl].forEach(el => el.oninput = render);
+render();
+</script>
+</body>
+</html>

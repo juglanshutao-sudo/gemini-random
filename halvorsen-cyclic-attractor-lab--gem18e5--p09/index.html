@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Halvorsen Cyclically Symmetric Chaotic Attractor Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: #f472b6; }
+  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #111827; padding: 10px 16px; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 12px; font-size: 13px; }
+  canvas { background: #020617; border: 1px solid #1e293b; border-radius: 8px; max-width: 100%; }
+  #stats { margin-top: 8px; font-size: 13px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Halvorsen Cyclically Symmetric Attractor (RK4)</h1>
+<div class="bar">
+  <label>Parameter a: <input id="aVal" type="range" min="1.24" max="2.10" step="0.02" value="1.40"><span id="aLbl">1.40</span></label>
+  <label>Yaw: <input id="yaw" type="range" min="0" max="360" value="45"><span id="yawLbl">45°</span></label>
+</div>
+<canvas id="cv" width="700" height="580"></canvas>
+<div id="stats"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const aEl = document.getElementById('aVal'), yawEl = document.getElementById('yaw');
+const statsEl = document.getElementById('stats');
+
+function rk4(x, y, z, dt, a) {
+  const f = (u, v, w) => [-a*u - 4*v - 4*w - v*v, -a*v - 4*w - 4*u - w*w, -a*w - 4*u - 4*v - u*u];
+  const k1 = f(x, y, z);
+  const k2 = f(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2]);
+  const k3 = f(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2]);
+  const k4 = f(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2]);
+  return [x + dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y + dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z + dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+
+function render() {
+  const a = parseFloat(aEl.value);
+  const yaw = parseFloat(yawEl.value) * Math.PI / 180;
+  document.getElementById('aLbl').textContent = a.toFixed(2);
+  document.getElementById('yawLbl').textContent = yawEl.value + '°';
+  let x = -1.48, y = -1.51, z = 2.04;
+  const dt = 0.005;
+  let diverged = false;
+  for (let i = 0; i < 1500; i++) {
+    [x, y, z] = rk4(x, y, z, dt, a);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || (x*x + y*y + z*z) > 10000) { diverged = true; break; }
+  }
+  const pts = [];
+  if (!diverged) {
+    for (let i = 0; i < 9000; i++) {
+      [x, y, z] = rk4(x, y, z, dt, a);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || (x*x + y*y + z*z) > 10000) { diverged = true; break; }
+      pts.push([x, y, z]);
+    }
+  }
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const buckets = 30, step = Math.max(1, Math.ceil(pts.length / buckets));
+  ctx.lineWidth = 1.1;
+  for (let s = 0; s < pts.length - 1; s += step) {
+    const e = Math.min(pts.length - 1, s + step);
+    ctx.strokeStyle = `hsl(${(290 + (s / Math.max(1, pts.length)) * 120) % 360}, 85%, 64%)`;
+    ctx.beginPath();
+    for (let i = s; i <= e; i++) {
+      const px = pts[i][0] * cy - pts[i][2] * sy;
+      const py = pts[i][1] * 0.85 + (pts[i][0] * sy + pts[i][2] * cy) * 0.35;
+      const sx = cv.width / 2 + px * 20, sy2 = cv.height / 2 - py * 20;
+      if (i === s) ctx.moveTo(sx, sy2); else ctx.lineTo(sx, sy2);
+    }
+    ctx.stroke();
+  }
+  statsEl.textContent = diverged
+    ? `a = ${a.toFixed(2)} · Diverged / Unstable Parameters`
+    : `a = ${a.toFixed(2)} · Rendered ${pts.length.toLocaleString()} RK4 samples (dt=0.005) · C3 cyclic symmetry`;
+}
+aEl.oninput = render; yawEl.oninput = render; render();
+</script>
+</body>
+</html>

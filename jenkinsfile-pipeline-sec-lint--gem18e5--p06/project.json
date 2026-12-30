@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "jenkinsfile-pipeline-sec-lint--gem18e5--p06",
+  "batch_id": "20261230-gem-18e5",
+  "name": "Jenkinsfile 声明式/脚本式流水线安全静态审计器 CLI",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "jenkinsfile_sec_lint.py",
+  "summary": "零依赖离线 Jenkinsfile 安全 Linter CLI（规则 JNK-001 至 JNK-006），检测 Groovy 双引号 sh 插值命令注入、硬编码凭据、latest/特权容器镜像、curl|sh 远程脚本执行与不安全权限。",
+  "references": [
+    {
+      "title": "Jenkins Official Security — Handling Credentials & String Interpolation",
+      "url": "https://www.jenkins.io/doc/book/pipeline/jenkinsfile/#string-interpolation"
+    },
+    {
+      "title": "OWASP Top 10 CI/CD Security Risks (CICD-SEC-4 / CICD-SEC-6)",
+      "url": "https://owasp.org/www-project-top-10-ci-cd-security-risks/"
+    },
+    {
+      "title": "Jenkins Pipeline Syntax Reference",
+      "url": "https://www.jenkins.io/doc/book/pipeline/syntax/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 272 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-18e5。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（MAJOR）：V1 未检测多行 sh \"\"\"...${VAR}...\"\"\" 插值注入；JNK-003 整行包含 credentials( 即可绕过同行其它硬编码密钥；未覆盖 Declarative 的 image: 'tag' 冒号语法与 --cap-add=ALL；未剥离 // 单行注释。"
+    },
+    {
+      "stage": "V3",
+      "summary": "升级多行三引号 sh \"\"\"...\"\"\" 状态机检测、按单个赋值语句独立检查 JNK-003、支持 image: 冒号语法与 --cap-add=ALL 检测并实现字符串感知的 // 注释剥离；--self-test 全通过（bad=5, good=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Jenkins 官方安全公告长期强调 Groovy 双引号字符串插值导致凭据泄露与命令注入（CWE-78 / CWE-798），OWASP CI/CD Top 10 将流水线凭据与不安全容器配置列为高频高危风险。"
+}
