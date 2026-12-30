@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 192
-- **探索研发项目数**: 48
-- **真实需求项目数**: 60
+- **收录项目总数**: 208
+- **探索研发项目数**: 52
+- **真实需求项目数**: 65
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -60,6 +60,22 @@
 | `20261230-g12r` | P14 | **HMM Decoding Lab: Log-Space Viterbi vs Forward-Backward & Baum-Welch EM** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`viterbi-vs-forward-backward-hmm-decoding-sim--g12r--p14`](./projects/viterbi-vs-forward-backward-hmm-decoding-sim--g12r--p14/README.md) |
 | `20261230-g12r` | P15 | **Merkle Patricia Trie vs Binary Merkle vs Sparse Merkle Proof Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`merkle-patricia-vs-binary-merkle-proof-sim--g12r--p15`](./projects/merkle-patricia-vs-binary-merkle-proof-sim--g12r--p15/README.md) |
 | `20261230-g12r` | P16 | **Canonical Huffman vs rANS vs tANS Entropy Coding Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`huffman-vs-ans-tans-entropy-coding-sim--g12r--p16`](./projects/huffman-vs-ans-tans-entropy-coding-sim--g12r--p16/README.md) |
+| `20261230-g13s` | P01 | **Lasso 稀疏优化求解器对比实验室 (CD vs ISTA vs FISTA-Restart vs ADMM)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`lasso-cd-vs-ista-vs-fista-vs-admm-sparse-lab--g13s--p01`](./projects/lasso-cd-vs-ista-vs-fista-vs-admm-sparse-lab--g13s--p01/README.md) |
+| `20261230-g13s` | P02 | **聚类算法几何流形对比实验室 (k-Means++ vs GMM-EM vs DBSCAN vs Spectral)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`clustering-kmeanspp-vs-gmm-em-vs-dbscan-vs-spectral-lab--g13s--p02`](./projects/clustering-kmeanspp-vs-gmm-em-vs-dbscan-vs-spectral-lab--g13s--p02/README.md) |
+| `20261230-g13s` | P03 | **最小生成树算法跨稀疏/稠密图基准台 (Kruskal vs Prim vs Boruvka)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`mst-kruskal-vs-prim-vs-boruvka-graph-bench--g13s--p03`](./projects/mst-kruskal-vs-prim-vs-boruvka-graph-bench--g13s--p03/README.md) |
+| `20261230-g13s` | P04 | **时间序列变点检测算法实验室 (CUSUM vs PELT vs BinSeg vs BOCPD)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`changepoint-cusum-vs-pelt-vs-binseg-bocpd-lab--g13s--p04`](./projects/changepoint-cusum-vs-pelt-vs-binseg-bocpd-lab--g13s--p04/README.md) |
+| `20261230-g13s` | P05 | **Postfix main.cf / master.cf SMTP 与 TLS 安全配置审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`postfix-main-cf-smtp-tls-security-auditor--g13s--p05`](./projects/postfix-main-cf-smtp-tls-security-auditor--g13s--p05/README.md) |
+| `20261230-g13s` | P06 | **Squid 出口代理 SSRF 与 ACL 安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`squid-conf-proxy-ssrf-acl-security-auditor--g13s--p06`](./projects/squid-conf-proxy-ssrf-acl-security-auditor--g13s--p06/README.md) |
+| `20261230-g13s` | P07 | **ClickHouse config.xml / users.xml 安全配置审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`clickhouse-config-xml-security-auditor--g13s--p07`](./projects/clickhouse-config-xml-security-auditor--g13s--p07/README.md) |
+| `20261230-g13s` | P08 | **Kubernetes Ingress-NGINX 注解与 ConfigMap 安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`nginx-ingress-annotations-security-auditor--g13s--p08`](./projects/nginx-ingress-annotations-security-auditor--g13s--p08/README.md) |
+| `20261230-g13s` | P09 | **Memcached 启动参数与 Systemd 配置安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`memcached-flags-config-security-auditor--g13s--p09`](./projects/memcached-flags-config-security-auditor--g13s--p09/README.md) |
+| `20261230-g13s` | P10 | **二维标量波动方程 FDTD 干涉与衍射交互沙盒** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`wave-2d-fdtd-interference-diffraction-sandbox--g13s--p10`](./projects/wave-2d-fdtd-interference-diffraction-sandbox--g13s--p10/README.md) |
+| `20261230-g13s` | P11 | **Hitori 逻辑约束与连通性求解工作室** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`hitori-constraint-connectivity-solver-studio--g13s--p11`](./projects/hitori-constraint-connectivity-solver-studio--g13s--p11/README.md) |
+| `20261230-g13s` | P12 | **四摆阻尼谐振绘仪与旋转画台艺术织布机 (Harmonograph)** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`harmonograph-damped-lissajous-pendulum-loom--g13s--p12`](./projects/harmonograph-damped-lissajous-pendulum-loom--g13s--p12/README.md) |
+| `20261230-g13s` | P13 | **二维凸包多算法对比与旋转卡壳几何工作室** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`convex-hull-graham-andrew-quickhull-studio--g13s--p13`](./projects/convex-hull-graham-andrew-quickhull-studio--g13s--p13/README.md) |
+| `20261230-g13s` | P14 | **CART 决策树与随机森林袋外误差 (OOB) 及置换重要性仿真器** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`decision-tree-cart-vs-random-forest-oob-sim--g13s--p14`](./projects/decision-tree-cart-vs-random-forest-oob-sim--g13s--p14/README.md) |
+| `20261230-g13s` | P15 | **跳表、Treap 与 AVL 平衡有序集合对比引擎** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`skip-graph-vs-treap-vs-avl-ordered-set-sim--g13s--p15`](./projects/skip-graph-vs-treap-vs-avl-ordered-set-sim--g13s--p15/README.md) |
+| `20261230-g13s` | P16 | **纯 Python SHA-256 / HMAC / HKDF (RFC 5869) 密码学原语验证套件** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`sha256-hmac-hkdf-rfc5869-crypto-primitive-sim--g13s--p16`](./projects/sha256-hmac-hkdf-rfc5869-crypto-primitive-sim--g13s--p16/README.md) |
 | `20261230-g1a4` | P01 | **Symplectic Pendulum Bench** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`symplectic-pendulum-bench--g1a4--p01`](./symplectic-pendulum-bench--g1a4--p01/README.md) |
 | `20261230-g1a4` | P02 | **LoRA Rank Spectral Probe** | E/F AI与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lora-rank-spectral-probe--g1a4--p02`](./lora-rank-spectral-probe--g1a4--p02/README.md) |
 | `20261230-g1a4` | P03 | **LSH vs HNSW Recall Lab** | G/F 基础系统与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lsh-vs-hnsw-recall-lab--g1a4--p03`](./lsh-vs-hnsw-recall-lab--g1a4--p03/README.md) |
