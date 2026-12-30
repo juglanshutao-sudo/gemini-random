@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 384 / 384，探索 96，真实需求 120）
+## 作品总览（已完成 400 / 400，探索 100，真实需求 125）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -251,6 +251,22 @@
 | P14 | `Lü (2002) 桥接混沌吸引子相空间实验室` | F (动力学与混沌数值物理实验室) | 常规 | V3 | 已完成 | 1 | `lu-chen-unified-chaos-attractor-lab--gem24e1--p14/` |
 | P15 | `二维范围查询：空间哈希网格 vs 四叉树 vs KD-Tree 12 种子实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `kd-quadtree-vs-spatial-hash-grid-2d-lab--gem24e1--p15/` |
 | P16 | `严格 O(1) LFU 频次桶淘汰缓存引擎` | D (高可靠算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `lfu-o1-eviction-cache-engine--gem24e1--p16/` |
+| P01 | `T-Square 与非对称毕达哥拉斯树分形工作室` | A (交互式数学/几何/物理可视化) | 常规 | V3 | 已完成 | 1 | `t-square-pythagoras-tree-fractal-studio--gem25f2--p01/` |
+| P02 | `费马螺线、连锁螺线与契恩豪森三次曲线工作室` | A (交互式数学/几何/物理可视化) | 常规 | V3 | 已完成 | 1 | `fermat-lituus-spiral-tschirnhausen-studio--gem25f2--p02/` |
+| P03 | `Kakurasu 5×5 加权网格逻辑谜题实验室` | B (逻辑谜题与交互式求解器) | 常规 | V3 | 已完成 | 1 | `kakurasu-weighted-grid-puzzle-lab--gem25f2--p03/` |
+| P04 | `Shingoki 4×4 顶点环路分段逻辑谜题实验室` | B (逻辑谜题与交互式求解器) | 常规 | V3 | 已完成 | 1 | `shingoki-loop-segment-puzzle-lab--gem25f2--p04/` |
+| P05 | `Tor 中继配置（torrc）安全审计 CLI` | C (开发者安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `torrc-relay-sec-auditor--gem25f2--p05/` |
+| P06 | `strongSwan ipsec.conf 安全审计 CLI` | C (开发者安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `strongswan-ipsec-conf-sec-auditor--gem25f2--p06/` |
+| P07 | `Unbound DNS（unbound.conf）安全审计 CLI` | C (开发者安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `unbound-conf-sec-auditor--gem25f2--p07/` |
+| P08 | `Webhook HMAC-SHA256 与防重放安全调试器` | C (开发者安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `webhook-hmac-replay-sec-debugger--gem25f2--p08/` |
+| P09 | `Arneodo (1981) 三阶加加速度混沌吸引子实验室` | F (混沌动力学与数值物理实验) | 常规 | V3 | 已完成 | 1 | `arneodo-jerk-chaos-attractor-lab--gem25f2--p09/` |
+| P10 | `Grafana（grafana.ini）配置安全审计 CLI` | C (开发者安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `grafana-ini-sec-auditor--gem25f2--p10/` |
+| P11 | `探索实验：页面置换策略 FIFO vs Clock vs LRU vs LFU` | E (探索研发与实证基准实验) | 探索 | V3 | 已完成 | 3 | `page-replacement-fifo-lru-clock-lfu-lab--gem25f2--p11/` |
+| P12 | `探索实验：一维装箱算法 NF vs FF vs FFD vs BFD` | E (探索研发与实证基准实验) | 探索 | V3 | 已完成 | 3 | `bin-packing-ffd-bfd-vs-nf-ff-lab--gem25f2--p12/` |
+| P13 | `探索实验：CPU 调度策略 FCFS vs SJF vs RR vs 3 级 MLFQ` | E (探索研发与实证基准实验) | 探索 | V3 | 已完成 | 3 | `cpu-scheduler-fcfs-sjf-rr-mlfq-lab--gem25f2--p13/` |
+| P14 | `Burke-Shaw (1981) 耗散混沌吸引子实验室` | F (混沌动力学与数值物理实验) | 常规 | V3 | 已完成 | 1 | `burke-shaw-chaos-attractor-lab--gem25f2--p14/` |
+| P15 | `探索实验：二维泊松方程迭代求解器 Jacobi vs GS vs 最优 SOR vs CG` | E (探索研发与实证基准实验) | 探索 | V3 | 已完成 | 3 | `linear-solver-jacobi-gs-sor-cg-lab--gem25f2--p15/` |
+| P16 | `可回滚并查集与在线二分图冲突引擎` | D (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `rollback-dsu-bipartite-engine--gem25f2--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

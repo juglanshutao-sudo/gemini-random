@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shingoki 4×4 Loop-Segment Logic Puzzle Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#a78bfa;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:18px}
+  h1{margin:0 0 6px;font-size:1.25rem;color:var(--accent)}
+  .sub{color:var(--muted);font-size:0.86rem;margin-bottom:14px;text-align:center;max-width:640px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center}
+  button,select{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:0.9rem}
+  button:hover{border-color:var(--accent)}
+  svg{background:#020617;border:1px solid var(--border);border-radius:10px}
+  .edge{stroke:#334155;stroke-width:8;stroke-linecap:round;cursor:pointer}
+  .edge:hover{stroke:#64748b}
+  .edge.on{stroke:#38bdf8;stroke-width:9}
+  .status{margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:0.9rem;min-width:340px;text-align:center}
+</style>
+</head>
+<body>
+<h1>信号机 (Shingoki) 4×4 单回路逻辑谜题实验室</h1>
+<p class="sub">规则：点击网格线段连成唯一一条不自交的闭合回路，穿过全部圆圈；白圈必须直行穿过，黑圈必须 90° 拐弯；圆圈内数字等于从该点出发的两条直线臂长之和。</p>
+<div class="toolbar">
+  <select id="puzzleSel">
+    <option value="0">谜题 #1（4 圆圈提示，唯一解已穷举验证）</option>
+    <option value="1">谜题 #2（4 圆圈提示，唯一解已穷举验证）</option>
+  </select>
+  <button id="resetBtn">清空线段</button>
+  <button id="checkBtn">校验回路</button>
+  <button id="solveBtn">显示唯一解</button>
+</div>
+<svg id="svg" width="380" height="380" viewBox="0 0 380 380"></svg>
+<div id="status" class="status">点击灰线段绘制/取消回路</div>
+<script>
+const PUZZLES = [
+  {
+    clues: { '1,1': ['W', 2], '2,0': ['B', 2], '2,3': ['B', 3], '3,2': ['B', 3] },
+    H: [[0,1,1],[0,0,0],[1,0,1],[1,1,0]],
+    V: [[0,1,0,1],[0,1,0,1],[1,0,1,0]]
+  },
+  {
+    clues: { '0,3': ['B', 4], '1,1': ['B', 2], '2,3': ['B', 3], '3,1': ['W', 2] },
+    H: [[0,1,1],[1,0,0],[0,0,1],[1,1,0]],
+    V: [[0,1,0,1],[1,0,0,1],[1,0,1,0]]
+  }
+];
+let curIdx = 0;
+let H = [], V = [];
+
+function init(idx) {
+  curIdx = idx;
+  H = Array.from({length: 4}, () => Array(3).fill(0));
+  V = Array.from({length: 3}, () => Array(4).fill(0));
+  render();
+  setStatus('已载入 Shingoki 谜题 #' + (idx + 1));
+}
+
+function render() {
+  const pz = PUZZLES[curIdx];
+  const svg = document.getElementById('svg');
+  svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg';
+  const pad = 55, step = 90;
+  const pos = (r, c) => [pad + c * step, pad + r * step];
+
+  // Horizontal edges
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+    const [x1, y1] = pos(r, c), [x2, y2] = pos(r, c + 1);
+    const ln = document.createElementNS(ns, 'line');
+    ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
+    ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+    ln.setAttribute('class', 'edge' + (H[r][c] ? ' on' : ''));
+    ln.addEventListener('click', () => { H[r][c] = 1 - H[r][c]; render(); });
+    svg.appendChild(ln);
+  }
+  // Vertical edges
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const [x1, y1] = pos(r, c), [x2, y2] = pos(r + 1, c);
+    const ln = document.createElementNS(ns, 'line');
+    ln.setAttribute('x1', x1); ln.setAttribute('y1', y1);
+    ln.setAttribute('x2', x2); ln.setAttribute('y2', y2);
+    ln.setAttribute('class', 'edge' + (V[r][c] ? ' on' : ''));
+    ln.addEventListener('click', () => { V[r][c] = 1 - V[r][c]; render(); });
+    svg.appendChild(ln);
+  }
+  // Vertices & clues
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const [cx, cy] = pos(r, c);
+    const cl = pz.clues[r + ',' + c];
+    if (cl) {
+      const circ = document.createElementNS(ns, 'circle');
+      circ.setAttribute('cx', cx); circ.setAttribute('cy', cy); circ.setAttribute('r', 17);
+      circ.setAttribute('fill', cl[0] === 'W' ? '#f8fafc' : '#0f172a');
+      circ.setAttribute('stroke', '#e2e8f0'); circ.setAttribute('stroke-width', '2.5');
+      svg.appendChild(circ);
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', cx); txt.setAttribute('y', cy + 6);
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('font-size', '16'); txt.setAttribute('font-weight', '700');
+      txt.setAttribute('fill', cl[0] === 'W' ? '#0f172a' : '#f8fafc');
+      txt.textContent = String(cl[1]);
+      svg.appendChild(txt);
+    } else {
+      const dot = document.createElementNS(ns, 'circle');
+      dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', 5);
+      dot.setAttribute('fill', '#94a3b8');
+      svg.appendChild(dot);
+    }
+  }
+}
+
+function checkLoop() {
+  const pz = PUZZLES[curIdx];
+  const deg = Array.from({length: 4}, () => Array(4).fill(0));
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) if (H[r][c]) { deg[r][c]++; deg[r][c+1]++; }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if (V[r][c]) { deg[r][c]++; deg[r+1][c]++; }
+  const verts = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (deg[r][c] > 0) {
+      if (deg[r][c] !== 2) return '存在度不为 2 的顶点（分叉或断点），无法构成单一简单回路。';
+      verts.push([r, c]);
+    }
+  }
+  if (!verts.length) return '尚未绘制任何线段。';
+  // Single component BFS
+  const seen = new Set([verts[0][0] + ',' + verts[0][1]]);
+  const st = [verts[0]];
+  while (st.length) {
+    const [r, c] = st.pop();
+    const nbrs = [];
+    if (c > 0 && H[r][c-1]) nbrs.push([r, c-1]);
+    if (c < 3 && H[r][c]) nbrs.push([r, c+1]);
+    if (r > 0 && V[r-1][c]) nbrs.push([r-1, c]);
+    if (r < 3 && V[r][c]) nbrs.push([r+1, c]);
+    for (const nb of nbrs) {
+      const k = nb[0] + ',' + nb[1];
+      if (!seen.has(k)) { seen.add(k); st.push(nb); }
+    }
+  }
+  if (seen.size !== verts.length) return '存在多个分离回路，必须连成唯一闭合回路。';
+  for (const [k, [col, tgt]] of Object.entries(pz.clues)) {
+    const [r, c] = k.split(',').map(Number);
+    if (deg[r][c] !== 2) return '回路尚未穿过提示圆圈 (' + r + ',' + c + ')。';
+    const hl = c > 0 && H[r][c-1] === 1, hr = c < 3 && H[r][c] === 1;
+    const hu = r > 0 && V[r-1][c] === 1, hd = r < 3 && V[r][c] === 1;
+    const straight = (hl && hr) || (hu && hd);
+    if (col === 'W' && !straight) return '白圈 (' + r + ',' + c + ') 必须直行穿过。';
+    if (col === 'B' && straight) return '黑圈 (' + r + ',' + c + ') 必须 90° 拐弯。';
+    let arms = 0;
+    if (hl) { let cc = c; while (cc > 0 && H[r][cc-1]) { arms++; cc--; } }
+    if (hr) { let cc = c; while (cc < 3 && H[r][cc]) { arms++; cc++; } }
+    if (hu) { let rr = r; while (rr > 0 && V[rr-1][c]) { arms++; rr--; } }
+    if (hd) { let rr = r; while (rr < 3 && V[rr][c]) { arms++; rr++; } }
+    if (arms !== tgt) return '圆圈 (' + r + ',' + c + ') 两臂总长为 ' + arms + '，不等于目标 ' + tgt + '。';
+  }
+  return 'OK';
+}
+
+function setStatus(m) { document.getElementById('status').textContent = m; }
+document.getElementById('puzzleSel').addEventListener('change', e => init(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => init(curIdx));
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const res = checkLoop();
+  setStatus(res === 'OK' ? '恭喜！完全满足 Shingoki 单回路与全部圆圈臂长规则（唯一解通关）。' : res);
+});
+document.getElementById('solveBtn').addEventListener('click', () => {
+  H = PUZZLES[curIdx].H.map(r => r.slice());
+  V = PUZZLES[curIdx].V.map(r => r.slice());
+  render();
+  setStatus('已展示唯一解。');
+});
+init(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "linear-solver-jacobi-gs-sor-cg-lab--gem25f2--p15",
+  "batch_id": "20261230-gem-25f2",
+  "name": "探索实验：二维泊松方程迭代求解器 Jacobi vs GS vs 最优 SOR vs CG",
+  "category": "E",
+  "category_name": "探索研发与实证基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "12 种子在 24×24 二维 SPD 泊松方程（576 未知数，相对残差 <1e-6）上采用零拷贝步进切片公平对比 4 种求解器；CG 较 Jacobi 迭代减少 27.37× 且墙钟时间最快（较最优 SOR 快 2.5×），但面对理论最优松弛因子 SOR(ω*=1.777) 时迭代优势为 1.22×（未达 2× 预设阈值）。官方结论：部分成立。",
+  "references": [
+    {
+      "title": "Hestenes & Stiefel (1952), Methods of Conjugate Gradients for Solving Linear Systems, J. Res. NBS",
+      "url": "https://nvlpubs.nist.gov/nistpubs/jres/049/jresv49n6p409_A1b.pdf"
+    },
+    {
+      "title": "Saad (2003), Iterative Methods for Sparse Linear Systems (2nd ed., SIAM)",
+      "url": "https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf"
+    },
+    {
+      "title": "Shewchuk (1994), An Introduction to the Conjugate Gradient Method Without the Agonizing Pain",
+      "url": "https://www.cs.cmu.edu/~quake-papers/painless-conjugate-gradient.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现、单元测试/验证脚本及 12 种子基准实验（探索项目）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名只读独立子智能体评审与源码/数值核验。"
+    },
+    {
+      "stage": "V3",
+      "summary": "修复 V2 评审 #2/#3 指出的 MAJOR 公平性缺陷：将 RB-GS/SOR 改写为零拷贝步进切片、引入理论最优 ω*=1.7772 并统一每步残差检查；复验后 H2（CG 相对最优 SOR 迭代 <1/2）被诚实证伪，结论由「成立」更新为「部分成立」。"
+    }
+  ],
+  "official_verdict": "部分成立"
+}

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kakurasu 5×5 Weighted-Sum Logic Puzzle Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:18px}
+  h1{margin:0 0 6px;font-size:1.25rem;color:var(--accent)}
+  .sub{color:var(--muted);font-size:0.86rem;margin-bottom:14px;text-align:center;max-width:600px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center}
+  button,select{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:0.9rem}
+  button:hover{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:44px repeat(5,58px) 52px;grid-template-rows:44px repeat(5,58px) 52px;gap:3px}
+  .hdr,.tgt{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:0.95rem;border-radius:6px}
+  .hdr{color:var(--muted);background:transparent}
+  .tgt{background:#1e293b;border:1px solid var(--border);color:#fbbf24}
+  .tgt.ok{background:#14532d;color:#86efac;border-color:#22c55e}
+  .tgt.over{background:#7f1d1d;color:#fca5a5;border-color:#ef4444}
+  .cell{background:#0f172a;border:1px solid #334155;border-radius:6px;cursor:pointer;transition:background 0.12s}
+  .cell.on{background:#38bdf8;border-color:#7dd3fc}
+  .status{margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:0.9rem;min-width:340px;text-align:center}
+</style>
+</head>
+<body>
+<h1>加权方阵 (Kakurasu) 5×5 逻辑谜题实验室</h1>
+<p class="sub">规则：第 1~5 行/列各自拥有权重 1~5。点击格子涂蓝/取消，使每行涂色格的列权重之和等于右侧目标值，且每列涂色格的行权重之和等于底部目标值。</p>
+<div class="toolbar">
+  <select id="puzzleSel">
+    <option value="0">谜题 #1（唯一解已穷举验证）</option>
+    <option value="1">谜题 #2（对称目标，唯一解已穷举验证）</option>
+  </select>
+  <button id="resetBtn">重置盘面</button>
+  <button id="checkBtn">校验结果</button>
+  <button id="solveBtn">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" class="status">点击格子开始作答</div>
+<script>
+const PUZZLES = [
+  { rowSums: [11, 9, 12, 14, 12], colSums: [5, 8, 11, 13, 15], sol: [[0,1,0,1,1],[1,0,1,0,1],[1,1,0,1,1],[0,1,1,1,1],[0,0,1,1,1]] },
+  { rowSums: [4, 8, 6, 8, 7], colSums: [4, 8, 6, 8, 7], sol: [[0,0,0,1,0],[0,0,1,0,1],[0,1,0,1,0],[1,0,1,1,0],[0,1,0,0,1]] }
+];
+let curIdx = 0;
+let grid = [];
+
+function init(idx) {
+  curIdx = idx;
+  grid = Array.from({length: 5}, () => Array(5).fill(0));
+  render();
+  setStatus('已载入 Kakurasu 谜题 #' + (idx + 1));
+}
+
+function render() {
+  const pz = PUZZLES[curIdx];
+  const el = document.getElementById('grid');
+  el.innerHTML = '';
+  // Top header row: empty, 1..5, empty
+  el.appendChild(mk('hdr', 'w'));
+  for (let c = 0; c < 5; c++) el.appendChild(mk('hdr', String(c + 1)));
+  el.appendChild(mk('hdr', 'Σ行'));
+
+  for (let r = 0; r < 5; r++) {
+    el.appendChild(mk('hdr', String(r + 1)));
+    let rSum = 0;
+    for (let c = 0; c < 5; c++) {
+      if (grid[r][c]) rSum += (c + 1);
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (grid[r][c] ? ' on' : '');
+      cell.addEventListener('click', () => { grid[r][c] = 1 - grid[r][c]; render(); });
+      el.appendChild(cell);
+    }
+    const tgt = mk('tgt', rSum + '/' + pz.rowSums[r]);
+    if (rSum === pz.rowSums[r]) tgt.classList.add('ok');
+    else if (rSum > pz.rowSums[r]) tgt.classList.add('over');
+    el.appendChild(tgt);
+  }
+  // Bottom target row
+  el.appendChild(mk('hdr', 'Σ列'));
+  for (let c = 0; c < 5; c++) {
+    let cSum = 0;
+    for (let r = 0; r < 5; r++) if (grid[r][c]) cSum += (r + 1);
+    const tgt = mk('tgt', cSum + '/' + pz.colSums[c]);
+    if (cSum === pz.colSums[c]) tgt.classList.add('ok');
+    else if (cSum > pz.colSums[c]) tgt.classList.add('over');
+    el.appendChild(tgt);
+  }
+  el.appendChild(mk('hdr', ''));
+}
+
+function mk(cls, txt) {
+  const d = document.createElement('div');
+  d.className = cls;
+  d.textContent = txt;
+  return d;
+}
+function setStatus(m) { document.getElementById('status').textContent = m; }
+
+document.getElementById('puzzleSel').addEventListener('change', e => init(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => init(curIdx));
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const pz = PUZZLES[curIdx];
+  const rOk = pz.rowSums.every((t, r) => grid[r].reduce((acc, v, c) => acc + v*(c+1), 0) === t);
+  const cOk = pz.colSums.every((t, c) => grid.reduce((acc, row, r) => acc + row[c]*(r+1), 0) === t);
+  if (rOk && cOk) setStatus('恭喜！所有行列加权和全部匹配（唯一解通关）。');
+  else setStatus('尚有行或列加权和未匹配，请继续调整。');
+});
+document.getElementById('solveBtn').addEventListener('click', () => {
+  grid = PUZZLES[curIdx].sol.map(r => r.slice());
+  render();
+  setStatus('已展示唯一解。');
+});
+init(0);
+</script>
+</body>
+</html>

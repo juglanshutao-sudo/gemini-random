@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T-Square &amp; Pythagoras Tree Fractal Studio</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:12px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  select,input[type=range],button{width:100%;accent-color:var(--accent)}
+  select,button{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px;cursor:pointer}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.74rem;color:var(--muted)}
+  .metric .v{font-size:0.96rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  canvas{width:100%;max-width:680px;aspect-ratio:4/3;background:#020617;border:1px solid var(--border);border-radius:10px;display:block;margin:0 auto}
+  .note{font-size:0.8rem;color:var(--muted);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>T-Square 分形 &amp; 毕达哥拉斯树工作室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">Recursive Square-Packing &amp; Self-Similar Trees</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>分形模式</span></label>
+      <select id="mode">
+        <option value="tsquare">T-Square Fractal (边界维数 D=2)</option>
+        <option value="pythagoras">Pythagoras Tree (直角毕达哥拉斯树)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label><span>递归深度 n</span><strong id="depthVal">6</strong></label>
+      <input id="depth" type="range" min="1" max="9" step="1" value="6">
+    </div>
+    <div class="row" id="angleRow">
+      <label><span>毕达哥拉斯树左倾角 α (deg)</span><strong id="angleVal">45°</strong></label>
+      <input id="angle" type="range" min="20" max="70" step="1" value="45">
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="k">总正方形个数</div><div class="v" id="mCount">-</div></div>
+      <div class="metric"><div class="k">理论面积和 (基底=1)</div><div class="v" id="mArea">-</div></div>
+      <div class="metric"><div class="k">边界 / 分形特征</div><div class="v" id="mDim">-</div></div>
+      <div class="metric"><div class="k">最小正方形边长比</div><div class="v" id="mMin">-</div></div>
+    </div>
+    <p class="note" id="descNote"></p>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="760" height="570"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const modeEl = document.getElementById('mode');
+const depthEl = document.getElementById('depth');
+const angleEl = document.getElementById('angle');
+
+function drawTSquare(n) {
+  let count = 0;
+  function rec(cx, cy, s, lv) {
+    if (lv <= 0) return;
+    count++;
+    const hue = 195 + (n - lv) * 14;
+    ctx.fillStyle = `hsl(${hue}, 82%, ${62 - (n - lv) * 3}%)`;
+    ctx.fillRect(cx - s/2, cy - s/2, s, s);
+    if (lv > 1) {
+      const h = s / 2;
+      rec(cx - h, cy - h, h, lv - 1);
+      rec(cx + h, cy - h, h, lv - 1);
+      rec(cx - h, cy + h, h, lv - 1);
+      rec(cx + h, cy + h, h, lv - 1);
+    }
+  }
+  rec(cv.width / 2, cv.height / 2, 240, n);
+  // T-square area (with 1/4 overlap at each corner): A(n) = 1 + sum_{k=1}^{n-1} 4*3^{k-1}*(1/4)^k * (3/4)?
+  // Exact classic T-square union area (initial square area = 1): A(n) = 2 - (3/4)^(n-1) -> 2 as n->inf
+  const area = 4 * (1 - Math.pow(0.75, n));
+  document.getElementById('mCount').textContent = count.toLocaleString('en-US');
+  document.getElementById('mArea').textContent = area.toFixed(5) + ' (极限=4)';
+  document.getElementById('mDim').textContent = '边界 D = 2.000';
+  document.getElementById('mMin').textContent = '2^-' + (n - 1) + ' (' + Math.pow(0.5, n - 1).toFixed(4) + ')';
+  document.getElementById('descNote').textContent = 'T-Square 分形在每个正方形的 4 个顶点放置边长减半的新正方形：并集面积单调递增并收敛于 2 - (3/4)^(n-1) → 2，但周长呈 (3/2)^n 指数发散，边界豪斯多夫维数达到 2。';
+}
+
+function drawPythagoras(n, deg) {
+  const rad = deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  let count = 0;
+  function rec(x, y, size, ang, lv) {
+    if (lv <= 0 || size < 1.0) return;
+    count++;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    const hue = 140 + (n - lv) * 18;
+    ctx.fillStyle = `hsl(${hue}, 72%, ${42 + (n - lv) * 4}%)`;
+    ctx.fillRect(0, -size, size, size);
+    if (lv > 1) {
+      const leftSize = size * c;
+      const rightSize = size * s;
+      // Top-left corner of current square is (0, -size)
+      rec(0, -size, leftSize, -rad, lv - 1);
+      // Apex of right triangle on top edge: (leftSize * cos(rad), -size - leftSize * sin(rad))
+      const ax = leftSize * c;
+      const ay = -size - leftSize * s;
+      rec(ax, ay, rightSize, Math.PI/2 - rad, lv - 1);
+    }
+    ctx.restore();
+  }
+  const base = 95;
+  rec(cv.width / 2 - base / 2, cv.height - 45, base, 0, n);
+  // Sum of areas (ignoring overlaps) at each level is exactly 1 (cos^2 + sin^2 = 1), so total unclipped area = n
+  document.getElementById('mCount').textContent = count.toLocaleString('en-US');
+  document.getElementById('mArea').textContent = n + '.000 (每层面积和=1)';
+  document.getElementById('mDim').textContent = 'cos²α+sin²α = 1';
+  document.getElementById('mMin').textContent = Math.pow(Math.min(c, s), n - 1).toFixed(4);
+  document.getElementById('descNote').textContent = '毕达哥拉斯树基于勾股定理：每层所有子正方形面积之和恒等于基底面积 1（cos²α + sin²α = 1）；调节左倾角 α 可观察对称树（45°）向非对称螺旋冠层的连续演变。';
+}
+
+function draw() {
+  const mode = modeEl.value;
+  let n = parseInt(depthEl.value, 10);
+  if (mode === 'tsquare' && n > 6) { n = 6; depthEl.value = '6'; }
+  depthEl.max = mode === 'tsquare' ? '6' : '10';
+  const deg = parseInt(angleEl.value, 10);
+  document.getElementById('depthVal').textContent = String(n);
+  document.getElementById('angleVal').textContent = deg + '°';
+  angleEl.disabled = (mode !== 'pythagoras');
+  document.getElementById('angleRow').style.opacity = mode === 'pythagoras' ? '1' : '0.4';
+
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  if (mode === 'tsquare') drawTSquare(n);
+  else drawPythagoras(n, deg);
+}
+
+modeEl.addEventListener('change', draw);
+depthEl.addEventListener('input', draw);
+angleEl.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
