@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Barnsley Fern & Iterated Function System (IFS) Attractor Studio</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0c1015; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #05080d; border: 1px solid #30363d; border-radius: 10px; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.82rem; display: flex; justify-content: space-between; color: #c9d1d9; }
+  select, input[type=range] { width: 100%; accent-color: #3fb950; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.8rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Barnsley Fern & Iterated Function System (IFS) Attractor Studio</h1>
+<div class="sub">Stochastic Chaos Game over contractive affine maps f<sub>i</sub>(x) = A<sub>i</sub>x + b<sub>i</sub> with live box-counting fractal dimension</div>
+<div class="wrap">
+  <canvas id="cv" width="520" height="520"></canvas>
+  <div class="panel">
+    <label>IFS Attractor Preset</label>
+    <select id="preset">
+      <option value="barnsley">Barnsley Black Spleenwort Fern</option>
+      <option value="culcita">Culcita Mutant Fern</option>
+      <option value="sierpinski">Sierpinski Gasket (D = log3/log2)</option>
+      <option value="maple">Affine Maple Leaf</option>
+    </select>
+    <label>Iterations <span id="vIter">60000</span></label>
+    <input id="iters" type="range" min="10000" max="150000" step="10000" value="60000" />
+    <label>Shear / Curl Perturbation <span id="vCurl">0.00</span></label>
+    <input id="curl" type="range" min="-0.08" max="0.08" step="0.005" value="0.00" />
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+// Each map: [a, b, c, d, e, f, prob] -> x' = ax + by + e, y' = cx + dy + f
+const PRESETS = {
+  barnsley: {
+    bounds: [-2.7, 2.7, 0.0, 10.2],
+    hue: 125,
+    maps: [
+      [0.00, 0.00, 0.00, 0.16, 0.00, 0.00, 0.01],
+      [0.85, 0.04, -0.04, 0.85, 0.00, 1.60, 0.85],
+      [0.20, -0.26, 0.23, 0.22, 0.00, 1.60, 0.07],
+      [-0.15, 0.28, 0.26, 0.24, 0.00, 0.44, 0.07],
+    ],
+  },
+  culcita: {
+    bounds: [-2.6, 2.6, 0.0, 10.2],
+    hue: 155,
+    maps: [
+      [0.00, 0.00, 0.00, 0.25, 0.00, -0.14, 0.02],
+      [0.85, 0.02, -0.02, 0.83, 0.00, 1.00, 0.84],
+      [0.09, -0.28, 0.30, 0.11, 0.00, 0.60, 0.07],
+      [-0.09, 0.28, 0.30, 0.09, 0.00, 0.70, 0.07],
+    ],
+  },
+  sierpinski: {
+    bounds: [-0.05, 1.05, -0.05, 0.95],
+    hue: 205,
+    maps: [
+      [0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 0.3333],
+      [0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.3333],
+      [0.5, 0.0, 0.0, 0.5, 0.25, 0.433, 0.3334],
+    ],
+  },
+  maple: {
+    bounds: [-3.5, 3.5, -0.5, 6.2],
+    hue: 25,
+    maps: [
+      [0.14, 0.01, 0.00, 0.51, -0.08, -1.31, 0.10],
+      [0.43, 0.52, -0.45, 0.50, 1.49, -0.75, 0.35],
+      [0.45, -0.49, 0.47, 0.47, -1.62, -0.74, 0.35],
+      [0.49, 0.00, 0.00, 0.51, 0.02, 1.62, 0.20],
+    ],
+  },
+};
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const elPreset = document.getElementById('preset'), elIters = document.getElementById('iters'), elCurl = document.getElementById('curl');
+
+function render() {
+  const key = elPreset.value;
+  const N = Number(elIters.value);
+  const curl = Number(elCurl.value);
+  document.getElementById('vIter').textContent = String(N);
+  document.getElementById('vCurl').textContent = curl.toFixed(3);
+
+  const cfg = PRESETS[key];
+  const maps = cfg.maps.map((m, idx) => idx === 1 ? [m[0], m[1] + curl, m[2] - curl, m[3], m[4], m[5], m[6]] : m.slice());
+  let seed = 424242;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+  const cum = [];
+  let accP = 0;
+  for (const m of maps) { accP += m[6]; cum.push(accP); }
+
+  const [xmin, xmax, ymin, ymax] = cfg.bounds;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const img = ctx.createImageData(W, H);
+  const box16 = new Set(), box32 = new Set(), box64 = new Set();
+
+  let x = 0, y = 0;
+  for (let i = 0; i < N + 30; i++) {
+    const r = rnd() * accP;
+    let mi = 0;
+    while (mi < cum.length - 1 && r > cum[mi]) mi++;
+    const [a, b, c, d, e, f] = maps[mi];
+    const nx = a * x + b * y + e;
+    const ny = c * x + d * y + f;
+    x = nx; y = ny;
+    if (i < 30) continue; // burn-in
+    const px = Math.floor(((x - xmin) / (xmax - xmin)) * (W - 1));
+    const py = Math.floor((1 - (y - ymin) / (ymax - ymin)) * (H - 1));
+    if (px >= 0 && px < W && py >= 0 && py < H) {
+      const idx = (py * W + px) * 4;
+      img.data[idx] = Math.min(255, img.data[idx] + (key === 'maple' ? 140 : key === 'sierpinski' ? 40 : 25));
+      img.data[idx + 1] = Math.min(255, img.data[idx + 1] + (key === 'maple' ? 65 : 130));
+      img.data[idx + 2] = Math.min(255, img.data[idx + 2] + (key === 'sierpinski' ? 160 : 45));
+      img.data[idx + 3] = 255;
+      box16.add(Math.min(15, Math.floor((px * 16) / W)) * 16 + Math.min(15, Math.floor((py * 16) / H)));
+      box32.add(Math.min(31, Math.floor((px * 32) / W)) * 32 + Math.min(31, Math.floor((py * 32) / H)));
+      box64.add(Math.min(63, Math.floor((px * 64) / W)) * 64 + Math.min(63, Math.floor((py * 64) / H)));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const dets = maps.map(m => Math.abs(m[0] * m[3] - m[1] * m[2]));
+  const maxDet = Math.max(...dets);
+  const maxSpec = Math.max(...maps.map(m => { const a=m[0],b=m[1],c=m[2],d=m[3],t=a*a+b*b+c*c+d*d,det=a*d-b*c; return Math.sqrt(0.5*(t+Math.sqrt(Math.max(0,t*t-4*det*det)))); }));
+  const dBox = (Math.log(Math.max(1, box64.size)) - Math.log(Math.max(1, box16.size))) / (2 * Math.log(2));
+  document.getElementById('stats').innerHTML =
+    `Affine Maps: <b>${maps.length}</b><br>` +
+    `Max |det(A<sub>i</sub>)|: <b>${maxDet.toFixed(4)}</b> (||A||<sub>2</sub> max: <b>${maxSpec.toFixed(3)}</b>, ${maxSpec < 1 ? 'Contractive' : 'Locally Expansive'})<br>` +
+    `Box-Counting Dim Est.: <b>${dBox.toFixed(3)}</b><br>` +
+    `Occupied Cells (64&times;64): <b>${box64.size}</b>`;
+}
+
+elPreset.addEventListener('change', render);
+elIters.addEventListener('input', render);
+elCurl.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

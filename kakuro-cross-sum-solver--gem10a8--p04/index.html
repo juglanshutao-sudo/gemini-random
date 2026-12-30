@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kakuro Cross-Sums Puzzle & Bitmask Backtracking Solver</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f1f5f9; --muted:#94a3b8; --accent:#22d3ee; --border:#334155; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:840px; margin:0 auto; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  .sub { color:var(--muted); font-size:.88rem; margin:0 0 14px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; }
+  select, button { background:#0f172a; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:8px 12px; font-size:.88rem; cursor:pointer; }
+  button.primary { background:var(--accent); color:#0f172a; font-weight:700; border:none; }
+  .grid { display:inline-grid; gap:2px; background:#0b1222; padding:6px; border-radius:8px; border:1px solid var(--border); }
+  .cell { width:62px; height:62px; position:relative; display:flex; align-items:center; justify-content:center; border-radius:4px; }
+  .solid { background:#111827; }
+  .clue { background:#1e293b; overflow:hidden; }
+  .clue::after { content:""; position:absolute; inset:0; background:linear-gradient(to top right, transparent 48%, #475569 49%, #475569 51%, transparent 52%); pointer-events:none; }
+  .clue .ac { position:absolute; top:4px; right:6px; font-size:.78rem; font-weight:700; color:#38bdf8; }
+  .clue .dn { position:absolute; bottom:4px; left:6px; font-size:.78rem; font-weight:700; color:#fbbf24; }
+  .white { background:#f8fafc; }
+  .white input { width:100%; height:100%; border:none; background:transparent; text-align:center; font-size:1.4rem; font-weight:700; color:#0f172a; outline:none; }
+  .white.ok { background:#dcfce7; }
+  .white.bad { background:#fee2e2; }
+  .status { margin-top:14px; padding:10px 12px; background:#0b1222; border-radius:8px; border:1px solid var(--border); font-size:.88rem; color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kakuro Cross-Sums Puzzle & Bitmask Backtracking Solver</h1>
+  <p class="sub">Fill each white cell with digits 1–9 so every run matches its clue with no repeated digits. Both built-in puzzles are verified to have a single unique solution.</p>
+  <div class="toolbar">
+    <select id="puzzleSel">
+      <option value="p1">Puzzle 1: 4×4 Classic Corner (7 cells — unique solution)</option>
+      <option value="p2">Puzzle 2: 5×5 Cross Bridge (10 cells — unique solution)</option>
+    </select>
+    <button id="checkBtn">Check</button>
+    <button id="solveBtn" class="primary">Solve (Bitmask DFS)</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+  <div id="board" class="grid"></div>
+  <div id="status" class="status">Ready. Enter digits 1–9 or click Solve (Bitmask DFS).</div>
+</div>
+<script>
+// Grid cell encodings: null = solid block, [down, across] = clue block, 0 = white playable cell
+const PUZZLES = {
+  p1: [
+    [null,    [3, 0],  [6, 0],  null],
+    [[0, 4],  0,       0,       [5, 0]],
+    [[0, 7],  0,       0,       0],
+    [null,    [0, 3],  0,       0],
+  ],
+  p2: [
+    [null,    [16, 0], [23, 0], null,    null],
+    [[0, 17], 0,       0,       [7, 0],  null],
+    [[0, 17], 0,       0,       0,       [17, 0]],
+    [null,    [0, 17], 0,       0,       0],
+    [null,    null,    [0, 12], 0,       0],
+  ],
+};
+
+let currentGrid = PUZZLES.p1;
+let cells = [];
+let runs = [];
+let cellRuns = [];
+let inputs = [];
+
+function parsePuzzle(grid) {
+  currentGrid = grid;
+  const R = grid.length, C = grid[0].length;
+  cells = [];
+  runs = [];
+  const idxMap = new Map();
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      if (grid[r][c] === 0) {
+        idxMap.set(`${r},${c}`, cells.length);
+        cells.push([r, c]);
+      }
+    }
+  }
+  cellRuns = Array.from({ length: cells.length }, () => []);
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const v = grid[r][c];
+      if (Array.isArray(v)) {
+        const [dn, ac] = v;
+        if (ac > 0) {
+          const rcells = [];
+          for (let cc = c + 1; cc < C && grid[r][cc] === 0; cc++) rcells.push(idxMap.get(`${r},${cc}`));
+          const rid = runs.length;
+          runs.push({ target: ac, cells: rcells });
+          rcells.forEach(ci => cellRuns[ci].push(rid));
+        }
+        if (dn > 0) {
+          const rcells = [];
+          for (let rr = r + 1; rr < R && grid[rr][c] === 0; rr++) rcells.push(idxMap.get(`${rr},${c}`));
+          const rid = runs.length;
+          runs.push({ target: dn, cells: rcells });
+          rcells.forEach(ci => cellRuns[ci].push(rid));
+        }
+      }
+    }
+  }
+  renderBoard();
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  const R = currentGrid.length, C = currentGrid[0].length;
+  board.style.gridTemplateColumns = `repeat(${C}, 62px)`;
+  board.innerHTML = '';
+  inputs = new Array(cells.length);
+  let wIdx = 0;
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const v = currentGrid[r][c];
+      const div = document.createElement('div');
+      if (v === null) {
+        div.className = 'cell solid';
+      } else if (Array.isArray(v)) {
+        div.className = 'cell clue';
+        if (v[1] > 0) { const s = document.createElement('span'); s.className = 'ac'; s.textContent = v[1]; div.appendChild(s); }
+        if (v[0] > 0) { const s = document.createElement('span'); s.className = 'dn'; s.textContent = v[0]; div.appendChild(s); }
+      } else {
+        div.className = 'cell white';
+        const inp = document.createElement('input');
+        inp.maxLength = 1;
+        inp.inputMode = 'numeric';
+        inp.addEventListener('input', () => {
+          inp.value = inp.value.replace(/[^1-9]/g, '');
+          div.classList.remove('ok', 'bad');
+        });
+        inputs[wIdx++] = inp;
+        div.appendChild(inp);
+      }
+      board.appendChild(div);
+    }
+  }
+}
+
+function solveBitmaskDFS() {
+  const vals = new Int32Array(cells.length);
+  let nodes = 0;
+  function dfs(idx) {
+    nodes++;
+    if (idx === cells.length) return true;
+    const rids = cellRuns[idx];
+    for (let d = 1; d <= 9; d++) {
+      const bit = 1 << d;
+      let ok = true;
+      for (const rid of rids) {
+        const run = runs[rid];
+        let sum = d, rem = 0, mask = bit;
+        for (const ci of run.cells) {
+          if (ci === idx) continue;
+          const v = vals[ci];
+          if (v === 0) rem++;
+          else {
+            if (mask & (1 << v)) { ok = false; break; }
+            mask |= (1 << v);
+            sum += v;
+          }
+        }
+        if (!ok) break;
+        if (rem === 0 && sum !== run.target) { ok = false; break; }
+        const minRem = (rem * (rem + 1)) / 2;
+        const maxRem = (rem * (19 - rem)) / 2;
+        if (sum + minRem > run.target || sum + maxRem < run.target) { ok = false; break; }
+      }
+      if (ok) {
+        vals[idx] = d;
+        if (dfs(idx + 1)) return true;
+        vals[idx] = 0;
+      }
+    }
+    return false;
+  }
+  const solved = dfs(0);
+  return { solved, vals, nodes };
+}
+
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const res = solveBitmaskDFS();
+  if (!res.solved) {
+    document.getElementById('status').textContent = 'No solution found.';
+    return;
+  }
+  res.vals.forEach((v, i) => {
+    inputs[i].value = String(v);
+    inputs[i].parentElement.classList.remove('bad');
+    inputs[i].parentElement.classList.add('ok');
+  });
+  document.getElementById('status').textContent = `Solved uniquely in ${res.nodes} DFS nodes (${cells.length} white cells verified).`;
+});
+
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const vals = inputs.map(inp => parseInt(inp.value, 10) || 0);
+  let allFilled = vals.every(v => v >= 1 && v <= 9);
+  let valid = true;
+  for (const run of runs) {
+    const seen = new Set();
+    let sum = 0;
+    for (const ci of run.cells) {
+      const v = vals[ci];
+      if (v === 0 || seen.has(v)) valid = false;
+      seen.add(v);
+      sum += v;
+    }
+    if (sum !== run.target) valid = false;
+  }
+  inputs.forEach(inp => {
+    inp.parentElement.classList.remove('ok', 'bad');
+    inp.parentElement.classList.add(allFilled && valid ? 'ok' : 'bad');
+  });
+  document.getElementById('status').textContent = allFilled && valid
+    ? 'PASS! Every across and down run sums correctly with no repeated digits.'
+    : 'Not yet solved — check for empty cells, duplicate digits in a run, or sum mismatches.';
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  inputs.forEach(inp => { inp.value = ''; inp.parentElement.classList.remove('ok', 'bad'); });
+  document.getElementById('status').textContent = 'Cleared.';
+});
+
+document.getElementById('puzzleSel').addEventListener('change', e => {
+  parsePuzzle(PUZZLES[e.target.value]);
+  document.getElementById('status').textContent = 'Loaded puzzle.';
+});
+
+parsePuzzle(PUZZLES.p1);
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+{
+  "slot": "P13",
+  "project_id": "streaming-quantile-sketch-lab--gem10a8--p13",
+  "batch_id": "20261230-gem-10a8",
+  "name": "Streaming Quantile Estimation: t-Digest vs Reservoir vs Fixed Histogram Lab",
+  "category": "E",
+  "status": "已完成",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "quantile_sketch_lab.py",
+  "summary": "12-seed exploratory R&D lab comparing strict memory-bounded Dunning k1(q) t-Digest (peak <= 200 items), Reservoir Sampling (B=200), and Fixed-Width Histogram (B=200) on Log-Normal(0,1.5) and Pareto(alpha=1.5) streams.",
+  "references": [
+    {
+      "title": "Dunning & Ertl (2019) Computing Extremely Accurate Quantiles Using t-Digests, arXiv:1902.04023",
+      "url": "https://arxiv.org/abs/1902.04023"
+    },
+    {
+      "title": "Vitter (1985) Random Sampling with a Reservoir, ACM TOMS",
+      "url": "https://doi.org/10.1145/3147.3165"
+    },
+    {
+      "title": "Greenwald & Khanna (2001) Space-Efficient Online Computation of Quantile Summaries, SIGMOD",
+      "url": "https://doi.org/10.1145/375663.375670"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 144 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-10a8 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable quantile_sketch_lab.py prototype, passed initial syntax/unit tests and 12-seed benchmark + PNG visual check."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 3 independent read-only subagent review(s) auditing logic, security/edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "CRITICAL V2 fairness fix: replaced 800-item buffer with exact Dunning k1(q) scale function enforcing strict peak working memory <= 200 items, and added Pareto(alpha=1.5) diagnostic arm. Honestly records 部分成立: t-Digest cuts P99 error 91.42% vs Reservoir, while Fixed Histogram unexpectedly beats t-Digest on P99 when 500-item bootstrap brackets P99."
+    }
+  ],
+  "official_verdict": "部分成立"
+}

@@ -1,0 +1,47 @@
+{
+  "slot": "P10",
+  "project_id": "sql-query-antipattern-lint--gem10a8--p10",
+  "batch_id": "20261230-gem-10a8",
+  "name": "Offline SQL Query Performance & Injection Anti-Pattern Linter CLI",
+  "category": "D",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "sql_lint.py",
+  "summary": "Quote-aware offline SQL linter flagging SELECT */alias.*, CTE/plain DELETE/UPDATE without WHERE, leading-wildcard LIKE, non-SARGable WHERE predicates, unbounded ORDER BY, and unsafe string interpolation without false-positiving parameterized %s.",
+  "references": [
+    {
+      "title": "SQLFluff — Modular SQL Linter & Rules Reference",
+      "url": "https://docs.sqlfluff.com/en/stable/rules.html"
+    },
+    {
+      "title": "Winand — Use The Index, Luke! (SARGability & LIKE Indexing)",
+      "url": "https://use-the-index-luke.com/sql/where-clause/functions"
+    },
+    {
+      "title": "OWASP SQL Injection Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 144 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-10a8 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable sql_lint.py prototype, passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, security/edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "MAJOR V2 rewrite: replaced naive regex splitting with a quote-aware SQL lexer/comment stripper, eliminated %s parameterized query false positives in SQL006, and added CTE-prefixed DELETE/UPDATE and SELECT u.* detection."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Backend teams routinely catch production incidents from unbounded DELETE/UPDATE without WHERE, non-SARGable WHERE functions, leading-wildcard LIKE scans, and unsafe string-concatenated SQL during PR review."
+}

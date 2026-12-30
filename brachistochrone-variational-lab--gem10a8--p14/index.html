@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Brachistochrone Variational Descent Lab (Cycloid vs Line vs Parabola & Line)</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #070a0f; border: 1px solid #30363d; border-radius: 10px; }
+  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.82rem; display: flex; justify-content: space-between; color: #c9d1d9; }
+  input[type=range] { width: 100%; accent-color: #3fb950; }
+  button { background: #238636; color: #fff; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.8rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Brachistochrone Variational Descent Lab</h1>
+<div class="sub">Johann Bernoulli (1696): frictionless gravity race — Cycloid vs Straight Line vs Parabola</div>
+<div class="wrap">
+  <canvas id="cv" width="540" height="360"></canvas>
+  <div class="panel">
+    <label>Horizontal Span X (m) <span id="vX">4.0</span></label>
+    <input id="spanX" type="range" min="1.5" max="6.0" step="0.1" value="4.0" />
+    <label>Drop Height Y (m) <span id="vY">2.0</span></label>
+    <input id="dropY" type="range" min="1.0" max="4.0" step="0.1" value="2.0" />
+    <button id="raceBtn">Restart Gravity Race</button>
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const G = 9.81;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let animId = null, curves = [], tSim = 0;
+
+function solveCycloidParams(X, Y) {
+  // Solve (th - sin(th)) / (1 - cos(th)) = X / Y via bisection on (0.01, 2*PI - 0.01)
+  const target = X / Y;
+  let lo = 0.01, hi = 2 * Math.PI - 0.01;
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    const val = (mid - Math.sin(mid)) / (1 - Math.cos(mid));
+    if (val < target) lo = mid; else hi = mid;
+  }
+  const thMax = 0.5 * (lo + hi);
+  const R = Y / (1 - Math.cos(thMax));
+  return { R, thMax };
+}
+
+function sampleCurve(fn, N = 240) {
+  const pts = [];
+  let tAcc = 0;
+  for (let i = 0; i <= N; i++) {
+    const [x, y] = fn(i / N);
+    if (i > 0) {
+      const [px, py] = pts[i - 1];
+      const ds = Math.hypot(x - px, y - py);
+      const yMid = Math.max(1e-5, 0.5 * (y + py));
+      tAcc += ds / Math.sqrt(2 * G * yMid);
+    }
+    pts.push([x, y, tAcc]);
+  }
+  return { pts, totalT: tAcc };
+}
+
+function buildCurves() {
+  const X = Number(document.getElementById('spanX').value);
+  const Y = Number(document.getElementById('dropY').value);
+  document.getElementById('vX').textContent = X.toFixed(1);
+  document.getElementById('vY').textContent = Y.toFixed(1);
+  const { R, thMax } = solveCycloidParams(X, Y);
+
+  const cyc = sampleCurve(u => { const th = u * thMax; return [R * (th - Math.sin(th)), R * (1 - Math.cos(th))]; });
+  const line = sampleCurve(u => [u * X, u * Y]);
+  const para = sampleCurve(u => [u * X, Y * (2 * u - u * u)]);
+  curves = [
+    { name: 'Cycloid (Brachistochrone)', color: '#3fb950', ...cyc },
+    { name: 'Parabola (y = Y(2u-u^2))', color: '#58a6ff', ...para },
+    { name: 'Straight Line', color: '#f85149', ...line },
+  ];
+  tSim = 0;
+  document.getElementById('stats').innerHTML = curves.map(c =>
+    `<span style="color:${c.color}">&#9679;</span> ${c.name}: <b>${c.totalT.toFixed(4)} s</b>`
+  ).join('<br>');
+}
+
+function drawFrame() {
+  const X = Number(document.getElementById('spanX').value);
+  const Y = Number(document.getElementById('dropY').value);
+  const maxY = Math.max(Y, ...curves.flatMap(c => c.pts.map(p => p[1])));
+  const pad = 34, sx = (cv.width - 2 * pad) / X, sy = (cv.height - 2 * pad) / Math.max(maxY, 0.5);
+  const sc = Math.min(sx, sy);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (const c of curves) {
+    ctx.strokeStyle = c.color; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    c.pts.forEach(([x, y], i) => {
+      const px = pad + x * sc, py = pad + y * sc;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+
+    // Find bead position at tSim
+    let bead = c.pts[c.pts.length - 1];
+    for (let i = 0; i < c.pts.length; i++) { if (c.pts[i][2] >= tSim) { bead = c.pts[i]; break; } }
+    ctx.fillStyle = c.color;
+    ctx.beginPath();
+    ctx.arc(pad + bead[0] * sc, pad + bead[1] * sc, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const maxT = Math.max(...curves.map(c => c.totalT));
+  const now = performance.now(); const dt = Math.min(0.05, (now - (window._lastTs || now)) / 1000); window._lastTs = now; tSim += dt;
+  if (tSim <= maxT + 0.35) animId = requestAnimationFrame(drawFrame);
+}
+
+function startRace() { if (animId) cancelAnimationFrame(animId); buildCurves(); drawFrame(); }
+document.getElementById('spanX').oninput = startRace;
+document.getElementById('dropY').oninput = startRace;
+document.getElementById('raceBtn').onclick = startRace;
+startRace();
+</script>
+</body>
+</html>
