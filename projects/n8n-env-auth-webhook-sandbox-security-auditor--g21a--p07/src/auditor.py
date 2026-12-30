@@ -1,85 +1,130 @@
-"""n8n .env / config.json Security Auditor CLI (Text/JSON/SARIF 2.1.0)."""
+#!/usr/bin/env python3
+"""Offline defensive n8n .env / config.json security auditor (V2)."""
+
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-
-def to_sarif(tool_name: str, findings: list[dict], target: str) -> dict:
-    return {
-        "version": "2.1.0",
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
-            "results": [
-                {
-                    "ruleId": f["rule_id"],
-                    "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
-                    "message": {"text": f["message"]},
-                    "locations": [{"physicalLocation": {"artifactLocation": {"uri": target}, "region": {"startLine": max(1, int(f.get("line", 1)))}}}],
-                }
-                for f in findings
-            ],
-        }],
-    }
+RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+DANGEROUS_MODULES = {"*", "child_process", "fs", "net", "vm", "os", "http", "https"}
 
 
-def _parse_env(text: str) -> dict[str, tuple[str, int]]:
-    s = text.strip()
-    if s.startswith("{"):
-        return {k.upper(): (str(v).strip(), 1) for k, v in json.loads(s).items() if v is not None}
-    out: dict[str, tuple[str, int]] = {}
-    for idx, raw in enumerate(text.splitlines(), 1):
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
+def _strip_inline_comment(val: str) -> str:
+    quote = None
+    buf = []
+    for ch in val:
+        if ch in ("'", '"') and quote is None:
+            quote = ch
             continue
-        if line.startswith("export "):
-            line = line[7:].strip()
-        k, v = line.split("=", 1)
-        v = v.strip().strip("'\"")
-        out[k.strip().upper()] = (v, idx)
+        if ch == quote:
+            quote = None
+            continue
+        if ch == "#" and quote is None:
+            break
+        buf.append(ch)
+    return "".join(buf).strip()
+
+
+def _flatten_json(obj: dict, prefix: str = "") -> dict[str, str]:
+    out: dict[str, str] = {}
+    for k, v in obj.items():
+        key = f"{prefix}_{k}" if prefix else k
+        if isinstance(v, dict):
+            out.update(_flatten_json(v, key))
+        else:
+            out[key.upper()] = str(v)
     return out
 
 
+def _parse_config(text: str) -> dict[str, tuple[str, int]]:
+    s = text.strip()
+    if s.startswith("{"):
+        data = json.loads(s)
+        flat = _flatten_json(data)
+        return {k: (v.strip(), 1) for k, v in flat.items()}
+    env: dict[str, tuple[str, int]] = {}
+    for idx, line in enumerate(text.splitlines(), start=1):
+        ls = line.strip()
+        if not ls or ls.startswith("#") or "=" not in ls:
+            continue
+        k, v = ls.split("=", 1)
+        env[k.strip().upper()] = (_strip_inline_comment(v), idx)
+    return env
+
+
+def _is_falsy(val: str) -> bool:
+    return val.strip().lower() in ("false", "0", "no", "off")
+
+
 def audit_n8n_config(text: str) -> list[dict]:
-    cfg = _parse_env(text)
+    env = _parse_config(text)
     findings: list[dict] = []
 
-    if "N8N_SECURE_COOKIE" in cfg and cfg["N8N_SECURE_COOKIE"][0].lower() in ("false", "0"):
-        findings.append({"rule_id": "N8N-AUTH-001", "severity": "HIGH", "line": cfg["N8N_SECURE_COOKIE"][1],
-                         "message": "N8N_SECURE_COOKIE=false permits session cookies over plaintext HTTP."})
-    if "N8N_PROTOCOL" in cfg and cfg["N8N_PROTOCOL"][0].lower() == "http":
-        findings.append({"rule_id": "N8N-TLS-001", "severity": "HIGH", "line": cfg["N8N_PROTOCOL"][1],
-                         "message": "N8N_PROTOCOL=http serves workflow editor and webhooks without TLS."})
-    if "WEBHOOK_URL" in cfg and cfg["WEBHOOK_URL"][0].lower().startswith("http://"):
-        findings.append({"rule_id": "N8N-TLS-002", "severity": "HIGH", "line": cfg["WEBHOOK_URL"][1],
-                         "message": f"WEBHOOK_URL uses plaintext http:// ({cfg['WEBHOOK_URL'][0]})."})
-    if "NODE_FUNCTION_ALLOW_EXTERNAL" in cfg and "*" in cfg["NODE_FUNCTION_ALLOW_EXTERNAL"][0]:
-        findings.append({"rule_id": "N8N-EXEC-001", "severity": "CRITICAL", "line": cfg["NODE_FUNCTION_ALLOW_EXTERNAL"][1],
-                         "message": "NODE_FUNCTION_ALLOW_EXTERNAL=* allows Code nodes to import arbitrary external npm packages."})
-    if "N8N_BLOCK_ENV_ACCESS_IN_NODE" in cfg and cfg["N8N_BLOCK_ENV_ACCESS_IN_NODE"][0].lower() in ("false", "0"):
-        findings.append({"rule_id": "N8N-CRED-001", "severity": "HIGH", "line": cfg["N8N_BLOCK_ENV_ACCESS_IN_NODE"][1],
-                         "message": "N8N_BLOCK_ENV_ACCESS_IN_NODE=false exposes process.env secrets to workflow expressions/code nodes."})
-    if "N8N_ENCRYPTION_KEY" in cfg and len(cfg["N8N_ENCRYPTION_KEY"][0]) < 16:
-        findings.append({"rule_id": "N8N-CRED-002", "severity": "HIGH", "line": cfg["N8N_ENCRYPTION_KEY"][1],
-                         "message": "N8N_ENCRYPTION_KEY is too short (< 16 chars) to securely encrypt stored credentials."})
+    def get(k: str) -> tuple[str, int]:
+        return env.get(k, ("", 1))
+
+    proto, ln = get("N8N_PROTOCOL")
+    if proto.lower() == "http":
+        findings.append({"id": "N8N-TLS-001", "severity": "HIGH", "line": ln, "message": "N8N_PROTOCOL is plaintext http."})
+    wh, ln = get("WEBHOOK_URL")
+    if wh.lower().startswith("http://"):
+        findings.append({"id": "N8N-TLS-002", "severity": "HIGH", "line": ln, "message": "WEBHOOK_URL uses plaintext http://."})
+    sc, ln = get("N8N_SECURE_COOKIE")
+    if sc and _is_falsy(sc):
+        findings.append({"id": "N8N-COOKIE-001", "severity": "HIGH", "line": ln, "message": f"N8N_SECURE_COOKIE is disabled ({sc})."})
+
+    for var in ("NODE_FUNCTION_ALLOW_EXTERNAL", "NODE_FUNCTION_ALLOW_BUILTIN"):
+        val, ln = get(var)
+        toks = {t.strip().lower() for t in val.split(",") if t.strip()}
+        hit = sorted(toks & DANGEROUS_MODULES)
+        if hit:
+            findings.append({"id": "N8N-SANDBOX-001", "severity": "CRITICAL", "line": ln, "message": f"{var} permits risky module(s): {', '.join(hit)}."})
+
+    bea, ln = get("N8N_BLOCK_ENV_ACCESS_IN_NODE")
+    if bea and _is_falsy(bea):
+        findings.append({"id": "N8N-ENV-001", "severity": "HIGH", "line": ln, "message": "N8N_BLOCK_ENV_ACCESS_IN_NODE is disabled."})
+
+    ek_key = "N8N_ENCRYPTION_KEY" if "N8N_ENCRYPTION_KEY" in env else ("ENCRYPTIONKEY" if "ENCRYPTIONKEY" in env else None)
+    if ek_key is None:
+        findings.append({"id": "N8N-CRYPTO-001", "severity": "MEDIUM", "line": 1, "message": "N8N_ENCRYPTION_KEY is not explicitly configured."})
+    else:
+        ek, ln = env[ek_key]
+        if len(ek) < 16:
+            findings.append({"id": "N8N-CRYPTO-001", "severity": "CRITICAL", "line": ln, "message": "N8N_ENCRYPTION_KEY is shorter than 16 characters."})
+
+    host, ln = get("N8N_HOST")
+    if host in ("0.0.0.0", "::"):
+        findings.append({"id": "N8N-NET-001", "severity": "MEDIUM", "line": ln, "message": f"N8N_HOST binds to wildcard address {host}."})
     return findings
 
 
-def main():
-    ap = argparse.ArgumentParser(description="n8n .env / config.json Security Auditor")
-    ap.add_argument("path")
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Offline n8n .env/config.json security auditor")
+    ap.add_argument("config", help="Path to .env or config.json")
     ap.add_argument("--format", choices=("text", "json", "sarif"), default="text")
+    ap.add_argument("--fail-on", choices=("LOW", "MEDIUM", "HIGH", "CRITICAL"), default=None)
     args = ap.parse_args()
-    findings = audit_n8n_config(Path(args.path).read_text(encoding="utf-8"))
+    try:
+        text = Path(args.config).read_text(encoding="utf-8")
+        findings = audit_n8n_config(text)
+    except (OSError, json.JSONDecodeError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        sys.exit(2)
     if args.format == "json":
-        print(json.dumps(findings, indent=2))
+        print(json.dumps({"findings": findings}, indent=2))
     elif args.format == "sarif":
-        print(json.dumps(to_sarif("n8n-env-auditor", findings, args.path), indent=2))
+        sarif = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "n8n-env-auditor"}}, "results": [
+            {"ruleId": f["id"], "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
+             "message": {"text": f["message"]}} for f in findings]}]}
+        print(json.dumps(sarif, indent=2))
     else:
         for f in findings:
-            print(f"[{f['severity']}] {f['rule_id']} (line {f['line']}): {f['message']}")
+            print(f"[{f['severity']}] {f['id']} (line {f['line']}): {f['message']}")
+    if args.fail_on and any(RANK[f["severity"]] >= RANK[args.fail_on] for f in findings):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

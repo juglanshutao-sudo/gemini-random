@@ -1,97 +1,142 @@
-"""Convex QP Solvers Benchmark (Batch g21a P04 V1)."""
+#!/usr/bin/env python3
+"""Benchmark runner & V2 chart generator for Convex Box-QP solvers (P04)."""
+
 from __future__ import annotations
 
 import json
+import sys
 import time
 from pathlib import Path
-import numpy as np
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FixedLocator, FuncFormatter
+import numpy as np
 
-from qp_solvers import generate_box_qp, solve_scipy_slsqp, solve_qp_fista, solve_qp_admm, solve_qp_ipm
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from qp_solvers import (
+    generate_box_qp,
+    solve_qp_admm,
+    solve_qp_fista,
+    solve_qp_ipm,
+    solve_scipy_lbfgsb,
+)
 
 
-def main():
+def stats(vals: list[float]) -> dict:
+    a = np.asarray(vals, dtype=np.float64)
+    return {"med": float(np.median(a)), "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75))}
+
+
+def main() -> None:
     out_dir = Path(__file__).resolve().parents[1] / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    kappas = [10.0, 100.0, 1000.0, 10000.0]
     solvers = [
-        ("Primal-Dual IPM", solve_qp_ipm),
-        ("OSQP-style ADMM", solve_qp_admm),
-        ("FISTA (Accel PG)", solve_qp_fista),
-        ("SciPy L-BFGS-B", solve_scipy_slsqp),
+        ("Primal-Dual IPM", solve_qp_ipm, "#16a34a"),
+        ("OSQP-style ADMM", solve_qp_admm, "#ea580c"),
+        ("FISTA (Restart)", solve_qp_fista, "#2563eb"),
+        ("SciPy L-BFGS-B", solve_scipy_lbfgsb, "#0f172a"),
     ]
-    seeds = 6
-    k_ms = {k: [] for k, _ in solvers}
-    k_err = {k: [] for k, _ in solvers if k != "SciPy L-BFGS-B"}
+
+    kappas = [10, 100, 1000, 10000]
+    seeds = list(range(10))  # 10 seeds
+    k_ms = {name: {"med": [], "p25": [], "p75": []} for name, _, _ in solvers}
+    k_kkt = {name: {"med": [], "p25": [], "p75": []} for name, _, _ in solvers}
+    k_conv = {name: [] for name, _, _ in solvers}
 
     for kap in kappas:
-        qps = [generate_box_qp(50, 700 + int(kap) + s, kappa=kap) for s in range(seeds)]
-        refs = [solve_scipy_slsqp(*qp) for qp in qps]
-        for name, fn in solvers:
-            ts, errs = [], []
-            for qp, ref in zip(qps, refs):
+        for name, fn, _ in solvers:
+            ts, kkts, oks = [], [], []
+            for s in seeds:
+                Q, c, lb, ub = generate_box_qp(50, float(kap), seed=s)
                 t0 = time.perf_counter()
-                out = fn(*qp)
+                out = fn(Q, c, lb, ub)
                 ts.append((time.perf_counter() - t0) * 1000.0)
-                if name != "SciPy L-BFGS-B":
-                    errs.append(abs(out["obj"] - ref["obj"]) / max(abs(ref["obj"]), 1.0))
-            k_ms[name].append(float(np.median(ts)))
-            if name != "SciPy L-BFGS-B":
-                k_err[name].append(float(np.median(errs)))
+                kkts.append(max(out["kkt"], 1e-16))
+                oks.append(1.0 if out["success"] else 0.0)
+            stm, stk = stats(ts), stats(kkts)
+            for key in ("med", "p25", "p75"):
+                k_ms[name][key].append(stm[key])
+                k_kkt[name][key].append(stk[key])
+            k_conv[name].append(float(np.mean(oks)))
 
-    # Panel C: Dimension scaling at kappa=100
     ns = [20, 40, 60, 80, 100]
-    n_ms = {k: [] for k, _ in solvers}
+    n_ms = {name: {"med": [], "p25": [], "p75": []} for name, _, _ in solvers}
     for n in ns:
-        qps = [generate_box_qp(n, 800 + n + s, kappa=100.0) for s in range(5)]
-        for name, fn in solvers:
+        for name, fn, _ in solvers:
             ts = []
-            for qp in qps:
+            for s in range(8):
+                Q, c, lb, ub = generate_box_qp(n, 100.0, seed=100 + s)
                 t0 = time.perf_counter()
-                fn(*qp)
+                fn(Q, c, lb, ub)
                 ts.append((time.perf_counter() - t0) * 1000.0)
-            n_ms[name].append(float(np.median(ts)))
+            st = stats(ts)
+            for key in ("med", "p25", "p75"):
+                n_ms[name][key].append(st[key])
 
-    metrics = {"kappas": kappas, "kappa_ms": k_ms, "kappa_rel_err": k_err, "ns": ns, "scale_ms": n_ms}
-    (out_dir / "qp_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    metrics = {
+        "kappas": kappas,
+        "seeds_kappa": len(seeds),
+        "k_ms": k_ms,
+        "k_kkt": k_kkt,
+        "k_conv": k_conv,
+        "ns": ns,
+        "n_ms": n_ms,
+    }
+    (out_dir / "qp_metrics.json").write_text(json.dumps(metrics, indent=2))
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.8, 4.9), dpi=150)
-    colors = {"Primal-Dual IPM": "#2ca02c", "OSQP-style ADMM": "#ff7f0e", "FISTA (Accel PG)": "#1f77b4", "SciPy L-BFGS-B": "#111111"}
+    # Plot V2 with readable log ticks, IQR bands, and direct KKT residual
+    plt.rcParams.update({"font.size": 10})
+    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.9))
+    fig.suptitle(
+        "Convex Box-QP V2: Primal-Dual IPM vs OSQP-style ADMM vs Restart-FISTA vs SciPy L-BFGS-B (Batch g21a P04)",
+        fontsize=12.0, fontweight="bold", y=0.98,
+    )
+
+    def fmt_ms(ax):
+        ax.set_yscale("log")
+        ax.yaxis.set_major_locator(FixedLocator([0.5, 1, 2, 5, 10, 20, 50]))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.grid(True, which="both", alpha=0.2)
 
     ax = axes[0]
-    for k, vals in k_ms.items():
-        ax.loglog(kappas, vals, marker="o", linewidth=2, color=colors[k], label=k)
-    ax.set_title("A. Runtime vs Condition Number κ (n=50)", fontweight="bold")
+    for name, _, col in solvers:
+        ax.plot(kappas, k_ms[name]["med"], "o-", color=col, lw=2.0, label=name)
+        ax.fill_between(kappas, k_ms[name]["p25"], k_ms[name]["p75"], color=col, alpha=0.14)
+    ax.set_xscale("log")
+    fmt_ms(ax)
     ax.set_xlabel("Hessian Condition Number κ")
-    ax.set_ylabel("Median Runtime (ms, Log)")
-    ax.grid(True, which="both", alpha=0.25)
+    ax.set_ylabel("Median Runtime (ms, Log, IQR)")
+    ax.set_title("A. Runtime vs Condition Number κ (n=50, 10 seeds)", fontweight="bold")
 
     ax = axes[1]
-    for k, vals in k_err.items():
-        ax.loglog(kappas, np.maximum(vals, 1e-16), marker="s", linewidth=2, color=colors[k], label=k)
-    ax.set_title("B. Relative Obj Error vs L-BFGS-B", fontweight="bold")
+    for name, _, col in solvers:
+        ax.plot(kappas, k_kkt[name]["med"], "s-", color=col, lw=2.0, label=name)
+        ax.fill_between(kappas, k_kkt[name]["p25"], k_kkt[name]["p75"], color=col, alpha=0.14)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
     ax.set_xlabel("Hessian Condition Number κ")
-    ax.set_ylabel("|f − f*| / max(|f*|, 1)")
-    ax.grid(True, which="both", alpha=0.25)
+    ax.set_ylabel("Normalized KKT Residual (Log, IQR)")
+    ax.set_title("B. Direct KKT Residual (Non-Circular)", fontweight="bold")
+    ax.grid(True, which="both", alpha=0.2)
 
     ax = axes[2]
-    for k, vals in n_ms.items():
-        ax.semilogy(ns, vals, marker="^", linewidth=2, color=colors[k], label=k)
-    ax.set_title("C. Dimension Scaling (κ=100)", fontweight="bold")
+    for name, _, col in solvers:
+        ax.plot(ns, n_ms[name]["med"], "^-", color=col, lw=2.0, label=name)
+        ax.fill_between(ns, n_ms[name]["p25"], n_ms[name]["p75"], color=col, alpha=0.14)
+    fmt_ms(ax)
     ax.set_xlabel("Variables n")
-    ax.set_ylabel("Median Runtime (ms, Log)")
-    ax.grid(True, which="both", alpha=0.25)
+    ax.set_ylabel("Median Runtime (ms, Log, IQR)")
+    ax.set_title("C. Dimension Scaling (κ=100, 8 seeds)", fontweight="bold")
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=4, frameon=True, fontsize=8.5, bbox_to_anchor=(0.5, 0.01))
-    fig.suptitle("Convex Box-QP Solvers: Primal-Dual IPM vs OSQP-ADMM vs FISTA vs L-BFGS-B (Batch g21a P04)", fontweight="bold", y=0.98)
-    fig.tight_layout(rect=[0, 0.08, 1, 0.94])
+    fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.01), fontsize=9.2, frameon=True)
+    fig.tight_layout(rect=[0, 0.07, 1, 0.93])
     fig.savefig(out_dir / "qp_benchmark.png", dpi=150)
     plt.close(fig)
-    print("P04 V1 benchmark complete.")
+    print("P04 V2 complete")
 
 
 if __name__ == "__main__":

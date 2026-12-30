@@ -4,27 +4,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_gitlab_rb
 
 
-class TestGitLabAuditor(unittest.TestCase):
-    def test_bad_and_good(self):
-        bad = """
-external_url 'http://git.example.com'
-nginx['redirect_http_to_https'] = false
-nginx['ssl_protocols'] = "TLSv1 TLSv1.1 TLSv1.2"
-gitlab_rails['allow_local_requests_from_web_hooks_and_services'] = true
-gitlab_rails['gitlab_signup_enabled'] = true
-prometheus['listen_address'] = '0.0.0.0:9090'
+class TestGitlabAuditor(unittest.TestCase):
+    def test_detects_ruby_variants_and_ignores_block_comments(self):
+        cfg = """
+=begin
+external_url 'http://commented.example.com'
+=end
+external_url('http://git.example.com')
+gitlab_rails['allow_local_requests_from_web_hooks_and_services'] = True
+nginx[ 'redirect_http_to_https' ] = false
+nginx['ssl_protocols'] = 'TLSv1,TLSv1.1'
+prometheus['listen_address'] = '*:9090'
+gitlab_runner['privileged'] = true
 """
-        ids = {f["rule_id"] for f in audit_gitlab_rb(bad)}
-        self.assertTrue({"GL-TLS-001", "GL-TLS-002", "GL-TLS-003", "GL-SSRF-001", "GL-AUTH-001", "GL-NET-001"}.issubset(ids))
-        good = """
-external_url 'https://git.example.com'
-nginx['redirect_http_to_https'] = true
-nginx['ssl_protocols'] = "TLSv1.2 TLSv1.3"
-gitlab_rails['allow_local_requests_from_web_hooks_and_services'] = false
-gitlab_rails['gitlab_signup_enabled'] = false
-prometheus['listen_address'] = '127.0.0.1:9090'
-"""
-        self.assertEqual(audit_gitlab_rb(good), [])
+        ids = {f["id"] for f in audit_gitlab_rb(cfg)}
+        self.assertEqual(ids, {"GL-TLS-001", "GL-SSRF-001", "GL-TLS-002", "GL-TLS-003", "GL-NET-001", "GL-RUNNER-001"})
+        clean = "external_url 'https://git.example.com'\nnginx['ssl_protocols'] = 'TLSv1.2 TLSv1.3'\n"
+        self.assertEqual(audit_gitlab_rb(clean), [])
 
 
 if __name__ == "__main__":

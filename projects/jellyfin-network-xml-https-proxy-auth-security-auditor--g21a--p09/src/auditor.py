@@ -1,79 +1,108 @@
-"""Jellyfin network.xml Security Auditor CLI (Text/JSON/SARIF 2.1.0)."""
+#!/usr/bin/env python3
+"""Offline defensive Jellyfin network.xml security auditor (V2)."""
+
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
+import re
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-
-def to_sarif(tool_name: str, findings: list[dict], target: str) -> dict:
-    return {
-        "version": "2.1.0",
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
-            "results": [
-                {
-                    "ruleId": f["rule_id"],
-                    "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
-                    "message": {"text": f["message"]},
-                    "locations": [{"physicalLocation": {"artifactLocation": {"uri": target}, "region": {"startLine": max(1, int(f.get("line", 1)))}}}],
-                }
-                for f in findings
-            ],
-        }],
-    }
+RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 
 
-def _txt(root: ET.Element, tag: str) -> str:
-    el = root.find(tag)
-    return (el.text or "").strip() if el is not None else ""
+def _local_name(tag: str) -> str:
+    return tag.split("}", 1)[-1].lower()
 
 
-def audit_jellyfin_network_xml(text: str) -> list[dict]:
-    root = ET.fromstring(text)
+def _find_ci(root: ET.Element, name: str) -> ET.Element | None:
+    target = name.lower()
+    for child in root:
+        if _local_name(child.tag) == target:
+            return child
+    return None
+
+
+def _is_broad_proxy(entry: str) -> bool:
+    t = entry.strip()
+    if not t:
+        return False
+    try:
+        net = ipaddress.ip_network(t, strict=False)
+        if net.prefixlen <= 7:
+            return True
+        if net.is_unspecified:
+            return True
+        if net.version == 4 and net.prefixlen <= 8 and net.is_private:
+            return True
+    except ValueError:
+        pass
+    return False
+
+
+def audit_jellyfin_network_xml(xml_text: str) -> list[dict]:
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", xml_text, re.I):
+        return [{"id": "JF-XML-001", "severity": "CRITICAL", "line": 1, "message": "XML contains DOCTYPE/ENTITY declaration (XXE risk rejected)."}]
+    root = ET.fromstring(xml_text)
     findings: list[dict] = []
 
-    remote = _txt(root, "EnableRemoteAccess").lower() == "true"
-    req_https = _txt(root, "RequireHttps").lower() == "true"
-    en_https = _txt(root, "EnableHttps").lower() == "true"
+    def txt(tag: str) -> str:
+        el = _find_ci(root, tag)
+        return (el.text or "").strip().lower() if el is not None else ""
+
+    remote = txt("EnableRemoteAccess") == "true"
+    req_https = txt("RequireHttps") == "true"
+    en_https = txt("EnableHttps") == "true"
+
+    kp_el = _find_ci(root, "KnownProxies")
+    proxies = [(c.text or "").strip() for c in (list(kp_el) if kp_el is not None else []) if (c.text or "").strip()]
+    has_safe_proxy = bool(proxies) and not any(_is_broad_proxy(p) for p in proxies)
+
     if remote and not req_https:
-        findings.append({"rule_id": "JF-TLS-001", "severity": "HIGH", "line": 1,
-                         "message": "EnableRemoteAccess=true with RequireHttps=false allows unencrypted remote media/auth sessions."})
-    if req_https and not en_https:
-        findings.append({"rule_id": "JF-TLS-002", "severity": "MEDIUM", "line": 1,
-                         "message": "RequireHttps=true but EnableHttps=false (verify TLS termination at trusted reverse proxy)."})
-    if _txt(root, "EnableUPnP").lower() == "true":
-        findings.append({"rule_id": "JF-NET-001", "severity": "MEDIUM", "line": 1,
-                         "message": "EnableUPnP=true automatically opens router ports to the public internet."})
-    kp = root.find("KnownProxies")
-    if kp is not None:
-        proxies = [(c.text or "").strip() for c in kp]
-        if any(p in ("*", "0.0.0.0/0", "::/0") for p in proxies):
-            findings.append({"rule_id": "JF-PROXY-001", "severity": "CRITICAL", "line": 1,
-                             "message": f"KnownProxies contains wildcard ({proxies}), allowing X-Forwarded-For IP spoofing."})
-    if _txt(root, "IsRemoteIPFilterBlacklist").lower() == "false":
-        filt = root.find("RemoteIPFilter")
-        if filt is None or len(list(filt)) == 0:
-            findings.append({"rule_id": "JF-NET-002", "severity": "LOW", "line": 1,
-                             "message": "RemoteIPFilter allowlist mode enabled with empty list."})
+        findings.append({"id": "JF-TLS-001", "severity": "HIGH", "line": 1, "message": "EnableRemoteAccess is true while RequireHttps is false."})
+    if remote and not en_https and not has_safe_proxy:
+        findings.append({"id": "JF-TLS-002", "severity": "HIGH", "line": 1, "message": "EnableRemoteAccess is true without EnableHttps or safe KnownProxies reverse proxy."})
+    for p in proxies:
+        if _is_broad_proxy(p):
+            findings.append({"id": "JF-PROXY-001", "severity": "CRITICAL", "line": 1, "message": f"KnownProxies trusts overly broad network: {p}."})
+
+    if txt("EnableMetrics") == "true":
+        findings.append({"id": "JF-INFO-001", "severity": "MEDIUM", "line": 1, "message": "EnableMetrics is true; restrict /metrics at reverse proxy."})
+
+    rf_el = _find_ci(root, "RemoteIPFilter")
+    rf_entries = [(c.text or "").strip() for c in (list(rf_el) if rf_el is not None else []) if (c.text or "").strip()]
+    if remote and not rf_entries:
+        findings.append({"id": "JF-NET-002", "severity": "LOW", "line": 1, "message": "RemoteIPFilter is empty while remote access is enabled."})
     return findings
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Jellyfin network.xml Security Auditor")
-    ap.add_argument("path")
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Offline Jellyfin network.xml security auditor")
+    ap.add_argument("config", help="Path to network.xml")
     ap.add_argument("--format", choices=("text", "json", "sarif"), default="text")
+    ap.add_argument("--fail-on", choices=("LOW", "MEDIUM", "HIGH", "CRITICAL"), default=None)
     args = ap.parse_args()
-    findings = audit_jellyfin_network_xml(Path(args.path).read_text(encoding="utf-8"))
+    try:
+        text = Path(args.config).read_text(encoding="utf-8")
+        findings = audit_jellyfin_network_xml(text)
+    except (OSError, ET.ParseError) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        sys.exit(2)
     if args.format == "json":
-        print(json.dumps(findings, indent=2))
+        print(json.dumps({"findings": findings}, indent=2))
     elif args.format == "sarif":
-        print(json.dumps(to_sarif("jellyfin-network-auditor", findings, args.path), indent=2))
+        sarif = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "jellyfin-network-auditor"}}, "results": [
+            {"ruleId": f["id"], "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
+             "message": {"text": f["message"]}} for f in findings]}]}
+        print(json.dumps(sarif, indent=2))
     else:
         for f in findings:
-            print(f"[{f['severity']}] {f['rule_id']}: {f['message']}")
+            print(f"[{f['severity']}] {f['id']}: {f['message']}")
+    if args.fail_on and any(RANK[f["severity"]] >= RANK[args.fail_on] for f in findings):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

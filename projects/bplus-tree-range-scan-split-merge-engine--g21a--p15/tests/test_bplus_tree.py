@@ -5,20 +5,25 @@ from bplus_tree import BPlusTree
 
 
 class TestBPlusTree(unittest.TestCase):
-    def test_fuzz_insert_and_range_scan(self):
-        rng = random.Random(2026)
-        tree = BPlusTree(order=5)
-        ref = {}
-        for _ in range(300):
-            k = rng.randint(0, 500)
-            v = f"v{k}"
-            tree.put(k, v)
-            ref[k] = v
+    def test_insert_delete_range_and_leaf_chain_integrity(self):
+        rng = random.Random(7)
+        tree = BPlusTree(order=4)
+        keys = list(range(80))
+        rng.shuffle(keys)
+        for k in keys:
+            tree.insert(k, k * 2)
         self.assertTrue(tree.check_invariants())
-        for k, v in ref.items():
-            self.assertEqual(tree.get(k), v)
-        expected_range = sorted((k, v) for k, v in ref.items() if 100 <= k <= 250)
-        self.assertEqual(tree.range_scan(100, 250), expected_range)
+        self.assertEqual(tree.range_scan(20, 25), [(k, k * 2) for k in range(20, 26)])
+        self.assertTrue(tree.delete(22))
+        self.assertFalse(tree.delete(999))
+        self.assertIsNone(tree.get(22))
+        self.assertTrue(tree.check_invariants())
+        # Corrupt leaf chain and confirm check_invariants catches it
+        left = tree.root
+        while not left.is_leaf:
+            left = left.vals[0]
+        left.next = None
+        self.assertFalse(tree.check_invariants())
 
 
 if __name__ == "__main__":

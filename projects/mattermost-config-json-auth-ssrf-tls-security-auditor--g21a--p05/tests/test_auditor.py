@@ -1,34 +1,33 @@
-import json, sys, unittest
+import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_mattermost_config
 
 
 class TestMattermostAuditor(unittest.TestCase):
-    def test_bad_and_good(self):
-        bad = json.dumps({
+    def test_detects_bypasses_and_hardened_clean(self):
+        bad = {
             "ServiceSettings": {
-                "SiteURL": "http://chat.example.com",
-                "EnableInsecureOutgoingConnections": True,
-                "EnableDeveloper": True,
-                "AllowedUntrustedInternalConnections": "169.254.169.254 127.0.0.1",
+                "SiteURL": "  http://chat.example.com",
+                "AllowedUntrustedInternalConnections": "::1 LOCALHOST 172.16.0.0/12",
+                "EnableInsecureOutgoingConnections": "true",
+                "AllowCorsFrom": "*",
             },
             "TeamSettings": {"EnableOpenServer": True},
             "PasswordSettings": {"MinimumLength": 6},
-        })
-        ids = {f["rule_id"] for f in audit_mattermost_config(bad)}
-        self.assertTrue({"MM-TLS-001", "MM-TLS-002", "MM-DBG-001", "MM-SSRF-001", "MM-AUTH-001", "MM-AUTH-002"}.issubset(ids))
-        good = json.dumps({
+        }
+        ids = {f["id"] for f in audit_mattermost_config(bad)}
+        self.assertTrue({"MM-SSRF-001", "MM-TLS-001", "MM-TLS-002", "MM-CORS-001", "MM-AUTH-001", "MM-AUTH-002"} <= ids)
+
+        clean = {
             "ServiceSettings": {
                 "SiteURL": "https://chat.example.com",
-                "EnableInsecureOutgoingConnections": False,
-                "EnableDeveloper": False,
-                "AllowedUntrustedInternalConnections": "",
+                "AllowedUntrustedInternalConnections": "notlocalhost.example.com 110.0.0.0/8",
+                "EnableMultifactorAuthentication": True,
             },
-            "TeamSettings": {"EnableOpenServer": False},
             "PasswordSettings": {"MinimumLength": 12},
-        })
-        self.assertEqual(audit_mattermost_config(good), [])
+        }
+        self.assertEqual(audit_mattermost_config(clean), [])
 
 
 if __name__ == "__main__":

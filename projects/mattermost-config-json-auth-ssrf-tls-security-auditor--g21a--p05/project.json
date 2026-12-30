@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g21a",
+  "slot": "P05",
+  "slug": "mattermost-config-json-auth-ssrf-tls-security-auditor--g21a--p05",
+  "name": "Mattermost config.json 离线安全配置审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 Mattermost config.json，检测 SSRF 内网放行（IPv4/IPv6/CIDR/十进制 IP）、明文 SiteURL、不安全出站 TLS、开放注册、弱口令、通配 CORS 与未开启 MFA，支持 text/json/sarif 输出及 --fail-on 门禁。",
+  "core_mechanism": "按空白分词并用 ipaddress 解析 AllowedUntrustedInternalConnections（修复子串匹配导致的 ::1 绕过与 110.0.0.0/8 误报）。",
+  "references": [
+    "https://docs.mattermost.com/administration-guide/configure/environment-configuration-settings",
+    "https://docs.mattermost.com/deployment-guide/server/prepare-network",
+    "https://docs.mattermost.com/administration-guide/configure/authentication-configuration-settings",
+    "https://docs.mattermost.com/security-guide/security-guide-index"
+  ],
+  "demand_evidence": [
+    "https://docs.mattermost.com/security-guide/security-updates",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-96259",
+    "https://secalerts.co/vulnerability/CVE-2026-4339",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-22892/",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-2462/"
+  ],
+  "review_coverage": "1 independent Security CLI Red-Team reviewer",
+  "visual_verification": "not_applicable_cli_only",
+  "tests_passed": true
+}
