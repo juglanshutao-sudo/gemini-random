@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mastermind Codebreaker & Knuth 5-Guess Minimax Coach</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f1419; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; }
+  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; max-width: 680px; width: 100%; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .peg { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #30363d; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; }
+  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 0.84rem; }
+  button:hover { background: #30363d; }
+  .hist { font-family: ui-monospace, monospace; font-size: 0.84rem; line-height: 1.6; background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px; min-height: 120px; }
+</style>
+</head>
+<body>
+<h1>Mastermind Codebreaker & Knuth 5-Guess Minimax Coach</h1>
+<div class="sub">4-peg 6-color Mastermind (1296 codes) with exact candidate filtering & Knuth minimax optimal guess advisor</div>
+<div class="card">
+  <div class="row">
+    <span>Current Guess (click pegs to cycle 0–5):</span>
+    <span id="guessPegs" class="row" style="margin:0"></span>
+  </div>
+  <div class="row">
+    <button id="submitBtn">Submit Guess</button>
+    <button id="hintBtn">Knuth Minimax Hint</button>
+    <button id="autoBtn">Auto-Solve (Knuth &le;5)</button>
+    <button id="newBtn">New Secret Code</button>
+  </div>
+  <div id="status" style="font-size:0.86rem;color:#c9d1d9;margin-top:6px;"></div>
+</div>
+<div class="card">
+  <div class="hist" id="hist"></div>
+</div>
+<script>
+const COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22'];
+const ALL_CODES = [];
+for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) for (let c = 0; c < 6; c++) for (let d = 0; d < 6; d++) ALL_CODES.push([a, b, c, d]);
+
+function score(secret, guess) {
+  let black = 0;
+  const sc = [0, 0, 0, 0, 0, 0], gc = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) {
+    if (secret[i] === guess[i]) black++;
+    else { sc[secret[i]]++; gc[guess[i]]++; }
+  }
+  let white = 0;
+  for (let c = 0; c < 6; c++) white += Math.min(sc[c], gc[c]);
+  return black * 5 + white; // compact feedback key
+}
+
+function knuthBestGuess(cands, turn) {
+  if (turn === 0) return [0, 0, 1, 1];
+  if (cands.length <= 2) return cands[0];
+  const candSet = new Set(cands.map(c => c.join('')));
+  let best = cands[0], bestMax = Infinity, bestInCand = false;
+  for (const g of ALL_CODES) {
+    const buckets = new Map();
+    let worst = 0;
+    for (const s of cands) {
+      const k = score(s, g);
+      const cnt = (buckets.get(k) || 0) + 1;
+      buckets.set(k, cnt);
+      if (cnt > worst) worst = cnt;
+      if (worst > bestMax) break;
+    }
+    const inC = candSet.has(g.join(''));
+    if (worst < bestMax || (worst === bestMax && inC && !bestInCand)) {
+      bestMax = worst; best = g; bestInCand = inC;
+    }
+  }
+  return best;
+}
+
+let secret = [0, 2, 4, 1], curGuess = [0, 0, 1, 1], cands = ALL_CODES.slice(), turns = [], solved = false;
+
+function renderPegs() {
+  const el = document.getElementById('guessPegs');
+  el.innerHTML = '';
+  curGuess.forEach((v, i) => {
+    const d = document.createElement('span');
+    d.className = 'peg';
+    d.style.background = COLORS[v];
+    d.style.color = v === 1 ? '#111' : '#fff';
+    d.textContent = String(v);
+    d.onclick = () => { curGuess[i] = (curGuess[i] + 1) % 6; renderPegs(); };
+    el.appendChild(d);
+  });
+}
+
+function renderState(note = '') {
+  document.getElementById('status').innerHTML =
+    `Remaining Consistent Codes: <b>${cands.length} / 1296</b> | Turns: <b>${turns.length}</b>` +
+    (solved ? ' — <b style="color:#3fb950">CRACKED!</b>' : '') + (note ? ` | ${note}` : '');
+  document.getElementById('hist').textContent = turns.length === 0
+    ? 'No guesses yet. Click Submit Guess or Knuth Minimax Hint.'
+    : turns.map((t, i) => `#${i + 1}  [${t.g.join(' ')}]  ->  Black(exact)=${t.b}, White(color)=${t.w}   (left: ${t.left})`).join('\n');
+}
+
+function applyGuess(g) {
+  if (solved) return;
+  const sc = score(secret, g);
+  const b = Math.floor(sc / 5), w = sc % 5;
+  cands = cands.filter(c => score(c, g) === sc);
+  turns.push({ g: g.slice(), b, w, left: cands.length });
+  if (b === 4) solved = true;
+  renderState();
+}
+
+function newGame() {
+  secret = ALL_CODES[Math.floor(Math.random() * ALL_CODES.length)].slice();
+  curGuess = [0, 0, 1, 1];
+  cands = ALL_CODES.slice();
+  turns = [];
+  solved = false;
+  renderPegs();
+  renderState('New random 4-peg secret generated.');
+}
+
+document.getElementById('submitBtn').onclick = () => applyGuess(curGuess);
+document.getElementById('hintBtn').onclick = () => {
+  if (solved) return;
+  curGuess = knuthBestGuess(cands, turns.length).slice();
+  renderPegs();
+  renderState(`Knuth recommends [${curGuess.join(' ')}]`);
+};
+document.getElementById('autoBtn').onclick = () => {
+  while (!solved && turns.length < 8 && cands.length > 0) {
+    const g = knuthBestGuess(cands, turns.length);
+    curGuess = g.slice();
+    applyGuess(g);
+  }
+  renderPegs();
+};
+document.getElementById('newBtn').onclick = newGame;
+newGame();
+</script>
+</body>
+</html>

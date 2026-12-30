@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hilbert, Peano & Z-Order Space-Filling Curve Locality Lab</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#243252; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:1060px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:18px; }
+  @media(max-width:860px){ .wrap{grid-template-columns:1fr;} }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:.88rem; margin:0 0 14px; }
+  canvas { width:100%; max-width:520px; aspect-ratio:1/1; background:#070b15; border-radius:8px; border:1px solid var(--border); display:block; margin:0 auto; }
+  label { display:block; font-size:.84rem; color:var(--muted); margin:12px 0 4px; }
+  select, input[type=range] { width:100%; background:#0b1224; color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:7px; }
+  .kpi-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .kpi { background:#0b1224; border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .kpi .v { font-size:1.1rem; font-weight:700; color:var(--accent); }
+  .kpi .l { font-size:.75rem; color:var(--muted); }
+  .note { font-size:.8rem; color:var(--muted); line-height:1.5; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Hilbert, Peano & Z-Order Space-Filling Curve Locality Lab</h1>
+    <p class="sub">Compare 2D-to-1D spatial locality across Hilbert (2-adic), Peano (3-adic), Z-Order (Morton), and Row-Major Raster curves.</p>
+    <canvas id="cv" width="512" height="512"></canvas>
+  </div>
+  <div class="card">
+    <label for="curve">Space-Filling Curve</label>
+    <select id="curve">
+      <option value="hilbert">Hilbert Curve (2-adic, max step = 1)</option>
+      <option value="peano">Peano Curve (3-adic, max step = 1)</option>
+      <option value="morton">Z-Order / Morton Curve (bit interleave)</option>
+      <option value="raster">Row-Major Raster Scan (baseline)</option>
+    </select>
+    <label for="order">Curve Order (<span id="orderVal">3</span>)</label>
+    <input id="order" type="range" min="1" max="5" step="1" value="3" />
+    <div class="kpi-grid">
+      <div class="kpi"><div class="v" id="kGrid">—</div><div class="l">Grid Size (N×N)</div></div>
+      <div class="kpi"><div class="v" id="kPts">—</div><div class="l">Total Cells</div></div>
+      <div class="kpi"><div class="v" id="kStep">—</div><div class="l">Mean L1 Step</div></div>
+      <div class="kpi"><div class="v" id="kMaxStep">—</div><div class="l">Max L1 Step</div></div>
+      <div class="kpi"><div class="v" id="kGap">—</div><div class="l">Mean 2D-Neighbor 1D Gap</div></div>
+      <div class="kpi"><div class="v" id="kNormGap">—</div><div class="l">Normalized Gap (Gap / N)</div></div>
+    </div>
+    <p class="note">
+      <b>Locality metric:</b> For every pair of 4-connected 2D grid neighbors, we measure <code>|d(p) - d(q)|</code> along the 1D curve.
+      Both <b>Hilbert</b> (N=2<sup>k</sup>) and <b>Peano</b> (N=3<sup>k</sup>, capped at k=3 → 27×27) guarantee unit Manhattan step (max step = 1), whereas Z-Order and Raster suffer large diagonal/row jumps.
+    </p>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const curveEl = document.getElementById('curve');
+const orderEl = document.getElementById('order');
+const orderVal = document.getElementById('orderVal');
+
+function hilbertRot(n, x, y, rx, ry) {
+  if (ry === 0) {
+    if (rx === 1) { x = n - 1 - x; y = n - 1 - y; }
+    return [y, x];
+  }
+  return [x, y];
+}
+
+function hilbertD2XY(n, d) {
+  let x = 0, y = 0, t = d;
+  for (let s = 1; s < n; s <<= 1) {
+    const rx = 1 & (t >> 1);
+    const ry = 1 & (t ^ rx);
+    [x, y] = hilbertRot(s, x, y, rx, ry);
+    x += s * rx;
+    y += s * ry;
+    t >>= 2;
+  }
+  return [x, y];
+}
+
+function peanoPoints(order) {
+  // Exact 3-adic Peano curve recursion yielding N = 3^order grid with unit Manhattan step
+  const pts = [];
+  function rec(x, y, size, flipX, flipY) {
+    if (size === 1) {
+      pts.push([x, y]);
+      return;
+    }
+    const s = size / 3;
+    const xs = flipX ? [2, 1, 0] : [0, 1, 2];
+    const ys = flipY ? [2, 1, 0] : [0, 1, 2];
+    // Snake through 3x3 sub-blocks preserving continuity across boundaries
+    rec(x + xs[0] * s, y + ys[0] * s, s, flipX, flipY);
+    rec(x + xs[0] * s, y + ys[1] * s, s, !flipX, flipY);
+    rec(x + xs[0] * s, y + ys[2] * s, s, flipX, flipY);
+    rec(x + xs[1] * s, y + ys[2] * s, s, flipX, !flipY);
+    rec(x + xs[1] * s, y + ys[1] * s, s, !flipX, !flipY);
+    rec(x + xs[1] * s, y + ys[0] * s, s, flipX, !flipY);
+    rec(x + xs[2] * s, y + ys[0] * s, s, flipX, flipY);
+    rec(x + xs[2] * s, y + ys[1] * s, s, !flipX, flipY);
+    rec(x + xs[2] * s, y + ys[2] * s, s, flipX, flipY);
+  }
+  rec(0, 0, Math.pow(3, order), false, false);
+  return pts;
+}
+
+function mortonD2XY(d) {
+  let x = 0, y = 0;
+  for (let b = 0; b < 10; b++) {
+    x |= ((d >> (2 * b)) & 1) << b;
+    y |= ((d >> (2 * b + 1)) & 1) << b;
+  }
+  return [x, y];
+}
+
+function render() {
+  const mode = curveEl.value;
+  let k = parseInt(orderEl.value, 10);
+  if (mode === 'peano' && k > 3) k = 3;
+  orderVal.textContent = mode === 'peano' ? `${k} (3^${k})` : `${k} (2^${k})`;
+
+  let n, pts;
+  if (mode === 'peano') {
+    n = Math.pow(3, k);
+    pts = peanoPoints(k);
+  } else {
+    n = 1 << k;
+    const total = n * n;
+    pts = new Array(total);
+    for (let d = 0; d < total; d++) {
+      if (mode === 'hilbert') pts[d] = hilbertD2XY(n, d);
+      else if (mode === 'morton') pts[d] = mortonD2XY(d);
+      else pts[d] = [d % n, Math.floor(d / n)];
+    }
+  }
+
+  const total = pts.length;
+  const idxGrid = new Int32Array(total);
+  for (let d = 0; d < total; d++) {
+    const [x, y] = pts[d];
+    idxGrid[y * n + x] = d;
+  }
+
+  let sumStep = 0, maxStep = 0;
+  for (let d = 1; d < total; d++) {
+    const st = Math.abs(pts[d][0] - pts[d - 1][0]) + Math.abs(pts[d][1] - pts[d - 1][1]);
+    sumStep += st;
+    if (st > maxStep) maxStep = st;
+  }
+  let gapSum = 0, gapCnt = 0;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const d0 = idxGrid[y * n + x];
+      if (x + 1 < n) { gapSum += Math.abs(d0 - idxGrid[y * n + x + 1]); gapCnt++; }
+      if (y + 1 < n) { gapSum += Math.abs(d0 - idxGrid[(y + 1) * n + x]); gapCnt++; }
+    }
+  }
+  const meanStep = total > 1 ? sumStep / (total - 1) : 0;
+  const meanGap = gapCnt > 0 ? gapSum / gapCnt : 0;
+
+  document.getElementById('kGrid').textContent = `${n}×${n}`;
+  document.getElementById('kPts').textContent = total.toLocaleString();
+  document.getElementById('kStep').textContent = meanStep.toFixed(3);
+  document.getElementById('kMaxStep').textContent = String(maxStep);
+  document.getElementById('kGap').textContent = meanGap.toFixed(2);
+  document.getElementById('kNormGap').textContent = (meanGap / n).toFixed(3);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const pad = 16;
+  const cell = (cv.width - 2 * pad) / n;
+  ctx.lineWidth = Math.max(1.1, Math.min(3.5, cell * 0.25));
+  ctx.lineCap = 'round';
+  for (let d = 1; d < total; d++) {
+    const hue = (d / total) * 280 + 180;
+    ctx.strokeStyle = `hsl(${hue % 360}, 85%, 60%)`;
+    ctx.beginPath();
+    ctx.moveTo(pad + (pts[d - 1][0] + 0.5) * cell, pad + (pts[d - 1][1] + 0.5) * cell);
+    ctx.lineTo(pad + (pts[d][0] + 0.5) * cell, pad + (pts[d][1] + 0.5) * cell);
+    ctx.stroke();
+  }
+}
+
+curveEl.addEventListener('change', render);
+orderEl.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

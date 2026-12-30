@@ -7,10 +7,26 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 144 / 144，探索 36，真实需求 45）
+## 作品总览（已完成 160 / 160，探索 40，真实需求 50）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| P01 | `Barnsley Fern & IFS Fractal Attractor Studio` | A () | 常规 | V0 | 已完成 | 1 | `barnsley-fern-ifs-studio--gem10a8--p01/` |
+| P02 | `Hilbert, Peano & Z-Order Space-Filling Curve Locality Lab` | A () | 常规 | V0 | 已完成 | 1 | `hilbert-peano-spacefill-lab--gem10a8--p02/` |
+| P03 | `Mastermind Codebreaker & Knuth 5-Guess Minimax Coach` | B () | 常规 | V0 | 已完成 | 1 | `mastermind-knuth-minimax-lab--gem10a8--p03/` |
+| P04 | `Kakuro Cross-Sums Puzzle & Bitmask Backtracking Solver` | B () | 常规 | V0 | 已完成 | 1 | `kakuro-cross-sum-solver--gem10a8--p04/` |
+| P05 | `Offline AWS IAM Policy JSON Least-Privilege & Escalation Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `aws-iam-policy-auditor--gem10a8--p05/` |
+| P06 | `Offline DNS Zone SPF / DMARC / DKIM Security Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `dns-zone-spf-dmarc-lint--gem10a8--p06/` |
+| P07 | `Offline package.json & package-lock.json Supply-Chain Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `package-lock-supplychain-lint--gem10a8--p07/` |
+| P08 | `Offline HTTP Set-Cookie Security & RFC 6265bis Prefix Auditor` | C () | 需求 | V0 | 已完成 | 1 | `http-cookie-samesite-auditor--gem10a8--p08/` |
+| P09 | `Procedural 2D Perlin fBm Wood, Marble & Domain-Warped Noise Studio` | D () | 常规 | V0 | 已完成 | 1 | `procedural-wood-marble-noise--gem10a8--p09/` |
+| P10 | `Offline SQL Query Performance & Injection Anti-Pattern Linter CLI` | D () | 需求 | V0 | 已完成 | 1 | `sql-query-antipattern-lint--gem10a8--p10/` |
+| P11 | `Johnson-Lindenstrauss Random Projection vs PCA Distortion Lab` | E () | 探索 | V0 | 已完成 | 3 | `pca-vs-random-proj-jl-lab--gem10a8--p11/` |
+| P12 | `Bloom Filter Hash Independence vs Kirsch-Mitzenmacher & Correlation Lab` | E () | 探索 | V0 | 已完成 | 3 | `bloom-filter-hash-corr-lab--gem10a8--p12/` |
+| P13 | `Streaming Quantile Estimation: t-Digest vs Reservoir vs Fixed Histogram Lab` | E () | 探索 | V0 | 已完成 | 3 | `streaming-quantile-sketch-lab--gem10a8--p13/` |
+| P14 | `Brachistochrone Cycloid vs Parabola & Line Variational Lab` | F () | 常规 | V0 | 已完成 | 1 | `brachistochrone-variational-lab--gem10a8--p14/` |
+| P15 | `API Rate Limiters: Fixed Window vs Token Bucket vs GCRA Isomorphism Lab` | E () | 探索 | V0 | 已完成 | 3 | `token-bucket-vs-gcra-limiter-lab--gem10a8--p15/` |
+| P16 | `Disjoint-Set Union (Path Halving + Rollback DSU) & Kruskal MST Engine` | G () | 常规 | V0 | 已完成 | 1 | `disjoint-set-kruskal-engine--gem10a8--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

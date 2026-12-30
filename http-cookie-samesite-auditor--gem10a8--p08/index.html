@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>HTTP Set-Cookie Security & RFC 6265bis Prefix Auditor</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --border:#1f2937; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:920px; margin:0 auto; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:.88rem; margin:0 0 14px; }
+  textarea { width:100%; min-height:130px; background:#030712; color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,SFMono-Regular,monospace; font-size:.85rem; }
+  .row { display:flex; gap:10px; margin:12px 0; flex-wrap:wrap; }
+  button { background:var(--accent); color:#0b1120; font-weight:700; border:none; border-radius:7px; padding:8px 14px; cursor:pointer; }
+  button.sec { background:#1e293b; color:var(--ink); font-weight:600; }
+  .finding { border-left:4px solid #64748b; background:#030712; padding:10px 12px; border-radius:6px; margin-bottom:8px; font-size:.88rem; }
+  .CRITICAL { border-color:#ef4444; } .HIGH { border-color:#f97316; } .MEDIUM { border-color:#eab308; } .LOW { border-color:#38bdf8; } .PASS { border-color:#22c55e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HTTP Set-Cookie Security & RFC 6265bis Prefix Auditor (V3)</h1>
+  <p class="sub">100% offline browser audit of <code>Set-Cookie</code> headers for Secure, HttpOnly, SameSite, 400-day Max-Age/Expires cap, Partitioned (CHIPS), duplicate attributes, and <code>__Host-</code> / <code>__Secure-</code> prefix compliance.</p>
+  <textarea id="inp">Set-Cookie: __Host-sid=abc123; Path=/; Domain=; Secure; SameSite=None
+Set-Cookie: auth_token=xyz; Path=/; Max-Age=40000000; SameSite=Lax; SameSite=None
+Set-Cookie: __Secure-prefs=dark; Path=/; HttpOnly; SameSite=Strict; Secure</textarea>
+  <div class="row">
+    <button id="auditBtn">Audit Headers</button>
+    <button id="safeBtn" class="sec">Load Hardened Example</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function auditHeaderLine(line, idx) {
+  const findings = [];
+  const raw = line.replace(/^set-cookie:\s*/i, '').trim();
+  if (!raw) return findings;
+  const parts = raw.split(';').map(p => p.trim()).filter(Boolean);
+  const first = parts[0] || '';
+  const eqIdx = first.indexOf('=');
+  if (eqIdx <= 0) {
+    findings.push({ rule: 'CK009', sev: 'HIGH', cookie: first || `(line ${idx})`, msg: 'Nameless or empty-name cookie (RFC 6265bis ambiguity risk).' });
+  }
+  const name = eqIdx > 0 ? first.slice(0, eqIdx).trim() : first;
+  const attrs = new Map();
+  const dupes = new Set();
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    const kIdx = seg.indexOf('=');
+    const k = (kIdx === -1 ? seg : seg.slice(0, kIdx)).trim().toLowerCase();
+    const v = kIdx === -1 ? '' : seg.slice(kIdx + 1).trim();
+    if (attrs.has(k)) dupes.add(k);
+    attrs.set(k, v);
+  }
+
+  if (dupes.size > 0) {
+    findings.push({ rule: 'CK008', sev: 'HIGH', cookie: name, msg: `Duplicate attribute(s) [${[...dupes].join(', ')}] create browser parser ambiguity.` });
+  }
+
+  const hasSecure = attrs.has('secure');
+  const hasHttpOnly = attrs.has('httponly');
+  const hasDomain = attrs.has('domain');
+  const path = attrs.get('path') || '';
+  const samesite = (attrs.get('samesite') || '').toLowerCase();
+  const hasPartitioned = attrs.has('partitioned');
+
+  if (!hasSecure) {
+    findings.push({ rule: 'CK001', sev: 'HIGH', cookie: name, msg: 'Missing Secure attribute (cookie may leak over plaintext HTTP).' });
+  }
+  if (!hasHttpOnly && /(?:sess|auth|token|jwt|sid|login|sso|oauth|refresh|access|ticket|bearer|remember)/i.test(name) && !/csrf/i.test(name)) {
+    findings.push({ rule: 'CK002', sev: 'HIGH', cookie: name, msg: 'Sensitive session/auth cookie missing HttpOnly (readable by XSS).' });
+  }
+  if (samesite === 'none' && !hasSecure) {
+    findings.push({ rule: 'CK003', sev: 'CRITICAL', cookie: name, msg: 'SameSite=None requires Secure (browsers reject insecure SameSite=None).' });
+  }
+  if (!samesite) {
+    findings.push({ rule: 'CK004', sev: 'MEDIUM', cookie: name, msg: 'Missing explicit SameSite attribute (recommend Lax or Strict).' });
+  }
+  if (name.startsWith('__Host-')) {
+    if (!hasSecure || hasDomain || path !== '/') {
+      findings.push({ rule: 'CK005', sev: 'CRITICAL', cookie: name, msg: '__Host- prefix violated: MUST set Secure, Path=/, and omit Domain completely (even empty Domain=).' });
+    }
+  }
+  if (name.startsWith('__Secure-') && !hasSecure) {
+    findings.push({ rule: 'CK006', sev: 'CRITICAL', cookie: name, msg: '__Secure- prefix violated: MUST include Secure attribute.' });
+  }
+  if (attrs.has('max-age')) {
+    const rawAge = attrs.get('max-age');
+    if (!/^-?\d+$/.test(rawAge)) {
+      findings.push({ rule: 'CK010', sev: 'MEDIUM', cookie: name, msg: `Invalid non-integer Max-Age='${rawAge}' (ignored by RFC 6265bis browsers).` });
+    } else if (Number(rawAge) > 34560000) {
+      findings.push({ rule: 'CK007', sev: 'MEDIUM', cookie: name, msg: `Max-Age=${rawAge}s exceeds RFC 6265bis 400-day cap (34,560,000s).` });
+    }
+  }
+  if (attrs.has('expires')) {
+    const expMs = Date.parse(attrs.get('expires'));
+    if (Number.isNaN(expMs)) {
+      findings.push({ rule: 'CK010', sev: 'MEDIUM', cookie: name, msg: `Unparseable Expires='${attrs.get('expires')}'.` });
+    } else if ((expMs - Date.now()) / 1000 > 34560000) {
+      findings.push({ rule: 'CK007', sev: 'MEDIUM', cookie: name, msg: 'Expires exceeds RFC 6265bis 400-day cap.' });
+    }
+  }
+  if (hasPartitioned && !hasSecure) {
+    findings.push({ rule: 'CK011', sev: 'HIGH', cookie: name, msg: 'Partitioned (CHIPS) cookie requires Secure attribute.' });
+  }
+  return findings;
+}
+
+function runAudit() {
+  const lines = document.getElementById('inp').value.split(/\r?\n/).filter(l => l.trim());
+  const all = [];
+  lines.forEach((l, i) => all.push(...auditHeaderLine(l, i + 1)));
+  const out = document.getElementById('out');
+  if (!all.length) {
+    out.innerHTML = '<div class="finding PASS"><b>PASS</b> — 0 security or RFC 6265bis compliance findings.</div>';
+    return;
+  }
+  out.innerHTML = all.map(f =>
+    `<div class="finding ${f.sev}"><b>[${esc(f.sev)}] ${esc(f.rule)}</b> — <code>${esc(f.cookie)}</code><div>${esc(f.msg)}</div></div>`
+  ).join('');
+}
+
+document.getElementById('auditBtn').addEventListener('click', runAudit);
+document.getElementById('safeBtn').addEventListener('click', () => {
+  document.getElementById('inp').value = 'Set-Cookie: __Host-sid=abc123; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400';
+  runAudit();
+});
+runAudit();
+</script>
+</body>
+</html>
