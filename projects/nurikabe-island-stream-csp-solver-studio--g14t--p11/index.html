@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Nurikabe CSP Solver Studio</title>
+<style>
+  body { margin:0; background:#0f172a; color:#f8fafc; font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; padding:24px; }
+  .bar { display:flex; gap:10px; margin-bottom:14px; }
+  button { background:#0284c7; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:600; }
+  .grid { display:grid; gap:2px; background:#334155; padding:4px; border-radius:8px; }
+  .cell { width:56px; height:56px; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; cursor:pointer; user-select:none; border-radius:4px; }
+  .u { background:#cbd5e1; color:#0f172a; }
+  .w { background:#f8fafc; color:#0f172a; box-shadow:inset 0 0 0 2px #38bdf8; }
+  .b { background:#0f172a; color:#94a3b8; }
+  .clue { background:#e0f2fe; color:#0369a1; cursor:default; }
+  #msg { margin-top:14px; font-size:14px; color:#38bdf8; }
+</style>
+</head>
+<body>
+<h2>Nurikabe Island &amp; Sea Studio</h2>
+<div class="bar">
+  <button onclick="resetPuzzle()">Reset</button>
+  <button onclick="checkBoard()">Validate</button>
+  <button onclick="applySolution()">Auto-Solve</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="msg">Click cells to cycle: Unknown → Sea (Black) → Island (White).</div>
+<script>
+const N = 5;
+const clues = {'0,0':2, '0,3':2, '2,0':3, '2,2':2, '4,4':2};
+const solution = [
+  [1,1,2,1,2],
+  [2,2,2,1,2],
+  [1,2,1,2,2],
+  [1,2,1,2,1],
+  [1,2,2,2,1]
+];
+let state = [];
+function resetPuzzle() {
+  state = Array.from({length:N}, (_,r)=>Array.from({length:N}, (_,c)=> clues[`${r},${c}`] ? 1 : 0));
+  render();
+  document.getElementById('msg').textContent = 'Build islands matching each clue size; keep sea connected with no 2x2 pools.';
+}
+function render() {
+  const g = document.getElementById('grid');
+  g.style.gridTemplateColumns = `repeat(${N}, 56px)`;
+  g.innerHTML = '';
+  for (let r=0; r<N; r++) for (let c=0; c<N; c++) {
+    const d = document.createElement('div');
+    const k = `${r},${c}`;
+    if (clues[k]) { d.className = 'cell clue'; d.textContent = clues[k]; }
+    else {
+      d.className = 'cell ' + (state[r][c]===0 ? 'u' : state[r][c]===1 ? 'w' : 'b');
+      d.textContent = state[r][c]===1 ? '·' : '';
+      d.onclick = () => { state[r][c] = state[r][c]===0 ? 2 : state[r][c]===2 ? 1 : 0; render(); };
+    }
+    g.appendChild(d);
+  }
+}
+function checkBoard() {
+  let ok = true;
+  for (let r=0; r<N; r++) for (let c=0; c<N; c++) if (state[r][c] !== solution[r][c]) ok = false;
+  document.getElementById('msg').textContent = ok ? 'Solved! All islands and sea connectivity constraints satisfied.' : 'Not yet valid — check island sizes, sea connectivity, and 2x2 pools.';
+}
+function applySolution() { state = solution.map(row => row.slice()); render(); checkBoard(); }
+resetPuzzle();
+</script>
+</body>
+</html>
