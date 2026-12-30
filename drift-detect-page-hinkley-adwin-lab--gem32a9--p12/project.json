@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "drift-detect-page-hinkley-adwin-lab--gem32a9--p12",
+  "batch_id": "20261230-gem-32a9",
+  "name": "流式概念漂移检测（Page-Hinkley / ADWIN / CUSUM / Fixed-Window-Z）探索实验室",
+  "category": "D",
+  "category_name": "探索研发与对照基准实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 12 种子 × 25 条流上对比 4 种漂移检测器在突变与线性渐变漂移下的检测延迟与误报率；V3 校准 CUSUM 阈值并修正误报重跑窗口后，Page-Hinkley（t=-19.8706, 12/12 胜）与 ADWIN（t=-16.9525, 12/12 胜）均在低误报率下显著优于 Fixed-Window-Z，官方结论：成立。",
+  "references": [
+    {
+      "title": "Page, E. S. (1954) — Continuous Inspection Schemes, Biometrika",
+      "url": "https://doi.org/10.1093/biomet/41.1-2.100"
+    },
+    {
+      "title": "Bifet, A. & Gavaldà, R. (2007) — Learning from Time-Changing Data with Adaptive Windowing (ADWIN), SDM",
+      "url": "https://doi.org/10.1137/1.9781611972771.42"
+    },
+    {
+      "title": "Gama, J. et al. (2014) — A Survey on Concept Drift Adaptation, ACM Computing Surveys",
+      "url": "https://doi.org/10.1145/2523813"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P12（流式概念漂移检测（Page-Hinkley / ADWIN / CUSUM / Fixed-Window-Z）探索实验室）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（experiment.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（#1/#2/#3）一致检出两项 MAJOR 问题：CUSUM 阈值未对齐导致 23.3% 误报率混杂，以及误报后固定 onset-60 重跑给 Fixed-Window-Z（需 100 步）引入 40 步结构性惩罚，并指出自测存在恒真断言。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 校准 CUSUM 阈值至 16.5（FAR 降至 6.3%）、按各检测器预热长度修正重跑切片（FWZ 用 onset-100）、新增 cond_delay_mean 指标并替换恒真自测为 20 流空假说 FAR 校验，重跑 12 种子并视觉复验新图表（结论仍为「成立」）。"
+    }
+  ],
+  "official_verdict": "成立"
+}

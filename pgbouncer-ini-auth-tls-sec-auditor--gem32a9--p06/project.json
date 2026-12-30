@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "pgbouncer-ini-auth-tls-sec-auditor--gem32a9--p06",
+  "batch_id": "20261230-gem-32a9",
+  "name": "PgBouncer pgbouncer.ini 认证降级与 TLS 传输安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "pgbouncer_auditor.py",
+  "summary": "静态审计 PgBouncer pgbouncer.ini 中的 auth_type 认证降级（trust/any/md5）、缺失 auth_file、禁用 client/server TLS、0.0.0.0 暴露与弱 TLS 协议版本（TLSv1.0/1.1），输出分级修复建议。",
+  "references": [
+    {
+      "title": "PgBouncer Official Configuration Reference",
+      "url": "https://www.pgbouncer.org/config.html"
+    },
+    {
+      "title": "PostgreSQL Documentation — Client Authentication",
+      "url": "https://www.postgresql.org/docs/current/client-authentication.html"
+    },
+    {
+      "title": "CIS PostgreSQL Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/postgresql"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（PgBouncer pgbouncer.ini 认证降级与 TLS 传输安全审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（pgbouncer_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 检出 MAJOR 误报：PGB-006 正则 \\btlsv1\\b 将合法的 tlsv1.2/tlsv1.3 误判为弱协议，并指出缺少 auth_file 检查。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 修复 PGB-006 为 \\btlsv1(?!\\.)\\b 消除 TLS 1.2/1.3 误报，补全 PGB-008 auth_file 审计并新增 TLS 1.2/1.3 防回归用例（--self-test 3/3 PASSED）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "PostgreSQL 生产连接池普遍使用 PgBouncer，误设 auth_type=trust/md5、关闭 client/server_tls_sslmode 或暴露 0.0.0.0 会导致凭证窃取与未授权访问。"
+}

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Nurimisaki Cape Puzzle Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;display:flex;justify-content:center;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:520px;width:100%;}
+  h1{margin:0 0 6px;font-size:1.2rem;}
+  .sub{margin:0 0 14px;color:var(--muted);font-size:0.86rem;line-height:1.45;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+  button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:0.85rem;}
+  button:hover{background:#334155;}
+  .board{display:grid;grid-template-columns:repeat(4,72px);width:292px;border:2px solid #94a3b8;margin:0 auto 14px;user-select:none;}
+  .cell{width:72px;height:72px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;cursor:pointer;background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;}
+  .cell.shaded{background:#1e293b;color:#f8fafc;}
+  .cape{width:42px;height:42px;border-radius:50%;border:2px solid #0284c7;display:flex;align-items:center;justify-content:center;color:#0369a1;background:#e0f2fe;}
+  #status{padding:10px 12px;border-radius:8px;background:#0f172a;border:1px solid var(--border);font-size:0.88rem;line-height:1.45;}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Nurimisaki（涂岬）海角单连通谜题实验室</h1>
+  <p class="sub">规则：① 所有白格正交单连通；② 不得出现 2×2 全白或 2×2 全黑；③ 圆圈数字格必为白格且恰好是「海角」（仅 1 个正交白邻格），所有海角均已标出，数字等于沿唯一出口方向的直线白格总长（含自身）。</p>
+  <div class="bar">
+    <button id="bP1">关卡 1 (唯一解)</button>
+    <button id="bP2">关卡 2 (唯一解)</button>
+    <button id="bReset">清空</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status">点击非数字格切换涂黑/留白状态。</div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    clues: {'0,1': 2, '2,1': 2, '3,0': 4},
+    solution: [[1,0,0,1],[1,1,0,0],[1,0,1,0],[0,0,0,0]]
+  },
+  {
+    clues: {'0,3': 4, '1,0': 2, '3,0': 4},
+    solution: [[1,1,1,0],[0,0,1,0],[1,0,1,0],[0,0,0,0]]
+  }
+];
+let cur = 0;
+let grid = Array.from({length:4}, () => Array(4).fill(0));
+
+function validate() {
+  const p = PUZZLES[cur];
+  const errs = [];
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const s = grid[r][c] + grid[r][c+1] + grid[r+1][c] + grid[r+1][c+1];
+      if (s === 0) errs.push(`存在 2×2 全白块 (${r+1},${c+1})`);
+      if (s === 4) errs.push(`存在 2×2 全黑块 (${r+1},${c+1})`);
+    }
+  }
+  const unshaded = [];
+  const capes = {};
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === 0) {
+        unshaded.push([r, c]);
+        const nbrs = [];
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 0) nbrs.push([dr, dc]);
+        }
+        if (nbrs.length === 1) {
+          const [dr, dc] = nbrs[0];
+          let ln = 1, nr = r + dr, nc = c + dc;
+          while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 0) { ln++; nr += dr; nc += dc; }
+          capes[`${r},${c}`] = ln;
+        }
+      }
+    }
+  }
+  for (const [k, v] of Object.entries(p.clues)) {
+    if (!(k in capes)) errs.push(`圆圈 (${k}) 尚未成为海角（需恰有 1 个白邻格）`);
+    else if (capes[k] !== v) errs.push(`海角 (${k}) 直线白格长度应为 ${v}（当前 ${capes[k]}）`);
+  }
+  for (const k of Object.keys(capes)) {
+    if (!(k in p.clues)) errs.push(`存在未标注的额外海角 (${k})`);
+  }
+  if (unshaded.length > 0) {
+    const vis = new Set([`${unshaded[0][0]},${unshaded[0][1]}`]);
+    const q = [unshaded[0]];
+    while (q.length) {
+      const [cr, cc] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = cr + dr, nc = cc + dc, key = `${nr},${nc}`;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 0 && !vis.has(key)) {
+          vis.add(key); q.push([nr, nc]);
+        }
+      }
+    }
+    if (vis.size !== unshaded.length) errs.push('白格未形成单一正交连通区域');
+  }
+  document.getElementById('status').textContent = errs.length === 0 ? '全部规则满足！已达成唯一解。' : errs.slice(0, 3).join('；');
+}
+
+function draw() {
+  const p = PUZZLES[cur];
+  const bd = document.getElementById('board');
+  bd.textContent = '';
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const k = `${r},${c}`;
+      const isClue = k in p.clues;
+      const div = document.createElement('div');
+      div.className = 'cell' + (!isClue && grid[r][c] ? ' shaded' : '');
+      if (isClue) {
+        const sp = document.createElement('span');
+        sp.className = 'cape';
+        sp.textContent = String(p.clues[k]);
+        div.appendChild(sp);
+      } else {
+        div.addEventListener('click', () => { grid[r][c] ^= 1; draw(); validate(); });
+      }
+      bd.appendChild(div);
+    }
+  }
+}
+
+document.getElementById('bP1').addEventListener('click', () => { cur = 0; grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bP2').addEventListener('click', () => { cur = 1; grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bReset').addEventListener('click', () => { grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bSolve').addEventListener('click', () => { grid = PUZZLES[cur].solution.map(r => r.slice()); draw(); validate(); });
+draw(); validate();
+</script>
+</body>
+</html>

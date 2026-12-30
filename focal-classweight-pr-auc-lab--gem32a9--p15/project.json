@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "focal-classweight-pr-auc-lab--gem32a9--p15",
+  "batch_id": "20261230-gem-32a9",
+  "name": "1:20 极度不平衡分类下 Focal Loss、类别加权与 Platt 概率校准探索实验室",
+  "category": "D",
+  "category_name": "探索研发与对照基准实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 1:20 严格分层划分（1050/420/630）与 12 种子下对比 Standard-LogReg、ClassWeighted、Focal Loss、Platt-CW 与 Platt-Focal：Platt 校准在两种分布下均以 12/12 胜率将 Brier Score 大幅压低至匹配 Standard-LogReg（t=-41.1904 vs CW，t=-41.2314 vs Focal），同时 PR-AUC 与 Standard-LogReg 无显著退化，官方结论：成立。",
+  "references": [
+    {
+      "title": "Lin, T.-Y. et al. (2017) — Focal Loss for Dense Object Detection, ICCV",
+      "url": "https://arxiv.org/abs/1708.02002"
+    },
+    {
+      "title": "Platt, J. (1999) — Probabilistic Outputs for Support Vector Machines",
+      "url": "https://www.researchgate.net/publication/2594015_Probabilistic_Outputs_for_Support_Vector_Machines_and_Comparisons_to_Regularized_Likelihood_Methods"
+    },
+    {
+      "title": "Saito, T. & Rehmsmeier, M. (2015) — The Precision-Recall Plot Is More Informative than the ROC Plot on Imbalanced Datasets, PLOS ONE",
+      "url": "https://doi.org/10.1371/journal.pone.0118432"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P15（1:20 极度不平衡分类下 Focal Loss、类别加权与 Platt 概率校准探索实验室）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（experiment.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（#1/#2/#3）确认解析 Focal 梯度经有限差分验证精确，但检出 MAJOR 缺陷：缺少 Platt-Calibrated-CW 对照以解耦校准与损失函数、非分层划分导致少数类样本量波动、以及缺少 Platt-Focal vs Standard-LogReg 的 Brier 配对 t 检验。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 改为精确 1:20 分层三向划分，新增 Platt-Calibrated-CW 对照组与 Platt-Focal vs Standard-LogReg Brier 配对 t 检验，重跑 12 种子并视觉复验 5 柱新图表（结论更新为「成立」）。"
+    }
+  ],
+  "official_verdict": "成立"
+}

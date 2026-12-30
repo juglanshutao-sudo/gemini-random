@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Bullet-Nose Quartic Curve Studio</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;--accent:#a78bfa;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;}
+  .wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1fr 310px;gap:18px;}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;}
+  h1{margin:0 0 6px;font-size:1.2rem;color:#f8fafc;}
+  .sub{margin:0 0 12px;color:var(--muted);font-size:0.86rem;}
+  canvas{width:100%;aspect-ratio:760/540;height:auto;background:#020617;border-radius:8px;border:1px solid var(--border);display:block;}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;margin:10px 0 4px;color:#cbd5e1;}
+  input[type=range]{width:100%;accent-color:var(--accent);}
+  .metrics{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px;}
+  .m{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px 10px;}
+  .m .k{font-size:0.74rem;color:var(--muted);}
+  .m .v{font-size:0.92rem;font-weight:600;color:#f8fafc;margin-top:2px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>弹头四次曲线实验室（Bullet-Nose Curve）</h1>
+    <p class="sub">隐式方程：a²/x² − b²/y² = 1 &nbsp;|&nbsp; 显式分支：y = ±b·x / √(a² − x²), |x| &lt; a</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1rem;">参数控制与精确积分</h2>
+    <label><span>渐近线半宽 a</span><span id="valA">3.00</span></label>
+    <input id="slA" type="range" min="1.2" max="4.5" step="0.05" value="3.0" />
+    <label><span>纵向尺度 b</span><span id="valB">2.00</span></label>
+    <input id="slB" type="range" min="0.8" max="4.0" step="0.05" value="2.0" />
+    <label><span>积分上限比例 c (x ∈ [0, c·a])</span><span id="valC">0.80</span></label>
+    <input id="slC" type="range" min="0.20" max="0.95" step="0.01" value="0.80" />
+    <div class="metrics">
+      <div class="m"><div class="k">垂直渐近线</div><div class="v" id="mAsym">x = ±3.00</div></div>
+      <div class="m"><div class="k">原点切线斜率 dy/dx|₀</div><div class="v" id="mSlope">—</div></div>
+      <div class="m"><div class="k">第一象限解析面积 ab(1 − √(1−c²))</div><div class="v" id="mExact">—</div></div>
+      <div class="m"><div class="k">Simpson 数值积分 (N=400)</div><div class="v" id="mSimp">—</div></div>
+      <div class="m"><div class="k">积分绝对误差</div><div class="v" id="mErr">—</div></div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+function yPos(a, b, x) {
+  return (b * x) / Math.sqrt(a * a - x * x);
+}
+
+function exactArea(a, b, c) {
+  return a * b * (1 - Math.sqrt(1 - c * c));
+}
+
+function simpsonArea(a, b, c, N) {
+  const hi = c * a;
+  const h = hi / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const x = i * h;
+    const y = yPos(a, b, x);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * y;
+  }
+  return sum * h / 3;
+}
+
+function render() {
+  const a = parseFloat(document.getElementById('slA').value);
+  const b = parseFloat(document.getElementById('slB').value);
+  const c = parseFloat(document.getElementById('slC').value);
+  document.getElementById('valA').textContent = a.toFixed(2);
+  document.getElementById('valB').textContent = b.toFixed(2);
+  document.getElementById('valC').textContent = c.toFixed(2);
+
+  ctx.clearRect(0, 0, W, H);
+  const scale = 64;
+  const cx = W / 2, cy = H / 2;
+  const toX = x => cx + x * scale;
+  const toY = y => cy - y * scale;
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -6; g <= 6; g++) {
+    ctx.beginPath(); ctx.moveTo(toX(g), 0); ctx.lineTo(toX(g), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, toY(g)); ctx.lineTo(W, toY(g)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Vertical asymptotes x = +-a
+  ctx.strokeStyle = '#f87171'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+  for (const ax of [-a, a]) {
+    ctx.beginPath(); ctx.moveTo(toX(ax), 0); ctx.lineTo(toX(ax), H); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Shaded area [0, c*a] in first quadrant
+  ctx.beginPath();
+  ctx.moveTo(toX(0), toY(0));
+  for (let i = 0; i <= 120; i++) {
+    const x = (i / 120) * c * a;
+    ctx.lineTo(toX(x), toY(yPos(a, b, x)));
+  }
+  ctx.lineTo(toX(c * a), toY(0));
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(167, 139, 250, 0.24)';
+  ctx.fill();
+
+  // Draw both branches y = + and y = -
+  const limit = a * 0.992;
+  for (const sgn of [1, -1]) {
+    ctx.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const x = -limit + (2 * limit * i) / 400;
+      const y = sgn * yPos(a, b, x);
+      if (i === 0) ctx.moveTo(toX(x), toY(y));
+      else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.strokeStyle = sgn > 0 ? '#a78bfa' : '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  const ex = exactArea(a, b, c);
+  const si = simpsonArea(a, b, c, 400);
+  document.getElementById('mAsym').textContent = `x = ±${a.toFixed(2)}`;
+  document.getElementById('mSlope').textContent = `±${(b / a).toFixed(4)} (±b/a)`;
+  document.getElementById('mExact').textContent = ex.toFixed(8);
+  document.getElementById('mSimp').textContent = si.toFixed(8);
+  document.getElementById('mErr').textContent = Math.abs(ex - si).toExponential(2);
+}
+
+for (const id of ['slA', 'slB', 'slC']) document.getElementById(id).addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
