@@ -80,6 +80,7 @@ def trace_knot_strands(grid: CelticGrid) -> List[List[Tuple[float, float, bool]]
 
 
 def export_svg(grid: CelticGrid, scale: float = 48.0) -> str:
+    """Export two-pass over/under interlaced SVG matching the Canvas weave."""
     strands = trace_knot_strands(grid)
     w = (grid.cols + 1) * scale
     h = (grid.rows + 1) * scale
@@ -88,10 +89,18 @@ def export_svg(grid: CelticGrid, scale: float = 48.0) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} {h:.0f}" width="{w:.0f}" height="{h:.0f}">',
         '<rect width="100%" height="100%" fill="#111827"/>',
     ]
-    for idx, strand in enumerate(strands):
-        pts = " ".join(f"{(x + 0.5) * scale:.1f},{(y + 0.5) * scale:.1f}" for x, y, _ in strand)
-        color = palette[idx % len(palette)]
-        lines.append(f'<polygon points="{pts}" fill="none" stroke="#111827" stroke-width="14" stroke-linejoin="round"/>')
-        lines.append(f'<polygon points="{pts}" fill="none" stroke="{color}" stroke-width="8" stroke-linejoin="round"/>')
+    for is_over_pass in (False, True):
+        for idx, strand in enumerate(strands):
+            color = palette[idx % len(palette)]
+            n = len(strand)
+            for i in range(n):
+                x1, y1, over = strand[i]
+                if over != is_over_pass:
+                    continue
+                x2, y2, _ = strand[(i + 1) % n]
+                ax, ay = (x1 + 0.5) * scale, (y1 + 0.5) * scale
+                bx, by = (x2 + 0.5) * scale, (y2 + 0.5) * scale
+                lines.append(f'<line x1="{ax:.1f}" y1="{ay:.1f}" x2="{bx:.1f}" y2="{by:.1f}" stroke="#111827" stroke-width="14" stroke-linecap="round"/>')
+                lines.append(f'<line x1="{ax:.1f}" y1="{ay:.1f}" x2="{bx:.1f}" y2="{by:.1f}" stroke="{color}" stroke-width="8" stroke-linecap="round"/>')
     lines.append("</svg>")
     return "\n".join(lines)

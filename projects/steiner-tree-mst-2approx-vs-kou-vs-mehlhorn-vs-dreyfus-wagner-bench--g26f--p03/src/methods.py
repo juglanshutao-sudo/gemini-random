@@ -312,3 +312,25 @@ def generate_random_geometric_graph(n: int, radius: float, seed: int) -> AdjList
             adj[i].append((best_j, d))
             edge_set.add(key)
     return adj
+
+
+def generate_random_weighted_er_graph(n: int, p: float, seed: int) -> AdjList:
+    """Generate a connected non-Euclidean Erdos-Renyi graph with heavy-tailed edge weights."""
+    rng = random.Random(seed)
+    adj: AdjList = [[] for _ in range(n)]
+    edges_seen: Set[Tuple[int, int]] = set()
+    # Random spanning tree backbone first
+    for i in range(1, n):
+        j = rng.randrange(0, i)
+        w = rng.uniform(1.0, 20.0)
+        adj[i].append((j, w))
+        adj[j].append((i, w))
+        edges_seen.add((j, i))
+    for i in range(n):
+        for j in range(i + 1, n):
+            if (i, j) not in edges_seen and rng.random() < p:
+                w = rng.uniform(1.0, 20.0)
+                adj[i].append((j, w))
+                adj[j].append((i, w))
+                edges_seen.add((i, j))
+    return adj

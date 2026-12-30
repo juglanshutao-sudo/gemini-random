@@ -50,7 +50,7 @@ class SwimNode:
     def apply_gossip(self, updates: List[Tuple[str, str, int]], tick: int) -> None:
         for target, state, inc in updates:
             # Self-refutation rule (SWIM + Lifeguard): if someone suspects us at our incarnation, refute!
-            if target == self.node_id and state == SUSPECT and inc >= self.incarnation:
+            if target == self.node_id and state in (SUSPECT, DEAD) and self.alive and inc >= self.incarnation:
                 self.incarnation = inc + 1
                 self.members[self.node_id] = MemberEntry(self.node_id, ALIVE, self.incarnation)
                 self.enqueue_gossip(self.node_id, ALIVE, self.incarnation)
@@ -62,7 +62,9 @@ class SwimNode:
                 self.enqueue_gossip(target, state, inc)
                 continue
 
-            # Higher incarnation always wins; same incarnation uses ALIVE < SUSPECT < DEAD
+            # DEAD is terminal for a member identity; otherwise higher incarnation wins, then ALIVE < SUSPECT < DEAD
+            if cur.state == DEAD:
+                continue
             if inc > cur.incarnation or (inc == cur.incarnation and STATE_PRIORITY[state] > STATE_PRIORITY[cur.state]):
                 cur.state = state
                 cur.incarnation = inc
@@ -133,8 +135,11 @@ class SwimCluster:
                 continue
             target = self.nodes[target_id]
             # 1. Direct PING
-            if self._can_reach(nid, target_id):
+            if self._can_reach(nid, target_id) and self._can_reach(target_id, nid):
                 self._exchange_gossip(node, target)
+                if node.members[target_id].state == SUSPECT:
+                    node.members[target_id].state = ALIVE
+                    node.members[target_id].suspect_since_tick = -1
                 continue
 
             # 2. Indirect PING-REQ via k random alive peers

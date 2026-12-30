@@ -1,10 +1,9 @@
-"""Shared offline .env & Docker Compose security audit engine with SARIF 2.1.0 output."""
+"""Hardened V2 offline .env & Docker Compose security audit engine with SARIF 2.1.0 output."""
 from __future__ import annotations
 import argparse
 import json
 import pathlib
 import re
-import sys
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import yaml
@@ -17,6 +16,8 @@ WEAK_SECRETS = {
     "123456", "12345678", "test", "example", "default", "replace_me", "your_secret_here",
     "mysecret", "supersecret", "insecure", "dev", "development", "placeholder",
 }
+
+DANGEROUS_CAPS = {"SYS_ADMIN", "ALL", "NET_ADMIN", "SYS_PTRACE", "DAC_READ_SEARCH"}
 
 
 @dataclass
@@ -45,14 +46,13 @@ def parse_env_file(path: pathlib.Path) -> Dict[str, str]:
         if "=" not in line:
             continue
         k, v = line.split("=", 1)
-        k = k.strip()
-        v = v.strip()
-        if (len(v) >= 2) and ((v[0] == v[-1]) and v[0] in ("'", '"')):
-            v = v[1:-1]
-        else:
-            # strip inline comments on unquoted values
-            if " #" in v:
-                v = v.split(" #", 1)[0].strip()
+        k, v = k.strip(), v.strip()
+        # Handle quoted value with optional trailing inline comment: KEY="val" # comment
+        m_quoted = re.match(r'^("([^"]*)"|\'([^\']*)\')(?:\s+#.*)?$', v)
+        if m_quoted:
+            v = m_quoted.group(2) if m_quoted.group(2) is not None else m_quoted.group(3)
+        elif " #" in v:
+            v = v.split(" #", 1)[0].strip()
         env[k] = v
     return env
 
@@ -61,8 +61,15 @@ def is_placeholder_or_weak(val: str, min_len: int = 16) -> bool:
     s = val.strip()
     if not s:
         return True
-    if s.startswith("${") and s.endswith("}"):
-        return False  # unresolved compose interpolation, not a literal weak secret
+    # Only treat pure bare ${VAR} (with no weak fallback default) as externalized secret
+    if re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}", s):
+        return False
+    # If interpolation has a fallback default like ${VAR:-changeme} or ${VAR-secret}, inspect the fallback!
+    m_fb = re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?[-=]([^}]*)\}", s)
+    if m_fb:
+        s = m_fb.group(1).strip()
+        if not s:
+            return True
     low = s.lower()
     if low in WEAK_SECRETS or any(tok in low for tok in ("changeme", "replace_me", "your_", "example", "placeholder")):
         return True
@@ -81,8 +88,26 @@ def parse_compose_services(path: pathlib.Path) -> Dict[str, Dict[str, Any]]:
     return services if isinstance(services, dict) else {}
 
 
-def extract_service_env(svc_cfg: Dict[str, Any], base_env: Dict[str, str]) -> Dict[str, str]:
+def _load_compose_env_files(svc_cfg: Dict[str, Any], compose_dir: pathlib.Path) -> Dict[str, str]:
+    loaded: Dict[str, str] = {}
+    ef = svc_cfg.get("env_file")
+    if not ef:
+        return loaded
+    entries = [ef] if isinstance(ef, (str, dict)) else (ef if isinstance(ef, list) else [])
+    for item in entries:
+        rel = item.get("path") if isinstance(item, dict) else str(item)
+        if not rel:
+            continue
+        p = (compose_dir / rel).resolve() if not pathlib.Path(rel).is_absolute() else pathlib.Path(rel)
+        if p.exists():
+            loaded.update(parse_env_file(p))
+    return loaded
+
+
+def extract_service_env(svc_cfg: Dict[str, Any], base_env: Dict[str, str], compose_path: Optional[pathlib.Path] = None) -> Dict[str, str]:
     merged = dict(base_env)
+    if compose_path is not None:
+        merged.update(_load_compose_env_files(svc_cfg, compose_path.parent))
     raw_env = svc_cfg.get("environment")
     if isinstance(raw_env, dict):
         for k, v in raw_env.items():
@@ -98,10 +123,9 @@ def extract_service_env(svc_cfg: Dict[str, Any], base_env: Dict[str, str]) -> Di
                 merged[k.strip()] = v.strip()
             else:
                 merged.setdefault(s.strip(), "")
-    # Resolve simple ${VAR} and ${VAR:-default} references from base_env
     resolved: Dict[str, str] = {}
     for k, v in merged.items():
-        m = re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}", v.strip())
+        m = re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-=]([^}]*))?\}", v.strip())
         if m:
             ref_k, default_v = m.group(1), m.group(2)
             if ref_k in base_env and base_env[ref_k]:
@@ -116,16 +140,20 @@ def extract_service_env(svc_cfg: Dict[str, Any], base_env: Dict[str, str]) -> Di
 
 
 def parse_exposed_ports(svc_cfg: Dict[str, Any]) -> List[Tuple[str, str]]:
-    """Return list of (bind_ip, host_port_or_spec) for all ports in a compose service."""
+    """Return list of (normalized_bind_ip, host_port_or_spec) handling IPv4 and bracketed IPv6."""
     out: List[Tuple[str, str]] = []
-    ports = svc_cfg.get("ports") or []
-    for p in ports:
+    for p in svc_cfg.get("ports") or []:
         if isinstance(p, dict):
-            host_ip = str(p.get("host_ip") or "0.0.0.0")
+            host_ip = str(p.get("host_ip") or "0.0.0.0").strip().strip("[]")
             pub = str(p.get("published") or p.get("target") or "")
             out.append((host_ip, pub))
         else:
             s = str(p).strip().strip('"').strip("'")
+            # Bracketed IPv6: [::1]:5432:5432 or [::]:5432:5432
+            m6 = re.match(r"^\[([^\]]+)\]:([^:]+)(?::(.+))?$", s)
+            if m6:
+                out.append((m6.group(1), m6.group(2)))
+                continue
             parts = s.split(":")
             if len(parts) == 3:
                 out.append((parts[0] or "0.0.0.0", parts[1]))
@@ -136,12 +164,80 @@ def parse_exposed_ports(svc_cfg: Dict[str, Any]) -> List[Tuple[str, str]]:
     return out
 
 
-def parse_semver_tuple(tag: str) -> Optional[Tuple[int, int, int, int]]:
-    """Parse tag like v3.33.4 or 4.0.0-beta.471 into (major, minor, patch, beta_num)."""
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.]beta\.?(\d+))?", tag)
+def is_wildcard_bind(bind_ip: str) -> bool:
+    return bind_ip.strip().strip("[]") in ("0.0.0.0", "::", "", "*")
+
+
+def extract_image_tag(image: str) -> Optional[str]:
+    """Extract tag from Docker image ref without being fooled by registry host:port."""
+    img = image.strip()
+    if "@" in img:
+        img = img.split("@", 1)[0]
+    last_slash = img.rfind("/")
+    last_colon = img.rfind(":")
+    if last_colon > last_slash:
+        return img[last_colon + 1 :]
+    return None
+
+
+def parse_semver_tuple(tag: str) -> Optional[Tuple[int, int, int, int, int]]:
+    """Parse tag into (major, minor, patch, stage_rank, pre_num).
+    stage_rank: alpha=0, beta=1, rc=2, final=3 so pre-releases never bypass minimum release checks!
+    """
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.]?(alpha|beta|rc)\.?(\d+)?)?", tag.lower())
     if not m:
         return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)) if m.group(4) else 999999)
+    stage_map = {"alpha": 0, "beta": 1, "rc": 2, None: 3}
+    stage = stage_map[m.group(4)]
+    pre_num = int(m.group(5)) if m.group(5) else 0
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), stage, pre_num)
+
+
+def audit_container_escape(svc: str, cfg: Dict[str, Any], file_label: str, prefix: str, ref_url: str) -> List[Finding]:
+    """Shared container-escape & host-namespace hardening checks across all Compose services."""
+    out: List[Finding] = []
+    priv = cfg.get("privileged")
+    if priv is True or str(priv).lower() == "true":
+        out.append(Finding(
+            rule_id=f"{prefix}-ESC-01", severity="critical",
+            title="Privileged container enabled",
+            message=f"Service '{svc}' runs in privileged mode, enabling direct host breakout.",
+            file=file_label, service=svc, key="privileged",
+            remediation="Remove privileged: true and drop unnecessary capabilities.",
+            references=[ref_url],
+        ))
+    if str(cfg.get("network_mode", "")).lower() == "host" or str(cfg.get("pid", "")).lower() == "host":
+        out.append(Finding(
+            rule_id=f"{prefix}-ESC-02", severity="high",
+            title="Host network or PID namespace shared",
+            message=f"Service '{svc}' shares host network/PID namespace, bypassing container isolation.",
+            file=file_label, service=svc, key="network_mode/pid",
+            remediation="Remove network_mode: host and pid: host; use bridge networks.",
+            references=[ref_url],
+        ))
+    caps = {str(c).upper() for c in (cfg.get("cap_add") or [])}
+    bad_caps = sorted(caps & DANGEROUS_CAPS)
+    if bad_caps:
+        out.append(Finding(
+            rule_id=f"{prefix}-ESC-03", severity="high",
+            title=f"Dangerous Linux capabilities added ({', '.join(bad_caps)})",
+            message=f"Service '{svc}' grants elevated capabilities {bad_caps}.",
+            file=file_label, service=svc, key="cap_add",
+            remediation="Remove SYS_ADMIN/ALL capabilities and use least-privilege defaults.",
+            references=[ref_url],
+        ))
+    for vol in cfg.get("volumes") or []:
+        vs = f"{vol.get('source', '')}:{vol.get('target', '')}" if isinstance(vol, dict) else str(vol)
+        if "docker.sock" in vs:
+            out.append(Finding(
+                rule_id=f"{prefix}-ESC-04", severity="high",
+                title="Docker socket mounted into container",
+                message=f"Service '{svc}' mounts docker.sock (even :ro permits Docker API calls over the Unix socket).",
+                file=file_label, service=svc, key="volumes",
+                remediation="Avoid direct docker.sock mounts or mediate via a restricted socket proxy.",
+                references=[ref_url],
+            ))
+    return out
 
 
 def to_sarif(tool_name: str, tool_version: str, findings: List[Finding]) -> Dict[str, Any]:
@@ -150,8 +246,7 @@ def to_sarif(tool_name: str, tool_version: str, findings: List[Finding]) -> Dict
     for f in findings:
         if f.rule_id not in rules_map:
             rules_map[f.rule_id] = {
-                "id": f.rule_id,
-                "name": f.rule_id,
+                "id": f.rule_id, "name": f.rule_id,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation or f.title},
             }
@@ -159,11 +254,7 @@ def to_sarif(tool_name: str, tool_version: str, findings: List[Finding]) -> Dict
             "ruleId": f.rule_id,
             "level": SARIF_LEVEL.get(f.severity, "warning"),
             "message": {"text": f.message},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
-                }
-            }],
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.file}}}],
             "properties": {"severity": f.severity, "service": f.service, "key": f.key, "references": f.references},
         })
     return {
@@ -189,20 +280,18 @@ def format_markdown(tool_name: str, findings: List[Finding]) -> str:
 
 def run_cli(tool_name: str, audit_fn: Callable[[Optional[pathlib.Path], Optional[pathlib.Path]], List[Finding]], argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=f"{tool_name} — offline .env & Docker Compose security auditor")
-    parser.add_argument("--env", type=pathlib.Path, default=None, help="Path to .env file")
-    parser.add_argument("--compose", type=pathlib.Path, default=None, help="Path to docker-compose.yml")
+    parser.add_argument("--env", type=pathlib.Path, default=None)
+    parser.add_argument("--compose", type=pathlib.Path, default=None)
     parser.add_argument("--format", choices=["json", "sarif", "md"], default="json")
     parser.add_argument("--fail-on", choices=["critical", "high", "medium", "low", "none"], default="high")
     args = parser.parse_args(argv)
-
     findings = audit_fn(args.env, args.compose)
     if args.format == "sarif":
-        print(json.dumps(to_sarif(tool_name, "1.0.0", findings), indent=2))
+        print(json.dumps(to_sarif(tool_name, "2.0.0", findings), indent=2))
     elif args.format == "md":
         print(format_markdown(tool_name, findings))
     else:
         print(json.dumps({"tool": tool_name, "count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2))
-
     if args.fail_on == "none":
         return 0
     threshold = SEVERITY_RANK[args.fail_on]

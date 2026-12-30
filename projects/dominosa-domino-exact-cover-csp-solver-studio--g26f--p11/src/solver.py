@@ -18,11 +18,19 @@ def all_pairs(order: int) -> List[Pair]:
 
 def solve_dominosa(grid: Sequence[Sequence[int]], max_solutions: int = 2) -> List[List[DominoPlacement]]:
     """Solve an (order+1) x (order+2) Dominosa grid via MRV backtracking + forced pair pruning."""
+    if not grid or not grid[0]:
+        raise ValueError('Empty grid')
     rows = len(grid)
     cols = len(grid[0])
+    if any(len(row) != cols for row in grid):
+        raise ValueError('Ragged grid')
     order = rows - 1
     if cols != order + 2:
-        raise ValueError(f"Expected ({order+1})x({order+2}) grid, got {rows}x{cols}")
+        raise ValueError(f'Expected ({order+1})x({order+2}) grid, got {rows}x{cols}')
+    for row in grid:
+        for val in row:
+            if not (0 <= val <= order):
+                raise ValueError(f'Digit {val} out of range 0..{order}')
 
     needed_pairs = set(all_pairs(order))
     total_dominoes = len(needed_pairs)
@@ -165,6 +173,8 @@ def verify_solution(grid: Sequence[Sequence[int]], placements: Sequence[DominoPl
     seen_cells: Set[Cell] = set()
     seen_pairs: Set[Pair] = set()
     for (r1, c1), (r2, c2) in placements:
+        if not (0 <= r1 < rows and 0 <= c1 < cols and 0 <= r2 < rows and 0 <= c2 < cols):
+            return False
         if abs(r1 - r2) + abs(c1 - c2) != 1:
             return False
         if (r1, c1) in seen_cells or (r2, c2) in seen_cells:

@@ -105,7 +105,7 @@ function render() {
     }
   }
 
-  const par = traceRay(2.0, lens, n).xFocus;
+  const par = traceRay(1.0, lens, n).xFocus;
   const mar = traceRay(ap * 0.85, lens, n).xFocus;
   document.getElementById("mPar").textContent = par ? `${par.toFixed(1)} px` : "N/A";
   document.getElementById("mMar").textContent = mar ? `${mar.toFixed(1)} px` : "N/A";

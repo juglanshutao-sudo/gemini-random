@@ -1,7 +1,6 @@
-"""Bentley-Ottmann sweep-line segment intersection algorithm with step trace & brute-force oracle."""
+"""Robust Bentley-Ottmann sweep-line segment intersection handling vertical, multi-way & collinear degeneracies."""
 from __future__ import annotations
 import heapq
-import math
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
@@ -21,26 +20,41 @@ class Segment:
             return self
         return Segment(self.sid, self.x2, self.y2, self.x1, self.y1)
 
+    @property
+    def is_vertical(self) -> bool:
+        return abs(self.x2 - self.x1) < EPS
+
     def y_at(self, x: float) -> float:
-        if abs(self.x2 - self.x1) < EPS:
+        if self.is_vertical:
             return min(self.y1, self.y2)
         t = (x - self.x1) / (self.x2 - self.x1)
         return self.y1 + t * (self.y2 - self.y1)
 
 
 def segment_intersection(a: Segment, b: Segment) -> Optional[Tuple[float, float]]:
-    """Compute exact intersection point of two non-collinear segments, or None."""
+    """Compute exact intersection point of two segments (including collinear overlap midpoint), or None."""
     x1, y1, x2, y2 = a.x1, a.y1, a.x2, a.y2
     x3, y3, x4, y4 = b.x1, b.y1, b.x2, b.y2
     denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
     if abs(denom) < EPS:
+        # Check collinearity via cross product (b.p1 - a.p1) x (a.p2 - a.p1)
+        cross = (x3 - x1) * (y2 - y1) - (y3 - y1) * (x2 - x1)
+        if abs(cross) > EPS * max(1.0, abs(x2 - x1) + abs(y2 - y1)):
+            return None
+        # Overlap interval on x (or y if vertical)
+        ax_lo, ax_hi = min(x1, x2), max(x1, x2)
+        bx_lo, bx_hi = min(x3, x4), max(x3, x4)
+        ay_lo, ay_hi = min(y1, y2), max(y1, y2)
+        by_lo, by_hi = min(y3, y4), max(y3, y4)
+        ox_lo, ox_hi = max(ax_lo, bx_lo), min(ax_hi, bx_hi)
+        oy_lo, oy_hi = max(ay_lo, by_lo), min(ay_hi, by_hi)
+        if ox_lo <= ox_hi + EPS and oy_lo <= oy_hi + EPS:
+            return (0.5 * (ox_lo + ox_hi), 0.5 * (oy_lo + oy_hi))
         return None
     t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom
     u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom
     if -EPS <= t <= 1.0 + EPS and -EPS <= u <= 1.0 + EPS:
-        px = x1 + t * (x2 - x1)
-        py = y1 + t * (y2 - y1)
-        return (px, py)
+        return (x1 + t * (x2 - x1), y1 + t * (y2 - y1))
     return None
 
 
@@ -58,58 +72,106 @@ def brute_force_intersections(segments: Sequence[Segment]) -> List[Tuple[float, 
 
 
 def bentley_ottmann(segments: Sequence[Segment]) -> Tuple[List[Tuple[float, float, int, int]], List[Dict]]:
-    """Sweep-line segment intersection algorithm returning (intersections, event_trace)."""
+    """Degeneracy-safe sweep-line algorithm grouping co-located events at (x, y) and handling verticals."""
     segs = {s.sid: s.normalized() for s in segments}
-    # Event tuple: (x, etype, y, sid1, sid2) where etype: 0=start, 1=intersection, 2=end
-    pq: List[Tuple[float, int, float, int, int]] = []
+    # Priority queue of event x-coordinates; we group all events at the same x (within EPS)
+    pq: List[Tuple[float, int, int, int]] = []  # (x, etype, s1, s2): 0=start, 1=intersection, 2=end
     for s in segs.values():
-        heapq.heappush(pq, (s.x1, 0, s.y1, s.sid, -1))
-        heapq.heappush(pq, (s.x2, 2, s.y2, s.sid, -1))
+        heapq.heappush(pq, (s.x1, 0, s.sid, -1))
+        if not s.is_vertical:
+            heapq.heappush(pq, (s.x2, 2, s.sid, -1))
 
-    status: List[int] = []  # segment ids ordered by y at current sweep x
-    seen_pairs: Set[Tuple[int, int]] = set()
-    intersections: List[Tuple[float, float, int, int]] = []
+    status: List[int] = []  # non-vertical active segments ordered by y(x)
+    reported: Dict[Tuple[int, int], Tuple[float, float]] = {}
+    scheduled: Set[Tuple[int, int]] = set()
     trace: List[Dict] = []
 
     def sort_status(x_eval: float) -> None:
-        status.sort(key=lambda sid: (segs[sid].y_at(x_eval), (segs[sid].y2 - segs[sid].y1) / max(abs(segs[sid].x2 - segs[sid].x1), EPS), sid))
+        status.sort(key=lambda sid: (
+            round(segs[sid].y_at(x_eval), 7),
+            (segs[sid].y2 - segs[sid].y1) / (segs[sid].x2 - segs[sid].x1),
+            sid,
+        ))
 
-    def check_neighbors(idx_a: int, idx_b: int, cur_x: float) -> None:
-        if 0 <= idx_a < len(status) and 0 <= idx_b < len(status):
-            id1, id2 = sorted((status[idx_a], status[idx_b]))
-            if (id1, id2) in seen_pairs:
-                return
-            pt = segment_intersection(segs[id1], segs[id2])
-            if pt is not None and pt[0] >= cur_x - EPS:
-                seen_pairs.add((id1, id2))
-                heapq.heappush(pq, (pt[0], 1, pt[1], id1, id2))
+    def test_pair(id_a: int, id_b: int, cur_x: float) -> None:
+        id1, id2 = (id_a, id_b) if id_a < id_b else (id_b, id_a)
+        if (id1, id2) in reported or (id1, id2) in scheduled:
+            return
+        pt = segment_intersection(segs[id1], segs[id2])
+        if pt is not None and pt[0] >= cur_x - EPS:
+            scheduled.add((id1, id2))
+            heapq.heappush(pq, (pt[0], 1, id1, id2))
 
     while pq:
-        x, etype, y, s1, s2 = heapq.heappop(pq)
-        if etype == 0:
-            sort_status(x + 1e-7)
-            if s1 not in status:
-                status.append(s1)
-                sort_status(x + 1e-7)
-                idx = status.index(s1)
-                check_neighbors(idx - 1, idx, x)
-                check_neighbors(idx, idx + 1, x)
-            trace.append({"x": x, "type": "start", "sids": [s1], "status": list(status)})
-        elif etype == 2:
-            if s1 in status:
-                idx = status.index(s1)
-                status.pop(idx)
-                check_neighbors(idx - 1, idx, x)
-            trace.append({"x": x, "type": "end", "sids": [s1], "status": list(status)})
-        else:
-            intersections.append((x, y, s1, s2))
-            sort_status(x + 1e-6)
-            if s1 in status and s2 in status:
-                i1, i2 = status.index(s1), status.index(s2)
-                lo, hi = min(i1, i2), max(i1, i2)
-                check_neighbors(lo - 1, lo, x)
-                check_neighbors(hi, hi + 1, x)
-            trace.append({"x": x, "type": "intersection", "sids": [s1, s2], "point": [x, y], "status": list(status)})
+        cur_x = pq[0][0]
+        batch = []
+        while pq and abs(pq[0][0] - cur_x) <= 1e-7:
+            batch.append(heapq.heappop(pq))
 
-    intersections.sort(key=lambda r: (round(r[0], 6), round(r[1], 6), r[2], r[3]))
-    return intersections, trace
+        starts = [s1 for _, et, s1, _ in batch if et == 0]
+        ends = [s1 for _, et, s1, _ in batch if et == 2]
+        ixs = [(s1, s2) for _, et, s1, s2 in batch if et == 1]
+
+        vertical_starts = [sid for sid in starts if segs[sid].is_vertical]
+        normal_starts = [sid for sid in starts if not segs[sid].is_vertical]
+
+        # Insert non-vertical starts
+        for sid in normal_starts:
+            if sid not in status:
+                status.append(sid)
+
+        # Record scheduled intersections at cur_x
+        for s1, s2 in ixs:
+            pt = segment_intersection(segs[s1], segs[s2])
+            if pt is not None:
+                reported[(s1, s2)] = pt
+
+        # Cluster all active segments that share the same y at cur_x (handles 3-way, 4-way, T-junctions & collinear!)
+        sort_status(cur_x)
+        i = 0
+        while i < len(status):
+            y_ref = segs[status[i]].y_at(cur_x)
+            j = i + 1
+            while j < len(status) and abs(segs[status[j]].y_at(cur_x) - y_ref) <= 1e-6:
+                j += 1
+            if j - i >= 2:
+                cluster = status[i:j]
+                for a_idx in range(len(cluster)):
+                    for b_idx in range(a_idx + 1, len(cluster)):
+                        id1, id2 = sorted((cluster[a_idx], cluster[b_idx]))
+                        if (id1, id2) not in reported:
+                            pt = segment_intersection(segs[id1], segs[id2])
+                            if pt is not None:
+                                reported[(id1, id2)] = pt
+            i = j
+
+        # Check vertical segments arriving at cur_x against active status + other verticals at cur_x
+        for vsid in vertical_starts:
+            vs = segs[vsid]
+            for other in status:
+                pt = segment_intersection(vs, segs[other])
+                if pt is not None:
+                    id1, id2 = sorted((vsid, other))
+                    reported[(id1, id2)] = pt
+        for a_idx in range(len(vertical_starts)):
+            for b_idx in range(a_idx + 1, len(vertical_starts)):
+                id1, id2 = sorted((vertical_starts[a_idx], vertical_starts[b_idx]))
+                pt = segment_intersection(segs[id1], segs[id2])
+                if pt is not None:
+                    reported[(id1, id2)] = pt
+
+        # Remove ending segments
+        for sid in ends:
+            if sid in status:
+                status.remove(sid)
+
+        # Re-sort status just past cur_x and check adjacent pairs
+        sort_status(cur_x + 1e-6)
+        for k in range(len(status) - 1):
+            test_pair(status[k], status[k + 1], cur_x)
+
+        trace.append({"x": cur_x, "starts": starts, "ends": ends, "status": list(status), "reported_count": len(reported)})
+
+    out = [(pt[0], pt[1], k[0], k[1]) for k, pt in reported.items()]
+    out.sort(key=lambda r: (round(r[0], 6), round(r[1], 6), r[2], r[3]))
+    return out, trace

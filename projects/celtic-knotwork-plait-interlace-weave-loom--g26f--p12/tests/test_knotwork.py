@@ -3,23 +3,22 @@ import unittest
 from src.knotwork import CelticGrid, export_svg, trace_knot_strands
 
 
-class TestCelticKnotwork(unittest.TestCase):
-    def test_coprime_plait_forms_exact_gcd_strands_and_svg(self):
+class TestCelticKnotworkV2(unittest.TestCase):
+    def test_coprime_plait_and_two_pass_svg(self):
         for cols, rows in ((3, 5), (4, 6), (5, 5)):
             g = CelticGrid(cols=cols, rows=rows, h_walls=set(), v_walls=set())
-            strands = trace_knot_strands(g)
-            self.assertEqual(len(strands), math.gcd(cols, rows))
+            self.assertEqual(len(trace_knot_strands(g)), math.gcd(cols, rows))
         svg = export_svg(CelticGrid(cols=3, rows=5, h_walls=set(), v_walls=set()))
         self.assertIn("<svg", svg)
-        self.assertIn("<polygon", svg)
+        self.assertIn("<line ", svg)
 
-    def test_break_wall_changes_topology(self):
+    def test_h_and_v_break_walls_change_topology(self):
         g_open = CelticGrid(cols=3, rows=5, h_walls=set(), v_walls=set())
-        g_wall = CelticGrid(cols=3, rows=5, h_walls={(1, 2)}, v_walls=set())
-        s_open = trace_knot_strands(g_open)
-        s_wall = trace_knot_strands(g_wall)
-        self.assertEqual(len(s_open), 1)
-        self.assertGreater(len(s_wall), 1)
+        g_h = CelticGrid(cols=3, rows=5, h_walls={(1, 2)}, v_walls=set())
+        g_v = CelticGrid(cols=3, rows=5, h_walls=set(), v_walls={(1, 2)})
+        self.assertEqual(len(trace_knot_strands(g_open)), 1)
+        self.assertGreater(len(trace_knot_strands(g_h)), 1)
+        self.assertGreater(len(trace_knot_strands(g_v)), 1)
 
 
 if __name__ == "__main__":

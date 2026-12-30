@@ -73,12 +73,20 @@ class IsolationForest:
         self.sample_size = sample_size
         self.seed = seed
         self.trees: List[ITreeNode] = []
+        if sample_size < 2:
+            raise ValueError('sample_size must be >= 2')
         self._psi = 0
+        self._dim = 0
 
     def fit(self, data: Sequence[Sequence[float]]) -> "IsolationForest":
         n = len(data)
-        if n == 0:
-            raise ValueError("Empty dataset")
+        if n == 0 or len(data[0]) == 0:
+            raise ValueError('Empty dataset or zero features')
+        self._dim = len(data[0])
+        if any(len(row) != self._dim for row in data):
+            raise ValueError('Ragged feature rows')
+        if any(math.isnan(v) or math.isinf(v) for row in data for v in row):
+            raise ValueError('Non-finite value in dataset')
         self._psi = min(self.sample_size, n)
         max_depth = math.ceil(math.log2(max(self._psi, 2)))
         rng = random.Random(self.seed)
@@ -91,7 +99,11 @@ class IsolationForest:
     def anomaly_score(self, x: Sequence[float]) -> float:
         """Return s(x, psi) = 2^(-E[h(x)] / c(psi)) in (0, 1]. Higher => more anomalous."""
         if not self.trees:
-            raise RuntimeError("Model not fitted")
+            raise RuntimeError('Model not fitted')
+        if len(x) != self._dim:
+            raise ValueError(f'Expected {self._dim} features, got {len(x)}')
+        if any(math.isnan(v) or math.isinf(v) for v in x):
+            raise ValueError('Non-finite value in query sample')
         avg_h = sum(path_length(x, t) for t in self.trees) / len(self.trees)
         c_psi = c_factor(self._psi)
         if c_psi <= 0.0:
@@ -104,6 +116,8 @@ class IsolationForest:
 
 def compute_roc_auc(y_true: Sequence[int], scores: Sequence[float]) -> float:
     """Exact ROC-AUC via pairwise concordance."""
+    if len(y_true) != len(scores):
+        raise ValueError('y_true and scores length mismatch')
     pos = [s for y, s in zip(y_true, scores) if y == 1]
     neg = [s for y, s in zip(y_true, scores) if y == 0]
     if not pos or not neg:

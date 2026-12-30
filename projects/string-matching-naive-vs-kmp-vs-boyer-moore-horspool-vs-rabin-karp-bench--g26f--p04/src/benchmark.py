@@ -1,4 +1,4 @@
-"""Benchmark Naive vs KMP vs Boyer-Moore-Horspool vs Rabin-Karp across 4 regimes."""
+"""V2 Benchmark: Naive vs KMP vs BMH vs Rabin-Karp (incl. true BMH worst-case + true median/IQR)."""
 from __future__ import annotations
 import json
 import pathlib
@@ -28,12 +28,26 @@ def _make_workload(regime: str, n: int, m: int, seed: int):
         alpha = "01"
         text = "".join(rng.choice(alpha) for _ in range(n))
         pat = text[n // 4 : n // 4 + m]
-    elif regime == "adversarial_periodic":
+    elif regime == "adv_naive_worst":
         text = "a" * n
         pat = "a" * (m - 1) + "b"
+    elif regime == "adv_bmh_worst":
+        text = "a" * n
+        pat = "b" + "a" * (m - 1)
     else:
         raise ValueError(regime)
     return text, pat
+
+
+def _time_ms(fn, text: str, pat: str, repeats: int = 9) -> Dict[str, float]:
+    fn(text, pat)  # warmup
+    samples = []
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        fn(text, pat)
+        samples.append((time.perf_counter() - t0) * 1000.0)
+    q1, q3 = float(np.percentile(samples, 25)), float(np.percentile(samples, 75))
+    return {"median_ms": round(float(statistics.median(samples)), 4), "iqr_ms": round(q3 - q1, 4)}
 
 
 def run_benchmark(out_dir: pathlib.Path) -> Dict:
@@ -43,9 +57,10 @@ def run_benchmark(out_dir: pathlib.Path) -> Dict:
         "bmh": search_bmh,
         "rabin_karp": search_rabin_karp,
     }
-    regimes = ["english_26", "dna_4", "binary_2", "adversarial_periodic"]
+    regimes = ["english_26", "dna_4", "binary_2", "adv_naive_worst", "adv_bmh_worst"]
     n_len = 20000
     m_fixed = 32
+    repeats = 9
 
     regime_results: Dict[str, Dict] = {}
     for reg in regimes:
@@ -53,81 +68,79 @@ def run_benchmark(out_dir: pathlib.Path) -> Dict:
         ref_matches = None
         regime_results[reg] = {}
         for name, fn in algos.items():
-            # Warmup
             matches, cmps = fn(text, pat)
             if ref_matches is None:
                 ref_matches = matches
             else:
                 assert matches == ref_matches, f"Mismatch on {reg}/{name}"
-            times = []
-            for _ in range(5):
-                t0 = time.perf_counter()
-                fn(text, pat)
-                times.append((time.perf_counter() - t0) * 1000.0)
+            t = _time_ms(fn, text, pat, repeats=repeats)
             regime_results[reg][name] = {
                 "matches": len(matches),
-                "comparisons": cmps,
-                "cmp_per_char": round(cmps / n_len, 4),
-                "median_ms": round(float(statistics.median(times)), 4),
+                "char_comparisons": cmps,
+                "char_cmp_per_char": round(cmps / n_len, 4),
+                "median_ms": t["median_ms"],
+                "iqr_ms": t["iqr_ms"],
             }
 
-    # Scaling across pattern lengths m on english_26
+    # Scaling across pattern lengths m on english_26 (true median & IQR!)
     m_values = [4, 8, 16, 32, 64, 128]
-    m_scaling_cmp: Dict[str, List[float]] = {k: [] for k in algos}
-    m_scaling_ms: Dict[str, List[float]] = {k: [] for k in algos}
+    m_scaling_med_ms: Dict[str, List[float]] = {k: [] for k in algos}
+    m_scaling_iqr_ms: Dict[str, List[float]] = {k: [] for k in algos}
     for m in m_values:
         text, pat = _make_workload("english_26", n_len, m, seed=260450 + m)
         for name, fn in algos.items():
-            _, cmps = fn(text, pat)
-            t0 = time.perf_counter()
-            for _ in range(5):
-                fn(text, pat)
-            dt = (time.perf_counter() - t0) * 1000.0 / 5.0
-            m_scaling_cmp[name].append(round(cmps / n_len, 4))
-            m_scaling_ms[name].append(round(dt, 4))
+            t = _time_ms(fn, text, pat, repeats=repeats)
+            m_scaling_med_ms[name].append(t["median_ms"])
+            m_scaling_iqr_ms[name].append(t["iqr_ms"])
 
     metrics = {
         "n_len": n_len,
         "m_fixed": m_fixed,
+        "repeats": repeats,
         "regimes": regime_results,
         "m_values": m_values,
-        "m_scaling_cmp_per_char": m_scaling_cmp,
-        "m_scaling_ms": m_scaling_ms,
+        "m_scaling_median_ms": m_scaling_med_ms,
+        "m_scaling_iqr_ms": m_scaling_iqr_ms,
     }
     (out_dir / "data").mkdir(parents=True, exist_ok=True)
     (out_dir / "assets").mkdir(parents=True, exist_ok=True)
     (out_dir / "data" / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
 
-    # Plot 2-panel figure
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.2), dpi=150)
+    # 2-panel figure: Panel A = True wall-clock median runtime (log scale, ±IQR) across all 5 regimes including BMH worst-case!
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 5.4), dpi=150)
     fig.patch.set_facecolor("#ffffff")
     palette = {"naive": "#d9534f", "kmp": "#0275d8", "bmh": "#16a085", "rabin_karp": "#9b59b6"}
     labels = {"naive": "Naive", "kmp": "KMP", "bmh": "Boyer-Moore-Horspool", "rabin_karp": "Rabin-Karp"}
-    rlabels = ["English (|Σ|=26)", "DNA (|Σ|=4)", "Binary (|Σ|=2)", "Adversarial (a*n)"]
+    rlabels = ["English\n(|Σ|=26)", "DNA\n(|Σ|=4)", "Binary\n(|Σ|=2)", "Adv Naive\n(a..ab)", "Adv BMH\n(ba..a)"]
 
     x = np.arange(len(regimes))
     w = 0.2
     for idx, k in enumerate(["naive", "kmp", "bmh", "rabin_karp"]):
-        vals = [max(regime_results[r][k]["cmp_per_char"], 1e-4) for r in regimes]
-        ax1.bar(x + (idx - 1.5) * w, vals, width=w, color=palette[k], label=labels[k])
+        vals = [regime_results[r][k]["median_ms"] for r in regimes]
+        iqrs = [regime_results[r][k]["iqr_ms"] for r in regimes]
+        ax1.bar(x + (idx - 1.5) * w, vals, width=w, yerr=iqrs, capsize=2, color=palette[k], label=labels[k])
     ax1.set_yscale("log")
     ax1.set_xticks(x)
-    ax1.set_xticklabels(rlabels, fontsize=9)
-    ax1.set_ylabel("Character comparisons per text char (log)", fontsize=10)
-    ax1.set_title("A. Comparisons/Char Across Regimes (n=20,000, m=32)", fontsize=10.5, fontweight="bold")
+    ax1.set_xticklabels(rlabels, fontsize=8.5)
+    ax1.set_ylabel("Median wall-clock runtime (ms, log, ±IQR)", fontsize=9.5)
+    ax1.set_title(f"A. End-to-End Runtime Across 5 Regimes (n={n_len:,}, m={m_fixed}, {repeats} runs)", fontsize=10, fontweight="bold")
     ax1.grid(True, which="both", axis="y", alpha=0.25)
-    ax1.legend(fontsize=8.5, loc="upper left")
+    ax1.legend(fontsize=8.2, loc="upper left")
 
     for k in ["naive", "kmp", "bmh", "rabin_karp"]:
-        ax2.plot(m_values, m_scaling_ms[k], "o-", lw=2.1, ms=5.5, color=palette[k], label=labels[k])
-    ax2.set_title("B. Median Runtime vs Pattern Length m (English |Σ|=26)", fontsize=10.5, fontweight="bold")
-    ax2.set_xlabel("Pattern length m", fontsize=10)
-    ax2.set_ylabel("Median runtime (ms)", fontsize=10)
+        ax2.errorbar(
+            m_values, m_scaling_med_ms[k], yerr=m_scaling_iqr_ms[k],
+            fmt="o-", lw=2.1, ms=5.5, capsize=3, color=palette[k], label=labels[k],
+        )
+    ax2.set_title(f"B. Median Runtime vs Pattern Length m (English |Σ|=26, {repeats} runs)", fontsize=10, fontweight="bold")
+    ax2.set_xlabel("Pattern length m", fontsize=9.5)
+    ax2.set_ylabel("Median runtime (ms, ±IQR)", fontsize=9.5)
+    ax2.set_ylim(0, max(m_scaling_med_ms["rabin_karp"]) * 1.25)
     ax2.grid(True, alpha=0.25)
-    ax2.legend(fontsize=8.5, loc="upper right")
+    ax2.legend(fontsize=8.2, loc="center right")
 
     fig.suptitle("Exact String Matching: Naive vs KMP vs Boyer-Moore-Horspool vs Rabin-Karp", fontsize=12.5, fontweight="bold", y=0.99)
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(out_dir / "assets" / "benchmark.png", dpi=150)
     plt.close(fig)
     return metrics
@@ -136,4 +149,4 @@ def run_benchmark(out_dir: pathlib.Path) -> Dict:
 if __name__ == "__main__":
     root = pathlib.Path(__file__).resolve().parents[1]
     res = run_benchmark(root)
-    print(json.dumps(res["regimes"], indent=2))
+    print(json.dumps(res["regimes"]["adv_bmh_worst"], indent=2))

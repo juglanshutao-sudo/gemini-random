@@ -118,7 +118,8 @@ cv.addEventListener("click", (e) => {
   render();
 });
 
-[sCols, sRows, sW].forEach(el => el.addEventListener("input", () => { hWalls.clear(); vWalls.clear(); render(); }));
+[sCols, sRows].forEach(el => el.addEventListener("input", () => { hWalls.clear(); vWalls.clear(); render(); }));
+sW.addEventListener("input", render);
 document.getElementById("btnClear").addEventListener("click", () => { hWalls.clear(); vWalls.clear(); render(); });
 document.getElementById("btnSym").addEventListener("click", () => {
   hWalls.clear(); vWalls.clear();

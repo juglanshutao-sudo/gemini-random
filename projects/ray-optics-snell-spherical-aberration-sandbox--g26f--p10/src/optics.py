@@ -68,6 +68,13 @@ class BiconvexLens:
     aperture: float
     n_glass: float
 
+    def __post_init__(self) -> None:
+        if self.radius <= 0 or self.aperture <= 0 or self.aperture >= self.radius:
+            raise ValueError('Require 0 < aperture < radius')
+        sag = self.radius - math.sqrt(self.radius ** 2 - self.aperture ** 2)
+        if self.thickness < 2.0 * sag:
+            raise ValueError(f'Crossed lens surfaces: thickness {self.thickness} < 2*sag {2*sag:.2f}')
+
     @property
     def left_circle_center(self) -> Vec2:
         # Front surface bows left; center is to the right of lens center
@@ -150,6 +157,8 @@ def compute_longitudinal_spherical_aberration(lens: BiconvexLens) -> Tuple[float
     """Return (paraxial_focus_x, marginal_focus_x, lsa = paraxial - marginal)."""
     _, x_par, _ = trace_ray_through_lens(1.0, lens)
     _, x_mar, _ = trace_ray_through_lens(lens.aperture * 0.85, lens)
+    if abs(lens.n_glass - 1.0) < 1e-9:
+        raise ValueError('No refraction when n_glass == 1.0 (parallel rays never focus)')
     if x_par is None or x_mar is None:
-        raise ValueError("Ray missed lens or experienced TIR")
+        raise ValueError('Ray missed lens or experienced TIR')
     return x_par, x_mar, x_par - x_mar

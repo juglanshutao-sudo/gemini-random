@@ -35,18 +35,76 @@ function randomTiling(R, C) {
   return out;
 }
 
+
+function countSolutions(g, ord, limit = 2) {
+  const R = ord + 1, C = ord + 2;
+  const needed = [];
+  const pairEdges = new Map();
+  const cellEdges = Array.from({ length: R * C }, () => []);
+  const edges = [];
+  for (let i = 0; i <= ord; i++) for (let j = i; j <= ord; j++) { const k = `${i}-${j}`; needed.push(k); pairEdges.set(k, []); }
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    for (const [nr, nc] of [[r, c + 1], [r + 1, c]]) {
+      if (nr < R && nc < C) {
+        const k = pairKey(g[r][c], g[nr][nc]);
+        const idx = edges.length;
+        edges.push([r * C + c, nr * C + nc, k]);
+        cellEdges[r * C + c].push(idx);
+        cellEdges[nr * C + nc].push(idx);
+        pairEdges.get(k).push(idx);
+      }
+    }
+  }
+  const usedCell = new Uint8Array(R * C);
+  const usedPair = new Set();
+  let found = 0;
+  function bt(placedCount) {
+    if (found >= limit) return;
+    if (placedCount === needed.length) { found++; return; }
+    let best = null;
+    for (const k of needed) {
+      if (usedPair.has(k)) continue;
+      const cands = pairEdges.get(k).filter(e => !usedCell[edges[e][0]] && !usedCell[edges[e][1]]);
+      if (cands.length === 0) return;
+      if (!best || cands.length < best.length) { best = cands; if (best.length === 1) break; }
+    }
+    if (!best || best.length > 1) {
+      for (let u = 0; u < R * C; u++) {
+        if (usedCell[u]) continue;
+        const cands = cellEdges[u].filter(e => !usedPair.has(edges[e][2]) && !usedCell[edges[e][0]] && !usedCell[edges[e][1]]);
+        if (cands.length === 0) return;
+        if (!best || cands.length < best.length) { best = cands; if (best.length === 1) break; }
+      }
+    }
+    for (const e of best) {
+      const [u, v, k] = edges[e];
+      usedCell[u] = usedCell[v] = 1; usedPair.add(k);
+      bt(placedCount + 1);
+      usedPair.delete(k); usedCell[u] = usedCell[v] = 0;
+      if (found >= limit) return;
+    }
+  }
+  bt(0);
+  return found;
+}
+
 function newPuzzle() {
   order = parseInt(selOrder.value, 10);
   rows = order + 1; cols = order + 2;
   const pairs = [];
   for (let i = 0; i <= order; i++) for (let j = i; j <= order; j++) pairs.push([i, j]);
-  for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
-  solution = randomTiling(rows, cols);
-  grid = Array.from({ length: rows }, () => Array(cols).fill(0));
-  solution.forEach(([[r1, c1], [r2, c2]], idx) => {
-    const [a, b] = Math.random() < 0.5 ? pairs[idx] : [pairs[idx][1], pairs[idx][0]];
-    grid[r1][c1] = a; grid[r2][c2] = b;
-  });
+  for (let attempt = 0; attempt < 250; attempt++) {
+    for (let i = pairs.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pairs[i], pairs[j]] = [pairs[j], pairs[i]]; }
+    const candSol = randomTiling(rows, cols);
+    const candGrid = Array.from({ length: rows }, () => Array(cols).fill(0));
+    candSol.forEach(([[r1, c1], [r2, c2]], idx) => {
+      const [a, b] = Math.random() < 0.5 ? pairs[idx] : [pairs[idx][1], pairs[idx][0]];
+      candGrid[r1][c1] = a; candGrid[r2][c2] = b;
+    });
+    if (countSolutions(candGrid, order, 2) === 1) {
+      solution = candSol; grid = candGrid; break;
+    }
+  }
   placed = [];
   draw();
 }

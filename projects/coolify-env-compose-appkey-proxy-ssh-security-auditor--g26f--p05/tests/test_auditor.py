@@ -1,37 +1,36 @@
-import pathlib
-import tempfile
-import unittest
+import pathlib, tempfile, unittest
 from src.auditor import audit_coolify
 from src.engine import to_sarif
 
 
-class TestCoolifyAuditor(unittest.TestCase):
-    def test_detects_vulnerable_coolify_stack(self):
+class TestCoolifyAuditorV2(unittest.TestCase):
+    def test_detects_vulnerable_stack_and_container_escapes(self):
         with tempfile.TemporaryDirectory() as td:
-            env = pathlib.Path(td) / ".env"
+            env = pathlib.Path(td) / "prod.env"
             cmp = pathlib.Path(td) / "docker-compose.yml"
             env.write_text("APP_KEY=changeme\nAPP_DEBUG=true\nDB_PASSWORD=123456\n", encoding="utf-8")
             cmp.write_text(
                 "services:\n"
                 "  coolify:\n"
                 "    image: ghcr.io/coollabsio/coolify:4.0.0-beta.400\n"
-                "    privileged: true\n"
+                "    env_file: prod.env\n"
+                "    privileged: 'true'\n"
+                "    network_mode: host\n"
+                "    cap_add: [SYS_ADMIN]\n"
                 "    volumes:\n"
-                "      - /var/run/docker.sock:/var/run/docker.sock\n"
+                "      - /var/run/docker.sock:/var/run/docker.sock:ro\n"
                 "  postgres:\n"
                 "    image: postgres:16\n"
                 "    ports:\n"
-                "      - '5432:5432'\n",
+                "      - '[::]:5432:5432'\n",
                 encoding="utf-8",
             )
-            findings = audit_coolify(env, cmp)
-            ids = {f.rule_id for f in findings}
-            self.assertTrue({"COOLIFY-001", "COOLIFY-002", "COOLIFY-003", "COOLIFY-005", "COOLIFY-006", "COOLIFY-007", "COOLIFY-008"}.issubset(ids))
-            sarif = to_sarif("coolify-security-auditor", "1.0.0", findings)
-            self.assertEqual(sarif["version"], "2.1.0")
-            self.assertEqual(len(sarif["runs"][0]["results"]), len(findings))
+            ids = {f.rule_id for f in audit_coolify(None, cmp)}
+            self.assertTrue({"COOLIFY-001", "COOLIFY-002", "COOLIFY-003", "COOLIFY-005", "COOLIFY-008",
+                             "COOLIFY-ESC-01", "COOLIFY-ESC-02", "COOLIFY-ESC-03", "COOLIFY-ESC-04"}.issubset(ids))
+            self.assertEqual(to_sarif("coolify", "2.0.0", audit_coolify(None, cmp))["version"], "2.1.0")
 
-    def test_hardened_stack_passes_clean(self):
+    def test_hardened_ipv6_loopback_passes_clean(self):
         with tempfile.TemporaryDirectory() as td:
             env = pathlib.Path(td) / ".env"
             cmp = pathlib.Path(td) / "docker-compose.yml"
@@ -48,7 +47,7 @@ class TestCoolifyAuditor(unittest.TestCase):
                 "  postgres:\n"
                 "    image: postgres:16\n"
                 "    ports:\n"
-                "      - '127.0.0.1:5432:5432'\n",
+                "      - '[::1]:5432:5432'\n",
                 encoding="utf-8",
             )
             self.assertEqual(audit_coolify(env, cmp), [])

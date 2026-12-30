@@ -178,7 +178,7 @@ def sample_mallows_profile(
             pos = idx
             for j, w in enumerate(weights):
                 acc += w
-                if u <= acc:
+                if u < acc:
                     pos = j
                     break
             r.insert(pos, item)
@@ -190,7 +190,7 @@ def build_condorcet_trap_profile(m: int, n_voters: int, rng: random.Random) -> L
     """Construct a profile where a Condorcet winner exists but Borda can be misled by clones."""
     rankings: List[List[int]] = []
     # 52% rank candidate 0 first, then reversed tail; 48% rank 1..m-1 ahead of 0
-    majority = int(n_voters * 0.52)
+    majority = (n_voters // 2) + 2
     tail = list(range(1, m))
     for _ in range(majority):
         t = tail[:]

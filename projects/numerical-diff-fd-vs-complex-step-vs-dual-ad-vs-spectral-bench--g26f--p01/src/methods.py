@@ -216,5 +216,5 @@ def chebyshev_spectral_deriv_max_err(
     vals = np.array([f(float(xv)) for xv in x], dtype=np.float64)
     deriv_num = (2.0 / (b - a)) * (D @ vals)
     deriv_true = np.array([f_exact(float(xv)) for xv in x], dtype=np.float64)
-    denom = np.maximum(np.abs(deriv_true), 1e-12)
-    return float(np.max(np.abs(deriv_num - deriv_true) / denom))
+    global_norm = max(float(np.max(np.abs(deriv_true))), 1e-12)
+    return float(np.max(np.abs(deriv_num - deriv_true)) / global_norm)

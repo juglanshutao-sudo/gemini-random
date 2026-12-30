@@ -108,8 +108,10 @@ def encode_oid(oid: OID) -> bytes:
     a0, a1 = oid.arcs[0], oid.arcs[1]
     if a0 not in (0, 1, 2):
         raise DERError("First OID arc must be 0, 1, or 2")
+    if a1 < 0:
+        raise DERError('Negative OID arc')
     if a0 in (0, 1) and a1 >= 40:
-        raise DERError("Second OID arc must be < 40 when first arc is 0 or 1")
+        raise DERError('Second OID arc must be < 40 when first arc is 0 or 1')
     chunks = [_encode_base128(40 * a0 + a1)]
     for arc in oid.arcs[2:]:
         chunks.append(_encode_base128(arc))
@@ -183,6 +185,8 @@ def _decode_tlv(buf: bytes, offset: int) -> Tuple[Any, int]:
     if offset >= len(buf):
         raise DERError("Unexpected EOF")
     tag = buf[offset]
+    if (tag & 0x1F) == 0x1F:
+        raise DERError('High-tag-number form (>= 31) is not supported')
     offset += 1
     length, offset = decode_length(buf, offset)
     end = offset + length
@@ -236,8 +240,13 @@ def _decode_tlv(buf: bytes, offset: int) -> Tuple[Any, int]:
             raw_slices.append(body[start_pos:pos])
             items.append(item)
         if raw_slices != sorted(raw_slices):
-            raise DERError("DER SET elements not in canonical lexicographical order")
-        return frozenset(items), end
+            raise DERError('DER SET elements not in canonical lexicographical order')
+        if len(set(raw_slices)) != len(raw_slices):
+            raise DERError('Duplicate elements in DER SET')
+        try:
+            return frozenset(items), end
+        except TypeError:
+            return tuple(items), end
     raise DERError(f"Unsupported tag: 0x{tag:02x}")
 
 
