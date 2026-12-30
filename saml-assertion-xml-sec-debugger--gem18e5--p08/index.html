@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SAML 2.0 Assertion XML Security Debugger</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; padding: 20px; max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 20px; color: #38bdf8; margin: 0 0 6px; }
+  textarea { width: 100%; height: 260px; background: #111827; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 10px; font-family: ui-monospace, monospace; font-size: 12px; box-sizing: border-box; }
+  .card { background: #111827; border: 1px solid #1e293b; border-radius: 8px; padding: 14px; margin-top: 14px; }
+  .ok { color: #4ade80; } .warn { color: #f59e0b; } .err { color: #f87171; }
+</style>
+</head>
+<body>
+<h1>SAML 2.0 Assertion XML Security Debugger</h1>
+<div style="font-size:13px;color:#94a3b8;margin-bottom:10px">Offline SAML Response/Assertion analyzer: detects XXE DOCTYPE/ENTITY, missing ds:Signature, duplicate XML IDs (XSW vector), weak SHA-1 signature/digest algorithms, missing AudienceRestriction, and expired Conditions.</div>
+<textarea id="xml">&lt;samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" xmlns:ds="http://www.w3.org/2000/09/xmldsig#" ID="_resp_01" Version="2.0" IssueInstant="2026-12-30T00:00:00Z"&gt;
+  &lt;saml:Assertion ID="_assert_01" Version="2.0" IssueInstant="2026-12-30T00:00:00Z"&gt;
+    &lt;saml:Issuer&gt;https://idp.example.com/sso&lt;/saml:Issuer&gt;
+    &lt;ds:Signature&gt;
+      &lt;ds:SignedInfo&gt;
+        &lt;ds:SignatureMethod Algorithm="http://www.w3.org/2000/09/xmldsig#rsa-sha1"/&gt;
+        &lt;ds:Reference URI="#_assert_01"&gt;
+          &lt;ds:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha1"/&gt;
+        &lt;/ds:Reference&gt;
+      &lt;/ds:SignedInfo&gt;
+    &lt;/ds:Signature&gt;
+    &lt;saml:Subject&gt;
+      &lt;saml:NameID&gt;alice@example.com&lt;/saml:NameID&gt;
+    &lt;/saml:Subject&gt;
+    &lt;saml:Conditions NotBefore="2026-01-01T00:00:00Z" NotOnOrAfter="2026-01-01T01:00:00Z"&gt;
+    &lt;/saml:Conditions&gt;
+  &lt;/saml:Assertion&gt;
+&lt;/samlp:Response&gt;</textarea>
+<div id="out" class="card"></div>
+<script>
+const $ = id => document.getElementById(id);
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+
+function analyzeSaml(xmlText) {
+  const findings = [];
+  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xmlText)) {
+    findings.push({ sev: 'err', rule: 'SAML-001', msg: 'DOCTYPE/ENTITY declaration detected (XXE / Billion Laughs risk).' });
+  }
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length > 0) {
+    findings.push({ sev: 'err', rule: 'SAML-000', msg: 'XML syntax error: document is not well-formed.' });
+    return { findings, meta: {} };
+  }
+  const allEls = Array.from(doc.getElementsByTagName('*'));
+  const byLocal = name => allEls.filter(el => (el.localName || el.nodeName.split(':').pop()).toLowerCase() === name.toLowerCase());
+
+  // Duplicate ID check (XML Signature Wrapping vector)
+  const idCounts = new Map();
+  for (const el of allEls) {
+    const id = el.getAttribute('ID') || el.getAttribute('Id') || el.getAttribute('id');
+    if (id) idCounts.set(id, (idCounts.get(id) || 0) + 1);
+  }
+  for (const [id, cnt] of idCounts.entries()) {
+    if (cnt > 1) findings.push({ sev: 'err', rule: 'SAML-002', msg: `Duplicate XML ID "${id}" (${cnt} occurrences) — XML Signature Wrapping (XSW) risk.` });
+  }
+
+  const assertions = byLocal('Assertion');
+  if (assertions.length > 1) {
+    findings.push({ sev: 'warn', rule: 'SAML-002', msg: `Multiple Assertion elements (${assertions.length}) in one Response — verify signature reference binding.` });
+  }
+  const sigs = byLocal('Signature');
+  if (sigs.length === 0) {
+    findings.push({ sev: 'err', rule: 'SAML-003', msg: 'Missing <ds:Signature>: SAML Response/Assertion is unsigned.' });
+  }
+  for (const m of [...byLocal('SignatureMethod'), ...byLocal('DigestMethod')]) {
+    const alg = (m.getAttribute('Algorithm') || '').toLowerCase();
+    if (alg.includes('#sha1') || alg.includes('rsa-sha1') || alg.includes('dsa-sha1')) {
+      findings.push({ sev: 'err', rule: 'SAML-004', msg: `Deprecated SHA-1 algorithm detected: ${m.getAttribute('Algorithm')}. Upgrade to SHA-256+.` });
+    }
+  }
+  const refs = byLocal('Reference');
+  for (const r of refs) {
+    const uri = r.getAttribute('URI');
+    if (uri === null || uri === '') {
+      findings.push({ sev: 'warn', rule: 'SAML-005', msg: 'Signature Reference URI is empty (whole-document reference); verify explicit Assertion ID binding.' });
+    } else if (uri.startsWith('#')) {
+      const targetId = uri.slice(1);
+      if (!idCounts.has(targetId)) findings.push({ sev: 'err', rule: 'SAML-005', msg: `Signature Reference URI "${uri}" points to non-existent ID.` });
+      else if (idCounts.get(targetId) > 1) findings.push({ sev: 'err', rule: 'SAML-005', msg: `Signature Reference URI "${uri}" resolves to a duplicated ID (XSW ambiguity).` });
+    }
+  }
+  const conds = byLocal('Conditions');
+  const now = Date.now();
+  if (conds.length === 0) {
+    findings.push({ sev: 'err', rule: 'SAML-006', msg: 'Missing <saml:Conditions> validity window.' });
+  } else {
+    for (const c of conds) {
+      const nb = c.getAttribute('NotBefore'), noa = c.getAttribute('NotOnOrAfter');
+      const noaTs = noa ? Date.parse(noa) : NaN;
+      const nbTs = nb ? Date.parse(nb) : NaN;
+      if (!noa) findings.push({ sev: 'err', rule: 'SAML-006', msg: 'Conditions missing NotOnOrAfter expiration.' });
+      else if (Number.isNaN(noaTs)) findings.push({ sev: 'err', rule: 'SAML-006', msg: `Malformed NotOnOrAfter timestamp "${noa}".` });
+      else if (noaTs <= now) findings.push({ sev: 'err', rule: 'SAML-006', msg: `Assertion expired (NotOnOrAfter=${noa}).` });
+      if (nb) {
+        if (Number.isNaN(nbTs)) findings.push({ sev: 'err', rule: 'SAML-006', msg: `Malformed NotBefore timestamp "${nb}".` });
+        else if (nbTs > now + 300000) findings.push({ sev: 'warn', rule: 'SAML-006', msg: `Assertion not yet valid (NotBefore=${nb}).` });
+        if (!Number.isNaN(nbTs) && !Number.isNaN(noaTs) && nbTs >= noaTs) findings.push({ sev: 'err', rule: 'SAML-006', msg: `Inverted validity window: NotBefore (${nb}) >= NotOnOrAfter (${noa}).` });
+      }
+    }
+  }
+  if (byLocal('AudienceRestriction').length === 0) {
+    findings.push({ sev: 'err', rule: 'SAML-007', msg: 'Missing <saml:AudienceRestriction> — assertion could be replayed across Service Providers.' });
+  }
+  const issuer = byLocal('Issuer')[0]?.textContent?.trim() || '(none)';
+  const nameId = byLocal('NameID')[0]?.textContent?.trim() || '(none)';
+  return { findings, meta: { issuer, nameId, assertions: assertions.length, signatures: sigs.length } };
+}
+
+function render() {
+  const { findings, meta } = analyzeSaml($('xml').value);
+  let html = `<div><b>Issuer:</b> <code>${escHtml(meta.issuer || '')}</code> · <b>NameID:</b> <code>${escHtml(meta.nameId || '')}</code> · <b>Assertions:</b> ${meta.assertions ?? 0} · <b>Signatures:</b> ${meta.signatures ?? 0}</div>`;
+  if (!findings.length) html += '<div class="ok" style="margin-top:8px">PASS: No SAML XML security issues detected.</div>';
+  else html += '<ul>' + findings.map(f => `<li class="${escHtml(f.sev)}">[${escHtml(f.rule)}] ${escHtml(f.msg)}</li>`).join('') + '</ul>';
+  $('out').innerHTML = html;
+}
+$('xml').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

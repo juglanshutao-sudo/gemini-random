@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 272 / 272，探索 68，真实需求 85）
+## 作品总览（已完成 288 / 288，探索 72，真实需求 90）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -139,6 +139,22 @@
 | P14 | `Chua 双涡卷混沌电路 RK4 仿真与相图实验室` | D (非线性动力学与科学可视化) | 常规 | V3 | 已完成 | 1 | `chua-double-scroll-circuit-lab--gem17d2--p14/` |
 | P15 | `探索研发：最小生成树 Kruskal vs Prim(Heap/Dense) vs Borůvka 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `kruskal-vs-prim-boruvka-mst-lab--gem17d2--p15/` |
 | P16 | `Roaring Bitmap 混合容器集合运算引擎（Array / Bitset / Run）` | F (高性能数据结构与系统工具) | 常规 | V3 | 已完成 | 1 | `roaring-bitmap-set-ops-engine--gem17d2--p16/` |
+| P01 | `Sierpiński Arrowhead L-System 连续分形曲线工作室` | A (分形几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `sierpinski-arrowhead-curve-studio--gem18e5--p01/` |
+| P02 | `Torus Knot (p,q) 三维参数纽结与深度投影工作室` | A (分形几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `torus-knot-pq-projection-studio--gem18e5--p02/` |
+| P03 | `Akari (Light Up) 逻辑照明谜题与精确求解实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `akari-light-up-puzzle-solver--gem18e5--p03/` |
+| P04 | `Shikaku (四角に切れ) 矩形划分谜题与约束求解实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `shikaku-rectangle-partition-lab--gem18e5--p04/` |
+| P05 | `Squid 代理 ACL 与开放转发安全审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `squid-proxy-acl-sec-auditor--gem18e5--p05/` |
+| P06 | `Jenkinsfile 声明式/脚本式流水线安全静态审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `jenkinsfile-pipeline-sec-lint--gem18e5--p06/` |
+| P07 | `CoreDNS Corefile DNS 安全配置审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `coredns-corefile-sec-auditor--gem18e5--p07/` |
+| P08 | `SAML 2.0 Assertion XML 安全审计与 XSW 风险调试器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `saml-assertion-xml-sec-debugger--gem18e5--p08/` |
+| P09 | `Halvorsen 循环对称三维混沌吸引子与 C3 对称实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `halvorsen-cyclic-attractor-lab--gem18e5--p09/` |
+| P10 | `Postfix main.cf 邮件网关开放中继与 TLS 安全审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `postfix-maincf-sec-auditor--gem18e5--p10/` |
+| P11 | `探索研发：编辑距离 Myers O(ND) vs Wagner-Fischer vs Banded Ukkonen vs Hirschberg 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `edit-distance-myers-vs-wagner-fischer-lab--gem18e5--p11/` |
+| P12 | `探索研发：QR 分解 CGS vs MGS vs Householder vs Givens 病态正交损失实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `qr-householder-vs-gram-schmidt-lab--gem18e5--p12/` |
+| P13 | `探索研发：FFT Cooley-Tukey vs Bluestein Chirp-Z vs Naive DFT 素数/2次幂基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `fft-cooley-tukey-vs-bluestein-dft-lab--gem18e5--p13/` |
+| P14 | `Thomas 循环对称耗散吸引子与 Hopf 分岔实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `thomas-cyclically-symmetric-attractor--gem18e5--p14/` |
+| P15 | `探索研发：最大流 Dinic vs Edmonds-Karp vs Capacity Scaling vs DFS FF 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `maxflow-dinic-vs-edmonds-karp-lab--gem18e5--p15/` |
+| P16 | `Splay Tree 自调整伸展树引擎（Zipf 工作集局部性与 Split/Join）` | G (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `splay-tree-self-adjusting-engine--gem18e5--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

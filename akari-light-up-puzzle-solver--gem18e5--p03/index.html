@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Akari (Light Up) Puzzle &amp; Backtracking Solver</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: #facc15; }
+  .bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+  button, select { background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+  #grid { display: grid; grid-template-columns: repeat(5, 64px); gap: 3px; background: #334155; padding: 3px; border-radius: 6px; }
+  .cell { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; user-select: none; cursor: pointer; }
+  .wall { background: #0f172a; color: #f8fafc; cursor: default; }
+  .white { background: #1e293b; }
+  .lit { background: #422006; }
+  .bulb { background: #ca8a04; color: #020617; }
+  .conflict { background: #991b1b; color: #fff; }
+  #status { margin-top: 10px; font-size: 13px; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Akari (Light Up) Puzzle &amp; Constraint Solver</h1>
+<div class="bar">
+  <select id="sel">
+    <option value="0">5x5 Verified Unique #1</option>
+    <option value="1">5x5 Verified Unique #2</option>
+  </select>
+  <button id="solveBtn">Auto-Solve</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<div id="grid"></div>
+<div id="status"></div>
+<script>
+// Exhaustively verified unique-solution (SOLUTIONS === 1) 5x5 Akari puzzles
+const PUZZLES = [
+  ["1...#", "..2..", ".#.#.", "..1..", "#...2"],
+  ["#..2.", ".1...", "..2..", "...1.", ".2..#"]
+];
+
+let curIdx = 0;
+let bulbs = new Set();
+
+function key(r, c) { return r + ',' + c; }
+
+function computeState(grid, bulbSet) {
+  const R = grid.length, C = grid[0].length;
+  const lit = new Set();
+  const conflicts = new Set();
+  for (const bk of bulbSet) {
+    const [br, bc] = bk.split(',').map(Number);
+    lit.add(bk);
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      let nr = br + dr, nc = bc + dc;
+      while (nr >= 0 && nr < R && nc >= 0 && nc < C && grid[nr][nc] === '.') {
+        const nk = key(nr, nc);
+        lit.add(nk);
+        if (bulbSet.has(nk)) { conflicts.add(bk); conflicts.add(nk); }
+        nr += dr; nc += dc;
+      }
+    }
+  }
+  let wallErr = 0, unlit = 0;
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const ch = grid[r][c];
+      if (ch === '.' && !lit.has(key(r, c))) unlit++;
+      else if (ch >= '0' && ch <= '4') {
+        let adj = 0;
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          if (bulbSet.has(key(r + dr, c + dc))) adj++;
+        }
+        if (adj !== Number(ch)) wallErr++;
+      }
+    }
+  }
+  return { lit, conflicts, wallErr, unlit, solved: conflicts.size === 0 && wallErr === 0 && unlit === 0 };
+}
+
+function solveAkari(grid) {
+  const R = grid.length, C = grid[0].length;
+  const whites = [], numWalls = [];
+  const vis = new Map();
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      if (grid[r][c] === '.') {
+        whites.push([r, c]);
+        const ray = [[r, c]];
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          let nr = r + dr, nc = c + dc;
+          while (nr >= 0 && nr < R && nc >= 0 && nc < C && grid[nr][nc] === '.') {
+            ray.push([nr, nc]); nr += dr; nc += dc;
+          }
+        }
+        vis.set(key(r, c), ray);
+      } else if (grid[r][c] >= '0' && grid[r][c] <= '4') {
+        numWalls.push([r, c, Number(grid[r][c])]);
+      }
+    }
+  }
+  const litCnt = new Map(whites.map(([r, c]) => [key(r, c), 0]));
+  const placed = new Set();
+
+  function wallsOk(final) {
+    for (const [r, c, req] of numWalls) {
+      let ab = 0, af = 0;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const k = key(r + dr, c + dc);
+        if (placed.has(k)) ab++;
+        else if (litCnt.has(k) && litCnt.get(k) === 0) af++;
+      }
+      if (ab > req || (final && ab !== req) || (!final && ab + af < req)) return false;
+    }
+    return true;
+  }
+
+  function dfs(idx) {
+    while (idx < whites.length && litCnt.get(key(whites[idx][0], whites[idx][1])) > 0) idx++;
+    if (idx === whites.length) return wallsOk(true);
+    const tk = key(whites[idx][0], whites[idx][1]);
+    for (const [pr, pc] of vis.get(tk)) {
+      const pk = key(pr, pc);
+      if (litCnt.get(pk) > 0) continue;
+      placed.add(pk);
+      for (const [qr, qc] of vis.get(pk)) litCnt.set(key(qr, qc), litCnt.get(key(qr, qc)) + 1);
+      if (wallsOk(false) && dfs(idx + 1)) return true;
+      for (const [qr, qc] of vis.get(pk)) litCnt.set(key(qr, qc), litCnt.get(key(qr, qc)) - 1);
+      placed.delete(pk);
+    }
+    return false;
+  }
+  return dfs(0) ? placed : null;
+}
+
+function render() {
+  const grid = PUZZLES[curIdx];
+  const st = computeState(grid, bulbs);
+  const el = document.getElementById('grid');
+  el.innerHTML = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const d = document.createElement('div');
+      const ch = grid[r][c], k = key(r, c);
+      if (ch !== '.') {
+        d.className = 'cell wall';
+        d.textContent = ch === '#' ? '' : ch;
+      } else {
+        if (st.conflicts.has(k)) { d.className = 'cell conflict'; d.textContent = '☀'; }
+        else if (bulbs.has(k)) { d.className = 'cell bulb'; d.textContent = '☀'; }
+        else if (st.lit.has(k)) { d.className = 'cell lit'; }
+        else { d.className = 'cell white'; }
+        d.onclick = () => { if (bulbs.has(k)) bulbs.delete(k); else bulbs.add(k); render(); };
+      }
+      el.appendChild(d);
+    }
+  }
+  const s = document.getElementById('status');
+  if (st.solved) { s.textContent = 'SOLVED! All cells illuminated with zero bulb conflicts and exact wall counts.'; s.style.color = '#4ade80'; }
+  else if (bulbs.size === 0) { s.textContent = 'Click white cells to place bulbs, or press Auto-Solve.'; s.style.color = '#94a3b8'; }
+  else { s.textContent = `Unlit cells: ${st.unlit} · Bulb conflicts: ${st.conflicts.size} · Wall clues pending: ${st.wallErr}`; s.style.color = '#fbbf24'; }
+}
+
+document.getElementById('sel').onchange = e => { curIdx = Number(e.target.value); bulbs = new Set(); render(); };
+document.getElementById('resetBtn').onclick = () => { bulbs = new Set(); render(); };
+document.getElementById('solveBtn').onclick = () => {
+  const sol = solveAkari(PUZZLES[curIdx]);
+  if (sol) { bulbs = sol; render(); }
+};
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "fft-cooley-tukey-vs-bluestein-dft-lab--gem18e5--p13",
+  "batch_id": "20261230-gem-18e5",
+  "name": "探索研发：FFT Cooley-Tukey vs Bluestein Chirp-Z vs Naive DFT 素数/2次幂基准实验室",
+  "category": "E",
+  "category_name": "探索性算法与基准研究",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "fft_bench_lab.py",
+  "summary": "12 种子可复现实验对比预计算旋转因子表 Naive DFT、迭代 Radix-2 Cooley-Tukey、Bluestein Chirp-Z 与 NumPy FFT 在 2 次幂（N=512）与大素数（N=509）长度上的复数乘法量、加速比与数值误差。",
+  "references": [
+    {
+      "title": "Cooley & Tukey (1965) — An Algorithm for the Machine Calculation of Complex Fourier Series",
+      "url": "https://www.ams.org/journals/mcom/1965-19-090/S0025-5718-1965-0178586-1/"
+    },
+    {
+      "title": "L. I. Bluestein (1970) — A Linear Filtering Approach to the Computation of Discrete Fourier Transform",
+      "url": "https://ieeexplore.ieee.org/document/1162132"
+    },
+    {
+      "title": "NumPy fft.fft Official Documentation (PocketFFT)",
+      "url": "https://numpy.org/doc/stable/reference/generated/numpy.fft.fft.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 272 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-18e5。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审确认核心结论成立，但评审 #2/#3 指出 V1 的 naive_dft 在内层循环实时调用 cmath.exp 带来非算法常数惩罚，建议预计算旋转因子表以提升基线公平性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 naive_dft 中改为预计算单位根旋转因子表（消除内层 cmath.exp 偏差）并重跑 12 种子实验：H1（N=512）Cooley-Tukey 复乘占比 0.88%（≤5%）、加速 40.94×（≥15.0×）、最大误差 5.74e-13（≤1e-10）；H2（素数 N=509）Bluestein 加速 5.39×（≥4.0×）、最大误差 2.43e-12（≤1e-10），全部达标，官方结论定为「成立」。"
+    }
+  ],
+  "official_verdict": "成立"
+}
