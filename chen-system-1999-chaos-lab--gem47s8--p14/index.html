@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chen (1999) 双涡卷三维混沌吸引子动力学实验室</title>
+<style>
+  :root { --bg: #0b1120; --panel: #1e293b; --accent: #f43f5e; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 18px; }
+  .grid { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 1fr 320px; gap: 18px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+  h1 { margin: 0 0 6px; font-size: 1.28rem; color: var(--accent); }
+  .eq { font-family: ui-monospace, monospace; font-size: 0.84rem; color: #cbd5e1; background: #0f172a; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; }
+  canvas { width: 100%; height: 500px; display: block; background: #020617; border-radius: 10px; }
+  label { display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 10px; color: #cbd5e1; }
+  input[type=range] { width: 100%; margin-top: 4px; accent-color: var(--accent); }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 0.84rem; }
+  button.primary { background: var(--accent); color: #fff; }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .m { background: #0f172a; padding: 10px; border-radius: 8px; }
+  .m .k { font-size: 0.75rem; color: var(--muted); }
+  .m .v { font-size: 1.05rem; font-weight: 700; color: var(--accent); font-family: ui-monospace, monospace; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card">
+    <h1>Chen (1999) 双涡卷三维混沌吸引子动力学实验室</h1>
+    <div class="eq">dx/dt = a(y − x),  dy/dt = (c − a)x − xz + cy,  dz/dt = xy − bz   (a=35, b=3, c∈[24, 28.5])</div>
+    <canvas id="cv" width="760" height="500"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:1rem;">控制参数与视角</h2>
+    <label><span>双涡卷参数 c</span><strong id="vC">28.0</strong></label>
+    <input id="slC" type="range" min="24" max="28.5" step="0.1" value="28.0">
+    <label><span>水平旋转角 θ</span><strong id="vYaw">32°</strong></label>
+    <input id="slYaw" type="range" min="0" max="360" step="1" value="32">
+    <label><span>俯仰角 φ</span><strong id="vPitch">22°</strong></label>
+    <input id="slPitch" type="range" min="-80" max="80" step="1" value="22">
+    <div class="btns">
+      <button class="primary" onclick="setPreset(28.0)">经典 Chen (c=28)</button>
+      <button onclick="setPreset(26.0)">高混沌峰 (c=26)</button>
+      <button onclick="setPreset(24.0)">紧凑双涡卷 (c=24)</button>
+      <button id="btnAuto" onclick="toggleAuto()">暂停自转</button>
+    </div>
+    <div class="metrics">
+      <div class="m"><div class="k">最大 Lyapunov λ₁</div><div class="v" id="mLam">--</div></div>
+      <div class="m"><div class="k">最大轨线半径</div><div class="v" id="mRad">--</div></div>
+      <div class="m"><div class="k">耗散散度 ∇·F</div><div class="v" id="mDiv">--</div></div>
+      <div class="m"><div class="k">RK4 积分步长</div><div class="v">dt = 0.002</div></div>
+    </div>
+    <p style="font-size:0.8rem;color:var(--muted);line-height:1.55;margin-top:14px;">
+      Chen 系统（Chen &amp; Ueta, 1999）是 Lorenz 系统的对偶混沌系统，满足 <i>a</i><sub>12</sub><i>a</i><sub>21</sub> &lt; 0，具有更复杂的双涡卷拓扑结构。参数区间限定在经典混沌带 <i>c</i> ∈ [24, 28.5]（<i>c</i> ≥ 30 将进入周期窗口）。
+    </p>
+  </div>
+</div>
+<script>
+const A = 35.0, B = 3.0, DT = 0.002, EPS = 1e-7;
+let paramC = 28.0, yaw = 32 * Math.PI / 180, pitch = 22 * Math.PI / 180, autoSpin = true;
+let pts = [];
+
+function deriv(s, c) {
+  return [A * (s[1] - s[0]), (c - A) * s[0] - s[0] * s[2] + c * s[1], s[0] * s[1] - B * s[2]];
+}
+
+function rk4(s, c) {
+  const k1 = deriv(s, c);
+  const k2 = deriv([s[0] + 0.5*DT*k1[0], s[1] + 0.5*DT*k1[1], s[2] + 0.5*DT*k1[2]], c);
+  const k3 = deriv([s[0] + 0.5*DT*k2[0], s[1] + 0.5*DT*k2[1], s[2] + 0.5*DT*k2[2]], c);
+  const k4 = deriv([s[0] + DT*k3[0], s[1] + DT*k3[1], s[2] + DT*k3[2]], c);
+  return [
+    s[0] + DT * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]) / 6,
+    s[1] + DT * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]) / 6,
+    s[2] + DT * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]) / 6
+  ];
+}
+
+function recompute() {
+  let s1 = [-10.0, 0.0, 37.0], s2 = [-10.0 + EPS, 0.0, 37.0];
+  const transient = 3000, measure = 12000;
+  let lsum = 0, nRenorm = 0, maxR = 0;
+  pts = [];
+  for (let i = 0; i < transient + measure; i++) {
+    s1 = rk4(s1, paramC);
+    s2 = rk4(s2, paramC);
+    const r = Math.hypot(s1[0], s1[1], s1[2]);
+    if (r > maxR) maxR = r;
+    if ((i + 1) % 10 === 0) {
+      const dx = s2[0] - s1[0], dy = s2[1] - s1[1], dz = s2[2] - s1[2];
+      const d = Math.hypot(dx, dy, dz);
+      if (d > 0 && Number.isFinite(d)) {
+        if (i >= transient) { lsum += Math.log(d / EPS); nRenorm++; }
+        const sc = EPS / d;
+        s2 = [s1[0] + dx * sc, s1[1] + dy * sc, s1[2] + dz * sc];
+      }
+    }
+    if (i >= transient && i % 2 === 0) pts.push(s1);
+  }
+  const lam = nRenorm > 0 ? lsum / (nRenorm * 10 * DT) : 0;
+  document.getElementById("mLam").textContent = lam.toFixed(3);
+  document.getElementById("mRad").textContent = maxR.toFixed(1);
+  document.getElementById("mDiv").textContent = (paramC - A - B).toFixed(1);
+}
+
+function draw() {
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#020617";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 6.5, cx = cv.width / 2, cy0 = cv.height / 2 + 10;
+  ctx.lineWidth = 1.25;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[i - 1], p1 = pts[i];
+    const x0 = p0[0], y0 = p0[1], z0 = p0[2] - 25;
+    const x1 = p1[0], y1 = p1[1], z1 = p1[2] - 25;
+    const rx0 = x0 * cy - y0 * sy, ry0 = x0 * sy + y0 * cy;
+    const px0 = cx + rx0 * scale, py0 = cy0 - (z0 * cp - ry0 * sp) * scale;
+    const rx1 = x1 * cy - y1 * sy, ry1 = x1 * sy + y1 * cy;
+    const px1 = cx + rx1 * scale, py1 = cy0 - (z1 * cp - ry1 * sp) * scale;
+    const hue = 330 - (p1[2] / 50) * 140;
+    ctx.strokeStyle = `hsl(${hue}, 88%, 58%)`;
+    ctx.beginPath();
+    ctx.moveTo(px0, py0);
+    ctx.lineTo(px1, py1);
+    ctx.stroke();
+  }
+}
+
+function setPreset(c) {
+  paramC = c;
+  document.getElementById("slC").value = c;
+  document.getElementById("vC").textContent = c.toFixed(1);
+  recompute();
+}
+
+function toggleAuto() {
+  autoSpin = !autoSpin;
+  document.getElementById("btnAuto").textContent = autoSpin ? "暂停自转" : "恢复自转";
+}
+
+document.getElementById("slC").addEventListener("input", e => {
+  paramC = parseFloat(e.target.value);
+  document.getElementById("vC").textContent = paramC.toFixed(1);
+  recompute();
+});
+document.getElementById("slYaw").addEventListener("input", e => {
+  yaw = parseFloat(e.target.value) * Math.PI / 180;
+  document.getElementById("vYaw").textContent = `${e.target.value}°`;
+});
+document.getElementById("slPitch").addEventListener("input", e => {
+  pitch = parseFloat(e.target.value) * Math.PI / 180;
+  document.getElementById("vPitch").textContent = `${e.target.value}°`;
+});
+
+recompute();
+function tick() {
+  if (autoSpin) {
+    yaw = (yaw + 0.008) % (Math.PI * 2);
+    const deg = Math.round(yaw * 180 / Math.PI);
+    document.getElementById("slYaw").value = deg;
+    document.getElementById("vYaw").textContent = `${deg}°`;
+  }
+  draw();
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>

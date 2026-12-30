@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 736 / 736，探索 184，真实需求 230）
+## 作品总览（已完成 752 / 752，探索 188，真实需求 235）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -747,3 +747,19 @@
 | P14 | `Tigan（2005）三维广义混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `tigan-2005-chaos-lab--gem46r7--p14/` |
 | P15 | `MINRES vs GMRES、CGNR 与 Richardson 对称不定线性系统探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `minres-vs-gmres-cgnr-symmetric-indef-lab--gem46r7--p15/` |
 | P16 | `自适应整数区间算术编码（Arithmetic Coding）无损编解码引擎与基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `arithmetic-coding-adaptive-engine--gem46r7--p16/` |
+| P01 | `Teardrop Curve 水滴参数代数曲线交互几何工作室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `teardrop-parametric-curve-studio--gem47s8--p01/` |
+| P02 | `Salinon 阿基米德盐钵四半圆几何工作室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `salinon-archimedes-curve-studio--gem47s8--p02/` |
+| P03 | `Balance Loop 4×4 黑白珠平衡单回路谜题实验室` | B (组合逻辑单回路谜题与唯一解求解器) | 常规 | V3 | 已完成 | 1 | `balance-loop-4x4-puzzle-lab--gem47s8--p03/` |
+| P04 | `Castle Wall 4×4 城墙内外提示单回路谜题实验室` | B (组合逻辑单回路谜题与唯一解求解器) | 常规 | V3 | 已完成 | 1 | `castle-wall-4x4-loop-puzzle-lab--gem47s8--p04/` |
+| P05 | `Coolify 自托管 PaaS 平台 .env 生产安全配置审计器` | C (云原生与 HTTP 协议生产安全审计工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `coolify-env-paas-sec-auditor--gem47s8--p05/` |
+| P06 | `Appwrite 自托管 BaaS 平台 .env 生产安全配置审计器` | C (云原生与 HTTP 协议生产安全审计工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `appwrite-env-baas-sec-auditor--gem47s8--p06/` |
+| P07 | `Logto 开源 OIDC/IAM 平台 .env 生产安全配置审计器` | C (云原生与 HTTP 协议生产安全审计工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `logto-env-iam-sec-auditor--gem47s8--p07/` |
+| P08 | `ETag / If-Match（RFC 9110）HTTP 条件请求与弱标签安全调试器` | C (云原生与 HTTP 协议生产安全审计工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `etag-conditional-rfc9110-header-debugger--gem47s8--p08/` |
+| P09 | `Lü（2002）桥接三维混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `lu-system-2002-chaos-lab--gem47s8--p09/` |
+| P10 | `Zitadel 云原生 IAM 平台 .env 生产安全配置审计器` | C (云原生与 HTTP 协议生产安全审计工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `zitadel-env-iam-sec-auditor--gem47s8--p10/` |
+| P11 | `Gauss-Lobatto 求积 vs Clenshaw-Curtis、Simpson 与梯形法探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `gauss-lobatto-vs-clenshaw-simpson-quad-lab--gem47s8--p11/` |
+| P12 | `Randomized Kaczmarz vs Cyclic Kaczmarz、CGLS 与梯度下降探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `randomized-kaczmarz-vs-cyclic-cgls-lab--gem47s8--p12/` |
+| P13 | `Hestenes-Stiefel vs Fletcher-Reeves、Dai-Yuan 与梯度下降非线性 CG 探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `hestenes-stiefel-vs-fletcher-reeves-cg-lab--gem47s8--p13/` |
+| P14 | `Chen（1999）双涡卷三维混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `chen-system-1999-chaos-lab--gem47s8--p14/` |
+| P15 | `Cyclic Jacobi vs Wilkinson-Shifted QR、无移位 QR 与幂迭代对称特征值探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `jacobi-eigen-vs-qr-shift-symmetric-lab--gem47s8--p15/` |
+| P16 | `BK-Tree（Burkhard-Keller 树）度量空间编辑距离模糊检索引擎与基准器` | E (经典度量空间数据结构与性能基准引擎) | 常规 | V3 | 已完成 | 1 | `bk-tree-fuzzy-edit-search-engine--gem47s8--p16/` |

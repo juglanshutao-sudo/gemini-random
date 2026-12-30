@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Salinon 阿基米德盐钵四半圆几何工作室</title>
+<style>
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; color:#a78bfa; }
+  .eq { font-family:"Times New Roman", serif; font-size:1.0rem; color:#cbd5e1; margin-bottom:14px; }
+  .wrap { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; max-width:1040px; width:100%; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { width:300px; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  label { display:flex; justify-content:space-between; font-size:0.88rem; color:#cbd5e1; }
+  input[type=range] { width:100%; accent-color:#a78bfa; }
+  .stat { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px; font-size:0.84rem; line-height:1.55; }
+  .v { color:#f8fafc; font-weight:600; font-family:monospace; }
+</style>
+</head>
+<body>
+<h1>Salinon 阿基米德盐钵（Archimedes' Salt Cellar）工作室</h1>
+<div class="eq">Archimedes Book of Lemmas Prop. 14: &nbsp; Area(Salinon) = (π/4)(R + r)² = Area(竖直对称轴圆)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div><label><span>外半圆半径 R</span><span id="RVal" class="v">2.40</span></label>
+      <input id="RRange" type="range" min="1.2" max="3.0" step="0.05" value="2.4"></div>
+    <div><label><span>底半圆半径 r (&lt; R)</span><span id="rVal" class="v">0.80</span></label>
+      <input id="rRange" type="range" min="0.1" max="2.5" step="0.05" value="0.8"></div>
+    <div class="stat" id="stats"></div>
+    <div class="stat">
+      <div>• 外上半圆：圆心 (0,0)，半径 R</div>
+      <div>• 左右内切半圆：半径 s = (R − r)/2</div>
+      <div>• 底部下半圆：圆心 (0,0)，半径 r</div>
+      <div>• 虚线圆：以 (0,R) 与 (0,−r) 为直径，与盐钵面积严格相等</div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const RRange = document.getElementById('RRange'), rRange = document.getElementById('rRange');
+const RVal = document.getElementById('RVal'), rVal = document.getElementById('rVal'), stats = document.getElementById('stats');
+
+function draw() {
+  const R = parseFloat(RRange.value);
+  let r = parseFloat(rRange.value);
+  if (r >= R - 0.1) { r = Math.max(0.1, R - 0.1); rRange.value = r.toFixed(2); }
+  RVal.textContent = R.toFixed(2); rVal.textContent = r.toFixed(2);
+  const s = (R - r) / 2;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = Math.min(W, H) / 7.4;
+  const cx = W / 2, cy = H * 0.56;
+  const toX = x => cx + x * scale, toY = y => cy - y * scale;
+
+  const gMax = Math.ceil(Math.max(W, H) / (2 * scale));
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -gMax; g <= gMax; g++) {
+    ctx.beginPath(); ctx.moveTo(toX(g), 0); ctx.lineTo(toX(g), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, toY(g)); ctx.lineTo(W, toY(g)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Fill Salinon region: outer upper semicircle (pi -> 0), right inner upper cutout (0 -> pi), bottom lower semicircle (0 -> pi), left inner upper cutout (0 -> pi)
+  ctx.fillStyle = 'rgba(167, 139, 250, 0.28)';
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  // Outer upper semicircle from (-R,0) to (R,0) clockwise on canvas (pi to 0, anticlockwise=false)
+  ctx.arc(toX(0), toY(0), R * scale, Math.PI, 0, false);
+  // Right cutout semicircle centered at ((R+r)/2, 0), radius s, from (R,0) to (r,0) in upper half (0 to pi, anticlockwise=true)
+  ctx.arc(toX((R + r) / 2), toY(0), s * scale, 0, Math.PI, true);
+  // Bottom lower semicircle centered at (0,0), radius r, from (r,0) to (-r,0) in lower half (0 to pi, anticlockwise=false)
+  ctx.arc(toX(0), toY(0), r * scale, 0, Math.PI, false);
+  // Left cutout semicircle centered at (-(R+r)/2, 0), radius s, from (-r,0) to (-R,0) in upper half (0 to pi, anticlockwise=true)
+  ctx.arc(toX(-(R + r) / 2), toY(0), s * scale, 0, Math.PI, true);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Equivalent Archimedes circle on vertical symmetry axis: center (0, (R-r)/2), radius (R+r)/2
+  const eqY = (R - r) / 2, eqRad = (R + r) / 2;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.arc(toX(0), toY(eqY), eqRad * scale, 0, 2 * Math.PI); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const areaSalinon = 0.5 * Math.PI * (R * R + r * r - 2 * s * s);
+  const areaCircle = Math.PI * eqRad * eqRad;
+  const perim = Math.PI * (R + r + 2 * s); // equals 2*pi*R!
+
+  stats.innerHTML = [
+    `<div>小半圆半径 s = (R−r)/2：<span class="v">${s.toFixed(3)}</span></div>`,
+    `<div>盐钵精确面积：<span class="v">${areaSalinon.toFixed(4)}</span></div>`,
+    `<div>等面积圆 (π/4)(R+r)²：<span class="v">${areaCircle.toFixed(4)}</span></div>`,
+    `<div>面积差 |ΔA|：<span class="v">${Math.abs(areaSalinon - areaCircle).toExponential(2)}</span></div>`,
+    `<div>总周长 (= 2πR)：<span class="v">${perim.toFixed(4)}</span></div>`
+  ].join('');
+}
+[RRange, rRange].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>
