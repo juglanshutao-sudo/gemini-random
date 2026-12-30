@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 176 / 176，探索 44，真实需求 55）
+## 作品总览（已完成 192 / 192，探索 48，真实需求 60）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -43,6 +43,22 @@
 | P14 | `Keplerian Hohmann vs Bi-Elliptic Orbital Transfer Delta-v Simulator` | F () | 常规 | V0 | 已完成 | 1 | `kepler-orbital-transfer-lab--gem11d4--p14/` |
 | P15 | `Online Mean-Shift Change-Point Detection: Shewhart 3σ vs EWMA vs Two-Sided CUSUM Lab` | E () | 探索 | V0 | 已完成 | 3 | `ewma-vs-cusum-drift-detect-lab--gem11d4--p15/` |
 | P16 | `Fenwick Tree (BIT) & Lazy-Propagation Segment Tree Range-Query Engine` | G () | 常规 | V0 | 已完成 | 1 | `fenwick-segment-tree-engine--gem11d4--p16/` |
+| P01 | `Apollonian Gasket & Complex Descartes Circle Theorem Studio` | A (算法艺术与可视化) | 常规 | V3 | 已完成 | 1 | `apollonian-gasket-circle-pack--gem12e7--p01/` |
+| P02 | `Poincaré Disk Hyperbolic {p, q} Tessellation Lab` | A (算法艺术与可视化) | 常规 | V3 | 已完成 | 1 | `hyperbolic-poincare-tiling-lab--gem12e7--p02/` |
+| P03 | `Connect Four Negamax Alpha-Beta AI Lab` | B (益智与策略游戏) | 常规 | V3 | 已完成 | 1 | `connect-four-negamax-lab--gem12e7--p03/` |
+| P04 | `Rush Hour Sliding-Block Puzzle & Shortest-Path BFS Planner` | B (益智与策略游戏) | 常规 | V3 | 已完成 | 1 | `rush-hour-bfs-planner--gem12e7--p04/` |
+| P05 | `Zero-Dependency X.509 PEM Certificate & ASN.1 DER Security Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `x509-pem-cert-chain-lint--gem12e7--p05/` |
+| P06 | `Kubernetes RBAC Least-Privilege Static Security Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `k8s-rbac-least-priv-lint--gem12e7--p06/` |
+| P07 | `SBOM (SPDX 2.3 & CycloneDX 1.5) Supply-Chain & NTIA Minimum-Elements Linter` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `sbom-spdx-cyclonedx-lint--gem12e7--p07/` |
+| P08 | `Offline Binary Encoding, Hexdump, Base64URL & Checksum Workbench` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `base64-jwt-cose-hex-workbench--gem12e7--p08/` |
+| P09 | `Gielis 2D Superformula Morphing & Organic Polar Studio` | D (创意与文档工作流) | 常规 | V3 | 已完成 | 1 | `superformula-gielis-morph-studio--gem12e7--p09/` |
+| P10 | `Keep a Changelog 1.1 & SemVer 2.0.0 Compliance Linter` | D (创意与文档工作流) | 需求 | V3 | 已完成 | 1 | `changelog-keep-a-changelog-lint--gem12e7--p10/` |
+| P11 | `Exploratory Lab: Non-Convex vs Density-Heterogeneous Clustering (K-Means++ vs Spectral vs DBSCAN)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `spectral-vs-kmeans-cluster-lab--gem12e7--p11/` |
+| P12 | `Exploratory Lab: PageRank Iterative Solvers (Power vs Gauss-Seidel vs Aitken Extrapolation)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `pagerank-power-vs-gauss-seidel-lab--gem12e7--p12/` |
+| P13 | `Exploratory Lab: Weighted Streaming Sampling (A-Res vs Priority Sampling HT vs Offline PPS vs Uniform)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `reservoir-vs-priority-sample-lab--gem12e7--p13/` |
+| P14 | `Young's Double-Slit Interference & Far-Field Fraunhofer Diffraction Simulator` | F (物理与科学仿真) | 常规 | V3 | 已完成 | 1 | `double-slit-fresnel-diffraction--gem12e7--p14/` |
+| P15 | `Exploratory Lab: 1D Root-Finding Efficiency & Robustness (Bisection vs Newton vs Secant vs Brent)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `brent-vs-newton-rootfinding-lab--gem12e7--p15/` |
+| P16 | `Randomized Treap & Implicit Rope Engine (Lazy Range-Reverse + Range-Sum)` | G (数据结构与核心引擎) | 常规 | V3 | 已完成 | 1 | `treap-implicit-rope-engine--gem12e7--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

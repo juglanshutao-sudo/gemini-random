@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Apollonian Gasket &amp; Descartes Circle Theorem Studio</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:1.08rem; margin:0; color:var(--accent); }
+  p.sub { margin:0; font-size:0.82rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
+  select, input[type=range] { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#060913; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Apollonian Gasket Studio</h1>
+  <p class="sub">Exact Complex Descartes Circle Theorem: k₄ = k₁ + k₂ + k₃ ± 2√(k₁k₂ + k₂k₃ + k₃k₁) and k₄z₄ = ∑kᵢzᵢ ± 2√(∑kᵢkⱼzᵢzⱼ).</p>
+  <label>Seed Quadruplet (Curvatures)
+    <select id="preset">
+      <option value="sym">Symmetric (-1, 2, 2, 3)</option>
+      <option value="belt">Compact (-2, 3, 6, 7)</option>
+      <option value="asym">Asymmetric (-1, 2, 3, 6)</option>
+      <option value="quint">Steiner Chain (-3, 5, 8, 8)</option>
+    </select>
+  </label>
+  <label>Max Curvature Cutoff: <span id="kVal">60</span>
+    <input id="maxK" type="range" min="15" max="160" value="60" />
+  </label>
+  <label>Color Palette
+    <select id="pal">
+      <option value="ocean">Ocean Spectral</option>
+      <option value="amber">Solar Gold</option>
+      <option value="neon">Cyber Magenta</option>
+    </select>
+  </label>
+  <label><input id="labels" type="checkbox" checked /> Show integer bend labels</label>
+  <div class="stats" id="stats">Computing...</div>
+</aside>
+<main><canvas id="cv" width="680" height="680"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const cAdd = (a,b) => [a[0]+b[0], a[1]+b[1]];
+const cSub = (a,b) => [a[0]-b[0], a[1]-b[1]];
+const cMul = (a,b) => [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
+const cScale = (a,s) => [a[0]*s, a[1]*s];
+const cSqrt = ([x,y]) => {
+  const r = Math.hypot(x,y), ang = Math.atan2(y,x)/2;
+  const sr = Math.sqrt(r);
+  return [sr*Math.cos(ang), sr*Math.sin(ang)];
+};
+
+function makeCircle(k, x, y) { return { k, z: [x, y], r: Math.abs(1 / k) }; }
+
+function descartesNext(c1, c2, c3) {
+  const k1=c1.k, k2=c2.k, k3=c3.k;
+  const sumK = k1 + k2 + k3;
+  const rootK = 2 * Math.sqrt(Math.max(0, k1*k2 + k2*k3 + k3*k1));
+  const kz1 = cScale(c1.z, k1), kz2 = cScale(c2.z, k2), kz3 = cScale(c3.z, k3);
+  const sumKZ = cAdd(cAdd(kz1, kz2), kz3);
+  const prod = cAdd(cAdd(cMul(kz1, kz2), cMul(kz2, kz3)), cMul(kz3, kz1));
+  const rootKZ = cScale(cSqrt(prod), 2);
+  const out = [];
+  for (const sK of [1, -1]) {
+    const k4 = sumK + sK * rootK;
+    if (k4 <= 1e-6) continue;
+    for (const sZ of [1, -1]) {
+      const z4 = cScale(cAdd(sumKZ, cScale(rootKZ, sZ)), 1 / k4);
+      const r4 = 1 / k4;
+      const ok = [c1, c2, c3].every(ci => {
+        const d = Math.hypot(z4[0] - ci.z[0], z4[1] - ci.z[1]);
+        const target = ci.k < 0 ? Math.abs(ci.r - r4) : ci.r + r4;
+        return Math.abs(d - target) < 1e-3 * Math.max(1, ci.r);
+      });
+      if (ok) out.push(makeCircle(k4, z4[0], z4[1]));
+    }
+  }
+  return out;
+}
+
+function seedQuad(preset) {
+  // Construct 3 mutually tangent circles (outer k0 < 0, two inner k1, k2 > 0) then select exact target k3
+  let k0, k1, k2, k3Target;
+  if (preset === 'belt') { k0 = -2; k1 = 3; k2 = 6; k3Target = 7; }
+  else if (preset === 'asym') { k0 = -1; k1 = 2; k2 = 3; k3Target = 6; }
+  else if (preset === 'quint') { k0 = -3; k1 = 5; k2 = 8; k3Target = 8; }
+  else { k0 = -1; k1 = 2; k2 = 2; k3Target = 3; }
+  const R = -1 / k0, r1 = 1 / k1, r2 = 1 / k2;
+  const c0 = makeCircle(k0, 0, 0);
+  const c1 = makeCircle(k1, -(R - r1), 0);
+  // Solve (x2 + d01)^2 + y2^2 = d12^2 and x2^2 + y2^2 = d02^2
+  const d01 = R - r1, d02 = R - r2, d12 = r1 + r2;
+  const x2e = (d12*d12 - d02*d02 - d01*d01) / (2 * d01);
+  const y2e = Math.sqrt(Math.max(0, d02*d02 - x2e*x2e));
+  const c2 = makeCircle(k2, x2e, y2e);
+  const cands = descartesNext(c0, c1, c2);
+  const c3 = cands.sort((a,b) => Math.abs(a.k - k3Target) - Math.abs(b.k - k3Target))[0];
+  return [c0, c1, c2, c3];
+}
+
+function buildGasket(preset, maxK) {
+  const quad = seedQuad(preset);
+  const circles = [...quad];
+  const seen = new Set(circles.map(c => `${Math.round(c.k*100)}:${Math.round(c.z[0]*1000)}:${Math.round(c.z[1]*1000)}`));
+  const queue = [
+    [quad[0], quad[1], quad[2]],
+    [quad[0], quad[1], quad[3]],
+    [quad[0], quad[2], quad[3]],
+    [quad[1], quad[2], quad[3]],
+  ];
+  while (queue.length && circles.length < 1800) {
+    const [a, b, c] = queue.shift();
+    for (const n of descartesNext(a, b, c)) {
+      if (n.k > maxK) continue;
+      const key = `${Math.round(n.k*100)}:${Math.round(n.z[0]*1000)}:${Math.round(n.z[1]*1000)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      circles.push(n);
+      queue.push([a, b, n], [a, c, n], [b, c, n]);
+    }
+  }
+  return circles;
+}
+
+function colorFor(k, maxK, pal) {
+  const t = Math.min(1, Math.log1p(Math.abs(k)) / Math.log1p(maxK));
+  if (pal === 'amber') return `hsl(${32 + t*42}, 90%, ${62 - t*22}%)`;
+  if (pal === 'neon') return `hsl(${290 - t*110}, 88%, ${64 - t*18}%)`;
+  return `hsl(${195 + t*65}, 85%, ${64 - t*22}%)`;
+}
+
+function render() {
+  const preset = document.getElementById('preset').value;
+  const maxK = Number(document.getElementById('maxK').value);
+  const pal = document.getElementById('pal').value;
+  const showLabels = document.getElementById('labels').checked;
+  document.getElementById('kVal').textContent = maxK;
+
+  const circles = buildGasket(preset, maxK);
+  const R = circles[0].r;
+  const scale = (cv.width * 0.45) / R;
+  const cx = cv.width / 2, cy = cv.height / 2;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (const c of circles) {
+    const px = cx + c.z[0] * scale, py = cy - c.z[1] * scale, pr = c.r * scale;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    if (c.k < 0) {
+      ctx.fillStyle = '#0c1326';
+      ctx.fill();
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = colorFor(c.k, maxK, pal);
+      ctx.globalAlpha = 0.22;
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+      ctx.strokeStyle = colorFor(c.k, maxK, pal);
+      ctx.lineWidth = Math.max(0.8, Math.min(2.2, pr / 18));
+      ctx.stroke();
+      if (showLabels && pr >= 14) {
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `600 ${Math.min(18, Math.max(9, Math.floor(pr * 0.48)))}px ui-monospace,monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(Math.round(c.k), px, py);
+      }
+    }
+  }
+  const areaSum = circles.slice(1).reduce((s, c) => s + Math.PI * c.r * c.r, 0);
+  const fillPct = (areaSum / (Math.PI * R * R)) * 100;
+  const maxObsK = Math.max(...circles.map(c => c.k));
+  const seedBends = circles.slice(0, 4).map(c => Math.round(c.k)).join(', ');
+  document.getElementById('stats').innerHTML =
+    `Seed bends: <b>(${seedBends})</b><br>` +
+    `Circles packed: <b>${circles.length}</b><br>` +
+    `Max bend k_max: <b>${maxObsK.toFixed(1)}</b><br>` +
+    `Area coverage: <b>${fillPct.toFixed(2)}%</b><br>` +
+    `Hausdorff dim ≈ <b>1.3057</b>`;
+}
+
+['preset','maxK','pal','labels'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

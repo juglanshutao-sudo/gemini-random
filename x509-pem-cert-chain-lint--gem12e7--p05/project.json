@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "x509-pem-cert-chain-lint--gem12e7--p05",
+  "batch_id": "20261230-gem-12e7",
+  "name": "Zero-Dependency X.509 PEM Certificate & ASN.1 DER Security Auditor",
+  "category": "C",
+  "category_name": "工程审计与开发工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "cert_audit.py",
+  "summary": "Pure-Python ASN.1 DER & PEM X.509 v3 certificate security linter auditing signature algorithms (SHA-1/MD5), exact RSA modulus bit-length (<2048-bit), EC curves, strict UTC/GeneralizedTime expiry windows, SAN presence, CA basicConstraints criticality, and TBS/outer signature OID consistency.",
+  "references": [
+    {
+      "title": "RFC 5280 — Internet X.509 Public Key Infrastructure Certificate and CRL Profile",
+      "url": "https://datatracker.ietf.org/doc/html/rfc5280"
+    },
+    {
+      "title": "CA/Browser Forum — Baseline Requirements for TLS Server Certificates",
+      "url": "https://cabforum.org/working-groups/server/baseline-requirements/requirements/"
+    },
+    {
+      "title": "zlint — X.509 Certificate Linter (ZMap Project)",
+      "url": "https://github.com/zmap/zlint"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 176 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-12e7 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable cert_audit.py prototype, passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "Replaced approximate byte-length key check with exact int.from_bytes(modulus,'big').bit_length() (catches 2047-bit RSA); added strict UTCTime/GeneralizedTime regex + timezone parsing, CA basicConstraints critical check (X509-007), EC curve OID validation, OID arc-2 decode fix, TBS vs outer signature OID verification, and strict base64 validation."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "DevOps/SRE teams and air-gapped CI pipelines routinely face silent TLS outages from SHA-1 signatures, <2048-bit RSA keys, missing SANs (RFC 5280 / CA/B Forum), weak EC curves, or near-expiry certificates without wanting OpenSSL binary dependencies."
+}

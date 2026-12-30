@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Rush Hour Sliding-Block &amp; Optimal BFS Solver</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f8fafc; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
+  h1 { margin:0; font-size:1.3rem; color:#f97316; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); padding:10px 14px; border-radius:10px; align-items:center; }
+  select, button { background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px 10px; cursor:pointer; }
+  button:hover { border-color:#f97316; }
+  .grid-wrap { position:relative; width:396px; height:396px; background:#1e293b; border:6px solid #475569; border-radius:10px; }
+  .exit-mark { position:absolute; right:-18px; top:130px; width:18px; height:64px; background:#ef4444; border-radius:0 6px 6px 0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; }
+  .car { position:absolute; border-radius:8px; display:flex; align-items:center; justify-content:center; font-weight:700; font-family:ui-monospace,monospace; cursor:pointer; user-select:none; border:2px solid rgba(255,255,255,0.22); transition:left 0.12s, top 0.12s; }
+  .controls { display:flex; gap:8px; }
+  .status { font-family:ui-monospace,monospace; font-size:0.86rem; color:#cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Rush Hour — Shortest-Path BFS Optimal Planner</h1>
+<div class="bar">
+  <select id="level">
+    <option value="0">Level 1 — Classic Jam</option>
+    <option value="1">Level 2 — Crosslock</option>
+    <option value="2">Level 3 — Gridlock Twist</option>
+  </select>
+  <button id="solveBtn">Solve Optimal BFS</button>
+  <button id="stepBtn">Apply Next Optimal Move</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<div class="grid-wrap" id="board"><div class="exit-mark">OUT</div></div>
+<div class="controls">
+  <button id="mvNeg">Slide -1</button>
+  <button id="mvPos">Slide +1</button>
+</div>
+<div class="status" id="status">Select a vehicle and slide, or run Optimal BFS.</div>
+<script>
+const N = 6, CELL = 64;
+const COLORS = ['#ef4444','#38bdf8','#34d399','#a78bfa','#fbbf24','#f472b6','#22d3ee','#fb923c','#818cf8'];
+
+const LEVELS = [
+  // Each car: {id, r, c, len, dir: 'H'|'V'} — car 0 is red target at row 2
+  [
+    {id:0,r:2,c:1,len:2,dir:'H'}, {id:1,r:0,c:0,len:2,dir:'H'}, {id:2,r:0,c:5,len:3,dir:'V'},
+    {id:3,r:1,c:0,len:3,dir:'V'}, {id:4,r:1,c:3,len:3,dir:'V'}, {id:5,r:4,c:0,len:2,dir:'V'},
+    {id:6,r:4,c:4,len:2,dir:'H'}, {id:7,r:5,c:2,len:3,dir:'H'}
+  ],
+  [
+    {id:0,r:2,c:0,len:2,dir:'H'}, {id:1,r:0,c:0,len:2,dir:'V'}, {id:2,r:0,c:2,len:3,dir:'H'},
+    {id:3,r:1,c:2,len:2,dir:'V'}, {id:4,r:1,c:5,len:3,dir:'V'}, {id:5,r:3,c:0,len:3,dir:'H'},
+    {id:6,r:4,c:2,len:2,dir:'V'}, {id:7,r:5,c:3,len:2,dir:'H'}
+  ],
+  [
+    {id:0,r:2,c:1,len:2,dir:'H'}, {id:1,r:0,c:1,len:2,dir:'H'}, {id:2,r:0,c:3,len:3,dir:'V'},
+    {id:3,r:1,c:0,len:3,dir:'V'}, {id:4,r:3,c:1,len:2,dir:'H'}, {id:5,r:3,c:4,len:2,dir:'V'},
+    {id:6,r:5,c:2,len:3,dir:'H'}, {id:7,r:0,c:5,len:3,dir:'V'}
+  ]
+];
+
+function occupGrid(cars) {
+  const g = Array.from({length: N}, () => Array(N).fill(-1));
+  for (const car of cars) {
+    for (let k = 0; k < car.len; k++) {
+      const r = car.dir === 'V' ? car.r + k : car.r;
+      const c = car.dir === 'H' ? car.c + k : car.c;
+      g[r][c] = car.id;
+    }
+  }
+  return g;
+}
+
+function encode(cars) {
+  return cars.map(car => car.dir === 'H' ? car.c : car.r).join(',');
+}
+
+function solveBFS(startCars) {
+  const startKey = encode(startCars);
+  if (startCars[0].c === 4) return { solved: true, moves: [], states: 1 };
+  const visited = new Set([startKey]);
+  const queue = [{ cars: startCars.map(x => ({...x})), path: [] }];
+  let head = 0;
+  while (head < queue.length && visited.size < 40000) {
+    const cur = queue[head++];
+    const g = occupGrid(cur.cars);
+    for (let i = 0; i < cur.cars.length; i++) {
+      const car = cur.cars[i];
+      for (const delta of [-1, 1]) {
+        let step = 1;
+        while (true) {
+          const nr = car.dir === 'V' ? car.r + delta * step : car.r;
+          const nc = car.dir === 'H' ? car.c + delta * step : car.c;
+          const checkR = car.dir === 'V' ? (delta > 0 ? car.r + car.len - 1 + step : nr) : nr;
+          const checkC = car.dir === 'H' ? (delta > 0 ? car.c + car.len - 1 + step : nc) : nc;
+          if (checkR < 0 || checkR >= N || checkC < 0 || checkC >= N) break;
+          if (g[checkR][checkC] !== -1) break;
+          const next = cur.cars.map((x, idx) => idx === i ? {...x, r: nr, c: nc} : x);
+          const key = encode(next);
+          if (!visited.has(key)) {
+            visited.add(key);
+            const nextPath = [...cur.path, { id: car.id, delta: delta * step }];
+            if (next[0].c === 4) return { solved: true, moves: nextPath, states: visited.size };
+            queue.push({ cars: next, path: nextPath });
+          }
+          step++;
+        }
+      }
+    }
+  }
+  return { solved: false, moves: [], states: visited.size };
+}
+
+let cars = [], selected = 0, moveCount = 0, cachedPlan = [];
+
+function loadLevel() {
+  const idx = Number(document.getElementById('level').value);
+  cars = LEVELS[idx].map(x => ({...x}));
+  selected = 0; moveCount = 0; cachedPlan = [];
+  render();
+  document.getElementById('status').textContent = `Level ${idx+1} loaded. Red car (X) must reach right exit.`;
+}
+
+function render() {
+  const board = document.getElementById('board');
+  board.querySelectorAll('.car').forEach(el => el.remove());
+  for (const car of cars) {
+    const el = document.createElement('div');
+    el.className = 'car';
+    el.style.left = (car.c * CELL + 4) + 'px';
+    el.style.top = (car.r * CELL + 4) + 'px';
+    el.style.width = ((car.dir === 'H' ? car.len : 1) * CELL - 8) + 'px';
+    el.style.height = ((car.dir === 'V' ? car.len : 1) * CELL - 8) + 'px';
+    el.style.background = COLORS[car.id % COLORS.length];
+    if (car.id === selected) el.style.outline = '3px solid #f8fafc';
+    el.textContent = car.id === 0 ? 'X' : String.fromCharCode(64 + car.id);
+    el.addEventListener('click', () => { selected = car.id; render(); });
+    board.appendChild(el);
+  }
+}
+
+function slideSelected(delta) {
+  const car = cars.find(x => x.id === selected);
+  if (!car) return;
+  const g = occupGrid(cars);
+  const checkR = car.dir === 'V' ? (delta > 0 ? car.r + car.len : car.r - 1) : car.r;
+  const checkC = car.dir === 'H' ? (delta > 0 ? car.c + car.len : car.c - 1) : car.c;
+  if (checkR < 0 || checkR >= N || checkC < 0 || checkC >= N || g[checkR][checkC] !== -1) return;
+  if (car.dir === 'H') car.c += delta; else car.r += delta;
+  moveCount++; cachedPlan = [];
+  render();
+  if (cars[0].c === 4) document.getElementById('status').textContent = `Escaped in ${moveCount} moves!`;
+}
+
+document.getElementById('mvNeg').addEventListener('click', () => slideSelected(-1));
+document.getElementById('mvPos').addEventListener('click', () => slideSelected(1));
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const res = solveBFS(cars);
+  cachedPlan = res.moves;
+  document.getElementById('status').textContent = res.solved
+    ? `Optimal BFS: ${res.moves.length} moves (${res.states} states explored).`
+    : `Unsolvable (${res.states} states explored).`;
+});
+document.getElementById('stepBtn').addEventListener('click', () => {
+  if (!cachedPlan.length) {
+    const res = solveBFS(cars);
+    if (!res.solved || !res.moves.length) return;
+    cachedPlan = res.moves;
+  }
+  const m = cachedPlan.shift();
+  const car = cars.find(x => x.id === m.id);
+  if (car.dir === 'H') car.c += m.delta; else car.r += m.delta;
+  moveCount++; render();
+  document.getElementById('status').textContent = cars[0].c === 4
+    ? `Escaped in ${moveCount} moves!`
+    : `Applied optimal move (${cachedPlan.length} left).`;
+});
+document.getElementById('level').addEventListener('change', loadLevel);
+document.getElementById('resetBtn').addEventListener('click', loadLevel);
+loadLevel();
+</script>
+</body>
+</html>
