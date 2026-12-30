@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Webhook HMAC-SHA256 &amp; Replay-Window Security Debugger</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--high:#ef4444;--med:#f59e0b;--low:#22c55e;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:18px}
+  h1{margin:0 0 6px;font-size:1.25rem;color:var(--accent)}
+  .sub{color:var(--muted);font-size:0.86rem;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  label{display:block;font-size:0.82rem;color:var(--muted);margin:8px 0 4px}
+  input,textarea,select,button{width:100%;background:#020617;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px;font-family:ui-monospace,monospace;font-size:0.85rem}
+  textarea{height:120px;resize:vertical}
+  .btn-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  button{width:auto;background:#1e293b;cursor:pointer;font-family:system-ui,sans-serif}
+  button:hover{border-color:var(--accent)}
+  .finding{border-left:4px solid var(--med);background:#0f172a;padding:9px 12px;border-radius:6px;margin-bottom:8px;font-size:0.86rem}
+  .finding.HIGH{border-left-color:var(--high)}
+  .finding.LOW{border-left-color:var(--low)}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:0.72rem;font-weight:700;margin-right:6px}
+  .HIGH .badge{background:rgba(239,68,68,0.2);color:#fca5a5}
+  .MEDIUM .badge{background:rgba(245,158,11,0.2);color:#fcd34d}
+  .LOW .badge{background:rgba(34,197,94,0.2);color:#86efac}
+  .mono{background:#020617;padding:8px;border-radius:6px;font-family:ui-monospace,monospace;font-size:0.8rem;word-break:break-all;border:1px solid var(--border);margin-bottom:10px}
+</style>
+</head>
+<body>
+<h1>Webhook HMAC-SHA256 签名与重放窗口安全调试器</h1>
+<p class="sub">离线审计 Stripe/GitHub 风格 Webhook 签名头与验签逻辑：纯 JS 恒定时间比对（Constant-Time Compare）、重放窗口（Timestamp Skew）、算法降级（SHA-1/MD5）、空密钥/短密钥与多签名注入检测。</p>
+<div class="grid">
+  <section class="card">
+    <label>签名密钥 (Signing Secret)</label>
+    <input id="secret" value="whsec_9f8e7d6c5b4a3210fedcba9876543210">
+    <label>签名头 (如 Stripe-Signature: t=...,v1=...)</label>
+    <input id="sigHeader" value="">
+    <label>当前服务器 Unix 时间戳 (秒) &amp; 容忍窗口 (秒)</label>
+    <div style="display:flex;gap:8px">
+      <input id="nowTs" type="number" value="1798620000">
+      <input id="tolSec" type="number" value="300" min="1" max="86400">
+    </div>
+    <label>原始请求体 (Raw Body — 切勿先 JSON.parse 再序列化)</label>
+    <textarea id="rawBody">{"id":"evt_25f2","type":"invoice.paid","amount":4900}</textarea>
+    <div class="btn-row">
+      <button id="signBtn" style="background:#0284c7;border-color:#38bdf8">生成有效签名并验签</button>
+      <button id="replayBtn">模拟重放攻击 (过旧时间戳)</button>
+      <button id="downgradeBtn">模拟 SHA-1 降级头</button>
+      <button id="auditBtn">执行安全验签</button>
+    </div>
+  </section>
+  <section class="card">
+    <label>期望 HMAC-SHA256 (Hex, 签名输入 t + "." + rawBody)</label>
+    <div id="expectedHex" class="mono">-</div>
+    <div id="findings"></div>
+  </section>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// Pure-JS RFC 6234 SHA-256 + RFC 2104 HMAC-SHA256 (works offline even on file:// where crypto.subtle may be restricted)
+const SHA256_K = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+]);
+function sha256Bytes(msgBytes) {
+  const len = msgBytes.length;
+  const bitLen = len * 8;
+  const padLen = ((len + 9 + 63) >> 6) << 6;
+  const buf = new Uint8Array(padLen);
+  buf.set(msgBytes);
+  buf[len] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(padLen - 4, bitLen >>> 0, false);
+  let h0=0x6a09e667,h1=0xbb67ae85,h2=0x3c6ef372,h3=0xa54ff53a,h4=0x510e527f,h5=0x9b05688c,h6=0x1f83d9ab,h7=0x5be0cd19;
+  const w = new Uint32Array(64);
+  for (let off = 0; off < padLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i*4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i-15]>>>7)|(w[i-15]<<25)) ^ ((w[i-15]>>>18)|(w[i-15]<<14)) ^ (w[i-15]>>>3);
+      const s1 = ((w[i-2]>>>17)|(w[i-2]<<15)) ^ ((w[i-2]>>>19)|(w[i-2]<<13)) ^ (w[i-2]>>>10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let a=h0,b=h1,c=h2,d=h3,e=h4,f=h5,g=h6,h=h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e>>>6)|(e<<26)) ^ ((e>>>11)|(e<<21)) ^ ((e>>>25)|(e<<7));
+      const ch = (e & f) ^ ((~e) & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a>>>2)|(a<<30)) ^ ((a>>>13)|(a<<19)) ^ ((a>>>22)|(a<<10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+    }
+    h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+    h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+  }
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  [h0,h1,h2,h3,h4,h5,h6,h7].forEach((v, i) => odv.setUint32(i*4, v, false));
+  return out;
+}
+function hmacSha256Hex(keyStr, msgStr) {
+  const enc = new TextEncoder();
+  let key = enc.encode(keyStr);
+  if (key.length > 64) key = sha256Bytes(key);
+  const kPad = new Uint8Array(64); kPad.set(key);
+  const oKey = new Uint8Array(64), iKey = new Uint8Array(64);
+  for (let i = 0; i < 64; i++) { oKey[i] = kPad[i] ^ 0x5c; iKey[i] = kPad[i] ^ 0x36; }
+  const msg = enc.encode(msgStr);
+  const inner = new Uint8Array(64 + msg.length); inner.set(iKey); inner.set(msg, 64);
+  const ih = sha256Bytes(inner);
+  const outer = new Uint8Array(64 + 32); outer.set(oKey); outer.set(ih, 64);
+  return Array.from(sha256Bytes(outer)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+  return diff === 0;
+}
+
+function parseHeader(hdr) {
+  const parts = hdr.split(',').map(s => s.trim()).filter(Boolean);
+  let ts = null, tsCount = 0;
+  const v1 = [], legacy = [];
+  for (const p of parts) {
+    const eq = p.indexOf('=');
+    if (eq === -1) continue;
+    const k = p.slice(0, eq).trim().toLowerCase();
+    const v = p.slice(eq + 1).trim();
+    if (k === 't') { ts = v; tsCount++; }
+    else if (k === 'v1' || k === 'sha256') v1.push(v.toLowerCase());
+    else if (k === 'v0' || k === 'sha1' || k === 'md5') legacy.push(k);
+  }
+  return { ts, tsCount, v1, legacy };
+}
+
+function audit() {
+  const secret = document.getElementById('secret').value;
+  const hdr = document.getElementById('sigHeader').value;
+  const nowTs = parseInt(document.getElementById('nowTs').value, 10) || 0;
+  const tolSec = Math.max(1, parseInt(document.getElementById('tolSec').value, 10) || 300);
+  const body = document.getElementById('rawBody').value;
+  const findings = [];
+
+  if (secret.length < 16) findings.push({ sev:'HIGH', id:'WHK-001', msg:'签名密钥长度不足 16 字节，易受离线字典/暴力破解。' });
+  const parsed = parseHeader(hdr);
+  if (parsed.legacy.length > 0) findings.push({ sev:'HIGH', id:'WHK-002', msg:'检测到弱/废弃签名方案（' + parsed.legacy.join(', ') + '），严禁降级至 SHA-1/MD5/v0。' });
+  if (parsed.tsCount === 0) findings.push({ sev:'HIGH', id:'WHK-003', msg:'缺少时间戳参数 t=，无法防御 Webhook 重放攻击。' });
+  else if (parsed.tsCount > 1) findings.push({ sev:'HIGH', id:'WHK-004', msg:'存在重复时间戳参数 t=（' + parsed.tsCount + ' 次），存在签名头注入/解析歧义风险。' });
+
+  const tsNum = parsed.ts !== null && /^\d+$/.test(parsed.ts) ? parseInt(parsed.ts, 10) : NaN;
+  const payloadToSign = (parsed.ts !== null ? parsed.ts : String(nowTs)) + '.' + body;
+  const expected = hmacSha256Hex(secret, payloadToSign);
+  document.getElementById('expectedHex').textContent = expected;
+
+  if (!Number.isFinite(tsNum)) {
+    if (parsed.tsCount > 0) findings.push({ sev:'HIGH', id:'WHK-005', msg:'时间戳 t 不是合法的纯数字 Unix 秒。' });
+  } else {
+    const skew = Math.abs(nowTs - tsNum);
+    if (skew > tolSec) findings.push({ sev:'HIGH', id:'WHK-006', msg:'时间戳偏差 ' + skew + ' 秒超过容忍窗口 ' + tolSec + ' 秒（疑似重放攻击或时钟漂移）。' });
+  }
+
+  if (parsed.v1.length === 0) {
+    findings.push({ sev:'HIGH', id:'WHK-007', msg:'缺少有效的 HMAC-SHA256 签名（v1=...）。' });
+  } else {
+    const matched = parsed.v1.some(sig => /^[0-9a-f]{64}$/.test(sig) && constantTimeEqual(sig, expected));
+    if (!matched) findings.push({ sev:'HIGH', id:'WHK-008', msg:'HMAC-SHA256 恒定时间比对失败（请求体被篡改、密钥不匹配或误对 JSON 重新序列化）。' });
+  }
+  if (tolSec > 600) findings.push({ sev:'MEDIUM', id:'WHK-009', msg:'重放容忍窗口 ' + tolSec + ' 秒过宽，建议收缩至 ≤ 300 秒并配合事件 ID 幂等去重。' });
+
+  if (findings.length === 0) {
+    findings.push({ sev:'LOW', id:'WHK-OK', msg:'HMAC-SHA256 恒定时间验签通过，时间戳位于安全重放窗口内，无降级或头注入风险。' });
+  }
+  document.getElementById('findings').innerHTML = findings.map(f =>
+    `<div class="finding ${escapeHtml(f.sev)}"><span class="badge">${escapeHtml(f.sev)} · ${escapeHtml(f.id)}</span>${escapeHtml(f.msg)}</div>`
+  ).join('');
+}
+
+function makeSigned(tsVal) {
+  const secret = document.getElementById('secret').value;
+  const body = document.getElementById('rawBody').value;
+  const hex = hmacSha256Hex(secret, tsVal + '.' + body);
+  document.getElementById('sigHeader').value = `t=${tsVal},v1=${hex}`;
+  audit();
+}
+
+document.getElementById('signBtn').addEventListener('click', () => makeSigned(document.getElementById('nowTs').value));
+document.getElementById('replayBtn').addEventListener('click', () => makeSigned(String((parseInt(document.getElementById('nowTs').value, 10) || 1798620000) - 900)));
+document.getElementById('downgradeBtn').addEventListener('click', () => {
+  document.getElementById('sigHeader').value = 't=' + document.getElementById('nowTs').value + ',sha1=deadbeef';
+  audit();
+});
+document.getElementById('auditBtn').addEventListener('click', audit);
+makeSigned(document.getElementById('nowTs').value);
+</script>
+</body>
+</html>

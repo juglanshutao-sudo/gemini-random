@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Burke-Shaw (1981) Chaos Attractor Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#fbbf24;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:12px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  input[type=range],select,button{width:100%;accent-color:var(--accent)}
+  select,button{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px;cursor:pointer}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.74rem;color:var(--muted)}
+  .metric .v{font-size:0.95rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  canvas{width:100%;max-width:720px;aspect-ratio:4/3;background:#020617;border:1px solid var(--border);border-radius:10px;display:block;margin:0 auto}
+  .note{font-size:0.8rem;color:var(--muted);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Burke-Shaw (1981) 对称混沌吸引子实验室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">dx=-s(x+y), dy=-y-sxz, dz=sxy+v (RK4)</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>参数 s (默认 10.0)</span><strong id="sVal">10.0</strong></label>
+      <input id="pS" type="range" min="8.0" max="12.0" step="0.5" value="10.0">
+    </div>
+    <div class="row">
+      <label><span>参数 v (默认 4.272)</span><strong id="vVal">4.272</strong></label>
+      <input id="pV" type="range" min="2.0" max="6.0" step="0.002" value="4.272">
+    </div>
+    <div class="row">
+      <label><span>方位角 Yaw (deg)</span><strong id="yawVal">40°</strong></label>
+      <input id="yaw" type="range" min="0" max="360" step="1" value="40">
+    </div>
+    <div class="row">
+      <label><span>投影平面</span></label>
+      <select id="proj">
+        <option value="3d">3D 旋转投影</option>
+        <option value="xz">X-Z 相平面</option>
+        <option value="xy">X-Y 相平面</option>
+        <option value="yz">Y-Z 相平面</option>
+      </select>
+    </div>
+    <div class="row"><button id="toggleRot">暂停/继续自动旋转</button></div>
+    <div class="metrics">
+      <div class="metric"><div class="k">相空间散度 ∇·f = -s-1</div><div class="v" id="mDiv">-</div></div>
+      <div class="metric"><div class="k">轨道最大半径 R_max</div><div class="v" id="mRmax">-</div></div>
+      <div class="metric"><div class="k">最大李雅普诺夫 λ₁</div><div class="v" id="mLyap">-</div></div>
+      <div class="metric"><div class="k">不动点 (±√(v/s), ∓√(v/s), 1/s)</div><div class="v" id="mEq">-</div></div>
+    </div>
+    <p class="note">Burke &amp; Shaw (1981) 从 Lorenz 方程导出的三维耗散混沌系统（经典参数 s=10, v=4.272），固定步长 RK4（dt=0.005）积分并估算 Benettin λ₁。</p>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="760" height="570"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sEl = document.getElementById('pS');
+const vEl = document.getElementById('pV');
+const yawEl = document.getElementById('yaw');
+const projEl = document.getElementById('proj');
+let autoRot = true;
+let pts = [];
+
+function rk4(x, y, z, s, v, dt) {
+  const f = (a, b, c) => [-s*(a + b), -b - s*a*c, s*a*b + v];
+  const k1 = f(x, y, z);
+  const k2 = f(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2]);
+  const k3 = f(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2]);
+  const k4 = f(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2]);
+  return [
+    x + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    y + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    z + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+function integrate() {
+  const sp = parseFloat(sEl.value), vp = parseFloat(vEl.value);
+  document.getElementById('sVal').textContent = sp.toFixed(1);
+  document.getElementById('vVal').textContent = vp.toFixed(3);
+  const dt = 0.005;
+  let st = [0.1, 0.0, 0.0];
+  for (let i = 0; i < 4000; i++) st = rk4(st[0], st[1], st[2], sp, vp, dt);
+  const eps = 1e-6;
+  let p = [st[0] + eps, st[1], st[2]];
+  let ls = 0, rm = 0;
+  const N = 16000;
+  pts = [];
+  for (let i = 0; i < N; i++) {
+    st = rk4(st[0], st[1], st[2], sp, vp, dt);
+    p = rk4(p[0], p[1], p[2], sp, vp, dt);
+    const dx = p[0]-st[0], dy = p[1]-st[1], dz = p[2]-st[2];
+    const dist = Math.hypot(dx, dy, dz) || eps;
+    if ((i + 1) % 10 === 0) {
+      ls += Math.log(dist / eps);
+      const sc = eps / dist;
+      p = [st[0]+dx*sc, st[1]+dy*sc, st[2]+dz*sc];
+    }
+    const r = Math.hypot(st[0], st[1], st[2]);
+    if (r > rm) rm = r;
+    if (i % 2 === 0) pts.push(st);
+  }
+  document.getElementById('mDiv').textContent = (-sp - 1).toFixed(2);
+  document.getElementById('mRmax').textContent = rm.toFixed(3);
+  document.getElementById('mLyap').textContent = (ls / (N * dt)).toFixed(4);
+  const eq = Math.sqrt(vp / sp).toFixed(3);
+  document.getElementById('mEq').textContent = '(±' + eq + ', ∓' + eq + ', ' + (1/sp).toFixed(2) + ')';
+}
+
+function render() {
+  const yaw = parseFloat(yawEl.value) * Math.PI / 180;
+  document.getElementById('yawVal').textContent = Math.round(parseFloat(yawEl.value)) + '°';
+  const mode = projEl.value;
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const scale = 115, cx = cv.width / 2, cy0 = cv.height / 2;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1, z1] = pts[i - 1], [x2, y2, z2] = pts[i];
+    let u1, v1, u2, v2;
+    if (mode === 'xz') { u1 = x1; v1 = z1; u2 = x2; v2 = z2; }
+    else if (mode === 'xy') { u1 = x1; v1 = y1; u2 = x2; v2 = y2; }
+    else if (mode === 'yz') { u1 = y1; v1 = z1; u2 = y2; v2 = z2; }
+    else { u1 = x1*cy - y1*sy; v1 = z1; u2 = x2*cy - y2*sy; v2 = z2; }
+    const hue = 30 + (z2 + 2) * 18;
+    ctx.strokeStyle = `hsla(${hue}, 90%, 60%, 0.65)`;
+    ctx.beginPath();
+    ctx.moveTo(cx + u1 * scale, cy0 - v1 * scale);
+    ctx.lineTo(cx + u2 * scale, cy0 - v2 * scale);
+    ctx.stroke();
+  }
+}
+
+for (const el of [sEl, vEl]) el.addEventListener('input', () => { integrate(); render(); });
+yawEl.addEventListener('input', render);
+projEl.addEventListener('change', render);
+document.getElementById('toggleRot').addEventListener('click', () => { autoRot = !autoRot; });
+integrate(); render();
+function tick() {
+  if (autoRot && projEl.value === '3d') {
+    yawEl.value = String((parseFloat(yawEl.value) + 0.4) % 360);
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
