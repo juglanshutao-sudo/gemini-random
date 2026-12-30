@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Font Glyph Bezier & Exact SDF Studio</title>
+<style>
+  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; padding: 20px; }
+  canvas { border: 1px solid #333; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+  <h2>Font Glyph Bezier Outline & Exact SDF Studio</h2>
+  <canvas id="c" width="256" height="256"></canvas>
+<script type="module">
+import { computeGlyphSDF } from "./src/glyph_sdf.js";
+const glyphO = [
+  [
+    { type: "quad", p0: {x:0.5,y:0.1}, p1: {x:0.9,y:0.1}, p2: {x:0.9,y:0.5} },
+    { type: "quad", p0: {x:0.9,y:0.5}, p1: {x:0.9,y:0.9}, p2: {x:0.5,y:0.9} },
+    { type: "quad", p0: {x:0.5,y:0.9}, p1: {x:0.1,y:0.9}, p2: {x:0.1,y:0.5} },
+    { type: "quad", p0: {x:0.1,y:0.5}, p1: {x:0.1,y:0.1}, p2: {x:0.5,y:0.1} },
+  ],
+  [
+    { type: "quad", p0: {x:0.5,y:0.28}, p1: {x:0.72,y:0.28}, p2: {x:0.72,y:0.5} },
+    { type: "quad", p0: {x:0.72,y:0.5}, p1: {x:0.72,y:0.72}, p2: {x:0.5,y:0.72} },
+    { type: "quad", p0: {x:0.5,y:0.72}, p1: {x:0.28,y:0.72}, p2: {x:0.28,y:0.5} },
+    { type: "quad", p0: {x:0.28,y:0.5}, p1: {x:0.28,y:0.28}, p2: {x:0.5,y:0.28} },
+  ]
+];
+const W = 64, H = 64;
+const sdf = computeGlyphSDF(glyphO, W, H);
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const img = ctx.createImageData(W, H);
+for (let i = 0; i < W * H; i++) {
+  const v = Math.max(0, Math.min(255, Math.round(128 - sdf[i] * 500)));
+  img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+}
+const off = document.createElement("canvas");
+off.width = W; off.height = H;
+off.getContext("2d").putImageData(img, 0, 0);
+ctx.drawImage(off, 0, 0, 256, 256);
+</script>
+</body>
+</html>
