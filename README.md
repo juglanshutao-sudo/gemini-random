@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 352
-- **探索研发项目数**: 88
-- **真实需求项目数**: 110
+- **收录项目总数**: 368
+- **探索研发项目数**: 92
+- **真实需求项目数**: 115
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -364,3 +364,19 @@
 | `20261230-g9k4` | P14 | **RAG Retrieval Lab: BM25 vs Bi-Encoder vs HyDE vs ColBERT MaxSim** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`rag-hyde-vs-bm25-vs-colbert-late-sim--g9k4--p14`](./projects/rag-hyde-vs-bm25-vs-colbert-late-sim--g9k4--p14/README.md) |
 | `20261230-g9k4` | P15 | **Distributed Transaction Simulator: 2PC-Classic vs 2PC-Presumed-Abort vs Saga** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`two-phase-commit-vs-saga-compensation-sim--g9k4--p15`](./projects/two-phase-commit-vs-saga-compensation-sim--g9k4--p15/README.md) |
 | `20261230-g9k4` | P16 | **Regex Engine Benchmark: Backtracking vs Thompson NFA vs PikeVM Captures** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`regex-backtrack-vs-thompson-pikevm-sim--g9k4--p16`](./projects/regex-backtrack-vs-thompson-pikevm-sim--g9k4--p16/README.md) |
+| `20261231-g23c` | P01 | **Community Detection: 2-Phase Louvain vs Label Prop vs Girvan-Newman vs k-Free Spectral Bench** |  | 探索研发 |  | V3 |  | [`community-detection-louvain-vs-label-prop-vs-girvan-newman-bench--g23c--p01`](./projects/community-detection-louvain-vs-label-prop-vs-girvan-newman-bench--g23c--p01/README.md) |
+| `20261231-g23c` | P02 | **Posterior Inference: Mean-Field & Full-Rank ADVI vs Laplace vs Importance Sampling vs MH Bench** |  | 探索研发 |  | V3 |  | [`variational-inference-meanfield-advi-vs-laplace-vs-mh-bench--g23c--p02`](./projects/variational-inference-meanfield-advi-vs-laplace-vs-mh-bench--g23c--p02/README.md) |
+| `20261231-g23c` | P03 | **1D Bin Packing: Next-Fit vs Harmonic-10 vs First-Fit vs FFD vs BFD vs Exact HiGHS ILP Bench** |  | 探索研发 |  | V3 |  | [`bin-packing-ffd-vs-bfd-vs-next-fit-vs-ilp-bench--g23c--p03`](./projects/bin-packing-ffd-vs-bfd-vs-next-fit-vs-ilp-bench--g23c--p03/README.md) |
+| `20261231-g23c` | P04 | **Nonlinear Least Squares: Armijo Gauss-Newton vs LM vs TRF vs Dogbox Bench** |  | 探索研发 |  | V3 |  | [`nonlinear-least-squares-gauss-newton-vs-lm-vs-dogleg-vs-trf-bench--g23c--p04`](./projects/nonlinear-least-squares-gauss-newton-vs-lm-vs-dogleg-vs-trf-bench--g23c--p04/README.md) |
+| `20261231-g23c` | P05 | **Paperless-ngx .env & docker-compose.yml Security Auditor (SARIF 2.1.0)** |  | 真实需求 |  | V3 |  | [`paperless-ngx-env-compose-secret-auth-ocr-security-auditor--g23c--p05`](./projects/paperless-ngx-env-compose-secret-auth-ocr-security-auditor--g23c--p05/README.md) |
+| `20261231-g23c` | P06 | **Immich .env & docker-compose.yml Security Auditor (SARIF 2.1.0)** |  | 真实需求 |  | V3 |  | [`immich-env-compose-jwt-db-redis-cors-security-auditor--g23c--p06`](./projects/immich-env-compose-jwt-db-redis-cors-security-auditor--g23c--p06/README.md) |
+| `20261231-g23c` | P07 | **Ghost config.production.json Security Auditor (SARIF 2.1.0)** |  | 真实需求 |  | V3 |  | [`ghost-config-production-json-auth-tls-mail-security-auditor--g23c--p07`](./projects/ghost-config-production-json-auth-tls-mail-security-auditor--g23c--p07/README.md) |
+| `20261231-g23c` | P08 | **Strapi .env JWT, Admin & CORS Security Auditor (SARIF 2.1.0)** |  | 真实需求 |  | V3 |  | [`strapi-env-jwt-admin-cors-security-auditor--g23c--p08`](./projects/strapi-env-jwt-admin-cors-security-auditor--g23c--p08/README.md) |
+| `20261231-g23c` | P09 | **Directus .env Secret, CORS & Rate-Limit Security Auditor (SARIF 2.1.0)** |  | 真实需求 |  | V3 |  | [`directus-env-secret-cors-rate-limit-security-auditor--g23c--p09`](./projects/directus-env-secret-cors-rate-limit-security-auditor--g23c--p09/README.md) |
+| `20261231-g23c` | P10 | **2D Shallow Water (Saint-Venant) Lax-Friedrichs Wave Sandbox** |  | 原创体验 |  | V3 |  | [`shallow-water-saint-venant-wave-sandbox--g23c--p10`](./projects/shallow-water-saint-venant-wave-sandbox--g23c--p10/README.md) |
+| `20261231-g23c` | P11 | **Masyu Pearl-Loop CSP Solver & Interactive Studio** |  | 原创体验 |  | V3 |  | [`masyu-pearl-loop-csp-solver-studio--g23c--p11`](./projects/masyu-pearl-loop-csp-solver-studio--g23c--p11/README.md) |
+| `20261231-g23c` | P12 | **Wireworld 4-State Cellular Automaton Logic Loom** |  | 原创体验 |  | V3 |  | [`wireworld-cellular-automaton-logic-loom--g23c--p12`](./projects/wireworld-cellular-automaton-logic-loom--g23c--p12/README.md) |
+| `20261231-g23c` | P13 | **Sutherland-Hodgman Half-Plane Polygon Clipping Inspector** |  | 原创体验 |  | V3 |  | [`polygon-clipping-sutherland-hodgman-inspector--g23c--p13`](./projects/polygon-clipping-sutherland-hodgman-inspector--g23c--p13/README.md) |
+| `20261231-g23c` | P14 | **Kernel Ridge Regression vs Epsilon-SVR (2-Variable Dual SMO)** |  | 原创体验 |  | V3 |  | [`kernel-ridge-vs-epsilon-svr-dual-smo-sim--g23c--p14`](./projects/kernel-ridge-vs-epsilon-svr-dual-smo-sim--g23c--p14/README.md) |
+| `20261231-g23c` | P15 | **Left-Leaning Red-Black Tree (Sedgewick 2008) Engine** |  | 原创体验 |  | V3 |  | [`red-black-tree-llrb-self-balancing-bst-engine--g23c--p15`](./projects/red-black-tree-llrb-self-balancing-bst-engine--g23c--p15/README.md) |
+| `20261231-g23c` | P16 | **RFC 6455 WebSocket Frame Codec, Masking & Handshake Engine** |  | 原创体验 |  | V3 |  | [`rfc6455-websocket-frame-codec-masking-engine--g23c--p16`](./projects/rfc6455-websocket-frame-codec-masking-engine--g23c--p16/README.md) |
