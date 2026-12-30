@@ -4,13 +4,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from star_battle_csp import PUZZLE_5X5_1STAR, StarBattleSolver
 
 
-class TestStarBattle(unittest.TestCase):
-    def test_5x5_puzzle_solvable(self):
-        sols = StarBattleSolver(PUZZLE_5X5_1STAR, stars_per_unit=1).solve_all(limit=5)
-        self.assertGreaterEqual(len(sols), 1)
-        g = sols[0]
-        for r in range(5):
-            self.assertEqual(sum(g[r]), 1)
+class TestStarBattleV2(unittest.TestCase):
+    def test_unique_solution_and_validation(self):
+        sols = StarBattleSolver(PUZZLE_5X5_1STAR, stars_per_unit=1).solve_all(limit=10)
+        self.assertEqual(len(sols), 1)
+        with self.assertRaises(ValueError):
+            StarBattleSolver([[-1, 1], [1, 1]], 1)
+        with self.assertRaises(ValueError):
+            StarBattleSolver([[0, 1], [1, 0]], 0)
 
 
 if __name__ == "__main__":

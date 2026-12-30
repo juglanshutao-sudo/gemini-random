@@ -1,4 +1,4 @@
-"""2D Broad-Phase AABB Collision Detection: Brute Force, Spatial Hash, Sweep-and-Prune, Quadtree."""
+"""2D Broad-Phase AABB Collision Detection (V2 — Auto-Expanding Quadtree & AABB Validation)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,16 +13,19 @@ class AABB:
     x1: float
     y1: float
 
+    def __post_init__(self) -> None:
+        if self.x0 > self.x1 or self.y0 > self.y1:
+            raise ValueError(f"Inverted AABB: {self}")
+
     def overlaps(self, o: "AABB") -> bool:
         return not (self.x1 < o.x0 or o.x1 < self.x0 or self.y1 < o.y0 or o.y1 < self.y0)
 
 
 def pairs_bruteforce(boxes: List[AABB]) -> Set[Tuple[int, int]]:
     out: Set[Tuple[int, int]] = set()
-    n = len(boxes)
-    for i in range(n):
+    for i in range(len(boxes)):
         bi = boxes[i]
-        for j in range(i + 1, n):
+        for j in range(i + 1, len(boxes)):
             if bi.overlaps(boxes[j]):
                 out.add((min(bi.idx, boxes[j].idx), max(bi.idx, boxes[j].idx)))
     return out
@@ -46,21 +49,21 @@ def pairs_spatial_hash(boxes: List[AABB], cell_size: float = 0.1) -> Set[Tuple[i
         raise ValueError("cell_size must be positive")
     grid: Dict[Tuple[int, int], List[AABB]] = {}
     for b in boxes:
-        gx0, gx1 = int(b.x0 // cell_size), int(b.x1 // cell_size)
-        gy0, gy1 = int(b.y0 // cell_size), int(b.y1 // cell_size)
-        for gx in range(gx0, gx1 + 1):
-            for gy in range(gy0, gy1 + 1):
+        for gx in range(int(b.x0 // cell_size), int(b.x1 // cell_size) + 1):
+            for gy in range(int(b.y0 // cell_size), int(b.y1 // cell_size) + 1):
                 grid.setdefault((gx, gy), []).append(b)
     out: Set[Tuple[int, int]] = set()
-    for cell_boxes in grid.values():
-        m = len(cell_boxes)
-        for i in range(m):
-            bi = cell_boxes[i]
-            for j in range(i + 1, m):
-                bj = cell_boxes[j]
-                if bi.overlaps(bj):
-                    out.add((min(bi.idx, bj.idx), max(bi.idx, bj.idx)))
+    for cb in grid.values():
+        for i in range(len(cb)):
+            for j in range(i + 1, len(cb)):
+                if cb[i].overlaps(cb[j]):
+                    out.add((min(cb[i].idx, cb[j].idx), max(cb[i].idx, cb[j].idx)))
     return out
+
+
+def _rect_overlap(bounds, b: AABB) -> bool:
+    x0, y0, x1, y1 = bounds
+    return not (x1 < b.x0 or b.x1 < x0 or y1 < b.y0 or b.y1 < y0)
 
 
 class _QTNode:
@@ -98,22 +101,23 @@ class _QTNode:
             for ch in self.children:
                 ch.collect_pairs(out)
         else:
-            m = len(self.items)
-            for i in range(m):
-                bi = self.items[i]
-                for j in range(i + 1, m):
-                    bj = self.items[j]
-                    if bi.overlaps(bj):
-                        out.add((min(bi.idx, bj.idx), max(bi.idx, bj.idx)))
+            for i in range(len(self.items)):
+                for j in range(i + 1, len(self.items)):
+                    if self.items[i].overlaps(self.items[j]):
+                        out.add((min(self.items[i].idx, self.items[j].idx), max(self.items[i].idx, self.items[j].idx)))
 
 
-def _rect_overlap(bounds, b: AABB) -> bool:
-    x0, y0, x1, y1 = bounds
-    return not (x1 < b.x0 or b.x1 < x0 or y1 < b.y0 or b.y1 < y0)
-
-
-def pairs_quadtree(boxes: List[AABB], bounds=(0.0, 0.0, 1.0, 1.0)) -> Set[Tuple[int, int]]:
-    root = _QTNode(*bounds)
+def pairs_quadtree(boxes: List[AABB], bounds=None) -> Set[Tuple[int, int]]:
+    if not boxes:
+        return set()
+    bx0 = min(b.x0 for b in boxes)
+    by0 = min(b.y0 for b in boxes)
+    bx1 = max(b.x1 for b in boxes)
+    by1 = max(b.y1 for b in boxes)
+    if bounds is not None:
+        bx0, by0 = min(bx0, bounds[0]), min(by0, bounds[1])
+        bx1, by1 = max(bx1, bounds[2]), max(by1, bounds[3])
+    root = _QTNode(bx0 - 1e-9, by0 - 1e-9, bx1 + 1e-9, by1 + 1e-9)
     for b in boxes:
         root.insert(b)
     out: Set[Tuple[int, int]] = set()

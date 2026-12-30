@@ -1,4 +1,4 @@
-"""Offline MinIO Server Environment & Config Security Auditor (V1)."""
+"""Offline MinIO Server Environment & Config Security Auditor (V2 Red-Team Hardened)."""
 from __future__ import annotations
 
 import argparse
@@ -11,14 +11,35 @@ from typing import Any, Dict, List
 RULE_CATALOG = {
     "MINIO-CRED-001": "Default or weak MINIO_ROOT_USER / MINIO_ROOT_PASSWORD configured.",
     "MINIO-CRED-002": "Deprecated MINIO_ACCESS_KEY / MINIO_SECRET_KEY environment variables used.",
-    "MINIO-TLS-001": "MinIO API or Console bound to plaintext http:// or missing TLS cert directory.",
-    "MINIO-NET-001": "MinIO Console exposed on wildcard interface (0.0.0.0 / :9001) without explicit loopback restriction.",
-    "MINIO-KMS-001": "Hardcoded plaintext MINIO_KMS_SECRET_KEY or missing KMS/SSE-S3 encryption.",
-    "MINIO-IAM-001": "Overly permissive wildcard IAM/bucket policy (Principal: * or Action: s3:*).",
+    "MINIO-TLS-001": "MinIO API or Console uses plaintext http:// or lacks non-empty TLS cert directory.",
+    "MINIO-NET-001": "MinIO Console exposed on wildcard interface.",
+    "MINIO-KMS-001": "Hardcoded plaintext/fallback MINIO_KMS_SECRET_KEY or MINIO_KMS_AUTO_ENCRYPTION=off.",
+    "MINIO-IAM-001": "Overly permissive wildcard IAM/bucket policy (Principal: * / AWS:[*] or Action: s3:*).",
 }
 
 WEAK_USERS = {"minioadmin", "admin", "root", "minio", "test"}
 WEAK_PASSWORDS = {"minioadmin", "password", "admin", "12345678", "secret", "changeme", "root"}
+
+
+def _strip_inline_comment(val: str) -> str:
+    in_q = None
+    out = []
+    for i, ch in enumerate(val):
+        if ch in ('"', "'"):
+            if in_q is None:
+                in_q = ch
+            elif in_q == ch:
+                in_q = None
+            out.append(ch)
+        elif ch == "#" and in_q is None and (i == 0 or val[i - 1].isspace()):
+            break
+        else:
+            out.append(ch)
+    return "".join(out).strip().strip('"').strip("'")
+
+
+def _is_env_ref_only(val: str) -> bool:
+    return bool(re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}", val.strip()))
 
 
 def _parse_env(text: str) -> Dict[str, tuple[int, str]]:
@@ -32,9 +53,7 @@ def _parse_env(text: str) -> Dict[str, tuple[int, str]]:
         if "=" not in line:
             continue
         k, v = line.split("=", 1)
-        k = k.strip()
-        v = v.strip().strip('"').strip("'")
-        kv[k] = (idx, v)
+        kv[k.strip()] = (idx, _strip_inline_comment(v))
     return kv
 
 
@@ -55,48 +74,50 @@ def audit_minio_env(text: str) -> List[Dict[str, Any]]:
 
     for dep in ("MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"):
         if dep in kv:
-            ln, _ = kv[dep]
-            findings.append({"rule_id": "MINIO-CRED-002", "severity": "HIGH", "line": ln,
+            findings.append({"rule_id": "MINIO-CRED-002", "severity": "HIGH", "line": kv[dep][0],
                              "message": f"Deprecated {dep} used; migrate to MINIO_ROOT_* and service accounts."})
 
-    opts = kv.get("MINIO_OPTS", (1, ""))[1]
-    opts_ln = kv.get("MINIO_OPTS", (1, ""))[0]
-    has_certs = ("--certs-dir" in opts) or ("MINIO_CERTS_DIR" in kv)
+    opts_ln, opts = kv.get("MINIO_OPTS", (1, ""))
+    certs_val = kv.get("MINIO_CERTS_DIR", (1, ""))[1].strip()
+    has_certs = bool(re.search(r"--certs-dir[\s=]+[\"']?\S+", opts)) or bool(certs_val)
     for k in ("MINIO_SERVER_URL", "MINIO_BROWSER_REDIRECT_URL"):
         if k in kv and kv[k][1].lower().startswith("http://"):
             findings.append({"rule_id": "MINIO-TLS-001", "severity": "HIGH", "line": kv[k][0],
                              "message": f"{k} uses plaintext http:// instead of https://."})
     if not has_certs and not any(f["rule_id"] == "MINIO-TLS-001" for f in findings):
         findings.append({"rule_id": "MINIO-TLS-001", "severity": "HIGH", "line": opts_ln,
-                         "message": "No TLS --certs-dir or MINIO_CERTS_DIR configured."})
+                         "message": "No non-empty TLS --certs-dir or MINIO_CERTS_DIR configured."})
 
-    m_con = re.search(r"--console-address\s+[\"']?(\S+)[\"']?", opts)
+    m_con = re.search(r"--console-address[\s=]+[\"']?(\S+?)[\"']?(?:\s|$)", opts)
     if m_con:
         addr = m_con.group(1)
         if addr.startswith(":") or addr.startswith("0.0.0.0:") or addr.startswith("[::]:"):
             findings.append({"rule_id": "MINIO-NET-001", "severity": "MEDIUM", "line": opts_ln,
-                             "message": f"MinIO Console bound to wildcard '{addr}'; bind to 127.0.0.1 or private IP."})
+                             "message": f"MinIO Console bound to wildcard '{addr}'."})
 
     if "MINIO_KMS_SECRET_KEY" in kv:
         ln, v = kv["MINIO_KMS_SECRET_KEY"]
-        if v and not v.startswith("${"):
+        if v and not _is_env_ref_only(v):
             findings.append({"rule_id": "MINIO-KMS-001", "severity": "HIGH", "line": ln,
-                             "message": "Plaintext MINIO_KMS_SECRET_KEY embedded in env file; use external KMS/KES."})
+                             "message": "Hardcoded or fallback-default MINIO_KMS_SECRET_KEY embedded in env file."})
+    if "MINIO_KMS_AUTO_ENCRYPTION" in kv and kv["MINIO_KMS_AUTO_ENCRYPTION"][1].lower() in ("off", "false", "0"):
+        findings.append({"rule_id": "MINIO-KMS-001", "severity": "MEDIUM", "line": kv["MINIO_KMS_AUTO_ENCRYPTION"][0],
+                         "message": "MINIO_KMS_AUTO_ENCRYPTION is disabled."})
 
-    if re.search(r'"Principal"\s*:\s*"\*"|"Action"\s*:\s*"s3:\*"', text):
+    if re.search(r'"Principal"\s*:\s*(?:"\*"|\{\s*"AWS"\s*:\s*(?:"\*"|\[\s*"\*"\s*\])\s*\})|"Action"\s*:\s*(?:"s3:\*"|\[\s*"s3:\*"\s*\])', text):
         findings.append({"rule_id": "MINIO-IAM-001", "severity": "CRITICAL", "line": 1,
                          "message": "Overly permissive wildcard IAM/bucket policy detected."})
 
     return findings
 
-
-def to_sarif(findings: List[Dict[str, Any]], target: str) -> Dict[str, Any]:
+def to_sarif(findings: List[Dict[str, Any]], target: str, tool_name: str = "security-auditor") -> Dict[str, Any]:
     return {
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": "minio-env-security-auditor", "rules": [{"id": k, "shortDescription": {"text": v}} for k, v in RULE_CATALOG.items()]}},
+            "tool": {"driver": {"name": tool_name, "rules": [{"id": k, "shortDescription": {"text": v}} for k, v in RULE_CATALOG.items()]}},
             "results": [{"ruleId": f["rule_id"], "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
-                         "message": {"text": f["message"]}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": target}, "region": {"startLine": f["line"]}}}]} for f in findings],
+                         "message": {"text": f["message"]},
+                         "locations": [{"physicalLocation": {"artifactLocation": {"uri": target}, "region": {"startLine": max(1, int(f.get("line", 1)))}}}]} for f in findings],
         }],
     }
 
@@ -110,7 +131,7 @@ def main(argv: List[str] | None = None) -> int:
     if args.format == "json":
         print(json.dumps(findings, indent=2))
     elif args.format == "sarif":
-        print(json.dumps(to_sarif(findings, str(args.config)), indent=2))
+        print(json.dumps(to_sarif(findings, str(args.config), "minio-env-security-auditor"), indent=2))
     else:
         for f in findings:
             print(f"[{f['severity']}] {f['rule_id']} (line {f['line']}): {f['message']}")

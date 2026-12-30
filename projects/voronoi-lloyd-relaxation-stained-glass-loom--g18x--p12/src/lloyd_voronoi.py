@@ -1,4 +1,4 @@
-"""Exact Half-Plane Clipped Voronoi Cells & Lloyd's Centroidal Relaxation."""
+"""Exact Half-Plane Clipped Voronoi Cells & Lloyd's Centroidal Relaxation (V2 Hardened)."""
 from __future__ import annotations
 
 from typing import List, Tuple
@@ -6,14 +6,12 @@ import numpy as np
 
 
 def _clip_polygon_halfplane(poly: List[Tuple[float, float]], a: float, b: float, c: float) -> List[Tuple[float, float]]:
-    """Keep points (x, y) satisfying a*x + b*y <= c (Sutherland-Hodgman)."""
     if not poly:
         return []
     out: List[Tuple[float, float]] = []
     n = len(poly)
     for i in range(n):
-        p1 = poly[i]
-        p2 = poly[(i + 1) % n]
+        p1, p2 = poly[i], poly[(i + 1) % n]
         d1 = a * p1[0] + b * p1[1] - c
         d2 = a * p2[0] + b * p2[1] - c
         if d1 <= 1e-12:
@@ -25,18 +23,29 @@ def _clip_polygon_halfplane(poly: List[Tuple[float, float]], a: float, b: float,
 
 
 def voronoi_cells(sites: np.ndarray, bbox=(0.0, 0.0, 1.0, 1.0)) -> List[List[Tuple[float, float]]]:
+    pts = np.asarray(sites, dtype=np.float64)
+    if pts.size == 0:
+        return []
     x0, y0, x1, y1 = bbox
     base = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     cells = []
-    n = len(sites)
-    for i in range(n):
+    seen = {}
+    for i in range(len(pts)):
+        xi, yi = float(pts[i, 0]), float(pts[i, 1])
+        key = (round(xi, 12), round(yi, 12))
+        if key in seen:
+            # Duplicate site deterministically receives empty cell so areas always sum to bbox area
+            cells.append([])
+            continue
+        seen[key] = i
         poly = list(base)
-        xi, yi = float(sites[i, 0]), float(sites[i, 1])
-        for j in range(n):
+        for j in range(len(pts)):
             if i == j:
                 continue
-            xj, yj = float(sites[j, 0]), float(sites[j, 1])
+            xj, yj = float(pts[j, 0]), float(pts[j, 1])
             a, b = xj - xi, yj - yi
+            if a * a + b * b < 1e-24:
+                continue
             c = 0.5 * (xj * xj + yj * yj - xi * xi - yi * yi)
             poly = _clip_polygon_halfplane(poly, a, b, c)
             if not poly:
@@ -65,6 +74,8 @@ def polygon_area_centroid(poly: List[Tuple[float, float]]) -> Tuple[float, float
 
 def lloyd_relax(sites: np.ndarray, steps: int = 10, bbox=(0.0, 0.0, 1.0, 1.0)) -> Tuple[np.ndarray, List[float]]:
     pts = np.asarray(sites, dtype=np.float64).copy()
+    if pts.size == 0:
+        return pts, []
     disps = []
     for _ in range(steps):
         cells = voronoi_cells(pts, bbox)

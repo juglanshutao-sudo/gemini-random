@@ -1,27 +1,26 @@
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from auditor import audit_gitea_ini
+from auditor import audit_gitea_ini, to_sarif
 
 
-class TestGiteaAuditor(unittest.TestCase):
-    def test_insecure_detected(self):
+class TestGiteaAuditorV2(unittest.TestCase):
+    def test_red_team_missing_security_cidr_and_quotes(self):
         cfg = """
-[security]
-INSTALL_LOCK = false
-SECRET_KEY = changeme
-PASSWORD_HASH_ALGO = md5
 [server]
-PROTOCOL = http
+PROTOCOL = "http"
 [session]
-COOKIE_SECURE = false
+COOKIE_SECURE = "false"
 [service]
-DISABLE_REGISTRATION = false
+DISABLE_REGISTRATION = true
+REQUIRE_SIGNIN_VIEW = false
 [webhook]
-ALLOWED_HOST_LIST = *
+ALLOWED_HOST_LIST = 127.0.0.0/8,169.254.169.254/32
+ALLOW_LOCALNETWORKS = true
 """
         ids = {f["rule_id"] for f in audit_gitea_ini(cfg)}
-        self.assertEqual(ids, {"GITEA-SEC-001", "GITEA-TLS-001", "GITEA-REG-001", "GITEA-SSRF-001", "GITEA-AUTH-001"})
+        self.assertEqual(ids, {"GITEA-SEC-001", "GITEA-TLS-001", "GITEA-AUTH-001", "GITEA-SSRF-001"})
+        self.assertEqual(to_sarif(audit_gitea_ini(cfg), "app.ini")["version"], "2.1.0")
 
     def test_hardened_clean(self):
         cfg = """
@@ -35,6 +34,7 @@ PROTOCOL = https
 COOKIE_SECURE = true
 [service]
 DISABLE_REGISTRATION = true
+REQUIRE_SIGNIN_VIEW = true
 [webhook]
 ALLOWED_HOST_LIST = external
 """

@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g18x",
+  "slot": "P09",
+  "slug": "gitea-app-ini-auth-webhook-ssrf-security-auditor--g18x--p09",
+  "name": "Gitea app.ini 注册开放、Webhook SSRF、TLS 与授权配置安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 Gitea app.ini 配置文件，检测未关闭开放注册（DISABLE_REGISTRATION）、Webhook ALLOWED_HOST_LIST 过宽或允许私网 SSRF、明文 HTTP PROTOCOL、弱/缺失 SECRET_KEY 与 INTERNAL_TOKEN、启用危险安装锁缺失等风险，输出 SARIF 2.1.0。",
+  "core_mechanism": "按 INI 节语义解析 [service]、[webhook]、[server]、[security] 与 [database]，精确检查 ALLOWED_HOST_LIST 枚举（* / private / loopback）及密钥强度。",
+  "references": [
+    "https://docs.gitea.com/administration/config-cheat-sheet",
+    "https://docs.gitea.com/administration/https-setup",
+    "https://docs.gitea.com/usage/webhooks"
+  ],
+  "demand_evidence": [
+    "https://github.com/go-gitea/gitea/security/advisories/GHSA-m6qc-j894-7h9r",
+    "https://github.com/go-gitea/gitea/security/advisories/GHSA-q423-49rw-g9mh",
+    "https://github.com/go-gitea/gitea/issues/39760",
+    "https://github.com/go-gitea/gitea/issues/35828",
+    "https://github.com/go-gitea/gitea/issues/32420"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool"
+}

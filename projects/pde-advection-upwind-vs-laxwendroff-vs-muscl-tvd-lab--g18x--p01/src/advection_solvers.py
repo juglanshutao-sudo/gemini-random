@@ -1,25 +1,29 @@
-"""1D Linear Advection PDE Solvers: Upwind, Lax-Wendroff, MUSCL-TVD (Minmod/Superbee), Spectral FFT."""
+"""1D Linear Advection PDE Solvers (V2 Hardened): Upwind, Lax-Wendroff, MUSCL-TVD, Spectral FFT."""
 from __future__ import annotations
 
 import numpy as np
 
 
 def total_variation(u: np.ndarray) -> float:
-    """Periodic total variation sum |u_{i+1} - u_i|."""
     return float(np.sum(np.abs(np.roll(u, -1) - u)))
 
 
 def exact_advection(u0_fn, x: np.ndarray, c: float, t: float, L: float = 1.0) -> np.ndarray:
-    """Exact periodic solution u(x, t) = u0((x - c*t) mod L)."""
     return u0_fn((x - c * t) % L)
 
 
-def solve_upwind(u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int) -> np.ndarray:
-    """First-order Godunov/Upwind scheme (c >= 0, CFL <= 1)."""
+def _check_cfl(c: float, dx: float, dt: float, n_steps: int, allow_unstable: bool = False) -> float:
     if dx <= 0 or dt <= 0 or n_steps < 0:
         raise ValueError("dx, dt must be positive and n_steps >= 0")
-    u = np.asarray(u0, dtype=np.float64).copy()
     nu = c * dt / dx
+    if not allow_unstable and abs(nu) > 1.0 + 1e-12:
+        raise ValueError(f"CFL={abs(nu):.4g} exceeds explicit stability limit 1.0")
+    return nu
+
+
+def solve_upwind(u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int, allow_unstable: bool = False) -> np.ndarray:
+    nu = _check_cfl(c, dx, dt, n_steps, allow_unstable)
+    u = np.asarray(u0, dtype=np.float64).copy()
     if c >= 0:
         for _ in range(n_steps):
             u = u - nu * (u - np.roll(u, 1))
@@ -29,12 +33,9 @@ def solve_upwind(u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int) -
     return u
 
 
-def solve_lax_wendroff(u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int) -> np.ndarray:
-    """Second-order Lax-Wendroff scheme (dispersive oscillations near discontinuities)."""
-    if dx <= 0 or dt <= 0 or n_steps < 0:
-        raise ValueError("dx, dt must be positive and n_steps >= 0")
+def solve_lax_wendroff(u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int, allow_unstable: bool = False) -> np.ndarray:
+    nu = _check_cfl(c, dx, dt, n_steps, allow_unstable)
     u = np.asarray(u0, dtype=np.float64).copy()
-    nu = c * dt / dx
     nu2 = 0.5 * nu * nu
     half_nu = 0.5 * nu
     for _ in range(n_steps):
@@ -55,22 +56,20 @@ def _flux_limiter(r: np.ndarray, kind: str) -> np.ndarray:
 
 
 def solve_muscl_tvd(
-    u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int, limiter: str = "superbee"
+    u0: np.ndarray, c: float, dx: float, dt: float, n_steps: int, limiter: str = "superbee", allow_unstable: bool = False
 ) -> np.ndarray:
-    """Second-order TVD flux-limited advection (Sweby form, c > 0)."""
-    if dx <= 0 or dt <= 0 or n_steps < 0 or c < 0:
-        raise ValueError("Requires dx>0, dt>0, n_steps>=0, c>=0")
+    nu = _check_cfl(c, dx, dt, n_steps, allow_unstable)
+    if c < 0:
+        return solve_muscl_tvd(np.asarray(u0, dtype=np.float64)[::-1], -c, dx, dt, n_steps, limiter=limiter, allow_unstable=allow_unstable)[::-1]
     u = np.asarray(u0, dtype=np.float64).copy()
-    nu = c * dt / dx
     eps = 1e-14
     for _ in range(n_steps):
-        du_p = np.roll(u, -1) - u  # u_{i+1} - u_i
-        du_m = u - np.roll(u, 1)   # u_i - u_{i-1}
-        # Ratio r_i = (u_i - u_{i-1}) / (u_{i+1} - u_i)
-        denom = np.where(np.abs(du_p) > eps, du_p, np.where(du_p >= 0, eps, -eps))
-        r = du_m / denom
-        phi = _flux_limiter(r, limiter)
-        # Flux F_{i+1/2} = c * [u_i + 0.5*(1 - nu)*phi_i*(u_{i+1} - u_i)]
+        du_p = np.roll(u, -1) - u
+        du_m = u - np.roll(u, 1)
+        mask = np.abs(du_p) > eps
+        safe_denom = np.where(mask, du_p, 1.0)
+        r = np.where(mask, du_m / safe_denom, 0.0)
+        phi = np.where(mask, _flux_limiter(r, limiter), 0.0)
         f_plus = u + 0.5 * (1.0 - nu) * phi * du_p
         f_minus = np.roll(f_plus, 1)
         u = u - nu * (f_plus - f_minus)
@@ -78,8 +77,9 @@ def solve_muscl_tvd(
 
 
 def solve_spectral_fft(u0: np.ndarray, c: float, L: float, t: float) -> np.ndarray:
-    """Exact Fourier spectral advection for periodic domain [0, L)."""
     u = np.asarray(u0, dtype=np.float64)
+    if L <= 0 or u.size == 0:
+        raise ValueError("L must be positive and u0 non-empty")
     n = u.size
     k = 2.0 * np.pi * np.fft.rfftfreq(n, d=L / n)
     u_hat = np.fft.rfft(u)
@@ -95,6 +95,4 @@ def ic_square_wave(x: np.ndarray) -> np.ndarray:
 
 
 def ic_composite(x: np.ndarray) -> np.ndarray:
-    g = np.exp(-((x - 0.25) / 0.05) ** 2)
-    s = ((x >= 0.55) & (x <= 0.80)).astype(np.float64)
-    return g + s
+    return np.exp(-((x - 0.25) / 0.05) ** 2) + ((x >= 0.55) & (x <= 0.80)).astype(np.float64)

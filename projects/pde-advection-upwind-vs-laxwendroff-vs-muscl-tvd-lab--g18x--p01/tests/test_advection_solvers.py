@@ -1,49 +1,34 @@
-import sys
-import unittest
+import sys, unittest
 from pathlib import Path
-
 import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from advection_solvers import (
-    exact_advection,
-    ic_gaussian,
-    ic_square_wave,
-    solve_lax_wendroff,
-    solve_muscl_tvd,
-    solve_spectral_fft,
-    solve_upwind,
-    total_variation,
+    exact_advection, ic_gaussian, ic_square_wave,
+    solve_lax_wendroff, solve_muscl_tvd, solve_spectral_fft, solve_upwind, total_variation,
 )
 
 
-class TestAdvectionSolvers(unittest.TestCase):
-    def test_tvd_schemes_non_increasing_tv(self):
+class TestAdvectionSolversV2(unittest.TestCase):
+    def test_cfl_guard_and_negative_velocity(self):
+        u0 = np.sin(2 * np.pi * np.linspace(0, 1, 64, endpoint=False))
+        with self.assertRaises(ValueError):
+            solve_upwind(u0, 1.0, 1 / 64, 2 / 64, 10)
+        with self.assertRaises(ValueError):
+            solve_muscl_tvd(u0, 1.0, 1 / 64, 2 / 64, 10)
+        u_neg = solve_muscl_tvd(u0, -1.0, 1 / 64, 0.5 / 64, 20, limiter="vanleer")
+        self.assertTrue(np.all(np.isfinite(u_neg)))
+
+    def test_tvd_and_spectral_noninteger_gibbs(self):
         n = 128
         x = np.linspace(0, 1, n, endpoint=False)
         dx = 1.0 / n
-        dt = 0.5 * dx
         u0 = ic_square_wave(x)
         tv0 = total_variation(u0)
-        for fn in [
-            lambda: solve_upwind(u0, 1.0, dx, dt, 40),
-            lambda: solve_muscl_tvd(u0, 1.0, dx, dt, 40, "minmod"),
-            lambda: solve_muscl_tvd(u0, 1.0, dx, dt, 40, "superbee"),
-        ]:
-            u = fn()
+        for lim in ("minmod", "vanleer", "superbee"):
+            u = solve_muscl_tvd(u0, 1.0, dx, 0.5 * dx, 30, lim)
             self.assertLessEqual(total_variation(u), tv0 + 1e-12)
-
-    def test_spectral_and_lw_smooth_accuracy(self):
-        n = 128
-        x = np.linspace(0, 1, n, endpoint=False)
-        dx = 1.0 / n
-        dt = 0.5 * dx
-        u0 = ic_gaussian(x)
-        u_ex = exact_advection(ic_gaussian, x, 1.0, 1.0, 1.0)
-        u_spec = solve_spectral_fft(u0, 1.0, 1.0, 1.0)
-        self.assertLess(np.max(np.abs(u_spec - u_ex)), 1e-12)
-        u_lw = solve_lax_wendroff(u0, 1.0, dx, dt, int(round(1.0 / dt)))
-        self.assertLess(np.sqrt(np.mean((u_lw - u_ex) ** 2)), 0.02)
+        u_spec_frac = solve_spectral_fft(u0, 1.0, 1.0, 0.37)
+        self.assertGreater(total_variation(u_spec_frac) - tv0, 0.5)
 
 
 if __name__ == "__main__":

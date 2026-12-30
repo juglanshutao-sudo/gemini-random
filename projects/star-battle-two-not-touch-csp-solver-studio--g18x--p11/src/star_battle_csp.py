@@ -1,4 +1,4 @@
-"""Star Battle (1-star & 2-star) Region + Row/Col + 8-Neighbor CSP Solver."""
+"""Star Battle (1-star & 2-star) Region + Row/Col + 8-Neighbor CSP Solver (V2 Hardened)."""
 from __future__ import annotations
 
 from typing import List, Tuple
@@ -6,18 +6,22 @@ from typing import List, Tuple
 
 class StarBattleSolver:
     def __init__(self, regions: List[List[int]], stars_per_unit: int = 1) -> None:
+        if not regions or not regions[0]:
+            raise ValueError("regions must be non-empty square grid")
+        if stars_per_unit < 1:
+            raise ValueError("stars_per_unit must be >= 1")
         self.n = len(regions)
         self.regions = regions
         self.k = stars_per_unit
-        self.num_regions = max(max(row) for row in regions) + 1
-        if self.num_regions != self.n:
-            raise ValueError("Number of regions must equal grid dimension N")
         self.region_cells: List[List[Tuple[int, int]]] = [[] for _ in range(self.n)]
         for r in range(self.n):
             if len(regions[r]) != self.n:
                 raise ValueError("Grid must be square")
             for c in range(self.n):
-                self.region_cells[regions[r][c]].append((r, c))
+                rid = regions[r][c]
+                if not (0 <= rid < self.n):
+                    raise ValueError(f"Region id {rid} out of range [0, {self.n - 1}]")
+                self.region_cells[rid].append((r, c))
 
     def solve_all(self, limit: int = 2) -> List[List[List[int]]]:
         n, k = self.n, self.k
@@ -67,7 +71,6 @@ class StarBattleSolver:
         return sols
 
 
-# Verified 5x5 1-star unique puzzle
 PUZZLE_5X5_1STAR = [
     [0, 0, 1, 1, 1],
     [0, 2, 2, 1, 3],
