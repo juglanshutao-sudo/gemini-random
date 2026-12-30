@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "temporal-yaml-workflow-sec-auditor--gem38g5--p10",
+  "batch_id": "20261231-gem-38g5",
+  "name": "Temporal Server config.yaml 工作流引擎安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_temporal.py",
+  "summary": "审计分布式持久化工作流引擎 Temporal Server config.yaml，检测缺失 internode/frontend TLS、关闭 mTLS requireClientAuth、默认 noopAuthorizer/noopClaimMapper、通配符 RPC 监听及硬编码数据库密码等 7 类风险。",
+  "references": [
+    {
+      "title": "Temporal Docs — Security Model, TLS & mTLS",
+      "url": "https://docs.temporal.io/security"
+    },
+    {
+      "title": "Temporal Docs — Self-Hosted Production Configuration",
+      "url": "https://docs.temporal.io/references/configuration"
+    },
+    {
+      "title": "OWASP API Security Top 10",
+      "url": "https://owasp.org/www-project-api-security/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P10（Temporal Server config.yaml 工作流引擎安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_temporal.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出 TMP-NET-01 漏检 [::] 与带端口通配地址、引号键未去引号及反斜杠转义缺陷；V3 全部修复并通过对抗自测（insecure=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Temporal 集群编排支付、履约等核心长周期业务工作流，默认 noopAuthorizer 与明文 gRPC 前端是云原生微服务的典型高危配置面。"
+}

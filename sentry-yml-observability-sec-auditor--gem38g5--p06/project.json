@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "sentry-yml-observability-sec-auditor--gem38g5--p06",
+  "batch_id": "20261231-gem-38g5",
+  "name": "Self-Hosted Sentry config.yml 静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_sentry.py",
+  "summary": "静态扫描自托管 Sentry config.yml，核查 system.secret-key 硬编码、非 HTTPS url-prefix、开放自助注册、SMTP 明文传输、对象存储/Redis 明文凭据及非回环明文 internal-url-prefix 等 7 项风险。",
+  "references": [
+    {
+      "title": "Sentry Self-Hosted Docs — Configuration (config.yml)",
+      "url": "https://develop.sentry.dev/self-hosted/configuration/"
+    },
+    {
+      "title": "Sentry Self-Hosted Docs — Security & HTTPS",
+      "url": "https://develop.sentry.dev/self-hosted/"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（Self-Hosted Sentry config.yml 静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_sentry.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审发现 SNT-NET-01 子串匹配可被 http://127.0.0.1.evil.com 绕过、引号键漏检及双反斜杠注释解析缺陷（MAJOR）；V3 改用 urllib.parse.urlparse 精确主机名校验、支持引号键去引号与转义对解析，自测通过（insecure=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管 Sentry 聚合全栈异常堆栈与用户请求上下文，明文 secret-key 与开放注册会导致敏感日志泄露与未授权访问。"
+}

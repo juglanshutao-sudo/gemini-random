@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set-Cookie 与 Sec-Fetch-* 会话及 CSRF 安全调试器</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:900px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .card{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px;margin-bottom:14px}
+  textarea{width:100%;height:125px;background:#090d12;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,monospace;box-sizing:border-box}
+  button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:7px 14px;cursor:pointer;margin:8px 8px 0 0}
+  .row{padding:8px 10px;border-left:3px solid #30363d;margin:6px 0;background:#0d1117;border-radius:4px}
+  .ok{border-color:#3fb950} .warn{border-color:#d29922} .err{border-color:#f85149}
+</style>
+</head>
+<body>
+<h1>Set-Cookie（__Host- / SameSite）与 Sec-Fetch-* CSRF 响应/请求头调试器</h1>
+<p class="sub">依据 RFC 6265bis 与 W3C Fetch Metadata 规范，纯本地零外部请求审计 Cookie 前缀约束、SameSite=None 缺 Secure 及跨站状态变更请求风险。</p>
+<div class="card">
+  <textarea id="inp">Set-Cookie: __Host-sid=abc123; Path=/; Secure; HttpOnly; SameSite=Lax
+Sec-Fetch-Site: same-origin
+Sec-Fetch-Mode: cors
+Sec-Fetch-Dest: empty</textarea>
+  <div>
+    <button id="bRun">解析审计</button>
+    <button id="bBad">载入高危示例</button>
+    <button id="bGood">载入合规示例</button>
+  </div>
+</div>
+<div class="card" id="out"></div>
+<script>
+(() => {
+  const inp = document.getElementById('inp'), out = document.getElementById('out');
+  function addRow(cls, text) {
+    const d = document.createElement('div');
+    d.className = 'row ' + cls;
+    d.textContent = text;
+    out.appendChild(d);
+  }
+  function analyze() {
+    out.innerHTML = '';
+    const cookies = [];
+    const fetchMeta = {};
+    for (const line of inp.value.split(/\r?\n/)) {
+      const idx = line.indexOf(':');
+      if (idx <= 0) continue;
+      const k = line.slice(0, idx).trim().toLowerCase();
+      const v = line.slice(idx + 1).trim();
+      if (k === 'set-cookie') cookies.push(v);
+      else if (k.startsWith('sec-fetch-')) fetchMeta[k] = v.toLowerCase();
+    }
+    if (!cookies.length) {
+      addRow('warn', '[INFO] 未检测到 Set-Cookie 头');
+    }
+    for (const c of cookies) {
+      const parts = c.split(';').map(s => s.trim()).filter(Boolean);
+      const nv = parts[0] || '';
+      const eq = nv.indexOf('=');
+      const name = eq > 0 ? nv.slice(0, eq).trim() : nv;
+      const attrs = {};
+      for (const p of parts.slice(1)) {
+        const ae = p.indexOf('=');
+        if (ae > 0) attrs[p.slice(0, ae).trim().toLowerCase()] = p.slice(ae + 1).trim();
+        else attrs[p.toLowerCase()] = true;
+      }
+      const hasSecure = !!attrs['secure'];
+      const hasHttpOnly = !!attrs['httponly'];
+      const samesite = (typeof attrs['samesite'] === 'string' ? attrs['samesite'] : '').toLowerCase();
+      if (!hasSecure) addRow('err', `[HIGH] CK-SEC (${name}): 缺少 Secure 属性，可能经明文 HTTP 泄露`);
+      if (!hasHttpOnly) addRow('err', `[HIGH] CK-HO (${name}): 缺少 HttpOnly 属性，XSS 可读取 document.cookie`);
+      if (samesite === 'none' && !hasSecure) addRow('err', `[CRITICAL] CK-SS-NONE (${name}): SameSite=None 必须同时设置 Secure`);
+      if (!samesite) addRow('warn', `[MEDIUM] CK-SS (${name}): 未显式声明 SameSite（建议 Lax 或 Strict）`);
+      else if (!['strict','lax','none'].includes(samesite)) addRow('err', `[HIGH] CK-SS-INV (${name}): 非法 SameSite 属性值 '${samesite}'（仅允许 Strict/Lax/None）`);
+      if (name.startsWith('__Host-')) {
+        if (!hasSecure || attrs['domain'] || attrs['path'] !== '/') {
+          addRow('err', `[CRITICAL] CK-HOST (${name}): __Host- 前缀要求 Secure、Path=/ 且严禁设置 Domain 属性`);
+        } else {
+          addRow('ok', `[OK] CK-HOST (${name}): 满足 __Host- 严格前缀规范`);
+        }
+      } else if (name.startsWith('__Secure-')) {
+        if (!hasSecure) addRow('err', `[CRITICAL] CK-SECURE (${name}): __Secure- 前缀必须设置 Secure`);
+        else addRow('ok', `[OK] CK-SECURE (${name}): 满足 __Secure- 前缀规范`);
+      } else if (hasSecure && hasHttpOnly && (samesite === 'lax' || samesite === 'strict')) {
+        addRow('ok', `[OK] CK-BASE (${name}): 已配置 Secure + HttpOnly + SameSite=${samesite}`);
+      }
+    }
+    const site = fetchMeta['sec-fetch-site'] || '';
+    const mode = fetchMeta['sec-fetch-mode'] || '';
+    const dest = fetchMeta['sec-fetch-dest'] || '';
+    if (site) {
+      if (site === 'cross-site' && mode !== 'navigate') {
+        addRow('err', `[CRITICAL] CSRF-FM: 检测到跨站非导航请求 (Sec-Fetch-Site: cross-site, Mode: ${mode || 'unknown'})，服务端应直接拒绝 403`);
+      } else if (site === 'cross-site' && mode === 'navigate' && ['iframe','object','embed'].includes(dest)) {
+        addRow('warn', '[HIGH] CLICKJACK-FM: 跨站 iframe 嵌入导航，需配合 X-Frame-Options / frame-ancestors 防护');
+      } else {
+        addRow('ok', `[OK] FETCH-META: Sec-Fetch-Site=${site}, Mode=${mode || '-'}, Dest=${dest || '-'}`);
+      }
+    }
+  }
+  document.getElementById('bRun').onclick = analyze;
+  document.getElementById('bBad').onclick = () => {
+    inp.value = "Set-Cookie: __Host-sid=xyz; Domain=example.com; Path=/app; SameSite=None\nSec-Fetch-Site: cross-site\nSec-Fetch-Mode: no-cors\nSec-Fetch-Dest: empty";
+    analyze();
+  };
+  document.getElementById('bGood').onclick = () => {
+    inp.value = "Set-Cookie: __Host-sid=abc123; Path=/; Secure; HttpOnly; SameSite=Strict\nSec-Fetch-Site: same-origin\nSec-Fetch-Mode: cors\nSec-Fetch-Dest: empty";
+    analyze();
+  };
+  analyze();
+})();
+</script>
+</body>
+</html>

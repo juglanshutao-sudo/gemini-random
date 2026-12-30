@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Watt 瓦特连杆六次曲线工作室</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:960px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+  .panel{flex:1;min-width:250px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+  label{display:block;margin:8px 0 4px;font-size:13px;color:#c9d1d9}
+  input[type=range]{width:100%}
+  .stat{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<h1>Watt 瓦特连杆六次曲线（Watt's Curve）工作室</h1>
+<p class="sub">极坐标方程 r²(θ) = b² − (a·sinθ ± √(c² − a²·cos²θ))²，再现 1784 年詹姆斯·瓦特近似直线四杆连杆机构的六次轨迹与中央近似直线段偏差。</p>
+<div class="row">
+  <canvas id="cv" width="540" height="440"></canvas>
+  <div class="panel">
+    <label>半枢轴距 a: <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.50" max="1.60" step="0.02" value="1.00">
+    <label>摇杆长 b: <span id="vb">1.15</span></label>
+    <input id="sb" type="range" min="0.50" max="1.80" step="0.02" value="1.15">
+    <label>连杆半长 c: <span id="vc">0.60</span></label>
+    <input id="sc" type="range" min="0.30" max="1.50" step="0.02" value="0.60">
+    <div class="stat" id="info"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sc = document.getElementById('sc');
+  const va = document.getElementById('va'), vb = document.getElementById('vb'), vc = document.getElementById('vc');
+  const info = document.getElementById('info');
+  function draw() {
+    const a = +sa.value, b = +sb.value, c = +sc.value;
+    va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vc.textContent = c.toFixed(2);
+    const W = cv.width, H = cv.height, cx = W/2, cy = H/2, scPx = 115;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    // Pivots (-a, 0) and (+a, 0)
+    ctx.fillStyle = '#ffa657';
+    for (const px of [-a, a]) {
+      ctx.beginPath(); ctx.arc(cx + px*scPx, cy, 4, 0, Math.PI*2); ctx.fill();
+    }
+    let maxStraightDev = 0, pts = 0;
+    const N = 2400;
+    ctx.fillStyle = '#58a6ff';
+    for (let i = 0; i < N; i++) {
+      const th = (i / N) * Math.PI * 2;
+      const disc = c*c - a*a*Math.cos(th)*Math.cos(th);
+      if (disc < 0) continue;
+      const sd = Math.sqrt(disc);
+      for (const sgn of [-1, 1]) {
+        const term = a*Math.sin(th) + sgn*sd;
+        const r2 = b*b - term*term;
+        if (r2 < 0) continue;
+        const r = Math.sqrt(r2);
+        const x = r*Math.cos(th), y = r*Math.sin(th);
+        ctx.fillRect(cx + x*scPx - 0.8, cy - y*scPx - 0.8, 1.8, 1.8);
+        if (Math.abs(y) < 0.35 * c && Math.abs(x) < 0.4 * a) {
+          if (Math.abs(x) > maxStraightDev) maxStraightDev = Math.abs(x);
+        }
+        pts++;
+      }
+    }
+    const regime = (b*b > a*a + c*c) ? '单闭环/卵形 (b² > a²+c²)' :
+                   (Math.abs(b*b - (a*a + c*c)) < 0.03 ? '临界纽结 (b² ≈ a²+c²)' : '双叶8字连杆曲线 (b² < a²+c²)');
+    info.textContent =
+      `六次隐式: (x²+y²)(x²+y²-a²-b²+c²)² + 4a²y²(x²+y²-b²) = 0
+` +
+      `拓扑形态: ${regime}
+` +
+      `枢轴间距: 2a = ${(2*a).toFixed(2)}, 连杆全长: 2c = ${(2*c).toFixed(2)}
+` +
+      `有效采样点: ${pts}
+` +
+      `中央直线段最大横偏 |x|_max: ${maxStraightDev.toFixed(4)}`;
+  }
+  [sa, sb, sc].forEach(el => el.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>
