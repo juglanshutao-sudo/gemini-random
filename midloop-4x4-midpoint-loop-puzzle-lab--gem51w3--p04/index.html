@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mid-Loop 4×4 中点回路逻辑谜题实验室</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+canvas{background:#0f172a;border:1px solid #334155;border-radius:10px;cursor:pointer;margin:12px 0}
+button{padding:8px 14px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer;margin:0 4px}
+#msg{margin-top:8px;font-size:14px}
+</style>
+</head>
+<body>
+<h2>Mid-Loop 4×4 中点回路逻辑谜题实验室</h2>
+<div style="max-width:560px;font-size:13px;color:#cbd5e1;text-align:center">规则：点击相邻格心之间的虚线边绘制单一不自交闭合回路；回路必须穿过所有圆点，且每个圆点必须恰好位于其所在直线段的正中点。</div>
+<div style="margin-top:10px">
+  <button onclick="load(0)">关卡 ML-1</button>
+  <button onclick="load(1)">关卡 ML-2</button>
+  <button onclick="check()">校验回路</button>
+  <button onclick="reveal()">显示唯一解</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div id="msg"></div>
+<script>
+const PUZZLES = [{"name": "ML-1", "dots": [["C", 2, 0], ["H", 0, 1], ["H", 1, 0], ["H", 3, 1], ["V", 0, 2]], "solution_mask": 10055210}, {"name": "ML-2", "dots": [["C", 2, 1], ["H", 1, 0], ["V", 0, 1], ["V", 1, 0], ["V", 1, 3]], "solution_mask": 13215950}];
+const EDGES = [];
+for (let r=0;r<4;r++) for (let c=0;c<3;c++) EDGES.push([[r,c],[r,c+1]]);
+for (let r=0;r<3;r++) for (let c=0;c<4;c++) EDGES.push([[r,c],[r+1,c]]);
+let cur = 0, active = new Set();
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const pad = 60, step = 80;
+function xy(r, c) { return [pad + c * step, pad + r * step]; }
+function load(i) { cur = i; active.clear(); draw(); document.getElementById('msg').textContent = ''; }
+function reveal() {
+  active.clear();
+  const mask = PUZZLES[cur].solution_mask;
+  for (let i=0;i<EDGES.length;i++) if ((mask >> i) & 1) active.add(i);
+  draw(); check();
+}
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const [x,y] = xy(r,c);
+    ctx.strokeStyle = '#1e293b'; ctx.strokeRect(x-step/2, y-step/2, step, step);
+    ctx.fillStyle = '#475569'; ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI*2); ctx.fill();
+  }
+  EDGES.forEach((e, i) => {
+    const [x1,y1] = xy(e[0][0], e[0][1]), [x2,y2] = xy(e[1][0], e[1][1]);
+    ctx.strokeStyle = active.has(i) ? '#38bdf8' : '#334155';
+    ctx.lineWidth = active.has(i) ? 5 : 1.5;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  });
+  for (const [t, r, c] of PUZZLES[cur].dots) {
+    let x, y;
+    if (t === 'C') [x, y] = xy(r, c);
+    else if (t === 'H') { const a=xy(r,c), b=xy(r,c+1); x=(a[0]+b[0])/2; y=a[1]; }
+    else { const a=xy(r,c), b=xy(r+1,c); x=a[0]; y=(a[1]+b[1])/2; }
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#0b1020'; ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+cv.addEventListener('click', ev => {
+  const rect = cv.getBoundingClientRect();
+  const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+  let best = -1, bd = 22;
+  EDGES.forEach((e, i) => {
+    const [x1,y1]=xy(e[0][0],e[0][1]), [x2,y2]=xy(e[1][0],e[1][1]);
+    const d = Math.hypot(mx-(x1+x2)/2, my-(y1+y2)/2);
+    if (d < bd) { bd = d; best = i; }
+  });
+  if (best >= 0) { if (active.has(best)) active.delete(best); else active.add(best); draw(); }
+});
+function check() {
+  const deg = {}, adj = {};
+  for (const i of active) {
+    const [u,v] = EDGES[i], uk=u[0]+','+u[1], vk=v[0]+','+v[1];
+    deg[uk]=(deg[uk]||0)+1; deg[vk]=(deg[vk]||0)+1;
+    (adj[uk]||=[]).push(vk); (adj[vk]||=[]).push(uk);
+  }
+  const verts = Object.keys(deg), errs = [];
+  if (verts.length < 4) errs.push('回路边数不足');
+  if (verts.some(k => deg[k] !== 2)) errs.push('存在分叉或断点（每个经过顶点度数必须为 2）');
+  if (verts.length && !errs.length) {
+    const seen = new Set([verts[0]]), st = [verts[0]];
+    while (st.length) { const u = st.pop(); for (const w of adj[u]) if (!seen.has(w)) { seen.add(w); st.push(w); } }
+    if (seen.size !== verts.length) errs.push('存在多个分离回路');
+  }
+  const hasH = (r,c) => active.has(r*3+c), hasV = (r,c) => active.has(12+r*4+c);
+  const mids = new Set();
+  for (let r=0;r<4;r++) for (let c=0;c<3;) {
+    if (hasH(r,c)) { const c0=c; while (c<3&&hasH(r,c)) c++; const ln=c-c0; mids.add((ln%2===0?'C':'H')+','+r+','+(c0+Math.floor(ln/2))); } else c++;
+  }
+  for (let c=0;c<4;c++) for (let r=0;r<3;) {
+    if (hasV(r,c)) { const r0=r; while (r<3&&hasV(r,c)) r++; const ln=r-r0; mids.add((ln%2===0?'C':'V')+','+(r0+Math.floor(ln/2))+','+c); } else r++;
+  }
+  for (const d of PUZZLES[cur].dots) if (!mids.has(d.join(','))) errs.push('圆点 ' + d.join(',') + ' 未成为直线段中点');
+  const m = document.getElementById('msg');
+  m.style.color = errs.length ? '#f87171' : '#34d399';
+  m.textContent = errs.length ? '未通过：' + errs[0] : '✓ 恭喜！单一闭环与所有中点对称约束完全通过！';
+}
+load(0);
+</script>
+</body></html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 800 / 800，探索 200，真实需求 250）
+## 作品总览（已完成 816 / 816，探索 204，真实需求 255）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -811,3 +811,19 @@
 | P14 | `光滑三次蔡氏电路 (Smooth Cubic Chua) 双涡卷混沌吸引子实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `chua-cubic-smooth-chaos-lab--gem50v2--p14/` |
 | P15 | `K-Medoids 标准 PAM (BUILD+SWAP) vs K-Means++、GMM-EM 与 K-Medians 抗离群探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `kmedoids-pam-vs-kmeans-gmm-median-cluster-lab--gem50v2--p15/` |
 | P16 | `AA Tree (Andersson) 平衡二叉搜索树引擎与 5 条层级不变式验证器` | E (E · 高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `aa-tree-balanced-bst-engine--gem50v2--p16/` |
+| P01 | `Devil's Curve 魔鬼四次曲线交互几何工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `devil-curve-quartic-studio--gem51w3--p01/` |
+| P02 | `Epispiral 正割极坐标外螺线交互工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `epispiral-secant-polar-studio--gem51w3--p02/` |
+| P03 | `Uso-One 4×4 谎言区域涂黑逻辑谜题实验室` | B (B · 逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `usoone-4x4-liar-region-puzzle-lab--gem51w3--p03/` |
+| P04 | `Mid-Loop 4×4 中点回路逻辑谜题实验室` | B (B · 逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `midloop-4x4-midpoint-loop-puzzle-lab--gem51w3--p04/` |
+| P05 | `Formbricks 开源问卷平台 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `formbricks-env-survey-sec-auditor--gem51w3--p05/` |
+| P06 | `AppFlowy Cloud 开源协作空间 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `appflowy-env-workspace-sec-auditor--gem51w3--p06/` |
+| P07 | `Listmonk 开源邮件订阅平台 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `listmonk-env-newsletter-sec-auditor--gem51w3--p07/` |
+| P08 | `HTTP Range & Content-Range (RFC 9110 §14) 字节范围调试器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `content-range-rfc9110-byte-debugger--gem51w3--p08/` |
+| P09 | `Pan-Xu-Zhou (2010) 三维混沌吸引子与 Benettin λ₁ 实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `pan-2010-chaos-attractor-lab--gem51w3--p09/` |
+| P10 | `Activepieces 开源自动化工作流 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `activepieces-env-workflow-sec-auditor--gem51w3--p10/` |
+| P11 | `Timsort 自然有序段自适应排序 vs Mergesort、Quicksort 与 Heapsort 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `timsort-vs-mergesort-quicksort-heapsort-runs-lab--gem51w3--p11/` |
+| P12 | `Welch 重叠分段功率谱 vs 周期图、Bartlett 与 DPSS 多锥度 PSD 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `welch-vs-periodogram-bartlett-multitaper-psd-lab--gem51w3--p12/` |
+| P13 | `LZW 字典压缩 vs 静态 Huffman、RLE 与 BWT+MTF+Huffman 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `lzw-vs-huffman-rle-bwt-compress-lab--gem51w3--p13/` |
+| P14 | `Wang-Sun (2009) 二次非线性三维混沌吸引子实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `wang-2009-chaos-attractor-lab--gem51w3--p14/` |
+| P15 | `Tabu Search 禁忌搜索 vs 模拟退火、多起点 2-Opt 与最近邻 TSP 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `tabu-search-vs-sa-2opt-greedy-tsp-lab--gem51w3--p15/` |
+| P16 | `Nievergelt-Reingold BB[α] 权重平衡二叉搜索树与顺序统计量引擎` | E (E · 高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `weight-balanced-bbalpha-tree-engine--gem51w3--p16/` |

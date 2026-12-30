@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Epispiral 正割极坐标外螺线交互工作室</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:1fr 300px;gap:16px}
+canvas{background:#0f172a;border:1px solid #334155;border-radius:10px;width:100%;height:auto}
+.panel{background:#111827;border:1px solid #334155;border-radius:10px;padding:14px;font-size:13px;line-height:1.6}
+label{display:block;margin:8px 0 2px;color:#93c5fd;font-weight:600}
+input[type=range]{width:100%}
+.stat{background:#1e293b;padding:8px 10px;border-radius:6px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<h2>Epispiral 正割外螺线交互工作室 (r = a·sec(nθ))</h2>
+<div class="wrap">
+  <canvas id="cv" width="620" height="520"></canvas>
+  <div class="panel">
+    <div>玫瑰线 <code>r = a·cos(nθ)</code> 关于反演圆 <code>r = a</code> 的反演曲线。奇数 n 共有 n 支，偶数 n 共有 2n 支；顶点曲率解析式 <code>κ(0) = |1 - n²| / a</code>。</div>
+    <label>瓣数参数 n: <span id="vn">3</span></label>
+    <input id="sn" type="range" min="1" max="8" step="1" value="3">
+    <label>反演圆半径 a: <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.50" max="1.60" step="0.05" value="1.00">
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sn = document.getElementById('sn'), sa = document.getElementById('sa');
+const vn = document.getElementById('vn'), va = document.getElementById('va'), stats = document.getElementById('stats');
+
+function epiPt(a, n, th) {
+  const c = Math.cos(n * th);
+  const r = a / c;
+  return [r * Math.cos(th), r * Math.sin(th)];
+}
+function numericVertexCurvature(a, n, h = 1e-4) {
+  const p0 = epiPt(a, n, 0), pp = epiPt(a, n, h), pm = epiPt(a, n, -h);
+  const dx = (pp[0] - pm[0]) / (2 * h), dy = (pp[1] - pm[1]) / (2 * h);
+  const ddx = (pp[0] - 2 * p0[0] + pm[0]) / (h * h), ddy = (pp[1] - 2 * p0[1] + pm[1]) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+function draw() {
+  const n = +sn.value, a = +sa.value;
+  vn.textContent = n; va.textContent = a.toFixed(2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 78;
+  // Inversion circle r=a
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(cx, cy, a * sc, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  // Dual Rose r = a*cos(n*theta)
+  ctx.strokeStyle = '#f59e0b99'; ctx.lineWidth = 1.6; ctx.setLineDash([6, 4]); ctx.beginPath();
+  const maxTh = (n % 2 === 1) ? Math.PI : Math.PI * 2;
+  for (let i = 0; i <= 1200; i++) {
+    const th = (i / 1200) * maxTh;
+    const r = a * Math.cos(n * th);
+    const px = cx + r * Math.cos(th) * sc, py = cy - r * Math.sin(th) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Epispiral r = a/cos(n*theta)
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  let pen = false; ctx.beginPath();
+  for (let i = 0; i <= 3600; i++) {
+    const th = (i / 3600) * maxTh;
+    const c = Math.cos(n * th);
+    if (Math.abs(c) < 0.08) { pen = false; continue; }
+    const r = a / c;
+    if (Math.abs(r) > 5.5) { pen = false; continue; }
+    const px = cx + r * Math.cos(th) * sc, py = cy - r * Math.sin(th) * sc;
+    if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const kExact = Math.abs(1 - n * n) / a;
+  const kNum = numericVertexCurvature(a, n);
+  const relErr = kExact > 1e-9 ? Math.abs(kNum - kExact) / kExact * 100 : Math.abs(kNum - kExact);
+  const branches = (n % 2 === 1) ? n : 2 * n;
+  stats.innerHTML = `<div><b>外螺线支数</b>: ${branches} 支</div>
+    <div><b>顶点距离原点</b>: r(0) = ${a.toFixed(2)}</div>
+    <div><b>顶点解析曲率 κ(0)=|1-n²|/a</b>: ${kExact.toFixed(5)}</div>
+    <div><b>中心差分数值曲率</b>: ${kNum.toFixed(5)} (误差 ${relErr.toExponential(2)}%)</div>
+    <div><b>金黄色虚线</b>: 对偶玫瑰线 r = a·cos(nθ)</div>`;
+}
+sn.addEventListener('input', draw); sa.addEventListener('input', draw);
+draw();
+</script>
+</body></html>

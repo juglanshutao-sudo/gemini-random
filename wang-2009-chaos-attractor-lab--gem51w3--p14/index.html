@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wang-Sun (2009) 二次非线性三维混沌吸引子实验室</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+canvas{background:#0f172a;border:1px solid #334155;border-radius:10px;margin:10px 0}
+.bar{display:flex;gap:16px;align-items:center;font-size:13px;background:#111827;padding:10px 16px;border-radius:8px;border:1px solid #334155}
+</style>
+</head>
+<body>
+<h2>Wang-Sun (2009) 二次非线性三维混沌吸引子实验室</h2>
+<div class="bar">
+  <span>ẋ = x - yz, ẏ = -ay + xz, ż = -bz + xy (a=4.0, ∇·F = 1 - a - b)</span>
+  <label>b = <b id="vb">0.60</b> <input id="sb" type="range" min="0.55" max="0.65" step="0.01" value="0.60"></label>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),sb=document.getElementById('sb'),vb=document.getElementById('vb');
+function f(s,b){const[x,y,z]=s;return[x-y*z,-4*y+x*z,-b*z+x*y];}
+function rk4(s,dt,b){
+  const k1=f(s,b),k2=f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]],b);
+  const k3=f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]],b);
+  const k4=f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]],b);
+  return [s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function draw(){
+  const b=+sb.value; vb.textContent=b.toFixed(2);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  let s=[0.5,0.5,0.5]; for(let i=0;i<1500;i++) s=rk4(s,0.005,b);
+  ctx.beginPath(); ctx.strokeStyle='#f472b6'; ctx.lineWidth=1.1;
+  for(let i=0;i<10000;i++){
+    s=rk4(s,0.005,b);
+    const px=cv.width/2 + (s[0]*0.85 - s[1]*0.5)*36, py=cv.height/2 - (s[2]*0.9 + s[1]*0.25)*32;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+}
+sb.addEventListener('input', draw); draw();
+</script>
+</body></html>
