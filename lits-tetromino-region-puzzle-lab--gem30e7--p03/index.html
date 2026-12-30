@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LITS Tetromino Region Puzzle Lab</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:860px; margin:0 auto; display:grid; grid-template-columns:auto 1fr; gap:24px; align-items:start; }
+  @media(max-width:740px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .sub { font-size:0.84rem; color:var(--muted); margin-bottom:14px; line-height:1.45; }
+  .board { display:grid; grid-template-columns:repeat(5, 64px); grid-template-rows:repeat(5, 64px); background:#090d12; border:3px solid #e6edf3; width:fit-content; user-select:none; }
+  .cell { width:64px; height:64px; display:flex; align-items:center; justify-content:center; font-family:monospace; font-size:1.2rem; font-weight:700; cursor:pointer; border:1px solid #2a313c; transition:background 0.12s; }
+  .cell.shaded { background:#1f6feb !important; color:#ffffff; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 12px; font-size:0.84rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:#1f6feb; border-color:#58a6ff; }
+  .rules { font-size:0.82rem; color:var(--muted); line-height:1.55; margin-bottom:12px; padding-left:16px; }
+  .status { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.82rem; line-height:1.6; }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>LITS Puzzle Lab</h1>
+    <div class="btns">
+      <button id="bP1" class="active">Puzzle 1 (5×5)</button>
+      <button id="bP2">Puzzle 2 (5×5)</button>
+      <button id="bClear">Clear</button>
+      <button id="bSolve">Show Unique Solution</button>
+    </div>
+    <div id="board" class="board"></div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:8px;">Rules &amp; Real-Time Verifier</h2>
+    <ul class="rules">
+      <li>Shade exactly <strong>one tetromino</strong> (L, I, T, or S; no 2×2 O) in each bold-bordered region.</li>
+      <li>Two tetrominoes of the <strong>same letter type</strong> (counting rotations &amp; reflections) cannot share an edge.</li>
+      <li>All shaded cells must form a <strong>single orthogonally connected</strong> group.</li>
+      <li>No <strong>2×2 shaded block</strong> is permitted anywhere on the grid.</li>
+    </ul>
+    <div id="status" class="status"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const PUZZLES = [
+    {
+      name: 'Puzzle 1 (SOLUTIONS=1)',
+      grid: [[2,2,3,3,3],[2,1,3,3,3],[2,1,1,0,0],[2,1,1,1,0],[2,2,0,0,0]],
+      solution: [[0,2],[0,3],[0,4],[1,1],[1,3],[2,0],[2,1],[2,2],[2,3],[2,4],[3,0],[3,2],[3,4],[4,0],[4,1],[4,4]]
+    },
+    {
+      name: 'Puzzle 2 (SOLUTIONS=1)',
+      grid: [[1,3,3,3,3],[1,3,0,0,0],[1,3,2,2,0],[1,3,2,2,0],[1,2,2,0,0]],
+      solution: [[0,1],[0,2],[0,3],[1,0],[1,1],[1,4],[2,0],[2,4],[3,0],[3,2],[3,3],[3,4],[4,0],[4,1],[4,2],[4,4]]
+    }
+  ];
+  const REG_BG = ['#131b26', '#1b1726', '#14221d', '#241c14'];
+
+  function canonical(cells) {
+    let best = null;
+    for (const sx of [1, -1]) {
+      for (const sy of [1, -1]) {
+        for (const swap of [false, true]) {
+          const pts = cells.map(([r, c]) => swap ? [c * sx, r * sy] : [r * sx, c * sy]);
+          const mr = Math.min(...pts.map(p => p[0])), mc = Math.min(...pts.map(p => p[1]));
+          const norm = pts.map(([r, c]) => `${r - mr},${c - mc}`).sort().join(';');
+          if (best === null || norm < best) best = norm;
+        }
+      }
+    }
+    return best;
+  }
+
+  const SHAPE_MAP = new Map([
+    [canonical([[0,0],[1,0],[2,0],[2,1]]), 'L'],
+    [canonical([[0,0],[0,1],[0,2],[0,3]]), 'I'],
+    [canonical([[0,0],[0,1],[0,2],[1,1]]), 'T'],
+    [canonical([[0,0],[0,1],[1,1],[1,2]]), 'S'],
+    [canonical([[0,0],[0,1],[1,0],[1,1]]), 'O']
+  ]);
+
+  let curIdx = 0;
+  let shaded = Array.from({ length: 5 }, () => Array(5).fill(false));
+
+  function isConnected(cells) {
+    if (!cells.length) return false;
+    const set = new Set(cells.map(([r, c]) => `${r},${c}`));
+    const q = [cells[0]];
+    const vis = new Set([`${cells[0][0]},${cells[0][1]}`]);
+    while (q.length) {
+      const [r, c] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const k = `${r + dr},${c + dc}`;
+        if (set.has(k) && !vis.has(k)) { vis.add(k); q.push([r + dr, c + dc]); }
+      }
+    }
+    return vis.size === set.size;
+  }
+
+  function evaluate() {
+    const g = PUZZLES[curIdx].grid;
+    const regCells = new Map();
+    const allShaded = [];
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        if (!regCells.has(g[r][c])) regCells.set(g[r][c], []);
+        if (shaded[r][c]) { regCells.get(g[r][c]).push([r, c]); allShaded.push([r, c]); }
+      }
+    }
+    const regType = new Map();
+    const issues = [];
+    for (const [rid, cells] of [...regCells.entries()].sort((a, b) => a[0] - b[0])) {
+      if (cells.length !== 4) { issues.push(`Region ${rid}: ${cells.length}/4 shaded`); continue; }
+      if (!isConnected(cells)) { issues.push(`Region ${rid}: disconnected`); continue; }
+      const t = SHAPE_MAP.get(canonical(cells));
+      if (!t || t === 'O') { issues.push(`Region ${rid}: invalid shape (${t || '?'})`); continue; }
+      regType.set(rid, t);
+    }
+    // Check 2x2 blocks
+    let has2x2 = false;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      if (shaded[r][c] && shaded[r+1][c] && shaded[r][c+1] && shaded[r+1][c+1]) has2x2 = true;
+    }
+    if (has2x2) issues.push('Violation: 2×2 shaded block detected');
+    // Check adjacent same-type tetrominoes
+    let sameAdj = false;
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+      if (!shaded[r][c]) continue;
+      for (const [dr, dc] of [[1,0],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 5 && nc < 5 && shaded[nr][nc] && g[r][c] !== g[nr][nc]) {
+          const t1 = regType.get(g[r][c]), t2 = regType.get(g[nr][nc]);
+          if (t1 && t2 && t1 === t2) sameAdj = true;
+        }
+      }
+    }
+    if (sameAdj) issues.push('Violation: identical tetrominoes touch orthogonally');
+    const globalConn = allShaded.length > 0 && isConnected(allShaded);
+    if (allShaded.length > 0 && !globalConn) issues.push('Violation: shaded cells are not globally connected');
+    return { regType, issues, solved: issues.length === 0 && regType.size === 4 };
+  }
+
+  function render() {
+    const g = PUZZLES[curIdx].grid;
+    const { regType, issues, solved } = evaluate();
+    const board = document.getElementById('board');
+    board.textContent = '';
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        const d = document.createElement('div');
+        d.className = 'cell' + (shaded[r][c] ? ' shaded' : '');
+        d.style.background = REG_BG[g[r][c]];
+        if (r > 0 && g[r - 1][c] !== g[r][c]) d.style.borderTop = '3px solid #e6edf3';
+        if (c > 0 && g[r][c - 1] !== g[r][c]) d.style.borderLeft = '3px solid #e6edf3';
+        if (shaded[r][c] && regType.has(g[r][c])) d.textContent = regType.get(g[r][c]);
+        d.addEventListener('click', () => { shaded[r][c] = !shaded[r][c]; render(); });
+        board.appendChild(d);
+      }
+    }
+    const st = document.getElementById('status');
+    st.textContent = '';
+    const head = document.createElement('div');
+    head.className = solved ? 'ok' : 'bad';
+    head.textContent = solved ? `SOLVED! ${PUZZLES[curIdx].name}` : `In Progress — ${PUZZLES[curIdx].name}`;
+    st.appendChild(head);
+    for (const msg of issues) {
+      const line = document.createElement('div');
+      line.textContent = '• ' + msg;
+      st.appendChild(line);
+    }
+    if (solved) {
+      const summary = document.createElement('div');
+      summary.className = 'ok';
+      summary.textContent = 'Shapes: ' + [...regType.entries()].map(([k, v]) => `R${k}=${v}`).join(', ');
+      st.appendChild(summary);
+    }
+  }
+
+  function loadPuzzle(idx) {
+    curIdx = idx;
+    shaded = Array.from({ length: 5 }, () => Array(5).fill(false));
+    document.getElementById('bP1').className = idx === 0 ? 'active' : '';
+    document.getElementById('bP2').className = idx === 1 ? 'active' : '';
+    render();
+  }
+
+  document.getElementById('bP1').addEventListener('click', () => loadPuzzle(0));
+  document.getElementById('bP2').addEventListener('click', () => loadPuzzle(1));
+  document.getElementById('bClear').addEventListener('click', () => loadPuzzle(curIdx));
+  document.getElementById('bSolve').addEventListener('click', () => {
+    shaded = Array.from({ length: 5 }, () => Array(5).fill(false));
+    for (const [r, c] of PUZZLES[curIdx].solution) shaded[r][c] = true;
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

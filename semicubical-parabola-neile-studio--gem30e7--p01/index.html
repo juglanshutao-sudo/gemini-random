@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neile's Semicubical Parabola &amp; Evolute Studio</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --gold:#f0b429; --green:#3fb950; --pink:#f778ba; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:20px; }
+  .wrap { max-width:1120px; margin:0 auto; display:grid; grid-template-columns:1fr 340px; gap:20px; }
+  @media(max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; margin-bottom:6px; color:var(--accent); }
+  .sub { font-size:0.85rem; color:var(--muted); margin-bottom:14px; line-height:1.45; }
+  canvas { width:100%; height:560px; background:#090d12; border:1px solid var(--border); border-radius:8px; display:block; }
+  .ctrl { margin-bottom:14px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:4px; color:var(--muted); }
+  .ctrl label span { color:var(--text); font-family:monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .checks { display:flex; flex-direction:column; gap:8px; margin:12px 0; font-size:0.85rem; }
+  .checks label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .metrics { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.8rem; line-height:1.65; }
+  .metrics .row { display:flex; justify-content:space-between; gap:8px; }
+  .k { color:var(--muted); } .v { color:var(--green); text-align:right; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:10px; font-size:0.78rem; color:var(--muted); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Neile's Semicubical Parabola Studio (1657)</h1>
+    <p class="sub">First algebraic curve ever rectified: y² = a·x³ (x ≥ 0), parametric x(t) = t², y(t) = √a·t³, and the exact evolute of the generating parabola y² = 4p(x + 2p) with p = 4/(27a).</p>
+    <canvas id="cv" width="760" height="560"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#58a6ff"></i>Semicubical Parabola y² = ax³</span>
+      <span><i class="dot" style="background:#f0b429"></i>Generating Parabola (Evolute Source)</span>
+      <span><i class="dot" style="background:#f778ba"></i>Osculating Normals</span>
+      <span><i class="dot" style="background:#3fb950"></i>Rectified Arc [0, x₀]</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:12px;">Parameters &amp; Rectification</h2>
+    <div class="ctrl">
+      <label>Scale parameter a <span id="vA">1.00</span></label>
+      <input id="sA" type="range" min="0.2" max="2.5" step="0.05" value="1.0">
+    </div>
+    <div class="ctrl">
+      <label>Rectification cutoff x₀ <span id="vX0">1.60</span></label>
+      <input id="sX0" type="range" min="0.2" max="3.5" step="0.05" value="1.6">
+    </div>
+    <div class="ctrl">
+      <label>Probe parameter u (evolute normal) <span id="vU">1.10</span></label>
+      <input id="sU" type="range" min="-2.2" max="2.2" step="0.05" value="1.1">
+    </div>
+    <div class="checks">
+      <label><input id="cGen" type="checkbox" checked> Show generating parabola y² = 4p(x + 2p)</label>
+      <label><input id="cNorm" type="checkbox" checked> Show envelope of parabola normals</label>
+      <label><input id="cOsc" type="checkbox" checked> Show osculating circle at probe u</label>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const els = {
+    a: document.getElementById('sA'), x0: document.getElementById('sX0'), u: document.getElementById('sU'),
+    vA: document.getElementById('vA'), vX0: document.getElementById('vX0'), vU: document.getElementById('vU'),
+    gen: document.getElementById('cGen'), norm: document.getElementById('cNorm'), osc: document.getElementById('cOsc'),
+    metrics: document.getElementById('metrics')
+  };
+
+  function exactArcLength(a, x0) {
+    return (8 / (27 * a)) * (Math.pow(1 + 2.25 * a * x0, 1.5) - 1);
+  }
+
+  function simpsonArcLength(a, x0, n) {
+    const h = x0 / n;
+    const f = (x) => Math.sqrt(1 + 2.25 * a * x);
+    let sum = f(0) + f(x0);
+    for (let i = 1; i < n; i++) sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+    return (h / 3) * sum;
+  }
+
+  function render() {
+    const a = parseFloat(els.a.value);
+    const x0 = parseFloat(els.x0.value);
+    const u = parseFloat(els.u.value);
+    els.vA.textContent = a.toFixed(2);
+    els.vX0.textContent = x0.toFixed(2);
+    els.vU.textContent = u.toFixed(2);
+
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const scale = 110;
+    const ox = W * 0.34, oy = H * 0.5;
+    const toX = (x) => ox + x * scale;
+    const toY = (y) => oy - y * scale;
+
+    // Grid & axes
+    ctx.strokeStyle = '#1b222c';
+    ctx.lineWidth = 1;
+    for (let gx = -3; gx <= 6; gx += 0.5) {
+      ctx.beginPath(); ctx.moveTo(toX(gx), 0); ctx.lineTo(toX(gx), H); ctx.stroke();
+    }
+    for (let gy = -3; gy <= 3; gy += 0.5) {
+      ctx.beginPath(); ctx.moveTo(0, toY(gy)); ctx.lineTo(W, toY(gy)); ctx.stroke();
+    }
+    ctx.strokeStyle = '#3b434d';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+    const p = 4 / (27 * a);
+
+    // Envelope of normals from generating parabola (x_g = p*v^2 - 2p, y_g = 2p*v) to evolute (3p*v^2, -2p*v^3)
+    if (els.norm.checked) {
+      ctx.strokeStyle = 'rgba(247, 120, 186, 0.25)';
+      ctx.lineWidth = 1;
+      for (let v = -2.4; v <= 2.401; v += 0.2) {
+        const xg = p * v * v - 2 * p, yg = 2 * p * v;
+        const xe = 3 * p * v * v, ye = -2 * p * v * v * v;
+        ctx.beginPath(); ctx.moveTo(toX(xg), toY(yg)); ctx.lineTo(toX(xe), toY(ye)); ctx.stroke();
+      }
+    }
+
+    // Generating parabola y^2 = 4p(x + 2p)
+    if (els.gen.checked) {
+      ctx.strokeStyle = '#f0b429';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 240; i++) {
+        const v = -3.2 + (6.4 * i) / 240;
+        const xg = p * v * v - 2 * p, yg = 2 * p * v;
+        if (i === 0) ctx.moveTo(toX(xg), toY(yg)); else ctx.lineTo(toX(xg), toY(yg));
+      }
+      ctx.stroke();
+    }
+
+    // Full semicubical parabola y^2 = a*x^3
+    ctx.strokeStyle = '#58a6ff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const tMax = Math.sqrt(4.2);
+    for (let i = 0; i <= 300; i++) {
+      const t = -tMax + (2 * tMax * i) / 300;
+      const x = t * t, y = Math.sqrt(a) * t * t * t;
+      if (i === 0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.stroke();
+
+    // Highlighted rectified upper branch [0, x0]
+    ctx.strokeStyle = '#3fb950';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    const t0 = Math.sqrt(x0);
+    for (let i = 0; i <= 160; i++) {
+      const t = (t0 * i) / 160;
+      const x = t * t, y = Math.sqrt(a) * t * t * t;
+      if (i === 0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.stroke();
+
+    // Probe point on generating parabola & its center of curvature on the evolute
+    const xgp = p * u * u - 2 * p, ygp = 2 * p * u;
+    const xep = 3 * p * u * u, yep = -2 * p * u * u * u;
+    const rad = Math.hypot(xep - xgp, yep - ygp);
+
+    if (els.osc.checked) {
+      ctx.strokeStyle = 'rgba(247, 120, 186, 0.75)';
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(toX(xep), toY(yep), rad * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#f778ba';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(toX(xgp), toY(ygp)); ctx.lineTo(toX(xep), toY(yep)); ctx.stroke();
+      ctx.fillStyle = '#f0b429';
+      ctx.beginPath(); ctx.arc(toX(xgp), toY(ygp), 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f778ba';
+      ctx.beginPath(); ctx.arc(toX(xep), toY(yep), 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Cusp marker (0,0) and endpoint (x0, sqrt(a)*x0^(3/2))
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(toX(0), toY(0), 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3fb950';
+    ctx.beginPath(); ctx.arc(toX(x0), toY(Math.sqrt(a) * Math.pow(x0, 1.5)), 5.5, 0, Math.PI * 2); ctx.fill();
+
+    const sExact = exactArcLength(a, x0);
+    const sSimp = simpsonArcLength(a, x0, 200);
+    const err = Math.abs(sExact - sSimp);
+    const yEnd = Math.sqrt(a) * Math.pow(x0, 1.5);
+    const rows = [
+      ['Curve Equation', `y² = ${a.toFixed(2)}·x³`],
+      ['Generating Parabola p', `4/(27a) = ${p.toFixed(5)}`],
+      ['Endpoint (x₀, y₀)', `(${x0.toFixed(2)}, ${yEnd.toFixed(4)})`],
+      ['Exact Arc Length s(x₀)', sExact.toFixed(8)],
+      ['Simpson (n=200) s(x₀)', sSimp.toFixed(8)],
+      ['Quadrature |Error|', err.toExponential(2)],
+      ['Both Branches 2·s(x₀)', (2 * sExact).toFixed(6)],
+      ['Probe Curvature Radius', rad.toFixed(4)],
+      ['Evolute Point (Xₑ, Yₑ)', `(${xep.toFixed(3)}, ${yep.toFixed(3)})`]
+    ];
+    els.metrics.textContent = '';
+    for (const [k, v] of rows) {
+      const div = document.createElement('div');
+      div.className = 'row';
+      const sk = document.createElement('span'); sk.className = 'k'; sk.textContent = k;
+      const sv = document.createElement('span'); sv.className = 'v'; sv.textContent = v;
+      div.append(sk, sv);
+      els.metrics.appendChild(div);
+    }
+  }
+
+  ['input', 'change'].forEach(ev => {
+    [els.a, els.x0, els.u, els.gen, els.norm, els.osc].forEach(el => el.addEventListener(ev, render));
+  });
+  render();
+})();
+</script>
+</body>
+</html>

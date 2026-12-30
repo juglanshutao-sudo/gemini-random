@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trisectrix of Maclaurin Curve Studio</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --gold:#f0b429; --green:#3fb950; --pink:#f778ba; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:20px; }
+  .wrap { max-width:1120px; margin:0 auto; display:grid; grid-template-columns:1fr 340px; gap:20px; }
+  @media(max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; margin-bottom:6px; color:var(--accent); }
+  .sub { font-size:0.85rem; color:var(--muted); margin-bottom:14px; line-height:1.45; }
+  canvas { width:100%; height:560px; background:#090d12; border:1px solid var(--border); border-radius:8px; display:block; }
+  .ctrl { margin-bottom:14px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:4px; color:var(--muted); }
+  .ctrl label span { color:var(--text); font-family:monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .checks { display:flex; flex-direction:column; gap:8px; margin:12px 0; font-size:0.85rem; }
+  .checks label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .metrics { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.8rem; line-height:1.65; }
+  .metrics .row { display:flex; justify-content:space-between; gap:8px; }
+  .k { color:var(--muted); } .v { color:var(--green); text-align:right; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:10px; font-size:0.78rem; color:var(--muted); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Trisectrix of Maclaurin Studio (1742)</h1>
+    <p class="sub">Cartesian: y²(a + x) = x²(3a − x) · Polar: r(θ) = 2a·sin(3θ)/sin(2θ). A ray from A = (2a, 0) at angle α intersects the curve at P such that ∠XOP = α/3 exactly.</p>
+    <canvas id="cv" width="760" height="560"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:#58a6ff"></i>Maclaurin Trisectrix</span>
+      <span><i class="dot" style="background:#f0b429"></i>Input Ray AP (Angle α = 3θ)</span>
+      <span><i class="dot" style="background:#3fb950"></i>Trisected Ray OP (Angle θ = α/3)</span>
+      <span><i class="dot" style="background:#f778ba"></i>Asymptote x = −a</span>
+    </div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:12px;">Angle Trisection &amp; Loop Area</h2>
+    <div class="ctrl">
+      <label>Scale parameter a <span id="vA">1.20</span></label>
+      <input id="sA" type="range" min="0.5" max="2.2" step="0.05" value="1.2">
+    </div>
+    <div class="ctrl">
+      <label>Target angle α = 3θ (deg) <span id="vAng">108.0°</span></label>
+      <input id="sAng" type="range" min="9" max="168" step="1.5" value="108">
+    </div>
+    <div class="checks">
+      <label><input id="cLoop" type="checkbox" checked> Shade closed loop (Area = 3√3·a²)</label>
+      <label><input id="cAsym" type="checkbox" checked> Show vertical asymptote x = −a</label>
+      <label><input id="cArc" type="checkbox" checked> Show angle arcs at A(2a,0) and O(0,0)</label>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const els = {
+    a: document.getElementById('sA'), ang: document.getElementById('sAng'),
+    vA: document.getElementById('vA'), vAng: document.getElementById('vAng'),
+    loop: document.getElementById('cLoop'), asym: document.getElementById('cAsym'),
+    arc: document.getElementById('cArc'), metrics: document.getElementById('metrics')
+  };
+
+  function polarPoint(a, theta) {
+    const r = a * (4 * Math.cos(theta) - 1 / Math.cos(theta));
+    return { x: r * Math.cos(theta), y: r * Math.sin(theta), r };
+  }
+
+  function numericLoopArea(a, n) {
+    // Area = 2 * 1/2 * integral_0^(pi/3) r(theta)^2 dtheta = integral_0^(pi/3) r^2 dtheta
+    const b = Math.PI / 3;
+    const h = b / n;
+    const f = (th) => {
+      const r = a * (4 * Math.cos(th) - 1 / Math.cos(th));
+      return r * r;
+    };
+    let s = f(0) + f(b);
+    for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * f(i * h);
+    return (h / 3) * s;
+  }
+
+  function render() {
+    const a = parseFloat(els.a.value);
+    const alphaDeg = parseFloat(els.ang.value);
+    const alpha = alphaDeg * Math.PI / 180;
+    const theta = alpha / 3;
+    els.vA.textContent = a.toFixed(2);
+    els.vAng.textContent = alphaDeg.toFixed(1) + '°';
+
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const scale = 88;
+    const ox = W * 0.36, oy = H * 0.5;
+    const toX = (x) => ox + x * scale;
+    const toY = (y) => oy - y * scale;
+
+    // Grid & axes
+    ctx.strokeStyle = '#1b222c';
+    ctx.lineWidth = 1;
+    for (let gx = -4; gx <= 6; gx += 0.5) {
+      ctx.beginPath(); ctx.moveTo(toX(gx), 0); ctx.lineTo(toX(gx), H); ctx.stroke();
+    }
+    for (let gy = -4; gy <= 4; gy += 0.5) {
+      ctx.beginPath(); ctx.moveTo(0, toY(gy)); ctx.lineTo(W, toY(gy)); ctx.stroke();
+    }
+    ctx.strokeStyle = '#3b434d';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+    // Asymptote x = -a
+    if (els.asym.checked) {
+      ctx.strokeStyle = '#f778ba';
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(toX(-a), 0); ctx.lineTo(toX(-a), H); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Shade loop |theta| <= pi/3
+    if (els.loop.checked) {
+      ctx.fillStyle = 'rgba(88, 166, 255, 0.14)';
+      ctx.beginPath();
+      const lim = Math.PI / 3;
+      for (let i = 0; i <= 200; i++) {
+        const th = -lim + (2 * lim * i) / 200;
+        const pt = polarPoint(a, th);
+        if (i === 0) ctx.moveTo(toX(pt.x), toY(pt.y)); else ctx.lineTo(toX(pt.x), toY(pt.y));
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Full Trisectrix curve: parametric t in [-3.4, 3.4]
+    ctx.strokeStyle = '#58a6ff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i <= 400; i++) {
+      const t = -3.4 + (6.8 * i) / 400;
+      const denom = 1 + t * t;
+      const x = a * (3 - t * t) / denom;
+      const y = a * t * (3 - t * t) / denom;
+      if (i === 0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.stroke();
+
+    // Trisection construction: O=(0,0), A=(2a,0), P=polarPoint(a, theta)
+    const P = polarPoint(a, theta);
+    const Ax = 2 * a, Ay = 0;
+
+    // Ray AP (input angle alpha = 3*theta)
+    ctx.strokeStyle = '#f0b429';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(toX(Ax), toY(Ay)); ctx.lineTo(toX(P.x), toY(P.y)); ctx.stroke();
+
+    // Ray OP (trisected angle theta = alpha/3)
+    ctx.strokeStyle = '#3fb950';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(toX(0), toY(0)); ctx.lineTo(toX(P.x), toY(P.y)); ctx.stroke();
+
+    // Angle arcs
+    if (els.arc.checked) {
+      ctx.strokeStyle = '#f0b429';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(toX(Ax), toY(Ay), 34, 0, -alpha, true); ctx.stroke();
+      ctx.strokeStyle = '#3fb950';
+      ctx.beginPath(); ctx.arc(toX(0), toY(0), 42, 0, -theta, true); ctx.stroke();
+    }
+
+    // Points O, A, P
+    const drawPt = (x, y, col, lbl) => {
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(toX(x), toY(y), 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e6edf3';
+      ctx.font = '12px monospace';
+      ctx.fillText(lbl, toX(x) + 8, toY(y) - 8);
+    };
+    drawPt(0, 0, '#ffffff', 'O(0,0)');
+    drawPt(Ax, Ay, '#f0b429', 'A(2a,0)');
+    drawPt(P.x, P.y, '#3fb950', 'P');
+
+    // Verify exact trisection numerically from coordinates of P
+    const measuredAlpha = Math.atan2(P.y - Ay, P.x - Ax);
+    const measuredAlphaDeg = (measuredAlpha < 0 ? measuredAlpha + 2 * Math.PI : measuredAlpha) * 180 / Math.PI;
+    const measuredThetaDeg = Math.atan2(P.y, P.x) * 180 / Math.PI;
+    const exactArea = 3 * Math.sqrt(3) * a * a;
+    const numArea = numericLoopArea(a, 200);
+
+    const rows = [
+      ['Input Angle α (at A)', `${alphaDeg.toFixed(2)}°`],
+      ['Measured ∠XAP', `${measuredAlphaDeg.toFixed(6)}°`],
+      ['Trisected ∠XOP = α/3', `${measuredThetaDeg.toFixed(6)}°`],
+      ['Ratio ∠XAP / ∠XOP', (measuredAlphaDeg / measuredThetaDeg).toFixed(8)],
+      ['Point P (x, y)', `(${P.x.toFixed(4)}, ${P.y.toFixed(4)})`],
+      ['Polar Radius r(θ)', P.r.toFixed(5)],
+      ['Exact Loop Area 3√3·a²', exactArea.toFixed(7)],
+      ['Simpson Loop Area', numArea.toFixed(7)],
+      ['Area |Error|', Math.abs(exactArea - numArea).toExponential(2)]
+    ];
+    els.metrics.textContent = '';
+    for (const [k, v] of rows) {
+      const div = document.createElement('div');
+      div.className = 'row';
+      const sk = document.createElement('span'); sk.className = 'k'; sk.textContent = k;
+      const sv = document.createElement('span'); sv.className = 'v'; sv.textContent = v;
+      div.append(sk, sv);
+      els.metrics.appendChild(div);
+    }
+  }
+
+  ['input', 'change'].forEach(ev => {
+    [els.a, els.ang, els.loop, els.asym, els.arc].forEach(el => el.addEventListener(ev, render));
+  });
+  render();
+})();
+</script>
+</body>
+</html>

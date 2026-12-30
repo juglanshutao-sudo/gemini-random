@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 464 / 464，探索 116，真实需求 145）
+## 作品总览（已完成 480 / 480，探索 120，真实需求 150）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -347,6 +347,22 @@
 | P14 | `Black-Scholes European Call Analytical vs Antithetic & Control Variate MC Lab` | F () | 常规 | V0 | 已完成 | 1 | `black-scholes-mc-antithetic--gem2a4c--p14/` |
 | P15 | `Microservice Cascading Failure & Circuit Breaker Policies under Brownout Lab` | E () | 探索 | V0 | 已完成 | 3 | `circuit-breaker-cascade-lab--gem2a4c--p15/` |
 | P16 | `From-Scratch O(n log n) Prefix-Doubling Suffix Array + Kasai O(n) LCP Engine` | G () | 常规 | V0 | 已完成 | 1 | `suffix-array-lcp-engine--gem2a4c--p16/` |
+| P01 | `尼尔半立方抛物线（Semicubical Parabola）精确弧长与抛物线渐屈线工作室` | A (经典平面曲线与解析几何交互工作室) | 常规 | V3 | 已完成 | 1 | `semicubical-parabola-neile-studio--gem30e7--p01/` |
+| P02 | `麦克劳林三等分角线（Trisectrix of Maclaurin）极坐标与三等分角工作室` | A (经典平面曲线与解析几何交互工作室) | 常规 | V3 | 已完成 | 1 | `trisectrix-maclaurin-curve-studio--gem30e7--p02/` |
+| P03 | `LITS 四格骨牌分区谜题交互实验室与唯一解穷举验证器` | B (组合逻辑谜题与唯一解穷举验证实验室) | 常规 | V3 | 已完成 | 1 | `lits-tetromino-region-puzzle-lab--gem30e7--p03/` |
+| P04 | `围栏可见环（Bag / Corral）逻辑谜题交互实验室与唯一解验证器` | B (组合逻辑谜题与唯一解穷举验证实验室) | 常规 | V3 | 已完成 | 1 | `bag-corral-loop-puzzle-lab--gem30e7--p04/` |
+| P05 | `Linux modprobe.d 内核模块黑名单与 CIS 禁用基线安全审计器` | C (真实工程安全与策略合规离线审计工具) | 需求 | V3 | 已完成 | 1 | `modprobe-kernel-blacklist-sec-auditor--gem30e7--p05/` |
+| P06 | `Linux CUPS 打印服务（cupsd.conf）网络暴露与安全策略审计器` | C (真实工程安全与策略合规离线审计工具) | 需求 | V3 | 已完成 | 1 | `cupsd-print-spooler-sec-auditor--gem30e7--p06/` |
+| P07 | `Debian/Ubuntu APT 软件源（sources.list & DEB822）供应链安全审计器` | C (真实工程安全与策略合规离线审计工具) | 需求 | V3 | 已完成 | 1 | `apt-sources-repo-supplychain-auditor--gem30e7--p07/` |
+| P08 | `RFC 9116 security.txt 漏洞披露策略离线调试与合规审计器` | C (真实工程安全与策略合规离线审计工具) | 需求 | V3 | 已完成 | 1 | `security-txt-rfc9116-policy-debugger--gem30e7--p08/` |
+| P09 | `Dequan Li 三卷混沌吸引子三维投影与 Benettin 李雅普诺夫实验室` | F (三维非线性混沌吸引子与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `dequan-li-chaos-attractor-lab--gem30e7--p09/` |
+| P10 | `RHEL/Fedora YUM/DNF 仓库配置（.repo）GPG 与 TLS 安全审计器` | C (真实工程安全与策略合规离线审计工具) | 需求 | V3 | 已完成 | 1 | `yum-dnf-repo-gpg-sec-auditor--gem30e7--p10/` |
+| P11 | `一维密度估计（Histogram / KDE / EM-GMM-3 / kNN）单峰与三峰 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `density-hist-kde-gmm-knn-est-lab--gem30e7--p11/` |
+| P12 | `观测因果推断 ATE 估计（Diff-in-Means / OLS / IPW / AIPW）混杂与误设 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `causal-ate-ols-ipw-aipw-lab--gem30e7--p12/` |
+| P13 | `固定预算黑盒超参数优化（Grid / Random / Successive Halving / TPE）12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `hyperopt-grid-random-halving-tpe-lab--gem30e7--p13/` |
+| P14 | `三维非线性金融混沌系统（Ma & Chen 2001）吸引子与李雅普诺夫实验室` | F (三维非线性混沌吸引子与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `finance-nonlinear-chaos-attractor-lab--gem30e7--p14/` |
+| P15 | `多重假设检验（Bonferroni / Holm / BH / BY）独立与块相关 FDR/功效 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `multitest-bonf-holm-bh-by-fdr-lab--gem30e7--p15/` |
+| P16 | `迭代欧拉序（Euler Tour）与树状数组（Fenwick Tree）子树聚合查询引擎` | D (高性能数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `euler-tour-subtree-fenwick-engine--gem30e7--p16/` |
 | P01 | `Multi-Rule Langton's Ant & Turmite Symmetry Lab` | A () | 常规 | V0 | 已完成 | 1 | `langtons-ant-multi-rule--gem3f9e--p01/` |
 | P02 | `Lissajous & Damped Harmonograph Oscilloscope Studio` | A () | 常规 | V0 | 已完成 | 1 | `lissajous-phase-oscilloscope--gem3f9e--p02/` |
 | P03 | `Color Flood-Fill Puzzle & 2-Ply Lookahead Coach` | B () | 常规 | V0 | 已完成 | 1 | `flood-fill-optimal-puzzle--gem3f9e--p03/` |
