@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFC 8659 DNS CAA 记录离线安全审计与签发策略模拟器</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;padding:18px;display:flex;flex-direction:column;align-items:center}
+.box{max-width:860px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px}
+textarea,input{width:100%;box-sizing:border-box;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:13px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.finding{padding:8px 12px;border-radius:8px;margin-top:8px;font-size:13px}
+.CRITICAL,.HIGH{background:#450a0a;border-left:4px solid #ef4444;color:#fecaca}
+.MEDIUM{background:#451a03;border-left:4px solid #f59e0b;color:#fde68a}
+.OK{background:#064e3b;border-left:4px solid #10b981;color:#a7f3d0}
+</style>
+</head>
+<body>
+<h2>RFC 8659 DNS CAA 记录离线安全审计与签发模拟器</h2>
+<div class="box">
+  <label>DNS CAA 记录集（每行一条：<code>flags tag "value"</code> 或无引号单值 <code>flags tag value</code>）:</label>
+  <textarea id="caaIn" rows="6">0 issue "letsencrypt.org; validationmethods=dns-01"
+0 issuewild ";"
+0 iodef "mailto:security@example.com"</textarea>
+  <div class="row">
+    <div><label>测试 CA 域名:</label><input id="caTest" value="letsencrypt.org"></div>
+    <div><label>证书类型:</label>
+      <select id="certType" style="width:100%;padding:10px;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:8px">
+        <option value="standard">标准证书 (example.com)</option>
+        <option value="wildcard">通配符证书 (*.example.com)</option>
+      </select>
+    </div>
+  </div>
+  <div id="simOut" class="finding OK" style="margin-top:12px"></div>
+  <div id="auditOut" style="margin-top:10px"></div>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function parseCAALine(raw, ln) {
+  let m = raw.trim().match(/^(\d+)\s+([a-zA-Z0-9]+)\s+"([^"]*)"\s*(?:;.*)?$/);
+  if (!m) {
+    // RFC 8659 / DNS zone unquoted single-token value support (e.g., 0 issue letsencrypt.org)
+    m = raw.trim().match(/^(\d+)\s+([a-zA-Z0-9]+)\s+([^\s;"]+)\s*(?:;.*)?$/);
+  }
+  if (!m) return { error: `第 ${ln} 行语法不符合 RFC 8659 (flags tag "value"): ${raw.trim()}` };
+  const flags = Number(m[1]);
+  if (!Number.isInteger(flags) || flags < 0 || flags > 255) return { error: `第 ${ln} 行 flags=${m[1]} 超出 [0, 255]` };
+  return { line: ln, flags, critical: (flags & 128) !== 0, tag: m[2].toLowerCase(), value: m[3].trim() };
+}
+
+function auditAndSimulate(text, testCa, certType) {
+  const findings = [];
+  const records = [];
+  text.split(/\r?\n/).forEach((raw, idx) => {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) return;
+    const rec = parseCAALine(trimmed, idx + 1);
+    if (rec.error) findings.push({ sev: 'HIGH', msg: rec.error });
+    else records.push(rec);
+  });
+
+  const KNOWN = new Set(['issue', 'issuewild', 'iodef']);
+  let hasIssue = false, hasIssueWild = false, hasIodef = false, unknownCritical = false;
+  const issueCAs = [], wildCAs = [];
+
+  for (const r of records) {
+    if (!KNOWN.has(r.tag)) {
+      if (r.critical) {
+        unknownCritical = true;
+        findings.push({ sev: 'HIGH', msg: `第 ${r.line} 行含未知关键标签 "${r.tag}" (flags=${r.flags})，RFC 8659 要求所有 CA 拒签。` });
+      } else {
+        findings.push({ sev: 'MEDIUM', msg: `第 ${r.line} 行含未知非关键标签 "${r.tag}"，将被 CA 忽略。` });
+      }
+      continue;
+    }
+    if ((r.flags & 127) !== 0) {
+      findings.push({ sev: 'MEDIUM', msg: `第 ${r.line} 行 flags=${r.flags} 设置了 RFC 8659 保留位（仅 bit 7 即 128 有效）。` });
+    }
+    if (r.tag === 'issue' || r.tag === 'issuewild') {
+      if (r.tag === 'issue') hasIssue = true;
+      else hasIssueWild = true;
+      const domain = r.value.split(';')[0].trim().toLowerCase();
+      if (domain !== '' && domain !== ';') {
+        if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) {
+          findings.push({ sev: 'HIGH', msg: `第 ${r.line} 行 ${r.tag} 域值 "${domain}" 格式非法。` });
+        } else {
+          if (r.tag === 'issue') issueCAs.push(domain);
+          else wildCAs.push(domain);
+        }
+      }
+    }
+    if (r.tag === 'iodef') {
+      hasIodef = true;
+      const validMail = /^mailto:[^@\s]+@[^@\s]+\.[^@\s]+$/i.test(r.value);
+      const validHttps = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?$/i.test(r.value);
+      if (!validMail && !validHttps) {
+        findings.push({ sev: 'HIGH', msg: `第 ${r.line} 行 iodef "${r.value}" 格式或协议非法（应为合法 mailto:user@domain 或 https://host/path）。` });
+      }
+    }
+  }
+
+  if (records.length === 0) {
+    findings.push({ sev: 'HIGH', msg: '未配置任何有效 CAA 记录，任意受信任 CA 均可签发证书。' });
+  } else {
+    if (!hasIssueWild && issueCAs.length > 0) {
+      findings.push({ sev: 'MEDIUM', msg: '未显式配置 issuewild：通配符证书签发将回退继承 issue 策略，建议显式设置 issuewild ";" 或限定 CA。' });
+    }
+    if (!hasIodef) {
+      findings.push({ sev: 'MEDIUM', msg: '缺少 iodef 违规上报地址，无法接收未授权签发告警。' });
+    }
+  }
+
+  const ca = testCa.trim().toLowerCase();
+  let decision = '';
+  if (unknownCritical) {
+    decision = `DENY：存在未知 critical 标签，RFC 8659 强制所有 CA 拒绝签发。`;
+  } else if (certType === 'wildcard') {
+    if (!hasIssue && !hasIssueWild) {
+      decision = `ALLOW（无限制）：未配置 issue/issuewild 记录，${ca} 允许签发通配符证书。`;
+    } else {
+      const active = hasIssueWild ? wildCAs : issueCAs;
+      decision = active.includes(ca)
+        ? `ALLOW：${ca} 在生效的 ${hasIssueWild ? 'issuewild' : 'issue(回退)'} 授权列表中，允许签发通配符证书。`
+        : `DENY：${ca} 不在生效的 ${hasIssueWild ? 'issuewild' : 'issue'} 授权列表中，拒绝签发通配符证书。`;
+    }
+  } else {
+    // RFC 8659 §4.2-4.3: issuewild does NOT constrain standard (non-wildcard) certificates
+    if (!hasIssue) {
+      decision = `ALLOW（无限制）：未配置 issue 记录（RFC 8659 规定 issuewild 仅约束通配符证书），${ca} 允许签发标准证书。`;
+    } else {
+      decision = issueCAs.includes(ca)
+        ? `ALLOW：${ca} 在 issue 授权列表中，允许签发标准证书。`
+        : `DENY：${ca} 不在 issue 授权列表中，拒绝签发标准证书。`;
+    }
+  }
+  return { findings, decision };
+}
+
+function update() {
+  const { findings, decision } = auditAndSimulate(
+    document.getElementById('caaIn').value,
+    document.getElementById('caTest').value,
+    document.getElementById('certType').value
+  );
+  const sim = document.getElementById('simOut');
+  sim.textContent = '签发策略模拟结果：' + decision;
+  sim.className = 'finding ' + (decision.startsWith('ALLOW') ? 'OK' : 'MEDIUM');
+  const out = document.getElementById('auditOut');
+  const list = findings.length ? findings : [{ sev: 'OK', msg: 'RFC 8659 安全审计通过：无高危或中危配置缺陷。' }];
+  out.innerHTML = list.map(f => `<div class="finding ${escapeHtml(f.sev)}"><strong>[${escapeHtml(f.sev)}]</strong> ${escapeHtml(f.msg)}</div>`).join('');
+}
+['caaIn', 'caTest', 'certType'].forEach(id => document.getElementById(id).addEventListener('input', update));
+update();
+</script>
+</body>
+</html>

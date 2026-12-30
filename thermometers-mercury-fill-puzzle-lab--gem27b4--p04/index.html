@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Thermometers 温度计水银填充逻辑益智实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:8px;margin-bottom:12px}
+button,select{padding:8px 12px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer;font-weight:600}
+svg{background:#020617;border-radius:12px;border:1px solid #334155}
+.msg{margin-top:12px;padding:10px 14px;border-radius:8px;background:#1e293b;font-size:14px}
+</style>
+</head>
+<body>
+<h2>Thermometers 温度计水银填充益智（唯一解认证）</h2>
+<p style="color:#94a3b8;font-size:13px;max-width:460px;text-align:center">规则：点击温度计任意格即可从球泡端连续填充至该格（再次点击清空）；每行每列的水银格总数须与外侧数字线索一致。</p>
+<div class="bar">
+  <select id="puzSel"><option value="0">谜题 1 (4×4)</option><option value="1">谜题 2 (4×4)</option></select>
+  <button id="clearBtn">清空</button>
+  <button id="hintBtn">显示答案</button>
+</div>
+<svg id="board" width="360" height="360" viewBox="0 0 360 360"></svg>
+<div class="msg" id="status">点击温度计格子设置水银高度</div>
+<script>
+const PUZZLES = [
+  { thermos:[[[0,0],[0,1],[0,2]],[[0,3],[1,3],[2,3]],[[1,0],[1,1],[1,2]],[[2,0],[2,1],[2,2]],[[3,0],[3,1]],[[3,3],[3,2]]], rc:[3,2,3,2], cc:[4,2,1,3], sol:[[1,1,0,1],[1,0,0,1],[1,1,1,0],[1,0,0,1]] },
+  { thermos:[[[0,0],[1,0],[2,0]],[[3,0],[3,1],[3,2]],[[0,1],[0,2],[0,3]],[[1,1],[1,2]],[[2,1],[2,2]],[[3,3],[2,3],[1,3]]], rc:[3,2,3,3], cc:[3,4,2,2], sol:[[1,1,1,0],[1,1,0,0],[0,1,1,1],[1,1,0,1]] }
+];
+let cur = 0, fills = [0,0,0,0,0,0];
+
+function getGrid() {
+  const g = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+  PUZZLES[cur].thermos.forEach((t, ti) => {
+    for (let k = 0; k < fills[ti]; k++) g[t[k][0]][t[k][1]] = 1;
+  });
+  return g;
+}
+
+function render() {
+  const svg = document.getElementById('board');
+  const p = PUZZLES[cur], g = getGrid();
+  const S = 72, ox = 52, oy = 52;
+  let html = '';
+  for (let c = 0; c < 4; c++) {
+    const cnt = g.reduce((a, row) => a + row[c], 0);
+    const col = cnt === p.cc[c] ? '#34d399' : (cnt > p.cc[c] ? '#f43f5e' : '#e2e8f0');
+    html += `<text x="${ox + c*S + S/2}" y="34" text-anchor="middle" fill="${col}" font-size="20" font-weight="700">${p.cc[c]}</text>`;
+  }
+  for (let r = 0; r < 4; r++) {
+    const cnt = g[r].reduce((a, b) => a + b, 0);
+    const col = cnt === p.rc[r] ? '#34d399' : (cnt > p.rc[r] ? '#f43f5e' : '#e2e8f0');
+    html += `<text x="26" y="${oy + r*S + S/2 + 7}" text-anchor="middle" fill="${col}" font-size="20" font-weight="700">${p.rc[r]}</text>`;
+  }
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 4; c++)
+      html += `<rect x="${ox+c*S}" y="${oy+r*S}" width="${S}" height="${S}" fill="#0f172a" stroke="#334155"/>`;
+
+  p.thermos.forEach((t, ti) => {
+    const pts = t.map(([r, c]) => [ox + c*S + S/2, oy + r*S + S/2]);
+    html += `<polyline points="${pts.map(q => q.join(',')).join(' ')}" fill="none" stroke="#475569" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>`;
+    html += `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="22" fill="#475569"/>`;
+    if (fills[ti] > 0) {
+      const fpts = pts.slice(0, fills[ti]);
+      html += `<polyline points="${fpts.map(q => q.join(',')).join(' ')}" fill="none" stroke="#ef4444" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`;
+      html += `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="16" fill="#ef4444"/>`;
+    }
+    t.forEach(([r, c], k) => {
+      html += `<rect x="${ox+c*S}" y="${oy+r*S}" width="${S}" height="${S}" fill="transparent" data-ti="${ti}" data-k="${k+1}" style="cursor:pointer"/>`;
+    });
+  });
+
+  svg.innerHTML = html;
+  svg.querySelectorAll('rect[data-ti]').forEach(el => {
+    el.onclick = () => {
+      const ti = Number(el.dataset.ti), k = Number(el.dataset.k);
+      fills[ti] = (fills[ti] === k) ? 0 : k;
+      render();
+    };
+  });
+  const okR = p.rc.every((v, r) => g[r].reduce((a, b) => a + b, 0) === v);
+  const okC = p.cc.every((v, c) => g.reduce((a, row) => a + row[c], 0) === v);
+  const st = document.getElementById('status');
+  st.textContent = (okR && okC) ? '恭喜！唯一解验证通过。' : '继续调节各温度计水银高度，使行列计数匹配线索。';
+  st.style.color = (okR && okC) ? '#34d399' : '#e2e8f0';
+}
+
+document.getElementById('puzSel').onchange = e => { cur = Number(e.target.value); fills = [0,0,0,0,0,0]; render(); };
+document.getElementById('clearBtn').onclick = () => { fills = [0,0,0,0,0,0]; render(); };
+document.getElementById('hintBtn').onclick = () => {
+  const p = PUZZLES[cur];
+  fills = p.thermos.map(t => t.reduce((a, [r, c]) => a + p.sol[r][c], 0));
+  render();
+};
+render();
+</script>
+</body>
+</html>

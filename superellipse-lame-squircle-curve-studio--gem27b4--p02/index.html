@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>超椭圆（Lamé Curve / Squircle）与 Gamma 面积积分工作室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:300px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+button{padding:6px;border:1px solid #475569;border-radius:6px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#34d399}
+</style>
+</head>
+<body>
+<h2>超椭圆 |x/a|ⁿ + |y/b|ⁿ = 1 与 Gamma 精确面积工作室</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>指数 n: <span id="nVal">4.000</span><input id="nRng" type="range" min="0.5" max="8.0" step="0.0001" value="4.0000"></label>
+    <label>半轴 a: <span id="aVal">1.40</span><input id="aRng" type="range" min="0.5" max="2.0" step="0.05" value="1.40"></label>
+    <label>半轴 b: <span id="bVal">1.10</span><input id="bRng" type="range" min="0.5" max="2.0" step="0.05" value="1.10"></label>
+    <div class="btns">
+      <button onclick="setPreset(2/3)">星形线 n=2/3</button>
+      <button onclick="setPreset(1.0)">菱形 n=1</button>
+      <button onclick="setPreset(2.0)">椭圆 n=2</button>
+      <button onclick="setPreset(4.0)">Squircle n=4</button>
+    </div>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="620" height="500"></canvas>
+</div>
+<script>
+function gamma(z) {
+  const p = [
+    676.5203681218851, -1259.1392167224028, 771.32342877765313,
+    -176.61502916214059, 12.507343278686905, -0.13857109526572012,
+    9.9843695780195716e-6, 1.5056327351493116e-7
+  ];
+  if (z < 0.5) return Math.PI / (Math.sin(Math.PI * z) * gamma(1 - z));
+  z -= 1;
+  let x = 0.99999999999980993;
+  for (let i = 0; i < p.length; i++) x += p[i] / (z + i + 1);
+  const t = z + p.length - 0.5;
+  return Math.sqrt(2 * Math.PI) * Math.pow(t, z + 0.5) * Math.exp(-t) * x;
+}
+
+function exactArea(a, b, n) {
+  const g1 = gamma(1 + 1 / n);
+  return 4 * a * b * (g1 * g1) / gamma(1 + 2 / n);
+}
+
+function simpsonArea(a, b, n, N = 400) {
+  const h = (Math.PI / 2) / N;
+  const f = th => {
+    const s = Math.sin(th), c = Math.cos(th);
+    const u = s * s;
+    return Math.pow(Math.max(0, 1 - Math.pow(u, n)), 1 / n) * 2 * s * c;
+  };
+  let sum = f(0) + f(Math.PI / 2);
+  for (let i = 1; i < N; i++) sum += (i % 2 ? 4 : 2) * f(i * h);
+  return 4 * a * b * (h / 3) * sum;
+}
+
+function setPreset(n) { document.getElementById('nRng').value = n.toFixed(4); draw(); }
+
+function draw() {
+  const n = Number(document.getElementById('nRng').value);
+  const a = Number(document.getElementById('aRng').value);
+  const b = Number(document.getElementById('bRng').value);
+  document.getElementById('nVal').textContent = n.toFixed(3);
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('bVal').textContent = b.toFixed(2);
+
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const ox = cv.width / 2, oy = cv.height / 2, sc = 115;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.strokeRect(ox - a * sc, oy - b * sc, 2 * a * sc, 2 * b * sc);
+  ctx.beginPath(); ctx.moveTo(20, oy); ctx.lineTo(cv.width - 20, oy); ctx.moveTo(ox, 20); ctx.lineTo(ox, cv.height - 20); ctx.stroke();
+
+  ctx.beginPath();
+  const M = 720;
+  for (let i = 0; i <= M; i++) {
+    const t = (2 * Math.PI * i) / M;
+    const ct = Math.cos(t), st = Math.sin(t);
+    const x = a * Math.sign(ct) * Math.pow(Math.abs(ct), 2 / n);
+    const y = b * Math.sign(st) * Math.pow(Math.abs(st), 2 / n);
+    if (i === 0) ctx.moveTo(ox + x * sc, oy - y * sc);
+    else ctx.lineTo(ox + x * sc, oy - y * sc);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(52,211,153,0.18)'; ctx.fill();
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.5; ctx.stroke();
+
+  const ae = exactArea(a, b, n);
+  const an = simpsonArea(a, b, n, 400);
+  const fillRatio = ae / (4 * a * b);
+  document.getElementById('stats').innerHTML =
+    `Gamma 解析面积:  ${ae.toFixed(8)}<br>` +
+    `Simpson 数值面积: ${an.toFixed(8)}<br>` +
+    `绝对误差:        ${Math.abs(ae - an).toExponential(2)}<br>` +
+    `外接矩形占比:    ${(fillRatio * 100).toFixed(2)}%<br>` +
+    `凹凸性:          ${n >= 1 ? '凸集 (Convex)' : '非凸星形 (Non-convex)'}`;
+}
+
+['nRng', 'aRng', 'bRng'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>
