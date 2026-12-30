@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pehlivan-Wei 3D Chaos Attractor Lab (2010)</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:1fr 320px; gap:20px; }
+  @media(max-width:860px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .sub { font-size:0.84rem; color:var(--muted); margin-bottom:12px; line-height:1.45; }
+  canvas { width:100%; height:540px; background:#070a0f; border:1px solid var(--border); border-radius:8px; display:block; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.84rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl label span { color:var(--text); font-family:monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .metrics { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.8rem; line-height:1.65; margin-top:12px; }
+  .row { display:flex; justify-content:space-between; }
+  .k { color:var(--muted); } .v { color:var(--green); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Pehlivan-Wei 3D Chaos Attractor Lab (2010)</h1>
+    <p class="sub">ODE: dx/dt = y − yz, dy/dt = y + yz − ax, dz/dt = b − xy − y². RK4 (dt=0.01) + step-0 Benettin transient renormalization.</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:12px;">Parameters &amp; 3D View</h2>
+    <div class="ctrl"><label>Parameter a <span id="vA">2.00</span></label><input id="sA" type="range" min="1.8" max="2.2" step="0.05" value="2.0"></div>
+    <div class="ctrl"><label>Parameter b <span id="vB">2.00</span></label><input id="sB" type="range" min="1.8" max="2.2" step="0.05" value="2.0"></div>
+    <div class="ctrl"><label>Yaw Angle (deg) <span id="vYaw">38°</span></label><input id="sYaw" type="range" min="-180" max="180" step="2" value="38"></div>
+    <div class="ctrl"><label>Pitch Angle (deg) <span id="vPitch">24°</span></label><input id="sPitch" type="range" min="-85" max="85" step="2" value="24"></div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const els = {
+    a: document.getElementById('sA'), b: document.getElementById('sB'),
+    yaw: document.getElementById('sYaw'), pitch: document.getElementById('sPitch'),
+    vA: document.getElementById('vA'), vB: document.getElementById('vB'),
+    vYaw: document.getElementById('vYaw'), vPitch: document.getElementById('vPitch'),
+    metrics: document.getElementById('metrics')
+  };
+
+  function deriv(x, y, z, a, b) { return [y - y * z, y + y * z - a * x, b - x * y - y * y]; }
+  function rk4(s, dt, a, b) {
+    const [x, y, z] = s;
+    const k1 = deriv(x, y, z, a, b);
+    const k2 = deriv(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2], a, b);
+    const k3 = deriv(x + 0.5 * dt * k2[0], y + 0.5 * dt * k2[1], z + 0.5 * dt * k2[2], a, b);
+    const k4 = deriv(x + dt * k3[0], y + dt * k3[1], z + dt * k3[2], a, b);
+    return [
+      x + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+      y + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+      z + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2])
+    ];
+  }
+
+  function simulate(a, b) {
+    const dt = 0.01, trans = 2000, steps = 8000, eps = 1e-7;
+    let s = [0.5, 0.5, 0.5], sp = [0.5 + eps, 0.5, 0.5];
+    let lsum = 0, maxR = 0;
+    const pts = [];
+    for (let i = 0; i < trans + steps; i++) {
+      s = rk4(s, dt, a, b); sp = rk4(sp, dt, a, b);
+      const r = Math.hypot(s[0], s[1], s[2]);
+      if (!Number.isFinite(r) || r > 100) return { pts, lam: NaN, maxR: Infinity };
+      if (r > maxR) maxR = r;
+      const dx = sp[0] - s[0], dy = sp[1] - s[1], dz = sp[2] - s[2];
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > 0) {
+        if (i >= trans) lsum += Math.log(dist / eps);
+        const sc = eps / dist;
+        sp = [s[0] + dx * sc, s[1] + dy * sc, s[2] + dz * sc];
+      }
+      if (i >= trans) pts.push(s);
+    }
+    return { pts, lam: lsum / (steps * dt), maxR };
+  }
+
+  let cache = { key: '', data: null };
+  function render() {
+    const a = parseFloat(els.a.value), b = parseFloat(els.b.value);
+    const yaw = parseFloat(els.yaw.value) * Math.PI / 180;
+    const pitch = parseFloat(els.pitch.value) * Math.PI / 180;
+    els.vA.textContent = a.toFixed(2); els.vB.textContent = b.toFixed(2);
+    els.vYaw.textContent = `${els.yaw.value}°`; els.vPitch.textContent = `${els.pitch.value}°`;
+    const key = `${a}|${b}`;
+    if (cache.key !== key) cache = { key, data: simulate(a, b) };
+    const { pts, lam, maxR } = cache.data;
+
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const scale = 32, ox = W / 2, oy = H / 2 + 20;
+    ctx.lineWidth = 1.05;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0, z0] = pts[i - 1], [x1, y1, z1] = pts[i];
+      const rx0 = x0 * cy - y0 * sy, ry0 = x0 * sy + y0 * cy;
+      const px0 = ox + rx0 * scale, py0 = oy - ((z0 - 1.5) * cp - ry0 * sp) * scale;
+      const rx1 = x1 * cy - y1 * sy, ry1 = x1 * sy + y1 * cy;
+      const px1 = ox + rx1 * scale, py1 = oy - ((z1 - 1.5) * cp - ry1 * sp) * scale;
+      ctx.strokeStyle = `hsla(${(190 + (i / pts.length) * 150).toFixed(0)}, 85%, 60%, 0.72)`;
+      ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(px1, py1); ctx.stroke();
+    }
+    const rows = [
+      ['Lyapunov λ₁ (Benettin)', Number.isFinite(lam) ? lam.toFixed(4) : 'NaN'],
+      ['Regime', lam > 0.005 ? 'Chaotic (λ₁ > 0)' : 'Periodic / Bounded'],
+      ['Max Radius ‖x‖₂', maxR.toFixed(3)],
+      ['Trajectory Points', String(pts.length)],
+      ['Integrator', 'RK4 (dt = 0.01)']
+    ];
+    els.metrics.textContent = '';
+    for (const [k, v] of rows) {
+      const d = document.createElement('div'); d.className = 'row';
+      const sk = document.createElement('span'); sk.className = 'k'; sk.textContent = k;
+      const sv = document.createElement('span'); sv.className = 'v'; sv.textContent = v;
+      d.append(sk, sv); els.metrics.appendChild(d);
+    }
+  }
+  [els.a, els.b, els.yaw, els.pitch].forEach(el => el.addEventListener('input', render));
+  render();
+})();
+</script>
+</body>
+</html>

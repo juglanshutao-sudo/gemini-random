@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Newton's Serpentine Cubic Curve Studio (1701)</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --gold:#f0b429; --green:#3fb950; --pink:#f778ba; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:20px; }
+  @media(max-width:880px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .sub { font-size:0.84rem; color:var(--muted); margin-bottom:12px; line-height:1.45; }
+  canvas { width:100%; height:540px; background:#090d12; border:1px solid var(--border); border-radius:8px; display:block; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.84rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl label span { color:var(--text); font-family:monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .checks { display:flex; flex-direction:column; gap:8px; margin:12px 0; font-size:0.84rem; }
+  .checks label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .metrics { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.8rem; line-height:1.65; }
+  .row { display:flex; justify-content:space-between; gap:8px; }
+  .k { color:var(--muted); } .v { color:var(--green); text-align:right; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Newton's Serpentine Cubic Studio (1701)</h1>
+    <p class="sub">Cartesian: y = (a·b·x) / (x² + a²) · Extrema at (±a, ±b/2) · Three collinear inflection points at (0,0) and (±a√3, ±b√3/4) · Exact integral area ∫₀ˣ⁰ y dx = (ab/2)·ln(1 + x₀²/a²).</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:12px;">Parameters &amp; Quadrature</h2>
+    <div class="ctrl"><label>Horizontal scale a <span id="vA">1.40</span></label><input id="sA" type="range" min="0.4" max="3.0" step="0.05" value="1.4"></div>
+    <div class="ctrl"><label>Vertical amplitude b <span id="vB">3.20</span></label><input id="sB" type="range" min="0.8" max="5.0" step="0.1" value="3.2"></div>
+    <div class="ctrl"><label>Integral cutoff x₀ <span id="vX0">2.60</span></label><input id="sX0" type="range" min="0.2" max="5.0" step="0.05" value="2.6"></div>
+    <div class="checks">
+      <label><input id="cInf" type="checkbox" checked> Show collinear inflection line y = (b / 4a)·x</label>
+      <label><input id="cExt" type="checkbox" checked> Show extrema (±a, ±b/2) &amp; inflections</label>
+      <label><input id="cArea" type="checkbox" checked> Shade integrated area [0, x₀]</label>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const els = {
+    a: document.getElementById('sA'), b: document.getElementById('sB'), x0: document.getElementById('sX0'),
+    vA: document.getElementById('vA'), vB: document.getElementById('vB'), vX0: document.getElementById('vX0'),
+    inf: document.getElementById('cInf'), ext: document.getElementById('cExt'), area: document.getElementById('cArea'),
+    metrics: document.getElementById('metrics')
+  };
+
+  function yVal(x, a, b) { return (a * b * x) / (x * x + a * a); }
+  function exactArea(a, b, x0) { return 0.5 * a * b * Math.log(1 + (x0 * x0) / (a * a)); }
+  function simpsonArea(a, b, x0, n) {
+    const h = x0 / n;
+    let s = yVal(0, a, b) + yVal(x0, a, b);
+    for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * yVal(i * h, a, b);
+    return (h / 3) * s;
+  }
+
+  function render() {
+    const a = parseFloat(els.a.value), b = parseFloat(els.b.value), x0 = parseFloat(els.x0.value);
+    els.vA.textContent = a.toFixed(2); els.vB.textContent = b.toFixed(2); els.vX0.textContent = x0.toFixed(2);
+
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const scale = 68, ox = W / 2, oy = H / 2;
+    const toX = (x) => ox + x * scale;
+    const toY = (y) => oy - y * scale;
+
+    ctx.strokeStyle = '#1b222c'; ctx.lineWidth = 1;
+    for (let gx = -6; gx <= 6; gx++) { ctx.beginPath(); ctx.moveTo(toX(gx), 0); ctx.lineTo(toX(gx), H); ctx.stroke(); }
+    for (let gy = -4; gy <= 4; gy++) { ctx.beginPath(); ctx.moveTo(0, toY(gy)); ctx.lineTo(W, toY(gy)); ctx.stroke(); }
+    ctx.strokeStyle = '#3b434d'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+    if (els.area.checked) {
+      ctx.fillStyle = 'rgba(63, 185, 80, 0.22)';
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(0));
+      for (let i = 0; i <= 140; i++) {
+        const x = (x0 * i) / 140;
+        ctx.lineTo(toX(x), toY(yVal(x, a, b)));
+      }
+      ctx.lineTo(toX(x0), toY(0));
+      ctx.closePath(); ctx.fill();
+    }
+
+    if (els.inf.checked) {
+      ctx.strokeStyle = 'rgba(247, 120, 186, 0.65)';
+      ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
+      const slope = b / (4 * a);
+      ctx.beginPath(); ctx.moveTo(toX(-6), toY(-6 * slope)); ctx.lineTo(toX(6), toY(6 * slope)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    for (let i = 0; i <= 360; i++) {
+      const x = -5.6 + (11.2 * i) / 360;
+      const y = yVal(x, a, b);
+      if (i === 0) ctx.moveTo(toX(x), toY(y)); else ctx.lineTo(toX(x), toY(y));
+    }
+    ctx.stroke();
+
+    if (els.ext.checked) {
+      const dot = (x, y, col) => {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(toX(x), toY(y), 5, 0, Math.PI * 2); ctx.fill();
+      };
+      dot(a, b / 2, '#f0b429'); dot(-a, -b / 2, '#f0b429');
+      const ix = a * Math.sqrt(3), iy = (Math.sqrt(3) / 4) * b;
+      dot(0, 0, '#f778ba'); dot(ix, iy, '#f778ba'); dot(-ix, -iy, '#f778ba');
+    }
+
+    const aEx = exactArea(a, b, x0), aSi = simpsonArea(a, b, x0, 200);
+    const rows = [
+      ['Global Max (+a, +b/2)', `(${a.toFixed(2)}, ${(b / 2).toFixed(3)})`],
+      ['Inflection (±a√3, ±b√3/4)', `(±${(a * Math.sqrt(3)).toFixed(3)}, ±${(b * Math.sqrt(3) / 4).toFixed(3)})`],
+      ['Origin Slope y\'(0) = b/a', (b / a).toFixed(4)],
+      ['Inflection Line Slope b/(4a)', (b / (4 * a)).toFixed(4)],
+      ['Exact Area [0, x₀]', aEx.toFixed(8)],
+      ['Simpson (n=200) Area', aSi.toFixed(8)],
+      ['Quadrature |Error|', Math.abs(aEx - aSi).toExponential(2)]
+    ];
+    els.metrics.textContent = '';
+    for (const [k, v] of rows) {
+      const d = document.createElement('div'); d.className = 'row';
+      const sk = document.createElement('span'); sk.className = 'k'; sk.textContent = k;
+      const sv = document.createElement('span'); sv.className = 'v'; sv.textContent = v;
+      d.append(sk, sv); els.metrics.appendChild(d);
+    }
+  }
+
+  ['input', 'change'].forEach(ev => {
+    [els.a, els.b, els.x0, els.inf, els.ext, els.area].forEach(el => el.addEventListener(ev, render));
+  });
+  render();
+})();
+</script>
+</body>
+</html>
