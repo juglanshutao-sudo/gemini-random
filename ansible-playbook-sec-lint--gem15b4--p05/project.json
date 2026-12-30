@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "ansible-playbook-sec-lint--gem15b4--p05",
+  "batch_id": "20261230-gem-15b4",
+  "name": "Zero-Dependency Ansible Playbook Security & Idempotency Auditor",
+  "category": "C",
+  "category_name": "工程审计与开发工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "ansible_sec_lint.py",
+  "summary": "Zero-dependency Python CLI auditing Ansible YAML playbooks against 7 DevSecOps rules (ANS-001..ANS-007) with play/task-scoped become/become_user tracking, explicit root privilege flagging, inline key=value module argument inspection, mixed literal+Jinja secret detection, and benign metadata suffix exclusions.",
+  "references": [
+    {
+      "title": "Red Hat Ansible Official Documentation — Ansible-Lint Rules",
+      "url": "https://ansible.readthedocs.io/projects/lint/rules/"
+    },
+    {
+      "title": "Red Hat Ansible Documentation — Using Ansible Vault for Secrets",
+      "url": "https://docs.ansible.com/ansible/latest/vault_guide/index.html"
+    },
+    {
+      "title": "OWASP Infrastructure as Code Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 224 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-15b4 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable ansible_sec_lint.py prototype and passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "Scoped become/become_user per play/task block and flagged become_user: root; excluded benign secret metadata suffixes (_file, _path, _ttl, etc.) while catching mixed hardcoded+Jinja secrets; extended ANS-001/003/005/006 to quoted booleans, inline key=value args, special-bit modes (4777/2777/1777/0776/0667), and | sudo /bin/bash while ignoring - name: lines."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Infrastructure and SRE teams routinely deploy Ansible playbooks in CI/CD pipelines where disabled TLS checks (validate_certs: no), hardcoded secrets, world-writable modes, or unscoped root escalation introduce production vulnerabilities; teams need a fast zero-dependency pre-commit linter."
+}

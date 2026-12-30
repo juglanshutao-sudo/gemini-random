@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Nonogram (Picross) Constraint Puzzle &amp; Line-Solver Lab (P04)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#a78bfa; --ok:#22c55e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:295px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:18px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  select, button { width:100%; background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:8px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .status { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.5; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; overflow:auto; }
+  table { border-collapse:collapse; user-select:none; }
+  th { font-family:ui-monospace,monospace; font-size:13px; padding:4px 7px; color:#cbd5e1; }
+  th.ok { color:var(--ok); }
+  td.cell { width:44px; height:44px; border:1px solid #334155; background:#0f172a; text-align:center; cursor:pointer; font-size:18px; font-weight:700; color:#64748b; }
+  td.cell.filled { background:#a78bfa; border-color:#c4b5fd; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Nonogram Solver Lab</h1>
+  <p class="sub">Left-click to fill, right-click (or Shift+click) to mark ×. Use the constraint-propagation Line Solver to step logical deductions.</p>
+  <select id="lvlSel">
+    <option value="0">Level 1 — 5×5 Heart (Unique)</option>
+    <option value="1">Level 2 — 7×7 Anchor (Unique)</option>
+    <option value="2">Level 3 — 8×8 Rocket (Unique)</option>
+  </select>
+  <button id="stepBtn">Line-Solver Step (Deduce)</button>
+  <button id="clearBtn">Clear Board</button>
+  <button id="solveBtn">Reveal Verified Solution</button>
+  <div class="status" id="status">Fill cells to match all row and column run-length clues.</div>
+</aside>
+<main><div id="gridHost"></div></main>
+<script>
+const $ = id => document.getElementById(id);
+
+const PUZZLES = [
+  {
+    name: '5x5 Heart',
+    grid: [
+      [0,1,0,1,0],
+      [1,1,1,1,1],
+      [1,1,1,1,1],
+      [0,1,1,1,0],
+      [0,0,1,0,0],
+    ],
+  },
+  {
+    name: '7x7 Anchor',
+    grid: [
+      [0,0,1,1,1,0,0],
+      [0,0,1,0,1,0,0],
+      [0,0,0,1,0,0,0],
+      [0,1,1,1,1,1,0],
+      [0,0,0,1,0,0,0],
+      [1,0,0,1,0,0,1],
+      [0,1,1,1,1,1,0],
+    ],
+  },
+  {
+    name: '8x8 Rocket',
+    grid: [
+      [0,0,0,1,1,0,0,0],
+      [0,0,1,1,1,1,0,0],
+      [0,0,1,0,0,1,0,0],
+      [0,0,1,1,1,1,0,0],
+      [0,1,1,1,1,1,1,0],
+      [1,1,0,1,1,0,1,1],
+      [1,0,0,1,1,0,0,1],
+      [0,0,1,0,0,1,0,0],
+    ],
+  },
+];
+
+function lineRuns(arr) {
+  const runs = [];
+  let c = 0;
+  for (const v of arr) {
+    if (v === 1) c++;
+    else if (c > 0) { runs.push(c); c = 0; }
+  }
+  if (c > 0) runs.push(c);
+  return runs.length ? runs : [0];
+}
+
+function getClues(grid) {
+  const C = grid[0].length;
+  return {
+    rows: grid.map(lineRuns),
+    cols: Array.from({ length: C }, (_, c) => lineRuns(grid.map(row => row[c]))),
+  };
+}
+
+function eqArr(a, b) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+// Generate all valid 0/1 placements matching clue runs and current known state (0=unknown,1=filled,2=empty)
+function validLineAssignments(len, clue, cur) {
+  const results = [];
+  const runs = clue.length === 1 && clue[0] === 0 ? [] : clue;
+  const line = Array(len).fill(0);
+  function bt(runIdx, pos) {
+    if (runIdx === runs.length) {
+      for (let i = pos; i < len; i++) { if (cur[i] === 1) return; line[i] = 0; }
+      results.push([...line]);
+      return;
+    }
+    const rLen = runs[runIdx];
+    const remMin = runs.slice(runIdx + 1).reduce((a, b) => a + b + 1, 0);
+    for (let start = pos; start + rLen + remMin <= len; start++) {
+      let ok = true;
+      for (let i = pos; i < start; i++) { if (cur[i] === 1) { ok = false; break; } line[i] = 0; }
+      if (!ok) break;
+      for (let i = start; i < start + rLen; i++) { if (cur[i] === 2) { ok = false; break; } line[i] = 1; }
+      if (ok && start + rLen < len) {
+        if (cur[start + rLen] === 1) ok = false;
+        else line[start + rLen] = 0;
+      }
+      if (ok) bt(runIdx + 1, start + rLen + 1);
+    }
+  }
+  bt(0, 0);
+  return results;
+}
+
+function deduceOneStep(puzzle, state) {
+  const clues = getClues(puzzle.grid);
+  const R = puzzle.grid.length, C = puzzle.grid[0].length;
+  // Try rows first, then cols, to find any cell forced to 1 or 2 across all valid assignments
+  for (let r = 0; r < R; r++) {
+    const valid = validLineAssignments(C, clues.rows[r], state[r]);
+    if (!valid.length) continue;
+    for (let c = 0; c < C; c++) {
+      if (state[r][c] !== 0) continue;
+      if (valid.every(v => v[c] === 1)) { state[r][c] = 1; return `Row ${r + 1}, Col ${c + 1} forced FILLED`; }
+      if (valid.every(v => v[c] === 0)) { state[r][c] = 2; return `Row ${r + 1}, Col ${c + 1} forced EMPTY (×)`; }
+    }
+  }
+  for (let c = 0; c < C; c++) {
+    const colState = state.map(row => row[c]);
+    const valid = validLineAssignments(R, clues.cols[c], colState);
+    if (!valid.length) continue;
+    for (let r = 0; r < R; r++) {
+      if (state[r][c] !== 0) continue;
+      if (valid.every(v => v[r] === 1)) { state[r][c] = 1; return `Col ${c + 1}, Row ${r + 1} forced FILLED`; }
+      if (valid.every(v => v[r] === 0)) { state[r][c] = 2; return `Col ${c + 1}, Row ${r + 1} forced EMPTY (×)`; }
+    }
+  }
+  return null;
+}
+
+let curIdx = 0, board = [];
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  board = PUZZLES[idx].grid.map(row => row.map(() => 0));
+  render();
+}
+
+function evaluate(puzzle, state) {
+  const clues = getClues(puzzle.grid);
+  const R = puzzle.grid.length, C = puzzle.grid[0].length;
+  const rowOk = Array.from({ length: R }, (_, r) => eqArr(lineRuns(state[r].map(v => v === 1 ? 1 : 0)), clues.rows[r]));
+  const colOk = Array.from({ length: C }, (_, c) => eqArr(lineRuns(state.map(row => row[c] === 1 ? 1 : 0)), clues.cols[c]));
+  return { clues, rowOk, colOk, solved: rowOk.every(Boolean) && colOk.every(Boolean) };
+}
+
+function render(customNote) {
+  const pz = PUZZLES[curIdx];
+  const ev = evaluate(pz, board);
+  const R = pz.grid.length, C = pz.grid[0].length;
+  const tbl = document.createElement('table');
+
+  const hdr = document.createElement('tr');
+  hdr.appendChild(document.createElement('th'));
+  for (let c = 0; c < C; c++) {
+    const th = document.createElement('th');
+    th.className = ev.colOk[c] ? 'ok' : '';
+    th.innerHTML = ev.clues.cols[c].join('<br>');
+    hdr.appendChild(th);
+  }
+  tbl.appendChild(hdr);
+
+  for (let r = 0; r < R; r++) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.style.textAlign = 'right';
+    th.className = ev.rowOk[r] ? 'ok' : '';
+    th.textContent = ev.clues.rows[r].join(' ');
+    tr.appendChild(th);
+
+    for (let c = 0; c < C; c++) {
+      const td = document.createElement('td');
+      td.className = 'cell' + (board[r][c] === 1 ? ' filled' : '');
+      td.textContent = board[r][c] === 2 ? '×' : '';
+      td.addEventListener('click', e => {
+        if (e.shiftKey) board[r][c] = board[r][c] === 2 ? 0 : 2;
+        else board[r][c] = board[r][c] === 1 ? 0 : 1;
+        render();
+      });
+      td.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        board[r][c] = board[r][c] === 2 ? 0 : 2;
+        render();
+      });
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+  const host = $('gridHost');
+  host.innerHTML = '';
+  host.appendChild(tbl);
+  const doneLines = ev.rowOk.filter(Boolean).length + ev.colOk.filter(Boolean).length;
+  $('status').textContent = ev.solved
+    ? `Solved ${pz.name}! All ${R + C}/${R + C} row & column constraints satisfied.`
+    : (customNote || `Satisfied lines: ${doneLines} / ${R + C}`);
+}
+
+$('lvlSel').addEventListener('change', e => loadPuzzle(parseInt(e.target.value, 10)));
+$('clearBtn').addEventListener('click', () => loadPuzzle(curIdx));
+$('stepBtn').addEventListener('click', () => {
+  const note = deduceOneStep(PUZZLES[curIdx], board);
+  render(note ? `Solver step: ${note}` : 'No forced single-line deduction available from current board state.');
+});
+$('solveBtn').addEventListener('click', () => {
+  board = PUZZLES[curIdx].grid.map(r => r.map(v => v));
+  render();
+});
+loadPuzzle(0);
+</script>
+</body>
+</html>

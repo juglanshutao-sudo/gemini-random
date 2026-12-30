@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hilbert, Moore &amp; Z-Order Space-Filling Curve Locality Studio (P02)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#22d3ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:315px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+  h1 { margin:0; font-size:17px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  select, input[type=range], button { width:100%; margin-top:4px; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:7px 9px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  .stat b { color:var(--accent); }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:12px; max-width:100%; max-height:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Space-Filling Curve Studio</h1>
+  <p class="sub">Compare 2D-to-1D spatial locality of Hilbert, Moore (closed loop), and Morton Z-Order curves for spatial indexing.</p>
+  <div>
+    <label>Curve Family</label>
+    <select id="curve">
+      <option value="hilbert">Hilbert Curve (Continuous)</option>
+      <option value="moore">Moore Curve (Closed Loop)</option>
+      <option value="morton">Morton Z-Order (Bit-Interleave)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Recursion Order</span><span id="orderVal">4</span></label>
+    <input id="order" type="range" min="1" max="6" value="4">
+  </div>
+  <div>
+    <label><span>Reveal Progress</span><span id="progVal">100%</span></label>
+    <input id="prog" type="range" min="5" max="100" value="100">
+  </div>
+  <button id="animBtn">Animate Traversal</button>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="760" height="760"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+let animId = null;
+
+function stopAnim() {
+  if (animId !== null) {
+    cancelAnimationFrame(animId);
+    animId = null;
+    $('animBtn').textContent = 'Animate Traversal';
+  }
+}
+
+function rot(n, x, y, rx, ry) {
+  if (ry === 0) {
+    if (rx === 1) { x = n - 1 - x; y = n - 1 - y; }
+    return [y, x];
+  }
+  return [x, y];
+}
+
+function hilbertD2XY(n, d) {
+  let x = 0, y = 0, t = d;
+  for (let s = 1; s < n; s <<= 1) {
+    const rx = 1 & (t >> 1);
+    const ry = 1 & (t ^ rx);
+    [x, y] = rot(s, x, y, rx, ry);
+    x += s * rx;
+    y += s * ry;
+    t >>= 2;
+  }
+  return [x, y];
+}
+
+function mortonD2XY(d) {
+  let x = 0, y = 0, bit = 0;
+  let t = d;
+  while (t > 0) {
+    x |= (t & 1) << bit;
+    y |= ((t >> 1) & 1) << bit;
+    t >>= 2;
+    bit++;
+  }
+  return [x, y];
+}
+
+function generatePoints(type, order) {
+  const n = 1 << order;
+  const total = n * n;
+  const pts = [];
+  if (type === 'hilbert') {
+    for (let d = 0; d < total; d++) pts.push(hilbertD2XY(n, d));
+  } else if (type === 'morton') {
+    for (let d = 0; d < total; d++) pts.push(mortonD2XY(d));
+  } else {
+    if (order === 1) return [[0, 1], [0, 0], [1, 0], [1, 1]];
+    const half = n >> 1;
+    const qTotal = half * half;
+    for (let q = 0; q < 4; q++) {
+      for (let d = 0; d < qTotal; d++) {
+        const [hx, hy] = hilbertD2XY(half, d);
+        let x, y;
+        if (q === 0) { x = half - 1 - hy; y = hx; }
+        else if (q === 1) { x = half - 1 - hy; y = half + hx; }
+        else if (q === 2) { x = half + hy; y = n - 1 - hx; }
+        else { x = half + hy; y = half - 1 - hx; }
+        pts.push([x, y]);
+      }
+    }
+  }
+  return pts;
+}
+
+function localityMetrics(pts, n, isClosed) {
+  let jumpSum = 0, maxJump = 0, unitSteps = 0;
+  const edgeCount = isClosed ? pts.length : Math.max(1, pts.length - 1);
+  for (let i = 1; i < pts.length; i++) {
+    const dist = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    jumpSum += dist;
+    if (dist > maxJump) maxJump = dist;
+    if (Math.abs(dist - 1) < 1e-6) unitSteps++;
+  }
+  if (isClosed && pts.length > 2) {
+    const dist = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+    jumpSum += dist;
+    if (dist > maxJump) maxJump = dist;
+    if (Math.abs(dist - 1) < 1e-6) unitSteps++;
+  }
+  const lo = Math.floor(n / 4), hi = Math.max(lo + 1, Math.floor((3 * n) / 4));
+  let runs = 0, prevIn = false;
+  for (const [x, y] of pts) {
+    const inside = x >= lo && x < hi && y >= lo && y < hi;
+    if (inside && !prevIn) runs++;
+    prevIn = inside;
+  }
+  return {
+    meanStep: jumpSum / edgeCount,
+    maxJump,
+    unitPct: (unitSteps / edgeCount) * 100,
+    boxRuns: runs,
+  };
+}
+
+function render() {
+  const type = $('curve').value;
+  const order = parseInt($('order').value, 10);
+  const prog = parseInt($('prog').value, 10);
+  $('orderVal').textContent = `${order} (${1 << order}×${1 << order})`;
+  $('progVal').textContent = `${prog}%`;
+
+  const n = 1 << order;
+  const pts = generatePoints(type, order);
+  const isClosed = type === 'moore';
+  const metrics = localityMetrics(pts, n, isClosed);
+  const drawCount = Math.max(2, Math.floor(pts.length * (prog / 100)));
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const pad = 34;
+  const cell = (cv.width - 2 * pad) / n;
+
+  const lo = Math.floor(n / 4), hi = Math.max(lo + 1, Math.floor((3 * n) / 4));
+  ctx.fillStyle = 'rgba(34,211,238,0.08)';
+  ctx.strokeStyle = 'rgba(34,211,238,0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.fillRect(pad + lo * cell, pad + (n - hi) * cell, (hi - lo) * cell, (hi - lo) * cell);
+  ctx.strokeRect(pad + lo * cell, pad + (n - hi) * cell, (hi - lo) * cell, (hi - lo) * cell);
+
+  ctx.lineWidth = Math.max(1.2, Math.min(4.0, cell * 0.22));
+  ctx.lineCap = 'round';
+  const segDraw = (x0, y0, x1, y1, hue) => {
+    ctx.strokeStyle = `hsl(${hue % 360},85%,60%)`;
+    ctx.beginPath();
+    ctx.moveTo(pad + (x0 + 0.5) * cell, pad + (n - 1 - y0 + 0.5) * cell);
+    ctx.lineTo(pad + (x1 + 0.5) * cell, pad + (n - 1 - y1 + 0.5) * cell);
+    ctx.stroke();
+  };
+  for (let i = 1; i < drawCount; i++) {
+    segDraw(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], (i / pts.length) * 280 + 180);
+  }
+  if (isClosed && prog === 100 && pts.length > 2) {
+    segDraw(pts[pts.length - 1][0], pts[pts.length - 1][1], pts[0][0], pts[0][1], 180);
+  }
+
+  $('stats').innerHTML = `
+    <div>Grid Cells: <b>${pts.length.toLocaleString()}</b>${isClosed ? ' (closed loop)' : ''}</div>
+    <div>Mean Step Length: <b>${metrics.meanStep.toFixed(3)}</b></div>
+    <div>Max Jump Distance: <b>${metrics.maxJump.toFixed(2)}</b></div>
+    <div>Unit-Step Adjacency: <b>${metrics.unitPct.toFixed(1)}%</b></div>
+    <div>Central Box 1D Runs: <b>${metrics.boxRuns}</b> (fewer = better index)</div>
+  `;
+}
+
+$('animBtn').addEventListener('click', () => {
+  if (animId !== null) { stopAnim(); return; }
+  let p = 5;
+  $('animBtn').textContent = 'Stop Animation';
+  const step = () => {
+    p += 1.2;
+    if (p > 100) p = 100;
+    $('prog').value = Math.round(p);
+    render();
+    if (p < 100) animId = requestAnimationFrame(step);
+    else stopAnim();
+  };
+  animId = requestAnimationFrame(step);
+});
+
+['curve', 'order', 'prog'].forEach(id => $(id).addEventListener('input', () => { stopAnim(); render(); }));
+render();
+</script>
+</body>
+</html>

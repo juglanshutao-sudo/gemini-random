@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Coupled Pendulums &amp; Normal Modes Beat Simulator (P09)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --a:#38bdf8; --b:#f472b6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:310px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; overflow-y:auto; }
+  h1 { margin:0; font-size:17px; color:var(--a); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  select, input[type=range], button { width:100%; margin-top:4px; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:7px 9px; font-size:13px; cursor:pointer; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  .stat b { color:var(--a); }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:14px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Coupled Pendulums Lab</h1>
+  <p class="sub">RK4 integration of two pendulums coupled at bob length L by a spring: symmetric mode ω₁ = √(g/L), antisymmetric mode ω₂ = √(g/L + 2k/m), and energy-transfer beat period.</p>
+  <div>
+    <label>Initial Condition Preset</label>
+    <select id="preset">
+      <option value="beat">Beat Transfer (θ₁=0.35, θ₂=0)</option>
+      <option value="sym">Symmetric Mode (θ₁=0.30, θ₂=0.30)</option>
+      <option value="anti">Antisymmetric Mode (θ₁=0.30, θ₂=-0.30)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Coupling Stiffness (k/m)</span><span id="kVal">1.20 s⁻²</span></label>
+    <input id="kSlider" type="range" min="0.2" max="6.0" step="0.1" value="1.2">
+  </div>
+  <div>
+    <label><span>Pendulum Length L</span><span id="lVal">1.00 m</span></label>
+    <input id="lSlider" type="range" min="0.5" max="2.5" step="0.1" value="1.0">
+  </div>
+  <button id="pauseBtn">Pause</button>
+  <button id="resetBtn">Reset Mode</button>
+  <div class="stat" id="stats"></div>
+</aside>
+<main>
+  <canvas id="simCv" width="760" height="360"></canvas>
+  <canvas id="plotCv" width="760" height="240"></canvas>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const simCv = $('simCv'), sctx = simCv.getContext('2d');
+const plotCv = $('plotCv'), pctx = plotCv.getContext('2d');
+const G = 9.81;
+
+let state = [0.35, 0, 0, 0]; // [th1, w1, th2, w2]
+let history = [];
+let simT = 0, paused = false;
+let lastFrameMs = null;
+
+function params() {
+  return { km: parseFloat($('kSlider').value), L: parseFloat($('lSlider').value) };
+}
+
+function deriv(st, km, L) {
+  const [th1, w1, th2, w2] = st;
+  const gL = G / L;
+  const a1 = -gL * Math.sin(th1) - km * (th1 - th2);
+  const a2 = -gL * Math.sin(th2) - km * (th2 - th1);
+  return [w1, a1, w2, a2];
+}
+
+function rk4Step(st, dt, km, L) {
+  const k1 = deriv(st, km, L);
+  const k2 = deriv(st.map((v, i) => v + 0.5 * dt * k1[i]), km, L);
+  const k3 = deriv(st.map((v, i) => v + 0.5 * dt * k2[i]), km, L);
+  const k4 = deriv(st.map((v, i) => v + dt * k3[i]), km, L);
+  return st.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+
+function resetState() {
+  const p = $('preset').value;
+  if (p === 'sym') state = [0.30, 0, 0.30, 0];
+  else if (p === 'anti') state = [0.30, 0, -0.30, 0];
+  else state = [0.35, 0, 0.0, 0];
+  history = [];
+  simT = 0;
+  lastFrameMs = null;
+}
+
+function drawSpring(ctx, x1, y1, x2, y2, coils) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  for (let i = 1; i < coils; i++) {
+    const f = i / coils;
+    const amp = (i % 2 === 0 ? 1 : -1) * 9;
+    ctx.lineTo(x1 + dx * f + nx * amp, y1 + dy * f + ny * amp);
+  }
+  ctx.lineTo(x2, y2);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function render(nowMs) {
+  const { km, L } = params();
+  $('kVal').textContent = `${km.toFixed(2)} s⁻²`;
+  $('lVal').textContent = `${L.toFixed(2)} m`;
+
+  if (lastFrameMs === null) lastFrameMs = nowMs;
+  const elapsedSec = Math.min(0.05, Math.max(0.0, (nowMs - lastFrameMs) / 1000));
+  lastFrameMs = nowMs;
+
+  if (!paused && elapsedSec > 0) {
+    // Substep RK4 with refresh-rate-independent dt <= 0.008 s
+    const subSteps = Math.max(1, Math.ceil(elapsedSec / 0.008));
+    const dt = elapsedSec / subSteps;
+    for (let s = 0; s < subSteps; s++) {
+      state = rk4Step(state, dt, km, L);
+      simT += dt;
+    }
+    history.push([simT, state[0], state[2]]);
+    if (history.length > 360) history.shift();
+  }
+
+  // Draw pendulums
+  sctx.clearRect(0, 0, simCv.width, simCv.height);
+  const pivY = 46, piv1X = 250, piv2X = 510, rodPx = 140 + L * 55;
+  sctx.strokeStyle = '#475569'; sctx.lineWidth = 4;
+  sctx.beginPath(); sctx.moveTo(150, pivY); sctx.lineTo(610, pivY); sctx.stroke();
+
+  const x1 = piv1X + rodPx * Math.sin(state[0]), y1 = pivY + rodPx * Math.cos(state[0]);
+  const x2 = piv2X + rodPx * Math.sin(state[2]), y2 = pivY + rodPx * Math.cos(state[2]);
+
+  // Spring attached at full bob (1.0L), matching deriv() and energy() ω₂ = √(g/L + 2k/m)
+  drawSpring(sctx, x1, y1, x2, y2, 16);
+
+  [[piv1X, x1, y1, '#38bdf8', '1'], [piv2X, x2, y2, '#f472b6', '2']].forEach(([px, bx, by, col, lbl]) => {
+    sctx.strokeStyle = '#cbd5e1'; sctx.lineWidth = 2.5;
+    sctx.beginPath(); sctx.moveTo(px, pivY); sctx.lineTo(bx, by); sctx.stroke();
+    sctx.fillStyle = col;
+    sctx.beginPath(); sctx.arc(bx, by, 18, 0, Math.PI * 2); sctx.fill();
+    sctx.fillStyle = '#020617'; sctx.font = 'bold 13px system-ui'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+    sctx.fillText(lbl, bx, by);
+  });
+
+  // Draw angle waveform history
+  pctx.clearRect(0, 0, plotCv.width, plotCv.height);
+  pctx.strokeStyle = '#1e293b'; pctx.lineWidth = 1;
+  pctx.beginPath(); pctx.moveTo(0, plotCv.height / 2); pctx.lineTo(plotCv.width, plotCv.height / 2); pctx.stroke();
+  [[1, '#38bdf8'], [2, '#f472b6']].forEach(([idx, col]) => {
+    pctx.strokeStyle = col; pctx.lineWidth = 2;
+    pctx.beginPath();
+    history.forEach((pt, i) => {
+      const x = (i / Math.max(1, history.length - 1)) * (plotCv.width - 20) + 10;
+      const y = plotCv.height / 2 - pt[idx] * 240;
+      if (i === 0) pctx.moveTo(x, y); else pctx.lineTo(x, y);
+    });
+    pctx.stroke();
+  });
+
+  const w1 = Math.sqrt(G / L);
+  const w2 = Math.sqrt(G / L + 2 * km);
+  const tBeat = (2 * Math.PI) / Math.max(1e-6, w2 - w1);
+  const E = 0.5 * L * L * (state[1] * state[1] + state[3] * state[3])
+    + G * L * ((1 - Math.cos(state[0])) + (1 - Math.cos(state[2])))
+    + 0.5 * km * L * L * (state[0] - state[2]) ** 2;
+  $('stats').innerHTML = `
+    <div>Symmetric ω₁: <b>${w1.toFixed(3)} rad/s</b></div>
+    <div>Antisymmetric ω₂: <b>${w2.toFixed(3)} rad/s</b></div>
+    <div>Beat Period T_beat: <b>${tBeat.toFixed(2)} s</b></div>
+    <div>Total Energy E/m: <b>${E.toFixed(4)} J/kg</b></div>
+  `;
+  requestAnimationFrame(render);
+}
+
+$('preset').addEventListener('change', resetState);
+$('resetBtn').addEventListener('click', resetState);
+$('pauseBtn').addEventListener('click', () => {
+  paused = !paused;
+  lastFrameMs = null;
+  $('pauseBtn').textContent = paused ? 'Resume' : 'Pause';
+});
+resetState();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
