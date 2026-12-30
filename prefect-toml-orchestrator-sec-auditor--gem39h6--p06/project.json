@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "prefect-toml-orchestrator-sec-auditor--gem39h6--p06",
+  "batch_id": "20261231-gem-39h6",
+  "name": "Prefect profiles.toml 工作流编排安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_prefect.py",
+  "summary": "基于 Python 标准库 tomllib 审计 Prefect profiles.toml 及服务配置，覆盖硬编码 API Key 与数据库密码、sslmode=disable、非回环明文 HTTP、跳过 TLS 校验、无鉴权 0.0.0.0 监听与弱基础认证凭据。",
+  "references": [
+    {
+      "title": "Prefect Docs — Settings and Profiles",
+      "url": "https://docs.prefect.io/v3/develop/settings-and-profiles"
+    },
+    {
+      "title": "Prefect Docs — Self-Hosted Server Security",
+      "url": "https://docs.prefect.io/v3/manage/self-host"
+    },
+    {
+      "title": "CIS Benchmarks — Application & Orchestrator Hardening",
+      "url": "https://www.cisecurity.org/cis-benchmarks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（Prefect profiles.toml 工作流编排安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_prefect.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出 auth_str 未豁免 ${...} 占位符及非 profiles 顶层表未递归审计（MINOR）；V3 已补齐环境变量占位豁免并覆盖任意顶层配置表，自测 4/4 通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "数据工程团队普遍将 Prefect profiles.toml 用于多环境 API 凭据与数据库配置，提交明文 PREFECT_API_KEY、禁用 TLS 校验或公网暴露无鉴权 Server 端口是典型高危隐患。"
+}

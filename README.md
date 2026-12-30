@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 608 / 608，探索 152，真实需求 190）
+## 作品总览（已完成 624 / 624，探索 156，真实需求 195）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -619,3 +619,19 @@
 | P14 | `Sprott N (1994) 混沌吸引子 RK4 实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-n-1994-chaos-attractor-lab--gem38g5--p14/` |
 | P15 | `一维阶跃边缘信号去噪（TV-Chambolle/中值/Savitzky-Golay/高斯）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `tv-chambolle-savgol-gaussian-denoise-lab--gem38g5--p15/` |
 | P16 | `后缀数组（O(n log n) 基数倍增）与 Kasai O(n) LCP 核心字符串引擎` | E (经典图论与算法核心引擎) | 常规 | V3 | 已完成 | 1 | `suffix-array-lcp-kasai-engine--gem38g5--p16/` |
+| P01 | `Maltese Cross 马耳他十字八次曲线工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `maltese-cross-octadic-curve-studio--gem39h6--p01/` |
+| P02 | `Newton's Trident 牛顿三叉三次曲线工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `trident-newton-cubic-studio--gem39h6--p02/` |
+| P03 | `Battleship Solitaire 5x5 舰队逻辑谜题实验室` | B (穷举验证唯一解离线逻辑谜题) | 常规 | V3 | 已完成 | 1 | `battleship-solitaire-fleet-puzzle-lab--gem39h6--p03/` |
+| P04 | `Stostone 4x4 重力落石区域谜题实验室` | B (穷举验证唯一解离线逻辑谜题) | 常规 | V3 | 已完成 | 1 | `stostone-gravity-region-puzzle-lab--gem39h6--p04/` |
+| P05 | `Mattermost config.json 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `mattermost-json-chat-sec-auditor--gem39h6--p05/` |
+| P06 | `Prefect profiles.toml 工作流编排安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `prefect-toml-orchestrator-sec-auditor--gem39h6--p06/` |
+| P07 | `Meilisearch config.toml 搜索引擎安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `meilisearch-toml-search-sec-auditor--gem39h6--p07/` |
+| P08 | `Reporting-Endpoints 与 NEL HTTP 响应头安全调试器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `reporting-api-nel-header-debugger--gem39h6--p08/` |
+| P09 | `Sprott Case O (1994) 混沌吸引子交互实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-o-1994-chaos-attractor-lab--gem39h6--p09/` |
+| P10 | `Qdrant config.yaml 向量数据库安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `qdrant-yaml-vectordb-sec-auditor--gem39h6--p10/` |
+| P11 | `数值求积精度（Gauss-Legendre/Clenshaw-Curtis/Simpson/Trapezoid）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `gauss-legendre-simpson-trapezoid-quad-lab--gem39h6--p11/` |
+| P12 | `单纯形约束二次规划（FISTA/ADMM/PGD/Away-FW/FW）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `frank-wolfe-pgd-admm-simplex-qp-lab--gem39h6--p12/` |
+| P13 | `隐马尔可夫模型离散状态解码（Forward-Backward/Viterbi/Greedy/Prior）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `hmm-viterbi-forward-backward-greedy-lab--gem39h6--p13/` |
+| P14 | `Sprott Case P (1994) 混沌吸引子交互实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-p-1994-chaos-attractor-lab--gem39h6--p14/` |
+| P15 | `二维多峰黑盒贝叶斯优化（GP-EI/GP-UCB/GP-PI/Random）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `gp-ei-ucb-pi-bayesian-opt-lab--gem39h6--p15/` |
+| P16 | `Edmonds Blossom 一般图最大基数匹配引擎` | E (经典图论与组合优化算法引擎) | 常规 | V3 | 已完成 | 1 | `edmonds-blossom-general-matching-engine--gem39h6--p16/` |

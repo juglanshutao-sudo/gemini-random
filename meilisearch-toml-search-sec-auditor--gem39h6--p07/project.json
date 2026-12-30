@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "meilisearch-toml-search-sec-auditor--gem39h6--p07",
+  "batch_id": "20261231-gem-39h6",
+  "name": "Meilisearch config.toml 搜索引擎安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_meilisearch.py",
+  "summary": "基于标准库 tomllib 静态审计 Meilisearch config.toml，检测 development 模式绕过 master_key、弱/短主密钥（<16 字节）、非回环明文绑定、残缺 TLS 证书配置、DEBUG 日志与超大请求体 DoS 风险。",
+  "references": [
+    {
+      "title": "Meilisearch Docs — Configure Meilisearch (config.toml)",
+      "url": "https://www.meilisearch.com/docs/learn/configuration/instance_options"
+    },
+    {
+      "title": "Meilisearch Docs — Security & Master Key Best Practices",
+      "url": "https://www.meilisearch.com/docs/learn/security/basic_security"
+    },
+    {
+      "title": "OWASP API Security Top 10",
+      "url": "https://owasp.org/API-Security/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Meilisearch config.toml 搜索引擎安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_meilisearch.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出 _parse_bytes 缺少 TB/TiB 单位、bool 类型误解析及显式内网 IP 未纳入非回环检测（MINOR）；V3 已全部补齐并通过自测 3/3。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Meilisearch 在 development 模式下默认无需 master_key 且暴露管理接口，生产环境公网无 TLS 绑定或使用短主密钥会导致索引数据被任意读取与篡改。"
+}

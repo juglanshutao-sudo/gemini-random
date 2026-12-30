@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maltese Cross 马耳他十字曲线工作室</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:960px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+  .panel{flex:1;min-width:250px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+  input[type=range]{width:100%}
+  .stat{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Maltese Cross 马耳他十字曲线（xy(x²−y²) = a²(x²+y²)）工作室</h1>
+<p class="sub">极坐标方程 r²(θ) = 4a² / sin(4θ)（在 sin(4θ) > 0 的四个八分象限存在对称双曲翼），渐近线 θ = 0, π/4, π/2, 3π/4，最近点距离 r_min = 2a。</p>
+<div class="row">
+  <canvas id="cv" width="520" height="440"></canvas>
+  <div class="panel">
+    <label>尺度参数 a: <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.40" max="2.00" step="0.05" value="1.00">
+    <div class="stat" id="info"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const sa = document.getElementById('sa'), va = document.getElementById('va'), info = document.getElementById('info');
+  function draw() {
+    const a = +sa.value; va.textContent = a.toFixed(2);
+    const W = cv.width, H = cv.height, cx = W/2, cy = H/2, sc = 42;
+    ctx.clearRect(0, 0, W, H);
+    // Asymptotes: x=0, y=0, y=x, y=-x
+    ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+    ctx.moveTo(cx - 300, cy + 300); ctx.lineTo(cx + 300, cy - 300);
+    ctx.moveTo(cx - 300, cy - 300); ctx.lineTo(cx + 300, cy + 300);
+    ctx.stroke(); ctx.restore();
+    // 4 valid octants where sin(4*theta) > 0: (0, pi/4), (pi/2, 3pi/4), (pi, 5pi/4), (3pi/2, 7pi/4)
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2;
+    let maxRes = 0;
+    const eps = 0.015;
+    for (let k = 0; k < 4; k++) {
+      const t0 = k * Math.PI / 2 + eps, t1 = k * Math.PI / 2 + Math.PI / 4 - eps;
+      ctx.beginPath(); let started = false;
+      for (let i = 0; i <= 260; i++) {
+        const th = t0 + (t1 - t0) * (i / 260);
+        const s4 = Math.sin(4 * th);
+        if (s4 <= 0) continue;
+        const r = 2 * a / Math.sqrt(s4);
+        const x = r * Math.cos(th), y = r * Math.sin(th);
+        const res = Math.abs(x*y*(x*x - y*y) - a*a*(x*x + y*y)) / (r*r*r*r + 1);
+        if (res > maxRes) maxRes = res;
+        const px = cx + x * sc, py = cy - y * sc;
+        if (px < -100 || px > W + 100 || py < -100 || py > H + 100) { started = false; continue; }
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    // Nearest vertices at theta = pi/8 + k*pi/2, r = 2a
+    ctx.fillStyle = '#ffa657';
+    for (let k = 0; k < 4; k++) {
+      const th = Math.PI / 8 + k * Math.PI / 2;
+      ctx.beginPath(); ctx.arc(cx + 2*a*Math.cos(th)*sc, cy - 2*a*Math.sin(th)*sc, 4, 0, Math.PI*2); ctx.fill();
+    }
+    info.textContent =
+      `隐式方程: xy(x²−y²) = a²(x²+y²)
+` +
+      `极坐标式: r²(θ) = 4a² / sin(4θ)
+` +
+      `最近顶点距离 r_min = 2a = ${(2*a).toFixed(4)}
+` +
+      `顶点极角: θ = 22.5° + 90°·k (k=0,1,2,3)
+` +
+      `归一化隐式最大残差: ${maxRes.toExponential(2)}`;
+  }
+  sa.addEventListener('input', draw);
+  draw();
+})();
+</script>
+</body>
+</html>
