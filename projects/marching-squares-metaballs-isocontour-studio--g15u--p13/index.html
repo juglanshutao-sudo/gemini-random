@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Marching Squares & Metaballs Isocontour Studio</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #f8fafc; font-family: system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 16px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 16px; margin: 0; color: #34d399; }
+  canvas { flex: 1; display: block; width: 100%; height: 100%; }
+  #stats { margin-left: auto; font-family: monospace; color: #38bdf8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Marching Squares Metaballs Studio</h1>
+  <label>Iso <input id="iso" type="range" min="0.5" max="2.5" step="0.05" value="1.0" /></label>
+  <label>Grid <input id="grid" type="range" min="24" max="72" step="4" value="44" /></label>
+  <button id="toggleAnim">Pause</button>
+  <div id="stats">Segments: 0</div>
+</header>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let running = true;
+const balls = [
+  { x: -1.1, y: 0.4, vx: 0.018, vy: 0.014, r: 0.9 },
+  { x: 1.0, y: -0.5, vx: -0.015, vy: 0.019, r: 1.0 },
+  { x: 0.1, y: 0.9, vx: 0.012, vy: -0.017, r: 0.8 },
+  { x: -0.5, y: -1.0, vx: 0.02, vy: 0.011, r: 0.75 },
+];
+const lerp = (p1, p2, v1, v2, iso) => {
+  const t = Math.abs(v2 - v1) < 1e-9 ? 0.5 : Math.max(0, Math.min(1, (iso - v1) / (v2 - v1)));
+  return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+};
+function frame() {
+  canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+  if (running) {
+    for (const b of balls) {
+      b.x += b.vx; b.y += b.vy;
+      if (Math.abs(b.x) > 2.4) b.vx *= -1;
+      if (Math.abs(b.y) > 2.0) b.vy *= -1;
+    }
+  }
+  const N = Number(document.getElementById("grid").value);
+  const iso = Number(document.getElementById("iso").value);
+  const xs = Array.from({ length: N }, (_, i) => -3.2 + (6.4 * i) / (N - 1));
+  const ys = Array.from({ length: N }, (_, j) => -2.6 + (5.2 * j) / (N - 1));
+  const F = ys.map(y => xs.map(x => balls.reduce((s, b) => s + (b.r * b.r) / ((x - b.x) ** 2 + (y - b.y) ** 2 + 1e-4), 0)));
+
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const toS = (wx, wy) => [((wx + 3.2) / 6.4) * canvas.width, ((2.6 - wy) / 5.2) * canvas.height];
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.2;
+  let segs = 0;
+  for (let j = 0; j < N - 1; j++) {
+    for (let i = 0; i < N - 1; i++) {
+      const v0 = F[j][i], v1 = F[j][i+1], v2 = F[j+1][i+1], v3 = F[j+1][i];
+      const idx = (v0 >= iso ? 1 : 0) | (v1 >= iso ? 2 : 0) | (v2 >= iso ? 4 : 0) | (v3 >= iso ? 8 : 0);
+      if (idx === 0 || idx === 15) continue;
+      const p0=[xs[i],ys[j]], p1=[xs[i+1],ys[j]], p2=[xs[i+1],ys[j+1]], p3=[xs[i],ys[j+1]];
+      const e0=lerp(p0,p1,v0,v1,iso), e1=lerp(p1,p2,v1,v2,iso), e2=lerp(p3,p2,v3,v2,iso), e3=lerp(p0,p3,v0,v3,iso);
+      let pairs = [];
+      if (idx === 5 || idx === 10) {
+        const d = (v0 + v2) - (v1 + v3), sv = Math.abs(d) > 1e-9 ? (v0*v2 - v1*v3)/d : 0.25*(v0+v1+v2+v3);
+        pairs = (idx === 5 ? sv >= iso : sv < iso) ? [[e3,e2],[e0,e1]] : [[e3,e0],[e1,e2]];
+      } else {
+        const lut = {1:[[e3,e0]],14:[[e3,e0]],2:[[e0,e1]],13:[[e0,e1]],3:[[e3,e1]],12:[[e3,e1]],4:[[e1,e2]],11:[[e1,e2]],6:[[e0,e2]],9:[[e0,e2]],7:[[e3,e2]],8:[[e3,e2]]};
+        pairs = lut[idx] || [];
+      }
+      for (const [a, b] of pairs) {
+        const [x1, y1] = toS(a[0], a[1]), [x2, y2] = toS(b[0], b[1]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); segs++;
+      }
+    }
+  }
+  document.getElementById("stats").textContent = `Segments: ${segs} | Grid: ${N}×${N}`;
+  requestAnimationFrame(frame);
+}
+document.getElementById("toggleAnim").onclick = e => { running = !running; e.target.textContent = running ? "Pause" : "Resume"; };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
