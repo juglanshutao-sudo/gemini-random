@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Conchoid of de Sluse 斯吕斯蚌线三次曲线工作室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:14px;flex-wrap:wrap;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px 16px;margin-bottom:14px;align-items:center}
+label{font-size:13px;color:#c9d1d9}
+canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+.stats{margin-top:10px;font-family:monospace;font-size:13px;color:#79c0ff}
+</style>
+</head>
+<body>
+<h2>Conchoid of de Sluse 斯吕斯蚌线工作室</h2>
+<div class="bar">
+  <label>a (渐近线 x=a): <input id="sa" type="range" min="0.6" max="2.5" step="0.1" value="1.2"> <span id="va">1.2</span></label>
+  <label>k (形态参数): <input id="sk" type="range" min="-2.6" max="2.6" step="0.1" value="-1.8"> <span id="vk">-1.8</span></label>
+</div>
+<canvas id="cv" width="760" height="480"></canvas>
+<div id="st" class="stats"></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const sa=document.getElementById('sa'),sk=document.getElementById('sk');
+const va=document.getElementById('va'),vk=document.getElementById('vk'),st=document.getElementById('st');
+function draw(){
+  const a=parseFloat(sa.value),k=parseFloat(sk.value);
+  va.textContent=a.toFixed(1);vk.textContent=k.toFixed(1);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const cx=cv.width/2,cy=cv.height/2,sc=75;
+  ctx.strokeStyle='#21262d';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,cy);ctx.lineTo(cv.width,cy);ctx.moveTo(cx,0);ctx.lineTo(cx,cv.height);ctx.stroke();
+  // Vertical asymptote x = a
+  ctx.strokeStyle='#f85149';ctx.setLineDash([6,4]);
+  ctx.beginPath();ctx.moveTo(cx+a*sc,0);ctx.lineTo(cx+a*sc,cv.height);ctx.stroke();ctx.setLineDash([]);
+  // Polar form: r(t) = a/cos(t) + (k^2/a)*cos(t) for signed parameter c = k*Math.abs(k) -> use standard signed k^2 via parameter s = k
+  // Standard Sluse: a(x-a)(x^2+y^2) = c x^2  => r(t) = a*sec(t) + (c/a)*cos(t), where c = k*|k| allows negative (loop/cusp) & positive branches!
+  const c = k * Math.abs(k);
+  const ratio = c / (a * a);
+  let maxRes = 0;
+  const ratio0 = c/(a*a); if(ratio0>-1 && ratio0<0){ctx.fillStyle='#f85149';ctx.beginPath();ctx.arc(cx,cy,4.5,0,Math.PI*2);ctx.fill();}
+  ctx.strokeStyle='#58a6ff';ctx.lineWidth=2.2;
+  const N = 2400;
+  let penDown = false;
+  ctx.beginPath();
+  for(let i=0;i<=N;i++){
+    const t = -Math.PI/2 + 0.002 + (Math.PI - 0.004)*i/N;
+    const ct = Math.cos(t), stt = Math.sin(t);
+    const r = a / ct + (c / a) * ct;
+    const x = r * ct, y = r * stt;
+    const res = Math.abs(a*(x - a)*(x*x + y*y) - c*x*x) / (1 + Math.pow(Math.hypot(x, y), 3));
+    if(res > maxRes) maxRes = res;
+    const px = cx + x*sc, py = cy - y*sc;
+    if(Math.abs(x) < 6 && Math.abs(y) < 4){
+      if(!penDown){ctx.moveTo(px,py);penDown=true;}else{ctx.lineTo(px,py);}
+    } else { penDown = false; }
+  }
+  ctx.stroke();
+  const phase = ratio < -1 ? '含自交环 (c/a² < -1)' : (Math.abs(ratio + 1) < 0.05 ? '尖点相变 (c/a² ≈ -1, 蔓叶线)' : (ratio < 0 ? '孤立原点 (acnode)' : '无自交光滑分支 (c ≥ 0)'));
+  st.textContent = `方程: a(x-a)(x²+y²)=c·x² | c=${c.toFixed(2)}, c/a²=${ratio.toFixed(2)} | 形态: ${phase} | 归一化隐式残差: ${maxRes.toExponential(2)}`;
+}
+sa.oninput=sk.oninput=draw;draw();
+</script>
+</body></html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 640 / 640，探索 160，真实需求 200）
+## 作品总览（已完成 656 / 656，探索 164，真实需求 205）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -651,3 +651,19 @@
 | P14 | `Sprott Case R (1994) 混沌吸引子数值实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-r-1994-chaos-attractor-lab--gem40j7--p14/` |
 | P15 | `重度污染鲁棒线性回归（RANSAC/LMedS/Theil-Sen/Huber/OLS）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `ransac-lmeds-theil-sen-ols-outlier-lab--gem40j7--p15/` |
 | P16 | `Gusfield Gomory-Hu 全点对最小割树算法引擎` | E (图论与组合算法核心引擎) | 常规 | V3 | 已完成 | 1 | `gomory-hu-allpairs-mincut-tree-engine--gem40j7--p16/` |
+| P01 | `de Sluse 蚌线三次代数曲线工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `conchoid-of-de-sluse-cubic-studio--gem41k8--p01/` |
+| P02 | `哑铃六次曲线（Dumbbell Sextic）工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbbell-sextic-curve-studio--gem41k8--p02/` |
+| P03 | `Dosun-Fuwari 气球铁球 4×4 逻辑谜题实验室` | B (组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `dosun-fuwari-balloon-iron-4x4-puzzle-lab--gem41k8--p03/` |
+| P04 | `Juosan 纵横三连禁 4×4 逻辑谜题实验室` | B (组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `juosan-region-line-4x4-puzzle-lab--gem41k8--p04/` |
+| P05 | `Vaultwarden .env 密码管理器安全配置审计器` | C (真实需求安全审计与协议诊断工具) | 需求 | V3 | 已完成 | 1 | `vaultwarden-env-passmgr-sec-auditor--gem41k8--p05/` |
+| P06 | `Authentik .env 身份提供商安全配置审计器` | C (真实需求安全审计与协议诊断工具) | 需求 | V3 | 已完成 | 1 | `authentik-env-idp-sec-auditor--gem41k8--p06/` |
+| P07 | `Hasura GraphQL .env 安全配置审计器` | C (真实需求安全审计与协议诊断工具) | 需求 | V3 | 已完成 | 1 | `hasura-env-graphql-sec-auditor--gem41k8--p07/` |
+| P08 | `Timing-Allow-Origin / Server-Timing / NEL 响应头安全诊断器` | C (真实需求安全审计与协议诊断工具) | 需求 | V3 | 已完成 | 1 | `timing-allow-origin-nel-header-debugger--gem41k8--p08/` |
+| P09 | `Sprott Case S (1994) 耗散混沌吸引子实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-s-1994-chaos-attractor-lab--gem41k8--p09/` |
+| P10 | `n8n 工作流自动化 .env 安全配置审计器` | C (真实需求安全审计与协议诊断工具) | 需求 | V3 | 已完成 | 1 | `n8n-env-workflow-sec-auditor--gem41k8--p10/` |
+| P11 | `1D 信号反卷积（Richardson-Lucy vs 裁剪/未裁剪 Wiener & Tikhonov）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `richardson-lucy-wiener-tikhonov-deconv-lab--gem41k8--p11/` |
+| P12 | `3D 点云刚体配准（Kabsch SVD vs Horn 四元数 vs 仿射最小二乘）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `procrustes-orthogonal-affine-kabsch-lab--gem41k8--p12/` |
+| P13 | `高阶重心多项式插值与龙格现象（Chebyshev vs 等距 vs 三次样条）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `barycentric-chebyshev-equispaced-interp-lab--gem41k8--p13/` |
+| P14 | `Aizawa-Langford 环面破裂混沌吸引子实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `aizawa-langford-torus-chaos-lab--gem41k8--p14/` |
+| P15 | `LASSO 分裂优化求解器（Douglas-Rachford vs FISTA vs ISTA vs 次梯度）等耗时 12 种子实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `douglas-rachford-fista-ista-lasso-lab--gem41k8--p15/` |
+| P16 | `Chu-Liu / Edmonds 有向最小生成树（最小树形图）引擎` | E (经典图论与高级算法引擎) | 常规 | V3 | 已完成 | 1 | `chu-liu-edmonds-dmst-arborescence-engine--gem41k8--p16/` |

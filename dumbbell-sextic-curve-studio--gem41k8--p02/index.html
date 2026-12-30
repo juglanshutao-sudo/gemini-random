@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Dumbbell Sextic Curve 哑铃六次曲线工作室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:14px;flex-wrap:wrap;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:12px 16px;margin-bottom:14px;align-items:center}
+label{font-size:13px;color:#c9d1d9}
+canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+.stats{margin-top:10px;font-family:monospace;font-size:13px;color:#7ee787}
+</style>
+</head>
+<body>
+<h2>Dumbbell Curve 哑铃六次曲线工作室 (a⁴y² = x⁴(a² − x²))</h2>
+<div class="bar">
+  <label>半宽 a: <input id="sa" type="range" min="0.8" max="2.6" step="0.1" value="1.8"> <span id="va">1.8</span></label>
+  <label><input id="showInf" type="checkbox" checked> 显示拐点与极值点</label>
+</div>
+<canvas id="cv" width="760" height="440"></canvas>
+<div id="st" class="stats"></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const sa=document.getElementById('sa'),va=document.getElementById('va'),showInf=document.getElementById('showInf'),st=document.getElementById('st');
+function draw(){
+  const a=parseFloat(sa.value);va.textContent=a.toFixed(1);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const cx=cv.width/2,cy=cv.height/2,sc=125;
+  ctx.strokeStyle='#21262d';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(0,cy);ctx.lineTo(cv.width,cy);ctx.moveTo(cx,0);ctx.lineTo(cx,cv.height);ctx.stroke();
+  const N=800;
+  let maxRes=0, numArea=0;
+  const dx = (2*a)/N;
+  for(const sign of [1,-1]){
+    ctx.strokeStyle=sign>0?'#58a6ff':'#d2a8ff';ctx.lineWidth=2.4;
+    ctx.beginPath();
+    for(let i=0;i<=N;i++){
+      const x = -a + dx*i;
+      const under = Math.max(0, a*a - x*x);
+      const y = sign * (x*x / (a*a)) * Math.sqrt(under);
+      const res = Math.abs(Math.pow(a,4)*y*y - Math.pow(x,4)*(a*a - x*x)) / (1 + Math.pow(a,6));
+      if(res > maxRes) maxRes = res;
+      if(sign > 0 && i < N){
+        const xm = x + 0.5*dx;
+        const ym = (xm*xm/(a*a))*Math.sqrt(Math.max(0, a*a - xm*xm));
+        numArea += 2 * ym * dx; // upper + lower branch
+      }
+      const px=cx+x*sc, py=cy-y*sc;
+      if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.stroke();
+  }
+  if(showInf.checked){
+    // Extrema: x = +- a * sqrt(2/3), y = +- (2/(3*sqrt(3))) * a
+    const xe = a * Math.sqrt(2/3), ye = (2/(3*Math.sqrt(3)))*a;
+    ctx.fillStyle='#3fb950';
+    for(const sx of [-1,1]) for(const sy of [-1,1]){
+      ctx.beginPath();ctx.arc(cx+sx*xe*sc,cy-sy*ye*sc,4.5,0,Math.PI*2);ctx.fill();
+    }
+    const xi=a*Math.sqrt((9-Math.sqrt(33))/12),yi=(xi*xi/(a*a))*Math.sqrt(a*a-xi*xi);ctx.fillStyle='#f59e0b';for(const sx of[-1,1])for(const sy of[-1,1]){ctx.beginPath();ctx.arc(cx+sx*xi*sc,cy-sy*yi*sc,4,0,Math.PI*2);ctx.fill();}
+    ctx.fillStyle='#f85149';ctx.beginPath();ctx.arc(cx,cy,5,0,Math.PI*2);ctx.fill();
+  }
+  const exactArea = Math.PI * a * a / 4;
+  st.textContent = `解析面积 πa²/4 = ${exactArea.toFixed(5)} | 数值中点积分 = ${numArea.toFixed(5)} | 极值点 x=±a√(2/3)=±${(a*Math.sqrt(2/3)).toFixed(3)} | 最大残差 ${maxRes.toExponential(2)}`;
+}
+sa.oninput=showInf.onchange=draw;draw();
+</script>
+</body></html>

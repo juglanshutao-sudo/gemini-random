@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "hasura-env-graphql-sec-auditor--gem41k8--p07",
+  "batch_id": "20261231-gem-41k8",
+  "name": "Hasura GraphQL .env 安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全审计与协议诊断工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_hasura.py",
+  "summary": "针对 Hasura GraphQL Engine 的 .env 静态安全审计 CLI，检测缺失/弱 ADMIN_SECRET、生产启用 Console 与 Dev Mode、逗号列表通配 CORS、未授权角色及内联明文数据库密码。",
+  "references": [
+    {
+      "title": "Hasura Docs — Securing the GraphQL Endpoint",
+      "url": "https://hasura.io/docs/latest/security/securing-graphql-endpoint/"
+    },
+    {
+      "title": "Hasura Docs — GraphQL Engine Server Config Reference",
+      "url": "https://hasura.io/docs/latest/deployment/graphql-engine-flags/reference/"
+    },
+    {
+      "title": "OWASP GraphQL Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Hasura GraphQL .env 安全配置审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_hasura.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审发现逗号分隔 CORS 含 * 漏报及 DATABASE_URL 含 ${PG_PASS} 误报（MAJOR）；V3 改为拆分 CORS 列表检测通配符，并对连接串密码组做环境变量引用豁免，对抗回归与 --self-test 全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Hasura 官方生产安全清单指出未配置 HASURA_GRAPHQL_ADMIN_SECRET、保留 ENABLE_CONSOLE/DEV_MODE 或通配 CORS 是 GraphQL 引擎高频高危误配。"
+}

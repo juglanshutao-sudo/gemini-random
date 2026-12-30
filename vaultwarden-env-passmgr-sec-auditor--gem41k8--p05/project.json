@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "vaultwarden-env-passmgr-sec-auditor--gem41k8--p05",
+  "batch_id": "20261231-gem-41k8",
+  "name": "Vaultwarden .env 密码管理器安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全审计与协议诊断工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_vaultwarden.py",
+  "summary": "针对自托管 Vaultwarden 的 .env 静态安全审计 CLI，检测明文/旧版 Argon2i/2d ADMIN_TOKEN、默认开放注册 SIGNUPS_ALLOWED、明文 http DOMAIN、非回环绑定、明文 SMTP 密码与密码提示泄露。",
+  "references": [
+    {
+      "title": "Vaultwarden Wiki — Enabling admin page (Argon2id)",
+      "url": "https://github.com/dani-garcia/vaultwarden/wiki/Enabling-admin-page"
+    },
+    {
+      "title": "Vaultwarden Wiki — Configuration overview",
+      "url": "https://github.com/dani-garcia/vaultwarden/wiki/Configuration-overview"
+    },
+    {
+      "title": "OWASP Password Storage Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P05（Vaultwarden .env 密码管理器安全配置审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_vaultwarden.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审给出 MINOR 建议；V3 将 VW-001 细化为区分 Argon2id 与旧版 Argon2i/2d，并兼容 ADMIN_TOKEN_FILE / SMTP_PASSWORD_FILE Docker Secrets 模式，--self-test 2/2 通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Vaultwarden 官方 Wiki 与 GitHub 安全议题持续强调明文 ADMIN_TOKEN（需迁移至 Argon2id PHC 哈希）及默认开启 SIGNUPS_ALLOWED=true 是自托管密码库最常见的生产暴露面。"
+}

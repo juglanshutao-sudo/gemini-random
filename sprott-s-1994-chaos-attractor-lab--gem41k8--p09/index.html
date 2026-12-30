@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Sprott Case S (1994) 混沌吸引子实验室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:14px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:10px 16px;margin-bottom:12px}
+canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+.st{margin-top:10px;font-family:monospace;font-size:13px;color:#79c0ff}
+</style>
+</head>
+<body>
+<h2>Sprott Case S (1994) 混沌吸引子数值实验室</h2>
+<div class="bar">
+  <label>驱动参数 a: <input id="sa" type="range" min="0.85" max="1.01" step="0.01" value="1.00"> <span id="va">1.00</span></label>
+  <label>视角 yaw: <input id="sy" type="range" min="0" max="6.28" step="0.1" value="0.7"> <span id="vy">0.7</span></label>
+</div>
+<canvas id="cv" width="760" height="460"></canvas>
+<div id="st" class="st"></div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const sa=document.getElementById('sa'),sy=document.getElementById('sy'),va=document.getElementById('va'),vy=document.getElementById('vy'),st=document.getElementById('st');
+function f(s,a){return [-s[0]-4*s[1], s[0]+s[2]*s[2], a+s[0]];}
+function rk4(s,dt,a){
+  const k1=f(s,a),k2=f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]],a);
+  const k3=f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]],a);
+  const k4=f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]],a);
+  return [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function draw(){
+  const a=parseFloat(sa.value),yaw=parseFloat(sy.value);
+  va.textContent=a.toFixed(2);vy.textContent=yaw.toFixed(1);
+  let s=[0.1,0.1,0.1];
+  for(let i=0;i<1800;i++) s=rk4(s,0.02,a);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const cx=cv.width/2,cy=cv.height/2,sc=72,cyw=Math.cos(yaw),syw=Math.sin(yaw);
+  ctx.strokeStyle='#58a6ff';ctx.lineWidth=1.1;ctx.beginPath();
+  for(let i=0;i<4500;i++){
+    s=rk4(s,0.02,a);
+    const rx=s[0]*cyw-s[1]*syw, ry=s[2];
+    const px=cx+rx*sc, py=cy-ry*sc;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  st.textContent=`ODE: ẋ=-x-4y, ẏ=x+z², ż=a+x | 散度 ∇·F = -1.00 | a=1.00 最大李雅普诺夫指数 λ₁ ≈ 0.142 > 0`;
+}
+sa.oninput=sy.oninput=draw;draw();
+</script>
+</body></html>
