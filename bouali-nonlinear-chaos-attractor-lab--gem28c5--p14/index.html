@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bouali 三维非线性混沌吸引子与 Lyapunov 数值实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:280px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#f472b6}
+</style>
+</head>
+<body>
+<h2>Bouali 三维非线性混沌吸引子（RK4 与 Benettin Lyapunov）</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>耦合参数 α: <span id="aVal">0.30</span><input id="aRng" type="range" min="0.25" max="0.35" step="0.01" value="0.30"></label>
+    <label>非线性反馈 s: <span id="sVal">1.00</span><input id="sRng" type="range" min="0.90" max="1.10" step="0.02" value="1.00"></label>
+    <label>观测视角 Yaw (°): <span id="yVal">45</span><input id="yRng" type="range" min="0" max="360" step="5" value="45"></label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="640" height="480"></canvas>
+</div>
+<script>
+function f(x, y, z, alpha, sp) {
+  return [x*(4 - y) + alpha*z, -y*(1 - x*x), -x*(1.5 - sp*z) - 0.05*z];
+}
+function rk4(st, alpha, sp, dt) {
+  const k1 = f(st[0], st[1], st[2], alpha, sp);
+  const k2 = f(st[0]+0.5*dt*k1[0], st[1]+0.5*dt*k1[1], st[2]+0.5*dt*k1[2], alpha, sp);
+  const k3 = f(st[0]+0.5*dt*k2[0], st[1]+0.5*dt*k2[1], st[2]+0.5*dt*k2[2], alpha, sp);
+  const k4 = f(st[0]+dt*k3[0], st[1]+dt*k3[1], st[2]+dt*k3[2], alpha, sp);
+  return [
+    st[0] + dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    st[1] + dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    st[2] + dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+function draw() {
+  const alpha = Number(document.getElementById('aRng').value);
+  const sp = Number(document.getElementById('sRng').value);
+  const yaw = Number(document.getElementById('yRng').value) * Math.PI / 180;
+  document.getElementById('aVal').textContent = alpha.toFixed(2);
+  document.getElementById('sVal').textContent = sp.toFixed(2);
+  document.getElementById('yVal').textContent = Math.round(yaw*180/Math.PI);
+
+  const dt = 0.005, N = 6000, trans = 1500;
+  let st = [1.0, 0.1, 0.1], st2 = [1.0 + 1e-7, 0.1, 0.1];
+  let rmax = 0, lyap = 0, pts = [];
+  for (let i = 0; i < N; i++) {
+    st = rk4(st, alpha, sp, dt);
+    st2 = rk4(st2, alpha, sp, dt);
+    const d = Math.hypot(st2[0]-st[0], st2[1]-st[1], st2[2]-st[2]);
+    if (d > 0) {
+      if (i >= trans) {
+        pts.push(st);
+        const r = Math.hypot(st[0], st[1], st[2]);
+        if (r > rmax) rmax = r;
+        lyap += Math.log(d / 1e-7);
+      }
+      const sc = 1e-7 / d;
+      st2 = [st[0]+(st2[0]-st[0])*sc, st[1]+(st2[1]-st[1])*sc, st[2]+(st2[2]-st[2])*sc];
+    }
+  }
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), ox = cv.width/2, oy = cv.height*0.62, scale = 32;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const px = ox + (x*cy - z*sy)*scale;
+    const py = oy - (y*0.8 + (x*sy + z*cy)*0.3)*scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.1; ctx.stroke();
+  const l1 = lyap / ((N - trans) * dt);
+  document.getElementById('stats').innerHTML =
+    `散度 ∇·F = x² + sx - y + 2.95<br>` +
+    `参数: α=${alpha.toFixed(2)}, s=${sp.toFixed(2)}<br>` +
+    `最大半径 R_max: ${rmax.toFixed(3)}<br>` +
+    `最大 Lyapunov λ₁: ${l1.toFixed(4)}<br>` +
+    `积分步数: ${N} (dt=${dt})`;
+}
+['aRng','sRng','yRng'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>

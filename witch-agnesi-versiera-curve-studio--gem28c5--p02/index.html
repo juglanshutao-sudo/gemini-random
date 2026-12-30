@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阿涅西女巫线（Witch of Agnesi / Versiera）几何构造与柯西积分工作室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:300px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#a78bfa}
+</style>
+</head>
+<body>
+<h2>阿涅西女巫线 y = 8a³ / (x² + 4a²) 几何构造与面积定理工作室</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>生成圆半径 a: <span id="aVal">1.00</span><input id="aRng" type="range" min="0.4" max="1.6" step="0.05" value="1.00"></label>
+    <label>射线倾角 θ (°): <span id="tVal">35</span><input id="tRng" type="range" min="-78" max="78" step="1" value="35"></label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="620" height="460"></canvas>
+</div>
+<script>
+function draw() {
+  const a = Number(document.getElementById('aRng').value);
+  const deg = Number(document.getElementById('tRng').value);
+  const th = deg * Math.PI / 180;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('tVal').textContent = deg;
+
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const ox = cv.width / 2, oy = cv.height - 70, sc = 90;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Axes & tangent line y = 2a
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(20, oy); ctx.lineTo(cv.width - 20, oy);
+  ctx.moveTo(ox, 20); ctx.lineTo(ox, cv.height - 20);
+  ctx.moveTo(20, oy - 2 * a * sc); ctx.lineTo(cv.width - 20, oy - 2 * a * sc);
+  ctx.stroke();
+
+  // Generating circle centered at (0, a) radius a
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(ox, oy - a * sc, a * sc, 0, Math.PI * 2); ctx.stroke();
+
+  // Witch of Agnesi curve: x = 2a tan(t), y = 2a cos^2(t)
+  ctx.beginPath();
+  for (let px = 20; px <= cv.width - 20; px += 2) {
+    const x = (px - ox) / sc;
+    const y = (8 * a * a * a) / (x * x + 4 * a * a);
+    if (px === 20) ctx.moveTo(px, oy - y * sc);
+    else ctx.lineTo(px, oy - y * sc);
+  }
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.6; ctx.stroke();
+
+  // Geometric ray construction for angle th from +y axis
+  const xB = 2 * a * Math.tan(th), yB = 2 * a;
+  const xA = 2 * a * Math.sin(th) * Math.cos(th), yA = 2 * a * Math.cos(th) * Math.cos(th);
+  const xP = xB, yP = yA;
+
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(ox, oy); ctx.lineTo(ox + xB * sc, oy - yB * sc);
+  ctx.moveTo(ox + xB * sc, oy - yB * sc); ctx.lineTo(ox + xP * sc, oy - yP * sc);
+  ctx.moveTo(ox + xA * sc, oy - yA * sc); ctx.lineTo(ox + xP * sc, oy - yP * sc);
+  ctx.stroke(); ctx.setLineDash([]);
+
+  for (const [px, py, col] of [[xA, yA, '#38bdf8'], [xB, yB, '#f59e0b'], [xP, yP, '#34d399']]) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(ox + px * sc, oy - py * sc, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Exact area under curve = 4 * pi * a^2 = 4 * (area of generating circle)
+  const circleArea = Math.PI * a * a;
+  const curveArea = 4 * Math.PI * a * a;
+  const infX = 2 * a / Math.sqrt(3), infY = 1.5 * a;
+  document.getElementById('stats').innerHTML =
+    `生成圆面积 πa²:     ${circleArea.toFixed(6)}<br>` +
+    `曲线下总面积 4πa²:  ${curveArea.toFixed(6)}<br>` +
+    `面积比 (曲线/圆):   4.000000 (精确恒定)<br>` +
+    `拐点 (±2a/√3, 3a/2): (±${infX.toFixed(3)}, ${infY.toFixed(3)})<br>` +
+    `当前构造点 P(x,y):  (${xP.toFixed(3)}, ${yP.toFixed(3)})`;
+}
+
+['aRng', 'tRng'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>

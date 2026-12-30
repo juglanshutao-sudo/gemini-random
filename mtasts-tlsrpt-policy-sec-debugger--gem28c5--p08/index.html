@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFC 8461 MTA-STS &amp; RFC 8460 TLS-RPT 邮件传输加密策略审计器</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.box{max-width:880px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px}
+textarea,input{width:100%;box-sizing:border-box;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:13px;margin-top:4px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.finding{padding:8px 12px;border-radius:8px;margin-top:8px;font-size:13px}
+.CRITICAL,.HIGH{background:#450a0a;border-left:4px solid #ef4444;color:#fecaca}
+.MEDIUM{background:#451a03;border-left:4px solid #f59e0b;color:#fde68a}
+.OK{background:#064e3b;border-left:4px solid #10b981;color:#a7f3d0}
+</style>
+</head>
+<body>
+<h2>RFC 8461 MTA-STS &amp; RFC 8460 TLS-RPT 邮件加密策略离线审计器</h2>
+<div class="box">
+  <div class="row">
+    <div>
+      <label><code>/.well-known/mta-sts.txt</code> 策略正文:</label>
+      <textarea id="stsPolicy" rows="6">version: STSv1
+mode: enforce
+mx: mail.example.com
+mx: *.mail.example.com
+max_age: 604800</textarea>
+    </div>
+    <div>
+      <label><code>_smtp._tls</code> TLS-RPT TXT 记录:</label>
+      <textarea id="tlsRpt" rows="2">v=TLSRPTv1; rua=mailto:tls-reports@example.com</textarea>
+      <label style="display:block;margin-top:10px">测试投递 MX 主机名:</label>
+      <input id="testMx" value="mx1.mail.example.com">
+    </div>
+  </div>
+  <div id="simOut" class="finding OK" style="margin-top:12px"></div>
+  <div id="auditOut" style="margin-top:10px"></div>
+</div>
+<script>
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function matchMx(pattern, host) {
+  const p = pattern.toLowerCase(), h = host.toLowerCase();
+  if (p.startsWith('*.')) {
+    const suffix = p.slice(1); // .domain.tld
+    if (!h.endsWith(suffix)) return false;
+    const left = h.slice(0, h.length - suffix.length);
+    return left.length > 0 && !left.includes('.'); // RFC 8461 §4.1 single-label wildcard
+  }
+  return p === h;
+}
+
+function auditMtaSts(policyText, rptText, testMx) {
+  const findings = [];
+  let version = null, mode = null, maxAgeRaw = null, maxAge = null;
+  const mxList = [];
+  const counts = {version: 0, mode: 0, max_age: 0};
+
+  policyText.split(/\r?\n/).forEach((raw, i) => {
+    const s = raw.trim();
+    if (!s) return;
+    const m = s.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.+)$/);
+    if (!m) { findings.push({sev:'HIGH', msg:`第 ${i+1} 行格式非法（需 key: value）：${s}`}); return; }
+    const k = m[1].toLowerCase(), v = m[2].trim();
+    if (k === 'version') { counts.version++; version = v; }
+    else if (k === 'mode') { counts.mode++; mode = v; }
+    else if (k === 'mx') mxList.push(v);
+    else if (k === 'max_age') { counts.max_age++; maxAgeRaw = v; maxAge = /^\d{1,10}$/.test(v) ? Number(v) : NaN; }
+  });
+
+  if (counts.version > 1) findings.push({sev:'HIGH', msg:`存在重复的 version 字段（共 ${counts.version} 次），RFC 8461 要求唯一。`});
+  if (counts.mode > 1) findings.push({sev:'HIGH', msg:`存在重复的 mode 字段（共 ${counts.mode} 次），RFC 8461 要求唯一。`});
+  if (counts.max_age > 1) findings.push({sev:'HIGH', msg:`存在重复的 max_age 字段（共 ${counts.max_age} 次），RFC 8461 要求唯一。`});
+
+  if (version !== 'STSv1') findings.push({sev:'CRITICAL', msg:`version 必须为 STSv1（当前：${version || '缺失'}）。`});
+  if (!['enforce','testing','none'].includes(mode)) findings.push({sev:'CRITICAL', msg:`无效 mode 值 "${mode || '缺失'}"（应为 enforce/testing/none）。`});
+  else if (mode === 'none') findings.push({sev:'HIGH', msg:`mode: none 显式禁用 MTA-STS，易受 STARTTLS 降级攻击。`});
+  else if (mode === 'testing') findings.push({sev:'MEDIUM', msg:`mode: testing 仅上报不阻断明文回退，建议验证无误后切换至 enforce。`});
+
+  if (mxList.length === 0) findings.push({sev:'CRITICAL', msg:`缺少 mx 授权条目（RFC 8461 要求至少一条 mx）。`});
+  const dnsLabel = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';
+  const mxRe = new RegExp(`^(\\*\\.)?${dnsLabel}(\\.${dnsLabel})+$`, 'i');
+  for (const mx of mxList) {
+    if (!mxRe.test(mx)) {
+      findings.push({sev:'HIGH', msg:`MX 模式 "${mx}" 语法非法（仅允许合规域名标签与单级通配 *.domain）。`});
+    }
+  }
+  if (maxAgeRaw === null || !Number.isInteger(maxAge) || maxAge <= 0) {
+    findings.push({sev:'HIGH', msg:`max_age="${maxAgeRaw || '缺失'}" 非法（RFC 8461 要求为正整数秒数，最多 10 位数字）。`});
+  } else if (maxAge < 86400 || maxAge > 31557600) {
+    findings.push({sev:'MEDIUM', msg:`max_age=${maxAge} 建议设置在 [86400, 31557600]（1天~1年）之间。`});
+  }
+
+  const rpt = rptText.trim();
+  if (!/^v=TLSRPTv1(?:;|$)/i.test(rpt)) {
+    findings.push({sev:'HIGH', msg:`TLS-RPT 记录缺少 v=TLSRPTv1 标识。`});
+  } else {
+    const mRua = rpt.match(/\brua=([^;\s]+)/i);
+    if (!mRua) findings.push({sev:'HIGH', msg:`TLS-RPT 缺少 rua= 上报目标。`});
+    else {
+      const uris = mRua[1].split(',');
+      for (const u of uris) {
+        if (!/^(mailto:[^@\s]+@[^@\s]+\.[^@\s]+|https:\/\/[a-z0-9.-]+\.[a-z]{2,})/i.test(u.trim())) {
+          findings.push({sev:'HIGH', msg:`TLS-RPT rua 目标 "${u.trim()}" 不符合安全 URI（须为 mailto: 或 https://）。`});
+        }
+      }
+    }
+  }
+
+  const matched = mxList.some(p => matchMx(p, testMx.trim()));
+  let sim = '';
+  if (mode === 'enforce') {
+    sim = matched
+      ? `ALLOW (TLS 强制校验)：${testMx} 匹配授权 MX 列表，需通过有效 PKIX 证书 TLS 握手后投递。`
+      : `DENY (拒绝投递)：${testMx} 不在授权 MX 列表中，enforce 模式下禁止降级或投递！`;
+  } else if (mode === 'testing') {
+    sim = matched
+      ? `ALLOW (Testing 匹配)：${testMx} 匹配授权列表，TLS 失败时仅发送 TLS-RPT 报告。`
+      : `WARN (Testing 不匹配)：${testMx} 不在授权 MX 中，将允许回退并上报 TLS-RPT。`;
+  } else {
+    sim = `BYPASS (无强制保护)：mode=${mode || '未知'}，不执行 MTA-STS 强制校验。`;
+  }
+  return {findings, sim};
+}
+
+function update() {
+  const {findings, sim} = auditMtaSts(
+    document.getElementById('stsPolicy').value,
+    document.getElementById('tlsRpt').value,
+    document.getElementById('testMx').value
+  );
+  const sEl = document.getElementById('simOut');
+  sEl.textContent = '发件服务器策略模拟：' + sim;
+  sEl.className = 'finding ' + (sim.startsWith('ALLOW') ? 'OK' : (sim.startsWith('DENY') ? 'HIGH' : 'MEDIUM'));
+  const list = findings.length ? findings : [{sev:'OK', msg:'RFC 8461 MTA-STS 与 RFC 8460 TLS-RPT 安全审计通过。'}];
+  document.getElementById('auditOut').innerHTML = list.map(f => `<div class="finding ${esc(f.sev)}"><strong>[${esc(f.sev)}]</strong> ${esc(f.msg)}</div>`).join('');
+}
+['stsPolicy','tlsRpt','testMx'].forEach(id => document.getElementById(id).addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
