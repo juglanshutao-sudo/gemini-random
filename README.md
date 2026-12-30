@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 336 / 336，探索 84，真实需求 105）
+## 作品总览（已完成 352 / 352，探索 88，真实需求 110）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -203,6 +203,22 @@
 | P14 | `Rucklidge 双对流磁流体混沌吸引子三维 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `rucklidge-convection-chaos-lab--gem21b8--p14/` |
 | P15 | `探索研发：稠密对称正定 (SPD) 线性系统 Cholesky vs 主元 LU vs Bunch-Kaufman LDLᵀ 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `matrix-cholesky-vs-lu-ldlt-spd-lab--gem21b8--p15/` |
 | P16 | `二项堆 (Binomial Heap) O(log n) 可合并优先队列引擎` | D (算法数据结构与工程引擎) | 常规 | V3 | 已完成 | 1 | `binomial-heap-meldable-pq-engine--gem21b8--p16/` |
+| P01 | `Vicsek 十字/斜十字分形与盒维数交互工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `vicsek-box-cross-fractal-studio--gem22c9--p01/` |
+| P02 | `Nephroid 肾形线与平行光焦散反射几何工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `nephroid-epicycloid-caustic-studio--gem22c9--p02/` |
+| P03 | `Masyu（珍珠项链）唯一解单环逻辑谜题实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `masyu-pearl-loop-puzzle-lab--gem22c9--p03/` |
+| P04 | `Suguru（区块数字）唯一解八邻域逻辑谜题实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `suguru-tectonic-region-puzzle-lab--gem22c9--p04/` |
+| P05 | `OpenVPN server.conf 离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `openvpn-server-conf-sec-auditor--gem22c9--p05/` |
+| P06 | `ProFTPD proftpd.conf 离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `proftpd-conf-sec-auditor--gem22c9--p06/` |
+| P07 | `Samba smb.conf 文件共享离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `samba-smb-conf-sec-auditor--gem22c9--p07/` |
+| P08 | `SSRF 服务端请求伪造 URL 绕过离线安全调试器` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `ssrf-url-bypass-sec-debugger--gem22c9--p08/` |
+| P09 | `Sprott Case D 极简三维混沌吸引子 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `sprott-d-minimal-chaos-attractor-lab--gem22c9--p09/` |
+| P10 | `Dovecot 邮件服务器 dovecot.conf 离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `dovecot-conf-sec-auditor--gem22c9--p10/` |
+| P11 | `探索研发：多项式插值 Runge 现象与节点策略（等距 Lagrange/Newton vs Chebyshev 重心 vs 自然三次样条）基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `poly-interp-lagrange-newton-chebyshev-lab--gem22c9--p11/` |
+| P12 | `探索研发：树上最近公共祖先 (LCA) 朴素爬树 vs 倍增 Binary Lifting vs 欧拉序 Sparse Table RMQ 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `lca-binary-lifting-vs-euler-rmq-lab--gem22c9--p12/` |
+| P13 | `探索研发：稠密矩阵乘法朴素 ikj vs 八路分治 vs Strassen 混合阈值在纯 Python 中的加速边界与误差放大实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `matrix-mult-naive-strassen-numpy-lab--gem22c9--p13/` |
+| P14 | `Genesio-Tesi 三阶非线性混沌吸引子 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `genesio-tesi-chaos-attractor-lab--gem22c9--p14/` |
+| P15 | `探索研发：高频子串存在性查询在线 KMP vs 离线后缀自动机 (SAM) vs 定长哈希索引摊销基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `suffix-automaton-vs-trie-kmp-substr-lab--gem22c9--p15/` |
+| P16 | `斐波那契堆 (Fibonacci Heap) 均摊 O(1) 减键可合并优先队列引擎` | D (算法数据结构与工程引擎) | 常规 | V3 | 已完成 | 1 | `fibonacci-heap-amortized-pq-engine--gem22c9--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |
