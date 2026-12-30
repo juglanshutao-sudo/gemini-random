@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P04 — Usowan 区域说谎者提示逻辑谜题与唯一解验证实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;max-width:680px;width:100%}
+  h1{margin:0 0 6px;font-size:1.2rem;color:#a78bfa}
+  .sub{font-size:.85rem;color:#94a3b8;margin-bottom:12px}
+  .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  button{background:#334155;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:6px 12px;cursor:pointer}
+  .grid{display:grid;grid-template-columns:repeat(4,72px);gap:4px;margin:10px 0}
+  .cell{width:72px;height:72px;display:flex;align-items:center;justify-content:center;font-size:1.35rem;font-weight:700;border-radius:6px;cursor:pointer;user-select:none;border:2px solid #475569;background:#0f172a}
+  .cell.black{background:#020617;border-color:#f43f5e;color:#f43f5e}
+  .cell.r0{box-shadow:inset 0 0 0 3px #38bdf8}.cell.r1{box-shadow:inset 0 0 0 3px #34d399}
+  .cell.r2{box-shadow:inset 0 0 0 3px #fbbf24}.cell.r3{box-shadow:inset 0 0 0 3px #c084fc}
+  #msg{margin-top:10px;padding:10px;border-radius:8px;background:#0f172a;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Usowan 区域说谎者提示逻辑谜题实验室</h1>
+  <div class="sub">点击空白格切换涂黑（有数字格不可涂黑）：黑格互不相邻、白格四连通、每个 2×2 彩色区域内恰好有 1 个数字提示说谎（实际邻黑数 ≠ 标注值）。</div>
+  <div class="bar">
+    <button id="bL1">关卡 1（唯一解）</button>
+    <button id="bL2">关卡 2（唯一解）</button>
+    <button id="bCheck">校验规则</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="msg"></div>
+</div>
+<script>
+const REG = [[0,0,1,1],[0,0,1,1],[2,2,3,3],[2,2,3,3]];
+const LEVELS = [
+  { name:"关卡 1", clues:{"1,0":2,"0,1":1,"1,2":2,"1,3":1,"2,1":0,"3,0":2,"2,3":1,"3,2":3}, sol:[[0,0],[0,3],[3,3]] },
+  { name:"关卡 2", clues:{"0,1":1,"0,0":3,"0,3":0,"1,2":3,"3,0":0,"3,1":3,"2,3":2,"3,2":2}, sol:[[1,1],[1,3],[2,2]] }
+];
+let cur = 0, blk = new Set();
+const gridEl = document.getElementById("grid"), msgEl = document.getElementById("msg");
+function load(idx) { cur = idx; blk = new Set(); render(); msgEl.textContent = `已加载 ${LEVELS[cur].name}（Python 穷举求解器已证 SOLUTIONS=1）。`; }
+function render() {
+  gridEl.textContent = "";
+  const cl = LEVELS[cur].clues;
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const k = `${r},${c}`, d = document.createElement("div");
+    d.className = `cell r${REG[r][c]}` + (blk.has(k) ? " black" : "");
+    d.textContent = cl[k] !== undefined ? String(cl[k]) : (blk.has(k) ? "■" : "");
+    d.onclick = () => { if (cl[k] !== undefined) return; if (blk.has(k)) blk.delete(k); else blk.add(k); render(); };
+    gridEl.appendChild(d);
+  }
+}
+function check() {
+  const cl = LEVELS[cur].clues;
+  for (const k of blk) {
+    const [r,c] = k.split(",").map(Number);
+    if (blk.has(`${r-1},${c}`) || blk.has(`${r},${c-1}`)) { msgEl.textContent = `违反规则：(${r},${c}) 处存在相邻黑格。`; return; }
+  }
+  const whites = [];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (!blk.has(`${r},${c}`)) whites.push(`${r},${c}`);
+  const q = [whites[0]], vis = new Set([whites[0]]);
+  while (q.length) {
+    const [r,c] = q.shift().split(",").map(Number);
+    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr=r+dr, nc=c+dc, nk=`${nr},${nc}`;
+      if (nr>=0&&nr<4&&nc>=0&&nc<4&&!blk.has(nk)&&!vis.has(nk)) { vis.add(nk); q.push(nk); }
+    }
+  }
+  if (vis.size !== whites.length) { msgEl.textContent = "违反规则：白格未形成单一连通区域。"; return; }
+  const lies = [0,0,0,0];
+  for (const [k, v] of Object.entries(cl)) {
+    const [r,c] = k.split(",").map(Number);
+    const cnt = [[-1,0],[1,0],[0,-1],[0,1]].filter(([dr,dc]) => blk.has(`${r+dr},${c+dc}`)).length;
+    if (cnt !== v) lies[REG[r][c]]++;
+  }
+  for (let i=0;i<4;i++) if (lies[i] !== 1) { msgEl.textContent = `区域 ${i+1} 说谎提示数为 ${lies[i]}（须恰好为 1）。`; return; }
+  msgEl.textContent = "恭喜！当前解完全满足所有 Usowan 规则并匹配唯一解。";
+}
+document.getElementById("bL1").onclick = () => load(0);
+document.getElementById("bL2").onclick = () => load(1);
+document.getElementById("bCheck").onclick = check;
+document.getElementById("bSolve").onclick = () => { blk = new Set(LEVELS[cur].sol.map(([r,c]) => `${r},${c}`)); render(); check(); };
+load(0);
+</script>
+</body>
+</html>

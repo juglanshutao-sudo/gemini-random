@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 528 / 528，探索 132，真实需求 165）
+## 作品总览（已完成 544 / 544，探索 136，真实需求 170）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -539,3 +539,19 @@
 | P14 | `Rabinovich–Fabrikant (1979) 耗散波调制混沌吸引子 RK4 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `rabinovich-fabrikant-chaos-lab--gem33b2--p14/` |
 | P15 | `强非线性双峰状态估计中线性 KF、EKF、UKF 与粒子滤波（SIR）对照探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `ekf-ukf-particle-nonlinear-lab--gem33b2--p15/` |
 | P16 | `Burrows–Wheeler 变换（BWT）、LF 逆变换与检查点 FM-Index 反向搜索算法引擎` | E (数据结构、算法引擎与差分验证) | 常规 | V3 | 已完成 | 1 | `burrows-wheeler-fm-index-engine--gem33b2--p16/` |
+| P01 | `梨形四次曲线（Pear-Shaped Quartic）解析面积与曲率工作室` | A (数学曲线、代数几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `pear-shaped-quartic-curve-studio--gem34c1--p01/` |
+| P02 | `三叶草四次曲线（Trifolium Quartic）极坐标与解析面积工作室` | A (数学曲线、代数几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `trifolium-quartic-rose-studio--gem34c1--p02/` |
+| P03 | `Tatamibari 榻榻米矩形分割逻辑谜题与唯一解验证实验室` | B (逻辑谜题求解与唯一解验证) | 常规 | V3 | 已完成 | 1 | `tatamibari-region-shape-puzzle-lab--gem34c1--p03/` |
+| P04 | `Usowan 区域说谎者提示逻辑谜题与唯一解验证实验室` | B (逻辑谜题求解与唯一解验证) | 常规 | V3 | 已完成 | 1 | `usowan-liar-clue-puzzle-lab--gem34c1--p04/` |
+| P05 | `Argo CD (argocd-cm / argocd-rbac-cm) 权限与安全配置审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `argocd-rbac-cm-sec-auditor--gem34c1--p05/` |
+| P06 | `Harbor (harbor.yml) 镜像仓库 TLS 与密钥安全配置审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `harbor-yml-registry-sec-auditor--gem34c1--p06/` |
+| P07 | `Authelia (configuration.yml) 身份认证与会话安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `authelia-yml-auth-sec-auditor--gem34c1--p07/` |
+| P08 | `HTTP Permissions-Policy (W3C) 浏览器安全响应头解析与审计调试器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `permissions-policy-header-debugger--gem34c1--p08/` |
+| P09 | `Moore–Spiegel (1966) 天体热对流混沌振子 RK4 与 Lyapunov 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `moore-spiegel-1966-chaos-lab--gem34c1--p09/` |
+| P10 | `EMQX (emqx.conf) MQTT 代理认证与 TLS 安全配置审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `emqx-conf-mqtt-sec-auditor--gem34c1--p10/` |
+| P11 | `高维相关稀疏与稠密回归中 OLS、Ridge、Lasso 与 ElasticNet 对照探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `elasticnet-lasso-ridge-sparse-lab--gem34c1--p11/` |
+| P12 | `L2 正则化逻辑回归中方差缩减随机梯度（SVRG/SAGA）与 SGD/GD 对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `svrg-saga-minibatch-sgd-opt-lab--gem34c1--p12/` |
+| P13 | `非光滑 L1 凸优化中 ISTA、FISTA、FISTA-Restart 与坐标下降收敛效率实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `fista-ista-proximal-lasso-lab--gem34c1--p13/` |
+| P14 | `Rikitake (1958) 地磁双盘发电机倒转混沌吸引子 RK4 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `rikitake-1958-dynamo-chaos-lab--gem34c1--p14/` |
+| P15 | `线性与非线性错配上下文多臂老虎机中 LinUCB、Linear-TS 与 UCB1 对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `linucb-lints-contextual-bandit-lab--gem34c1--p15/` |
+| P16 | `匈牙利算法（Kuhn–Munkres O(n³) 势能归约）最优指派与差分验证引擎` | E (数据结构、算法引擎与差分验证) | 常规 | V3 | 已完成 | 1 | `hungarian-kuhn-munkres-engine--gem34c1--p16/` |

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P02 — 三叶草四次曲线（Trifolium Quartic）极坐标与解析面积工作室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;max-width:860px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#34d399}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:10px}
+  .controls{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px;font-size:.88rem}
+  canvas{background:#020617;border:1px solid #334155;border-radius:8px;width:100%;height:auto;display:block}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .stat{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px}
+  .k{font-size:.75rem;color:#94a3b8}.v{font-size:1.02rem;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>三叶草四次曲线（Trifolium Quartic）极坐标与解析面积工作室</h1>
+  <div class="sub">方程：(x²+y²)² = a·x·(x² − 3y²)，极坐标 r = a·cos(3θ)，θ ∈ [0, π]；精确三瓣总面积 A = πa²/4</div>
+  <div class="controls">
+    <label>花瓣半径 a：<input id="sa" type="range" min="0.8" max="3.5" step="0.1" value="2.0"><span id="va">2.0</span></label>
+    <label>旋转相角 φ：<input id="sp" type="range" min="0" max="6.28" step="0.05" value="0.00"><span id="vp">0.00</span></label>
+  </div>
+  <canvas id="cv" width="820" height="420"></canvas>
+  <div class="stats">
+    <div class="stat"><div class="k">精确总面积 πa²/4</div><div class="v" id="m_exact">—</div></div>
+    <div class="stat"><div class="k">Simpson 数值积分 (N=400)</div><div class="v" id="m_num">—</div></div>
+    <div class="stat"><div class="k">单瓣面积 / 数值误差</div><div class="v" id="m_err">—</div></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sp = document.getElementById("sp");
+function simpsonArea(a, N = 400) {
+  const h = Math.PI / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h, r = a * Math.cos(3 * th);
+    const f = 0.5 * r * r;
+    sum += (i === 0 || i === N ? 1 : (i % 2 === 1 ? 4 : 2)) * f;
+  }
+  return sum * h / 3;
+}
+function draw() {
+  const a = parseFloat(sa.value), phi = parseFloat(sp.value);
+  document.getElementById("va").textContent = a.toFixed(1);
+  document.getElementById("vp").textContent = phi.toFixed(2);
+  const exact = (Math.PI * a * a) / 4;
+  const num = simpsonArea(a, 400);
+  document.getElementById("m_exact").textContent = exact.toFixed(6);
+  document.getElementById("m_num").textContent = num.toFixed(6);
+  document.getElementById("m_err").textContent = `${(exact / 3).toFixed(4)} / ${Math.abs(exact - num).toExponential(2)}`;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, scale = 175 / Math.max(a, 1);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(40, cy); ctx.lineTo(cv.width - 40, cy); ctx.moveTo(cx, 20); ctx.lineTo(cx, cv.height - 20); ctx.stroke();
+
+  ctx.fillStyle = "rgba(52,211,153,0.16)"; ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  const M = 600;
+  for (let i = 0; i <= M; i++) {
+    const th = Math.PI * (i / M), r = a * Math.cos(3 * th);
+    const x = r * Math.cos(th + phi), y = r * Math.sin(th + phi);
+    if (i === 0) ctx.moveTo(cx + x * scale, cy - y * scale);
+    else ctx.lineTo(cx + x * scale, cy - y * scale);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+}
+sa.oninput = draw; sp.oninput = draw; draw();
+</script>
+</body>
+</html>

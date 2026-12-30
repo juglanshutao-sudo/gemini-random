@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P01 — 梨形四次曲线（Pear-Shaped Quartic）解析面积与曲率工作室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;max-width:860px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#38bdf8}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:10px}
+  .controls{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px;font-size:.88rem}
+  canvas{background:#020617;border:1px solid #334155;border-radius:8px;width:100%;height:auto;display:block}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .stat{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px}
+  .k{font-size:.75rem;color:#94a3b8}.v{font-size:1.02rem;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>梨形四次曲线（Pear-Shaped Quartic）解析面积与曲率工作室</h1>
+  <div class="sub">方程：b²y² = x³(a − x)，x ∈ [0, a]；原点尖点，最大半高在 x = 3a/4，精确闭合面积 A = πa³/(8b)</div>
+  <div class="controls">
+    <label>水平跨度 a：<input id="sa" type="range" min="1.2" max="4.0" step="0.1" value="2.4"><span id="va">2.4</span></label>
+    <label>纵向因子 b：<input id="sb" type="range" min="0.8" max="3.0" step="0.1" value="1.5"><span id="vb">1.5</span></label>
+  </div>
+  <canvas id="cv" width="820" height="420"></canvas>
+  <div class="stats">
+    <div class="stat"><div class="k">精确闭合面积 πa³/(8b)</div><div class="v" id="m_exact">—</div></div>
+    <div class="stat"><div class="k">Simpson 数值积分 (N=400)</div><div class="v" id="m_num">—</div></div>
+    <div class="stat"><div class="k">最大半高 / 顶点曲率 κ / 误差</div><div class="v" id="m_err">—</div></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb");
+// Parametric substitution x = a * sin^2(t), t in [0, pi/2], dx = 2a sin(t) cos(t) dt
+// y(t) = (a^2 / b) * sin^3(t) * cos(t), so area = 2 * int_0^{pi/2} y(t) dx = (4a^3/b) int_0^{pi/2} sin^4(t) cos^2(t) dt = pi*a^3/(8b)
+function simpsonArea(a, b, N = 400) {
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h, s = Math.sin(t), c = Math.cos(t);
+    const f = (4 * a * a * a / b) * Math.pow(s, 4) * c * c;
+    sum += (i === 0 || i === N ? 1 : (i % 2 === 1 ? 4 : 2)) * f;
+  }
+  return sum * h / 3;
+}
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value);
+  document.getElementById("va").textContent = a.toFixed(1);
+  document.getElementById("vb").textContent = b.toFixed(1);
+  const exact = (Math.PI * a * a * a) / (8 * b);
+  const num = simpsonArea(a, b, 400);
+  const ymax = (3 * Math.sqrt(3) * a * a) / (16 * b);
+  document.getElementById("m_exact").textContent = exact.toFixed(6);
+  document.getElementById("m_num").textContent = num.toFixed(6);
+  const kappa = (2 * Math.sqrt(3)) / b;
+  document.getElementById("m_err").textContent = `${ymax.toFixed(3)} / ${kappa.toFixed(3)} / ${Math.abs(exact - num).toExponential(2)}`;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const ox = 110, oy = cv.height / 2, scale = Math.min(600 / Math.max(a, 1), 160 / Math.max(ymax, 0.4));
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(40, oy); ctx.lineTo(cv.width - 30, oy); ctx.moveTo(ox, 20); ctx.lineTo(ox, cv.height - 20); ctx.stroke();
+
+  ctx.fillStyle = "rgba(56,189,248,0.16)"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  const M = 300;
+  for (let i = 0; i <= M; i++) {
+    const t = (Math.PI / 2) * (i / M), x = a * Math.sin(t) ** 2, y = (a * a / b) * Math.sin(t) ** 3 * Math.cos(t);
+    if (i === 0) ctx.moveTo(ox + x * scale, oy - y * scale);
+    else ctx.lineTo(ox + x * scale, oy - y * scale);
+  }
+  for (let i = M; i >= 0; i--) {
+    const t = (Math.PI / 2) * (i / M), x = a * Math.sin(t) ** 2, y = -(a * a / b) * Math.sin(t) ** 3 * Math.cos(t);
+    ctx.lineTo(ox + x * scale, oy - y * scale);
+  }
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+
+  // Highlight max-height point (3a/4, +-ymax)
+  const xm = ox + (0.75 * a) * scale;
+  ctx.fillStyle = "#f472b6";
+  ctx.beginPath(); ctx.arc(xm, oy - ymax * scale, 5, 0, Math.PI * 2); ctx.arc(xm, oy + ymax * scale, 5, 0, Math.PI * 2); ctx.fill();
+}
+sa.oninput = draw; sb.oninput = draw; draw();
+</script>
+</body>
+</html>

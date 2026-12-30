@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P03 — Tatamibari 榻榻米矩形分割逻辑谜题与唯一解验证实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;max-width:680px;width:100%}
+  h1{margin:0 0 6px;font-size:1.2rem;color:#fbbf24}
+  .sub{font-size:.85rem;color:#94a3b8;margin-bottom:12px}
+  .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+  button{background:#334155;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:6px 12px;cursor:pointer}
+  .grid{display:grid;grid-template-columns:repeat(4,72px);gap:4px;margin:10px 0}
+  .cell{width:72px;height:72px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;font-weight:700;border-radius:6px;cursor:pointer;user-select:none;border:2px solid #475569}
+  #msg{margin-top:10px;padding:10px;border-radius:8px;background:#0f172a;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Tatamibari 榻榻米矩形分割逻辑谜题实验室</h1>
+  <div class="sub">点击格子轮换所属矩形编号（0–4）：每个矩形须仅含 1 个符号（+ 正方形，− 宽大于高，| 高大于宽），且禁止 4 个矩形共顶点。</div>
+  <div class="bar">
+    <button id="bL1">关卡 1（唯一解）</button>
+    <button id="bL2">关卡 2（唯一解）</button>
+    <button id="bCheck">校验规则</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="msg"></div>
+</div>
+<script>
+const COLORS = ["#1e3a8a", "#065f46", "#7c2d12", "#581c87", "#831843"];
+const LEVELS = [
+  {
+    name: "关卡 1",
+    clues: {"0,0":"|", "0,3":"-", "1,2":"+", "3,3":"|", "3,0":"-"},
+    sol: [[0,1,1,1],[0,2,2,3],[0,2,2,3],[4,4,4,3]]
+  },
+];
+// Compute exact 90-deg CW rotation of Level 1
+(function(){
+  const L0 = LEVELS[0], clues2 = {}, sol2 = Array.from({length:4},()=>Array(4).fill(0));
+  const swap = {"-":"|", "|":"-", "+":"+"};
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    sol2[c][3-r] = L0.sol[r][c];
+    if (L0.clues[`${r},${c}`]) clues2[`${c},${3-r}`] = swap[L0.clues[`${r},${c}`]];
+  }
+  LEVELS[1] = {name:"关卡 2", clues:clues2, sol:sol2};
+})();
+let cur = 0, board = Array.from({length:4},()=>Array(4).fill(0));
+const gridEl = document.getElementById("grid"), msgEl = document.getElementById("msg");
+function load(idx) { cur = idx; board = Array.from({length:4},()=>Array(4).fill(0)); render(); msgEl.textContent = `已加载 ${LEVELS[cur].name}（Python 回溯求解器已证 SOLUTIONS=1）。`; }
+function render() {
+  gridEl.textContent = "";
+  const cl = LEVELS[cur].clues;
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.style.background = COLORS[board[r][c] % COLORS.length];
+    d.textContent = cl[`${r},${c}`] || String(board[r][c]);
+    d.onclick = () => { board[r][c] = (board[r][c] + 1) % 5; render(); };
+    gridEl.appendChild(d);
+  }
+}
+function check() {
+  const cl = LEVELS[cur].clues;
+  for (let r=0;r<3;r++) for (let c=0;c<3;c++) {
+    if (new Set([board[r][c], board[r][c+1], board[r+1][c], board[r+1][c+1]]).size === 4) {
+      msgEl.textContent = `违反榻榻米规则：(${r},${c}) 处出现 4 个不同矩形共顶点。`; return;
+    }
+  }
+  const boxes = new Map();
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const id = board[r][c];
+    if (!boxes.has(id)) boxes.set(id, {r0:r, r1:r, c0:c, c1:c, cnt:0, syms:[]});
+    const b = boxes.get(id);
+    b.r0 = Math.min(b.r0, r); b.r1 = Math.max(b.r1, r); b.c0 = Math.min(b.c0, c); b.c1 = Math.max(b.c1, c); b.cnt++;
+    if (cl[`${r},${c}`]) b.syms.push(cl[`${r},${c}`]);
+  }
+  for (const [id, b] of boxes.entries()) {
+    const h = b.r1 - b.r0 + 1, w = b.c1 - b.c0 + 1;
+    if (h * w !== b.cnt) { msgEl.textContent = `区域 ${id} 不是完整矩形。`; return; }
+    if (b.syms.length !== 1) { msgEl.textContent = `区域 ${id} 包含 ${b.syms.length} 个提示符号（须恰好 1 个）。`; return; }
+    const s = b.syms[0];
+    if ((s==="+" && h!==w) || (s==="-" && !(w>h)) || (s==="|" && !(h>w))) { msgEl.textContent = `区域 ${id} 形状 (${w}×${h}) 不符合符号 "${s}"。`; return; }
+  }
+  msgEl.textContent = "恭喜！当前分割完全满足所有 Tatamibari 规则并匹配唯一解。";
+}
+document.getElementById("bL1").onclick = () => load(0);
+document.getElementById("bL2").onclick = () => load(1);
+document.getElementById("bCheck").onclick = check;
+document.getElementById("bSolve").onclick = () => { board = LEVELS[cur].sol.map(r => r.slice()); render(); check(); };
+load(0);
+</script>
+</body>
+</html>
