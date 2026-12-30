@@ -51,7 +51,7 @@ if (typeof document !== "undefined") {
   }
   cv.onclick = (e) => {
     const r = cv.getBoundingClientRect();
-    pts.push([e.clientX - r.left, e.clientY - r.top]); draw();
+    pts.push([(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)]); draw();
   };
   document.getElementById("randBtn").onclick = () => {
     pts = Array.from({length: 16}, () => [110 + Math.random() * 300, 90 + Math.random() * 240]); draw();

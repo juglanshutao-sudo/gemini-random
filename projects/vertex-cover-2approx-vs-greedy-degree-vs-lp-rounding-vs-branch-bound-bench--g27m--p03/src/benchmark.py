@@ -17,33 +17,45 @@ def run_benchmark():
         "Exact(BnB)": vc_exact_branch_bound,
     }
     regimes = {
-        "ER(n=36,p=0.18)": [gen_erdos_renyi(36, 0.18, 100 + s) for s in range(20)],
-        "BA(n=40,m=3)": [gen_barabasi_albert(40, 3, 200 + s) for s in range(20)],
-        "GreedyTrap(k=12)": [gen_adversarial_greedy_trap(12)],
+        "ER(n=36,N=20)": [gen_erdos_renyi(36, 0.18, 100 + s) for s in range(20)],
+        "BA(n=40,N=20)": [gen_barabasi_albert(40, 3, 200 + s) for s in range(20)],
+        "GreedyTrap(k=12,N=1)": [gen_adversarial_greedy_trap(12)],
     }
 
     summary = {}
     for r_name, instances in regimes.items():
         summary[r_name] = {}
         opt_sizes = []
+        exact_times = []
         for n, edges in instances:
+            t0 = time.perf_counter()
             opt = vc_exact_branch_bound(n, edges)
+            exact_times.append((time.perf_counter() - t0) * 1000.0)
             assert is_valid_cover(n, edges, opt)
             opt_sizes.append(max(1, len(opt)))
         for a_name, fn in algos.items():
             ratios = []
             times_ms = []
             for idx, (n, edges) in enumerate(instances):
-                t0 = time.perf_counter()
-                cov = fn(n, edges)
-                dt = (time.perf_counter() - t0) * 1000.0
-                assert is_valid_cover(n, edges, cov)
-                ratios.append(len(cov) / opt_sizes[idx])
-                times_ms.append(dt)
+                if a_name == "Exact(BnB)":
+                    ratios.append(1.0)
+                    times_ms.append(exact_times[idx])
+                else:
+                    # Batch 5 reps for stable sub-ms timing
+                    fn(n, edges)
+                    t0 = time.perf_counter()
+                    for _ in range(5):
+                        cov = fn(n, edges)
+                    dt = ((time.perf_counter() - t0) / 5.0) * 1000.0
+                    assert is_valid_cover(n, edges, cov)
+                    ratios.append(len(cov) / opt_sizes[idx])
+                    times_ms.append(dt)
             summary[r_name][a_name] = {
+                "n_instances": len(instances),
                 "mean_ratio": round(float(np.mean(ratios)), 4),
                 "p95_ratio": round(float(np.percentile(ratios, 95)), 4),
                 "median_ms": round(float(np.median(times_ms)), 4),
+                "iqr_ms": round(float(np.percentile(times_ms, 75) - np.percentile(times_ms, 25)), 4),
             }
 
     os.makedirs("results", exist_ok=True)
@@ -51,10 +63,11 @@ def run_benchmark():
     with open("results/benchmark.json", "w") as f:
         json.dump(summary, f, indent=2)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.5, 5.0), dpi=160)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.0, 5.2), dpi=160)
     r_names = list(regimes.keys())
     a_names = list(algos.keys())
     colors = ["#d62728", "#ff7f0e", "#2ca02c", "#1f77b4"]
+    markers = ["o", "s", "^", "D"]
     x = np.arange(len(r_names))
     w = 0.19
     for idx, a_name in enumerate(a_names):
@@ -63,28 +76,28 @@ def run_benchmark():
         ax1.bar(x + (idx - 1.5) * w, means, width=w, color=colors[idx], label=a_name)
         ax1.scatter(x + (idx - 1.5) * w, p95s, marker="^", color="black", s=22, zorder=5)
     ax1.axhline(1.0, color="gray", linestyle="--", linewidth=1.0)
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(r_names)
+    ax1.set_xticks(x); ax1.set_xticklabels(r_names)
     ax1.set_ylabel("Approximation Ratio (|C| / |OPT|, ▲=p95)")
-    ax1.set_title("A. Vertex Cover Approximation Quality Across Regimes", fontsize=11, fontweight="bold")
+    ax1.set_title("A. Vertex Cover Quality (No Asymmetric Post-Processing)", fontsize=10.5, fontweight="bold")
     ax1.grid(True, axis="y", linestyle=":", alpha=0.45)
-    ax1.legend(fontsize=8.5, loc="upper left")
+    ax1.legend(fontsize=8.5, loc="upper left", framealpha=0.92)
 
+    # Panel B: log-scale dot+IQR markers (not bars on log axis!)
     for idx, a_name in enumerate(a_names):
         ms = [max(summary[r][a_name]["median_ms"], 1e-4) for r in r_names]
-        ax2.bar(x + (idx - 1.5) * w, ms, width=w, color=colors[idx], label=a_name)
+        iqr = [summary[r][a_name]["iqr_ms"] / 2.0 for r in r_names]
+        ax2.errorbar(x + (idx - 1.5) * 0.12, ms, yerr=iqr, fmt=markers[idx], color=colors[idx], markersize=7, capsize=3, linewidth=1.5, label=a_name)
     ax2.set_yscale("log")
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(r_names)
-    ax2.set_ylabel("Median Runtime (ms, log scale)")
-    ax2.set_title("B. Median Solver Wall-Clock Runtime", fontsize=11, fontweight="bold")
+    ax2.set_xticks(x); ax2.set_xticklabels(r_names)
+    ax2.set_ylabel("Median Runtime (ms, log scale, ±IQR/2)")
+    ax2.set_title("B. Solver Runtime (Point + Spread on Log Scale)", fontsize=10.5, fontweight="bold")
     ax2.grid(True, axis="y", which="both", linestyle=":", alpha=0.45)
-    ax2.legend(fontsize=8.5, loc="upper right")
+    ax2.legend(fontsize=8.5, loc="upper right", framealpha=0.92)
 
     fig.tight_layout()
     fig.savefig("assets/benchmark.png", dpi=160)
     plt.close(fig)
-    print("P03 benchmark complete:", json.dumps(summary))
+    print("P03 V2 benchmark complete:", json.dumps(summary))
 
 if __name__ == "__main__":
     run_benchmark()

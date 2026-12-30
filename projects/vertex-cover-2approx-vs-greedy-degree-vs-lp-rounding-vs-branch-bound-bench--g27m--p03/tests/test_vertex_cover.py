@@ -2,7 +2,8 @@ import sys, os, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from vertex_cover import (
     is_valid_cover, vc_2approx_matching, vc_greedy_degree,
-    vc_lp_nemhauser_trotter, vc_exact_branch_bound, gen_erdos_renyi
+    vc_lp_nemhauser_trotter, vc_exact_branch_bound,
+    gen_erdos_renyi, gen_adversarial_greedy_trap
 )
 
 class TestVertexCover(unittest.TestCase):
@@ -15,6 +16,15 @@ class TestVertexCover(unittest.TestCase):
             self.assertTrue(is_valid_cover(n, edges, cov))
             self.assertGreaterEqual(len(cov), len(opt))
             self.assertLessEqual(len(cov), 2 * len(opt))
+
+    def test_greedy_trap_traps_greedy_while_lp_is_exact(self):
+        n, edges = gen_adversarial_greedy_trap(12)
+        opt = vc_exact_branch_bound(n, edges)
+        grd = vc_greedy_degree(n, edges)
+        lp = vc_lp_nemhauser_trotter(n, edges)
+        self.assertEqual(len(opt), 12)
+        self.assertEqual(len(lp), 12)  # bipartite graph: Konig LP is exact!
+        self.assertGreater(len(grd), len(opt))
 
 if __name__ == "__main__":
     unittest.main()

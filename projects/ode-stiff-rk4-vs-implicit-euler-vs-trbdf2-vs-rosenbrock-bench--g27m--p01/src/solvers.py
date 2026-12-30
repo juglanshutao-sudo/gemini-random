@@ -54,14 +54,15 @@ def solve_rk4(rhs, y0, t_span, h):
             return y, {"steps": n_steps, "f_evals": f_evals, "j_evals": 0, "diverged": True}
     return y, {"steps": n_steps, "f_evals": f_evals, "j_evals": 0, "diverged": False}
 
-def _newton_solve(res_fn, jac_fn, y_init, tol=1e-10, max_iter=30):
+def _newton_solve(res_fn, jac_fn, y_init, atol=1e-15, rtol=1e-12, max_iter=30):
     y = y_init.copy()
     f_evals = 0
     j_evals = 0
     for _ in range(max_iter):
         r = res_fn(y)
         f_evals += 1
-        if np.linalg.norm(r, ord=np.inf) < tol:
+        scale = atol + rtol * np.linalg.norm(y, ord=np.inf)
+        if np.linalg.norm(r, ord=np.inf) <= scale:
             return y, f_evals, j_evals, True
         J = jac_fn(y)
         j_evals += 1
@@ -72,7 +73,7 @@ def _newton_solve(res_fn, jac_fn, y_init, tol=1e-10, max_iter=30):
         y = y + delta
         if not np.all(np.isfinite(y)) or np.max(np.abs(y)) > 1e12:
             return y, f_evals, j_evals, False
-        if np.linalg.norm(delta, ord=np.inf) < tol * (1.0 + np.linalg.norm(y, ord=np.inf)):
+        if np.linalg.norm(delta, ord=np.inf) <= atol + rtol * np.linalg.norm(y, ord=np.inf):
             return y, f_evals, j_evals, True
     return y, f_evals, j_evals, False
 
@@ -88,9 +89,11 @@ def solve_implicit_euler(rhs, jac, y0, t_span, h):
     for _ in range(n_steps):
         t_next = t + h
         y_prev = y.copy()
-        res_fn = lambda z: z - y_prev - h * rhs(t_next, z)
-        jac_fn = lambda z: I - h * jac(t_next, z)
-        y, fe, je, ok = _newton_solve(res_fn, jac_fn, y_prev)
+        y, fe, je, ok = _newton_solve(
+            lambda z: z - y_prev - h * rhs(t_next, z),
+            lambda z: I - h * jac(t_next, z),
+            y_prev,
+        )
         f_evals += fe
         j_evals += je
         t = t_next
@@ -102,7 +105,9 @@ def solve_trbdf2(rhs, jac, y0, t_span, h):
     # Bank et al. (1985) L-stable 2-stage TR-BDF2 with gamma = 2 - sqrt(2)
     gamma = 2.0 - math.sqrt(2.0)
     d = gamma / 2.0
-    w = math.sqrt(2.0) / 4.0
+    a_mid = 1.0 / (gamma * (2.0 - gamma))
+    a_prev = -((1.0 - gamma) ** 2) / (gamma * (2.0 - gamma))
+    b_next = (1.0 - gamma) / (2.0 - gamma)
     t0, t1 = t_span
     n_steps = max(1, int(round((t1 - t0) / h)))
     h = (t1 - t0) / n_steps
@@ -115,22 +120,17 @@ def solve_trbdf2(rhs, jac, y0, t_span, h):
         fn = rhs(t, y)
         f_evals += 1
         t_mid = t + gamma * h
-        # Stage 1: Trapezoidal rule to t + gamma*h
         rhs1 = y + d * h * fn
         y_mid, fe1, je1, ok1 = _newton_solve(
             lambda z: z - rhs1 - d * h * rhs(t_mid, z),
             lambda z: I - d * h * jac(t_mid, z),
-            y + gamma * h * fn if np.max(np.abs(fn)) < 1e4 else y,
+            y,
         )
         f_evals += fe1
         j_evals += je1
         if not ok1:
             return y_mid, {"steps": n_steps, "f_evals": f_evals, "j_evals": j_evals, "diverged": True}
-        # Stage 2: BDF2 to t + h
         t_next = t + h
-        a_mid = 1.0 / (gamma * (2.0 - gamma))
-        a_prev = -((1.0 - gamma) ** 2) / (gamma * (2.0 - gamma))
-        b_next = (1.0 - gamma) / (2.0 - gamma)
         rhs2 = a_mid * y_mid + a_prev * y
         y_next, fe2, je2, ok2 = _newton_solve(
             lambda z: z - rhs2 - b_next * h * rhs(t_next, z),
@@ -146,7 +146,7 @@ def solve_trbdf2(rhs, jac, y0, t_span, h):
     return y, {"steps": n_steps, "f_evals": f_evals, "j_evals": j_evals, "diverged": False}
 
 def solve_rosenbrock2(rhs, jac, y0, t_span, h):
-    # L-stable 2-stage Rosenbrock (ROS2, Verwer et al. 1999) — linearly implicit, 1 Jacobian per step
+    # Autonomous L-stable 2-stage Rosenbrock (ROS2, Verwer et al. 1999)
     gamma = 1.0 - 1.0 / math.sqrt(2.0)
     t0, t1 = t_span
     n_steps = max(1, int(round((t1 - t0) / h)))

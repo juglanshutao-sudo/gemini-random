@@ -8,7 +8,7 @@ def is_valid_cover(n, edges, cover):
 def vc_2approx_matching(n, edges):
     covered = set()
     for u, v in edges:
-        if u not in covered and v not in covered:
+        if u != v and u not in covered and v not in covered:
             covered.add(u)
             covered.add(v)
     return covered
@@ -79,7 +79,7 @@ def _hopcroft_karp(n_left, n_right, adj_left):
     return pair_u, pair_v
 
 def vc_lp_nemhauser_trotter(n, edges):
-    # Exact half-integral LP relaxation via bipartite double cover + Konig's theorem
+    # Pure half-integral LP relaxation via bipartite double cover + Konig's theorem (no asymmetric post-minimalization)
     adj_left = [[] for _ in range(n)]
     for u, v in edges:
         if u != v:
@@ -102,21 +102,9 @@ def vc_lp_nemhauser_trotter(n, edges):
                 if pu != -1 and not vis_l[pu]:
                     vis_l[pu] = True
                     q.append(pu)
-    # Konig min vertex cover of bipartite double cover: (L \ vis_l) U vis_r
     c_left = {u for u in range(n) if not vis_l[u]}
     c_right = {v for v in range(n) if vis_r[v]}
-    # Half-integral LP: x_u = 1 if u in both, 0.5 if in one, 0 if in neither
-    # Rounding x_u >= 0.5 => union of c_left and c_right; guaranteed <= 2*OPT and exact on Nemhauser-Trotter kernel!
-    cover = c_left | c_right
-    # Minimalize redundant vertices (still valid cover)
-    adj = [set() for _ in range(n)]
-    for u, v in edges:
-        adj[u].add(v)
-        adj[v].add(u)
-    for u in list(cover):
-        if all(v in cover for v in adj[u]):
-            cover.remove(u)
-    return cover
+    return c_left | c_right
 
 def vc_exact_branch_bound(n, edges):
     adj = [set() for _ in range(n)]
@@ -126,13 +114,13 @@ def vc_exact_branch_bound(n, edges):
             adj[v].add(u)
     best = list(range(n))
 
-    def lower_bound_matching(active, cur_adj):
+    def lower_bound_matching(active):
         used = set()
         m = 0
         for u in active:
             if u in used:
                 continue
-            for v in cur_adj[u]:
+            for v in adj[u]:
                 if v in active and v not in used:
                     used.add(u)
                     used.add(v)
@@ -144,7 +132,6 @@ def vc_exact_branch_bound(n, edges):
         nonlocal best
         if len(chosen) >= len(best):
             return
-        # Degree-0 and degree-1 reduction
         active = set(active)
         chosen = list(chosen)
         changed = True
@@ -168,15 +155,11 @@ def vc_exact_branch_bound(n, edges):
             if len(chosen) < len(best):
                 best = list(chosen)
             return
-        lb = lower_bound_matching(active, adj)
-        if len(chosen) + lb >= len(best):
+        if len(chosen) + lower_bound_matching(active) >= len(best):
             return
-        # Pick highest degree vertex in active
         u = max(active, key=lambda x: sum(1 for v in adj[x] if v in active))
         nbrs = [v for v in adj[u] if v in active]
-        # Branch 1: include u
         solve(active - {u}, chosen + [u])
-        # Branch 2: exclude u -> must include all neighbors
         if len(chosen) + len(nbrs) < len(best):
             solve(active - {u} - set(nbrs), chosen + nbrs)
 
@@ -185,11 +168,7 @@ def vc_exact_branch_bound(n, edges):
 
 def gen_erdos_renyi(n, p, seed):
     rng = random.Random(seed)
-    edges = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            if rng.random() < p:
-                edges.append((i, j))
+    edges = [(i, j) for i in range(n) for j in range(i + 1, n) if rng.random() < p]
     return n, edges
 
 def gen_barabasi_albert(n, m, seed):
@@ -198,29 +177,31 @@ def gen_barabasi_albert(n, m, seed):
     deg = [0] * n
     for i in range(m + 1):
         for j in range(i + 1, m + 1):
-            edges.append((i, j))
-            deg[i] += 1
-            deg[j] += 1
+            edges.append((i, j)); deg[i] += 1; deg[j] += 1
     for i in range(m + 1, n):
         targets = set()
         pool = [u for u in range(i) for _ in range(max(1, deg[u]))]
         while len(targets) < m:
             targets.add(rng.choice(pool))
         for t in targets:
-            edges.append((i, t))
-            deg[i] += 1
-            deg[t] += 1
+            edges.append((i, t)); deg[i] += 1; deg[t] += 1
     return n, edges
 
-def gen_adversarial_greedy_trap(k=6):
-    # Classic bipartite graph where greedy degree fails:
-    # Left side has k vertices, Right side has sets of size k/i for i=2..k
+def gen_adversarial_greedy_trap(k=12):
+    # True Greedy-Degree Trap (Chvatal bipartite construction):
+    # Right side (nodes 0..k-1) is the OPT cover of size k.
+    # For each d = 2..k, partition the k right-side vertices into floor(k/d) disjoint groups of size d;
+    # create one left-side vertex per group (degree d). Each right-side vertex gets degree <= H_k - 1 < k,
+    # so Greedy picks left-side vertices of degree k, k-1, ... (total sum_{d=2}^k floor(k/d) ~ k ln k > k)!
+    # Number left-side vertices FIRST (0..L-1) so ties also favor left-side trap vertices.
+    left_blocks = []
+    for d in range(k, 1, -1):
+        n_groups = k // d
+        for g in range(n_groups):
+            left_blocks.append(list(range(g * d, (g + 1) * d)))
+    L = len(left_blocks)
     edges = []
-    right_id = k
-    for d in range(2, k + 1):
-        count = k // d
-        for _ in range(count):
-            for u in range(d):
-                edges.append((u, right_id))
-            right_id += 1
-    return right_id, edges
+    for li, grp in enumerate(left_blocks):
+        for r_off in grp:
+            edges.append((li, L + r_off))
+    return L + k, edges

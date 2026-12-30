@@ -13,11 +13,13 @@ class TestWelzl(unittest.TestCase):
             self.assertTrue(all(in_circle(c_w, p) for p in pts))
             self.assertIn(len(sup), (1, 2, 3))
 
-    def test_collinear_points(self):
-        pts = [(0.0, 0.0), (1.0, 1.0), (3.0, 3.0), (2.0, 2.0)]
-        c_w, _ = welzl_mec(pts)
-        self.assertAlmostEqual(c_w[0], 1.5, places=6)
-        self.assertAlmostEqual(c_w[1], 1.5, places=6)
+    def test_rejects_nan_and_handles_shifted_large_coords(self):
+        with self.assertRaises(ValueError):
+            welzl_mec([(float("nan"), 0.0), (1.0, 0.0)])
+        base = 1e7
+        pts = [(base, base), (base + 2.0, base), (base + 1.0, base + 1.0)]
+        c, _ = welzl_mec(pts)
+        self.assertAlmostEqual(c[2], 1.0, places=5)
 
 if __name__ == "__main__":
     unittest.main()

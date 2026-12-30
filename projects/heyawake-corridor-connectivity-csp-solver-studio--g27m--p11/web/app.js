@@ -50,7 +50,7 @@ function solveCSP() {
   function bt(pos) {
     if (pos === ROWS * COLS) return isValid(g);
     const r = Math.floor(pos / COLS), c = pos % COLS;
-    for (const v of [0, 1]) { g[r][c] = v; if (bt(pos + 1)) return true; }
+    for (const v of [0, 1]) { g[r][c] = v; if (v === 1 && ((r > 0 && g[r-1][c] === 1) || (c > 0 && g[r][c-1] === 1))) continue; if (bt(pos + 1)) return true; }
     return false;
   }
   return bt(0) ? g : null;
@@ -78,8 +78,8 @@ if (typeof document !== "undefined") {
   }
   canvas.onclick = (e) => {
     const rect = canvas.getBoundingClientRect();
-    const c = Math.floor(((e.clientX - rect.left) / rect.width) * COLS);
-    const r = Math.floor(((e.clientY - rect.top) / rect.height) * ROWS);
+    const c = Math.max(0, Math.min(COLS - 1, Math.floor(((e.clientX - rect.left) / rect.width) * COLS)));
+    const r = Math.max(0, Math.min(ROWS - 1, Math.floor(((e.clientY - rect.top) / rect.height) * ROWS)));
     grid[r][c] = 1 - grid[r][c]; draw();
   };
   document.getElementById("solveBtn").onclick = () => { const sol = solveCSP(); if (sol) { grid = sol; draw(); } };

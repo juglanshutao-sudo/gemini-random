@@ -1,18 +1,31 @@
 from collections import deque
 
-# Grid values: -1 unknown, 0 white, 1 black
-def is_valid_heyawake_solution(rows, cols, rooms, grid):
-    # rooms: list of dicts {"cells": [(r,c),...], "clue": int or None}
+def _validate_rooms(rows, cols, rooms):
     room_of = {}
     for idx, rm in enumerate(rooms):
-        b_cnt = 0
+        clue = rm.get("clue")
+        if clue is not None and (clue < 0 or clue > len(rm["cells"])):
+            raise ValueError(f"Invalid clue {clue} for room {idx}")
         for r, c in rm["cells"]:
+            if not (0 <= r < rows and 0 <= c < cols):
+                raise ValueError(f"Cell {(r, c)} out of bounds")
+            if (r, c) in room_of:
+                raise ValueError(f"Overlapping room at {(r, c)}")
             room_of[(r, c)] = idx
-            if grid[r][c] == 1:
-                b_cnt += 1
+    if len(room_of) != rows * cols:
+        raise ValueError("Rooms must partition the entire grid")
+    return room_of
+
+def is_valid_heyawake_solution(rows, cols, rooms, grid):
+    room_of = _validate_rooms(rows, cols, rooms)
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] not in (0, 1):
+                return False, f"incomplete cell at {(r, c)}"
+    for idx, rm in enumerate(rooms):
+        b_cnt = sum(1 for r, c in rm["cells"] if grid[r][c] == 1)
         if rm.get("clue") is not None and b_cnt != rm["clue"]:
             return False, f"room {idx} black count {b_cnt} != {rm['clue']}"
-    # 1. No two orthogonally adjacent black cells
     for r in range(rows):
         for c in range(cols):
             if grid[r][c] == 1:
@@ -20,7 +33,6 @@ def is_valid_heyawake_solution(rows, cols, rooms, grid):
                     return False, "adjacent black cells vertically"
                 if c + 1 < cols and grid[r][c + 1] == 1:
                     return False, "adjacent black cells horizontally"
-    # 2. All white cells orthogonally connected
     whites = [(r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 0]
     if whites:
         seen = {whites[0]}
@@ -30,11 +42,9 @@ def is_valid_heyawake_solution(rows, cols, rooms, grid):
             for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 0 and (nr, nc) not in seen:
-                    seen.add((nr, nc))
-                    q.append((nr, nc))
+                    seen.add((nr, nc)); q.append((nr, nc))
         if len(seen) != len(whites):
             return False, "white cells disconnected"
-    # 3. No straight line of white cells spanning >= 3 rooms (crossing >= 2 borders)
     for r in range(rows):
         seen_rooms = set()
         for c in range(cols):
@@ -56,21 +66,16 @@ def is_valid_heyawake_solution(rows, cols, rooms, grid):
     return True, "ok"
 
 def solve_heyawake(rows, cols, rooms, limit=2):
-    room_of = {}
-    for idx, rm in enumerate(rooms):
-        for cell in rm["cells"]:
-            room_of[cell] = idx
+    room_of = _validate_rooms(rows, cols, rooms)
     grid = [[-1] * cols for _ in range(rows)]
     solutions = []
 
     def partial_ok(r, c, val):
-        # Adjacent black check
         if val == 1:
             for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == 1:
                     return False
-        # Room count bounds
         rm = rooms[room_of[(r, c)]]
         clue = rm.get("clue")
         if clue is not None:
@@ -78,27 +83,21 @@ def solve_heyawake(rows, cols, rooms, limit=2):
             u = sum(1 for rr, cc in rm["cells"] if grid[rr][cc] == -1)
             if b > clue or b + u < clue:
                 return False
-        # Corridor check if white
         if val == 0:
-            # Check contiguous white run containing (r,c) in row r
-            s_rooms = {room_of[(r, c)]}
-            cc = c - 1
-            while cc >= 0 and grid[r][cc] == 0:
-                s_rooms.add(room_of[(r, cc)]); cc -= 1
-            cc = c + 1
-            while cc < cols and grid[r][cc] == 0:
-                s_rooms.add(room_of[(r, cc)]); cc += 1
-            if len(s_rooms) >= 3:
-                return False
-            s_rooms = {room_of[(r, c)]}
-            rr = r - 1
-            while rr >= 0 and grid[rr][c] == 0:
-                s_rooms.add(room_of[(rr, c)]); rr -= 1
-            rr = r + 1
-            while rr < rows and grid[rr][c] == 0:
-                s_rooms.add(room_of[(rr, c)]); rr += 1
-            if len(s_rooms) >= 3:
-                return False
+            for axis in (0, 1):
+                s_rooms = {room_of[(r, c)]}
+                if axis == 0:
+                    cc = c - 1
+                    while cc >= 0 and grid[r][cc] == 0: s_rooms.add(room_of[(r, cc)]); cc -= 1
+                    cc = c + 1
+                    while cc < cols and grid[r][cc] == 0: s_rooms.add(room_of[(r, cc)]); cc += 1
+                else:
+                    rr = r - 1
+                    while rr >= 0 and grid[rr][c] == 0: s_rooms.add(room_of[(rr, c)]); rr -= 1
+                    rr = r + 1
+                    while rr < rows and grid[rr][c] == 0: s_rooms.add(room_of[(rr, c)]); rr += 1
+                if len(s_rooms) >= 3:
+                    return False
         return True
 
     def backtrack(pos):
