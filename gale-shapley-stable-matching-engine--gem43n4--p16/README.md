@@ -2,7 +2,7 @@
 
 - **项目编号**：`gale-shapley-stable-matching-engine--gem43n4--p16`（Batch `20261231-gem-43n4` / `P16`）
 - **分类**：E — 经典算法与离散优化交互引擎
-- **入口文件**：`matcher.py`
+- **入口文件**：`gale_shapley.py`
 - **当前状态**：已完成（V3，独立评审数：1）
 
 ## 项目简介

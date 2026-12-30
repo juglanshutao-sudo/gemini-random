@@ -2,7 +2,7 @@
 
 - **项目编号**：`paperless-ngx-env-dms-sec-auditor--gem43n4--p10`（Batch `20261231-gem-43n4` / `P10`）
 - **分类**：C — 安全审计与协议诊断工程工具（含真实需求证据）
-- **入口文件**：`auditor.py`
+- **入口文件**：`audit_paperless.py`
 - **当前状态**：已完成（V3，独立评审数：1）
 
 ## 项目简介

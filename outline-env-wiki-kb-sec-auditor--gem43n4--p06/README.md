@@ -2,7 +2,7 @@
 
 - **项目编号**：`outline-env-wiki-kb-sec-auditor--gem43n4--p06`（Batch `20261231-gem-43n4` / `P06`）
 - **分类**：C — 安全审计与协议诊断工程工具（含真实需求证据）
-- **入口文件**：`auditor.py`
+- **入口文件**：`audit_outline.py`
 - **当前状态**：已完成（V3，独立评审数：1）
 
 ## 项目简介
