@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cochleoid 蜗牛螺线（sinc 极坐标曲线）工作室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+h1{font-size:1.25rem;margin:0 0 8px;color:#58a6ff}
+.bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;background:#161b22;padding:10px 16px;border-radius:10px;border:1px solid #30363d;margin-bottom:12px;font-size:.9rem}
+canvas{background:#090d13;border:1px solid #30363d;border-radius:10px;max-width:100%}
+.stat{margin-top:10px;font-size:.88rem;color:#8b949e;background:#161b22;padding:8px 14px;border-radius:8px;border:1px solid #30363d}
+</style>
+</head>
+<body>
+<h1>Cochleoid 超越极坐标曲线工作室 · r(θ) = a·sin(θ)/θ</h1>
+<div class="bar">
+  <label>尺度 a: <input id="slA" type="range" min="1.0" max="4.0" step="0.1" value="2.8"><span id="vA">2.8</span></label>
+  <label>扫描角 θ_max (π): <input id="slT" type="range" min="1" max="8" step="0.5" value="5"><span id="vT">5.0π</span></label>
+  <label><input id="chkC" type="checkbox" checked> 显示相切圆 r = a·cos(θ) 与原点回环点</label>
+</div>
+<canvas id="cv" width="760" height="500"></canvas>
+<div class="stat" id="st"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const slA = document.getElementById('slA'), slT = document.getElementById('slT'), chkC = document.getElementById('chkC');
+const vA = document.getElementById('vA'), vT = document.getElementById('vT'), st = document.getElementById('st');
+function draw() {
+  const a = parseFloat(slA.value), kPi = parseFloat(slT.value), tMax = kPi * Math.PI;
+  vA.textContent = a.toFixed(1); vT.textContent = kPi.toFixed(1) + 'π';
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width * 0.34, cy = cv.height * 0.52, sc = 95;
+  ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  if (chkC.checked) {
+    ctx.strokeStyle = '#30363d'; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.arc(cx + 0.5 * a * sc, cy, 0.5 * a * sc, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const N = 2400;
+  let arcLen = 0, px0 = null, py0 = null, maxErr = 0;
+  ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const t = -tMax + (2 * tMax * i) / N;
+    const r = Math.abs(t) < 1e-9 ? a : a * Math.sin(t) / t;
+    const x = r * Math.cos(t), y = r * Math.sin(t);
+    if (i > 0) arcLen += Math.hypot(x - px0, y - py0);
+    px0 = x; py0 = y;
+    const sx = cx + x * sc, sy = cy - y * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    if (Math.abs(t) > 1e-4) {
+      // True implicit residual: (x^2 + y^2) * theta - a * y = 0
+      const err = Math.abs((x * x + y * y) * t - a * y);
+      if (err > maxErr) maxErr = err;
+    }
+  }
+  ctx.stroke();
+  if (chkC.checked) {
+    ctx.fillStyle = '#3fb950'; ctx.beginPath(); ctx.arc(cx + a * sc, cy, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f85149'; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const loops = Math.floor(kPi);
+  st.textContent = `极限顶点 (θ→0): (${a.toFixed(2)}, 0) | 已绘过原点回环数: ${loops} 对 | 数值弧长 ([-${kPi.toFixed(1)}π, +${kPi.toFixed(1)}π]): ${arcLen.toFixed(3)} | 隐式最大残差 |(x²+y²)θ-ay|: ${maxErr.toExponential(1)}`;
+}
+slA.addEventListener('input', draw); slT.addEventListener('input', draw); chkC.addEventListener('change', draw);
+draw();
+</script>
+</body>
+</html>

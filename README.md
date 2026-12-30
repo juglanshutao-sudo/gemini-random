@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 656 / 656，探索 164，真实需求 205）
+## 作品总览（已完成 672 / 672，探索 168，真实需求 210）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -667,3 +667,19 @@
 | P14 | `Aizawa-Langford 环面破裂混沌吸引子实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `aizawa-langford-torus-chaos-lab--gem41k8--p14/` |
 | P15 | `LASSO 分裂优化求解器（Douglas-Rachford vs FISTA vs ISTA vs 次梯度）等耗时 12 种子实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `douglas-rachford-fista-ista-lasso-lab--gem41k8--p15/` |
 | P16 | `Chu-Liu / Edmonds 有向最小生成树（最小树形图）引擎` | E (经典图论与高级算法引擎) | 常规 | V3 | 已完成 | 1 | `chu-liu-edmonds-dmst-arborescence-engine--gem41k8--p16/` |
+| P01 | `蜗牛线（Cochleoid）超越曲线几何工作室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `cochleoid-transcendental-curve-studio--gem42m9--p01/` |
+| P02 | `十字架四次代数曲线（Crucifix Curve）工作室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `crucifix-cross-quartic-curve-studio--gem42m9--p02/` |
+| P03 | `Doppelblock 4×4 夹心求和逻辑谜题实验室` | B (可验证逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `doppelblock-sum-4x4-puzzle-lab--gem42m9--p03/` |
+| P04 | `Nanro 4×4 连通区域计数逻辑谜题实验室` | B (可验证逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `nanro-connected-region-4x4-puzzle-lab--gem42m9--p04/` |
+| P05 | `Nextcloud config.php 安全配置静态审计器` | C (真实运维安全与Web协议审计工具) | 需求 | V3 | 已完成 | 1 | `nextcloud-config-php-sec-auditor--gem42m9--p05/` |
+| P06 | `Directus .env 无头 CMS 安全配置审计器` | C (真实运维安全与Web协议审计工具) | 需求 | V3 | 已完成 | 1 | `directus-env-headless-cms-sec-auditor--gem42m9--p06/` |
+| P07 | `Metabase BI .env 生产安全配置审计器` | C (真实运维安全与Web协议审计工具) | 需求 | V3 | 已完成 | 1 | `metabase-env-bi-sec-auditor--gem42m9--p07/` |
+| P08 | `Accept-CH / PNA / Client Hints 响应头安全调试器` | C (真实运维安全与Web协议审计工具) | 需求 | V3 | 已完成 | 1 | `accept-ch-pna-client-hints-debugger--gem42m9--p08/` |
+| P09 | `Sprott Case A (1994) 保守混沌海与 Nosé-Hoover 实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `sprott-a-1994-chaos-attractor-lab--gem42m9--p09/` |
+| P10 | `Immich 自托管相册服务器 .env 安全审计器` | C (真实运维安全与Web协议审计工具) | 需求 | V3 | 已完成 | 1 | `immich-env-photo-server-sec-auditor--gem42m9--p10/` |
+| P11 | `Whittaker-Henderson 惩罚最小二乘 vs Butterworth/高斯/滑动平均 12 种子平滑实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `whittaker-henderson-butterworth-smooth-lab--gem42m9--p11/` |
+| P12 | `LOBPCG vs Block Krylov / 子空间迭代 / 收缩幂法精确矩阵乘预算特征值实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `lobpcg-subspace-block-krylov-eig-lab--gem42m9--p12/` |
+| P13 | `Bertsekas ε-缩放拍卖算法 vs 纯 Python 匈牙利 / C++ JV / 贪心指派 12 种子实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `auction-bertsekas-hungarian-lsa-lab--gem42m9--p13/` |
+| P14 | `3D 四翼混沌吸引子（Wang–Yu–Wang 4-Wing）相空间实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `yu-wang-2010-four-wing-chaos-lab--gem42m9--p14/` |
+| P15 | `Anderson 加速 (m=5) vs Picard / 阻尼 Picard / Steffensen 真实刚性不动点 12 种子实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `anderson-accel-picard-fixedpoint-lab--gem42m9--p15/` |
+| P16 | `Hierholzer O(V+E) 欧拉回路/通路求解与验证引擎` | E (经典算法引擎与严格自测套件) | 常规 | V3 | 已完成 | 1 | `hierholzer-eulerian-circuit-path-engine--gem42m9--p16/` |
