@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 368
-- **探索研发项目数**: 92
-- **真实需求项目数**: 115
+- **收录项目总数**: 384
+- **探索研发项目数**: 96
+- **真实需求项目数**: 120
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -380,3 +380,19 @@
 | `20261231-g23c` | P14 | **Kernel Ridge Regression vs Epsilon-SVR (2-Variable Dual SMO)** |  | 原创体验 |  | V3 |  | [`kernel-ridge-vs-epsilon-svr-dual-smo-sim--g23c--p14`](./projects/kernel-ridge-vs-epsilon-svr-dual-smo-sim--g23c--p14/README.md) |
 | `20261231-g23c` | P15 | **Left-Leaning Red-Black Tree (Sedgewick 2008) Engine** |  | 原创体验 |  | V3 |  | [`red-black-tree-llrb-self-balancing-bst-engine--g23c--p15`](./projects/red-black-tree-llrb-self-balancing-bst-engine--g23c--p15/README.md) |
 | `20261231-g23c` | P16 | **RFC 6455 WebSocket Frame Codec, Masking & Handshake Engine** |  | 原创体验 |  | V3 |  | [`rfc6455-websocket-frame-codec-masking-engine--g23c--p16`](./projects/rfc6455-websocket-frame-codec-masking-engine--g23c--p16/README.md) |
+| `20261231-g24d` | P01 | **Signal Deconvolution Benchmark: Wiener vs Tikhonov-L2 vs Richardson-Lucy vs TV-ADMM** |  | 探索研发 | V3 |  | ['R&D Fairness Reviewer', 'R&D Math Correctness Reviewer', 'R&D Visual & Stats Reviewer'] | [`deconvolution-wiener-vs-tikhonov-vs-richardson-lucy-vs-tv-bench--g24d--p01`](./projects/deconvolution-wiener-vs-tikhonov-vs-richardson-lucy-vs-tv-bench--g24d--p01/README.md) |
+| `20261231-g24d` | P02 | **Low-Rank Matrix Completion Benchmark: ALS vs Soft-Impute vs Vectorized SGD vs IHT** |  | 探索研发 | V3 |  | ['R&D Fairness Reviewer', 'R&D Math Correctness Reviewer', 'R&D Visual & Stats Reviewer'] | [`matrix-completion-als-vs-svt-vs-sgd-vs-iht-bench--g24d--p02`](./projects/matrix-completion-als-vs-svt-vs-sgd-vs-iht-bench--g24d--p02/README.md) |
+| `20261231-g24d` | P03 | **Weighted Set Cover Benchmark: Greedy-Chvatal vs LP-Rounding vs Primal-Dual vs Exact BnB** |  | 探索研发 | V3 |  | ['R&D Fairness Reviewer', 'R&D Math Correctness Reviewer', 'R&D Visual & Stats Reviewer'] | [`set-cover-greedy-chvatal-vs-lp-rounding-vs-primal-dual-vs-bnb-bench--g24d--p03`](./projects/set-cover-greedy-chvatal-vs-lp-rounding-vs-primal-dual-vs-bnb-bench--g24d--p03/README.md) |
+| `20261231-g24d` | P04 | **Online Convex Optimization Regret Benchmark: OGD vs AdaGrad vs FTRL-Proximal vs ExpGrad** |  | 探索研发 | V3 |  | ['R&D Fairness Reviewer', 'R&D Math Correctness Reviewer', 'R&D Visual & Stats Reviewer'] | [`online-convex-opt-ogd-vs-adagrad-vs-ftrl-vs-eg-bench--g24d--p04`](./projects/online-convex-opt-ogd-vs-adagrad-vs-ftrl-vs-eg-bench--g24d--p04/README.md) |
+| `20261231-g24d` | P05 | **Outline Wiki Offline Security Auditor (Env/Compose, OIDC, S3, TLS + SARIF 2.1.0)** |  | 真实需求 | V3 |  | ['Security Red-Team Reviewer'] | [`outline-wiki-env-compose-secret-oidc-s3-security-auditor--g24d--p05`](./projects/outline-wiki-env-compose-secret-oidc-s3-security-auditor--g24d--p05/README.md) |
+| `20261231-g24d` | P06 | **Apache Superset Offline Security Auditor (superset_config.py, SECRET_KEY, CORS, SQL Lab + SARIF 2.1.0)** |  | 真实需求 | V3 |  | ['Security Red-Team Reviewer'] | [`superset-config-py-env-secret-cors-sql-security-auditor--g24d--p06`](./projects/superset-config-py-env-secret-cors-sql-security-auditor--g24d--p06/README.md) |
+| `20261231-g24d` | P07 | **Zulip Offline Security Auditor (settings.py, Auth/LDAP, TLS, Camo/SSRF + SARIF 2.1.0)** |  | 真实需求 | V3 |  | ['Security Red-Team Reviewer'] | [`zulip-settings-py-auth-tls-ldap-ssrf-security-auditor--g24d--p07`](./projects/zulip-settings-py-auth-tls-ldap-ssrf-security-auditor--g24d--p07/README.md) |
+| `20261231-g24d` | P08 | **Rocket.Chat Offline Security Auditor (Compose/Env, MongoDB Auth, OAuth/CORS + SARIF 2.1.0)** |  | 真实需求 | V3 |  | ['Security Red-Team Reviewer'] | [`rocketchat-env-compose-mongo-auth-cors-security-auditor--g24d--p08`](./projects/rocketchat-env-compose-mongo-auth-cors-security-auditor--g24d--p08/README.md) |
+| `20261231-g24d` | P09 | **BookStack Offline Security Auditor (.env APP_KEY, APP_DEBUG, Session/Cookie, SSRF/PDF + SARIF 2.1.0)** |  | 真实需求 | V3 |  | ['Security Red-Team Reviewer'] | [`bookstack-env-appkey-debug-session-ssrf-security-auditor--g24d--p09`](./projects/bookstack-env-appkey-debug-session-ssrf-security-auditor--g24d--p09/README.md) |
+| `20261231-g24d` | P10 | **Double Pendulum Chaos & Symplectic Integrator Sandbox (RK4 vs Implicit Midpoint)** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`double-pendulum-rk4-vs-symplectic-chaos-sandbox--g24d--p10`](./projects/double-pendulum-rk4-vs-symplectic-chaos-sandbox--g24d--p10/README.md) |
+| `20261231-g24d` | P11 | **Shikaku Rectangle Partition CSP Solver & Interactive Puzzle Studio** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`shikaku-rectangle-partition-csp-solver-studio--g24d--p11`](./projects/shikaku-rectangle-partition-csp-solver-studio--g24d--p11/README.md) |
+| `20261231-g24d` | P12 | **Wang Tiles Stochastic & Aperiodic Edge-Matched Tiling Loom** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`wang-tiles-stochastic-edge-matching-loom--g24d--p12`](./projects/wang-tiles-stochastic-edge-matching-loom--g24d--p12/README.md) |
+| `20261231-g24d` | P13 | **Polyline Simplification Inspector: Ramer-Douglas-Peucker vs Visvalingam-Whyatt** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`polyline-rdp-vs-visvalingam-whyatt-inspector--g24d--p13`](./projects/polyline-rdp-vs-visvalingam-whyatt-inspector--g24d--p13/README.md) |
+| `20261231-g24d` | P14 | **FP-Growth vs Apriori Frequent Itemset & Association Rule Mining Engine** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`fpgrowth-vs-apriori-frequent-itemset-association-engine--g24d--p14`](./projects/fpgrowth-vs-apriori-frequent-itemset-association-engine--g24d--p14/README.md) |
+| `20261231-g24d` | P15 | **Consistent Hashing Engine with Virtual Nodes & Bounded Loads** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`consistent-hashing-bounded-load-virtual-nodes-engine--g24d--p15`](./projects/consistent-hashing-bounded-load-virtual-nodes-engine--g24d--p15/README.md) |
+| `20261231-g24d` | P16 | **RFC 1035 / RFC 3596 DNS Wire-Format Packet & Label-Compression Codec Engine** |  | 原创体验 | V3 |  | ['Systems & Interactive Reviewer'] | [`dns-rfc1035-wire-packet-compression-codec-engine--g24d--p16`](./projects/dns-rfc1035-wire-packet-compression-codec-engine--g24d--p16/README.md) |
