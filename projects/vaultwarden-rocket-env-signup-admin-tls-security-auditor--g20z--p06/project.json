@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g20z",
+  "slot": "P06",
+  "slug": "vaultwarden-rocket-env-signup-admin-tls-security-auditor--g20z--p06",
+  "name": "Vaultwarden .env / config.json 注册、Admin Token、SMTP 与 Rocket TLS 安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线审计 Vaultwarden .env 与 config.json 配置文件，检测开放公开注册（SIGNUPS_ALLOWED）、明文或畸形 ADMIN_TOKEN（强制完整 Argon2 PHC 含盐与哈希段）、明文 http:// DOMAIN、密码提示泄露、SMTP_SECURITY=off / 证书校验关闭与未配有效 ROCKET_TLS 的通配绑定，输出 Text/JSON/SARIF 2.1.0。",
+  "core_mechanism": "实现引号感知的行内 # 注释剥离、基于 ipaddress 的 IPv4/IPv6/IPv4-mapped 通配地址归一化与完整 Argon2 PHC 正则校验，封堵伪造前缀与空 ROCKET_TLS={} 绕过。",
+  "references": [
+    "https://github.com/dani-garcia/vaultwarden/security/advisories",
+    "https://github.com/dani-garcia/vaultwarden/security",
+    "https://github.com/dani-garcia/vaultwarden/discussions/6466"
+  ],
+  "demand_evidence": [
+    "https://github.com/dani-garcia/vaultwarden/security/advisories/GHSA-69q9-v8p6-xvx3",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-43914",
+    "https://github.com/advisories/GHSA-w9f8-m526-h7fh",
+    "https://github.com/dani-garcia/vaultwarden/issues/3377",
+    "https://github.com/dani-garcia/vaultwarden/discussions/3458"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool"
+}

@@ -1,15 +1,30 @@
-"""Akari (Light Up) CSP solver with wall-count propagation and backtracking."""
+"""Akari (Light Up) CSP solver with wall-neighbor unit propagation and MRV backtracking (V2)."""
 from __future__ import annotations
 
 DIRS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+VALID_CELLS = set(".#01234")
+
+
+def _validate_board(board: list[str]) -> tuple[int, int]:
+    if not board or not board[0]:
+        raise ValueError("Board must be a non-empty rectangular grid")
+    w = len(board[0])
+    for row in board:
+        if len(row) != w:
+            raise ValueError("Board rows must all have equal length")
+        for ch in row:
+            if ch not in VALID_CELLS:
+                raise ValueError(f"Invalid Akari board character: {ch!r}")
+    return len(board), w
 
 
 def is_valid_akari(board: list[str], bulbs: set[tuple[int, int]]) -> bool:
-    h, w = len(board), len(board[0])
-    lit = set(bulbs)
+    h, w = _validate_board(board)
+    lit = set()
     for r, c in bulbs:
-        if board[r][c] != ".":
+        if not (0 <= r < h and 0 <= c < w) or board[r][c] != ".":
             return False
+        lit.add((r, c))
         for dr, dc in DIRS:
             nr, nc = r + dr, c + dc
             while 0 <= nr < h and 0 <= nc < w and board[nr][nc] == ".":
@@ -31,10 +46,15 @@ def is_valid_akari(board: list[str], bulbs: set[tuple[int, int]]) -> bool:
 
 
 def solve_akari(board: list[str], max_solutions: int = 2) -> list[set[tuple[int, int]]]:
-    h, w = len(board), len(board[0])
+    h, w = _validate_board(board)
+    if max_solutions < 1:
+        raise ValueError("max_solutions must be >= 1")
     whites = [(r, c) for r in range(h) for c in range(w) if board[r][c] == "."]
     walls = [(r, c, int(board[r][c])) for r in range(h) for c in range(w) if board[r][c] in "01234"]
-    # Precompute visibility sets for each white cell
+    wall_nbrs = {
+        (r, c): [(r + dr, c + dc) for dr, dc in DIRS if 0 <= r + dr < h and 0 <= c + dc < w and board[r + dr][c + dc] == "."]
+        for r, c, _ in walls
+    }
     vis: dict[tuple[int, int], set[tuple[int, int]]] = {}
     for r, c in whites:
         s = {(r, c)}
@@ -47,50 +67,61 @@ def solve_akari(board: list[str], max_solutions: int = 2) -> list[set[tuple[int,
         vis[(r, c)] = s
 
     solutions: list[set[tuple[int, int]]] = []
-    bulbs: set[tuple[int, int]] = set()
-    banned: set[tuple[int, int]] = set()
 
-    def wall_ok() -> bool:
-        for r, c, req in walls:
-            nbrs = [(r + dr, c + dc) for dr, dc in DIRS if 0 <= r + dr < h and 0 <= c + dc < w and board[r + dr][c + dc] == "."]
-            cur = sum(1 for x in nbrs if x in bulbs)
-            rem = sum(1 for x in nbrs if x not in bulbs and x not in banned)
-            if cur > req or cur + rem < req:
-                return False
-        return True
+    def propagate(bulbs: set[tuple[int, int]], banned: set[tuple[int, int]]) -> tuple[set[tuple[int, int]], set[tuple[int, int]]] | None:
+        b = set(bulbs)
+        ban = set(banned)
+        while True:
+            changed = False
+            lit = set()
+            for x in b:
+                lit.update(vis[x])
+            for r, c, req in walls:
+                nbrs = wall_nbrs[(r, c)]
+                cur = sum(1 for x in nbrs if x in b)
+                avail = [x for x in nbrs if x not in b and x not in ban and x not in lit]
+                if cur > req or cur + len(avail) < req:
+                    return None
+                if cur == req:
+                    for x in avail:
+                        ban.add(x)
+                        changed = True
+                elif cur + len(avail) == req:
+                    for x in avail:
+                        if any(other in vis[x] for other in b):
+                            return None
+                        b.add(x)
+                        lit.update(vis[x])
+                        changed = True
+            if not changed:
+                return b, ban
 
-    def dfs():
+    def dfs(bulbs: set[tuple[int, int]], banned: set[tuple[int, int]]):
         if len(solutions) >= max_solutions:
             return
-        if not wall_ok():
+        prop = propagate(bulbs, banned)
+        if prop is None:
             return
+        b, ban = prop
         lit = set()
-        for b in bulbs:
-            lit.update(vis[b])
+        for x in b:
+            lit.update(vis[x])
         unlit = [p for p in whites if p not in lit]
         if not unlit:
-            if is_valid_akari(board, bulbs):
-                solutions.append(set(bulbs))
+            if is_valid_akari(board, b):
+                solutions.append(b)
             return
-        # MRV: pick unlit cell with fewest legal bulb candidates that can light it
-        best_cell = None
         best_cands = None
         for cell in unlit:
-            cands = [p for p in vis[cell] if p not in banned and p not in bulbs and p not in lit]
+            cands = [p for p in vis[cell] if p not in ban and p not in b and p not in lit]
             if not cands:
                 return
             if best_cands is None or len(cands) < len(best_cands):
                 best_cands = cands
-                best_cell = cell
-        newly_banned: list[tuple[int, int]] = []
+        cur_ban = set(ban)
         for cand in best_cands:
-            bulbs.add(cand)
-            dfs()
-            bulbs.remove(cand)
-            banned.add(cand)
-            newly_banned.append(cand)
-        for p in newly_banned:
-            banned.remove(p)
+            dfs(b | {cand}, cur_ban)
+            cur_ban.add(cand)
 
-    dfs()
+    dfs(set(), set())
     return solutions

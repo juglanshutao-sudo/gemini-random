@@ -1,56 +1,57 @@
-"""Bunimovich Stadium & Circle Billiards exact ray-reflection simulator and divergence estimator."""
+"""Bunimovich Stadium & Circle Billiards exact ray-reflection simulator and divergence estimator (V2)."""
 from __future__ import annotations
 
 import math
 
 
-def _ray_circle_hit(x: float, y: float, vx: float, vy: float, cx: float, cy: float, r: float, inside: bool) -> float | None:
+def _is_inside_stadium(x: float, y: float, half_len: float, radius: float) -> bool:
+    if abs(x) <= half_len:
+        return abs(y) < radius
+    cx = half_len if x > 0 else -half_len
+    return (x - cx) ** 2 + y * y < radius * radius
+
+
+def _ray_circle_hit(x: float, y: float, vx: float, vy: float, cx: float, cy: float, r: float, eps: float) -> float | None:
     dx, dy = x - cx, y - cy
     b = 2.0 * (dx * vx + dy * vy)
     c = dx * dx + dy * dy - r * r
     disc = b * b - 4.0 * c
     if disc < 0.0:
         return None
-    sq = math.sqrt(disc)
-    t1 = (-b - sq) * 0.5
-    t2 = (-b + sq) * 0.5
-    eps = 1e-9
-    if inside:
-        return t2 if t2 > eps else None
-    if t1 > eps:
-        return t1
+    t2 = (-b + math.sqrt(disc)) * 0.5
     return t2 if t2 > eps else None
 
 
 def simulate_stadium(x0: float, y0: float, theta0: float, half_len: float = 1.0, radius: float = 1.0, bounces: int = 80) -> list[tuple[float, float, float, float]]:
     """Simulate unit-speed billiard inside Bunimovich stadium (half_len=0 reduces to integrable circle)."""
+    if radius <= 0.0 or half_len < 0.0 or bounces < 0:
+        raise ValueError("Require radius > 0, half_len >= 0, bounces >= 0")
     x, y = float(x0), float(y0)
+    if not _is_inside_stadium(x, y, half_len, radius):
+        raise ValueError("Initial point (x0, y0) must lie strictly inside the stadium")
     vx, vy = math.cos(theta0), math.sin(theta0)
     pts = [(x, y, vx, vy)]
-    eps = 1e-9
+    eps = 1e-9 * max(1.0, radius, half_len)
     for _ in range(bounces):
         best_t = float("inf")
         best_nx, best_ny = 0.0, 0.0
-        # Top & bottom horizontal walls y = +/- radius, |x| <= half_len
         if half_len > 0.0 and abs(vy) > eps:
             for yw, ny in ((radius, -1.0), (-radius, 1.0)):
                 t = (yw - y) / vy
                 if t > eps:
                     xh = x + t * vx
-                    if -half_len - 1e-9 <= xh <= half_len + 1e-9 and t < best_t:
+                    if -half_len - eps <= xh <= half_len + eps and t < best_t:
                         best_t, best_nx, best_ny = t, 0.0, ny
-        # Right semicircle centered at (+half_len, 0) with x >= half_len
-        t_r = _ray_circle_hit(x, y, vx, vy, half_len, 0.0, radius, inside=True)
+        t_r = _ray_circle_hit(x, y, vx, vy, half_len, 0.0, radius, eps)
         if t_r is not None and t_r < best_t:
             xh, yh = x + t_r * vx, y + t_r * vy
-            if xh >= half_len - 1e-7:
+            if xh >= half_len - 100.0 * eps:
                 best_t = t_r
                 best_nx, best_ny = -(xh - half_len) / radius, -yh / radius
-        # Left semicircle centered at (-half_len, 0) with x <= -half_len
-        t_l = _ray_circle_hit(x, y, vx, vy, -half_len, 0.0, radius, inside=True)
+        t_l = _ray_circle_hit(x, y, vx, vy, -half_len, 0.0, radius, eps)
         if t_l is not None and t_l < best_t:
             xh, yh = x + t_l * vx, y + t_l * vy
-            if xh <= -half_len + 1e-7:
+            if xh <= -half_len + 100.0 * eps:
                 best_t = t_l
                 best_nx, best_ny = -(xh + half_len) / radius, -yh / radius
         if not math.isfinite(best_t):

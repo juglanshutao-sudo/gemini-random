@@ -1,4 +1,4 @@
-"""Implicit-feedback Top-K recommenders: PureSVD, Implicit ALS (Hu-Koren-Volinsky), ItemKNN, BPR-SGD."""
+"""Implicit-feedback Top-K recommenders: PureSVD, EASE^R, Implicit ALS, ItemKNN, BPR-SGD, Popularity."""
 from __future__ import annotations
 
 import numpy as np
@@ -15,10 +15,8 @@ def generate_implicit_data(n_users: int, n_items: int, rank: int, density: float
         bias = pop_skew * (np.log(1.0 / (ranks ** 0.7)) - np.mean(np.log(1.0 / (ranks ** 0.7))))
         logits = logits + bias[None, :]
     probs = 1.0 / (1.0 + np.exp(-logits))
-    # Calibrate threshold to approximate target density
     thresh = np.quantile(probs, 1.0 - density)
     R = (probs >= thresh).astype(np.float64)
-    # Ensure each user has >= 4 interactions and split 20% (min 1) to test
     train = R.copy()
     test = np.zeros_like(R)
     for u in range(n_users):
@@ -41,6 +39,18 @@ def fit_puresvd(R: np.ndarray, rank: int = 12) -> np.ndarray:
     return (U[:, :k] * s[:k]) @ Vt[:k, :]
 
 
+def fit_ease_r(R: np.ndarray, l2: float = 25.0) -> np.ndarray:
+    """Steck (WWW 2019) Embarrassingly Shallow Autoencoder (EASE^R) closed-form linear model."""
+    G = R.T @ R
+    diag_idx = np.arange(G.shape[0])
+    G[diag_idx, diag_idx] += l2
+    P = np.linalg.inv(G)
+    diag_p = np.diag(P)
+    B = P / (-diag_p[None, :])
+    B[diag_idx, diag_idx] = 0.0
+    return R @ B
+
+
 def fit_implicit_als(R: np.ndarray, rank: int = 12, alpha: float = 15.0, reg: float = 0.5, iters: int = 12, seed: int = 0) -> np.ndarray:
     """Hu-Koren-Volinsky (2008) Weighted Alternating Least Squares for implicit feedback."""
     rng = np.random.default_rng(seed)
@@ -55,6 +65,7 @@ def fit_implicit_als(R: np.ndarray, rank: int = 12, alpha: float = 15.0, reg: fl
         for u in range(n_u):
             pos = np.where(P[u] > 0)[0]
             if len(pos) == 0:
+                X[u] = 0.0
                 continue
             Yp = Y[pos]
             w = C_minus_1[u, pos]
@@ -65,6 +76,7 @@ def fit_implicit_als(R: np.ndarray, rank: int = 12, alpha: float = 15.0, reg: fl
         for i in range(n_i):
             pos = np.where(P[:, i] > 0)[0]
             if len(pos) == 0:
+                Y[i] = 0.0
                 continue
             Xp = X[pos]
             w = C_minus_1[pos, i]
@@ -75,35 +87,43 @@ def fit_implicit_als(R: np.ndarray, rank: int = 12, alpha: float = 15.0, reg: fl
 
 
 def fit_item_knn(R: np.ndarray, k: int = 20) -> np.ndarray:
-    """Item-based cosine collaborative filtering with top-k neighbor truncation."""
-    norms = np.linalg.norm(R, axis=0, keepdims=True) + 1e-12
-    Rn = R / norms
+    """Item-based cosine collaborative filtering with non-negative similarity and top-k truncation."""
+    norms = np.linalg.norm(R, axis=0, keepdims=True)
+    safe_norms = np.where(norms > 0, norms, 1.0)
+    Rn = R / safe_norms
     sim = Rn.T @ Rn
     np.fill_diagonal(sim, 0.0)
-    if k < sim.shape[0]:
-        idx = np.argpartition(sim, -k, axis=1)[:, :-k]
-        rows = np.arange(sim.shape[0])[:, None]
+    sim = np.maximum(sim, 0.0)
+    n_items = sim.shape[0]
+    k_eff = max(0, min(k, n_items - 1))
+    if k_eff == 0:
+        return np.zeros_like(R, dtype=np.float64)
+    if k_eff < n_items:
+        idx = np.argpartition(sim, -k_eff, axis=1)[:, :-k_eff]
+        rows = np.arange(n_items)[:, None]
         sim[rows, idx] = 0.0
     return R @ sim
 
 
 def fit_bpr_sgd(R: np.ndarray, rank: int = 12, lr: float = 0.05, reg: float = 0.01, epochs: int = 25, seed: int = 0) -> np.ndarray:
-    """Rendle et al. (2009) Bayesian Personalized Ranking via pairwise SGD."""
+    """Rendle et al. (2009) Bayesian Personalized Ranking via pairwise SGD with precomputed negative pools."""
     rng = np.random.default_rng(seed)
     n_u, n_i = R.shape
     U = rng.normal(0, 0.1, size=(n_u, rank))
     V = rng.normal(0, 0.1, size=(n_i, rank))
     user_pos = [np.where(R[u] > 0)[0] for u in range(n_u)]
-    valid_u = [u for u in range(n_u) if 0 < len(user_pos[u]) < n_i]
+    user_neg = [np.where(R[u] <= 0)[0] for u in range(n_u)]
+    valid_u = np.array([u for u in range(n_u) if len(user_pos[u]) > 0 and len(user_neg[u]) > 0], dtype=np.int64)
+    if len(valid_u) == 0:
+        return np.zeros((n_u, n_i), dtype=np.float64)
     n_pairs = int(np.sum(R > 0))
     for _ in range(epochs):
         us = rng.choice(valid_u, size=n_pairs)
         for u in us:
             pos_items = user_pos[u]
+            neg_items = user_neg[u]
             i = int(pos_items[rng.integers(len(pos_items))])
-            j = int(rng.integers(n_i))
-            while R[u, j] > 0:
-                j = int(rng.integers(n_i))
+            j = int(neg_items[rng.integers(len(neg_items))])
             x_uij = float(np.dot(U[u], V[i] - V[j]))
             sig = 1.0 / (1.0 + np.exp(np.clip(x_uij, -30.0, 30.0)))
             u_vec = U[u].copy()
@@ -119,23 +139,27 @@ def fit_popularity(R: np.ndarray) -> np.ndarray:
 
 
 def eval_topk(scores: np.ndarray, train: np.ndarray, test: np.ndarray, k: int = 10) -> dict:
-    masked = scores.copy()
-    masked[train > 0] = -1e18
-    topk = np.argsort(masked, axis=1)[:, ::-1][:, :k]
-    discounts = 1.0 / np.log2(np.arange(2, k + 2))
+    n_items = scores.shape[1]
+    k_eff = max(1, min(k, n_items))
+    masked = np.array(scores, dtype=np.float64, copy=True)
+    masked[train > 0] = -np.inf
+    topk = np.argsort(masked, axis=1)[:, ::-1][:, :k_eff]
+    discounts = 1.0 / np.log2(np.arange(2, k_eff + 2))
     ndcgs, recalls = [], []
-    rec_counts = np.zeros(scores.shape[1], dtype=np.float64)
+    rec_counts = np.zeros(n_items, dtype=np.float64)
     for u in range(scores.shape[0]):
         gt = np.where(test[u] > 0)[0]
         if len(gt) == 0:
             continue
         hits = np.isin(topk[u], gt).astype(np.float64)
         dcg = float(np.sum(hits * discounts))
-        idcg = float(np.sum(discounts[:min(len(gt), k)]))
+        idcg = float(np.sum(discounts[:min(len(gt), k_eff)]))
         ndcgs.append(dcg / max(idcg, 1e-12))
         recalls.append(float(np.sum(hits)) / len(gt))
         rec_counts[topk[u]] += 1.0
-    coverage = float(np.sum(rec_counts > 0) / scores.shape[1])
+    if not ndcgs:
+        return {"ndcg10": 0.0, "recall10": 0.0, "coverage": 0.0}
+    coverage = float(np.sum(rec_counts > 0) / n_items)
     return {
         "ndcg10": float(np.mean(ndcgs)),
         "recall10": float(np.mean(recalls)),

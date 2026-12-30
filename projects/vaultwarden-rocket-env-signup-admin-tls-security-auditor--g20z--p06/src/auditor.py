@@ -1,7 +1,8 @@
-"""Vaultwarden .env / config.json Security Auditor CLI (Text/JSON/SARIF 2.1.0)."""
+"""Vaultwarden .env / config.json Security Auditor CLI (Text/JSON/SARIF 2.1.0, V2)."""
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -12,7 +13,7 @@ def to_sarif(tool_name: str, findings: list[dict], target: str) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
             "results": [
                 {
                     "ruleId": f["rule_id"],
@@ -26,14 +27,26 @@ def to_sarif(tool_name: str, findings: list[dict], target: str) -> dict:
     }
 
 
-ARGON2_RE = re.compile(r"^\$argon2(id|i|d)\$v=\d+\$m=\d+,t=\d+,p=\d+\$")
+ARGON2_RE = re.compile(r"^\$argon2(id|i|d)\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/=_-]+\$[A-Za-z0-9+/=_-]+$")
+
+
+def _strip_unquoted_comment(val: str) -> str:
+    v = val.strip()
+    if len(v) >= 2 and v[0] in ('"', "'"):
+        q = v[0]
+        end = v.find(q, 1)
+        if end != -1:
+            return v[1:end].strip()
+    if "#" in v:
+        v = v.split("#", 1)[0]
+    return v.strip()
 
 
 def _parse_input(text: str) -> dict[str, tuple[str, int]]:
     s = text.strip()
     if s.startswith("{"):
         obj = json.loads(s)
-        return {k.upper(): (str(v), 1) for k, v in obj.items() if v is not None}
+        return {k.upper(): (str(v).strip(), 1) for k, v in obj.items() if v is not None}
     out: dict[str, tuple[str, int]] = {}
     for idx, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
@@ -44,11 +57,30 @@ def _parse_input(text: str) -> dict[str, tuple[str, int]]:
         if "=" not in line:
             continue
         k, v = line.split("=", 1)
-        v = v.strip()
-        if (len(v) >= 2) and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
-            v = v[1:-1]
-        out[k.strip().upper()] = (v, idx)
+        out[k.strip().upper()] = (_strip_unquoted_comment(v), idx)
     return out
+
+
+def _is_wildcard_bind(addr: str) -> bool:
+    a = addr.strip().strip("[]")
+    if a in ("*", "0.0.0.0", "::"):
+        return True
+    try:
+        ip = ipaddress.ip_address(a)
+        if ip.is_unspecified:
+            return True
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped and ip.ipv4_mapped.is_unspecified:
+            return True
+    except ValueError:
+        return False
+    return False
+
+
+def _has_valid_rocket_tls(cfg: dict[str, tuple[str, int]]) -> bool:
+    if "ROCKET_TLS" not in cfg:
+        return False
+    val = cfg["ROCKET_TLS"][0]
+    return bool(re.search(r"certs\s*=\s*['\"][^'\"]+['\"]", val) and re.search(r"key\s*=\s*['\"][^'\"]+['\"]", val))
 
 
 def audit_vaultwarden(text: str) -> list[dict]:
@@ -66,12 +98,17 @@ def audit_vaultwarden(text: str) -> list[dict]:
         findings.append({"rule_id": "VW-AUTH-001", "severity": "HIGH", "line": ln,
                          "message": "SIGNUPS_ALLOWED=true allows arbitrary public account registration."})
 
+    inv, ln = get_bool("INVITATIONS_ALLOWED", False)
+    if inv and not signups:
+        findings.append({"rule_id": "VW-AUTH-003", "severity": "LOW", "line": ln,
+                         "message": "INVITATIONS_ALLOWED=true permits org admins to invite external accounts."})
+
     if "ADMIN_TOKEN" in cfg:
         tok, ln = cfg["ADMIN_TOKEN"]
         tok_norm = tok.replace("$$", "$")
         if tok and not ARGON2_RE.match(tok_norm):
             findings.append({"rule_id": "VW-ADMIN-001", "severity": "CRITICAL", "line": ln,
-                             "message": "ADMIN_TOKEN is plaintext instead of an Argon2 PHC hash string."})
+                             "message": "ADMIN_TOKEN is plaintext or malformed (expected full Argon2 PHC string with salt and hash)."})
 
     if "DOMAIN" in cfg:
         dom, ln = cfg["DOMAIN"]
@@ -90,11 +127,20 @@ def audit_vaultwarden(text: str) -> list[dict]:
             findings.append({"rule_id": "VW-SMTP-001", "severity": "HIGH", "line": ln,
                              "message": "SMTP_SECURITY=off transmits password reset and 2FA emails in plaintext."})
 
+    for key, rid in [
+        ("SMTP_ACCEPT_INVALID_CERTS", "VW-SMTP-002"),
+        ("SMTP_ACCEPT_INVALID_HOSTNAMES", "VW-SMTP-003"),
+    ]:
+        flag, ln = get_bool(key, False)
+        if flag:
+            findings.append({"rule_id": rid, "severity": "HIGH", "line": ln,
+                             "message": f"{key}=true disables SMTP TLS certificate/hostname validation."})
+
     if "ROCKET_ADDRESS" in cfg:
         addr, ln = cfg["ROCKET_ADDRESS"]
-        if addr.strip() in ("0.0.0.0", "::") and "ROCKET_TLS" not in cfg:
+        if _is_wildcard_bind(addr) and not _has_valid_rocket_tls(cfg):
             findings.append({"rule_id": "VW-NET-001", "severity": "MEDIUM", "line": ln,
-                             "message": f"ROCKET_ADDRESS={addr} binds all interfaces without ROCKET_TLS (ensure reverse proxy isolation)."})
+                             "message": f"ROCKET_ADDRESS={addr} binds all interfaces without valid ROCKET_TLS certs+key."})
 
     return findings
 

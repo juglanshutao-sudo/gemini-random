@@ -1,7 +1,8 @@
-"""Kong Gateway kong.conf Security Auditor CLI (Text/JSON/SARIF 2.1.0)."""
+"""Kong Gateway kong.conf Security Auditor CLI (Text/JSON/SARIF 2.1.0, V2)."""
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import re
 from pathlib import Path
@@ -12,7 +13,7 @@ def to_sarif(tool_name: str, findings: list[dict], target: str) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
             "results": [
                 {
                     "ruleId": f["rule_id"],
@@ -33,58 +34,106 @@ def _parse_kong_conf(text: str) -> dict[str, tuple[str, int]]:
         if not line or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        cfg[k.strip().lower()] = (v.strip(), idx)
+        v = v.strip()
+        if len(v) >= 2 and ((v[0] == v[-1] == '"') or (v[0] == v[-1] == "'")):
+            v = v[1:-1].strip()
+        cfg[k.strip().lower()] = (v, idx)
     return cfg
+
+
+def _has_wildcard_listener(val: str) -> bool:
+    for entry in val.split(","):
+        tok = entry.strip().split()[0] if entry.strip() else ""
+        if not tok or tok.lower() == "off":
+            continue
+        host = tok
+        if host.startswith("["):
+            host = host[1:].split("]", 1)[0]
+        elif ":" in host:
+            host = host.rsplit(":", 1)[0]
+        if host in ("*", "0.0.0.0", "::"):
+            return True
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_unspecified or (isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped and ip.ipv4_mapped.is_unspecified):
+                return True
+        except ValueError:
+            pass
+    return False
 
 
 def audit_kong_conf(text: str) -> list[dict]:
     cfg = _parse_kong_conf(text)
     findings: list[dict] = []
 
-    if "admin_listen" in cfg:
-        val, ln = cfg["admin_listen"]
-        if re.search(r"(^|[\s,])(0\.0\.0\.0|\[::\]):", val):
-            findings.append({"rule_id": "KONG-ADMIN-001", "severity": "CRITICAL", "line": ln,
-                             "message": f"admin_listen binds wildcard interface ({val}), exposing unauthenticated Admin API."})
-        if "http2" in val.lower():
-            findings.append({"rule_id": "KONG-HTTP2-001", "severity": "HIGH", "line": ln,
-                             "message": "admin_listen enables http2 (review CVE-2023-44487 / CVE-2026-49975 HTTP/2 DoS exposure)."})
+    for lkey, rid in [("admin_listen", "KONG-ADMIN-001"), ("admin_gui_listen", "KONG-ADMIN-002"), ("status_listen", "KONG-STATUS-001")]:
+        if lkey in cfg:
+            val, ln = cfg[lkey]
+            if _has_wildcard_listener(val):
+                sev = "CRITICAL" if lkey != "status_listen" else "MEDIUM"
+                findings.append({"rule_id": rid, "severity": sev, "line": ln,
+                                 "message": f"{lkey} binds wildcard interface ({val}), exposing control/status plane."})
+            if lkey == "admin_listen" and re.search(r"\bhttp2\b", val, re.I):
+                findings.append({"rule_id": "KONG-HTTP2-001", "severity": "HIGH", "line": ln,
+                                 "message": "admin_listen enables http2 (review CVE-2023-44487 / CVE-2026-49975 HTTP/2 DoS exposure)."})
 
     if "proxy_listen" in cfg:
         val, ln = cfg["proxy_listen"]
-        if "http2" in val.lower():
+        if re.search(r"\bhttp2\b", val, re.I):
             findings.append({"rule_id": "KONG-HTTP2-002", "severity": "MEDIUM", "line": ln,
                              "message": "proxy_listen enables http2 on untrusted listener (verify CVE-2026-49975 patch level)."})
 
     if "trusted_ips" in cfg:
         val, ln = cfg["trusted_ips"]
-        if "0.0.0.0/0" in val or "::/0" in val:
-            findings.append({"rule_id": "KONG-NET-001", "severity": "HIGH", "line": ln,
-                             "message": f"trusted_ips trusts all networks ({val}), enabling X-Forwarded-* header spoofing."})
+        for item in val.split(","):
+            s = item.strip()
+            if not s:
+                continue
+            try:
+                net = ipaddress.ip_network(s, strict=False)
+                if net.prefixlen <= 1:
+                    findings.append({"rule_id": "KONG-NET-001", "severity": "HIGH", "line": ln,
+                                     "message": f"trusted_ips trusts overly broad network '{s}', enabling X-Forwarded-* spoofing."})
+                    break
+            except ValueError:
+                pass
 
-    if "pg_ssl" in cfg:
-        val, ln = cfg["pg_ssl"]
-        if val.lower() in ("off", "false", "0"):
-            findings.append({"rule_id": "KONG-DB-001", "severity": "HIGH", "line": ln,
-                             "message": "pg_ssl=off disables TLS encryption to PostgreSQL."})
+    if "pg_ssl" in cfg and cfg["pg_ssl"][0].lower() in ("off", "false", "0"):
+        findings.append({"rule_id": "KONG-DB-001", "severity": "HIGH", "line": cfg["pg_ssl"][1],
+                         "message": "pg_ssl=off disables TLS encryption to PostgreSQL."})
 
-    if "pg_ssl_verify" in cfg:
-        val, ln = cfg["pg_ssl_verify"]
-        if val.lower() in ("off", "false", "0"):
-            findings.append({"rule_id": "KONG-DB-002", "severity": "HIGH", "line": ln,
-                             "message": "pg_ssl_verify=off disables PostgreSQL TLS certificate verification."})
+    if "pg_ssl_verify" in cfg and cfg["pg_ssl_verify"][0].lower() in ("off", "false", "0"):
+        findings.append({"rule_id": "KONG-DB-002", "severity": "HIGH", "line": cfg["pg_ssl_verify"][1],
+                         "message": "pg_ssl_verify=off disables PostgreSQL TLS certificate verification."})
+
+    if "pg_password" in cfg:
+        pw, ln = cfg["pg_password"]
+        if pw and not pw.startswith("{vault://") and len(pw) < 12:
+            findings.append({"rule_id": "KONG-DB-003", "severity": "HIGH", "line": ln,
+                             "message": "pg_password is a weak short plaintext password (< 12 chars); use Kong Vault reference."})
 
     if "ssl_protocols" in cfg:
         val, ln = cfg["ssl_protocols"]
-        if any(tok.upper() in ("SSLV2", "SSLV3", "TLSV1", "TLSV1.0", "TLSV1.1") for tok in val.split()):
+        if any(tok.lower() in ("sslv2", "sslv3", "tlsv1", "tlsv1.0", "tlsv1.1") for tok in re.split(r"[\s,]+", val)):
             findings.append({"rule_id": "KONG-TLS-001", "severity": "HIGH", "line": ln,
                              "message": f"ssl_protocols allows deprecated protocol ({val}); require TLSv1.2+."})
 
     if "lua_ssl_verify_depth" in cfg:
         val, ln = cfg["lua_ssl_verify_depth"]
-        if val.isdigit() and int(val) == 0:
-            findings.append({"rule_id": "KONG-TLS-002", "severity": "HIGH", "line": ln,
-                             "message": "lua_ssl_verify_depth=0 weakens outbound TLS chain verification."})
+        try:
+            if int(val) <= 0:
+                findings.append({"rule_id": "KONG-TLS-002", "severity": "HIGH", "line": ln,
+                                 "message": f"lua_ssl_verify_depth={val} weakens outbound TLS chain verification."})
+        except ValueError:
+            pass
+
+    if "plugins" in cfg:
+        val, ln = cfg["plugins"]
+        toks = {t.strip().lower() for t in val.split(",")}
+        risky = toks.intersection({"pre-function", "post-function", "serverless-functions"})
+        if risky:
+            findings.append({"rule_id": "KONG-PLUG-001", "severity": "HIGH", "line": ln,
+                             "message": f"plugins enables arbitrary Lua execution ({', '.join(sorted(risky))}); restrict untrusted_lua."})
 
     return findings
 

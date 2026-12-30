@@ -1,4 +1,4 @@
-"""Pure-Python RFC 8439 ChaCha20-Poly1305 AEAD cipher implementation."""
+"""Pure-Python RFC 8439 ChaCha20-Poly1305 AEAD cipher implementation (V2)."""
 from __future__ import annotations
 
 import hmac
@@ -21,10 +21,12 @@ def quarter_round(state: list[int], a: int, b: int, c: int, d: int):
 def chacha20_block(key: bytes, counter: int, nonce: bytes) -> bytes:
     if len(key) != 32 or len(nonce) != 12:
         raise ValueError("ChaCha20 requires 32-byte key and 12-byte nonce")
+    if not (0 <= counter <= MASK32):
+        raise OverflowError("ChaCha20 32-bit block counter out of range [0, 2^32-1]")
     constants = (0x61707865, 0x3320646E, 0x79622D32, 0x6B206574)
     key_words = struct.unpack("<8I", key)
     nonce_words = struct.unpack("<3I", nonce)
-    state = list(constants) + list(key_words) + [counter & MASK32] + list(nonce_words)
+    state = list(constants) + list(key_words) + [counter] + list(nonce_words)
     working = state.copy()
     for _ in range(10):
         quarter_round(working, 0, 4, 8, 12)
@@ -40,8 +42,13 @@ def chacha20_block(key: bytes, counter: int, nonce: bytes) -> bytes:
 
 
 def chacha20_encrypt(key: bytes, counter: int, nonce: bytes, plaintext: bytes) -> bytes:
+    if not (0 <= counter <= MASK32):
+        raise OverflowError("ChaCha20 32-bit block counter out of range [0, 2^32-1]")
+    num_blocks = (len(plaintext) + 63) // 64
+    if num_blocks > 0 and counter + num_blocks - 1 > MASK32:
+        raise OverflowError("ChaCha20 32-bit block counter overflow (keystream wraparound forbidden)")
     out = bytearray()
-    for blk_idx in range((len(plaintext) + 63) // 64):
+    for blk_idx in range(num_blocks):
         ks = chacha20_block(key, counter + blk_idx, nonce)
         chunk = plaintext[blk_idx * 64:(blk_idx + 1) * 64]
         out.extend(b ^ k for b, k in zip(chunk, ks))
@@ -78,6 +85,8 @@ def aead_encrypt(key: bytes, nonce: bytes, plaintext: bytes, aad: bytes) -> tupl
 
 
 def aead_decrypt(key: bytes, nonce: bytes, ciphertext: bytes, aad: bytes, tag: bytes) -> bytes:
+    if len(tag) != 16:
+        raise ValueError("Poly1305 authentication tag must be exactly 16 bytes")
     otk = chacha20_block(key, 0, nonce)[:32]
     mac_data = aad + _pad16(aad) + ciphertext + _pad16(ciphertext) + struct.pack("<QQ", len(aad), len(ciphertext))
     expected = poly1305_mac(mac_data, otk)

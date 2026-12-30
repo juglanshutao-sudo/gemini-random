@@ -1,10 +1,25 @@
-"""Graph coloring: DSATUR, Welsh-Powell, Smallest-Last Greedy, and Exact DSATUR Branch-and-Bound."""
+"""Graph coloring: DSATUR, Welsh-Powell, Smallest-Last Greedy, and Exact DSATUR Branch-and-Bound with Clique LB."""
 from __future__ import annotations
 
 import numpy as np
 
 
+def _validate_simple_graph(adj: list[set[int]]) -> None:
+    n = len(adj)
+    for u, nbrs in enumerate(adj):
+        for v in nbrs:
+            if not isinstance(v, (int, np.integer)) or v < 0 or v >= n:
+                raise ValueError(f"Neighbor {v} out of bounds for graph of size {n}")
+            if v == u:
+                raise ValueError(f"Self-loop detected at vertex {u}")
+            if u not in adj[v]:
+                raise ValueError(f"Asymmetric edge ({u}, {v}) in undirected graph")
+
+
 def is_valid_coloring(adj: list[set[int]], colors: list[int]) -> bool:
+    _validate_simple_graph(adj)
+    if len(colors) != len(adj):
+        return False
     for u, nbrs in enumerate(adj):
         if colors[u] < 0:
             return False
@@ -30,19 +45,21 @@ def _greedy_with_order(adj: list[set[int]], order: list[int]) -> tuple[int, list
 
 
 def welsh_powell_coloring(adj: list[set[int]]) -> tuple[int, list[int]]:
+    _validate_simple_graph(adj)
     order = sorted(range(len(adj)), key=lambda u: (-len(adj[u]), u))
     return _greedy_with_order(adj, order)
 
 
 def smallest_last_coloring(adj: list[set[int]]) -> tuple[int, list[int]]:
     """Matula-Beck (1983) Smallest-Last ordering greedy coloring."""
+    _validate_simple_graph(adj)
     n = len(adj)
     deg = [len(adj[u]) for u in range(n)]
     alive = [True] * n
     order = []
     for _ in range(n):
         best_u = -1
-        best_d = 10 ** 9
+        best_d = n + 1
         for u in range(n):
             if alive[u] and deg[u] < best_d:
                 best_d = deg[u]
@@ -58,6 +75,7 @@ def smallest_last_coloring(adj: list[set[int]]) -> tuple[int, list[int]]:
 
 def dsatur_coloring(adj: list[set[int]]) -> tuple[int, list[int]]:
     """Brelaz (1979) DSATUR saturation-degree heuristic."""
+    _validate_simple_graph(adj)
     n = len(adj)
     colors = [-1] * n
     sat = [set() for _ in range(n)]
@@ -85,21 +103,49 @@ def dsatur_coloring(adj: list[set[int]]) -> tuple[int, list[int]]:
     return max_c + 1, colors
 
 
-def exact_bnb_coloring(adj: list[set[int]], node_limit: int = 200000) -> tuple[int, list[int], bool]:
-    """Exact chromatic number via DSATUR-guided branch-and-bound with symmetry breaking."""
+def _greedy_clique(adj: list[set[int]]) -> list[int]:
+    """Find a maximal clique via greedy highest-degree expansion for exact BnB lower bound & pre-coloring."""
+    best: list[int] = []
+    order = sorted(range(len(adj)), key=lambda u: -len(adj[u]))
+    for start in order[:min(len(order), 12)]:
+        clique = [start]
+        cands = sorted(adj[start], key=lambda u: -len(adj[u]))
+        for v in cands:
+            if all(v in adj[c] for c in clique):
+                clique.append(v)
+        if len(clique) > len(best):
+            best = clique
+    return best
+
+
+def exact_bnb_coloring(adj: list[set[int]], node_limit: int = 200000, return_stats: bool = False):
+    """Exact chromatic number via DSATUR-guided branch-and-bound with clique pre-coloring and symmetry breaking."""
+    _validate_simple_graph(adj)
     n = len(adj)
     if n == 0:
-        return 0, [], True
+        return (0, [], True, 0) if return_stats else (0, [], True)
     best_k, best_colors = dsatur_coloring(adj)
+    clique = _greedy_clique(adj)
+    lb = len(clique)
+    if best_k <= lb:
+        return (best_k, best_colors, True, 0) if return_stats else (best_k, best_colors, True)
+
     colors = [-1] * n
     sat = [set() for _ in range(n)]
     deg = [len(adj[u]) for u in range(n)]
+    # Pre-color maximal clique with 0..lb-1 (breaks color permutation symmetry)
+    for c_idx, u in enumerate(clique):
+        colors[u] = c_idx
+        for v in adj[u]:
+            if colors[v] == -1:
+                sat[v].add(c_idx)
+
     nodes = 0
     aborted = False
 
     def dfs(colored_count: int, used_colors: int):
         nonlocal best_k, best_colors, nodes, aborted
-        if aborted:
+        if aborted or best_k <= lb:
             return
         if used_colors >= best_k:
             return
@@ -133,7 +179,9 @@ def exact_bnb_coloring(adj: list[set[int]], node_limit: int = 200000) -> tuple[i
                 sat[v].remove(c)
             colors[best_u] = -1
 
-    dfs(0, 0)
+    dfs(len(clique), len(clique))
+    if return_stats:
+        return best_k, best_colors, not aborted, nodes
     return best_k, best_colors, not aborted
 
 
@@ -149,7 +197,7 @@ def gen_er_graph(n: int, p: float, seed: int) -> list[set[int]]:
 
 
 def gen_crown_graph(half_n: int) -> list[set[int]]:
-    """Adversarial bipartite crown graph (chi=2) where naive orderings can use O(n) colors."""
+    """Adversarial bipartite crown graph (chi=2) where naive interleaved orderings use half_n colors."""
     n = 2 * half_n
     adj = [set() for _ in range(n)]
     for i in range(half_n):
