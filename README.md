@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 416 / 416，探索 104，真实需求 130）
+## 作品总览（已完成 432 / 432，探索 108，真实需求 135）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -283,6 +283,22 @@
 | P14 | `Shimizu-Morioka 混沌吸引子与对称双翼分岔实验室` | F (非线性混沌动力系统数值实验) | 常规 | V3 | 已完成 | 1 | `shimizu-morioka-chaos-attractor-lab--gem26a3--p14/` |
 | P15 | `有序数组查找算法对比实验室：二分 vs 插值 vs 指数 vs 斐波那契（均匀与三次偏态）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `search-binary-interpolation-exponential-fib-lab--gem26a3--p15/` |
 | P16 | `Piece Table 不可变追加式文本缓冲区引擎（含事务 Undo/Redo）` | D (核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `piece-table-text-buffer-engine--gem26a3--p16/` |
+| P01 | `勒洛多边形（Reuleaux Polygon）等宽曲线与外接正方形滚动工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `reuleaux-polygon-constant-width-studio--gem27b4--p01/` |
+| P02 | `超椭圆（Lamé Curve / Squircle）与 Gamma 精确面积工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `superellipse-lame-squircle-curve-studio--gem27b4--p02/` |
+| P03 | `Norinori 区域骨牌逻辑益智与唯一解验证实验室` | B (逻辑益智与组合约束求解验证) | 常规 | V3 | 已完成 | 1 | `norinori-domino-region-puzzle-lab--gem27b4--p03/` |
+| P04 | `Thermometers 温度计水银填充逻辑益智与唯一解验证实验室` | B (逻辑益智与组合约束求解验证) | 常规 | V3 | 已完成 | 1 | `thermometers-mercury-fill-puzzle-lab--gem27b4--p04/` |
+| P05 | `Linux rsyslog.conf 远程日志转发与 TLS 加密安全审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `rsyslog-conf-forwarding-sec-auditor--gem27b4--p05/` |
+| P06 | `Linux logrotate.conf 权限提升（Logrotten）安全审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `logrotate-conf-privesc-sec-auditor--gem27b4--p06/` |
+| P07 | `Linux auditd audit.rules CIS 合规静态审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `auditd-rules-compliance-sec-auditor--gem27b4--p07/` |
+| P08 | `RFC 8659 DNS CAA 记录离线安全审计与签发策略模拟器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `caa-dns-record-sec-debugger--gem27b4--p08/` |
+| P09 | `Sakarya 三维非线性混沌吸引子与散度数值实验室` | F (非线性动力学与混沌系统仿真) | 常规 | V3 | 已完成 | 1 | `sakarya-nonlinear-chaos-attractor-lab--gem27b4--p09/` |
+| P10 | `Linux GRUB2 grub.cfg 启动引导安全加固审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `grub-cfg-boot-hardening-sec-auditor--gem27b4--p10/` |
+| P11 | `探索实验室：前向纠错码对比（Uncoded vs Rep3 vs Hamming(7,4) vs GF(16) RS(15,9)）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `error-correct-hamming-crc-reed-solomon-lab--gem27b4--p11/` |
+| P12 | `探索实验室：折线简化算法同顶点数预算对比（Uniform vs Radial vs RDP vs Visvalingam-Whyatt）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `line-simplify-rdp-visvalingam-radial-lab--gem27b4--p12/` |
+| P13 | `探索实验室：稳健线性回归对比（OLS vs Huber IRLS vs Theil-Sen vs RANSAC）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `curve-fit-ols-huber-ransac-theilsen-lab--gem27b4--p13/` |
+| P14 | `Wang-Sun 四翼混沌吸引子与散度数值实验室` | F (非线性动力学与混沌系统仿真) | 常规 | V3 | 已完成 | 1 | `wang-sun-fourwing-chaos-attractor-lab--gem27b4--p14/` |
+| P15 | `探索实验室：图社区发现算法对比（两阶段 Louvain vs LPA vs Girvan-Newman vs 谱二分）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `community-louvain-lpa-girvan-newman-lab--gem27b4--p15/` |
+| P16 | `纯函数式 2-3 手指树（Finger Tree）持久化序列引擎` | D (高性能数据结构与算法工程实现) | 常规 | V3 | 已完成 | 1 | `finger-tree-persistent-sequence-engine--gem27b4--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

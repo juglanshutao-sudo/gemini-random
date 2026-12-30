@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wang-Sun 四翼混沌吸引子 3D 数值实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:280px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12px;line-height:1.65;color:#a78bfa}
+</style>
+</head>
+<body>
+<h2>Wang-Sun (2009) 四翼混沌吸引子实验室</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>参数 a: <span id="aVal">0.20</span><input id="aRng" type="range" min="0.15" max="0.30" step="0.05" value="0.20"></label>
+    <label>参数 d: <span id="dVal">-0.40</span><input id="dRng" type="range" min="-0.50" max="-0.35" step="0.05" value="-0.40"></label>
+    <label>方位角 yaw (°): <span id="yVal">40</span><input id="yRng" type="range" min="0" max="360" step="5" value="40"></label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="640" height="500"></canvas>
+</div>
+<script>
+function deriv(x, y, z, a, d) {
+  return [a * x + y * z, -0.01 * x + d * y - x * z, -z - x * y];
+}
+function rk4(s, a, d, dt) {
+  const [x, y, z] = s;
+  const k1 = deriv(x, y, z, a, d);
+  const k2 = deriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], a, d);
+  const k3 = deriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], a, d);
+  const k4 = deriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], a, d);
+  return [x+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function render() {
+  const a = Number(document.getElementById('aRng').value);
+  const d = Number(document.getElementById('dRng').value);
+  const yaw = Number(document.getElementById('yRng').value) * Math.PI / 180;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('dVal').textContent = d.toFixed(2);
+  document.getElementById('yVal').textContent = Math.round(yaw * 180 / Math.PI);
+
+  let s = [0.2, 0.1, 0.1];
+  const dt = 0.01, pts = [];
+  let rmax = 0;
+  for (let i = 0; i < 9000; i++) {
+    s = rk4(s, a, d, dt);
+    if (i >= 2000) {
+      pts.push(s);
+      rmax = Math.max(rmax, Math.hypot(s[0], s[1], s[2]));
+    }
+  }
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), sc = 190 / Math.max(2.0, rmax);
+  ctx.beginPath();
+  pts.forEach(([x, y, z], i) => {
+    const px = cv.width/2 + (x*cy - y*sy) * sc;
+    const py = cv.height/2 - (z*0.75 + (x*sy + y*cy)*0.35) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.1; ctx.stroke();
+  document.getElementById('stats').innerHTML =
+    `ODE: dx=ax+yz, dy=-0.01x+dy-xz<br>dz=-z-xy (b=-0.01,c=1,e=-1,f=-1)<br>` +
+    `恒定散度 ∇·f=a+d+e: ${(a+d-1.0).toFixed(3)}<br>原点平衡点: (0, 0, 0)<br>R_max: ${rmax.toFixed(3)} (RK4 dt=0.01)`;
+}
+['aRng', 'dRng', 'yRng'].forEach(id => document.getElementById(id).oninput = render);
+render();
+</script>
+</body>
+</html>

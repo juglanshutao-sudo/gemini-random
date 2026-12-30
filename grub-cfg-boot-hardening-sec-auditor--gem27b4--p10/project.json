@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "grub-cfg-boot-hardening-sec-auditor--gem27b4--p10",
+  "batch_id": "20261230-gem-27b4",
+  "name": "Linux GRUB2 grub.cfg 启动引导安全加固审计器",
+  "category": "C",
+  "category_name": "真实运维安全与配置合规审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "grub_auditor.py",
+  "summary": "离线审计 Linux /boot/grub/grub.cfg 与 /etc/default/grub 中的 6 类引导层安全漏洞（明文 password 指令、selinux=0/apparmor=0 禁用 MAC、nokaslr/pti=off/mitigations=off 关闭内核缓解、init=/bin/sh 后门覆盖、缺少 set superusers + password_pbkdf2 认证、过长启动超时），支持引号感知注释剥离。",
+  "references": [
+    {
+      "title": "GNU GRUB Manual 2.12 — Authentication and authorisation",
+      "url": "https://www.gnu.org/software/grub/manual/grub/html_node/Authentication-and-authorisation.html"
+    },
+    {
+      "title": "Linux Kernel Admin Guide — Kernel Parameters (nokaslr / pti / mitigations)",
+      "url": "https://www.kernel.org/doc/html/latest/admin-guide/kernel-parameters.html"
+    },
+    {
+      "title": "CIS Distribution Independent Linux Benchmark Section 1.4 (Bootloader)",
+      "url": "https://www.cisecurity.org/benchmark/distribution_independent_linux"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "零重叠立项查重与 lab/coordination 协调登记"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心算法/交互页面/自测脚本与 12 种子基准实验及图表视觉检查"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立子智能体只读代码与方法学审计"
+    },
+    {
+      "stage": "V3",
+      "note": "独立评审 #2 指出 3 个 MINOR（引号感知行内注释剥离、支持带引号 timeout=\"30\"、强制同时存在 set superusers 与 password_pbkdf2）；V3 已全部修复并新增回归自测，--self-test 100% PASS。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "真实服务器物理/控制台安全基线：未加 PBKDF2 密码锁的 GRUB2 或误留 selinux=0 / nokaslr 内核参数会令拥有控制台访问权限的攻击者直接进入单用户 root shell 或绕过 KASLR/KPTI 防护。"
+}
