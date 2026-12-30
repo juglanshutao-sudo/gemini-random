@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>悬链线 Catenary 与曳物线 Tractrix 渐伸线几何工作室</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #34d399; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 14px; flex-wrap: wrap; background: #1e293b; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #090d16; border-radius: 12px; border: 1px solid #334155; }
+  .stats { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>悬链线 Catenary 与曳物线 Tractrix 渐伸线几何工作室</h1>
+<div class="sub">悬链线 y = a cosh(x/a) 的渐伸线（Involute）恰好为曳物线（Tractrix），切线段恒定等于绳长 a</div>
+<div class="bar">
+  <label>悬链线参数 a: <input id="pa" type="range" min="40" max="120" value="80"><span id="va">80</span></label>
+  <label>当前参数 t: <input id="pt" type="range" min="-2.4" max="2.4" step="0.02" value="1.10"><span id="vt">1.10</span></label>
+  <label><input id="showTangents" type="checkbox" checked> 显示等长切线族 (长度 = a)</label>
+</div>
+<canvas id="cv" width="800" height="520"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const paEl = document.getElementById('pa');
+const ptEl = document.getElementById('pt');
+const tanEl = document.getElementById('showTangents');
+
+function catenary(a, t) {
+  return {x: a * t, y: a * Math.cosh(t)};
+}
+function tractrix(a, t) {
+  // Involute of catenary starting at vertex (0, a): x = a(t - tanh(t)), y = a / cosh(t)
+  return {x: a * (t - Math.tanh(t)), y: a / Math.cosh(t)};
+}
+
+function draw() {
+  const a = parseFloat(paEl.value);
+  const t0 = parseFloat(ptEl.value);
+  document.getElementById('va').textContent = a.toFixed(0);
+  document.getElementById('vt').textContent = t0.toFixed(2);
+  const ox = cv.width / 2, oy = cv.height - 70;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // X-axis (asymptote of tractrix)
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(20, oy); ctx.lineTo(cv.width - 20, oy); ctx.stroke();
+
+  // Tangent family of tractrix (each segment from tractrix point to x-axis has exact length a!)
+  if (tanEl.checked) {
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+    ctx.lineWidth = 1;
+    for (let t = -2.6; t <= 2.61; t += 0.16) {
+      const tr = tractrix(a, t);
+      const ax = a * t; // x-intercept of tangent to tractrix
+      ctx.beginPath();
+      ctx.moveTo(ox + tr.x, oy - tr.y);
+      ctx.lineTo(ox + ax, oy);
+      ctx.stroke();
+    }
+  }
+
+  // Catenary y = a cosh(x/a)
+  ctx.strokeStyle = '#f472b6';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let first = true;
+  for (let t = -2.3; t <= 2.301; t += 0.02) {
+    const c = catenary(a, t);
+    const py = oy - c.y;
+    if (py < 10) continue;
+    if (first) { ctx.moveTo(ox + c.x, py); first = false; }
+    else ctx.lineTo(ox + c.x, py);
+  }
+  ctx.stroke();
+
+  // Tractrix
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let t = -2.8; t <= 2.801; t += 0.02) {
+    const tr = tractrix(a, t);
+    if (t === -2.8) ctx.moveTo(ox + tr.x, oy - tr.y);
+    else ctx.lineTo(ox + tr.x, oy - tr.y);
+  }
+  ctx.stroke();
+
+  // Active point on catenary, involute point on tractrix, and constant-length tangent to x-axis
+  const c0 = catenary(a, t0);
+  const tr0 = tractrix(a, t0);
+  const ax0 = a * t0;
+  // Unwound string from catenary(t0) to tractrix(t0) has exact arc length s = a sinh(|t0|)
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(ox + c0.x, oy - c0.y);
+  ctx.lineTo(ox + tr0.x, oy - tr0.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // Tangent segment from tractrix(t0) to x-axis (ax0, 0) has exact length a
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(ox + tr0.x, oy - tr0.y);
+  ctx.lineTo(ox + ax0, oy);
+  ctx.stroke();
+
+  for (const [pt, col] of [[c0, '#f472b6'], [tr0, '#34d399'], [{x: ax0, y: 0}, '#38bdf8']]) {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(ox + pt.x, oy - pt.y, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const segLen = Math.hypot(tr0.x - ax0, tr0.y);
+  const arcLen = Math.hypot(c0.x - tr0.x, c0.y - tr0.y);
+  const theoArc = a * Math.abs(Math.sinh(t0));
+  document.getElementById('stats').textContent =
+    `t=${t0.toFixed(2)} | 曳物线切线段实测长=${segLen.toFixed(4)} (理论=a=${a.toFixed(1)}) | 渐伸线展弦长=${arcLen.toFixed(4)} (理论 a|sinh t|=${theoArc.toFixed(4)})`;
+}
+
+[paEl, ptEl, tanEl].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

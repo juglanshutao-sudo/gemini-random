@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 304 / 304，探索 76，真实需求 95）
+## 作品总览（已完成 320 / 320，探索 80，真实需求 100）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -171,6 +171,22 @@
 | P14 | `Dadras 多涡卷三维混沌吸引子 RK4 交互实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `dadras-multiscroll-attractor-lab--gem19f3--p14/` |
 | P15 | `探索研发：全源最短路 (APSP) Floyd-Warshall vs Johnson vs N×Dijkstra 稀疏/稠密图基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `apsp-floyd-warshall-vs-johnson-dijkstra-lab--gem19f3--p15/` |
 | P16 | `Pairing Heap 配对堆（Two-Pass Merge + Decrease-Key + Meld）核心引擎` | G (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `pairing-heap-decrease-key-engine--gem19f3--p16/` |
+| P01 | `Minkowski Sausage 二次 Koch 分形曲线与岛屿交互工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `minkowski-sausage-fractal-studio--gem20a7--p01/` |
+| P02 | `悬链线 (Catenary) 与曳物线 (Tractrix) 渐开线几何实验室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `catenary-tractrix-involute-studio--gem20a7--p02/` |
+| P03 | `Tents & Trees（帐篷与树）逻辑谜题与双射约束验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `tents-and-trees-puzzle-solver--gem20a7--p03/` |
+| P04 | `Takuzu / Binairo 0-1 二进制逻辑谜题与约束检测实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `takuzu-binairo-binary-puzzle-lab--gem20a7--p04/` |
+| P05 | `Memcached 配置文件离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `memcached-conf-sec-auditor--gem20a7--p05/` |
+| P06 | `Elasticsearch elasticsearch.yml 安全基线离线审计器` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `elasticsearch-yml-sec-auditor--gem20a7--p06/` |
+| P07 | `etcd 集群配置 YAML mTLS 与传输安全离线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `etcd-config-yaml-sec-auditor--gem20a7--p07/` |
+| P08 | `XPath 1.0 表达式注入检测与参数化安全调试器` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `xpath-expr-injection-sec-debugger--gem20a7--p08/` |
+| P09 | `Sprott Case B 极简五项三维混沌吸引子 RK4 实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-b-minimal-chaos-attractor-lab--gem20a7--p09/` |
+| P10 | `HashiCorp Consul HCL/JSON 配置安全基线离线审计器` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `consul-hcl-json-sec-auditor--gem20a7--p10/` |
+| P11 | `探索研发：0/1 背包精确求解器 1D-DP vs 折半搜索 (MITM) vs 分支定界 (B&B) 跨机制基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `knapsack-dp-vs-meet-in-middle-bnb-lab--gem20a7--p11/` |
+| P12 | `探索研发：对称矩阵特征值求解 幂法 vs 位移逆迭代 vs Rayleigh 商迭代 (RQI) 谱间隙基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `eigen-power-vs-inverse-rayleigh-lab--gem20a7--p12/` |
+| P13 | `探索研发：素数筛法渐近复杂度与 CPython 常数因子（埃氏筛 vs 奇偶压缩 vs 欧拉线性筛 vs 分段筛）实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `prime-sieve-eratosthenes-vs-linear-lab--gem20a7--p13/` |
+| P14 | `Nosé-Hoover 恒温振子混沌海与 KAM 环面三维 RK4 实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `nose-hoover-thermostat-chaos-lab--gem20a7--p14/` |
+| P15 | `探索研发：二分图最大匹配 Hopcroft-Karp vs 标准 Kuhn DFS vs 贪心热启动 Kuhn 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `bipartite-match-hopcroft-karp-vs-kuhn-lab--gem20a7--p15/` |
+| P16 | `左偏树 (Leftist Tree) O(log n) 可合并优先队列引擎` | D (数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `leftist-tree-meldable-heap-engine--gem20a7--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

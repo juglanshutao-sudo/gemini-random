@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "etcd-config-yaml-sec-auditor--gem20a7--p07",
+  "batch_id": "20261230-gem-20a7",
+  "name": "etcd 集群配置 YAML mTLS 与传输安全离线审计工具",
+  "category": "C",
+  "category_name": "安全审计与配置治理",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "etcd_sec_audit.py",
+  "summary": "离线审计 etcd YAML 配置文件的传输与认证安全工具，覆盖 client/peer 明文 http:// 检测、mTLS 开关与证书三件套完整性检查、auto-tls 自签禁用校验及 0.0.0.0/[::] 通配绑定告警。",
+  "references": [
+    {
+      "title": "etcd Docs — Transport security model",
+      "url": "https://etcd.io/docs/latest/op-guide/security/"
+    },
+    {
+      "title": "etcd Docs — Configuration file flags",
+      "url": "https://etcd.io/docs/latest/op-guide/configuration/"
+    },
+    {
+      "title": "CIS Kubernetes Benchmark — Section 2 (etcd)",
+      "url": "https://www.cisecurity.org/benchmark/kubernetes"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 304 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-20a7。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 指出 3 个 MAJOR 问题：ETC-006 漏检 peer 0.0.0.0 与 IPv6 [::]、开启 client-cert-auth 但缺少 cert/key/ca 路径未告警、字符串 'false' 在 Python 真值判断下误报 auto-tls。"
+    },
+    {
+      "stage": "V3",
+      "summary": "补齐严格布尔解析 _as_bool、覆盖 client/peer 双端 0.0.0.0 与 [::]、新增 ETC-007/ETC-008 证书三件套完整性检查及非零退出码，扩展 --self-test（bad=8, good=0, edge_cases=PASS）全量通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "etcd 存储 Kubernetes 集群全部 Secret 与状态数据，CIS Kubernetes Benchmark 明确要求强制开启客户端/节点间 mTLS、禁用明文 HTTP 与 auto-tls，离线审计 etcd.conf.yml 具备直接生产价值。"
+}

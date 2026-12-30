@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>XPath 1.0 表达式离线词法解析与注入风险调试器</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; padding: 20px; max-width: 960px; margin-inline: auto; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #38bdf8; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+  textarea { width: 100%; height: 86px; background: #0b1120; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 13px; box-sizing: border-box; }
+  .bar { display: flex; gap: 10px; margin: 10px 0 14px; flex-wrap: wrap; }
+  button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  button.primary { background: #0284c7; border-color: #0284c7; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .card { background: #131c31; border: 1px solid #1e293b; border-radius: 10px; padding: 12px; }
+  .card h2 { margin: 0 0 8px; font-size: 15px; color: #93c5fd; }
+  pre { margin: 0; white-space: pre-wrap; font-size: 12px; font-family: ui-monospace, monospace; color: #cbd5e1; max-height: 280px; overflow: auto; }
+  .finding { padding: 8px; border-radius: 6px; margin-bottom: 8px; font-size: 13px; border-left: 4px solid; }
+  .err { background: #3b0a0a; border-color: #ef4444; }
+  .warn { background: #3b2607; border-color: #f59e0b; }
+  .ok { background: #063522; border-color: #10b981; }
+</style>
+</head>
+<body>
+<h1>XPath 1.0 表达式离线词法解析与注入风险调试器</h1>
+<div class="sub">纯浏览器本地零上传：XPath 1.0 词法扫描、括号/引号平衡校验与 CWE-643 永真鉴权绕过/盲注函数检测</div>
+<textarea id="inp">//users/user[username='admin' and password='' or '1'='1']</textarea>
+<div class="bar">
+  <button class="primary" id="runBtn">解析并审计</button>
+  <button id="exBad">加载永真注入样例</button>
+  <button id="exBlind">加载盲注提取样例</button>
+  <button id="exGood">加载参数化安全样例</button>
+</div>
+<div class="grid">
+  <div class="card"><h2>安全审计发现</h2><div id="findings"></div></div>
+  <div class="card"><h2>XPath 1.0 词法令牌流 (Tokens)</h2><pre id="toks"></pre></div>
+</div>
+<script>
+function tokenizeXPath(src) {
+  const tokens = [];
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    if (/\s/.test(ch)) { i++; continue; }
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      const start = i++;
+      while (i < n && src[i] !== q) i++;
+      if (i >= n) throw new Error(`位置 ${start}: 未闭合字符串字面量`);
+      i++;
+      tokens.push({type: 'STR', val: src.slice(start + 1, i - 1), raw: src.slice(start, i)});
+      continue;
+    }
+    const two = src.slice(i, i + 2);
+    if (['//', '..', '::', '!=', '<=', '>='].includes(two)) {
+      tokens.push({type: 'OP', val: two}); i += 2; continue;
+    }
+    if ('/()[]@,=<>|+*-$'.includes(ch)) {
+      if (ch === '$') {
+        const m = src.slice(i).match(/^\$[A-Za-z_][A-Za-z0-9_.-]*/);
+        if (!m) throw new Error(`位置 ${i}: 非法变量名`);
+        tokens.push({type: 'VAR', val: m[0]}); i += m[0].length; continue;
+      }
+      tokens.push({type: 'OP', val: ch}); i++; continue;
+    }
+    if (/[0-9]/.test(ch)) {
+      const m = src.slice(i).match(/^[0-9]+(?:\.[0-9]+)?/);
+      tokens.push({type: 'NUM', val: m[0]}); i += m[0].length; continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const m = src.slice(i).match(/^[A-Za-z_][A-Za-z0-9_.:-]*/);
+      const w = m[0];
+      const kw = ['and', 'or', 'div', 'mod'].includes(w) ? 'KW' : 'IDENT';
+      tokens.push({type: kw, val: w}); i += w.length; continue;
+    }
+    throw new Error(`位置 ${i}: 无法识别字符 '${ch}'`);
+  }
+  return tokens;
+}
+
+function checkBalance(tokens) {
+  const stack = [];
+  const pairs = {')': '(', ']': '['};
+  for (const t of tokens) {
+    if (t.type === 'OP' && (t.val === '(' || t.val === '[')) stack.push(t.val);
+    else if (t.type === 'OP' && (t.val === ')' || t.val === ']')) {
+      if (stack.pop() !== pairs[t.val]) throw new Error(`括号/谓词不匹配: 意外 '${t.val}'`);
+    }
+  }
+  if (stack.length) throw new Error(`存在未闭合符号: ${stack.join(' ')}`);
+}
+
+function auditTokens(tokens) {
+  const findings = [];
+  // XPT-001: Tautology after 'or' (e.g., or '1'='1', or 1=1, or true())
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type === 'KW' && tokens[i].val === 'or') {
+      const a = tokens[i+1], op = tokens[i+2], b = tokens[i+3];
+      if (a && op && b && op.val === '=' && (a.type === 'STR' || a.type === 'NUM') && a.type === b.type && a.val === b.val) {
+        findings.push({sev: 'err', code: 'XPT-001', msg: `检测到永真析取条件 (or ${a.val}=${b.val})，构成典型 XPath 鉴权绕过（CWE-643）。`});
+      }
+      if (a && a.type === 'IDENT' && a.val === 'true' && tokens[i+2] && tokens[i+2].val === '(') {
+        findings.push({sev: 'err', code: 'XPT-001', msg: '检测到 or true() 永真注入条件（CWE-643）。'});
+      }
+    }
+  }
+  // XPT-002: Union node-set injection (| //* or | //user)
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type === 'OP' && tokens[i].val === '|') {
+      findings.push({sev: 'err', code: 'XPT-002', msg: '检测到节点集并集操作符 "|"，常用于跨子树提取任意 XML 节点。'});
+      break;
+    }
+  }
+  // XPT-003: Blind XPath extraction functions (string-length, substring, count, name)
+  const blindFns = new Set(['string-length', 'substring', 'count', 'name', 'local-name', 'starts-with', 'contains']);
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i].type === 'IDENT' && blindFns.has(tokens[i].val) && tokens[i+1].val === '(') {
+      findings.push({sev: 'warn', code: 'XPT-003', msg: `检测到盲注高频探测函数 ${tokens[i].val}()，需确认非外部输入注入。`});
+      break;
+    }
+  }
+  // XPT-004: Wildcard axis or descendant dump (//* or //node())
+  for (let i = 0; i < tokens.length - 1; i++) {
+    if (tokens[i].val === '//' && (tokens[i+1].val === '*' || tokens[i+1].val === 'node')) {
+      findings.push({sev: 'err', code: 'XPT-004', msg: '检测到全树通配查询 (//* 或 //node())，存在全量 XML 数据泄露风险。'});
+      break;
+    }
+  }
+  // XPT-005: Hardcoded literal comparison on password/secret without $var parameterization
+  for (let i = 0; i < tokens.length - 2; i++) {
+    if (tokens[i].type === 'IDENT' && /pass|secret|token|key/i.test(tokens[i].val) && tokens[i+1].val === '=' && tokens[i+2].type === 'STR') {
+      findings.push({sev: 'warn', code: 'XPT-005', msg: `敏感字段 ${tokens[i].val} 直接与字符串字面量拼接比对，建议使用 XPath 变量 ($var) 参数化查询。`});
+      break;
+    }
+  }
+  return findings;
+}
+
+function run() {
+  const src = document.getElementById('inp').value.trim();
+  const fEl = document.getElementById('findings');
+  const tEl = document.getElementById('toks');
+  fEl.innerHTML = '';
+  try {
+    const toks = tokenizeXPath(src);
+    checkBalance(toks);
+    tEl.textContent = JSON.stringify(toks, null, 2);
+    const fs = auditTokens(toks);
+    if (!fs.length) {
+      fEl.innerHTML = '<div class="finding ok">PASS：词法合法且使用安全参数化结构，未发现 XPath 注入风险。</div>';
+    } else {
+      fs.forEach(f => {
+        const d = document.createElement('div');
+        d.className = 'finding ' + f.sev;
+        d.textContent = `[${f.code}] ${f.msg}`;
+        fEl.appendChild(d);
+      });
+    }
+  } catch (e) {
+    tEl.textContent = '词法/语法校验失败';
+    fEl.textContent = ''; const errDiv = document.createElement('div'); errDiv.className = 'finding err'; errDiv.textContent = '[XPT-SYNTAX] ' + e.message; fEl.appendChild(errDiv);
+  }
+}
+
+document.getElementById('runBtn').addEventListener('click', run);
+document.getElementById('exBad').addEventListener('click', () => {
+  document.getElementById('inp').value = "//users/user[username='admin' and password='' or '1'='1'] | //*";
+  run();
+});
+document.getElementById('exBlind').addEventListener('click', () => {
+  document.getElementById('inp').value = "//user[username='admin' and string-length(password)>8 and substring(password,1,1)='s']";
+  run();
+});
+document.getElementById('exGood').addEventListener('click', () => {
+  document.getElementById('inp').value = "/users/user[username=$user and passwordHash=$hash]";
+  run();
+});
+run();
+</script>
+</body>
+</html>

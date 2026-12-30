@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "eigen-power-vs-inverse-rayleigh-lab--gem20a7--p12",
+  "batch_id": "20261230-gem-20a7",
+  "name": "探索研发：对称矩阵特征值求解 幂法 vs 位移逆迭代 vs Rayleigh 商迭代 (RQI) 谱间隙基准实验室",
+  "category": "E",
+  "category_name": "探索性算法与基准研究",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "eigen_iter_lab.py",
+  "summary": "12 种子可控谱间隙（delta=0.25/0.05/0.005, N=120）实验对比缓存矩阵乘幂法、单次 LU 分解位移逆迭代与立方收敛 Rayleigh 商迭代（RQI）的迭代步数、挂钟耗时交叉点及冷启动吸引域行为。",
+  "references": [
+    {
+      "title": "Trefethen & Bau (1997) — Numerical Linear Algebra (Lecture 27: Rayleigh Quotient Iteration)",
+      "url": "https://epubs.siam.org/doi/book/10.1137/1.9780898719574"
+    },
+    {
+      "title": "Golub & Van Loan — Matrix Computations (4th ed.)",
+      "url": "https://jhupbooks.press.jhu.edu/title/matrix-computations"
+    },
+    {
+      "title": "Beresford N. Parlett (1998) — The Symmetric Eigenvalue Problem",
+      "url": "https://epubs.siam.org/doi/book/10.1137/1.9781611971163"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 304 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-20a7。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审发现 2 个关键公平性 MAJOR 缺陷：power_iteration 每步执行 3 次冗余 A@q、shifted_inverse_iteration 每步重复 O(N^3) 求解未复用 LU 分解，且缺少 IQR 统计与冷启动 RQI 吸引域量化。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 消除幂法冗余乘（每步 1 次 matvec）、逆迭代改为 scipy.linalg.lu_factor 单次分解复用、随机化执行顺序、补齐 raw_ms/IQR 与冷启动诊断（cold target λ₁=0/12 vs warm=12/12）并重跑 12 种子基准与视觉复核图表：聚合谱 RQI 仅 4 步（0.570ms）较幂法 2,836 步（36.240ms）快 63.6×，宽谱间隙幂法（0.444ms）反超 RQI（0.481ms），H1/H2/H3 全部通过，热启动前提下官方结论「成立」。"
+    }
+  ],
+  "official_verdict": "成立"
+}
