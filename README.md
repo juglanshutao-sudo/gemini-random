@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 144
-- **探索研发项目数**: 36
-- **真实需求项目数**: 45
+- **收录项目总数**: 160
+- **探索研发项目数**: 40
+- **真实需求项目数**: 50
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -12,6 +12,22 @@
 
 | 批次 | 槽位 | 项目名称 | 类别 | 标签 | 阶段 | 状态 | 独立评审 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `20261230-g10p` | P01 | **Numerical Quadrature Lab: Simpson vs Gauss-Legendre vs Clenshaw-Curtis (FFT) vs Tanh-Sinh** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`quadrature-gauss-legendre-vs-clenshaw-curtis-vs-tanh-sinh-lab--g10p--p01`](./projects/quadrature-gauss-legendre-vs-clenshaw-curtis-vs-tanh-sinh-lab--g10p--p01/README.md) |
+| `20261230-g10p` | P02 | **Preference Alignment Lab: DPO vs IPO vs KTO vs SimPO under Noise & Length Confounding** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`dpo-vs-ipo-vs-kto-preference-alignment-lab--g10p--p02`](./projects/dpo-vs-ipo-vs-kto-preference-alignment-lab--g10p--p02/README.md) |
+| `20261230-g10p` | P03 | **Exact String Search Benchmark: Naive vs KMP vs BMH vs Two-Way vs Rabin-Karp** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`string-search-kmp-vs-bmh-vs-twoway-vs-rabinkarp-bench--g10p--p03`](./projects/string-search-kmp-vs-bmh-vs-twoway-vs-rabinkarp-bench--g10p--p03/README.md) |
+| `20261230-g10p` | P04 | **Causal Inference ATE Lab: Naive vs PSM vs Hajek IPW vs Doubly Robust AIPW** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness + Math/Code + Stats/Charts) | [`causal-psm-vs-ipw-vs-aipw-doubly-robust-lab--g10p--p04`](./projects/causal-psm-vs-ipw-vs-aipw-doubly-robust-lab--g10p--p04/README.md) |
+| `20261230-g10p` | P05 | **Traefik Router, TLS & Middleware Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`traefik-router-tls-middleware-auditor--g10p--p05`](./projects/traefik-router-tls-middleware-auditor--g10p--p05/README.md) |
+| `20261230-g10p` | P06 | **Envoy Proxy Listener, Admin & RBAC Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`envoy-proxy-listener-rbac-security-auditor--g10p--p06`](./projects/envoy-proxy-listener-rbac-security-auditor--g10p--p06/README.md) |
+| `20261230-g10p` | P07 | **Next.js Config, Security Headers & Image CSP Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`nextjs-config-headers-security-auditor--g10p--p07`](./projects/nextjs-config-headers-security-auditor--g10p--p07/README.md) |
+| `20261230-g10p` | P08 | **WireGuard wg-quick Configuration Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`wireguard-wg-quick-config-security-auditor--g10p--p08`](./projects/wireguard-wg-quick-config-security-auditor--g10p--p08/README.md) |
+| `20261230-g10p` | P09 | **Prometheus Alerting Rules & Alertmanager Config Security Auditor CLI** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立评审 (Real-Demand CLI) | [`prometheus-alertmanager-rules-auditor--g10p--p09`](./projects/prometheus-alertmanager-rules-auditor--g10p--p09/README.md) |
+| `20261230-g10p` | P10 | **2D Pressure Soft-Body Spring-Mass Physics Sandbox** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`softbody-spring-mass-pressure-sandbox--g10p--p10`](./projects/softbody-spring-mass-pressure-sandbox--g10p--p10/README.md) |
+| `20261230-g10p` | P11 | **Lights Out GF(2) Gaussian Elimination & Nullspace Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`lights-out-gf2-gaussian-elimination-studio--g10p--p11`](./projects/lights-out-gf2-gaussian-elimination-studio--g10p--p11/README.md) |
+| `20261230-g10p` | P12 | **Multi-Scale Truchet Tiles & Quadtree Weave Loom** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`truchet-tiles-multiscale-weave-loom--g10p--p12`](./projects/truchet-tiles-multiscale-weave-loom--g10p--p12/README.md) |
+| `20261230-g10p` | P13 | **Pixel Art Marching-Contour & RDP SVG Vectorizer** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`pixel-art-marching-contour-svg-vectorizer--g10p--p13`](./projects/pixel-art-marching-contour-svg-vectorizer--g10p--p13/README.md) |
+| `20261230-g10p` | P14 | **GNN Oversmoothing Simulator: GCN vs GAT vs GraphSAGE** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`gnn-gcn-vs-gat-vs-graphsage-oversmoothing-sim--g10p--p14`](./projects/gnn-gcn-vs-gat-vs-graphsage-oversmoothing-sim--g10p--p14/README.md) |
+| `20261230-g10p` | P15 | **Distributed Clocks Simulator: Lamport vs Vector Clock vs HLC** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`vector-clock-vs-hlc-causality-conflict-sim--g10p--p15`](./projects/vector-clock-vs-hlc-causality-conflict-sim--g10p--p15/README.md) |
+| `20261230-g10p` | P16 | **Reed-Solomon GF(2^8) Cauchy Erasure Coding Simulator** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/AI/Systems) | [`reed-solomon-gf256-erasure-coding-sim--g10p--p16`](./projects/reed-solomon-gf256-erasure-coding-sim--g10p--p16/README.md) |
 | `20261230-g1a4` | P01 | **Symplectic Pendulum Bench** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`symplectic-pendulum-bench--g1a4--p01`](./symplectic-pendulum-bench--g1a4--p01/README.md) |
 | `20261230-g1a4` | P02 | **LoRA Rank Spectral Probe** | E/F AI与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lora-rank-spectral-probe--g1a4--p02`](./lora-rank-spectral-probe--g1a4--p02/README.md) |
 | `20261230-g1a4` | P03 | **LSH vs HNSW Recall Lab** | G/F 基础系统与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lsh-vs-hnsw-recall-lab--g1a4--p03`](./lsh-vs-hnsw-recall-lab--g1a4--p03/README.md) |
