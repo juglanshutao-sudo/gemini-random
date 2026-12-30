@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 480 / 480，探索 120，真实需求 150）
+## 作品总览（已完成 496 / 496，探索 124，真实需求 155）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -363,6 +363,22 @@
 | P14 | `三维非线性金融混沌系统（Ma & Chen 2001）吸引子与李雅普诺夫实验室` | F (三维非线性混沌吸引子与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `finance-nonlinear-chaos-attractor-lab--gem30e7--p14/` |
 | P15 | `多重假设检验（Bonferroni / Holm / BH / BY）独立与块相关 FDR/功效 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `multitest-bonf-holm-bh-by-fdr-lab--gem30e7--p15/` |
 | P16 | `迭代欧拉序（Euler Tour）与树状数组（Fenwick Tree）子树聚合查询引擎` | D (高性能数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `euler-tour-subtree-fenwick-engine--gem30e7--p16/` |
+| P01 | `牛顿蛇形三次曲线（Serpentine Curve）三点共线拐点与解析积分工作室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `serpentine-newton-cubic-curve-studio--gem31f8--p01/` |
+| P02 | `双角帽四次曲线（Bicorne / Cocked Hat）双尖点与参数化解析面积实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `bicorne-cocked-hat-quartic-studio--gem31f8--p02/` |
+| P03 | `Aqre 区域计数与四连禁止逻辑谜题交互求解实验室` | B (经典逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `aqre-region-run-puzzle-lab--gem31f8--p03/` |
+| P04 | `Creek 顶点涂黑与白格单连通逻辑谜题实验室` | B (经典逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `creek-vertex-shaded-puzzle-lab--gem31f8--p04/` |
+| P05 | `Linux PAM pwquality & faillock CIS 5.4 安全合规审计器` | C (真实工程安全与协议合规审计器) | 需求 | V3 | 已完成 | 1 | `pam-faillock-pwquality-sec-auditor--gem31f8--p05/` |
+| P06 | `Linux nftables (/etc/nftables.conf) 防火墙策略安全审计器` | C (真实工程安全与协议合规审计器) | 需求 | V3 | 已完成 | 1 | `nftables-firewall-policy-sec-auditor--gem31f8--p06/` |
+| P07 | `Linux AppArmor MAC 配置文件隔离边界安全审计器` | C (真实工程安全与协议合规审计器) | 需求 | V3 | 已完成 | 1 | `apparmor-profile-confinement-sec-auditor--gem31f8--p07/` |
+| P08 | `RFC 8461 MTA-STS 邮件传输安全策略交互式合规调试器` | C (真实工程安全与协议合规审计器) | 需求 | V3 | 已完成 | 1 | `mta-sts-rfc8461-policy-debugger--gem31f8--p08/` |
+| P09 | `Pehlivan-Wei (2010) 无线性项混沌吸引子 3D RK4 与 Lyapunov 实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `pehlivan-wei-chaos-attractor-lab--gem31f8--p09/` |
+| P10 | `Linux Polkit JS 规则 (/etc/polkit-1/rules.d) 权限提升安全审计器` | C (真实工程安全与协议合规审计器) | 需求 | V3 | 已完成 | 1 | `polkit-js-rules-privesc-sec-auditor--gem31f8--p10/` |
+| P11 | `高维重尾协方差估计多基线探索实验（Empirical / Ledoit-Wolf / OAS / Reg-Tyler-M）` | E (探索性科学研究与多基线对照实验) | 探索 | V3 | 已完成 | 3 | `robust-cov-emp-lw-oas-tyler-lab--gem31f8--p11/` |
+| P12 | `RBF 核矩阵近似多基线探索实验（Nystrom-Uniform / Nystrom-KMeans / RFF / ORF）` | E (探索性科学研究与多基线对照实验) | 探索 | V3 | 已完成 | 3 | `kernel-approx-exact-nystrom-rff-lab--gem31f8--p12/` |
+| P13 | `过离散计数回归多基线探索实验（OLS-Log1p / Poisson-GLM / NegBin-GLM / ZIP-EM）` | E (探索性科学研究与多基线对照实验) | 探索 | V3 | 已完成 | 3 | `count-reg-ols-poisson-nb-zip-lab--gem31f8--p13/` |
+| P14 | `Sprott-Linz Case F 混沌吸引子 3D RK4 与 Lyapunov 实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `sprott-linz-f-chaos-attractor-lab--gem31f8--p14/` |
+| P15 | `保序单调回归多基线探索实验（Linear-OLS / Poly-Deg3 / Isotonic-PAVA / Smoothed-PAVA）` | E (探索性科学研究与多基线对照实验) | 探索 | V3 | 已完成 | 3 | `isotonic-monotone-reg-ols-pava-lab--gem31f8--p15/` |
+| P16 | `O(n) Manacher 回文与 Z 算法字符串匹配/周期性引擎` | D (确定性算法引擎与差分验证实验室) | 常规 | V3 | 已完成 | 1 | `manacher-z-algo-palindrome-engine--gem31f8--p16/` |
 | P01 | `Multi-Rule Langton's Ant & Turmite Symmetry Lab` | A () | 常规 | V0 | 已完成 | 1 | `langtons-ant-multi-rule--gem3f9e--p01/` |
 | P02 | `Lissajous & Damped Harmonograph Oscilloscope Studio` | A () | 常规 | V0 | 已完成 | 1 | `lissajous-phase-oscilloscope--gem3f9e--p02/` |
 | P03 | `Color Flood-Fill Puzzle & 2-Ply Lookahead Coach` | B () | 常规 | V0 | 已完成 | 1 | `flood-fill-optimal-puzzle--gem3f9e--p03/` |

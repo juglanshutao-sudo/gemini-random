@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 8461 MTA-STS Policy Debugger</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; --warn:#d29922; --red:#f85149; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media(max-width:860px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .sub { font-size:0.84rem; color:var(--muted); margin-bottom:12px; line-height:1.45; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 11px; font-size:0.82rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  textarea { width:100%; height:340px; background:#090d12; color:#e6edf3; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.83rem; line-height:1.5; resize:vertical; }
+  .summary { display:flex; gap:12px; margin-bottom:12px; font-family:monospace; font-size:0.84rem; }
+  .badge { padding:4px 10px; border-radius:999px; border:1px solid var(--border); background:#090d12; }
+  .b-err { color:var(--red); border-color:var(--red); }
+  .b-warn { color:var(--warn); border-color:var(--warn); }
+  .b-ok { color:var(--green); border-color:var(--green); }
+  .list { display:flex; flex-direction:column; gap:8px; max-height:340px; overflow:auto; }
+  .item { background:#090d12; border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:6px; padding:9px 11px; font-size:0.82rem; line-height:1.45; }
+  .item.ERROR { border-left-color:var(--red); }
+  .item.WARN { border-left-color:var(--warn); }
+  .item.INFO { border-left-color:var(--green); }
+  .meta { font-family:monospace; font-size:0.75rem; color:var(--muted); margin-bottom:3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>RFC 8461 MTA-STS Policy Debugger</h1>
+    <p class="sub">Offline static auditor for <code>/.well-known/mta-sts.txt</code> per IETF RFC 8461 §3.2 (version: STSv1, mode: enforce|testing|none, mx host/wildcard patterns, max_age integer bounds, duplicate single-value checks).</p>
+    <div class="btns">
+      <button id="pEnforce">Enforce Preset</button>
+      <button id="pTesting">Testing Preset</button>
+      <button id="pBroken">Broken / Weak Preset</button>
+    </div>
+    <textarea id="editor" spellcheck="false"></textarea>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:10px;">Audit Findings</h2>
+    <div class="summary" id="summary"></div>
+    <div class="list" id="findings"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const PRESETS = {
+    enforce: ['version: STSv1', 'mode: enforce', 'mx: mail.example.com', 'mx: *.mail.example.com', 'max_age: 604800'].join('\n'),
+    testing: ['version: STSv1', 'mode: testing', 'mx: aspmx.l.google.com', 'mx: *.aspmx.l.google.com', 'max_age: 86400'].join('\n'),
+    broken: ['version: STSv2', 'mode: none', 'mode: enforce', 'mx: *.*.evil.com', 'mx: http://mail.example.com', 'max_age: 300', 'max_age: 99999999', 'ext: <img src=x onerror=alert(1)>'].join('\n')
+  };
+
+  const MX_RE = /^(?:\*\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/;
+  const SINGLE = new Set(['version', 'mode', 'max_age']);
+
+  function auditMtaSts(raw) {
+    const findings = [];
+    const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+    const counts = Object.create(null);
+    let modeVal = null;
+
+    lines.forEach((line, idx) => {
+      const ln = idx + 1;
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      const colon = line.indexOf(':');
+      if (colon <= 0) {
+        findings.push({ severity: 'ERROR', rule: 'RFC8461-SYNTAX', line: ln, msg: `Malformed line (expected "key: value"): ${trimmed}` });
+        return;
+      }
+      const key = line.slice(0, colon).trim().toLowerCase();
+      const val = line.slice(colon + 1).trim();
+      counts[key] = (counts[key] || 0) + 1;
+
+      if (SINGLE.has(key) && counts[key] > 1) {
+        findings.push({ severity: 'ERROR', rule: 'RFC8461-DUPLICATE', line: ln, msg: `Single-valued key "${key}" appears multiple times (#${counts[key]})` });
+      }
+      if (key === 'version') {
+        if (val !== 'STSv1') {
+          findings.push({ severity: 'ERROR', rule: 'RFC8461-VERSION', line: ln, msg: `version MUST be exactly "STSv1" (got "${val}")` });
+        }
+      } else if (key === 'mode') {
+        modeVal = val;
+        if (!['enforce', 'testing', 'none'].includes(val)) {
+          findings.push({ severity: 'ERROR', rule: 'RFC8461-MODE', line: ln, msg: `Invalid mode "${val}" (must be enforce, testing, or none)` });
+        } else if (val === 'testing') {
+          findings.push({ severity: 'WARN', rule: 'RFC8461-MODE-TEST', line: ln, msg: 'mode: testing reports TLS failures without enforcing SMTP TLS downgrade protection' });
+        } else if (val === 'none') {
+          findings.push({ severity: 'WARN', rule: 'RFC8461-MODE-NONE', line: ln, msg: 'mode: none disables MTA-STS enforcement' });
+        }
+      } else if (key === 'mx') {
+        if (!MX_RE.test(val)) {
+          findings.push({ severity: 'ERROR', rule: 'RFC8461-MX-FMT', line: ln, msg: `Invalid MX hostname or wildcard pattern "${val}" (RFC 8461 allows at most one leftmost "*." label)` });
+        }
+      } else if (key === 'max_age') {
+        if (!/^\d+$/.test(val)) {
+          findings.push({ severity: 'ERROR', rule: 'RFC8461-MAXAGE-INT', line: ln, msg: `max_age MUST be a non-negative base-10 integer (got "${val}")` });
+        } else {
+          const sec = Number(val);
+          if (sec > 31557600) {
+            findings.push({ severity: 'ERROR', rule: 'RFC8461-MAXAGE-HIGH', line: ln, msg: `max_age ${sec}s exceeds RFC 8461 maximum of 31557600s (~1 year)` });
+          } else if (sec < 86400) {
+            findings.push({ severity: 'WARN', rule: 'RFC8461-MAXAGE-LOW', line: ln, msg: `max_age ${sec}s is < 86400s (1 day); short cache weakens downgrade protection` });
+          }
+        }
+      } else {
+        findings.push({ severity: 'WARN', rule: 'RFC8461-EXT-KEY', line: ln, msg: `Unrecognized extension field "${key}" (ignored by strict parsers)` });
+      }
+    });
+
+    if (!counts.version) findings.push({ severity: 'ERROR', rule: 'RFC8461-REQ-VERSION', line: 0, msg: 'Missing required "version: STSv1" field' });
+    if (!counts.mode) findings.push({ severity: 'ERROR', rule: 'RFC8461-REQ-MODE', line: 0, msg: 'Missing required "mode:" field' });
+    if (!counts.max_age) findings.push({ severity: 'ERROR', rule: 'RFC8461-REQ-MAXAGE', line: 0, msg: 'Missing required "max_age:" field' });
+    if (modeVal !== 'none' && !counts.mx) {
+      findings.push({ severity: 'ERROR', rule: 'RFC8461-REQ-MX', line: 0, msg: 'At least one "mx:" pattern is required when mode is enforce or testing' });
+    }
+    if (!findings.length) {
+      findings.push({ severity: 'INFO', rule: 'RFC8461-PASS', line: 0, msg: 'Compliant RFC 8461 MTA-STS policy (enforced TLS).' });
+    }
+    return findings;
+  }
+
+  const editor = document.getElementById('editor');
+  const sumEl = document.getElementById('summary');
+  const listEl = document.getElementById('findings');
+
+  function render() {
+    const res = auditMtaSts(editor.value);
+    const errs = res.filter(f => f.severity === 'ERROR').length;
+    const warns = res.filter(f => f.severity === 'WARN').length;
+    sumEl.textContent = '';
+    const b1 = document.createElement('span'); b1.className = 'badge ' + (errs ? 'b-err' : 'b-ok'); b1.textContent = `ERRORS: ${errs}`;
+    const b2 = document.createElement('span'); b2.className = 'badge ' + (warns ? 'b-warn' : 'b-ok'); b2.textContent = `WARNINGS: ${warns}`;
+    const b3 = document.createElement('span'); b3.className = 'badge ' + (errs === 0 ? 'b-ok' : 'b-err'); b3.textContent = errs === 0 ? 'STATUS: PASS' : 'STATUS: FAIL';
+    sumEl.append(b1, b2, b3);
+
+    listEl.textContent = '';
+    for (const f of res) {
+      const div = document.createElement('div'); div.className = 'item ' + f.severity;
+      const meta = document.createElement('div'); meta.className = 'meta';
+      meta.textContent = `[${f.severity}] ${f.rule}${f.line ? ' · Line ' + f.line : ''}`;
+      const body = document.createElement('div'); body.textContent = f.msg;
+      div.append(meta, body); listEl.appendChild(div);
+    }
+  }
+
+  document.getElementById('pEnforce').addEventListener('click', () => { editor.value = PRESETS.enforce; render(); });
+  document.getElementById('pTesting').addEventListener('click', () => { editor.value = PRESETS.testing; render(); });
+  document.getElementById('pBroken').addEventListener('click', () => { editor.value = PRESETS.broken; render(); });
+  editor.addEventListener('input', render);
+  editor.value = PRESETS.enforce;
+  render();
+})();
+</script>
+</body>
+</html>

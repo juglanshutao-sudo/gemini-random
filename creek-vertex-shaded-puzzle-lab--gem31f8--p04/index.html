@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Creek Vertex-Clue Logic Puzzle Lab</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --green:#3fb950; --red:#f85149; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:860px; margin:0 auto; display:grid; grid-template-columns:auto 1fr; gap:24px; align-items:start; }
+  @media(max-width:740px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .stage { position:relative; width:304px; height:304px; padding:16px; background:#090d12; border:1px solid var(--border); border-radius:8px; user-select:none; }
+  .board { display:grid; grid-template-columns:repeat(4, 68px); grid-template-rows:repeat(4, 68px); border:2px solid #8b949e; }
+  .cell { width:68px; height:68px; cursor:pointer; border:1px solid #2a313c; background:#142230; transition:background 0.12s; }
+  .cell.shaded { background:#0b0f14; }
+  .vdot { position:absolute; width:24px; height:24px; border-radius:50%; background:#f0b429; color:#0d1117; font-family:monospace; font-size:0.85rem; font-weight:700; display:flex; align-items:center; justify-content:center; transform:translate(-50%,-50%); pointer-events:none; border:2px solid #0d1117; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 12px; font-size:0.84rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.active { background:#1f6feb; border-color:#58a6ff; }
+  .rules { font-size:0.82rem; color:var(--muted); line-height:1.55; margin-bottom:12px; padding-left:16px; }
+  .status { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.82rem; line-height:1.6; }
+  .ok { color:var(--green); } .bad { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Creek Puzzle Lab</h1>
+    <div class="btns">
+      <button id="bP1" class="active">Puzzle 1 (4×4)</button>
+      <button id="bP2">Puzzle 2 (4×4)</button>
+      <button id="bClear">Clear</button>
+      <button id="bSolve">Show Unique Solution</button>
+    </div>
+    <div id="stage" class="stage"><div id="board" class="board"></div></div>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:8px;">Rules &amp; Real-Time Verifier</h2>
+    <ul class="rules">
+      <li>Click cells to shade them dark (land). Unshaded blue cells form the <strong>Creek</strong>.</li>
+      <li>Each yellow vertex circle (0–4) equals the count of <strong>shaded cells</strong> touching that vertex.</li>
+      <li>All <strong>unshaded</strong> creek cells must form a single orthogonally connected group.</li>
+    </ul>
+    <div id="status" class="status"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const PUZZLES = [
+    {
+      name: 'Puzzle 1 (SOLUTIONS=1)',
+      clues: { '0,1':2, '0,3':1, '0,4':1, '1,1':4, '2,3':1, '3,1':1, '3,2':2, '3,3':1, '4,3':1 },
+      solution: [[0,0],[0,1],[0,3],[1,0],[1,1],[1,3],[3,1],[3,2]]
+    },
+    {
+      name: 'Puzzle 2 (SOLUTIONS=1)',
+      clues: { '0,0':1, '0,1':1, '1,1':3, '1,3':1, '2,0':2, '2,2':1, '2,4':0, '3,2':2, '3,3':1 },
+      solution: [[0,0],[0,3],[1,0],[1,1],[2,0],[3,0],[3,1],[3,2]]
+    }
+  ];
+
+  let curIdx = 0;
+  let shaded = Array.from({ length: 4 }, () => Array(4).fill(false));
+
+  function evaluate() {
+    const p = PUZZLES[curIdx];
+    const issues = [];
+    for (const [k, target] of Object.entries(p.clues)) {
+      const [vr, vc] = k.split(',').map(Number);
+      let cnt = 0;
+      for (const r of [vr - 1, vr]) for (const c of [vc - 1, vc]) {
+        if (r >= 0 && r < 4 && c >= 0 && c < 4 && shaded[r][c]) cnt++;
+      }
+      if (cnt !== target) issues.push(`Vertex (${vr},${vc}): ${cnt}/${target} shaded`);
+    }
+    const white = [];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (!shaded[r][c]) white.push([r, c]);
+    if (!white.length) {
+      issues.push('No unshaded creek cells left');
+    } else {
+      const set = new Set(white.map(([r, c]) => `${r},${c}`));
+      const q = [white[0]];
+      const vis = new Set([`${white[0][0]},${white[0][1]}`]);
+      while (q.length) {
+        const [r, c] = q.shift();
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const k = `${r + dr},${c + dc}`;
+          if (set.has(k) && !vis.has(k)) { vis.add(k); q.push([r + dr, c + dc]); }
+        }
+      }
+      if (vis.size !== set.size) issues.push('Unshaded creek cells are disconnected');
+    }
+    return { issues, solved: issues.length === 0 };
+  }
+
+  function render() {
+    const p = PUZZLES[curIdx];
+    const { issues, solved } = evaluate();
+    const stage = document.getElementById('stage');
+    stage.querySelectorAll('.vdot').forEach(el => el.remove());
+    const board = document.getElementById('board');
+    board.textContent = '';
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const d = document.createElement('div');
+      d.className = 'cell' + (shaded[r][c] ? ' shaded' : '');
+      d.addEventListener('click', () => { shaded[r][c] = !shaded[r][c]; render(); });
+      board.appendChild(d);
+    }
+    for (const [k, val] of Object.entries(p.clues)) {
+      const [vr, vc] = k.split(',').map(Number);
+      const dot = document.createElement('div');
+      dot.className = 'vdot';
+      dot.style.left = `${16 + vc * 68}px`;
+      dot.style.top = `${16 + vr * 68}px`;
+      dot.textContent = String(val);
+      stage.appendChild(dot);
+    }
+    const st = document.getElementById('status');
+    st.textContent = '';
+    const head = document.createElement('div');
+    head.className = solved ? 'ok' : 'bad';
+    head.textContent = solved ? `SOLVED! ${p.name}` : `In Progress — ${p.name}`;
+    st.appendChild(head);
+    for (const msg of issues) {
+      const line = document.createElement('div');
+      line.textContent = '• ' + msg;
+      st.appendChild(line);
+    }
+  }
+
+  function loadPuzzle(idx) {
+    curIdx = idx;
+    shaded = Array.from({ length: 4 }, () => Array(4).fill(false));
+    document.getElementById('bP1').className = idx === 0 ? 'active' : '';
+    document.getElementById('bP2').className = idx === 1 ? 'active' : '';
+    render();
+  }
+
+  document.getElementById('bP1').addEventListener('click', () => loadPuzzle(0));
+  document.getElementById('bP2').addEventListener('click', () => loadPuzzle(1));
+  document.getElementById('bClear').addEventListener('click', () => loadPuzzle(curIdx));
+  document.getElementById('bSolve').addEventListener('click', () => {
+    shaded = Array.from({ length: 4 }, () => Array(4).fill(false));
+    for (const [r, c] of PUZZLES[curIdx].solution) shaded[r][c] = true;
+    render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>

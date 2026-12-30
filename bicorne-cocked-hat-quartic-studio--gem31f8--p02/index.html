@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bicorne (Cocked Hat) Quartic Curve Studio</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --gold:#f0b429; --green:#3fb950; --pink:#f778ba; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:20px; }
+  @media(max-width:880px){ .wrap{ grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { font-size:1.25rem; color:var(--accent); margin-bottom:6px; }
+  .sub { font-size:0.84rem; color:var(--muted); margin-bottom:12px; line-height:1.45; }
+  canvas { width:100%; height:540px; background:#090d12; border:1px solid var(--border); border-radius:8px; display:block; }
+  .ctrl { margin-bottom:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.84rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl label span { color:var(--text); font-family:monospace; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .checks { display:flex; flex-direction:column; gap:8px; margin:12px 0; font-size:0.84rem; }
+  .checks label { display:flex; align-items:center; gap:8px; cursor:pointer; }
+  .metrics { background:#090d12; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:monospace; font-size:0.8rem; line-height:1.65; }
+  .row { display:flex; justify-content:space-between; gap:8px; }
+  .k { color:var(--muted); } .v { color:var(--green); text-align:right; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Sylvester's Bicorne (Cocked Hat) Quartic Studio (1864)</h1>
+    <p class="sub">Cartesian: y²(a² − x²) = (x² + 2ay − a²)² (|x| ≤ a) · Parametric: x(θ) = a·sin θ, y(θ) = a·cos²θ / (2 + cos θ) · Cusps at (±a, 0), vertices at (0, a) &amp; (0, a/3).</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="panel">
+    <h2 style="font-size:1rem;margin-bottom:12px;">Parameters &amp; Geometry</h2>
+    <div class="ctrl"><label>Radius scale a <span id="vA">2.00</span></label><input id="sA" type="range" min="0.6" max="3.0" step="0.05" value="2.0"></div>
+    <div class="ctrl"><label>Probe angle θ (deg) <span id="vTh">45°</span></label><input id="sTh" type="range" min="0" max="360" step="2" value="45"></div>
+    <div class="checks">
+      <label><input id="cFill" type="checkbox" checked> Shade interior between upper &amp; lower arches</label>
+      <label><input id="cCirc" type="checkbox" checked> Show bounding circle x² + y² = a²</label>
+    </div>
+    <div class="metrics" id="metrics"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const els = {
+    a: document.getElementById('sA'), th: document.getElementById('sTh'),
+    vA: document.getElementById('vA'), vTh: document.getElementById('vTh'),
+    fill: document.getElementById('cFill'), circ: document.getElementById('cCirc'),
+    metrics: document.getElementById('metrics')
+  };
+
+  // Explicit branches for |x| <= a: y_upper = (a^2 - x^2)/(2a - sqrt(a^2 - x^2)), y_lower = (a^2 - x^2)/(2a + sqrt(a^2 - x^2))
+  // Parametric x = a*sin(t), y = a*cos^2(t)/(2 + cos(t)) traces full closed bicorne for t in [0, 2*pi]!
+  function bicornePt(a, t) {
+    const c = Math.cos(t), s = Math.sin(t);
+    return { x: a * s, y: (a * c * c) / (2 + c) };
+  }
+
+  function exactArea(a) {
+    // y_upper - y_lower = (a^2-x^2)*2*sqrt(a^2-x^2)/(4a^2 - (a^2-x^2)) = 2*(a^2-x^2)^(3/2)/(3a^2 + x^2)
+    // Substituting x = a*sin(t), dx = a*cos(t) dt, t in [-pi/2, pi/2]:
+    // Using cos^4(t)/(4 - cos^2(t)) = -cos^2(t) - 4 + 16/(4 - cos^2(t)):
+    // int_{-pi/2}^{pi/2} (-cos^2 - 4) = -pi/2 - 4*pi = -9*pi/2.
+    // int_{-pi/2}^{pi/2} 16/(3 + sin^2 t) dt = 16 * pi / sqrt(3*4) = 8*pi/sqrt(3).
+    return a * a * Math.PI * (16 / Math.sqrt(3) - 9);
+  }
+
+  function simpsonArea(a, n) {
+    // Integrate 2 * a^2 * cos^4(t)/(3 + sin^2(t)) from -pi/2 to pi/2
+    const lo = -Math.PI / 2, hi = Math.PI / 2, h = (hi - lo) / n;
+    const f = (t) => {
+      const c = Math.cos(t), s = Math.sin(t);
+      return 2 * a * a * (c * c * c * c) / (3 + s * s);
+    };
+    let sum = f(lo) + f(hi);
+    for (let i = 1; i < n; i++) sum += (i % 2 === 0 ? 2 : 4) * f(lo + i * h);
+    return (h / 3) * sum;
+  }
+
+  function render() {
+    const a = parseFloat(els.a.value);
+    const thDeg = parseFloat(els.th.value);
+    const th = thDeg * Math.PI / 180;
+    els.vA.textContent = a.toFixed(2);
+    els.vTh.textContent = `${thDeg}°`;
+
+    const W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    const scale = 105, ox = W / 2, oy = H * 0.64;
+    const toX = (x) => ox + x * scale;
+    const toY = (y) => oy - y * scale;
+
+    ctx.strokeStyle = '#1b222c'; ctx.lineWidth = 1;
+    for (let gx = -4; gx <= 4; gx += 0.5) { ctx.beginPath(); ctx.moveTo(toX(gx), 0); ctx.lineTo(toX(gx), H); ctx.stroke(); }
+    for (let gy = -2; gy <= 4; gy += 0.5) { ctx.beginPath(); ctx.moveTo(0, toY(gy)); ctx.lineTo(W, toY(gy)); ctx.stroke(); }
+    ctx.strokeStyle = '#3b434d'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+    if (els.circ.checked) {
+      ctx.strokeStyle = 'rgba(240, 180, 41, 0.45)';
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(toX(0), toY(0), a * scale, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.beginPath();
+    for (let i = 0; i <= 360; i++) {
+      const t = (2 * Math.PI * i) / 360;
+      const pt = bicornePt(a, t);
+      if (i === 0) ctx.moveTo(toX(pt.x), toY(pt.y)); else ctx.lineTo(toX(pt.x), toY(pt.y));
+    }
+    ctx.closePath();
+    if (els.fill.checked) { ctx.fillStyle = 'rgba(88, 166, 255, 0.18)'; ctx.fill(); }
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2.6; ctx.stroke();
+
+    // Key points: cusps (±a, 0), upper vertex (0, a), lower vertex (0, a/3), probe
+    const dot = (x, y, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(toX(x), toY(y), 5, 0, Math.PI * 2); ctx.fill(); };
+    dot(-a, 0, '#f778ba'); dot(a, 0, '#f778ba');
+    dot(0, a, '#f0b429'); dot(0, a / 3, '#f0b429');
+    const P = bicornePt(a, th);
+    dot(P.x, P.y, '#3fb950');
+
+    // Verify implicit quartic residual at P
+    const lhs = P.y * P.y * (a * a - P.x * P.x);
+    const rhs = Math.pow(P.x * P.x + 2 * a * P.y - a * a, 2);
+    const aEx = exactArea(a), aSi = simpsonArea(a, 200);
+
+    const rows = [
+      ['Cusps', `(±${a.toFixed(2)}, 0)`],
+      ['Upper / Lower Vertices', `(0, ${a.toFixed(2)}) / (0, ${(a / 3).toFixed(3)})`],
+      ['Probe P(θ)', `(${P.x.toFixed(4)}, ${P.y.toFixed(4)})`],
+      ['Quartic |LHS − RHS|', Math.abs(lhs - rhs).toExponential(2)],
+      ['Exact Area πa²(16/√3−9)', aEx.toFixed(7)],
+      ['Simpson (n=200) Area', aSi.toFixed(7)],
+      ['Area |Error|', Math.abs(aEx - aSi).toExponential(2)]
+    ];
+    els.metrics.textContent = '';
+    for (const [k, v] of rows) {
+      const d = document.createElement('div'); d.className = 'row';
+      const sk = document.createElement('span'); sk.className = 'k'; sk.textContent = k;
+      const sv = document.createElement('span'); sv.className = 'v'; sv.textContent = v;
+      d.append(sk, sv); els.metrics.appendChild(d);
+    }
+  }
+
+  ['input', 'change'].forEach(ev => {
+    [els.a, els.th, els.fill, els.circ].forEach(el => el.addEventListener(ev, render));
+  });
+  render();
+})();
+</script>
+</body>
+</html>
