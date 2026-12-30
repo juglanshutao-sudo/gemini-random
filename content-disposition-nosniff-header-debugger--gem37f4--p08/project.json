@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "content-disposition-nosniff-header-debugger--gem37f4--p08",
+  "batch_id": "20261231-gem-37f4",
+  "name": "Content-Disposition 与 nosniff 下载安全响应头调试器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯本地零外部请求调试 HTTP 文件下载安全响应头（Content-Disposition、X-Content-Type-Options: nosniff、X-Frame-Options/CSP），检测 inline 活跃内容 XSS、百分号编码路径遍历与冲突重复响应头。",
+  "references": [
+    {
+      "title": "RFC 6266 — Use of the Content-Disposition Header Field in HTTP",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6266"
+    },
+    {
+      "title": "MDN Web Docs — X-Content-Type-Options",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options"
+    },
+    {
+      "title": "OWASP File Upload & Download Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P08（Content-Disposition 与 nosniff 下载安全响应头调试器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（index.html）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出 filename* 百分号编码（..%2F）可绕过遍历检查、引号内分号切分异常、重复头未告警及缺少 .xhtml/.xml；V3 增加安全 decodeURIComponent 解码、引号感知分号拆分、HDR-DUP 冲突检测与 .xhtml/.xml 规则，全程 textContent 防 XSS 并通过 Node vm.Script 校验。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "用户上传文件下载接口若缺少 attachment 与 nosniff，极易因 SVG/HTML/XML 渲染触发存储型同源 XSS；前端与安全团队日常需快速复核 RFC 6266 响应头合规性。"
+}

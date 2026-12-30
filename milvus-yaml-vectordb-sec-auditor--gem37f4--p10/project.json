@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "milvus-yaml-vectordb-sec-auditor--gem37f4--p10",
+  "batch_id": "20261231-gem-37f4",
+  "name": "Milvus milvus.yaml 向量数据库静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_milvus.py",
+  "summary": "审计 RAG/AI 基础设施核心组件 Milvus 的 milvus.yaml 配置，覆盖鉴权开关、服务端 TLS 模式、MinIO/etcd 传输加密及全部重复键实例的硬编码凭据检查（防同名键遮蔽绕过）。",
+  "references": [
+    {
+      "title": "Milvus Docs — Enable RBAC & Authentication",
+      "url": "https://milvus.io/docs/authenticate.md"
+    },
+    {
+      "title": "Milvus Docs — Configure TLS Encryption",
+      "url": "https://milvus.io/docs/tls.md"
+    },
+    {
+      "title": "OWASP Top 10 for LLM Applications — Sensitive Information Disclosure",
+      "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P10（Milvus milvus.yaml 向量数据库静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_milvus.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出引号内 # 被误截断且小写环境变量 ${milvus_root_pw} 误报；V3 升级引号感知注释剥离并放宽环境变量正则至大小写字母，保留全部重复键遍历审计，自测通过（insecure=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "随着企业级 RAG 与向量检索规模化部署，默认关闭 authorizationEnabled 与 MinIO/etcd TLS 的 Milvus 集群已成为 AI 数据泄露的新兴高危面。"
+}

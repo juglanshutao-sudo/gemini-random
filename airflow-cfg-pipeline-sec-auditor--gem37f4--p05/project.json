@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "airflow-cfg-pipeline-sec-auditor--gem37f4--p05",
+  "batch_id": "20261231-gem-37f4",
+  "name": "Apache Airflow airflow.cfg 静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_airflow.py",
+  "summary": "针对 Apache Airflow 生产部署常见配置泄露（明文 Fernet Key、Webserver Secret、SQLAlchemy 凭据、默认开放 API 认证、expose_config/stacktrace 等）提供 8 项零依赖静态规则审计。",
+  "references": [
+    {
+      "title": "Apache Airflow Docs — Security Model & Production Hardening",
+      "url": "https://airflow.apache.org/docs/apache-airflow/stable/security/index.html"
+    },
+    {
+      "title": "Apache Airflow Docs — Securing Connections & Secrets Backend",
+      "url": "https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/index.html"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P05（Apache Airflow airflow.cfg 静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_airflow.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出 api.auth_backends 子串匹配可被伪造后端名绕过、行内注释截断引号内字符且未识别 *_cmd 与小写环境变量引用；V3 改为逗号拆分精确白名单校验、引号感知注释剥离并支持 *_cmd 与大小写环境变量，自测通过（insecure=8, hardened=0, bypass_caught=True）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Apache Airflow 官方安全模型与生产加固文档反复强调 fernet_key、webserver.secret_key、api.auth_backends 与 expose_config 是数据编排集群最常见的横向移动与 RCE 入口。"
+}

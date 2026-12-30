@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "cassandra-yaml-nosql-sec-auditor--gem37f4--p07",
+  "batch_id": "20261231-gem-37f4",
+  "name": "Apache Cassandra cassandra.yaml 静态安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_cassandra.py",
+  "summary": "检测 Apache Cassandra 集群配置中的 AllowAllAuthenticator/Authorizer、未启用客户端/节点间 TLS、rpc_address 通配绑定、危险 UDF 执行及缺失审计日志等 7 项风险。",
+  "references": [
+    {
+      "title": "Apache Cassandra Docs — Security & Authentication",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/managing/operating/security.html"
+    },
+    {
+      "title": "Apache Cassandra Docs — Client & Internode Encryption",
+      "url": "https://cassandra.apache.org/doc/latest/cassandra/managing/operating/security.html#encryption"
+    },
+    {
+      "title": "CIS Apache Cassandra Benchmark Overview",
+      "url": "https://www.cisecurity.org/benchmarks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Apache Cassandra cassandra.yaml 静态安全审计器）零重叠立项核查、真实权威参照调研与 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（audit_cassandra.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表生成）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员深度代码/安全/统计审计。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V2 独立评审指出短名严格匹配导致合法 FQCN（org.apache.cassandra.auth.PasswordAuthenticator 等）误报、引号内 # 被误切及单层缩进局限；V3 升级为栈式层级 YAML 路径解析、支持完整 FQCN 与引号感知注释剥离，自测通过（insecure=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Cassandra 默认配置采用 AllowAllAuthenticator 且关闭加密，未加固集群直接暴露 CQL 9042 端口在云安全态势评估（CSPM）中属于高发严重误配置。"
+}

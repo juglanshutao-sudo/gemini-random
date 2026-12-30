@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 576 / 576，探索 144，真实需求 180）
+## 作品总览（已完成 592 / 592，探索 148，真实需求 185）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -587,3 +587,19 @@
 | P14 | `Sprott J (1994) 极简三维混沌吸引子实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-j-1994-chaos-attractor-lab--gem36e3--p14/` |
 | P15 | `平移与缩放漂移下概率校准（Uncalibrated/TempScale/Platt/HistBin）实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `platt-temp-histbin-calibration-lab--gem36e3--p15/` |
 | P16 | `迭代式 Tarjan 双连通分量、割点与桥算法引擎` | E (经典数据结构与图算法引擎) | 常规 | V3 | 已完成 | 1 | `biconnected-articulation-bridge-engine--gem36e3--p16/` |
+| P01 | `Devil's Curve 恶魔四次曲线（极坐标与双纽环）工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `devils-curve-quartic-studio--gem37f4--p01/` |
+| P02 | `Dumbbell Curve 哑铃六次曲线解析面积与极值工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbbell-sextic-curve-studio--gem37f4--p02/` |
+| P03 | `Numberlink 4x4 全盘路径连线谜题实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `numberlink-path-connect-puzzle-lab--gem37f4--p03/` |
+| P04 | `Kuroshuto 4x4 十字距离涂黑谜题实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `kuroshuto-cross-distance-puzzle-lab--gem37f4--p04/` |
+| P05 | `Apache Airflow airflow.cfg 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `airflow-cfg-pipeline-sec-auditor--gem37f4--p05/` |
+| P06 | `GitLab Omnibus gitlab.rb 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `gitlab-rb-omnibus-sec-auditor--gem37f4--p06/` |
+| P07 | `Apache Cassandra cassandra.yaml 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `cassandra-yaml-nosql-sec-auditor--gem37f4--p07/` |
+| P08 | `Content-Disposition 与 nosniff 下载安全响应头调试器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `content-disposition-nosniff-header-debugger--gem37f4--p08/` |
+| P09 | `Sprott K (1994) 混沌吸引子 RK4 动力学实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-k-1994-chaos-attractor-lab--gem37f4--p09/` |
+| P10 | `Milvus milvus.yaml 向量数据库静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `milvus-yaml-vectordb-sec-auditor--gem37f4--p10/` |
+| P11 | `非对称线性方程组 Krylov 求解器（GMRES/BiCGSTAB/NormalEq-CG/Richardson）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `gmres-bicgstab-cg-nonsym-solver-lab--gem37f4--p11/` |
+| P12 | `极端类别不平衡（1:19）重采样与代价敏感学习（SMOTE/欠采样/类别权重）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `smote-undersample-classweight-imbal-lab--gem37f4--p12/` |
+| P13 | `一维机动目标滤波跟踪（Kalman-CV / Alpha-Beta / EMA / Raw）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `kalman-alpha-beta-lowpass-tracking-lab--gem37f4--p13/` |
+| P14 | `Sprott L (1994) 恒定散度混沌吸引子 RK4 实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-l-1994-chaos-attractor-lab--gem37f4--p14/` |
+| P15 | `突变非平稳多臂老虎机（UCB1/Discounted-UCB/SW-TS/EpsGreedy）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `thompson-ucb-egreedy-nonstat-bandit-lab--gem37f4--p15/` |
+| P16 | `Dinic 最大流与最小割核心算法引擎（迭代 DFS + 当前弧优化）` | E (经典图论与算法核心引擎) | 常规 | V3 | 已完成 | 1 | `dinic-maxflow-mincut-graph-engine--gem37f4--p16/` |
