@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>十字架四次曲线（Crucifix Curve）工作室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+h1{font-size:1.25rem;margin:0 0 8px;color:#d2a8ff}
+.bar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;background:#161b22;padding:10px 16px;border-radius:10px;border:1px solid #30363d;margin-bottom:12px;font-size:.9rem}
+canvas{background:#090d13;border:1px solid #30363d;border-radius:10px;max-width:100%}
+.stat{margin-top:10px;font-size:.88rem;color:#8b949e;background:#161b22;padding:8px 14px;border-radius:8px;border:1px solid #30363d}
+</style>
+</head>
+<body>
+<h1>十字架四次代数曲线 · x²y² - a²x² - b²y² = 0</h1>
+<div class="bar">
+  <label>水平渐近线 a: <input id="slA" type="range" min="0.5" max="2.5" step="0.1" value="1.2"><span id="vA">1.2</span></label>
+  <label>垂直渐近线 b: <input id="slB" type="range" min="0.5" max="2.5" step="0.1" value="1.4"><span id="vB">1.4</span></label>
+  <label><input id="chkG" type="checkbox" checked> 显示 4 条渐近线与孤立原点 (0,0)</label>
+</div>
+<canvas id="cv" width="760" height="500"></canvas>
+<div class="stat" id="st"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const slA = document.getElementById('slA'), slB = document.getElementById('slB'), chkG = document.getElementById('chkG');
+const vA = document.getElementById('vA'), vB = document.getElementById('vB'), st = document.getElementById('st');
+function draw() {
+  const a = parseFloat(slA.value), b = parseFloat(slB.value);
+  vA.textContent = a.toFixed(1); vB.textContent = b.toFixed(1);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 56;
+  ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  if (chkG.checked) {
+    ctx.strokeStyle = '#f85149'; ctx.setLineDash([6, 4]); ctx.beginPath();
+    for (const s of [-1, 1]) {
+      ctx.moveTo(cx + s * b * sc, 0); ctx.lineTo(cx + s * b * sc, cv.height);
+      ctx.moveTo(0, cy - s * a * sc); ctx.lineTo(cv.width, cy - s * a * sc);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  const quads = [[0.03, Math.PI/2 - 0.03], [Math.PI/2 + 0.03, Math.PI - 0.03], [Math.PI + 0.03, 1.5*Math.PI - 0.03], [1.5*Math.PI + 0.03, 2*Math.PI - 0.03]];
+  let maxRes = 0;
+  ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2.3;
+  for (const [t0, t1] of quads) {
+    ctx.beginPath(); let started = false;
+    for (let i = 0; i <= 320; i++) {
+      const t = t0 + (t1 - t0) * i / 320;
+      const x = b / Math.cos(t), y = a / Math.sin(t);
+      if (Math.abs(x) > 8 || Math.abs(y) > 6) { started = false; continue; }
+      const res = Math.abs(x*x*y*y - a*a*x*x - b*b*y*y) / (x*x*y*y + 1);
+      if (res > maxRes) maxRes = res;
+      const sx = cx + x * sc, sy = cy - y * sc;
+      if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+  const distOrigin = Math.hypot(b, a);
+  st.textContent = `渐近线: x=±${b.toFixed(1)}, y=±${a.toFixed(1)} | 孤立原点(acnode): (0,0) | 参数形式 (b·sec t, a·csc t) 归一化最大残差: ${maxRes.toExponential(2)} | 渐近交点距原点: ${distOrigin.toFixed(2)}`;
+}
+slA.addEventListener('input', draw); slB.addEventListener('input', draw); chkG.addEventListener('change', draw);
+draw();
+</script>
+</body>
+</html>

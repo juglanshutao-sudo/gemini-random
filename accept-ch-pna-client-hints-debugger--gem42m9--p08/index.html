@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accept-CH / Critical-CH / Private Network Access 响应头安全诊断器</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;max-width:880px;margin-inline:auto;padding:18px}
+h1{font-size:1.22rem;color:#58a6ff;margin:0 0 8px}
+textarea{width:100%;height:130px;background:#161b22;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:.88rem;box-sizing:border-box}
+.bar{display:flex;gap:10px;margin:10px 0;flex-wrap:wrap}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;padding:7px 13px;border-radius:7px;cursor:pointer}
+button:hover{background:#30363d}
+.score{font-size:1rem;font-weight:700;margin:10px 0;padding:8px 12px;border-radius:8px;background:#161b22;border:1px solid #30363d}
+.card{background:#161b22;border:1px solid #30363d;border-left:4px solid #f85149;border-radius:8px;padding:10px 12px;margin:8px 0}
+.card.HIGH{border-left-color:#f0883e}.card.MEDIUM{border-left-color:#d29922}.card.LOW{border-left-color:#58a6ff}
+</style>
+</head>
+<body>
+<h1>Accept-CH / Critical-CH / Private Network Access 响应头安全诊断器</h1>
+<textarea id="inp"></textarea>
+<div class="bar">
+  <button id="bRun">开始诊断</button><button id="bVuln">载入高危示例</button><button id="bHard">载入加固示例</button>
+</div>
+<div class="score" id="sc"></div>
+<div id="out"></div>
+<script>
+const VULN_SAMPLE = [
+  'Accept-CH: Sec-CH-UA-Full-Version-List, Sec-CH-UA-Model, Sec-CH-UA-Platform-Version, Device-Memory',
+  'Critical-CH: Sec-CH-UA-Model, Sec-CH-UA-Arch',
+  'Access-Control-Allow-Origin: *',
+  'Access-Control-Allow-Private-Network: true',
+  'Access-Control-Allow-Credentials: true'
+].join('\n');
+const HARD_SAMPLE = [
+  'Accept-CH: Sec-CH-UA-Mobile, Sec-CH-Prefers-Color-Scheme',
+  'Vary: Sec-CH-UA-Mobile, Sec-CH-Prefers-Color-Scheme',
+  'Access-Control-Allow-Origin: https://app.example.com',
+  'Access-Control-Allow-Private-Network: false'
+].join('\n');
+
+function auditHeaders(raw) {
+  const hdrs = Object.create(null);
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    hdrs[k] = hdrs[k] ? hdrs[k] + ', ' + v : v;
+  }
+  const findings = [];
+  const add = (id, sev, msg, fix) => findings.push({id, severity: sev, message: msg, remediation: fix});
+  const parseList = s => (s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+
+  const acceptCh = parseList(hdrs['accept-ch']);
+  const critCh = parseList(hdrs['critical-ch']);
+  const vary = parseList(hdrs['vary']);
+
+  const highEntropy = ['sec-ch-ua-full-version-list','sec-ch-ua-model','sec-ch-ua-platform-version','sec-ch-ua-arch','sec-ch-ua-bitness','device-memory','sec-ch-ua-wow64'];
+  const requestedHE = acceptCh.filter(h => highEntropy.includes(h));
+  if (requestedHE.length >= 2) {
+    add('CH-001', 'MEDIUM', 'Accept-CH requests multiple high-entropy Client Hints (' + requestedHE.join(', ') + '), increasing passive fingerprinting surface.', 'Request only minimal necessary hints and gate with Permissions-Policy.');
+  }
+  const missingCrit = critCh.filter(h => !acceptCh.includes(h));
+  if (missingCrit.length > 0) {
+    add('CH-002', 'MEDIUM', 'Critical-CH lists hint(s) absent from Accept-CH (' + missingCrit.join(', ') + '), causing wasted connection retries.', 'Ensure every Critical-CH token is also declared in Accept-CH.');
+  }
+  if (acceptCh.length > 0 && !vary.includes('*')) {
+    const unvaried = acceptCh.filter(h => !vary.includes(h));
+    if (unvaried.length > 0) {
+      add('CH-003', 'HIGH', 'Accept-CH hints (' + unvaried.join(', ') + ') are missing from Vary, risking shared CDN cache poisoning/cross-user bleed.', 'Mirror all Accept-CH hints in the Vary response header.');
+    }
+  }
+  const pna = (hdrs['access-control-allow-private-network'] || '').trim().toLowerCase();
+  const acao = (hdrs['access-control-allow-origin'] || '').trim();
+  const acac = (hdrs['access-control-allow-credentials'] || '').trim().toLowerCase();
+  if (pna === 'true') {
+    if (acao === '*') {
+      add('PNA-001', 'CRITICAL', 'Access-Control-Allow-Private-Network: true combined with ACAO: * exposes private LAN/localhost services to any public website.', 'Restrict ACAO to an explicit trusted HTTPS origin or disable PNA.');
+    } else {
+      add('PNA-002', 'HIGH', 'Access-Control-Allow-Private-Network: true permits public websites to initiate requests to private-network endpoints.', 'Verify preflight origin allowlist and enforce strong authentication.');
+    }
+  }
+  if (acao === '*' && acac === 'true') {
+    add('CORS-001', 'CRITICAL', 'Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true is an invalid/dangerous CORS policy.', 'Use an explicit origin allowlist instead of wildcard *.');
+  }
+  if (acao.toLowerCase() === 'null') {
+    add('CORS-002', acac === 'true' ? 'CRITICAL' : 'HIGH', 'Access-Control-Allow-Origin: null can be bypassed via sandboxed iframes.', 'Avoid reflecting or allowing the null origin.');
+  }
+  const pen = {CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3};
+  const score = Math.max(0, 100 - findings.reduce((a, f) => a + pen[f.severity], 0));
+  return {score, findings};
+}
+
+const inp = document.getElementById('inp'), sc = document.getElementById('sc'), out = document.getElementById('out');
+function render() {
+  const res = auditHeaders(inp.value);
+  sc.textContent = '安全评分: ' + res.score + ' / 100 | 检出问题数: ' + res.findings.length;
+  out.replaceChildren();
+  if (!res.findings.length) {
+    const d = document.createElement('div'); d.className = 'card LOW'; d.textContent = '未发现 Accept-CH / Critical-CH / PNA 安全风险。'; out.appendChild(d); return;
+  }
+  for (const f of res.findings) {
+    const c = document.createElement('div'); c.className = 'card ' + f.severity;
+    const t = document.createElement('div'); t.textContent = '[' + f.id + ' · ' + f.severity + '] ' + f.message;
+    const r = document.createElement('div'); r.style.color = '#8b949e'; r.style.marginTop = '4px'; r.textContent = '修复建议: ' + f.remediation;
+    c.appendChild(t); c.appendChild(r); out.appendChild(c);
+  }
+}
+document.getElementById('bRun').onclick = render;
+document.getElementById('bVuln').onclick = () => { inp.value = VULN_SAMPLE; render(); };
+document.getElementById('bHard').onclick = () => { inp.value = HARD_SAMPLE; render(); };
+inp.value = VULN_SAMPLE; render();
+</script>
+</body>
+</html>

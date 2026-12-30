@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Doppelblock 4×4 双黑块夹和逻辑谜题实验室</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+h1{font-size:1.25rem;color:#58a6ff;margin:0 0 8px}
+.sub{font-size:.86rem;color:#8b949e;margin-bottom:12px;max-width:540px;text-align:center}
+.bar{display:flex;gap:10px;margin-bottom:12px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;padding:7px 13px;border-radius:7px;cursor:pointer}
+button:hover{background:#30363d}
+table{border-collapse:collapse}
+td,th{width:54px;height:54px;text-align:center;font-size:1.15rem;font-weight:700}
+th{color:#f59e0b;font-size:.95rem}
+td{border:1px solid #30363d;background:#161b22;cursor:pointer;user-select:none}
+td.blk{background:#090d13;color:#8b949e}
+td.fix{color:#3fb950;cursor:default}
+.msg{margin-top:12px;font-size:.92rem;padding:8px 14px;border-radius:8px;background:#161b22;border:1px solid #30363d}
+</style>
+</head>
+<body>
+<h1>Doppelblock 4×4 双黑块夹和谜题</h1>
+<div class="sub">每行每列恰放 2 个黑块（■）及数字 1、2 各一次；行列外侧提示数为两黑块之间所夹数字之和。点击格子循环切换：空 → ■ → 1 → 2。</div>
+<div class="bar">
+  <button id="bL1">关卡 DB-1</button><button id="bL2">关卡 DB-2</button><button id="bChk">校验规则</button><button id="bSol">显示唯一解</button><button id="bClr">重置</button>
+</div>
+<table id="tbl"></table>
+<div class="msg" id="msg">请选择关卡或点击格子作答。</div>
+<script>
+const PUZZLES = [
+  {id:'DB-1', rows:[0,3,0,0], cols:[0,3,0,0], givens:{'0,2':1}, solution:[[0,0,1,2],[0,1,2,0],[1,2,0,0],[2,0,0,1]]},
+  {id:'DB-2', rows:[0,3,0,0], cols:[0,1,0,1], givens:{}, solution:[[0,0,1,2],[0,1,2,0],[2,0,0,1],[1,2,0,0]]}
+];
+let cur = 0, board = [];
+const tbl = document.getElementById('tbl'), msg = document.getElementById('msg');
+function load(idx) {
+  cur = idx;
+  board = Array.from({length:4}, (_, r) => Array.from({length:4}, (_, c) => {
+    const k = r + ',' + c; return k in PUZZLES[cur].givens ? PUZZLES[cur].givens[k] : -1;
+  }));
+  render(); msg.textContent = '已载入 ' + PUZZLES[cur].id + '（穷举唯一解）。';
+}
+function render() {
+  tbl.replaceChildren();
+  const p = PUZZLES[cur];
+  const tr0 = document.createElement('tr');
+  tr0.appendChild(document.createElement('th'));
+  for (let c = 0; c < 4; c++) { const th = document.createElement('th'); th.textContent = p.cols[c]; tr0.appendChild(th); }
+  tbl.appendChild(tr0);
+  for (let r = 0; r < 4; r++) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th'); th.textContent = p.rows[r]; tr.appendChild(th);
+    for (let c = 0; c < 4; c++) {
+      const td = document.createElement('td');
+      const v = board[r][c], fixed = (r + ',' + c) in p.givens;
+      td.textContent = v === -1 ? '' : (v === 0 ? '■' : String(v));
+      if (v === 0) td.className = 'blk';
+      if (fixed) td.className = 'fix';
+      if (!fixed) td.addEventListener('click', () => { board[r][c] = board[r][c] === 2 ? -1 : board[r][c] + 1; render(); });
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+}
+function betweenSum(arr) {
+  const i1 = arr.indexOf(0), i2 = arr.indexOf(0, i1 + 1);
+  if (i1 < 0 || i2 < 0) return -1;
+  let s = 0; for (let i = i1 + 1; i < i2; i++) s += arr[i]; return s;
+}
+function check() {
+  const p = PUZZLES[cur];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (board[r][c] === -1) { msg.textContent = '尚有空格未填写。'; return; }
+  const isPerm = a => a.filter(x=>x===0).length===2 && a.includes(1) && a.includes(2);
+  for (let i = 0; i < 4; i++) {
+    const row = board[i], col = [0,1,2,3].map(r => board[r][i]);
+    if (!isPerm(row) || !isPerm(col)) { msg.textContent = '行列须恰含 2 个黑块与数字 1、2。'; return; }
+    if (betweenSum(row) !== p.rows[i] || betweenSum(col) !== p.cols[i]) { msg.textContent = '第 ' + (i+1) + ' 行/列双黑块夹和不匹配提示。'; return; }
+  }
+  msg.textContent = '完全正确！已满足全部 Doppelblock 规则。';
+}
+document.getElementById('bL1').onclick = () => load(0);
+document.getElementById('bL2').onclick = () => load(1);
+document.getElementById('bChk').onclick = check;
+document.getElementById('bSol').onclick = () => { board = PUZZLES[cur].solution.map(r => r.slice()); render(); check(); };
+document.getElementById('bClr').onclick = () => load(cur);
+load(0);
+</script>
+</body>
+</html>

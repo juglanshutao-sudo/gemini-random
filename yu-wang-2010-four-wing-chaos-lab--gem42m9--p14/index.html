@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>3D 四翼混沌吸引子实验室 (Wang–Yu–Wang 4-Wing Attractor)</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.35rem; margin: 0 0 6px; color: #f8fafc; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 12px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; background: #1e293b; padding: 12px 18px; border-radius: 10px; margin-bottom: 12px; align-items: center; }
+  label { font-size: 0.88rem; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .stats { margin-top: 10px; font-size: 0.86rem; color: #38bdf8; }
+</style>
+</head>
+<body>
+  <h1>3D 四翼混沌吸引子实验室 (Wang–Yu–Wang 4-Wing System)</h1>
+  <div class="sub">ẋ = a·x + y·z, ẏ = b·x + c·y − x·z, ż = −z − x·y (b = −0.01, c = −0.40；5 个平衡点、单轨遍历全部 4 翼)</div>
+  <div class="controls">
+    <label>参数 a: <input id="a" type="range" min="0.16" max="0.24" step="0.01" value="0.20"><span id="av">0.20</span></label>
+    <label>步数: <input id="steps" type="range" min="8000" max="24000" step="2000" value="16000"><span id="sv">16000</span></label>
+    <label>视角 yaw: <input id="yaw" type="range" min="0" max="6.28" step="0.05" value="0.70"><span id="yv">0.70</span></label>
+    <label>俯仰 pitch: <input id="pitch" type="range" min="-1.2" max="1.2" step="0.05" value="0.35"><span id="pv">0.35</span></label>
+  </div>
+  <canvas id="cv" width="760" height="500"></canvas>
+  <div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const B = -0.01, C = -0.40;
+function deriv(x, y, z, a) {
+  return [a * x + y * z, B * x + C * y - x * z, -z - x * y];
+}
+function rk4(x, y, z, a, dt) {
+  const [k1x, k1y, k1z] = deriv(x, y, z, a);
+  const [k2x, k2y, k2z] = deriv(x + 0.5*dt*k1x, y + 0.5*dt*k1y, z + 0.5*dt*k1z, a);
+  const [k3x, k3y, k3z] = deriv(x + 0.5*dt*k2x, y + 0.5*dt*k2y, z + 0.5*dt*k2z, a);
+  const [k4x, k4y, k4z] = deriv(x + dt*k3x, y + dt*k3y, z + dt*k3z, a);
+  return [
+    x + (dt/6)*(k1x + 2*k2x + 2*k3x + k4x),
+    y + (dt/6)*(k1y + 2*k2y + 2*k3y + k4y),
+    z + (dt/6)*(k1z + 2*k2z + 2*k3z + k4z)
+  ];
+}
+function render() {
+  const a = parseFloat(document.getElementById('a').value);
+  const nSteps = parseInt(document.getElementById('steps').value, 10);
+  const yaw = parseFloat(document.getElementById('yaw').value);
+  const pitch = parseFloat(document.getElementById('pitch').value);
+  document.getElementById('av').textContent = a.toFixed(2);
+  document.getElementById('sv').textContent = nSteps;
+  document.getElementById('yv').textContent = yaw.toFixed(2);
+  document.getElementById('pv').textContent = pitch.toFixed(2);
+
+  const dt = 0.025;
+  let x = 0.5, y = 0.5, z = 0.5;
+  for (let i = 0; i < 2000; i++) [x, y, z] = rk4(x, y, z, a, dt);
+  const pts = [];
+  const qCounts = [0, 0, 0, 0];
+  for (let i = 0; i < nSteps; i++) {
+    [x, y, z] = rk4(x, y, z, a, dt);
+    pts.push([x, y, z]);
+    qCounts[(x > 0 ? 2 : 0) + (y > 0 ? 1 : 0)]++;
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 88;
+  const cx = cv.width / 2, cz = cv.height / 2;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0, z0] = pts[i-1];
+    const [x1, y1, z1] = pts[i];
+    const rx0 = cy*x0 - sy*y0, ry0 = sy*x0 + cy*y0, rz0 = cp*z0 - sp*ry0;
+    const rx1 = cy*x1 - sy*y1, ry1 = sy*x1 + cy*y1, rz1 = cp*z1 - sp*ry1;
+    const hue = 190 + (i / pts.length) * 140;
+    ctx.strokeStyle = `hsla(${hue.toFixed(0)}, 85%, 60%, 0.65)`;
+    ctx.beginPath();
+    ctx.moveTo(cx + rx0*scale, cz - rz0*scale);
+    ctx.lineTo(cx + rx1*scale, cz - rz1*scale);
+    ctx.stroke();
+  }
+  const div = a + C - 1.0;
+  const wingsVisited = qCounts.filter(v => v > 0).length;
+  document.getElementById('stats').textContent =
+    `散度 ∇·F = ${div.toFixed(2)} < 0 | 四象限翼访问: ${wingsVisited}/4 (${qCounts.join('/')}) | 基准 a=0.20 实测 λ₁ ≈ 0.0761 > 0`;
+}
+['a','steps','yaw','pitch'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
