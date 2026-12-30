@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tigan（2005）三维广义混沌吸引子动力学实验室</title>
+<style>
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; color:#f472b6; }
+  .eq { font-family:"Times New Roman", serif; font-size:1.0rem; color:#cbd5e1; margin-bottom:14px; }
+  .wrap { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; max-width:1040px; width:100%; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { width:290px; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  label { display:flex; justify-content:space-between; font-size:0.88rem; color:#cbd5e1; }
+  input[type=range] { width:100%; accent-color:#f472b6; }
+  .stat { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px; font-size:0.84rem; line-height:1.55; }
+  .v { color:#f8fafc; font-weight:600; font-family:monospace; }
+</style>
+</head>
+<body>
+<h1>Tigan（2005）三维广义混沌吸引子动力学实验室</h1>
+<div class="eq">dx/dt = a(y − x), &nbsp; dy/dt = (c − a)x − axz, &nbsp; dz/dt = xy − bz &nbsp; (a=2.1, b=0.6)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div><label><span>控制参数 c</span><span id="cVal" class="v">30.0</span></label>
+      <input id="cRange" type="range" min="26.0" max="34.0" step="0.5" value="30.0"></div>
+    <div><label><span>视角方位角 θ (deg)</span><span id="azVal" class="v">35</span></label>
+      <input id="azRange" type="range" min="0" max="360" step="2" value="35"></div>
+    <div><label><span>视角仰角 φ (deg)</span><span id="elVal" class="v">24</span></label>
+      <input id="elRange" type="range" min="-60" max="60" step="2" value="24"></div>
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const cRange = document.getElementById('cRange'), azRange = document.getElementById('azRange'), elRange = document.getElementById('elRange');
+const cVal = document.getElementById('cVal'), azVal = document.getElementById('azVal'), elVal = document.getElementById('elVal'), stats = document.getElementById('stats');
+
+function deriv(s, c) {
+  const a = 2.1, b = 0.6;
+  const [x, y, z] = s;
+  return [a*(y - x), (c - a)*x - a*x*z, x*y - b*z];
+}
+function rk4(s, c, dt) {
+  const k1 = deriv(s, c);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], c);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], c);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], c);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+
+function render() {
+  const c = parseFloat(cRange.value), az = parseFloat(azRange.value)*Math.PI/180, el = parseFloat(elRange.value)*Math.PI/180;
+  cVal.textContent = c.toFixed(1); azVal.textContent = azRange.value; elVal.textContent = elRange.value;
+  let s1 = [1, 1, 1], s2 = [1+1e-6, 1, 1];
+  const dt = 0.005, pts = [];
+  let lsum = 0, lcnt = 0;
+  for (let i = 0; i < 6500; i++) {
+    s1 = rk4(s1, c, dt); s2 = rk4(s2, c, dt);
+    if (i >= 1000) pts.push(s1);
+    if (i % 10 === 0) {
+      const d = Math.hypot(s2[0]-s1[0], s2[1]-s1[1], s2[2]-s1[2]);
+      if (d > 0) {
+        if (i >= 1000) { lsum += Math.log(d/1e-6); lcnt++; }
+        const sc = 1e-6/d;
+        s2 = [s1[0]+(s2[0]-s1[0])*sc, s1[1]+(s2[1]-s1[1])*sc, s1[2]+(s2[2]-s1[2])*sc];
+      }
+    }
+  }
+  const lam1 = lcnt > 0 ? lsum / (lcnt * 10 * dt) : 0;
+  let mx = 0, my = 0, mz = 0;
+  for (const p of pts) { mx += p[0]; my += p[1]; mz += p[2]; }
+  mx /= pts.length; my /= pts.length; mz /= pts.length;
+
+  const proj = pts.map(p => {
+    const x = p[0]-mx, y = p[1]-my, z = p[2]-mz;
+    const rx = x*Math.cos(az) - y*Math.sin(az);
+    const ry = x*Math.sin(az) + y*Math.cos(az);
+    const py = ry*Math.sin(el) + z*Math.cos(el);
+    return [rx, py];
+  });
+  let maxAbs = 1;
+  for (const [px, py] of proj) maxAbs = Math.max(maxAbs, Math.abs(px), Math.abs(py));
+  const W = cv.width, H = cv.height, scale = Math.min(W, H) * 0.42 / maxAbs;
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < proj.length; i++) {
+    const hue = 190 + (i / proj.length) * 140;
+    ctx.strokeStyle = `hsla(${hue}, 85%, 62%, 0.72)`;
+    ctx.beginPath();
+    ctx.moveTo(W/2 + proj[i-1][0]*scale, H/2 - proj[i-1][1]*scale);
+    ctx.lineTo(W/2 + proj[i][0]*scale, H/2 - proj[i][1]*scale);
+    ctx.stroke();
+  }
+  stats.innerHTML = [
+    `<div>参数：a = 2.1, b = 0.6, c = <span class="v">${c.toFixed(1)}</span></div>`,
+    `<div>轨迹点数：<span class="v">${pts.length}</span>（RK4, dt=${dt}）</div>`,
+    `<div>最大李雅普诺夫指数 λ₁：<span class="v">${lam1.toFixed(4)}</span></div>`,
+    `<div>状态判定：<span class="v">${lam1 > 0.02 ? '混沌吸引子 (λ₁ > 0)' : '周期/准周期轨线'}</span></div>`
+  ].join('');
+}
+[cRange, azRange, elRange].forEach(el => el.addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

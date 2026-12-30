@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 720 / 720，探索 180，真实需求 225）
+## 作品总览（已完成 736 / 736，探索 184，真实需求 230）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -731,3 +731,19 @@
 | P14 | `Ma-Chen（2001）宏观金融三维混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `ma-chen-2001-finance-chaos-lab--gem45q6--p14/` |
 | P15 | `Halley 三阶求根法 vs Newton-Raphson、Muller 与割线法（6 次标量评估）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `halley-vs-newton-muller-root-lab--gem45q6--p15/` |
 | P16 | `Gusfield Z-Algorithm 线性时间模式匹配引擎与基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `z-algorithm-linear-pattern-engine--gem45q6--p16/` |
+| P01 | `Bicuspid Curve 双尖点四次代数曲线交互几何工作室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `bicuspid-quartic-curve-studio--gem46r7--p01/` |
+| P02 | `Gerono 八字双纽线四次代数曲线交互工作室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `gerono-lemniscate-curve-studio--gem46r7--p02/` |
+| P03 | `Koburin 4×4 黑格数字单回路逻辑谜题实验室` | B (经典纸笔逻辑谜题实验室（含唯一解回溯验证器）) | 常规 | V3 | 已完成 | 1 | `koburin-4x4-loop-puzzle-lab--gem46r7--p03/` |
+| P04 | `Country Road 4×4 乡间小路区域单回路谜题实验室` | B (经典纸笔逻辑谜题实验室（含唯一解回溯验证器）) | 常规 | V3 | 已完成 | 1 | `country-road-4x4-region-loop-puzzle-lab--gem46r7--p04/` |
+| P05 | `Strapi 无头 CMS .env 生产安全配置审计器` | C (真实运维安全配置审计器与 Web 协议调试器) | 需求 | V3 | 已完成 | 1 | `strapi-env-cms-sec-auditor--gem46r7--p05/` |
+| P06 | `Dify 开源 LLMOps 平台 .env 生产安全配置审计器` | C (真实运维安全配置审计器与 Web 协议调试器) | 需求 | V3 | 已完成 | 1 | `dify-env-llmops-sec-auditor--gem46r7--p06/` |
+| P07 | `Langfuse LLM 可观测性平台 .env 生产安全配置审计器` | C (真实运维安全配置审计器与 Web 协议调试器) | 需求 | V3 | 已完成 | 1 | `langfuse-env-llmobs-sec-auditor--gem46r7--p07/` |
+| P08 | `WWW-Authenticate（RFC 9110）HTTP 认证响应头安全调试器` | C (真实运维安全配置审计器与 Web 协议调试器) | 需求 | V3 | 已完成 | 1 | `www-authenticate-rfc9110-header-debugger--gem46r7--p08/` |
+| P09 | `Pan-Xu-Zhou（2010）三维二次混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `pan-xu-zhou-2010-chaos-lab--gem46r7--p09/` |
+| P10 | `Forgejo 自托管 Git 平台 .env 生产安全配置审计器` | C (真实运维安全配置审计器与 Web 协议调试器) | 需求 | V3 | 已完成 | 1 | `forgejo-env-git-sec-auditor--gem46r7--p10/` |
+| P11 | `Floater-Hormann 有理重心插值 vs Chebyshev 与等距多项式探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `floater-hormann-vs-chebyshev-interp-lab--gem46r7--p11/` |
+| P12 | `Sobol 拟蒙特卡洛（QMC）vs Halton、LHS 与伪随机 MC 积分探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `sobol-qmc-vs-halton-mc-integration-lab--gem46r7--p12/` |
+| P13 | `Ridders 指数外推求根 vs Brent、Illinois 与二分法无导数求根探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `ridders-vs-brent-secant-root-lab--gem46r7--p13/` |
+| P14 | `Tigan（2005）三维广义混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `tigan-2005-chaos-lab--gem46r7--p14/` |
+| P15 | `MINRES vs GMRES、CGNR 与 Richardson 对称不定线性系统探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `minres-vs-gmres-cgnr-symmetric-indef-lab--gem46r7--p15/` |
+| P16 | `自适应整数区间算术编码（Arithmetic Coding）无损编解码引擎与基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `arithmetic-coding-adaptive-engine--gem46r7--p16/` |

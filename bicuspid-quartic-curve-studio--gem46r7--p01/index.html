@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bicuspid Curve 双尖点四次代数曲线交互几何工作室</title>
+<style>
+  body { margin:0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; color:#38bdf8; }
+  .eq { font-family: "Times New Roman", serif; font-size:1.05rem; color:#cbd5e1; margin-bottom:14px; }
+  .wrap { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; max-width:1040px; width:100%; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,0.45); }
+  .panel { width:300px; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  label { display:flex; justify-content:space-between; font-size:0.9rem; color:#cbd5e1; }
+  input[type=range] { width:100%; accent-color:#38bdf8; }
+  .stat { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px; font-size:0.84rem; line-height:1.55; }
+  .k { color:#94a3b8; } .v { color:#f8fafc; font-weight:600; font-family:monospace; }
+</style>
+</head>
+<body>
+<h1>Bicuspid Curve 双尖点四次代数曲线工作室</h1>
+<div class="eq">(x² − a²)(x − a)² + (y² − a²)² = 0 &nbsp;|&nbsp; 双尖点 (a, ±a)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div>
+      <label><span>缩放参数 a</span><span id="aVal" class="v">1.50</span></label>
+      <input id="aRange" type="range" min="0.5" max="2.5" step="0.05" value="1.5">
+    </div>
+    <div>
+      <label><span>探针横坐标 x / a</span><span id="xVal" class="v">-0.25</span></label>
+      <input id="xRange" type="range" min="-1.00" max="1.00" step="0.01" value="-0.25">
+    </div>
+    <div class="stat" id="stats"></div>
+    <div class="stat">
+      <div><span class="k">几何特征：</span></div>
+      <div>• 唯一实定义域：x ∈ [−a, a]</div>
+      <div>• 两个普通尖点（Cusps）：(a, a) 与 (a, −a)</div>
+      <div>• 外支最大纵坐标在 x = −a/2 处取到</div>
+      <div>• 内支在 x = −a 处闭合，在 x = a 处与外支相切形成尖点</div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const aRange = document.getElementById('aRange');
+const xRange = document.getElementById('xRange');
+const aVal = document.getElementById('aVal');
+const xVal = document.getElementById('xVal');
+const stats = document.getElementById('stats');
+
+function draw() {
+  const a = parseFloat(aRange.value);
+  const xr = parseFloat(xRange.value);
+  const xp = xr * a;
+  aVal.textContent = a.toFixed(2);
+  xVal.textContent = xr.toFixed(2);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // Fixed symmetric viewport scaled safely to max possible a=2.5 (max y ≈ 1.52*a)
+  const viewHalf = Math.max(2.2 * a, 3.2);
+  const scale = Math.min(W, H) / (2 * viewHalf);
+  const cx = W * 0.5, cy = H * 0.5;
+  const toX = x => cx + x * scale;
+  const toY = y => cy - y * scale;
+
+  // Grid
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  const gMax = Math.ceil(viewHalf);
+  for (let g = -gMax; g <= gMax; g++) {
+    ctx.beginPath(); ctx.moveTo(toX(g), 0); ctx.lineTo(toX(g), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, toY(g)); ctx.lineTo(W, toY(g)); ctx.stroke();
+  }
+  // Axes
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Sample outer & inner branches across x in [-a, a]
+  const N = 600;
+  const outerPos = [], outerNeg = [], innerPos = [], innerNeg = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    // Cosine clustering near endpoints -a and a for smooth cusp rendering
+    const x = -a * Math.cos(Math.PI * t);
+    const rad = Math.max(0, (a * a - x * x)) ;
+    const delta = (a - x) * Math.sqrt(rad);
+    const y2Out = a * a + delta;
+    const y2In = Math.max(0, a * a - delta);
+    const yOut = Math.sqrt(y2Out);
+    const yIn = Math.sqrt(y2In);
+    outerPos.push([x, yOut]);
+    outerNeg.push([x, -yOut]);
+    if (a * a - delta >= -1e-9) {
+      innerPos.push([x, yIn]);
+      innerNeg.push([x, -yIn]);
+    } else {
+      innerPos.push(null);
+      innerNeg.push(null);
+    }
+  }
+
+  function strokePts(pts, color, width) {
+    ctx.strokeStyle = color; ctx.lineWidth = width;
+    let open = false;
+    for (let i = 0; i < pts.length; i++) {
+      if (!pts[i]) {
+        if (open) { ctx.stroke(); open = false; }
+        continue;
+      }
+      if (!open) { ctx.beginPath(); ctx.moveTo(toX(pts[i][0]), toY(pts[i][1])); open = true; }
+      else ctx.lineTo(toX(pts[i][0]), toY(pts[i][1]));
+    }
+    if (open) ctx.stroke();
+  }
+  strokePts(outerPos, '#38bdf8', 2.6);
+  strokePts(outerNeg, '#38bdf8', 2.6);
+  strokePts(innerPos, '#f59e0b', 2.4);
+  strokePts(innerNeg, '#f59e0b', 2.4);
+
+  // Mark two cusps (a, a) and (a, -a)
+  for (const sgn of [1, -1]) {
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(toX(a), toY(sgn * a), 5, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = '#fda4af'; ctx.font = '12px monospace';
+    ctx.fillText(`Cusp (${a.toFixed(2)}, ${(sgn*a).toFixed(2)})`, toX(a) + 8, toY(sgn * a) + (sgn > 0 ? -6 : 14));
+  }
+
+  // Probe x = xp
+  const deltaP = (a - xp) * Math.sqrt(Math.max(0, a * a - xp * xp));
+  const yOutP = Math.sqrt(a * a + deltaP);
+  const yIn2 = a * a - deltaP;
+  ctx.strokeStyle = 'rgba(148,163,184,0.45)'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(toX(xp), 0); ctx.lineTo(toX(xp), H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const yv of [yOutP, -yOutP]) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(toX(xp), toY(yv), 4.5, 0, 2 * Math.PI); ctx.fill();
+  }
+  let inText = '无实交点（内支虚根）';
+  if (yIn2 >= 0) {
+    const yInP = Math.sqrt(yIn2);
+    inText = `±${yInP.toFixed(4)}`;
+    for (const yv of [yInP, -yInP]) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath(); ctx.arc(toX(xp), toY(yv), 4.5, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+
+  // Compute numerical enclosed area via trapezoidal rule on y_out - y_in (for y>=0, times 2)
+  let area = 0;
+  for (let i = 1; i <= N; i++) {
+    const x0 = outerPos[i-1][0], x1 = outerPos[i][0];
+    const h0 = outerPos[i-1][1] - (innerPos[i-1] ? innerPos[i-1][1] : 0);
+    const h1 = outerPos[i][1] - (innerPos[i] ? innerPos[i][1] : 0);
+    area += 0.5 * (h0 + h1) * (x1 - x0);
+  }
+  area *= 2;
+  const maxY = a * Math.sqrt(1 + 3 * Math.sqrt(3) / 4);
+
+  stats.innerHTML = [
+    `<div><span class="k">探针 x：</span><span class="v">${xp.toFixed(4)}</span></div>`,
+    `<div><span class="k">外支纵坐标 y_out：</span><span class="v">±${yOutP.toFixed(4)}</span></div>`,
+    `<div><span class="k">内支纵坐标 y_in：</span><span class="v">${inText}</span></div>`,
+    `<div><span class="k">外支最大高度 y_max：</span><span class="v">${maxY.toFixed(4)} (x = ${(-a/2).toFixed(2)})</span></div>`,
+    `<div><span class="k">双瓣闭合净面积：</span><span class="v">${area.toFixed(4)}</span></div>`
+  ].join('');
+}
+
+aRange.addEventListener('input', draw);
+xRange.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
