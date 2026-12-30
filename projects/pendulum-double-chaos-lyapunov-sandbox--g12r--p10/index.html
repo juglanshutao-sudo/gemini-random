@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><title>Double Pendulum Chaos & Lyapunov Sandbox</title>
+<style>body{background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:20px}canvas{background:#020617;border:1px solid #334155;border-radius:8px}</style>
+</head><body>
+<h2>Double Pendulum Chaos & Lyapunov Sandbox</h2>
+<canvas id="c" width="520" height="420"></canvas>
+<div id="info"></div>
+<script type="module">
+import { stepRK4, totalEnergy } from "./src/pendulum.js";
+const ctx = document.getElementById("c").getContext("2d");
+let s1 = [2.2, 0, 2.2, 0], s2 = [2.201, 0, 2.2, 0];
+const E0 = totalEnergy(s1);
+function draw() {
+  for (let i = 0; i < 4; i++) { s1 = stepRK4(s1, 0.005); s2 = stepRK4(s2, 0.005); }
+  ctx.fillStyle = "rgba(2,6,23,0.12)"; ctx.fillRect(0, 0, 520, 420);
+  const cx = 260, cy = 170, sc = 90;
+  for (const [s, col] of [[s1, "#38bdf8"], [s2, "#f43f5e"]]) {
+    const x1 = cx + sc * Math.sin(s[0]), y1 = cy + sc * Math.cos(s[0]);
+    const x2 = x1 + sc * Math.sin(s[2]), y2 = y1 + sc * Math.cos(s[2]);
+    ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  document.getElementById("info").textContent = `Energy drift: ${Math.abs(totalEnergy(s1) - E0).toExponential(2)}`;
+  requestAnimationFrame(draw);
+}
+draw();
+</script></body></html>
