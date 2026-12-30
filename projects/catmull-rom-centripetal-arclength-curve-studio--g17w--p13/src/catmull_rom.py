@@ -20,7 +20,17 @@ def eval_catmull_rom_segment(
     p0: Point, p1: Point, p2: Point, p3: Point, alpha: float = 0.5, samples: int = 40
 ) -> np.ndarray:
     """Barry-Goldman pyramidal evaluation of a Catmull-Rom segment between p1 and p2."""
+    if samples < 2:
+        raise ValueError("samples must be >= 2")
+    if not (0.0 <= alpha <= 1.0):
+        raise ValueError("alpha must be in [0, 1]")
     P0, P1, P2, P3 = (np.asarray(p, dtype=np.float64) for p in (p0, p1, p2, p3))
+    if float(np.linalg.norm(P2 - P1)) < 1e-12:
+        return np.repeat(P1[None, :], samples, axis=0)
+    if float(np.linalg.norm(P1 - P0)) < 1e-12:
+        P0 = 2.0 * P1 - P2
+    if float(np.linalg.norm(P3 - P2)) < 1e-12:
+        P3 = 2.0 * P2 - P1
     t0 = 0.0
     t1 = _knot_next(t0, P0, P1, alpha)
     t2 = _knot_next(t1, P1, P2, alpha)
@@ -40,6 +50,8 @@ def eval_catmull_rom_segment(
 
 
 def sample_polyline_arclength(points: np.ndarray, n_uniform: int) -> np.ndarray:
+    if len(points) == 0 or n_uniform < 1:
+        raise ValueError('points must be non-empty and n_uniform >= 1')
     """Reparameterize a dense polyline to uniform arc-length spacing."""
     diffs = np.diff(points, axis=0)
     seg_lens = np.linalg.norm(diffs, axis=1)

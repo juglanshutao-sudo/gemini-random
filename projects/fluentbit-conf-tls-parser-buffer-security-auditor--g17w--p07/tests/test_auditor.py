@@ -1,49 +1,63 @@
-import sys
-from pathlib import Path
 import unittest
+from pathlib import Path
+import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_fluentbit_conf
 
 
-class TestFluentBitAuditor(unittest.TestCase):
-    def test_detects_exposed_http_and_unverified_tls(self):
-        cfg = '''
+class TestFluentBitAuditorV2(unittest.TestCase):
+    def test_red_team_quoted_ipv6_in_forward_out_file_and_cred(self):
+        cfg = """
         [SERVICE]
-            HTTP_Server On
-            HTTP_Listen 0.0.0.0
+            HTTP_Server "On"
+            HTTP_Listen "[::]"
         [INPUT]
-            Name tail
-            Path /var/log/app.log
+            Name forward
+            Listen 0.0.0.0
         [OUTPUT]
-            Name es
-            Host 10.0.0.20
+            Name http
             tls On
-            tls.verify Off
-            HTTP_Passwd supersecret123
-        '''
+            tls.verify "Off"
+            HTTP_Passwd ${VAR:-hardcoded_secret}
+        [OUTPUT]
+            Name file
+            Path /etc/cron.d
+        """
         ids = {f["rule_id"] for f in audit_fluentbit_conf(cfg)}
-        self.assertIn("FLUENTBIT-HTTP-001", ids)
-        self.assertIn("FLUENTBIT-BUF-001", ids)
-        self.assertIn("FLUENTBIT-TLS-001", ids)
-        self.assertIn("FLUENTBIT-CRED-001", ids)
+        self.assertEqual(
+            ids,
+            {
+                "FLUENTBIT-HTTP-001",
+                "FLUENTBIT-BUF-001",
+                "FLUENTBIT-INPUT-001",
+                "FLUENTBIT-TLS-001",
+                "FLUENTBIT-CRED-001",
+                "FLUENTBIT-FILE-001",
+            },
+        )
 
     def test_hardened_fluentbit_clean(self):
-        cfg = '''
+        cfg = """
         [SERVICE]
             HTTP_Server On
             HTTP_Listen 127.0.0.1
         [INPUT]
-            Name tail
-            Path /var/log/app.log
-            Mem_Buf_Limit 10MB
+            Name forward
+            Listen 10.0.0.5
+            tls On
+            Shared_Key ${FORWARD_KEY}
+            Mem_Buf_Limit 50MB
         [OUTPUT]
-            Name es
-            Host logs.internal
+            Name http
             tls On
             tls.verify On
-            HTTP_Passwd ${ES_PASSWORD}
-        '''
+            HTTP_Passwd ${FB_PASS}
+        [OUTPUT]
+            Name file
+            Path /var/log/fluentbit
+            File app.log
+        """
         self.assertEqual(audit_fluentbit_conf(cfg), [])
 
 

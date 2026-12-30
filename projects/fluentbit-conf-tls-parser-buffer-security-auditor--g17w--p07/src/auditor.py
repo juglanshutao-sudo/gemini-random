@@ -1,164 +1,157 @@
-"""Fluent Bit fluent-bit.conf HTTP Server, TLS Verification & Buffer Limit Security Auditor."""
+"""Offline Fluent Bit fluent-bit.conf Security Auditor (V2 Red-Team Hardened)."""
 from __future__ import annotations
+
 import argparse
+import ipaddress
 import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List
-
-
-SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
-SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
-SARIF_SEC_SCORE = {"CRITICAL": "9.0", "HIGH": "7.5", "MEDIUM": "5.0", "LOW": "3.0", "INFO": "1.0"}
-
-
-def strip_inline_comment(line: str, markers=("#",)) -> str:
-    in_s, in_d, esc = False, False, False
-    for i, ch in enumerate(line):
-        if esc:
-            esc = False
-            continue
-        if ch == "\\" and (in_s or in_d):
-            esc = True
-            continue
-        if ch == "'" and not in_d:
-            in_s = not in_s
-        elif ch == '"' and not in_s:
-            in_d = not in_d
-        elif not in_s and not in_d:
-            for m in markers:
-                if line.startswith(m, i):
-                    return line[:i].strip()
-    return line.strip()
-
-
-def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalog: Dict[str, str]) -> Dict:
-    rules_map = {}
-    results = []
-    uri = Path(config_path).as_posix()
-    for f in findings:
-        rid = f["rule_id"]
-        sev = f["severity"]
-        if rid not in rules_map:
-            rules_map[rid] = {
-                "id": rid,
-                "shortDescription": {"text": rule_catalog.get(rid, f["message"])},
-                "properties": {"security-severity": SARIF_SEC_SCORE.get(sev, "5.0")},
-            }
-        results.append({
-            "ruleId": rid,
-            "level": SARIF_LEVEL.get(sev, "warning"),
-            "message": {"text": f["message"]},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": uri},
-                    "region": {"startLine": max(1, int(f.get("line", 1)))},
-                }
-            }],
-        })
-    return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
-            "results": results,
-        }],
-    }
-
-
-def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) -> int:
-    parser = argparse.ArgumentParser(description=f"{tool_name} - Static Security Configuration Auditor")
-    parser.add_argument("config_file", help="Path to configuration file to audit")
-    parser.add_argument("--format", choices=["json", "sarif", "text"], default="text")
-    parser.add_argument("--fail-on", choices=["NONE", "INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
-    args = parser.parse_args(argv)
-    p = Path(args.config_file)
-    if not p.is_file():
-        print(f"Error: file not found: {args.config_file}", file=sys.stderr)
-        return 2
-    text = p.read_text(encoding="utf-8", errors="replace")
-    findings = audit_fn(text)
-    if args.format == "sarif":
-        print(json.dumps(to_sarif(tool_name, args.config_file, findings, rule_catalog), indent=2))
-    elif args.format == "json":
-        print(json.dumps({"tool": tool_name, "file": args.config_file, "findings": findings}, indent=2))
-    else:
-        for f in findings:
-            print(f"[{f['severity']}] {f['rule_id']} (line {f['line']}): {f['message']}")
-        if not findings:
-            print("OK: no security findings.")
-    thresh = SEV_ORDER[args.fail_on]
-    if thresh > 0 and any(SEV_ORDER.get(f["severity"], 0) >= thresh for f in findings):
-        return 1
-    return 0
-
+from typing import Any, Dict, List, Tuple
 
 RULE_CATALOG = {
-    "FLUENTBIT-HTTP-001": "Built-in HTTP monitoring/API server exposed on 0.0.0.0 (CVE-2024-4323 attack surface).",
-    "FLUENTBIT-TLS-001": "Output plugin has TLS disabled or tls.verify Off (MITM risk).",
-    "FLUENTBIT-BUF-001": "Input plugin missing Mem_Buf_Limit (unbounded memory DoS risk).",
-    "FLUENTBIT-CRED-001": "Hardcoded HTTP_Passwd / API key in plaintext configuration.",
+    "FLUENTBIT-HTTP-001": "Embedded HTTP_Server exposed on non-loopback address (CVE-2024-4323 risk).",
+    "FLUENTBIT-TLS-001": "Output plugin disables TLS or tls.verify.",
+    "FLUENTBIT-BUF-001": "Input plugin lacks Mem_Buf_Limit or filesystem buffering.",
+    "FLUENTBIT-CRED-001": "Hardcoded credential in Fluent Bit configuration.",
+    "FLUENTBIT-INPUT-001": "Network INPUT plugin (forward/http/syslog/opentelemetry) lacks TLS or Shared_Key.",
+    "FLUENTBIT-FILE-001": "out_file plugin writes to sensitive directory or uses path traversal (CVE-2025-12972).",
 }
 
+STRICT_ENV_RE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
+NET_INPUTS = {"forward", "http", "syslog", "opentelemetry", "splunk", "prometheus_remote_write"}
+CRED_KEYS = {"http_passwd", "password", "api_key", "shared_key", "aws_secret_access_key", "http_token", "tls.key_passwd"}
 
-def audit_fluentbit_conf(text: str) -> List[Dict]:
-    findings: List[Dict] = []
-    sections: List[tuple[str, int, Dict[str, tuple[str, int]]]] = []
-    cur_sec, cur_ln, cur_kv = None, 1, {}
 
-    for lineno, raw in enumerate(text.splitlines(), start=1):
-        line = strip_inline_comment(raw, ("#",))
-        if not line:
+def _unquote(v: str) -> str:
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+        return v[1:-1]
+    return v
+
+
+def _is_loopback(addr: str) -> bool:
+    host = _unquote(addr).strip("[]").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def audit_fluentbit_conf(text: str) -> List[Dict[str, Any]]:
+    findings: List[Dict[str, Any]] = []
+    sections: List[Tuple[str, int, Dict[str, Tuple[int, str]]]] = []
+    cur_sec = None
+    cur_ln = 1
+    cur_kv: Dict[str, Tuple[int, str]] = {}
+
+    for idx, raw in enumerate(text.splitlines(), 1):
+        s = raw.strip()
+        if not s or s.startswith("#"):
             continue
-        m_sec = re.match(r"^\[([A-Za-z0-9_]+)\]$", line)
-        if m_sec:
+        m = re.match(r"^\[([A-Za-z_]+)\]$", s)
+        if m:
             if cur_sec is not None:
                 sections.append((cur_sec, cur_ln, cur_kv))
-            cur_sec = m_sec.group(1).upper()
-            cur_ln = lineno
+            cur_sec = m.group(1).upper()
+            cur_ln = idx
             cur_kv = {}
             continue
-        parts = line.split(None, 1)
+        parts = s.split(None, 1)
         if len(parts) == 2 and cur_sec is not None:
-            cur_kv[parts[0].lower()] = (parts[1].strip(), lineno)
+            cur_kv[parts[0].lower()] = (idx, _unquote(parts[1]))
     if cur_sec is not None:
         sections.append((cur_sec, cur_ln, cur_kv))
 
-    for sec, sec_ln, kv in sections:
+    for sec, sln, kv in sections:
         if sec == "SERVICE":
-            http_srv = kv.get("http_server", ("off", sec_ln))[0].lower()
-            http_listen, ln_hl = kv.get("http_listen", ("0.0.0.0", sec_ln))
-            if http_srv in ("on", "true", "1") and http_listen in ("0.0.0.0", "::"):
-                findings.append({"rule_id": "FLUENTBIT-HTTP-001", "severity": "CRITICAL", "line": ln_hl,
-                                 "message": "HTTP_Server On bound to wildcard 0.0.0.0 (restrict to 127.0.0.1)."})
+            http_on = kv.get("http_server", (sln, "Off"))[1].lower() in ("on", "true", "1")
+            http_listen = kv.get("http_listen", (sln, "0.0.0.0"))[1]
+            if http_on and not _is_loopback(http_listen):
+                findings.append({
+                    "rule_id": "FLUENTBIT-HTTP-001",
+                    "severity": "CRITICAL",
+                    "line": kv.get("http_server", (sln, ""))[0],
+                    "message": f"HTTP_Server On listening on non-loopback '{http_listen}' (CVE-2024-4323 exposure).",
+                })
         elif sec == "INPUT":
-            if "mem_buf_limit" not in kv and "storage.type" not in kv:
-                findings.append({"rule_id": "FLUENTBIT-BUF-001", "severity": "MEDIUM", "line": sec_ln,
-                                 "message": "INPUT plugin lacks Mem_Buf_Limit or filesystem storage.type backpressure cap."})
+            name = kv.get("name", (sln, ""))[1].lower()
+            if "mem_buf_limit" not in kv and kv.get("storage.type", (sln, ""))[1].lower() != "filesystem":
+                findings.append({
+                    "rule_id": "FLUENTBIT-BUF-001",
+                    "severity": "MEDIUM",
+                    "line": sln,
+                    "message": f"INPUT '{name}' lacks Mem_Buf_Limit or filesystem buffering.",
+                })
+            if name in NET_INPUTS:
+                tls_on = kv.get("tls", (sln, "Off"))[1].lower() in ("on", "true", "1")
+                listen = kv.get("listen", (sln, "0.0.0.0"))[1]
+                has_key = "shared_key" in kv or "security.users" in kv
+                if not _is_loopback(listen) and (not tls_on or (name == "forward" and not has_key)):
+                    findings.append({
+                        "rule_id": "FLUENTBIT-INPUT-001",
+                        "severity": "HIGH",
+                        "line": sln,
+                        "message": f"Network INPUT '{name}' on '{listen}' lacks TLS or authentication (CVE-2025-12969).",
+                    })
         elif sec == "OUTPUT":
-            name = kv.get("name", ("", sec_ln))[0].lower()
-            if name not in ("stdout", "null", "file", "exit"):
-                tls_v, ln_t = kv.get("tls", ("off", sec_ln))
-                verify_v, ln_v = kv.get("tls.verify", ("on", sec_ln))
-                if tls_v.lower() not in ("on", "true", "1"):
-                    findings.append({"rule_id": "FLUENTBIT-TLS-001", "severity": "HIGH", "line": ln_t,
-                                     "message": f"Network OUTPUT '{name}' does not enable tls On."})
-                elif verify_v.lower() in ("off", "false", "0"):
-                    findings.append({"rule_id": "FLUENTBIT-TLS-001", "severity": "HIGH", "line": ln_v,
-                                     "message": f"Network OUTPUT '{name}' disables tls.verify."})
-        for cred_k in ("http_passwd", "password", "shared_key", "api_key"):
-            if cred_k in kv:
-                val, ln_c = kv[cred_k]
-                if val and not val.startswith("${"):
-                    findings.append({"rule_id": "FLUENTBIT-CRED-001", "severity": "HIGH", "line": ln_c,
-                                     "message": f"Hardcoded credential in '{cred_k}'; use ${{ENV_VAR}} substitution."})
+            name = kv.get("name", (sln, ""))[1].lower()
+            if name == "file":
+                path_v = kv.get("path", (sln, ""))[1]
+                file_v = kv.get("file", (sln, ""))[1]
+                if ".." in path_v or ".." in file_v or path_v.startswith(("/etc", "/root", "/proc", "/sys", "/tmp")) or not file_v:
+                    findings.append({
+                        "rule_id": "FLUENTBIT-FILE-001",
+                        "severity": "HIGH",
+                        "line": sln,
+                        "message": "out_file plugin writes to sensitive/traversal path or omits explicit File (CVE-2025-12972).",
+                    })
+            elif name not in ("stdout", "null", "exit"):
+                tls_on = kv.get("tls", (sln, "Off"))[1].lower() in ("on", "true", "1")
+                verify_v = kv.get("tls.verify", (sln, "On"))[1].lower()
+                if not tls_on:
+                    findings.append({
+                        "rule_id": "FLUENTBIT-TLS-001",
+                        "severity": "HIGH",
+                        "line": sln,
+                        "message": f"OUTPUT '{name}' has TLS disabled.",
+                    })
+                elif verify_v in ("off", "false", "0"):
+                    findings.append({
+                        "rule_id": "FLUENTBIT-TLS-001",
+                        "severity": "HIGH",
+                        "line": kv["tls.verify"][0],
+                        "message": f"OUTPUT '{name}' disables tls.verify.",
+                    })
+        for ck in CRED_KEYS:
+            if ck in kv:
+                cln, cv = kv[ck]
+                if cv and not STRICT_ENV_RE.match(cv):
+                    findings.append({
+                        "rule_id": "FLUENTBIT-CRED-001",
+                        "severity": "HIGH",
+                        "line": cln,
+                        "message": f"Hardcoded or default-fallback credential in '{ck}'; use strict ${{ENV_VAR}}.",
+                    })
+
     return findings
 
 
-def main(argv=None) -> int:
-    return cli_main("fluentbit-conf-security-auditor", audit_fluentbit_conf, RULE_CATALOG, argv)
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Fluent Bit fluent-bit.conf Security Auditor (V2)")
+    ap.add_argument("config", type=Path)
+    ap.add_argument("--format", choices=["json", "text"], default="json")
+    args = ap.parse_args()
+    findings = audit_fluentbit_conf(args.config.read_text(encoding="utf-8"))
+    if args.format == "json":
+        print(json.dumps({"findings": findings, "count": len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f"[{f['severity']}] L{f['line']} {f['rule_id']}: {f['message']}")
+    sys.exit(1 if any(f["severity"] in ("CRITICAL", "HIGH") for f in findings) else 0)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

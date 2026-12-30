@@ -1,8 +1,7 @@
-"""AVL-Balanced Augmented Interval Tree & 1D Sweep-Line Overlap Engine."""
+"""AVL-Balanced Augmented Interval Tree (Insert + Delete) & 1D Sweep-Line Engine (V2)."""
 from __future__ import annotations
 
-import argparse
-import json
+import math
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
@@ -14,7 +13,7 @@ class Interval:
     label: str = ""
 
     def __post_init__(self) -> None:
-        if self.low > self.high:
+        if math.isnan(self.low) or math.isnan(self.high) or self.low > self.high:
             raise ValueError(f"Invalid interval [{self.low}, {self.high}]")
 
     def overlaps(self, other: "Interval") -> bool:
@@ -33,8 +32,6 @@ class _Node:
 
 
 class AugmentedIntervalTree:
-    """AVL-balanced interval tree supporting O(log n + k) overlap & stab queries."""
-
     def __init__(self) -> None:
         self.root: Optional[_Node] = None
         self._size = 0
@@ -99,12 +96,45 @@ class AugmentedIntervalTree:
             else:
                 n.right = _ins(n.right)
             return self._rebalance(n)
-
         self.root = _ins(self.root)
+
+    def delete(self, iv: Interval) -> bool:
+        """Delete one matching interval and rebalance AVL + max_high invariants."""
+        removed = False
+        key = (iv.low, iv.high, iv.label)
+
+        def _min_node(n: _Node) -> _Node:
+            while n.left is not None:
+                n = n.left
+            return n
+
+        def _del(n: Optional[_Node], target_key) -> Optional[_Node]:
+            nonlocal removed
+            if n is None:
+                return None
+            nkey = (n.iv.low, n.iv.high, n.iv.label)
+            if target_key < nkey:
+                n.left = _del(n.left, target_key)
+            elif target_key > nkey:
+                n.right = _del(n.right, target_key)
+            else:
+                removed = True
+                if n.left is None:
+                    return n.right
+                if n.right is None:
+                    return n.left
+                succ = _min_node(n.right)
+                n.iv = succ.iv
+                n.right = _del(n.right, (succ.iv.low, succ.iv.high, succ.iv.label))
+            return self._rebalance(n)
+
+        self.root = _del(self.root, key)
+        if removed:
+            self._size -= 1
+        return removed
 
     def query_overlap(self, target: Interval) -> List[Interval]:
         out: List[Interval] = []
-
         def _q(n: Optional[_Node]) -> None:
             if n is None or n.max_high < target.low:
                 return
@@ -114,7 +144,6 @@ class AugmentedIntervalTree:
                 out.append(n.iv)
             if n.iv.low <= target.high:
                 _q(n.right)
-
         _q(self.root)
         return out
 
@@ -122,16 +151,16 @@ class AugmentedIntervalTree:
         return self.query_overlap(Interval(point, point))
 
 
-def sweep_line_max_overlap(intervals: Sequence[Interval]) -> Tuple[int, float]:
-    """Return (max_concurrency, point_where_achieved) using 1D sweep-line."""
+def sweep_line_max_overlap(intervals: Sequence[Interval]) -> Tuple[int, Optional[float]]:
+    if not intervals:
+        return 0, None
     events: List[Tuple[float, int]] = []
     for iv in intervals:
-        events.append((iv.low, 0))   # start before end on ties (closed intervals)
+        events.append((iv.low, 0))
         events.append((iv.high, 1))
     events.sort()
-    cur = 0
-    best = 0
-    best_x = 0.0
+    cur = best = 0
+    best_x: Optional[float] = None
     for x, kind in events:
         if kind == 0:
             cur += 1
@@ -154,29 +183,3 @@ def sweep_line_merge_union(intervals: Sequence[Interval]) -> List[Interval]:
         else:
             merged.append(Interval(iv.low, iv.high))
     return merged
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Interval Tree & Sweep-Line CLI")
-    ap.add_argument("--point", type=float, default=5.0)
-    args = ap.parse_args()
-    ivs = [Interval(1, 6, "A"), Interval(3, 8, "B"), Interval(5, 10, "C"), Interval(12, 15, "D")]
-    tree = AugmentedIntervalTree()
-    for iv in ivs:
-        tree.insert(iv)
-    depth, where = sweep_line_max_overlap(ivs)
-    print(
-        json.dumps(
-            {
-                "stab_hits": [iv.label for iv in tree.stab(args.point)],
-                "max_overlap_depth": depth,
-                "max_overlap_x": where,
-                "merged_count": len(sweep_line_merge_union(ivs)),
-            },
-            indent=2,
-        )
-    )
-
-
-if __name__ == "__main__":
-    main()

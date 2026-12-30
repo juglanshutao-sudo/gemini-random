@@ -17,18 +17,20 @@
     {
       size: 5,
       cages: [
-        { op: "+", target: 9, cells: [[0,0],[0,1],[1,0]] },
-        { op: "-", target: 1, cells: [[0,2],[0,3]] },
-        { op: "=", target: 5, cells: [[0,4]] },
-        { op: "*", target: 12, cells: [[1,1],[1,2]] },
+        { op: "=", target: 1, cells: [[0,0]] },
+        { cells: [[0,1]], op: "=", target: 2 },
+        { cells: [[0,2]], op: "=", target: 3 },
+        { op: "*", target: 20, cells: [[0,3],[0,4]] },
+        { op: "+", target: 7, cells: [[1,0],[2,0]] },
+        { op: "*", target: 20, cells: [[1,1],[1,2]] },
         { op: "/", target: 2, cells: [[1,3],[1,4]] },
-        { op: "-", target: 2, cells: [[2,0],[3,0]] },
-        { op: "+", target: 7, cells: [[2,1],[2,2]] },
-        { op: "*", target: 20, cells: [[2,3],[3,3]] },
-        { op: "-", target: 1, cells: [[2,4],[3,4]] },
-        { op: "+", target: 8, cells: [[3,1],[3,2],[4,2]] },
+        { op: "-", target: 4, cells: [[2,1],[2,2]] },
+        { op: "/", target: 3, cells: [[2,3],[3,3]] },
+        { op: "/", target: 2, cells: [[2,4],[3,4]] },
+        { op: "=", target: 5, cells: [[3,0]] },
+        { op: "+", target: 9, cells: [[3,1],[3,2],[4,2]] },
         { op: "/", target: 2, cells: [[4,0],[4,1]] },
-        { op: "+", target: 5, cells: [[4,3],[4,4]] }
+        { op: "+", target: 8, cells: [[4,3],[4,4]] }
       ]
     }
   ];

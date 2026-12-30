@@ -1,164 +1,327 @@
-"""Symmetric Eigenvalue Solvers: Power Iteration, Wilkinson-Shifted QR, Lanczos (Plain & Full-Reorth), SciPy eigh."""
+"""Eigenvalue Solvers: Power Iteration, Wilkinson-Shifted QR, Lanczos, Arnoldi."""
 from __future__ import annotations
+
+import math
 from typing import Dict, Tuple
 import numpy as np
-from scipy.linalg import eigh, eigh_tridiagonal
 
 
-def _validate_sym(A: np.ndarray):
+def _validate_square(A: np.ndarray, require_sym: bool = True) -> np.ndarray:
+    A = np.asarray(A, dtype=np.float64)
     if A.ndim != 2 or A.shape[0] != A.shape[1] or A.shape[0] == 0:
-        raise ValueError("A must be a non-empty square matrix.")
+        raise ValueError("A must be a non-empty square 2D matrix")
+    if not np.all(np.isfinite(A)):
+        raise ValueError("A must contain only finite entries")
+    if require_sym:
+        scale = max(float(np.max(np.abs(A))), 1.0)
+        if not np.allclose(A, A.T, atol=1e-8 * scale, rtol=1e-6):
+            raise ValueError("A must be symmetric for symmetric eigensolvers")
+    return A
 
 
-def power_iteration_topk(A: np.ndarray, k: int = 5, max_iter: int = 600, tol: float = 1e-10, seed: int = 42) -> Tuple[np.ndarray, np.ndarray]:
-    """Top-k eigenpairs of symmetric matrix via Power Iteration with Hotelling deflation."""
-    _validate_sym(A)
+def power_iteration_topk(
+    A: np.ndarray, k: int = 5, max_iter: int = 500, tol: float = 1e-10, seed: int = 0
+) -> Tuple[np.ndarray, np.ndarray, Dict[str, float]]:
+    """Top-k largest-magnitude eigenpairs via sign-aligned Power Iteration + twice-CGS deflation."""
+    A = _validate_square(A, require_sym=True)
     n = A.shape[0]
+    if k < 1:
+        raise ValueError("k must be >= 1")
     k_eff = min(k, n)
     rng = np.random.default_rng(seed)
-    B = np.array(A, dtype=np.float64, copy=True)
+    B = A.copy()
     vals = np.zeros(k_eff, dtype=np.float64)
     vecs = np.zeros((n, k_eff), dtype=np.float64)
+    total_mv = 0
+
     for j in range(k_eff):
-        v = rng.normal(size=n)
-        v /= np.linalg.norm(v) + 1e-15
+        v = rng.standard_normal(n)
+        v /= max(float(np.linalg.norm(v)), 1e-30)
         lam = 0.0
         for _ in range(max_iter):
             w = B @ v
-            # Orthogonalize against previously found eigenvectors
+            total_mv += 1
+            # Twice-is-enough CGS orthogonalization against previously deflated vectors
             if j > 0:
-                w -= vecs[:, :j] @ (vecs[:, :j].T @ w)
+                Q_prev = vecs[:, :j]
+                w = w - Q_prev @ (Q_prev.T @ w)
+                w = w - Q_prev @ (Q_prev.T @ w)
+            lam = float(np.dot(v, w))
             nrm = float(np.linalg.norm(w))
-            if nrm < 1e-15:
+            if nrm < 1e-30:
                 break
             v_new = w / nrm
-            lam_new = float(v_new @ (A @ v_new))
-            if abs(lam_new - lam) < tol and float(np.linalg.norm(v_new - v)) < tol:
-                v, lam = v_new, lam_new
+            # Sign-aligned convergence check (handles negative eigenvalues!)
+            if min(float(np.linalg.norm(v_new - v)), float(np.linalg.norm(v_new + v))) < tol:
+                v = v_new
                 break
-            v, lam = v_new, lam_new
+            v = v_new
+        Av = A @ v
+        total_mv += 1
+        lam = float(np.dot(v, Av))
         vals[j] = lam
         vecs[:, j] = v
-        B -= lam * np.outer(v, v)
+        B = B - lam * np.outer(v, v)
+
     order = np.argsort(-vals)
-    return vals[order], vecs[:, order]
+    return vals[order], vecs[:, order], {"matvecs": float(total_mv)}
 
 
-def householder_tridiagonal(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Reduce symmetric A to tridiagonal T via Householder reflections; return (diag, offdiag)."""
-    _validate_sym(A)
+def householder_tridiagonal(A: np.ndarray) -> np.ndarray:
+    """Reduce symmetric A to symmetric tridiagonal form T with scale-aware skip."""
+    A = _validate_square(A, require_sym=True)
     n = A.shape[0]
-    T = np.array(A, dtype=np.float64, copy=True)
+    T = A.copy()
+    tiny = np.finfo(np.float64).tiny
     for k in range(n - 2):
-        x = T[k + 1:, k]
-        nrm = float(np.linalg.norm(x))
-        if nrm < 1e-15:
+        x = T[k + 1 :, k]
+        norm_x = float(np.linalg.norm(x))
+        if norm_x <= tiny:
             continue
-        sgn = 1.0 if x[0] >= 0.0 else -1.0
+        sign = 1.0 if x[0] >= 0.0 else -1.0
         u = x.copy()
-        u[0] += sgn * nrm
-        u_nrm = float(np.linalg.norm(u))
-        if u_nrm < 1e-15:
+        u[0] += sign * norm_x
+        u_norm = float(np.linalg.norm(u))
+        if u_norm <= tiny:
             continue
-        u /= u_nrm
-        p = 2.0 * (T[k + 1:, k + 1:] @ u)
-        K = float(u @ p)
+        u /= u_norm
+        p = 2.0 * (T[k + 1 :, k + 1 :] @ u)
+        K = float(np.dot(u, p))
         q = p - K * u
-        T[k + 1:, k + 1:] -= np.outer(u, q) + np.outer(q, u)
-        T[k + 1, k] = -sgn * nrm
-        T[k, k + 1] = -sgn * nrm
-        T[k + 2:, k] = 0.0
-        T[k, k + 2:] = 0.0
-    return np.diag(T).copy(), np.diag(T, 1).copy()
+        T[k + 1 :, k + 1 :] -= np.outer(u, q) + np.outer(q, u)
+        T[k + 1, k] = -sign * norm_x
+        T[k, k + 1] = -sign * norm_x
+        T[k + 2 :, k] = 0.0
+        T[k, k + 2 :] = 0.0
+    return 0.5 * (T + T.T)
 
 
-def qr_wilkinson_eigenvalues(A: np.ndarray, max_iter_per_eig: int = 80, tol: float = 1e-12) -> np.ndarray:
-    """All eigenvalues of symmetric matrix via Householder tridiagonalization + Wilkinson-shifted QR."""
-    _validate_sym(A)
+def _wilkinson_shift(a: float, b: float, c: float) -> float:
+    """Overflow-safe Wilkinson shift using math.hypot."""
+    delta = 0.5 * (a - c)
+    sign = 1.0 if delta >= 0.0 else -1.0
+    denom = abs(delta) + math.hypot(delta, b)
+    if denom == 0.0:
+        return c
+    return c - sign * (b * b) / denom
+
+
+def _givens_tridiag_qr_step(d: np.ndarray, e: np.ndarray, lo: int, hi: int, mu: float) -> None:
+    """Implicit O(m) Givens bulge-chasing Wilkinson-shifted QR step on T[lo:hi+1, lo:hi+1]."""
+    x = d[lo] - mu
+    z = e[lo]
+    for k in range(lo, hi):
+        r = math.hypot(x, z)
+        if r == 0.0:
+            c, s = 1.0, 0.0
+        else:
+            c, s = x / r, -z / r
+        if k > lo:
+            e[k - 1] = r
+        dk, dk1, ek = d[k], d[k + 1], e[k]
+        # Similarity transform G^T T G on 2x2 block (k, k+1)
+        t1 = c * dk - s * ek
+        t2 = c * ek - s * dk1
+        t3 = s * dk + c * ek
+        t4 = s * ek + c * dk1
+        d[k] = c * t1 - s * t2
+        e[k] = s * t1 + c * t2
+        d[k + 1] = s * t3 + c * t4
+        if k + 1 < hi:
+            ek1 = e[k + 1]
+            # Bulge introduced at (k+2, k)
+            z = -s * ek1
+            e[k + 1] = c * ek1
+            x = e[k]
+
+
+def qr_wilkinson_eigenvalues(
+    A: np.ndarray, max_iter_per_eig: int = 120, tol: float = 1e-12
+) -> Tuple[np.ndarray, Dict[str, float]]:
+    """Full symmetric spectrum via Householder tridiagonalization + O(n^2) implicit Givens Wilkinson QR."""
+    A = _validate_square(A, require_sym=True)
     n = A.shape[0]
     if n == 1:
-        return np.array([float(A[0, 0])])
-    d, e = householder_tridiagonal(A)
-    T = np.diag(d) + np.diag(e, 1) + np.diag(e, -1)
-    eigs = []
-    m = n
-    while m > 1:
-        for _ in range(max_iter_per_eig):
-            if abs(T[m - 1, m - 2]) <= tol * (abs(T[m - 2, m - 2]) + abs(T[m - 1, m - 1]) + 1e-15):
+        return np.array([float(A[0, 0])]), {"qr_sweeps": 0.0, "converged": 1.0}
+    T = householder_tridiagonal(A)
+    d = np.diag(T).copy()
+    e = np.diag(T, k=1).copy()
+    sweeps = 0
+    converged = True
+
+    hi = n - 1
+    while hi > 0:
+        it = 0
+        while hi > 0:
+            # Interior deflation scan
+            lo = hi
+            while lo > 0:
+                scale = abs(d[lo - 1]) + abs(d[lo])
+                if abs(e[lo - 1]) <= tol * (scale if scale > 0.0 else 1.0):
+                    e[lo - 1] = 0.0
+                    break
+                lo -= 1
+            if lo == hi:
+                hi -= 1
                 break
-            # Wilkinson shift from bottom 2x2 block
-            a = T[m - 2, m - 2]
-            b = T[m - 1, m - 2]
-            c = T[m - 1, m - 1]
-            delta = 0.5 * (a - c)
-            sgn = 1.0 if delta >= 0.0 else -1.0
-            mu = c - (b * b) / (delta + sgn * np.sqrt(delta * delta + b * b) + 1e-30)
-            Q, R = np.linalg.qr(T[:m, :m] - mu * np.eye(m))
-            T[:m, :m] = R @ Q + mu * np.eye(m)
-        eigs.append(float(T[m - 1, m - 1]))
-        m -= 1
-    eigs.append(float(T[0, 0]))
-    return np.sort(np.array(eigs, dtype=np.float64))[::-1]
+            if it >= max_iter_per_eig:
+                converged = False
+                hi -= 1
+                break
+            mu = _wilkinson_shift(float(d[hi - 1]), float(e[hi - 1]), float(d[hi]))
+            _givens_tridiag_qr_step(d, e, lo, hi, mu)
+            sweeps += 1
+            it += 1
+
+    vals = np.sort(d)[::-1]
+    return vals, {"qr_sweeps": float(sweeps), "converged": 1.0 if converged else 0.0}
 
 
 def lanczos_topk(
-    A: np.ndarray, m_steps: int = 35, k: int = 5, reorthogonalize: bool = True, seed: int = 42
+    A: np.ndarray,
+    k: int = 5,
+    m_steps: int = 40,
+    reorth: bool = True,
+    seed: int = 0,
 ) -> Tuple[np.ndarray, np.ndarray, Dict[str, float]]:
-    """Lanczos tridiagonalization (plain or full Gram-Schmidt reorthogonalization) for top-k eigenpairs."""
-    _validate_sym(A)
+    """Lanczos tridiagonalization with matrix-norm scaled breakdown + orthogonalized restart."""
+    A = _validate_square(A, require_sym=True)
     n = A.shape[0]
-    m = min(m_steps, n)
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    m = min(max(m_steps, k), n)
     rng = np.random.default_rng(seed)
-    q = rng.normal(size=n)
-    q /= np.linalg.norm(q)
+    scale = max(float(np.linalg.norm(A, ord="fro")), 1e-30)
+
     Q = np.zeros((n, m), dtype=np.float64)
     alphas = np.zeros(m, dtype=np.float64)
-    betas = np.zeros(max(0, m - 1), dtype=np.float64)
+    betas = np.zeros(max(m - 1, 0), dtype=np.float64)
+
+    q = rng.standard_normal(n)
+    q /= max(float(np.linalg.norm(q)), 1e-30)
+    Q[:, 0] = q
     actual_m = 0
+    restarts = 0
+
     for j in range(m):
-        Q[:, j] = q
-        actual_m = j + 1
-        w = A @ q
-        if j > 0:
-            w -= betas[j - 1] * Q[:, j - 1]
-        a = float(q @ w)
+        w = A @ Q[:, j]
+        if j > 0 and betas[j - 1] != 0.0:
+            w = w - betas[j - 1] * Q[:, j - 1]
+        a = float(np.dot(Q[:, j], w))
         alphas[j] = a
-        w -= a * q
-        if reorthogonalize and j > 0:
-            # Twice-is-enough classical Gram-Schmidt
-            for _ in range(2):
-                h = Q[:, :j + 1].T @ w
-                w -= Q[:, :j + 1] @ h
-        b = float(np.linalg.norm(w))
-        if j < m - 1:
-            if b < 1e-13:
-                break
-            betas[j] = b
-            q = w / b
+        w = w - a * Q[:, j]
+        if reorth:
+            Q_prev = Q[:, : j + 1]
+            w = w - Q_prev @ (Q_prev.T @ w)
+            w = w - Q_prev @ (Q_prev.T @ w)
+        actual_m = j + 1
+        if j + 1 < m:
+            b = float(np.linalg.norm(w))
+            if b <= 1e-13 * scale:
+                # Invariant subspace breakdown: orthogonalized random restart
+                betas[j] = 0.0
+                r = rng.standard_normal(n)
+                Q_prev = Q[:, : j + 1]
+                r = r - Q_prev @ (Q_prev.T @ r)
+                r = r - Q_prev @ (Q_prev.T @ r)
+                rn = float(np.linalg.norm(r))
+                if rn <= 1e-13:
+                    break
+                Q[:, j + 1] = r / rn
+                restarts += 1
+            else:
+                betas[j] = b
+                Q[:, j + 1] = w / b
+
+    T_m = np.diag(alphas[:actual_m])
+    if actual_m > 1:
+        T_m += np.diag(betas[: actual_m - 1], k=1) + np.diag(betas[: actual_m - 1], k=-1)
+    ritz_vals, ritz_vecs = np.linalg.eigh(T_m)
+    order = np.argsort(-ritz_vals)
+    ritz_vals = ritz_vals[order]
+    ritz_vecs = ritz_vecs[:, order]
+    k_eff = min(k, actual_m)
     Q_used = Q[:, :actual_m]
-    orth_loss = float(np.max(np.abs(Q_used.T @ Q_used - np.eye(actual_m))))
-    t_vals, t_vecs = eigh_tridiagonal(alphas[:actual_m], betas[:max(0, actual_m - 1)])
-    idx = np.argsort(-t_vals)[:min(k, actual_m)]
-    vals = t_vals[idx]
-    vecs = Q_used @ t_vecs[:, idx]
-    return vals, vecs, {"orth_loss": orth_loss, "steps_used": actual_m}
+    orth_loss = float(np.linalg.norm(Q_used.T @ Q_used - np.eye(actual_m), ord="fro"))
+    approx_vecs = Q_used @ ritz_vecs[:, :k_eff]
+    return ritz_vals[:k_eff], approx_vecs, {
+        "steps_used": float(actual_m),
+        "orth_loss": orth_loss,
+        "restarts": float(restarts),
+    }
 
 
-def generate_symmetric_spectrum(regime: str, n: int = 120, seed: int = 42) -> Tuple[np.ndarray, np.ndarray]:
-    """Generate symmetric matrix A = Q diag(lam) Q^T with known exact eigenvalues."""
+def arnoldi_topk(
+    A: np.ndarray, k: int = 5, m_steps: int = 40, seed: int = 0
+) -> Tuple[np.ndarray, Dict[str, float]]:
+    """Arnoldi iteration (modified Gram-Schmidt with reorthogonalization) for general/non-symmetric A."""
+    A = _validate_square(A, require_sym=False)
+    n = A.shape[0]
+    if k < 1:
+        raise ValueError("k must be >= 1")
+    m = min(max(m_steps, k), n)
     rng = np.random.default_rng(seed)
-    G = rng.normal(size=(n, n))
+    scale = max(float(np.linalg.norm(A, ord="fro")), 1e-30)
+
+    Q = np.zeros((n, m + 1), dtype=np.float64)
+    H = np.zeros((m + 1, m), dtype=np.float64)
+    q0 = rng.standard_normal(n)
+    Q[:, 0] = q0 / max(float(np.linalg.norm(q0)), 1e-30)
+    actual_m = 0
+
+    for j in range(m):
+        w = A @ Q[:, j]
+        # Twice-is-enough MGS
+        for _ in range(2):
+            for i in range(j + 1):
+                h_ij = float(np.dot(Q[:, i], w))
+                H[i, j] += h_ij
+                w = w - h_ij * Q[:, i]
+        h_next = float(np.linalg.norm(w))
+        H[j + 1, j] = h_next
+        actual_m = j + 1
+        if h_next <= 1e-13 * scale:
+            break
+        Q[:, j + 1] = w / h_next
+
+    ritz = np.linalg.eigvals(H[:actual_m, :actual_m])
+    # Sort by descending real part (consistent with symmetric ordering when real)
+    order = np.argsort(-np.real(ritz))
+    k_eff = min(k, actual_m)
+    Q_used = Q[:, :actual_m]
+    orth_loss = float(np.linalg.norm(Q_used.T @ Q_used - np.eye(actual_m), ord="fro"))
+    return ritz[order][:k_eff], {"steps_used": float(actual_m), "orth_loss": orth_loss}
+
+
+def make_symmetric_regime(n: int, regime: str, seed: int) -> Tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    G = rng.standard_normal((n, n))
     Q, _ = np.linalg.qr(G)
     if regime == "well_separated":
-        eigs = np.linspace(1.0, 20.0, n)[::-1]
-        eigs[:5] = np.array([35.0, 28.0, 24.0, 21.5, 20.2])
+        eigs = np.concatenate([np.array([35.0, 28.0, 22.0, 17.0, 13.0]), np.linspace(8.0, 1.0, n - 5)])
     elif regime == "clustered_top":
-        eigs = np.linspace(0.5, 5.0, n)[::-1]
-        eigs[:5] = np.array([10.0, 9.95, 9.90, 9.82, 9.70])
+        eigs = np.concatenate([np.array([10.0, 9.95, 9.90, 9.86, 9.82]), np.linspace(9.70, 1.0, n - 5)])
     elif regime == "geometric_stiff":
         eigs = np.geomspace(1e3, 1e-3, n)
     else:
-        raise ValueError(regime)
-    A = (Q * eigs) @ Q.T
+        raise ValueError(f"Unknown regime: {regime}")
+    A = Q @ np.diag(eigs) @ Q.T
     A = 0.5 * (A + A.T)
     return A, np.sort(eigs)[::-1]
+
+
+def make_nonsymmetric_regime(n: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Non-normal shifted matrix with real dominant eigenvalues + complex conjugate pairs."""
+    rng = np.random.default_rng(seed)
+    Q, _ = np.linalg.qr(rng.standard_normal((n, n)))
+    B = np.zeros((n, n), dtype=np.float64)
+    diag_vals = np.concatenate([np.array([25.0, 19.0, 14.0, 10.0, 7.0]), np.linspace(5.0, 0.5, n - 5)])
+    np.fill_diagonal(B, diag_vals)
+    # Add skew-symmetric / upper-triangular coupling for non-normality
+    for i in range(5, n - 1, 2):
+        B[i, i + 1] = 1.5
+        B[i + 1, i] = -1.5
+    A = Q @ B @ Q.T
+    true_eigs = np.linalg.eigvals(A)
+    order = np.argsort(-np.real(true_eigs))
+    return A, true_eigs[order]

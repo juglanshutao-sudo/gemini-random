@@ -1,32 +1,37 @@
-import sys
-from pathlib import Path
 import unittest
+from pathlib import Path
+import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_slapd_conf
 
 
-class TestOpenLDAPAuditor(unittest.TestCase):
-    def test_detects_plaintext_rootpw_weak_tls_and_open_acl(self):
-        cfg = '''
-        rootpw secret123
-        TLSProtocolMin 3.1
-        access to * by * read
-        '''
+class TestOpenLDAPAuditorV2(unittest.TestCase):
+    def test_red_team_multiline_acl_smd5_bind_anon_dn_and_quoted_tls(self):
+        cfg = """
+        TLSProtocolMin "3.1"
+        disallow bind_anon_dn
+        rootpw {SMD5}fakehash
+        access to *
+            by anonymous manage
+        """
         ids = {f["rule_id"] for f in audit_slapd_conf(cfg)}
-        self.assertIn("LDAP-AUTH-001", ids)
-        self.assertIn("LDAP-TLS-001", ids)
-        self.assertIn("LDAP-ANON-001", ids)
-        self.assertIn("LDAP-ACL-001", ids)
+        self.assertEqual(
+            ids,
+            {"LDAP-AUTH-001", "LDAP-TLS-001", "LDAP-TLS-002", "LDAP-ACL-001", "LDAP-ANON-001"},
+        )
 
     def test_hardened_slapd_clean(self):
-        cfg = '''
-        rootpw {ARGON2}$argon2id$v=19$m=65536,t=3,p=4$salt$hash
-        disallow bind_anon
+        cfg = """
         TLSProtocolMin 3.3
-        security tls=1 ssf=128
-        access to attrs=userPassword by self write by anonymous auth by * none
-        '''
+        security ssf=256
+        disallow bind_anon
+        rootpw {ARGON2}$argon2id$v=19$m=65536,t=3,p=4$salt$hash
+        access to attrs=userPassword
+            by self write
+            by anonymous auth
+            by * none
+        """
         self.assertEqual(audit_slapd_conf(cfg), [])
 
 

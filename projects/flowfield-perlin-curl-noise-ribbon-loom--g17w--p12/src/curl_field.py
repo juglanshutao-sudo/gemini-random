@@ -47,6 +47,8 @@ class Perlin2D:
         return x1 + v * (x2 - x1)
 
     def fbm(self, x: float, y: float, octaves: int = 3) -> float:
+        if octaves < 1:
+            raise ValueError('octaves must be >= 1')
         total = 0.0
         amp = 1.0
         freq = 1.0
@@ -59,11 +61,15 @@ class Perlin2D:
         return total / max(norm, 1e-12)
 
     def curl(self, x: float, y: float, eps: float = 1e-4, octaves: int = 3) -> Tuple[float, float]:
+        if eps <= 0:
+            raise ValueError('eps must be > 0')
         dpsi_dy = (self.fbm(x, y + eps, octaves) - self.fbm(x, y - eps, octaves)) / (2.0 * eps)
         dpsi_dx = (self.fbm(x + eps, y, octaves) - self.fbm(x - eps, y, octaves)) / (2.0 * eps)
         return (dpsi_dy, -dpsi_dx)
 
     def divergence(self, x: float, y: float, h: float = 1e-4, octaves: int = 3) -> float:
+        if h <= 0:
+            raise ValueError('h must be > 0')
         vx_p, _ = self.curl(x + h, y, octaves=octaves)
         vx_m, _ = self.curl(x - h, y, octaves=octaves)
         _, vy_p = self.curl(x, y + h, octaves=octaves)

@@ -33,9 +33,15 @@
       this.x.fill(0);
       this.v.fill(0);
       for (let i = 0; i < this.n; i++) {
-        this.x[i] =
-          0.6 * Math.sin((Math.PI * (i + 1)) / (this.n + 1)) +
-          0.6 * Math.sin((2 * Math.PI * (i + 1)) / (this.n + 1));
+        if (this.boundary === "fixed") {
+          this.x[i] =
+            0.6 * Math.sin((Math.PI * (i + 1)) / (this.n + 1)) +
+            0.6 * Math.sin((2 * Math.PI * (i + 1)) / (this.n + 1));
+        } else {
+          this.x[i] =
+            0.6 * Math.cos((Math.PI * (i + 0.5)) / this.n) +
+            0.6 * Math.cos((2 * Math.PI * (i + 0.5)) / this.n);
+        }
       }
       this.t = 0;
     }

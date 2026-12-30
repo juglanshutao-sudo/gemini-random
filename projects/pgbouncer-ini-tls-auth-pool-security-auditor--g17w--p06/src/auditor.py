@@ -1,156 +1,170 @@
-"""PgBouncer pgbouncer.ini Authentication, TLS & Admin Exposure Security Auditor."""
+"""Offline PgBouncer pgbouncer.ini Security Auditor (V2 Red-Team Hardened)."""
 from __future__ import annotations
+
 import argparse
+import ipaddress
 import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List
-
-
-SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
-SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
-SARIF_SEC_SCORE = {"CRITICAL": "9.0", "HIGH": "7.5", "MEDIUM": "5.0", "LOW": "3.0", "INFO": "1.0"}
-
-
-def strip_inline_comment(line: str, markers=("#",)) -> str:
-    in_s, in_d, esc = False, False, False
-    for i, ch in enumerate(line):
-        if esc:
-            esc = False
-            continue
-        if ch == "\\" and (in_s or in_d):
-            esc = True
-            continue
-        if ch == "'" and not in_d:
-            in_s = not in_s
-        elif ch == '"' and not in_s:
-            in_d = not in_d
-        elif not in_s and not in_d:
-            for m in markers:
-                if line.startswith(m, i):
-                    return line[:i].strip()
-    return line.strip()
-
-
-def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalog: Dict[str, str]) -> Dict:
-    rules_map = {}
-    results = []
-    uri = Path(config_path).as_posix()
-    for f in findings:
-        rid = f["rule_id"]
-        sev = f["severity"]
-        if rid not in rules_map:
-            rules_map[rid] = {
-                "id": rid,
-                "shortDescription": {"text": rule_catalog.get(rid, f["message"])},
-                "properties": {"security-severity": SARIF_SEC_SCORE.get(sev, "5.0")},
-            }
-        results.append({
-            "ruleId": rid,
-            "level": SARIF_LEVEL.get(sev, "warning"),
-            "message": {"text": f["message"]},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": uri},
-                    "region": {"startLine": max(1, int(f.get("line", 1)))},
-                }
-            }],
-        })
-    return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
-            "results": results,
-        }],
-    }
-
-
-def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) -> int:
-    parser = argparse.ArgumentParser(description=f"{tool_name} - Static Security Configuration Auditor")
-    parser.add_argument("config_file", help="Path to configuration file to audit")
-    parser.add_argument("--format", choices=["json", "sarif", "text"], default="text")
-    parser.add_argument("--fail-on", choices=["NONE", "INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
-    args = parser.parse_args(argv)
-    p = Path(args.config_file)
-    if not p.is_file():
-        print(f"Error: file not found: {args.config_file}", file=sys.stderr)
-        return 2
-    text = p.read_text(encoding="utf-8", errors="replace")
-    findings = audit_fn(text)
-    if args.format == "sarif":
-        print(json.dumps(to_sarif(tool_name, args.config_file, findings, rule_catalog), indent=2))
-    elif args.format == "json":
-        print(json.dumps({"tool": tool_name, "file": args.config_file, "findings": findings}, indent=2))
-    else:
-        for f in findings:
-            print(f"[{f['severity']}] {f['rule_id']} (line {f['line']}): {f['message']}")
-        if not findings:
-            print("OK: no security findings.")
-    thresh = SEV_ORDER[args.fail_on]
-    if thresh > 0 and any(SEV_ORDER.get(f["severity"], 0) >= thresh for f in findings):
-        return 1
-    return 0
-
+from typing import Any, Dict, List
 
 RULE_CATALOG = {
-    "PGBOUNCER-AUTH-001": "Weak auth_type (trust/any/plain/md5); enforce scram-sha-256 or cert.",
-    "PGBOUNCER-TLS-001": "client_tls_sslmode or server_tls_sslmode allows plaintext or unverified TLS.",
-    "PGBOUNCER-NET-001": "listen_addr exposed on wildcard * / 0.0.0.0 without required client TLS.",
-    "PGBOUNCER-ADMIN-001": "Overly permissive admin_users (postgres/root) or auth_query missing least-privilege.",
+    "PGBOUNCER-AUTH-001": "Weak auth_type (trust/any/plain/md5); require scram-sha-256 or cert.",
+    "PGBOUNCER-TLS-001": "Client TLS disabled or unverified on TCP listener.",
+    "PGBOUNCER-TLS-002": "Server TLS disabled or unverified.",
+    "PGBOUNCER-TLS-003": "Weak TLS protocol allowed (all/tlsv1.0/tlsv1.1).",
+    "PGBOUNCER-NET-001": "Wildcard listen_addr (*, 0.0.0.0, ::, [::]).",
+    "PGBOUNCER-ADMIN-001": "Over-privileged admin_users/stats_users (postgres/root/all/*).",
+    "PGBOUNCER-DB-001": "Hardcoded plaintext password in [databases] section.",
+    "PGBOUNCER-SOCK-001": "World-writable unix_socket_mode (e.g. 0777).",
 }
 
 
-def audit_pgbouncer_ini(text: str) -> List[Dict]:
-    findings: List[Dict] = []
-    sec = ""
-    kv: Dict[str, tuple[str, int]] = {}
-    for lineno, raw in enumerate(text.splitlines(), start=1):
-        line = strip_inline_comment(raw, (";", "#"))
+def _strip_comment(line: str) -> str:
+    in_q = None
+    out = []
+    for i, ch in enumerate(line):
+        if ch in ('"', "'"):
+            if in_q is None:
+                in_q = ch
+            elif in_q == ch:
+                in_q = None
+            out.append(ch)
+        elif ch in ("#", ";") and in_q is None and (i == 0 or line[i - 1].isspace()):
+            break
+        else:
+            out.append(ch)
+    return "".join(out).strip()
+
+
+def _is_wildcard_addr(tok: str) -> bool:
+    t = tok.strip().strip('"\'').strip("[]")
+    if t == "*":
+        return True
+    try:
+        return ipaddress.ip_address(t).is_unspecified
+    except ValueError:
+        return False
+
+
+def audit_pgbouncer_ini(text: str) -> List[Dict[str, Any]]:
+    findings: List[Dict[str, Any]] = []
+    section = ""
+    kv: Dict[str, tuple[int, str]] = {}
+
+    for idx, raw in enumerate(text.splitlines(), 1):
+        line = _strip_comment(raw)
         if not line:
             continue
-        m_sec = re.match(r"^\[([^\]]+)\]$", line)
-        if m_sec:
-            sec = m_sec.group(1).strip().lower()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
             continue
-        if sec == "pgbouncer" and "=" in line:
-            k, v = line.split("=", 1)
-            kv[k.strip().lower()] = (v.strip().strip('"').strip("'"), lineno)
+        if "=" not in line:
+            continue
+        k, v = [p.strip() for p in line.split("=", 1)]
+        if section == "databases":
+            if re.search(r"\bpassword\s*=\s*\S+", v, re.IGNORECASE):
+                findings.append({
+                    "rule_id": "PGBOUNCER-DB-001",
+                    "severity": "HIGH",
+                    "line": idx,
+                    "message": f"Database '{k}' embeds a plaintext password in [databases]; use userlist/auth_query.",
+                })
+        elif section in ("pgbouncer", ""):
+            kv[k.lower()] = (idx, v.strip().strip('"\''))
 
-    auth_type, ln_auth = kv.get("auth_type", ("", 1))
-    if auth_type.lower() in ("", "trust", "any", "plain", "md5"):
-        sev = "CRITICAL" if auth_type.lower() in ("trust", "any", "plain") else "HIGH"
-        findings.append({"rule_id": "PGBOUNCER-AUTH-001", "severity": sev, "line": ln_auth,
-                         "message": f"Weak or missing auth_type='{auth_type or 'unset'}'; use scram-sha-256 or cert."})
+    ln, auth = kv.get("auth_type", (1, "md5"))
+    if auth.lower() in ("trust", "any", "plain", "md5"):
+        findings.append({
+            "rule_id": "PGBOUNCER-AUTH-001",
+            "severity": "CRITICAL" if auth.lower() in ("trust", "any") else "HIGH",
+            "line": ln,
+            "message": f"auth_type='{auth}' is insecure; use scram-sha-256 or cert.",
+        })
 
-    c_tls, ln_ct = kv.get("client_tls_sslmode", ("disable", 1))
-    if c_tls.lower() not in ("require", "verify-ca", "verify-full"):
-        findings.append({"rule_id": "PGBOUNCER-TLS-001", "severity": "HIGH", "line": ln_ct,
-                         "message": f"client_tls_sslmode='{c_tls}' permits unencrypted client connections."})
+    listen_ln, listen_raw = kv.get("listen_addr", (1, ""))
+    has_tcp_listener = bool(listen_raw.strip())
+    if has_tcp_listener:
+        for tok in listen_raw.split(","):
+            if _is_wildcard_addr(tok):
+                findings.append({
+                    "rule_id": "PGBOUNCER-NET-001",
+                    "severity": "MEDIUM",
+                    "line": listen_ln,
+                    "message": f"listen_addr '{tok.strip()}' binds all interfaces; restrict to private IP or loopback.",
+                })
+                break
 
-    s_tls, ln_st = kv.get("server_tls_sslmode", ("disable", 1))
-    if s_tls.lower() not in ("verify-ca", "verify-full"):
-        findings.append({"rule_id": "PGBOUNCER-TLS-001", "severity": "HIGH", "line": ln_st,
-                         "message": f"server_tls_sslmode='{s_tls}' does not verify PostgreSQL server certificates."})
+    if has_tcp_listener:
+        ln, c_tls = kv.get("client_tls_sslmode", (1, "disable"))
+        if c_tls.lower() in ("disable", "allow", "prefer"):
+            findings.append({
+                "rule_id": "PGBOUNCER-TLS-001",
+                "severity": "HIGH",
+                "line": ln,
+                "message": f"client_tls_sslmode='{c_tls}' allows unencrypted client connections on TCP listener.",
+            })
 
-    listen_addr, ln_la = kv.get("listen_addr", ("", 1))
-    if any(tok.strip() in ("*", "0.0.0.0", "::") for tok in listen_addr.split(",")):
-        if c_tls.lower() not in ("require", "verify-ca", "verify-full"):
-            findings.append({"rule_id": "PGBOUNCER-NET-001", "severity": "CRITICAL", "line": ln_la,
-                             "message": "listen_addr exposed on wildcard without mandatory client TLS."})
+    ln, s_tls = kv.get("server_tls_sslmode", (1, "disable"))
+    if s_tls.lower() in ("disable", "allow", "prefer"):
+        findings.append({
+            "rule_id": "PGBOUNCER-TLS-002",
+            "severity": "HIGH",
+            "line": ln,
+            "message": f"server_tls_sslmode='{s_tls}' allows unencrypted or unverified backend connections.",
+        })
 
-    admin_users, ln_au = kv.get("admin_users", ("", 1))
-    admins = [u.strip().lower() for u in admin_users.split(",") if u.strip()]
-    if any(u in ("root", "all", "*") for u in admins):
-        findings.append({"rule_id": "PGBOUNCER-ADMIN-001", "severity": "MEDIUM", "line": ln_au,
-                         "message": f"Overly broad admin_users: {admin_users}."})
+    for pk in ("client_tls_protocols", "server_tls_protocols"):
+        if pk in kv:
+            pln, pv = kv[pk]
+            if pv.lower() in ("all", "tlsv1.0", "tlsv1.1", "legacy"):
+                findings.append({
+                    "rule_id": "PGBOUNCER-TLS-003",
+                    "severity": "HIGH",
+                    "line": pln,
+                    "message": f"{pk}='{pv}' permits deprecated TLS < 1.2.",
+                })
+
+    for ak in ("admin_users", "stats_users"):
+        if ak in kv:
+            aln, av = kv[ak]
+            users = [u.strip().strip('"\'').lower() for u in av.split(",") if u.strip()]
+            bad = [u for u in users if u in ("root", "postgres", "all", "*")]
+            if bad:
+                findings.append({
+                    "rule_id": "PGBOUNCER-ADMIN-001",
+                    "severity": "HIGH",
+                    "line": aln,
+                    "message": f"{ak} includes privileged/wildcard account(s): {', '.join(bad)}.",
+                })
+
+    if "unix_socket_mode" in kv:
+        sln, sv = kv["unix_socket_mode"]
+        if sv.endswith("7") or sv in ("0777", "777"):
+            findings.append({
+                "rule_id": "PGBOUNCER-SOCK-001",
+                "severity": "HIGH",
+                "line": sln,
+                "message": f"unix_socket_mode='{sv}' is world-writable; use 0770 or 0700.",
+            })
+
     return findings
 
 
-def main(argv=None) -> int:
-    return cli_main("pgbouncer-ini-security-auditor", audit_pgbouncer_ini, RULE_CATALOG, argv)
+def main() -> None:
+    ap = argparse.ArgumentParser(description="PgBouncer pgbouncer.ini Security Auditor (V2)")
+    ap.add_argument("config", type=Path)
+    ap.add_argument("--format", choices=["json", "text"], default="json")
+    args = ap.parse_args()
+    findings = audit_pgbouncer_ini(args.config.read_text(encoding="utf-8"))
+    if args.format == "json":
+        print(json.dumps({"findings": findings, "count": len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f"[{f['severity']}] L{f['line']} {f['rule_id']}: {f['message']}")
+    sys.exit(1 if any(f["severity"] in ("CRITICAL", "HIGH") for f in findings) else 0)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

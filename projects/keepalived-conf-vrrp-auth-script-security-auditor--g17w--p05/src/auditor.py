@@ -1,151 +1,187 @@
-"""Keepalived keepalived.conf VRRP Auth, Script Security & Privilege Drop Auditor."""
+"""Offline Keepalived keepalived.conf Security Auditor (V2 Red-Team Hardened)."""
 from __future__ import annotations
+
 import argparse
 import json
 import re
 import sys
 from pathlib import Path
-from typing import Dict, List
-
-
-SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
-SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
-SARIF_SEC_SCORE = {"CRITICAL": "9.0", "HIGH": "7.5", "MEDIUM": "5.0", "LOW": "3.0", "INFO": "1.0"}
-
-
-def strip_inline_comment(line: str, markers=("#",)) -> str:
-    in_s, in_d, esc = False, False, False
-    for i, ch in enumerate(line):
-        if esc:
-            esc = False
-            continue
-        if ch == "\\" and (in_s or in_d):
-            esc = True
-            continue
-        if ch == "'" and not in_d:
-            in_s = not in_s
-        elif ch == '"' and not in_s:
-            in_d = not in_d
-        elif not in_s and not in_d:
-            for m in markers:
-                if line.startswith(m, i):
-                    return line[:i].strip()
-    return line.strip()
-
-
-def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalog: Dict[str, str]) -> Dict:
-    rules_map = {}
-    results = []
-    uri = Path(config_path).as_posix()
-    for f in findings:
-        rid = f["rule_id"]
-        sev = f["severity"]
-        if rid not in rules_map:
-            rules_map[rid] = {
-                "id": rid,
-                "shortDescription": {"text": rule_catalog.get(rid, f["message"])},
-                "properties": {"security-severity": SARIF_SEC_SCORE.get(sev, "5.0")},
-            }
-        results.append({
-            "ruleId": rid,
-            "level": SARIF_LEVEL.get(sev, "warning"),
-            "message": {"text": f["message"]},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": uri},
-                    "region": {"startLine": max(1, int(f.get("line", 1)))},
-                }
-            }],
-        })
-    return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-        "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
-            "results": results,
-        }],
-    }
-
-
-def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) -> int:
-    parser = argparse.ArgumentParser(description=f"{tool_name} - Static Security Configuration Auditor")
-    parser.add_argument("config_file", help="Path to configuration file to audit")
-    parser.add_argument("--format", choices=["json", "sarif", "text"], default="text")
-    parser.add_argument("--fail-on", choices=["NONE", "INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
-    args = parser.parse_args(argv)
-    p = Path(args.config_file)
-    if not p.is_file():
-        print(f"Error: file not found: {args.config_file}", file=sys.stderr)
-        return 2
-    text = p.read_text(encoding="utf-8", errors="replace")
-    findings = audit_fn(text)
-    if args.format == "sarif":
-        print(json.dumps(to_sarif(tool_name, args.config_file, findings, rule_catalog), indent=2))
-    elif args.format == "json":
-        print(json.dumps({"tool": tool_name, "file": args.config_file, "findings": findings}, indent=2))
-    else:
-        for f in findings:
-            print(f"[{f['severity']}] {f['rule_id']} (line {f['line']}): {f['message']}")
-        if not findings:
-            print("OK: no security findings.")
-    thresh = SEV_ORDER[args.fail_on]
-    if thresh > 0 and any(SEV_ORDER.get(f["severity"], 0) >= thresh for f in findings):
-        return 1
-    return 0
-
+from typing import Any, Dict, List, Tuple
 
 RULE_CATALOG = {
-    "KEEPALIVED-SCRIPT-001": "enable_script_security omitted in global_defs (allows writable root scripts).",
-    "KEEPALIVED-SCRIPT-002": "script_user omitted or set to root for vrrp_script/notify execution.",
-    "KEEPALIVED-AUTH-001": "Weak/default VRRP PASS authentication or cleartext short password.",
-    "KEEPALIVED-NET-001": "vrrp_instance missing unicast_peer (relies on spoofable multicast VRRP).",
-    "KEEPALIVED-STRICT-001": "vrrp_strict omitted or accept/nopreempt hygiene warning.",
+    "KEEPALIVED-SCRIPT-001": "VRRP/notify scripts configured without global_defs enable_script_security.",
+    "KEEPALIVED-SCRIPT-002": "script_user or per-script user runs as root/0.",
+    "KEEPALIVED-SCRIPT-003": "Executable script path resides in world-writable (/tmp, /var/tmp, /dev/shm) or relative directory.",
+    "KEEPALIVED-AUTH-001": "Weak/default/short VRRP PASS auth_pass configured.",
+    "KEEPALIVED-NET-001": "vrrp_instance lacks unicast_peer (multicast VRRP spoofing exposure).",
+    "KEEPALIVED-STRICT-001": "global_defs lacks vrrp_strict enforcement.",
 }
 
+WEAK_PASSWORDS = {"1111", "0000", "1234", "123456", "password", "keepalived", "secret", "admin", "pass", "test", "vrrp"}
+SCRIPT_DIRECTIVES = re.compile(
+    r"^\s*(script|notify|notify_master|notify_backup|notify_fault|notify_stop|notify_deleted|notify_master_rx_lower_pri|notify_fifo_script|misc_path)\s+(.+)$",
+    re.IGNORECASE,
+)
 
-def audit_keepalived_conf(text: str) -> List[Dict]:
-    findings: List[Dict] = []
-    clean_lines = [strip_inline_comment(raw, ("#", "!")) for raw in text.splitlines()]
-    full = "\n".join(clean_lines)
-    low = full.lower()
 
-    def ln(pos: int) -> int:
-        return full[:pos].count("\n") + 1
+def _strip_comment(line: str) -> str:
+    in_q = None
+    out = []
+    for i, ch in enumerate(line):
+        if ch in ('"', "'"):
+            if in_q is None:
+                in_q = ch
+            elif in_q == ch:
+                in_q = None
+            out.append(ch)
+        elif ch in ("#", "!") and in_q is None and (i == 0 or line[i - 1].isspace()):
+            break
+        else:
+            out.append(ch)
+    return "".join(out).strip()
 
-    has_scripts = bool(re.search(r"\b(vrrp_script|notify_master|notify_backup|notify_fault|notify)\b", low))
-    has_script_sec = bool(re.search(r"\benable_script_security\b", low))
-    if has_scripts and not has_script_sec:
-        findings.append({"rule_id": "KEEPALIVED-SCRIPT-001", "severity": "CRITICAL", "line": 1,
-                         "message": "Scripts configured without global_defs enable_script_security (root privilege escalation risk)."})
 
-    m_su = re.search(r"\bscript_user\s+(\S+)", low)
-    if has_scripts and (not m_su or m_su.group(1) in ("root", "0")):
-        findings.append({"rule_id": "KEEPALIVED-SCRIPT-002", "severity": "HIGH", "line": ln(m_su.start()) if m_su else 1,
-                         "message": "script_user missing or set to root; drop to dedicated unprivileged user."})
+def _extract_blocks(lines: List[Tuple[int, str]], keyword: str) -> List[Tuple[int, str, List[Tuple[int, str]]]]:
+    """Extract top-level or balanced { ... } blocks matching keyword."""
+    blocks = []
+    i = 0
+    pat = re.compile(rf"^\s*{keyword}\b([^{{}}]*)(?:\{{)?\s*$", re.IGNORECASE)
+    while i < len(lines):
+        ln, txt = lines[i]
+        m = pat.match(txt)
+        if m and ("{" in txt or (i + 1 < len(lines) and lines[i + 1][1].startswith("{"))):
+            name = m.group(1).strip().rstrip("{").strip()
+            depth = txt.count("{") - txt.count("}")
+            body: List[Tuple[int, str]] = []
+            j = i + 1
+            while j < len(lines) and (depth > 0 or (j == i + 1 and "{" in lines[j][1])):
+                bln, btxt = lines[j]
+                depth += btxt.count("{") - btxt.count("}")
+                body.append((bln, btxt))
+                j += 1
+                if depth <= 0:
+                    break
+            blocks.append((ln, name, body))
+            i = j
+        else:
+            i += 1
+    return blocks
 
-    for m in re.finditer(r"\bauth_type\s+pass\b", low):
-        findings.append({"rule_id": "KEEPALIVED-AUTH-001", "severity": "MEDIUM", "line": ln(m.start()),
-                         "message": "VRRP auth_type PASS transmits cleartext 8-byte password (deprecated in RFC 5798); prefer unicast + IPsec/AH."})
 
-    for m in re.finditer(r"\bauth_pass\s+(\S+)", low):
-        pw = m.group(1).strip('"')
-        if pw in ("1111", "1234", "12345678", "password", "secret", "keepalived"):
-            findings.append({"rule_id": "KEEPALIVED-AUTH-001", "severity": "HIGH", "line": ln(m.start()),
-                             "message": f"Default/weak VRRP auth_pass '{pw}' detected."})
+def audit_keepalived_conf(text: str) -> List[Dict[str, Any]]:
+    findings: List[Dict[str, Any]] = []
+    clean: List[Tuple[int, str]] = []
+    for idx, raw in enumerate(text.splitlines(), 1):
+        c = _strip_comment(raw)
+        if c:
+            clean.append((idx, c))
 
-    for m in re.finditer(r"\bvrrp_instance\s+\S+\s*\{", low):
-        end = full.find("}", m.end())
-        blk = low[m.end():end if end != -1 else len(low)]
-        if "unicast_peer" not in blk:
-            findings.append({"rule_id": "KEEPALIVED-NET-001", "severity": "MEDIUM", "line": ln(m.start()),
-                             "message": "vrrp_instance uses multicast without unicast_peer restriction."})
+    global_blocks = _extract_blocks(clean, "global_defs")
+    has_script_sec = False
+    has_vrrp_strict = False
+    for gln, _, gbody in global_blocks:
+        for bln, btxt in gbody:
+            toks = btxt.split()
+            if not toks:
+                continue
+            k = toks[0].lower()
+            if k == "enable_script_security":
+                has_script_sec = True
+            elif k == "vrrp_strict":
+                has_vrrp_strict = True
+            elif k == "script_user" and len(toks) >= 2:
+                user_tok = toks[1].strip('"\'').split(":")[0].lower()
+                if user_tok in ("root", "0"):
+                    findings.append({
+                        "rule_id": "KEEPALIVED-SCRIPT-002",
+                        "severity": "CRITICAL",
+                        "line": bln,
+                        "message": f"global_defs script_user '{toks[1]}' executes scripts as root/UID 0.",
+                    })
+
+    # Scan all script directives across entire config & per-script user overrides
+    has_any_script = False
+    for ln, txt in clean:
+        m = SCRIPT_DIRECTIVES.match(txt)
+        if m:
+            has_any_script = True
+            path_tok = m.group(2).strip().split()[0].strip('"\'')
+            if path_tok.startswith(("/tmp/", "/var/tmp/", "/dev/shm/")) or not path_tok.startswith("/"):
+                findings.append({
+                    "rule_id": "KEEPALIVED-SCRIPT-003",
+                    "severity": "HIGH",
+                    "line": ln,
+                    "message": f"Script path '{path_tok}' is world-writable or relative; use root-owned /usr/local/libexec/.",
+                })
+
+    for sln, sname, sbody in _extract_blocks(clean, "vrrp_script"):
+        for bln, btxt in sbody:
+            toks = btxt.split()
+            if len(toks) >= 2 and toks[0].lower() == "user":
+                u = toks[1].strip('"\'').split(":")[0].lower()
+                if u in ("root", "0"):
+                    findings.append({
+                        "rule_id": "KEEPALIVED-SCRIPT-002",
+                        "severity": "CRITICAL",
+                        "line": bln,
+                        "message": f"vrrp_script '{sname}' overrides user to root/0.",
+                    })
+
+    if has_any_script and not has_script_sec:
+        findings.append({
+            "rule_id": "KEEPALIVED-SCRIPT-001",
+            "severity": "HIGH",
+            "line": 1,
+            "message": "Executable scripts configured without 'enable_script_security' inside global_defs.",
+        })
+
+    # Check VRRP instances with balanced braces (no nested-brace truncation!)
+    vrrp_blocks = _extract_blocks(clean, "vrrp_instance")
+    for vln, vname, vbody in vrrp_blocks:
+        body_text = "\n".join(b for _, b in vbody)
+        if not re.search(r"\bunicast_peer\b", body_text, re.IGNORECASE):
+            findings.append({
+                "rule_id": "KEEPALIVED-NET-001",
+                "severity": "MEDIUM",
+                "line": vln,
+                "message": f"vrrp_instance '{vname}' uses multicast VRRP without unicast_peer.",
+            })
+        for bln, btxt in vbody:
+            m = re.match(r"^\s*auth_pass\s+(\S+)", btxt, re.IGNORECASE)
+            if m:
+                pw = m.group(1).strip('"\'')
+                if len(pw) < 8 or pw.lower() in WEAK_PASSWORDS or len(set(pw)) <= 2:
+                    findings.append({
+                        "rule_id": "KEEPALIVED-AUTH-001",
+                        "severity": "HIGH",
+                        "line": bln,
+                        "message": "Weak/short/default VRRP auth_pass configured.",
+                    })
+
+    if vrrp_blocks and not has_vrrp_strict:
+        findings.append({
+            "rule_id": "KEEPALIVED-STRICT-001",
+            "severity": "LOW",
+            "line": global_blocks[0][0] if global_blocks else 1,
+            "message": "Consider enabling 'vrrp_strict' in global_defs for RFC-compliant VRRP validation.",
+        })
 
     return findings
 
 
-def main(argv=None) -> int:
-    return cli_main("keepalived-conf-security-auditor", audit_keepalived_conf, RULE_CATALOG, argv)
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Keepalived keepalived.conf Security Auditor (V2)")
+    ap.add_argument("config", type=Path)
+    ap.add_argument("--format", choices=["json", "text"], default="json")
+    args = ap.parse_args()
+    findings = audit_keepalived_conf(args.config.read_text(encoding="utf-8"))
+    if args.format == "json":
+        print(json.dumps({"findings": findings, "count": len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f"[{f['severity']}] L{f['line']} {f['rule_id']}: {f['message']}")
+    sys.exit(1 if any(f["severity"] in ("CRITICAL", "HIGH") for f in findings) else 0)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

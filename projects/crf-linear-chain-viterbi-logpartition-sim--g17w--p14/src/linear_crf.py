@@ -1,22 +1,23 @@
-"""Linear-Chain Conditional Random Field (Forward-Backward, Viterbi, L2 Training)."""
+"""Linear-Chain Conditional Random Field (V2: L=0 Safe, -inf Safe logsumexp, Exact L2 Fit)."""
 from __future__ import annotations
 
 import argparse
 import json
 from typing import List, Tuple
-
 import numpy as np
 
 
-def logsumexp(a: np.ndarray, axis: int | None = None) -> np.ndarray:
+def logsumexp(a: np.ndarray, axis: int | None = None):
+    a = np.asarray(a, dtype=np.float64)
     m = np.max(a, axis=axis, keepdims=True)
-    res = m + np.log(np.sum(np.exp(a - m), axis=axis, keepdims=True))
+    safe_m = np.where(np.isneginf(m), 0.0, m)
+    with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+        s = np.sum(np.exp(a - safe_m), axis=axis, keepdims=True)
+        res = np.where(np.isneginf(m), -np.inf, safe_m + np.log(s))
     return np.squeeze(res, axis=axis) if axis is not None else float(res.item())
 
 
 class LinearChainCRF:
-    """First-order linear-chain CRF with exact log-space inference and L2 NLL gradients."""
-
     def __init__(self, n_labels: int, n_features: int, l2_reg: float = 1e-2) -> None:
         self.K = n_labels
         self.D = n_features
@@ -27,10 +28,12 @@ class LinearChainCRF:
         self.end = np.zeros(n_labels, dtype=np.float64)
 
     def emissions(self, X: np.ndarray) -> np.ndarray:
-        return X @ self.W.T  # (L, K)
+        return X @ self.W.T
 
     def forward_backward(self, X: np.ndarray) -> Tuple[float, np.ndarray, np.ndarray]:
         L = X.shape[0]
+        if L == 0:
+            return 0.0, np.zeros((0, self.K)), np.zeros((0, self.K, self.K))
         emit = self.emissions(X)
         alpha = np.full((L, self.K), -np.inf, dtype=np.float64)
         alpha[0] = self.start + emit[0]
@@ -54,6 +57,8 @@ class LinearChainCRF:
 
     def viterbi(self, X: np.ndarray) -> Tuple[List[int], float]:
         L = X.shape[0]
+        if L == 0:
+            return [], 0.0
         emit = self.emissions(X)
         dp = np.full((L, self.K), -np.inf, dtype=np.float64)
         bp = np.zeros((L, self.K), dtype=np.int64)
@@ -72,6 +77,8 @@ class LinearChainCRF:
         return path, best_score
 
     def sequence_score(self, X: np.ndarray, y: np.ndarray) -> float:
+        if len(y) == 0:
+            return 0.0
         emit = self.emissions(X)
         s = float(self.start[y[0]] + emit[0, y[0]])
         for t in range(1, len(y)):
@@ -86,6 +93,8 @@ class LinearChainCRF:
         gE = np.zeros_like(self.end)
         loss = 0.0
         for X, y in dataset:
+            if len(y) == 0:
+                continue
             log_z, node_m, edge_m = self.forward_backward(X)
             loss += log_z - self.sequence_score(X, y)
             gS += node_m[0]
@@ -99,10 +108,8 @@ class LinearChainCRF:
             for t in range(len(y) - 1):
                 gT[y[t], y[t + 1]] -= 1.0
         loss += 0.5 * self.l2_reg * (
-            float(np.sum(self.W ** 2))
-            + float(np.sum(self.T ** 2))
-            + float(np.sum(self.start ** 2))
-            + float(np.sum(self.end ** 2))
+            float(np.sum(self.W ** 2)) + float(np.sum(self.T ** 2))
+            + float(np.sum(self.start ** 2)) + float(np.sum(self.end ** 2))
         )
         gW += self.l2_reg * self.W
         gT += self.l2_reg * self.T
@@ -110,33 +117,15 @@ class LinearChainCRF:
         gE += self.l2_reg * self.end
         return loss, (gW, gT, gS, gE)
 
-    def fit(self, dataset: List[Tuple[np.ndarray, np.ndarray]], lr: float = 0.1, epochs: int = 80) -> List[float]:
+    def fit(self, dataset: List[Tuple[np.ndarray, np.ndarray]], lr: float = 0.02, epochs: int = 80) -> List[float]:
+        if not dataset:
+            return []
         hist = []
         for _ in range(epochs):
             loss, (gW, gT, gS, gE) = self.loss_and_grad(dataset)
             hist.append(loss)
-            self.W -= lr * gW / max(len(dataset), 1)
-            self.T -= lr * gT / max(len(dataset), 1)
-            self.start -= lr * gS / max(len(dataset), 1)
-            self.end -= lr * gE / max(len(dataset), 1)
+            self.W -= lr * gW
+            self.T -= lr * gT
+            self.start -= lr * gS
+            self.end -= lr * gE
         return hist
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Linear-Chain CRF Simulator")
-    ap.add_argument("--epochs", type=int, default=60)
-    args = ap.parse_args()
-    rng = np.random.default_rng(42)
-    ds = []
-    for _ in range(24):
-        y = np.array([0, 1, 2, 0, 1, 2])
-        X = np.eye(3)[y] + rng.normal(0, 0.25, size=(6, 3))
-        ds.append((X, y))
-    crf = LinearChainCRF(n_labels=3, n_features=3, l2_reg=1e-2)
-    hist = crf.fit(ds, lr=0.4, epochs=args.epochs)
-    pred, _ = crf.viterbi(ds[0][0])
-    print(json.dumps({"loss_start": hist[0], "loss_end": hist[-1], "sample_pred": pred}, indent=2))
-
-
-if __name__ == "__main__":
-    main()

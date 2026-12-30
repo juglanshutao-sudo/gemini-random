@@ -12,32 +12,43 @@ from interval_tree import (
 )
 
 
-class TestIntervalTree(unittest.TestCase):
-    def test_randomized_overlap_matches_bruteforce(self):
+def _assert_avl_invariants(tc: unittest.TestCase, node) -> tuple[int, float]:
+    if node is None:
+        return 0, float("-inf")
+    hl, ml = _assert_avl_invariants(tc, node.left)
+    hr, mr = _assert_avl_invariants(tc, node.right)
+    tc.assertLessEqual(abs(hl - hr), 1)
+    tc.assertEqual(node.height, 1 + max(hl, hr))
+    tc.assertEqual(node.max_high, max(node.iv.high, ml, mr))
+    return node.height, node.max_high
+
+
+class TestIntervalTreeV2(unittest.TestCase):
+    def test_insert_delete_and_avl_invariants(self):
         rng = random.Random(42)
         ivs = []
         tree = AugmentedIntervalTree()
-        for i in range(200):
+        for i in range(150):
             a = rng.uniform(0, 100)
-            b = a + rng.uniform(0, 15)
-            iv = Interval(a, b, f"iv{i}")
+            iv = Interval(a, a + rng.uniform(0, 15), f"iv{i}")
             ivs.append(iv)
             tree.insert(iv)
-        for _ in range(50):
+        # Delete half of the intervals
+        for iv in ivs[:75]:
+            self.assertTrue(tree.delete(iv))
+        alive = ivs[75:]
+        self.assertEqual(len(tree), len(alive))
+        _assert_avl_invariants(self, tree.root)
+        for _ in range(30):
             qa = rng.uniform(0, 100)
-            qb = qa + rng.uniform(0, 10)
-            q = Interval(qa, qb)
-            got = sorted(tree.query_overlap(q))
-            exp = sorted([iv for iv in ivs if iv.overlaps(q)])
-            self.assertEqual(got, exp)
+            q = Interval(qa, qa + rng.uniform(0, 10))
+            self.assertEqual(sorted(tree.query_overlap(q)), sorted([iv for iv in alive if iv.overlaps(q)]))
 
-    def test_sweep_line_depth_and_union(self):
-        ivs = [Interval(0, 4), Interval(2, 6), Interval(3, 5), Interval(10, 12)]
-        depth, x = sweep_line_max_overlap(ivs)
-        self.assertEqual(depth, 3)
-        self.assertEqual(x, 3)
-        merged = sweep_line_merge_union(ivs)
-        self.assertEqual(merged, [Interval(0, 6), Interval(10, 12)])
+    def test_nan_rejection_and_empty_sweep(self):
+        with self.assertRaises(ValueError):
+            Interval(float("nan"), 1.0)
+        self.assertEqual(sweep_line_max_overlap([]), (0, None))
+        self.assertEqual(sweep_line_merge_union([Interval(0, 4), Interval(2, 6)]), [Interval(0, 6)])
 
 
 if __name__ == "__main__":

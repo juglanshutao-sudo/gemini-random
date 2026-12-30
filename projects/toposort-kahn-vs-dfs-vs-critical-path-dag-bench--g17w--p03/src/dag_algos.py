@@ -1,11 +1,23 @@
-"""DAG Algorithms: Kahn Indegree Queue, Iterative 3-Color DFS Topological Sort, and PERT/CPM Critical Path."""
+"""DAG Topological Ordering (Kahn, Iterative 3-Color DFS, graphlib) & PERT/CPM."""
 from __future__ import annotations
+
 from collections import deque
-from typing import Dict, List, Optional, Tuple
+from graphlib import CycleError, TopologicalSorter
+import math
+from typing import Dict, List, Optional, Sequence, Tuple
 
 
-def kahn_toposort(n: int, adj: List[List[int]]) -> Optional[List[int]]:
-    """O(V + E) Kahn's algorithm using FIFO deque; returns None if a cycle exists."""
+def _validate_graph(n: int, adj: Sequence[Sequence[int]]) -> None:
+    if n < 0 or len(adj) != n:
+        raise ValueError(f"Invalid graph: n={n}, len(adj)={len(adj)}")
+    for u, nbrs in enumerate(adj):
+        for v in nbrs:
+            if not (0 <= v < n):
+                raise ValueError(f"Vertex index out of bounds: edge ({u} -> {v}) for n={n}")
+
+
+def kahn_toposort(n: int, adj: Sequence[Sequence[int]]) -> Optional[List[int]]:
+    _validate_graph(n, adj)
     indeg = [0] * n
     for u in range(n):
         for v in adj[u]:
@@ -22,26 +34,24 @@ def kahn_toposort(n: int, adj: List[List[int]]) -> Optional[List[int]]:
     return order if len(order) == n else None
 
 
-def dfs_toposort(n: int, adj: List[List[int]]) -> Optional[List[int]]:
-    """O(V + E) Iterative 3-color DFS postorder topological sort; returns None on back-edge cycle."""
-    # 0 = unvisited, 1 = visiting (on stack), 2 = visited
-    color = [0] * n
+def dfs_toposort(n: int, adj: Sequence[Sequence[int]]) -> Optional[List[int]]:
+    _validate_graph(n, adj)
+    color = [0] * n  # 0=unvisited, 1=visiting, 2=done
     post: List[int] = []
     for start in range(n):
         if color[start] != 0:
             continue
+        stack: List[Tuple[int, int]] = [(start, 0)]
         color[start] = 1
-        stack = [(start, 0)]
         while stack:
             u, idx = stack[-1]
             nbrs = adj[u]
             if idx < len(nbrs):
                 stack[-1] = (u, idx + 1)
                 v = nbrs[idx]
-                c = color[v]
-                if c == 1:
+                if color[v] == 1:
                     return None
-                if c == 0:
+                if color[v] == 0:
                     color[v] = 1
                     stack.append((v, 0))
             else:
@@ -52,13 +62,29 @@ def dfs_toposort(n: int, adj: List[List[int]]) -> Optional[List[int]]:
     return post
 
 
-def pert_critical_path(
-    n: int, adj: List[List[int]], durations: List[float]
-) -> Optional[Dict[str, object]]:
-    """O(V + E) PERT/CPM Forward/Backward pass computing makespan, earliest/latest start, slack & critical nodes."""
-    order = kahn_toposort(n, adj)
-    if order is None:
+def graphlib_toposort(n: int, adj: Sequence[Sequence[int]]) -> Optional[List[int]]:
+    _validate_graph(n, adj)
+    # graphlib expects node -> predecessors; build predecessors from adj
+    preds: Dict[int, List[int]] = {u: [] for u in range(n)}
+    for u in range(n):
+        for v in adj[u]:
+            preds[v].append(u)
+    ts = TopologicalSorter(preds)
+    try:
+        return list(ts.static_order())
+    except CycleError:
         return None
+
+
+def pert_critical_path_from_order(
+    n: int, adj: Sequence[Sequence[int]], durations: Sequence[float], order: Sequence[int]
+) -> Dict[str, object]:
+    """Forward/backward PERT critical-path passes given a precomputed topological order."""
+    if len(durations) != n:
+        raise ValueError("durations length must equal n")
+    for d in durations:
+        if not math.isfinite(d) or d < 0.0:
+            raise ValueError(f"Task duration must be finite and >= 0, got {d}")
     es = [0.0] * n
     ef = [0.0] * n
     for u in order:
@@ -70,20 +96,32 @@ def pert_critical_path(
     lf = [makespan] * n
     ls = [0.0] * n
     for u in reversed(order):
-        if adj[u]:
-            lf[u] = min(ls[v] for v in adj[u])
+        for v in adj[u]:
+            if ls[v] < lf[u]:
+                lf[u] = ls[v]
         ls[u] = lf[u] - durations[u]
     slack = [ls[u] - es[u] for u in range(n)]
-    critical = [u for u in order if abs(slack[u]) <= 1e-9]
-    return {"makespan": makespan, "es": es, "ls": ls, "slack": slack, "critical_nodes": critical}
+    tol = max(1e-12, 1e-9 * max(1.0, abs(makespan)))
+    critical = [u for u in order if abs(slack[u]) <= tol]
+    return {"order": list(order), "makespan": makespan, "slack": slack, "critical_nodes": critical}
 
 
-def is_valid_topological_order(n: int, adj: List[List[int]], order: List[int]) -> bool:
-    if len(order) != n or len(set(order)) != n:
+def pert_critical_path(
+    n: int, adj: Sequence[Sequence[int]], durations: Sequence[float]
+) -> Optional[Dict[str, object]]:
+    order = kahn_toposort(n, adj)
+    if order is None:
+        return None
+    return pert_critical_path_from_order(n, adj, durations, order)
+
+
+def is_valid_topological_order(n: int, adj: Sequence[Sequence[int]], order: Optional[Sequence[int]]) -> bool:
+    _validate_graph(n, adj)
+    if order is None or len(order) != n:
         return False
-    pos = [0] * n
-    for idx, u in enumerate(order):
-        pos[u] = idx
+    pos = {u: i for i, u in enumerate(order)}
+    if len(pos) != n:
+        return False
     for u in range(n):
         for v in adj[u]:
             if pos[u] >= pos[v]:

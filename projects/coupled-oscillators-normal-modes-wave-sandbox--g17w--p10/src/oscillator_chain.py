@@ -70,6 +70,14 @@ class CoupledOscillatorChain:
             mode_index_1based * math.pi / (2.0 * (n + 1))
         )
 
+    def analytical_free_omega(self, mode_index_1based: int) -> float:
+        if self.cfg.boundary != "free":
+            raise ValueError("Analytical free formula requires free boundary")
+        n = self.cfg.n_masses
+        return 2.0 * math.sqrt(self.cfg.stiffness / self.cfg.mass) * math.sin(
+            (mode_index_1based - 1) * math.pi / (2.0 * n)
+        )
+
     def excite_normal_mode(self, mode_idx: int, amplitude: float = 1.0) -> None:
         if not (0 <= mode_idx < self.cfg.n_masses):
             raise IndexError("mode_idx out of range")
@@ -91,6 +99,8 @@ class CoupledOscillatorChain:
         return -(self.K @ x + self.cfg.damping * v) / self.cfg.mass
 
     def step(self, steps: int = 1) -> None:
+        if steps < 0:
+            raise ValueError('steps must be >= 0')
         dt = self.cfg.dt
         for _ in range(steps):
             a0 = self.acceleration(self.x, self.v)
