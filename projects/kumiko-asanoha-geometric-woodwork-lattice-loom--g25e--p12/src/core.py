@@ -55,7 +55,7 @@ def _triangle_strips(
         for v, m_a, m_b in ((p0, m01, m20), (p1, m01, m12), (p2, m12, m20)):
             q_a = ((v[0] + m_a[0]) / 2.0, (v[1] + m_a[1]) / 2.0)
             q_b = ((v[0] + m_b[0]) / 2.0, (v[1] + m_b[1]) / 2.0)
-            strips.append(WoodStrip(q_a[0], q_a[1], q_b[0], q_b[1], "sakura_bridge", 67.5))
+            strips.append(WoodStrip(q_a[0], q_a[1], q_b[0], q_b[1], "sakura_bridge", 60.0))
     else:
         raise ValueError(f"Unsupported Kumiko pattern: {pattern}")
 
@@ -69,6 +69,8 @@ def generate_kumiko_lattice(
     side_mm: float = 60.0,
 ) -> List[WoodStrip]:
     """Generate deduplicated Kumiko lattice segments for an equilateral triangular grid."""
+    if cols <= 0 or rows <= 0 or side_mm <= 0:
+        raise ValueError("cols, rows, and side_mm must be positive")
     h = side_mm * math.sqrt(3.0) / 2.0
     raw: List[WoodStrip] = []
     for r in range(rows):

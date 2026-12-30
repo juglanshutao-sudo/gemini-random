@@ -31,7 +31,7 @@ class LBMConfig:
     @property
     def nu(self) -> float:
         diameter = max(2.0 * self.cyl_r, 1.0)
-        return max(self.u0 * diameter / max(self.reynolds, 1.0), 1e-4)
+        return max(min(self.u0, 0.2) * diameter / max(self.reynolds, 1.0), 2e-3)
 
     @property
     def tau(self) -> float:

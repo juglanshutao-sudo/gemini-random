@@ -44,5 +44,24 @@ class TestHierarchicalTimingWheel(unittest.TestCase):
             self.assertEqual(sorted(expected_at[tick]), sorted(actual_at[tick]))
 
 
+    def test_periodic_self_cancel_and_reentrant_zero_delay(self):
+        tw = HierarchicalTimingWheel(wheel_sizes=(8, 8))
+        ticks = []
+        holder = {}
+
+        def self_cancelling(t):
+            ticks.append(t)
+            if len(ticks) == 2:
+                self.assertTrue(tw.cancel(holder["id"]))
+
+        holder["id"] = tw.schedule(2, self_cancelling, interval=3)
+        reentrant_fired = []
+        tw.schedule(4, lambda t: tw.schedule(0, lambda t2: reentrant_fired.append(t2)))
+        tw.tick(20)
+        self.assertEqual(ticks, [2, 5])
+        self.assertEqual(reentrant_fired, [4])
+        self.assertEqual(tw.active_count, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

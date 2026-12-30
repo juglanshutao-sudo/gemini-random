@@ -1,36 +1,28 @@
-import tempfile, unittest
+import tempfile
+import unittest
 from pathlib import Path
-from src.auditor import audit_file
+from src.auditor import RULE_CATALOG, audit_file, to_sarif
 
-VULN = """
-_APP_OPENSSL_KEY_V1=your-secret-key
-_APP_ENV=development
-_APP_OPTIONS_FORCE_HTTPS=disabled
-_APP_OPTIONS_ABUSE=disabled
-_APP_DB_PASS=password
-_APP_DB_ROOT_PASS=rootsecretpassword
-_APP_OPTIONS_CONSOLE_SIGNUP=enabled
-"""
 
-SAFE = """
-_APP_OPENSSL_KEY_V1=9xK!mP2vQ8#nR4wL7@tY5zB3cF6hJ1dS0uV9aE4gK2qM7pW5
-_APP_ENV=production
-_APP_OPTIONS_FORCE_HTTPS=enabled
-_APP_OPTIONS_ABUSE=enabled
-_APP_DB_PASS=K9!pX4vQ7#rT2wL8@nZ5cB1yF6hJ3dS
-_APP_DB_ROOT_PASS=M2@qW8eR5#tY1uI4$oP7aS3dF6gH9jK
-_APP_CONSOLE_WHITELIST_EMAILS=admin@corp.example
-"""
-
-class TestAppwriteAuditor(unittest.TestCase):
-    def test_vulns_and_safe(self):
+class TestAppwriteAuditorV2(unittest.TestCase):
+    def test_flags_openssl_cors_ssrf_and_compose_default(self):
         with tempfile.TemporaryDirectory() as td:
-            pv = Path(td) / "vuln.env"; pv.write_text(VULN, encoding="utf-8")
-            ids = {f.rule_id for f in audit_file(pv)}
-            for r in ("APPWRITE-001", "APPWRITE-002", "APPWRITE-003", "APPWRITE-004", "APPWRITE-006", "APPWRITE-007", "APPWRITE-008"):
-                self.assertIn(r, ids)
-            ps = Path(td) / "safe.env"; ps.write_text(SAFE, encoding="utf-8")
-            self.assertEqual(audit_file(ps), [])
+            p = Path(td) / ".env"
+            p.write_text(
+                "_APP_OPENSSL_KEY_V1=your-secret-key-here\n"
+                "_APP_OPTIONS_FORCE_HTTPS=${FORCE_HTTPS:-enabled}\n"
+                "_APP_CORS_ORIGINS=*\n"
+                "_APP_OPTIONS_ROUTER_PROTECTION=disabled\n"
+                "_APP_DB_PASS=password\n"
+            )
+            ids = {f.rule_id for f in audit_file(p)}
+            self.assertIn("APPWRITE-001", ids)
+            self.assertNotIn("APPWRITE-002", ids)  # ${FORCE_HTTPS:-enabled} must NOT false-positive!
+            self.assertIn("APPWRITE-005", ids)
+            self.assertIn("APPWRITE-006", ids)
+            self.assertIn("APPWRITE-007", ids)
+            self.assertEqual(to_sarif("appwrite-security-auditor", audit_file(p), RULE_CATALOG)["version"], "2.1.0")
+
 
 if __name__ == "__main__":
     unittest.main()

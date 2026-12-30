@@ -42,9 +42,20 @@
   function buildObstacle() {
     for (let y = 0; y < NY; y++) {
       for (let x = 0; x < NX; x++) {
+        const id = idx(x, y);
         const dx = x - cylX;
         const dy = y - cylY;
-        obstacle[idx(x, y)] = (dx * dx + dy * dy <= cylR * cylR) ? 1 : 0;
+        const wasObs = obstacle[id];
+        const isObs = (dx * dx + dy * dy <= cylR * cylR) ? 1 : 0;
+        obstacle[id] = isObs;
+        if (wasObs && !isObs) {
+          rho[id] = 1.0; ux[id] = u0; uy[id] = 0.0;
+          const u2 = u0 * u0;
+          for (let q = 0; q < 9; q++) {
+            const cu = CX[q] * u0;
+            f[fIdx(q, x, y)] = W[q] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * u2);
+          }
+        }
       }
     }
   }
@@ -87,7 +98,7 @@
         if (x === 0 && !obstacle[id]) {
           const f0 = f[fIdx(0, 0, y)], f2 = f[fIdx(2, 0, y)], f4 = f[fIdx(4, 0, y)];
           const f3 = f[fIdx(3, 0, y)], f6 = f[fIdx(6, 0, y)], f7 = f[fIdx(7, 0, y)];
-          r = (f0 + f2 + f4 + 2 * (f3 + f6 + f7)) / (1 - u0);
+          r = (f0 + f2 + f4 + 2 * (f3 + f6 + f7)) / Math.max(1 - u0, 1e-6);
           f[fIdx(1, 0, y)] = f3 + (2 / 3) * r * u0;
           f[fIdx(5, 0, y)] = f7 - 0.5 * (f2 - f4) + (1 / 6) * r * u0;
           f[fIdx(8, 0, y)] = f6 + 0.5 * (f2 - f4) + (1 / 6) * r * u0;
@@ -95,7 +106,7 @@
         } else if (obstacle[id]) {
           rho[id] = 1.0; ux[id] = 0; uy[id] = 0;
         } else {
-          rho[id] = r; ux[id] = mx / r; uy[id] = my / r;
+          const safeR = Math.max(r, 1e-6); rho[id] = safeR; ux[id] = mx / safeR; uy[id] = my / safeR;
         }
 
         const vx = ux[id], vy = uy[id], u2 = vx * vx + vy * vy;

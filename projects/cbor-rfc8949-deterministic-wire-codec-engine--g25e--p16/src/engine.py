@@ -1,4 +1,4 @@
-"""RFC 8949 CBOR Core Deterministic Wire-Format Binary Codec Engine."""
+"""RFC 8949 CBOR Core Deterministic Wire-Format Binary Codec Engine (V2)."""
 from __future__ import annotations
 
 import math
@@ -8,13 +8,16 @@ from typing import Any, Dict, List, Tuple
 
 
 class CBORDecodeError(ValueError):
-    """Raised on malformed, truncated, or invalid CBOR wire bytes."""
+    """Raised on malformed, truncated, or non-canonical CBOR wire bytes."""
 
 
 @dataclass(frozen=True)
 class CBORTag:
     tag: int
     value: Any
+
+
+MAX_DECODE_DEPTH = 64
 
 
 def _encode_head(major: int, val: int) -> bytes:
@@ -37,18 +40,18 @@ def _encode_head(major: int, val: int) -> bytes:
 def _encode_float_deterministic(val: float) -> bytes:
     """RFC 8949 Section 4.2.1 shortest IEEE 754 float encoding (float16 -> float32 -> float64)."""
     if math.isnan(val):
-        return b"\xf9\x7e\x00"  # Canonical quiet NaN in float16
-    # Try float16
+        return b"\xf9\x7e\x00"
     try:
         b16 = struct.pack(">e", val)
-        if struct.unpack(">e", b16)[0] == val and math.copysign(1.0, struct.unpack(">e", b16)[0]) == math.copysign(1.0, val):
+        v16 = struct.unpack(">e", b16)[0]
+        if v16 == val and math.copysign(1.0, v16) == math.copysign(1.0, val):
             return b"\xf9" + b16
     except OverflowError:
         pass
-    # Try float32
     try:
         b32 = struct.pack(">f", val)
-        if struct.unpack(">f", b32)[0] == val and math.copysign(1.0, struct.unpack(">f", b32)[0]) == math.copysign(1.0, val):
+        v32 = struct.unpack(">f", b32)[0]
+        if v32 == val and math.copysign(1.0, v32) == math.copysign(1.0, val):
             return b"\xfa" + b32
     except OverflowError:
         pass
@@ -56,7 +59,6 @@ def _encode_float_deterministic(val: float) -> bytes:
 
 
 def dumps(obj: Any, deterministic: bool = True) -> bytes:
-    """Encode Python object into RFC 8949 CBOR bytes (Core Deterministic by default)."""
     if obj is None:
         return b"\xf6"
     if isinstance(obj, bool):
@@ -83,7 +85,6 @@ def dumps(obj: Any, deterministic: bool = True) -> bytes:
             for k, v in obj.items()
         ]
         if deterministic:
-            # RFC 8949 Section 4.2.1 bytewise lexicographic order of encoded keys
             encoded_pairs.sort(key=lambda kv: kv[0])
         return _encode_head(5, len(encoded_pairs)) + b"".join(k + v for k, v in encoded_pairs)
     if isinstance(obj, CBORTag):
@@ -91,7 +92,9 @@ def dumps(obj: Any, deterministic: bool = True) -> bytes:
     raise TypeError(f"Unsupported type for CBOR encoding: {type(obj).__name__}")
 
 
-def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -> Tuple[Any, int]:
+def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False, depth: int = 0) -> Tuple[Any, int]:
+    if depth > MAX_DECODE_DEPTH:
+        raise CBORDecodeError("Maximum CBOR nesting depth exceeded.")
     if offset >= len(buf):
         raise CBORDecodeError("Unexpected end of CBOR input.")
     ib = buf[offset]
@@ -121,11 +124,13 @@ def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -
         return -1 - val, offset
     if major == 2:
         if ai == 31:
+            if strict_canonical:
+                raise CBORDecodeError("Indefinite-length byte string forbidden in deterministic CBOR.")
             chunks = []
             while offset < len(buf) and buf[offset] != 0xFF:
-                chunk, offset = _decode_item(buf, offset, strict_canonical)
-                if not isinstance(chunk, bytes):
-                    raise CBORDecodeError("Indefinite byte string chunk must be bytes.")
+                if (buf[offset] >> 5) != 2 or (buf[offset] & 0x1F) == 31:
+                    raise CBORDecodeError("Indefinite byte string chunk must be definite-length bstr.")
+                chunk, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
                 chunks.append(chunk)
             if offset >= len(buf):
                 raise CBORDecodeError("Unterminated indefinite byte string.")
@@ -136,11 +141,13 @@ def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -
         return bytes(buf[offset : offset + length]), offset + length
     if major == 3:
         if ai == 31:
+            if strict_canonical:
+                raise CBORDecodeError("Indefinite-length text string forbidden in deterministic CBOR.")
             parts = []
             while offset < len(buf) and buf[offset] != 0xFF:
-                part, offset = _decode_item(buf, offset, strict_canonical)
-                if not isinstance(part, str):
-                    raise CBORDecodeError("Indefinite text string chunk must be str.")
+                if (buf[offset] >> 5) != 3 or (buf[offset] & 0x1F) == 31:
+                    raise CBORDecodeError("Indefinite text string chunk must be definite-length tstr.")
+                part, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
                 parts.append(part)
             if offset >= len(buf):
                 raise CBORDecodeError("Unterminated indefinite text string.")
@@ -156,24 +163,37 @@ def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -
     if major == 4:
         arr: List[Any] = []
         if ai == 31:
+            if strict_canonical:
+                raise CBORDecodeError("Indefinite-length array forbidden in deterministic CBOR.")
             while offset < len(buf) and buf[offset] != 0xFF:
-                item, offset = _decode_item(buf, offset, strict_canonical)
+                item, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
                 arr.append(item)
             if offset >= len(buf):
                 raise CBORDecodeError("Unterminated indefinite array.")
             return arr, offset + 1
         length, offset = read_uint(ai, offset)
         for _ in range(length):
-            item, offset = _decode_item(buf, offset, strict_canonical)
+            item, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
             arr.append(item)
         return arr, offset
     if major == 5:
         out: Dict[Any, Any] = {}
+        seen_wire_keys = set()
         if ai == 31:
+            if strict_canonical:
+                raise CBORDecodeError("Indefinite-length map forbidden in deterministic CBOR.")
             while offset < len(buf) and buf[offset] != 0xFF:
-                k, offset = _decode_item(buf, offset, strict_canonical)
-                v, offset = _decode_item(buf, offset, strict_canonical)
-                out[k] = v
+                k_start = offset
+                k, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
+                k_bytes = bytes(buf[k_start:offset])
+                if k_bytes in seen_wire_keys:
+                    raise CBORDecodeError("Duplicate key in indefinite-length map.")
+                seen_wire_keys.add(k_bytes)
+                v, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
+                try:
+                    out[k] = v
+                except TypeError as exc:
+                    raise CBORDecodeError("Unhashable CBOR map key.") from exc
             if offset >= len(buf):
                 raise CBORDecodeError("Unterminated indefinite map.")
             return out, offset + 1
@@ -181,17 +201,23 @@ def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -
         prev_key_bytes: bytes | None = None
         for _ in range(length):
             k_start = offset
-            k, offset = _decode_item(buf, offset, strict_canonical)
+            k, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
             k_bytes = bytes(buf[k_start:offset])
             if strict_canonical and prev_key_bytes is not None and k_bytes <= prev_key_bytes:
                 raise CBORDecodeError("Map keys are not strictly ordered or contain duplicates.")
+            if k_bytes in seen_wire_keys:
+                raise CBORDecodeError("Duplicate map key.")
+            seen_wire_keys.add(k_bytes)
             prev_key_bytes = k_bytes
-            v, offset = _decode_item(buf, offset, strict_canonical)
-            out[k] = v
+            v, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
+            try:
+                out[k] = v
+            except TypeError as exc:
+                raise CBORDecodeError("Unhashable CBOR map key.") from exc
         return out, offset
     if major == 6:
         tag_num, offset = read_uint(ai, offset)
-        val, offset = _decode_item(buf, offset, strict_canonical)
+        val, offset = _decode_item(buf, offset, strict_canonical, depth + 1)
         return CBORTag(tag_num, val), offset
     if major == 7:
         if ai == 20:
@@ -201,27 +227,25 @@ def _decode_item(buf: memoryview, offset: int, strict_canonical: bool = False) -
         if ai == 22:
             return None, offset
         if ai == 23:
-            return None, offset  # undefined mapped to None
-        if ai == 25:
-            if offset + 2 > len(buf):
-                raise CBORDecodeError("Truncated float16.")
-            return struct.unpack_from(">e", buf, offset)[0], offset + 2
-        if ai == 26:
-            if offset + 4 > len(buf):
-                raise CBORDecodeError("Truncated float32.")
-            return struct.unpack_from(">f", buf, offset)[0], offset + 4
-        if ai == 27:
-            if offset + 8 > len(buf):
-                raise CBORDecodeError("Truncated float64.")
-            return struct.unpack_from(">d", buf, offset)[0], offset + 8
+            if strict_canonical:
+                raise CBORDecodeError("Simple value undefined (23) rejected in strict canonical mode.")
+            return None, offset
+        if ai in (25, 26, 27):
+            width, fmt = {25: (2, ">e"), 26: (4, ">f"), 27: (8, ">d")}[ai]
+            if offset + width > len(buf):
+                raise CBORDecodeError(f"Truncated float (ai={ai}).")
+            raw_wire = bytes(buf[offset - 1 : offset + width])
+            val = struct.unpack_from(fmt, buf, offset)[0]
+            if strict_canonical and raw_wire != _encode_float_deterministic(val):
+                raise CBORDecodeError("Non-canonical IEEE 754 float or NaN encoding.")
+            return val, offset + width
         raise CBORDecodeError(f"Unsupported simple/float additional info {ai}")
     raise CBORDecodeError(f"Unknown major type {major}")
 
 
 def loads(data: bytes, strict_canonical: bool = False) -> Any:
-    """Decode CBOR bytes into Python objects, rejecting trailing garbage."""
     mv = memoryview(data)
-    val, offset = _decode_item(mv, 0, strict_canonical=strict_canonical)
+    val, offset = _decode_item(mv, 0, strict_canonical=strict_canonical, depth=0)
     if offset != len(mv):
         raise CBORDecodeError(f"Trailing bytes after CBOR item at offset {offset}.")
     return val

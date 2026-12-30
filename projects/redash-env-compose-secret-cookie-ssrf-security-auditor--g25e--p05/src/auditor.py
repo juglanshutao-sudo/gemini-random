@@ -1,194 +1,359 @@
-import argparse, base64, json, math, os, re, sys
+"""Hardened offline configuration security auditor with service-scoped Compose parser and SARIF 2.1.0."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import re
+import sys
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Tuple
-from urllib.parse import urlparse
-
-
-SEVERITY_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4}
-SARIF_LEVEL = {"low": "note", "medium": "warning", "high": "error", "critical": "error"}
 
 
 @dataclass
 class Finding:
     rule_id: str
-    severity: str
+    severity: str  # critical, high, medium, low
     title: str
     file: str
     line: int
     evidence: str
     remediation: str
     cwe: str = ""
-    reference: str = ""
+    advisory: str = ""
 
 
-def is_non_loopback_http(url: str) -> bool:
-    p = urlparse(url.strip())
-    return p.scheme.lower() == "http" and (p.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1", "")
+SEV_ORDER = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+SARIF_LEVEL = {"low": "note", "medium": "warning", "high": "error", "critical": "error"}
+SARIF_SCORE = {"low": "3.0", "medium": "5.5", "high": "7.8", "critical": "9.5"}
 
 
 def shannon_entropy(s: str) -> float:
     if not s:
         return 0.0
-    freq = {}
+    freq: Dict[str, int] = {}
     for ch in s:
         freq[ch] = freq.get(ch, 0) + 1
     n = len(s)
     return -sum((c / n) * math.log2(c / n) for c in freq.values())
 
 
-def is_placeholder_secret(val: str) -> bool:
-    s = val.strip()
-    if s.startswith("${") and s.endswith("}") and ":-" not in s:
-        return False  # external env substitution reference
-    if s.startswith("${") and ":-" in s and s.endswith("}"):
-        s = s.split(":-", 1)[1][:-1].strip()
-    low = s.lower()
-    if not low or len(low) < 16:
+def strip_inline_comment_and_quotes(raw_val: str) -> str:
+    """V2 Fix (R4 P1): Properly strip quotes and inline comments (space or tab before #)."""
+    val = raw_val.strip()
+    if not val:
+        return ""
+    if val[0] in ("'", '"'):
+        q = val[0]
+        end = val.find(q, 1)
+        if end != -1:
+            return val[1:end]
+        return val.strip(q)
+    # Unquoted: strip comment starting with # preceded by whitespace or immediately after value
+    m = re.search(r"(?:^|\s)#", val)
+    if m:
+        val = val[: m.start()].strip()
+    elif "#" in val and not val.startswith(("http://", "https://", "postgres", "mysql", "redis")):
+        val = val.split("#", 1)[0].strip()
+    return val.strip()
+
+
+def expand_compose_default(val: str) -> Tuple[str, bool]:
+    """V2 Fix (R4 P1): Expand ${VAR:-default} and ${VAR-default}; return (effective_val, is_pure_external_ref)."""
+    v = val.strip()
+    m = re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*:?-(.*)\}", v)
+    if m:
+        return m.group(1).strip(), False
+    if re.fullmatch(r"\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*", v):
+        return v, True
+    return v, False
+
+
+def is_placeholder_secret(val: str, min_len: int = 16) -> bool:
+    """V2 Fix (R4 P1): Detects hyphenated placeholders, common weak secrets, and ${VAR:-weak} defaults."""
+    eff, is_ext = expand_compose_default(val)
+    if is_ext:
+        return False
+    low = eff.lower()
+    if len(eff) < min_len:
         return True
-    bad = ("changeme", "change_me", "replace_me", "your_secret", "example", "password", "insecure", "dummy", "123456", "this_is_not_secret")
+    bad = (
+        "changeme", "change_me", "change-me", "secret", "password", "example",
+        "replace", "default", "dummy", "test", "your_secret", "your-secret",
+        "supersecret", "mysecret", "placeholder", "12345678", "qwerty",
+    )
     if any(b in low for b in bad):
         return True
-    return shannon_entropy(s) < 3.0
+    if shannon_entropy(eff) < 3.0:
+        return True
+    return False
 
 
-def parse_env_or_compose(path: Path) -> Tuple[Dict[str, Tuple[str, int]], bool, str]:
-    text = path.read_text(encoding="utf-8", errors="replace")
-    is_yaml = path.suffix.lower() in (".yml", ".yaml")
-    out: Dict[str, Tuple[str, int]] = {}
-    for idx, raw in enumerate(text.splitlines(), start=1):
-        s = raw.strip()
-        if not s or s.startswith("#"):
+def is_non_loopback_http(url: str) -> bool:
+    u, is_ext = expand_compose_default(url)
+    if is_ext:
+        return False
+    u = u.lower()
+    if not u.startswith("http://"):
+        return False
+    host = u[7:].split("/")[0].split(":")[0]
+    return host not in ("localhost", "127.0.0.1", "::1", "0.0.0.0", "")
+
+
+def parse_env_or_compose_scoped(text: str) -> Tuple[List[Tuple[str, Dict[str, Tuple[str, int]]]], List[Tuple[str, int]], List[Tuple[str, int]]]:
+    """V2 Fix (R4 P0/P1): Service-scoped YAML/Compose & .env parser + ports & non-comment image extractor.
+    Returns:
+      - scopes: list of (scope_name, {KEY: (cleaned_val, line_no)})
+      - exposed_ports: list of (port_spec, line_no) bound to 0.0.0.0 or bare host port
+      - image_lines: list of (image_spec, line_no) outside comments
+    """
+    lines = text.splitlines()
+    is_compose = any(re.match(r"^\s*services\s*:", ln) for ln in lines)
+    exposed_ports: List[Tuple[str, int]] = []
+    image_lines: List[Tuple[str, int]] = []
+
+    if not is_compose:
+        env: Dict[str, Tuple[str, int]] = {}
+        for idx, raw_line in enumerate(lines, start=1):
+            s = raw_line.strip()
+            if not s or s.startswith("#"):
+                continue
+            if s.startswith("export "):
+                s = s[7:].strip()
+            m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", s)
+            if m:
+                k = m.group(1)
+                v = strip_inline_comment_and_quotes(m.group(2))
+                env[k] = (v, idx)
+        return [("dotenv", env)], exposed_ports, image_lines
+
+    scopes_map: Dict[str, Dict[str, Tuple[str, int]]] = {}
+    in_services = False
+    cur_service = "global"
+    svc_indent = -1
+    cur_section = ""
+    sec_indent = -1
+
+    for idx, raw_line in enumerate(lines, start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
             continue
-        if is_yaml:
-            m = re.match(r"^-\s+[\"']?([A-Za-z0-9_]+)\s*=\s*(.*?)[\"']?$", s) or re.match(r"^([A-Za-z0-9_]+)\s*:\s*(.*)$", s)
-            if not m:
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+
+        if re.match(r"^services\s*:", stripped) and indent == 0:
+            in_services = True
+            continue
+        if in_services and indent == 0 and not stripped.startswith("-"):
+            in_services = False
+            cur_section = ""
+            continue
+        if not in_services:
+            continue
+
+        # Detect service name
+        if svc_indent == -1 or indent <= svc_indent:
+            m_svc = re.match(r"^([A-Za-z0-9_.-]+)\s*:\s*$", stripped)
+            if m_svc:
+                svc_indent = indent
+                cur_service = m_svc.group(1)
+                scopes_map.setdefault(cur_service, {})
+                cur_section = ""
+                sec_indent = -1
                 continue
-            k, v = m.group(1), m.group(2).strip()
-        else:
-            s = re.sub(r"^export\s+", "", s)
-            if "=" not in s:
+
+        # Detect service-level key (environment, ports, image, etc.)
+        if indent > svc_indent and (sec_indent == -1 or indent <= sec_indent):
+            m_img = re.match(r"^image\s*:\s*(.+)$", stripped)
+            if m_img:
+                image_lines.append((strip_inline_comment_and_quotes(m_img.group(1)), idx))
+                cur_section = ""
                 continue
-            k, v = s.split("=", 1)
-            k, v = k.strip(), v.strip()
-        if v and v[0] not in ("'", '"') and " #" in v:
-            v = v.split(" #", 1)[0].strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        out[k] = (v, idx)
-    return out, is_yaml, text
+            m_sec = re.match(r"^(environment|ports|labels|volumes|build)\s*:\s*$", stripped)
+            if m_sec:
+                cur_section = m_sec.group(1)
+                sec_indent = indent
+                continue
+            cur_section = ""
+            continue
+
+        if cur_section == "environment" and indent > sec_indent:
+            # List style: - KEY=VAL or - "KEY=VAL"
+            m_list = re.match(r"^-\s+(.*)$", stripped)
+            if m_list:
+                item = m_list.group(1).strip()
+                if item and item[0] in ("'", '"') and item[0] in item[1:]:
+                    q = item[0]
+                    item = item[1 : item.find(q, 1)]
+                m_eq = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", item)
+                if m_eq:
+                    scopes_map[cur_service][m_eq.group(1)] = (strip_inline_comment_and_quotes(m_eq.group(2)), idx)
+                continue
+            # Map style: KEY: VAL
+            m_kv = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", stripped)
+            if m_kv:
+                scopes_map[cur_service][m_kv.group(1)] = (strip_inline_comment_and_quotes(m_kv.group(2)), idx)
+        elif cur_section == "ports" and indent > sec_indent:
+            m_p = re.match(r"^-\s+(.*)$", stripped)
+            if m_p:
+                spec = strip_inline_comment_and_quotes(m_p.group(1))
+                if not spec.startswith(("127.0.0.1:", "[::1]:", "localhost:")):
+                    exposed_ports.append((spec, idx))
+
+    scopes = [(s, env) for s, env in scopes_map.items() if env] or [("compose", {})]
+    return scopes, exposed_ports, image_lines
 
 
-def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Finding]) -> dict:
-    rules_map = {}
-    results = []
-    for f in findings:
-        if f.rule_id not in rules_map:
-            rules_map[f.rule_id] = {
-                "id": f.rule_id,
-                "name": f.rule_id.replace("-", "_"),
-                "shortDescription": {"text": f.title},
-                "help": {"text": f.remediation},
-                "helpUri": f.reference or info_uri,
-                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
+def to_sarif(tool_name: str, findings: List[Finding], rule_catalog: Dict[str, Tuple[str, str, str]]) -> dict:
+    """V2 Fix (R4 P1/P2): Always emit full rule catalog, security-severity, and uriBaseId."""
+    rules_list = []
+    for rid, (sev, title, cwe) in rule_catalog.items():
+        rules_list.append(
+            {
+                "id": rid,
+                "shortDescription": {"text": title},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(sev, "warning")},
                 "properties": {
-                    "security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}.get(f.severity, 5.5)),
-                    "tags": ["security"] + ([f"external/cwe/{f.cwe.lower()}"] if f.cwe else []),
+                    "security-severity": SARIF_SCORE.get(sev, "5.0"),
+                    "tags": ["security", cwe] if cwe else ["security"],
                 },
             }
-        results.append({
-            "ruleId": f.rule_id,
-            "level": SARIF_LEVEL.get(f.severity, "warning"),
-            "message": {"text": f"{f.title}: {f.evidence} — Fix: {f.remediation}"},
-            "locations": [{
-                "physicalLocation": {
-                    "artifactLocation": {"uri": Path(f.file).as_posix()},
-                    "region": {"startLine": max(1, int(f.line))},
-                }
-            }],
-        })
+        )
+    results = []
+    for f in findings:
+        results.append(
+            {
+                "ruleId": f.rule_id,
+                "level": SARIF_LEVEL.get(f.severity, "warning"),
+                "message": {"text": f"{f.title}. Evidence: {f.evidence}. Fix: {f.remediation}"},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": f.file, "uriBaseId": "%SRCROOT%"},
+                            "region": {"startLine": max(1, f.line)},
+                        }
+                    }
+                ],
+            }
+        )
     return {
-        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
-        "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": tool_version, "informationUri": info_uri, "rules": list(rules_map.values())}},
-            "results": results,
-        }],
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "runs": [
+            {
+                "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": rules_list}},
+                "results": results,
+            }
+        ],
     }
 
 
-def run_cli(tool_name: str, tool_version: str, info_uri: str, audit_fn):
-    ap = argparse.ArgumentParser(description=f"{tool_name} offline static configuration security auditor")
-    ap.add_argument("paths", nargs="+")
+def run_cli(tool_name: str, audit_fn, rule_catalog: Dict[str, Tuple[str, str, str]], argv=None) -> int:
+    ap = argparse.ArgumentParser(description=f"{tool_name} offline configuration security auditor")
+    ap.add_argument("paths", nargs="+", help="Config files (.env, docker-compose.yml) or directories")
     ap.add_argument("--format", choices=["text", "json", "sarif"], default="text")
-    ap.add_argument("--fail-on", choices=["none", "low", "medium", "high", "critical"], default="high")
-    ap.add_argument("--out", default="")
-    args = ap.parse_args()
+    ap.add_argument("--fail-on", choices=["low", "medium", "high", "critical", "none"], default="high")
+    ap.add_argument("--out", help="Optional output file path")
+    args = ap.parse_args(argv)
 
-    skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv"}
-    allow_exts = {".env", ".yml", ".yaml"}
-    findings: List[Finding] = []
+    files: List[Path] = []
     for p_str in args.paths:
         p = Path(p_str)
-        if p.is_dir():
+        if not p.exists():
+            print(f"ERROR: Target path does not exist: {p_str}", file=sys.stderr)
+            return 2
+        if p.is_file():
+            files.append(p)
+        elif p.is_dir():
             for child in sorted(p.rglob("*")):
-                if not child.is_file() or any(pt in skip_dirs for pt in child.parts):
-                    continue
-                low = child.name.lower()
-                if low.endswith((".example", ".sample", ".template", ".dist")):
-                    continue
-                if low.startswith(".env") or child.suffix.lower() in allow_exts:
-                    findings.extend(audit_fn(child))
-        elif p.is_file():
-            findings.extend(audit_fn(p))
+                if child.is_file() and (
+                    child.name.startswith(".env")
+                    or child.name.endswith((".env", ".yml", ".yaml"))
+                ):
+                    files.append(child)
 
-    if args.format == "sarif":
-        payload = json.dumps(to_sarif(tool_name, tool_version, info_uri, findings), indent=2)
-    elif args.format == "json":
-        payload = json.dumps({"tool": tool_name, "count": len(findings), "findings": [asdict(f) for f in findings]}, indent=2)
+    findings: List[Finding] = []
+    for fpath in files:
+        findings.extend(audit_fn(fpath))
+
+    if args.format == "json":
+        payload = json.dumps({"tool": tool_name, "findings": [asdict(f) for f in findings]}, indent=2)
+    elif args.format == "sarif":
+        payload = json.dumps(to_sarif(tool_name, findings, rule_catalog), indent=2)
     else:
-        payload = "PASS: No security misconfigurations detected." if not findings else "\n".join(
-            f"[{f.severity.upper()}] {f.rule_id} {f.file}:{f.line} — {f.title} ({f.evidence})\n  Fix: {f.remediation}" for f in findings
-        )
+        if not findings:
+            payload = "PASS: No security misconfigurations detected."
+        else:
+            payload = "\n".join(
+                f"[{f.severity.upper()}] {f.rule_id} {f.file}:{f.line} — {f.title} ({f.evidence})"
+                for f in findings
+            )
+
     if args.out:
-        Path(args.out).write_text(payload + "\n", encoding="utf-8")
+        Path(args.out).write_text(payload, encoding="utf-8")
     else:
         print(payload)
-    if args.fail_on != "none" and any(SEVERITY_ORDER.get(f.severity, 0) >= SEVERITY_ORDER[args.fail_on] for f in findings):
-        sys.exit(2)
+
+    if args.fail_on == "none":
+        return 0
+    thresh = SEV_ORDER[args.fail_on]
+    return 2 if any(SEV_ORDER.get(f.severity, 0) >= thresh for f in findings) else 0
+
+
+RULE_CATALOG = {
+    "REDASH-001": ("critical", "Missing or weak REDASH_COOKIE_SECRET", "CWE-798"),
+    "REDASH-002": ("critical", "Missing or weak REDASH_SECRET_KEY", "CWE-798"),
+    "REDASH-003": ("high", "Private IP SSRF block disabled (REDASH_ENFORCE_PRIVATE_IP_BLOCK)", "CWE-918"),
+    "REDASH-004": ("high", "REDASH_HOST uses plaintext HTTP on non-loopback host", "CWE-319"),
+    "REDASH-005": ("high", "HTTPS enforcement disabled (REDASH_ENFORCE_HTTPS)", "CWE-319"),
+    "REDASH-006": ("high", "Insecure session cookie (REDASH_COOKIE_SECURE)", "CWE-614"),
+    "REDASH-007": ("medium", "Password login enabled without explicit lock-down", "CWE-287"),
+    "REDASH-008": ("high", "PostgreSQL TLS disabled in REDASH_DATABASE_URL", "CWE-319"),
+    "REDASH-009": ("medium", "Docker Compose port exposed on 0.0.0.0 / wildcard host", "CWE-668"),
+    "REDASH-010": ("medium", "Unpinned Redash container image tag (:latest or untagged)", "CWE-1104"),
+}
 
 
 def audit_file(path: Path) -> List[Finding]:
-    env, is_yaml, text = parse_env_or_compose(path)
-    fname = str(path)
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    scopes, ports, images = parse_env_or_compose_scoped(raw)
     findings: List[Finding] = []
-    add = lambda rid, sev, t, ln, ev, rem, cwe, ref="": findings.append(Finding(rid, sev, t, fname, ln, ev, rem, cwe, ref))
+    fstr = str(path)
 
-    if "REDASH_COOKIE_SECRET" not in env or is_placeholder_secret(env["REDASH_COOKIE_SECRET"][0]):
-        ln = env["REDASH_COOKIE_SECRET"][1] if "REDASH_COOKIE_SECRET" in env else 1
-        add("REDASH-001", "critical", "Missing or weak REDASH_COOKIE_SECRET", ln, "Weak/missing REDASH_COOKIE_SECRET", "Generate 32-byte key via `pwgen -1s 32` or `openssl rand -hex 32`.", "CWE-798")
-    if "REDASH_SECRET_KEY" in env and is_placeholder_secret(env["REDASH_SECRET_KEY"][0]):
-        add("REDASH-002", "critical", "Weak REDASH_SECRET_KEY (encrypts data-source credentials)", env["REDASH_SECRET_KEY"][1], "Weak REDASH_SECRET_KEY", "Set unique high-entropy REDASH_SECRET_KEY distinct from REDASH_COOKIE_SECRET.", "CWE-798")
-    if "REDASH_COOKIE_SECRET" in env and "REDASH_SECRET_KEY" in env and env["REDASH_COOKIE_SECRET"][0] == env["REDASH_SECRET_KEY"][0]:
-        add("REDASH-003", "high", "REDASH_COOKIE_SECRET and REDASH_SECRET_KEY reuse identical value", env["REDASH_SECRET_KEY"][1], "Key reuse", "Use independent random keys for session signing vs DB encryption.", "CWE-321")
-    if "REDASH_ALLOW_SCRIPTS_IN_USER_INPUT" in env and env["REDASH_ALLOW_SCRIPTS_IN_USER_INPUT"][0].lower() in ("true", "1"):
-        add("REDASH-004", "critical", "User HTML scripts allowed (Stored XSS)", env["REDASH_ALLOW_SCRIPTS_IN_USER_INPUT"][1], "REDASH_ALLOW_SCRIPTS_IN_USER_INPUT=true", "Set REDASH_ALLOW_SCRIPTS_IN_USER_INPUT=false.", "CWE-79")
-    if "REDASH_ENFORCE_HTTPS" in env and env["REDASH_ENFORCE_HTTPS"][0].lower() in ("false", "0"):
-        add("REDASH-005", "high", "HTTPS enforcement disabled", env["REDASH_ENFORCE_HTTPS"][1], "REDASH_ENFORCE_HTTPS=false", "Set REDASH_ENFORCE_HTTPS=true behind TLS proxy.", "CWE-319")
-    if "REDASH_ENFORCE_PRIVATE_IP_BLOCK" in env and env["REDASH_ENFORCE_PRIVATE_IP_BLOCK"][0].lower() in ("false", "0"):
-        add("REDASH-006", "critical", "SSRF private-IP blocking disabled", env["REDASH_ENFORCE_PRIVATE_IP_BLOCK"][1], "REDASH_ENFORCE_PRIVATE_IP_BLOCK=false", "Keep REDASH_ENFORCE_PRIVATE_IP_BLOCK=true to block cloud metadata/internal SSRF.", "CWE-918")
-    if "REDASH_CORS_ACCESS_CONTROL_ALLOW_ORIGIN" in env and "*" in env["REDASH_CORS_ACCESS_CONTROL_ALLOW_ORIGIN"][0]:
-        add("REDASH-007", "high", "Wildcard CORS origin configured", env["REDASH_CORS_ACCESS_CONTROL_ALLOW_ORIGIN"][1], "Wildcard CORS", "Restrict CORS origin to explicit HTTPS hostnames.", "CWE-942")
-    if "REDASH_HOST" in env and is_non_loopback_http(env["REDASH_HOST"][0]):
-        add("REDASH-008", "high", "Plaintext HTTP REDASH_HOST", env["REDASH_HOST"][1], env["REDASH_HOST"][0], "Use https:// for REDASH_HOST.", "CWE-319")
-    if "REDASH_PASSWORD_LOGIN_ENABLED" in env and env["REDASH_PASSWORD_LOGIN_ENABLED"][0].lower() in ("true", "1") and "REDASH_SAML_METADATA_URL" in env:
-        add("REDASH-009", "medium", "Local password login still enabled alongside SAML SSO", env["REDASH_PASSWORD_LOGIN_ENABLED"][1], "Password login + SAML", "Disable password login when enforcing SSO.", "CWE-287")
-    if is_yaml:
-        for idx, raw in enumerate(text.splitlines(), start=1):
-            if re.search(r"image:\s*redash/redash:latest\b", raw):
-                add("REDASH-010", "medium", "Unpinned redash:latest image", idx, raw.strip(), "Pin a patched release tag.", "CWE-1104")
+    for scope_name, env in scopes:
+        pfx = f"[{scope_name}] " if scope_name != "dotenv" else ""
+        if "REDASH_COOKIE_SECRET" not in env or is_placeholder_secret(env["REDASH_COOKIE_SECRET"][0]):
+            ln = env["REDASH_COOKIE_SECRET"][1] if "REDASH_COOKIE_SECRET" in env else 1
+            findings.append(Finding("REDASH-001", "critical", "Missing or weak REDASH_COOKIE_SECRET", fstr, ln, f"{pfx}REDASH_COOKIE_SECRET", "Set >=32-char random REDASH_COOKIE_SECRET (CVE-2026-77371).", "CWE-798", "CVE-2026-77371"))
+        if "REDASH_SECRET_KEY" not in env or is_placeholder_secret(env["REDASH_SECRET_KEY"][0]):
+            ln = env["REDASH_SECRET_KEY"][1] if "REDASH_SECRET_KEY" in env else 1
+            findings.append(Finding("REDASH-002", "critical", "Missing or weak REDASH_SECRET_KEY", fstr, ln, f"{pfx}REDASH_SECRET_KEY", "Set >=32-char random REDASH_SECRET_KEY to encrypt data source credentials.", "CWE-798", "CVE-2026-77371"))
+        if "REDASH_ENFORCE_PRIVATE_IP_BLOCK" in env:
+            eff, _ = expand_compose_default(env["REDASH_ENFORCE_PRIVATE_IP_BLOCK"][0])
+            if eff.lower() in ("false", "0", "no", "off"):
+                findings.append(Finding("REDASH-003", "high", "Private IP SSRF block disabled", fstr, env["REDASH_ENFORCE_PRIVATE_IP_BLOCK"][1], f"{pfx}REDASH_ENFORCE_PRIVATE_IP_BLOCK={eff}", "Set REDASH_ENFORCE_PRIVATE_IP_BLOCK=true (CVE-2026-76083).", "CWE-918", "CVE-2026-76083"))
+        if "REDASH_HOST" in env and is_non_loopback_http(env["REDASH_HOST"][0]):
+            findings.append(Finding("REDASH-004", "high", "REDASH_HOST uses plaintext HTTP", fstr, env["REDASH_HOST"][1], f"{pfx}REDASH_HOST={env['REDASH_HOST'][0]}", "Use https:// for public REDASH_HOST.", "CWE-319"))
+        if "REDASH_ENFORCE_HTTPS" in env:
+            eff, _ = expand_compose_default(env["REDASH_ENFORCE_HTTPS"][0])
+            if eff.lower() in ("false", "0", "no", "off"):
+                findings.append(Finding("REDASH-005", "high", "HTTPS enforcement disabled", fstr, env["REDASH_ENFORCE_HTTPS"][1], f"{pfx}REDASH_ENFORCE_HTTPS={eff}", "Set REDASH_ENFORCE_HTTPS=true.", "CWE-319"))
+        if "REDASH_COOKIE_SECURE" in env:
+            eff, _ = expand_compose_default(env["REDASH_COOKIE_SECURE"][0])
+            if eff.lower() in ("false", "0", "no", "off"):
+                findings.append(Finding("REDASH-006", "high", "Insecure session cookie", fstr, env["REDASH_COOKIE_SECURE"][1], f"{pfx}REDASH_COOKIE_SECURE={eff}", "Set REDASH_COOKIE_SECURE=true.", "CWE-614"))
+        if "REDASH_DATABASE_URL" in env:
+            eff, _ = expand_compose_default(env["REDASH_DATABASE_URL"][0])
+            if "sslmode=disable" in eff.lower():
+                findings.append(Finding("REDASH-008", "high", "PostgreSQL TLS disabled", fstr, env["REDASH_DATABASE_URL"][1], f"{pfx}REDASH_DATABASE_URL contains sslmode=disable", "Use sslmode=require or verify-full.", "CWE-319"))
+
+    for spec, ln in ports:
+        findings.append(Finding("REDASH-009", "medium", "Compose port exposed on wildcard interface", fstr, ln, f"ports: {spec}", "Bind to 127.0.0.1:<port>:<port> behind a reverse proxy.", "CWE-668"))
+    for img, ln in images:
+        if re.match(r"^(?:[\w.-]+/)?redash/redash(?::latest)?$", img):
+            findings.append(Finding("REDASH-010", "medium", "Unpinned Redash image tag", fstr, ln, f"image: {img}", "Pin Redash image to an immutable release tag >=26.9.0 or digest.", "CWE-1104"))
     return findings
 
 
 if __name__ == "__main__":
-    run_cli("redash-security-auditor", "1.0.0", "https://redash.io/help/open-source/admin-guide/env-vars-settings", audit_file)
+    raise SystemExit(run_cli("redash-security-auditor", audit_file, RULE_CATALOG))

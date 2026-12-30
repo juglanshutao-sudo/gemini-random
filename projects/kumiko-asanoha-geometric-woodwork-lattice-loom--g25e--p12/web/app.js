@@ -39,7 +39,7 @@
         out.push({
           x1: (v[0] + a[0]) / 2, y1: (v[1] + a[1]) / 2,
           x2: (v[0] + b[0]) / 2, y2: (v[1] + b[1]) / 2,
-          role: "bridge", bevel: 67.5,
+          role: "bridge", bevel: 60,
         });
       });
     }
@@ -108,7 +108,7 @@
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvas.width} ${canvas.height}">`,
       `<rect width="100%" height="100%" fill="${wood.bg}"/>`,
       ...currentStrips.map(
-        (s) => `<line x1="${s.x1.toFixed(1)}" y1="${s.y1.toFixed(1)}" x2="${s.x2.toFixed(1)}" y2="${s.y2.toFixed(1)}" stroke="${s.role === "frame" ? wood.frame : wood.infill}" stroke-width="${kerfRange.value}" stroke-linecap="round"/>`
+        (s) => `<line x1="${s.x1.toFixed(1)}" y1="${s.y1.toFixed(1)}" x2="${s.x2.toFixed(1)}" y2="${s.y2.toFixed(1)}" stroke="${s.role === "frame" ? wood.frame : wood.infill}" stroke-width="${s.role === "frame" ? (Number(kerfRange.value) * 1.25).toFixed(2) : kerfRange.value}" stroke-linecap="round"/>`
       ),
       "</svg>",
     ];
@@ -117,6 +117,7 @@
     a.href = URL.createObjectURL(blob);
     a.download = `kumiko-${patternSel.value}.svg`;
     a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
 
   [patternSel, woodSel, sideRange, kerfRange].forEach((el) => el.addEventListener("input", redraw));

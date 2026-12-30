@@ -42,6 +42,7 @@
         const [b, a0] = simplex;
         const ab = sub(b, a0), ao = [-a0[0], -a0[1]];
         d = triple(ab, ao, ab);
+        if (Math.hypot(d[0], d[1]) < 1e-9) { if (dot(a0, b) <= 1e-9) return { hit: true, simplex }; d = [-ab[1], ab[0]]; }
       } else {
         const [c, b, a0] = simplex;
         const ab = sub(b, a0), ac = sub(c, a0), ao = [-a0[0], -a0[1]];

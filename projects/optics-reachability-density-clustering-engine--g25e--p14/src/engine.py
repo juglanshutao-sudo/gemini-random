@@ -1,10 +1,10 @@
-"""Pure-Python OPTICS (Ordering Points To Identify the Clustering Structure) engine."""
+"""Pure-Python OPTICS (Ordering Points To Identify the Clustering Structure, Ankerst et al. 1999)."""
 from __future__ import annotations
 
 import heapq
 import math
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Sequence, Tuple
 
 
 @dataclass
@@ -16,11 +16,13 @@ class OPTICSResult:
 
 
 def _euclid(a: Sequence[float], b: Sequence[float]) -> float:
+    if len(a) != len(b):
+        raise ValueError(f"Point dimension mismatch: {len(a)} vs {len(b)}")
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
 
 
 class OPTICS:
-    """OPTICS density-based ordering and cluster extraction (Ankerst et al., 1999)."""
+    """OPTICS density-based ordering and cluster extraction."""
 
     def __init__(self, min_samples: int = 4, max_eps: float = float("inf")):
         if min_samples < 2:
@@ -32,8 +34,11 @@ class OPTICS:
         n = len(points)
         if n == 0:
             return OPTICSResult([], [], [], [])
+        dim = len(points[0])
+        for p in points:
+            if len(p) != dim:
+                raise ValueError("All points must have the same dimensionality.")
 
-        # Pairwise distance matrix
         dist = [[0.0] * n for _ in range(n)]
         for i in range(n):
             for j in range(i + 1, n):
@@ -41,7 +46,6 @@ class OPTICS:
                 dist[i][j] = d
                 dist[j][i] = d
 
-        # Core distances
         core = [float("inf")] * n
         neighbors_cache: List[List[int]] = []
         for i in range(n):
@@ -77,24 +81,20 @@ class OPTICS:
             seeds: List[Tuple[float, int]] = []
             update_seeds(i, seeds)
             while seeds:
-                r_val, q = heapq.heappop(seeds)
+                _, q = heapq.heappop(seeds)
                 if processed[q]:
                     continue
                 processed[q] = True
                 ordering.append(q)
                 update_seeds(q, seeds)
 
-        return OPTICSResult(
-            ordering=ordering,
-            reachability=reach,
-            core_distances=core,
-            predecessors=pred,
-        )
+        return OPTICSResult(ordering=ordering, reachability=reach, core_distances=core, predecessors=pred)
 
     @staticmethod
     def extract_dbscan(result: OPTICSResult, eps: float) -> List[int]:
-        """Extract flat DBSCAN-equivalent clusters at threshold eps (-1 = noise)."""
         n = len(result.ordering)
+        if sorted(result.ordering) != list(range(n)):
+            raise ValueError("Invalid OPTICS ordering permutation.")
         labels = [-1] * n
         cluster_id = -1
         for idx in result.ordering:
@@ -114,43 +114,60 @@ class OPTICS:
         xi: float = 0.05,
         min_cluster_size: int = 4,
     ) -> List[Tuple[int, int]]:
-        """Extract variable-density cluster intervals (start_pos, end_pos) in reachability plot."""
-        ordered_r = [result.reachability[i] for i in result.ordering]
-        n = len(ordered_r)
+        """V2 Fix (R5 P0): Ankerst et al. (1999) Xi extraction with mib tracking (never spans inf spikes)."""
+        r_plot = [result.reachability[i] for i in result.ordering]
+        n = len(r_plot)
         if n < min_cluster_size:
             return []
+        finite_vals = [v for v in r_plot if not math.isinf(v)]
+        if not finite_vals:
+            return []
+        cap = max(finite_vals) * 10.0 + 1.0
+        # Append sentinel cap at end to close trailing valley
+        r = [cap if math.isinf(v) else v for v in r_plot] + [cap]
 
-        def is_steep_down(pos: int) -> bool:
-            if pos + 1 >= n:
-                return False
-            r_cur, r_nxt = ordered_r[pos], ordered_r[pos + 1]
-            if math.isinf(r_cur) and not math.isinf(r_nxt):
-                return True
-            if math.isinf(r_cur) or math.isinf(r_nxt):
-                return False
-            return r_nxt <= r_cur * (1.0 - xi)
+        def steep_down(i: int) -> bool:
+            return r[i + 1] <= r[i] * (1.0 - xi)
 
-        def is_steep_up(pos: int) -> bool:
-            if pos + 1 >= n:
-                return False
-            r_cur, r_nxt = ordered_r[pos], ordered_r[pos + 1]
-            if not math.isinf(r_cur) and math.isinf(r_nxt):
-                return True
-            if math.isinf(r_cur) or math.isinf(r_nxt):
-                return False
-            return r_cur <= r_nxt * (1.0 - xi)
+        def steep_up(i: int) -> bool:
+            return r[i] <= r[i + 1] * (1.0 - xi)
 
         clusters: List[Tuple[int, int]] = []
-        sd_starts: List[int] = []
-        for pos in range(n - 1):
-            if is_steep_down(pos):
-                sd_starts.append(pos)
-            elif is_steep_up(pos) and sd_starts:
-                start = sd_starts.pop()
-                if (pos - start + 1) >= min_cluster_size:
-                    clusters.append((start, pos))
-        if sd_starts:
-            start = sd_starts[0]
-            if (n - 1 - start + 1) >= min_cluster_size:
-                clusters.append((start, n - 1))
+        # Each SDA entry: [start_idx, start_reach, mib]
+        sdas: List[List[float]] = []
+        mib = 0.0
+        i = 0
+        while i < n:
+            mib = max(mib, r[i])
+            if steep_down(i):
+                # Filter SDAs violated by mib
+                sdas = [s for s in sdas if s[1] * (1.0 - xi) >= mib]
+                for s in sdas:
+                    s[2] = max(s[2], mib)
+                start = i
+                while i + 1 < n and steep_down(i + 1):
+                    i += 1
+                sdas.append([float(start), r[start], 0.0])
+                mib = r[i + 1]
+                i += 1
+            elif steep_up(i):
+                sdas = [s for s in sdas if s[1] * (1.0 - xi) >= mib]
+                for s in sdas:
+                    s[2] = max(s[2], mib)
+                end = i
+                while i + 1 < n and steep_up(i + 1):
+                    i += 1
+                    end = i
+                end_reach = r[end + 1]
+                for s in reversed(sdas):
+                    s_idx, s_reach, s_mib = int(s[0]), s[1], s[2]
+                    if end_reach * (1.0 - xi) >= s_mib and (end - s_idx + 1) >= min_cluster_size:
+                        # Exclude infinite-reachability spikes inside the valley
+                        if all(not math.isinf(r_plot[k]) for k in range(s_idx + 1, end + 1)):
+                            clusters.append((s_idx, end))
+                            break
+                mib = r[end + 1]
+                i = end + 1
+            else:
+                i += 1
         return clusters

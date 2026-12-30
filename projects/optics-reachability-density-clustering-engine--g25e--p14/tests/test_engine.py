@@ -26,7 +26,9 @@ class TestOPTICS(unittest.TestCase):
         pts = tight + loose
         res = OPTICS(min_samples=3).fit(pts)
         valleys = OPTICS.extract_xi_valleys(res, xi=0.15, min_cluster_size=4)
-        self.assertGreaterEqual(len(valleys), 1)
+        self.assertEqual(len(valleys), 2)
+        for s, e in valleys:
+            self.assertTrue(all(not math.isinf(res.reachability[res.ordering[k]]) for k in range(s + 1, e + 1)))
         self.assertTrue(all(not math.isnan(r) for r in res.reachability))
 
     def test_invalid_min_samples(self):

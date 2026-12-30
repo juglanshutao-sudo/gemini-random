@@ -196,6 +196,6 @@ BUILTIN_PUZZLES: List[GalaxyPuzzle] = [
         name="6x6 Nebulae",
         rows=6,
         cols=6,
-        centers=((1, 1), (0, 6), (2, 10), (5, 5), (8, 1), (9, 9), (10, 4)),
+        centers=((1, 2), (2, 7), (3, 10), (5, 2), (9, 1), (8, 7), (9, 10), (9, 4)),
     ),
 ]

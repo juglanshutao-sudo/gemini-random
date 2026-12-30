@@ -3,6 +3,7 @@
   const PUZZLES = [
     { name: "4x4 Starter Quartet", rows: 4, cols: 4, centers: [[1, 1], [1, 5], [5, 1], [5, 5]] },
     { name: "5x5 Spiral Cross", rows: 5, cols: 5, centers: [[4, 4], [0, 3], [3, 8], [8, 5], [5, 0]] },
+    { name: "6x6 Nebulae", rows: 6, cols: 6, centers: [[1, 2], [2, 7], [3, 10], [5, 2], [9, 1], [8, 7], [9, 10], [9, 4]] },
   ];
 
   const boardEl = document.getElementById("board");
@@ -14,13 +15,24 @@
   let puzzle = PUZZLES[0];
   let activeG = 0;
   let grid = [];
+  let locked = new Set();
+
+  function centerCells(cr2, cc2) {
+    const rs = cr2 % 2 === 0 ? [cr2 / 2] : [Math.floor(cr2 / 2), Math.floor(cr2 / 2) + 1];
+    const cs = cc2 % 2 === 0 ? [cc2 / 2] : [Math.floor(cc2 / 2), Math.floor(cc2 / 2) + 1];
+    const out = [];
+    rs.forEach((r) => cs.forEach((c) => out.push([r, c])));
+    return out;
+  }
 
   function initGrid() {
     grid = Array.from({ length: puzzle.rows }, () => Array(puzzle.cols).fill(-1));
+    locked = new Set();
     puzzle.centers.forEach(([cr2, cc2], g) => {
-      const rs = cr2 % 2 === 0 ? [cr2 / 2] : [Math.floor(cr2 / 2), Math.floor(cr2 / 2) + 1];
-      const cs = cc2 % 2 === 0 ? [cc2 / 2] : [Math.floor(cc2 / 2), Math.floor(cc2 / 2) + 1];
-      rs.forEach((r) => cs.forEach((c) => { grid[r][c] = g; }));
+      centerCells(cr2, cc2).forEach(([r, c]) => {
+        grid[r][c] = g;
+        locked.add(`${r},${c}`);
+      });
     });
   }
 
@@ -48,15 +60,19 @@
         const g = grid[r][c];
         if (g >= 0) cell.style.background = COLORS[g % COLORS.length];
         cell.addEventListener("click", () => {
+          if (locked.has(`${r},${c}`)) {
+            logEl.textContent = `Cell (${r},${c}) is a fixed galaxy center cell.`;
+            return;
+          }
           const [cr2, cc2] = puzzle.centers[activeG];
           const pr = cr2 - r;
           const pc = cc2 - c;
-          if (pr >= 0 && pr < puzzle.rows && pc >= 0 && pc < puzzle.cols) {
+          if (pr >= 0 && pr < puzzle.rows && pc >= 0 && pc < puzzle.cols && !locked.has(`${pr},${pc}`)) {
             grid[r][c] = activeG;
             grid[pr][pc] = activeG;
             renderBoard();
           } else {
-            logEl.textContent = `Cell (${r},${c}) has no in-bounds symmetric partner for Star ${activeG + 1}.`;
+            logEl.textContent = `Cell (${r},${c}) cannot pair symmetrically for Star ${activeG + 1}.`;
           }
         });
         boardEl.appendChild(cell);
@@ -74,19 +90,41 @@
     });
   }
 
+  // V2 Fix (R5 P0): Full validation including center-ownership, 180-deg symmetry, and BFS orthogonal connectivity
   function validate() {
-    for (let r = 0; r < puzzle.rows; r++) {
-      for (let c = 0; c < puzzle.cols; c++) {
+    const { rows, cols, centers } = puzzle;
+    const byG = Array.from({ length: centers.length }, () => []);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         const g = grid[r][c];
-        if (g < 0) return { ok: false, msg: `Cell (${r},${c}) is unassigned.` };
-        const [cr2, cc2] = puzzle.centers[g];
+        if (g < 0 || g >= centers.length) return { ok: false, msg: `Cell (${r},${c}) is unassigned.` };
+        byG[g].push([r, c]);
+        const [cr2, cc2] = centers[g];
         const pr = cr2 - r, pc = cc2 - c;
-        if (pr < 0 || pr >= puzzle.rows || pc < 0 || pc >= puzzle.cols || grid[pr][pc] !== g) {
+        if (pr < 0 || pr >= rows || pc < 0 || pc >= cols || grid[pr][pc] !== g) {
           return { ok: false, msg: `Symmetry broken at (${r},${c}) for Galaxy ${g + 1}.` };
         }
       }
     }
-    return { ok: true, msg: "All cells covered with 180° rotational symmetry!" };
+    for (let g = 0; g < centers.length; g++) {
+      for (const [r0, c0] of centerCells(centers[g][0], centers[g][1])) {
+        if (grid[r0][c0] !== g) return { ok: false, msg: `Center cell (${r0},${c0}) not owned by Galaxy ${g + 1}.` };
+      }
+      const cells = byG[g];
+      if (cells.length === 0) return { ok: false, msg: `Galaxy ${g + 1} is empty.` };
+      const cellSet = new Set(cells.map(([r, c]) => `${r},${c}`));
+      const q = [cells[0]];
+      const seen = new Set([`${cells[0][0]},${cells[0][1]}`]);
+      while (q.length > 0) {
+        const [cr, cc] = q.shift();
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const k = `${cr + dr},${cc + dc}`;
+          if (cellSet.has(k) && !seen.has(k)) { seen.add(k); q.push([cr + dr, cc + dc]); }
+        }
+      }
+      if (seen.size !== cells.length) return { ok: false, msg: `Galaxy ${g + 1} is disconnected.` };
+    }
+    return { ok: true, msg: "Valid! Full coverage, 180° symmetry, and orthogonal connectivity verified." };
   }
 
   function solveCSP() {
@@ -122,7 +160,7 @@
     const solved = dfs();
     renderBoard();
     pillEl.textContent = solved ? "Solved by CSP" : "No solution found";
-    logEl.textContent = solved ? "Exact 180° symmetric partition found." : "Backtracker exhausted.";
+    logEl.textContent = solved ? "Exact 180° symmetric connected partition found." : "Backtracker exhausted.";
   }
 
   PUZZLES.forEach((p, idx) => {

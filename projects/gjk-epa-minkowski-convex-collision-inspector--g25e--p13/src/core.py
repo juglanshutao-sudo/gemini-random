@@ -101,6 +101,9 @@ def _handle_simplex(simplex: List[Vec2], d_box: List[Vec2]) -> bool:
         ao = neg(a)
         perp = triple_product(ab, ao, ab)
         if abs(perp[0]) < 1e-12 and abs(perp[1]) < 1e-12:
+            # Origin lies on segment AB if dot(a, b) <= 0
+            if dot(a, b) <= 1e-12:
+                return True
             perp = (-ab[1], ab[0])
         d_box[0] = perp
         return False
@@ -164,7 +167,7 @@ def epa_mtv(poly_a: List[Vec2], poly_b: List[Vec2], simplex: List[Vec2], max_ite
 
         sup = minkowski_support(poly_a, poly_b, best_normal)
         sup_dist = dot(sup, best_normal)
-        if sup_dist - best_dist < 1e-6:
+        if sup_dist - best_dist < 1e-6 or any(math.hypot(sup[0] - v[0], sup[1] - v[1]) < 1e-9 for v in polytope):
             return best_normal, max(best_dist, 0.0)
         polytope.insert(best_idx, sup)
 

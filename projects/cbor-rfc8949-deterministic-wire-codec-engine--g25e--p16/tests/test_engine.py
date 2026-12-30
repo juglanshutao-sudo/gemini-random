@@ -51,5 +51,23 @@ class TestCBORRFC8949(unittest.TestCase):
             loads(bytes.fromhex("644945"))
 
 
+    def test_strict_canonical_rejects_indefinite_noncanonical_float_and_dup_keys(self):
+        # Indefinite array rejected in strict mode
+        with self.assertRaises(CBORDecodeError):
+            loads(bytes.fromhex("9f0102ff"), strict_canonical=True)
+        # Non-canonical float32 for 1.5 (should be float16 f93e00)
+        with self.assertRaises(CBORDecodeError):
+            loads(bytes.fromhex("fa3fc00000"), strict_canonical=True)
+        # Non-canonical NaN payload f97e01
+        with self.assertRaises(CBORDecodeError):
+            loads(bytes.fromhex("f97e01"), strict_canonical=True)
+        # Nested indefinite bstr forbidden even in non-strict mode (RFC 8949 §3.2.3)
+        with self.assertRaises(CBORDecodeError):
+            loads(bytes.fromhex("5f5f4161ffff"))
+        # Duplicate key in indefinite map rejected
+        with self.assertRaises(CBORDecodeError):
+            loads(bytes.fromhex("bf616101616102ff"))
+
+
 if __name__ == "__main__":
     unittest.main()

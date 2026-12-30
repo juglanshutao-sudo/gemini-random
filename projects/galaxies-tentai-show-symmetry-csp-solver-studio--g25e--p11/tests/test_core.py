@@ -31,5 +31,17 @@ class TestGalaxiesCSP(unittest.TestCase):
         self.assertEqual(solve_galaxies(p), [])
 
 
+    def test_reject_disconnected_symmetric_galaxy_and_solve_6x6(self):
+        p = GalaxyPuzzle("2x4", 2, 4, centers=((1, 3), (1, 1), (1, 5)))
+        # Galaxy 0 owns (0,0),(1,3) symmetrically around (1,3), disconnected across galaxies 1 and 2
+        bad = [[0, 1, 2, 0], [0, 1, 2, 0]]
+        ok, _ = validate_solution(p, bad)
+        self.assertFalse(ok)
+        sols6 = solve_galaxies(BUILTIN_PUZZLES[2], max_solutions=1)
+        self.assertEqual(len(sols6), 1)
+        ok6, msg6 = validate_solution(BUILTIN_PUZZLES[2], sols6[0])
+        self.assertTrue(ok6, msg6)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,5 +32,16 @@ class TestGJKEPA(unittest.TestCase):
         self.assertEqual(len(hull), 4)
 
 
+    def test_touching_boundary_and_concentric_polygons(self):
+        a = square(0.0, 0.0, 1.0)
+        b_touch = square(2.0, 0.0, 1.0)
+        res_touch = inspect_collision(a, b_touch)
+        self.assertTrue(res_touch.colliding)
+        self.assertAlmostEqual(res_touch.penetration_depth, 0.0, places=4)
+        res_same = inspect_collision(a, a)
+        self.assertTrue(res_same.colliding)
+        self.assertAlmostEqual(res_same.penetration_depth, 2.0, places=4)
+
+
 if __name__ == "__main__":
     unittest.main()

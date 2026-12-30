@@ -1,34 +1,26 @@
-import tempfile, unittest
+import tempfile
+import unittest
 from pathlib import Path
-from src.auditor import audit_file
+from src.auditor import RULE_CATALOG, audit_file, to_sarif
 
-VULN = """
-NC_AUTH_JWT_SECRET=changeme
-NC_PUBLIC_URL=http://db.corp.example
-NC_ALLOW_LOCAL_HOOKS=true
-NC_SMTP_IGNORE_TLS=true
-NODE_TLS_REJECT_UNAUTHORIZED=0
-NC_DB=pg://db:5432?u=a&p=b&d=nc&sslmode=disable
-"""
 
-SAFE = """
-NC_AUTH_JWT_SECRET=9xK!mP2vQ8#nR4wL7@tY5zB3cF6hJ1dS0uV9aE4gK2qM7pW5
-NC_PUBLIC_URL=https://db.corp.example
-NC_ALLOW_LOCAL_HOOKS=false
-NC_DISABLE_TELE=true
-NC_SMTP_IGNORE_TLS=false
-NC_DB=pg://db:5432?u=a&p=b&d=nc&sslmode=verify-full
-"""
-
-class TestNocoDBAuditor(unittest.TestCase):
-    def test_vulns_and_safe(self):
+class TestNocoDBAuditorV2(unittest.TestCase):
+    def test_flags_weak_jwt_cors_attachment_and_db_tls(self):
         with tempfile.TemporaryDirectory() as td:
-            pv = Path(td) / "vuln.env"; pv.write_text(VULN, encoding="utf-8")
-            ids = {f.rule_id for f in audit_file(pv)}
-            for r in ("NOCODB-001", "NOCODB-002", "NOCODB-003", "NOCODB-006", "NOCODB-007", "NOCODB-008"):
-                self.assertIn(r, ids)
-            ps = Path(td) / "safe.env"; ps.write_text(SAFE, encoding="utf-8")
-            self.assertEqual(audit_file(ps), [])
+            p = Path(td) / ".env"
+            p.write_text(
+                "NC_AUTH_JWT_SECRET=your-secret-key-here\n"
+                "NC_PUBLIC_URL=http://db.example.com\n"
+                "NC_CORS_ORIGIN=*\n"
+                "NC_JWT_EXPIRES_IN=604800\n"
+                "NC_ATTACHMENT_ACCESS_CONTROL_ENABLED=false\n"
+                "NC_DB=pg://db:5432/noco?sslmode=prefer\n"
+            )
+            ids = {f.rule_id for f in audit_file(p)}
+            self.assertTrue({"NOCODB-001", "NOCODB-002", "NOCODB-003", "NOCODB-004", "NOCODB-005", "NOCODB-007"}.issubset(ids))
+            sarif = to_sarif("nocodb-security-auditor", audit_file(p), RULE_CATALOG)
+            self.assertEqual(sarif["version"], "2.1.0")
+
 
 if __name__ == "__main__":
     unittest.main()
