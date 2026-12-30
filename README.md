@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 256 / 256，探索 64，真实需求 80）
+## 作品总览（已完成 272 / 272，探索 68，真实需求 85）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -123,6 +123,22 @@
 | P14 | `黑体辐射普朗克定律、维恩位移与斯特藩-玻尔兹曼实验室` | F (交互式科普与教学实验) | 常规 | V3 | 已完成 | 1 | `blackbody-planck-wien-lab--gem16c1--p14/` |
 | P15 | `探索研发：偏态小样本 95% 置信区间覆盖率 Bootstrap-t vs BCa vs Percentile vs Normal-t 实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `bootstrap-vs-normal-ci-skew-lab--gem16c1--p15/` |
 | P16 | `CHD 最小完美哈希函数（MPHF）零冲突引擎` | G (底层数据结构与系统内核) | 常规 | V3 | 已完成 | 1 | `bloomier-perfect-hash-mphf-engine--gem16c1--p16/` |
+| P01 | `Gosper Flowsnake 六边形空间填充曲线交互工作室` | A (生成艺术与分形几何) | 常规 | V3 | 已完成 | 1 | `gosper-flowsnake-fractal-studio--gem17d2--p01/` |
+| P02 | `模乘心形线 / 肾形线包络与光学焦散工作室` | A (生成艺术与分形几何) | 常规 | V3 | 已完成 | 1 | `epicycloid-cardioid-caustics-studio--gem17d2--p02/` |
+| P03 | `Hashiwokakero（数桥）谜题与回溯约束求解实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `hashiwokakero-bridges-solver-lab--gem17d2--p03/` |
+| P04 | `Nurikabe（数墙 / 岛屿与海洋）逻辑谜题与求解器` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `nurikabe-island-puzzle-studio--gem17d2--p04/` |
+| P05 | `Apache HTTPD 配置安全审计器（CIS Benchmark 对齐）` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `apache-httpd-sec-auditor--gem17d2--p05/` |
+| P06 | `GitLab CI/CD 流水线安全策略静态扫描器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `gitlab-ci-sec-policy-lint--gem17d2--p06/` |
+| P07 | `Traefik 静态 / 动态路由安全配置审计器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `traefik-router-sec-auditor--gem17d2--p07/` |
+| P08 | `WireGuard wg0.conf Peer 路由冲突与安全调试器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `wireguard-peer-config-debugger--gem17d2--p08/` |
+| P09 | `Rössler 奇异吸引子与倍周期分岔交互实验室` | D (非线性动力学与科学可视化) | 常规 | V3 | 已完成 | 1 | `rossler-strange-attractor-lab--gem17d2--p09/` |
+| P10 | `OpenSSH sshd_config 基线加固静态审计器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `openssh-sshd-sec-auditor--gem17d2--p10/` |
+| P11 | `探索研发：二维凸包 Andrew vs Graham vs Jarvis vs Quickhull 方向测试基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `convex-hull-graham-vs-andrew-jarvis-lab--gem17d2--p11/` |
+| P12 | `探索研发：截断 SVD vs 随机化 SVD（rSVD 幂迭代）低秩逼近基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `svd-truncated-vs-randomized-rsvd-lab--gem17d2--p12/` |
+| P13 | `探索研发：无损压缩 BWT+MTF+RLE vs LZ77 vs Zlib vs Raw RLE 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `bwt-mtf-vs-lz77-rle-compress-lab--gem17d2--p13/` |
+| P14 | `Chua 双涡卷混沌电路 RK4 仿真与相图实验室` | D (非线性动力学与科学可视化) | 常规 | V3 | 已完成 | 1 | `chua-double-scroll-circuit-lab--gem17d2--p14/` |
+| P15 | `探索研发：最小生成树 Kruskal vs Prim(Heap/Dense) vs Borůvka 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `kruskal-vs-prim-boruvka-mst-lab--gem17d2--p15/` |
+| P16 | `Roaring Bitmap 混合容器集合运算引擎（Array / Bitset / Run）` | F (高性能数据结构与系统工具) | 常规 | V3 | 已完成 | 1 | `roaring-bitmap-set-ops-engine--gem17d2--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

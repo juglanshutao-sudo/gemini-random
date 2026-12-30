@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Rössler Strange Attractor & Period-Doubling Lab</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; min-height: 100vh; }
+  aside { width: 300px; padding: 18px; background: #111827; border-right: 1px solid #1f2937; display: flex; flex-direction: column; gap: 12px; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  canvas { background: #030712; border: 1px solid #334155; border-radius: 8px; }
+  label { font-size: 13px; color: #94a3b8; display: flex; justify-content: space-between; }
+  input[type=range], select { width: 100%; margin-top: 4px; }
+  .stat { background: #1e293b; padding: 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.6; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #38bdf8; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Rössler Attractor Lab</h1>
+    <div style="font-size:12px;color:#94a3b8">x' = −y−z, y' = x+ay, z' = b+z(x−c)</div>
+  </div>
+  <div>
+    <label><span>Regime Preset (a=0.2, b=0.2)</span></label>
+    <select id="preset">
+      <option value="2.5">Period-1 Limit Cycle (c = 2.5)</option>
+      <option value="3.5">Period-2 Doubling (c = 3.5)</option>
+      <option value="4.1">Period-4 Cascade (c = 4.1)</option>
+      <option value="5.7" selected>Classic Strange Attractor (c = 5.7)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Parameter c</span><b id="cVal">5.70</b></label>
+    <input id="paramC" type="range" min="2.0" max="6.5" step="0.05" value="5.7">
+  </div>
+  <div>
+    <label><span>View Yaw (°)</span><b id="yawVal">35°</b></label>
+    <input id="yaw" type="range" min="0" max="360" value="35">
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="680"></canvas>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function rk4Step(x, y, z, dt, a, b, c) {
+  const f = (xx, yy, zz) => [-yy - zz, xx + a * yy, b + zz * (xx - c)];
+  const [k1x, k1y, k1z] = f(x, y, z);
+  const [k2x, k2y, k2z] = f(x + 0.5*dt*k1x, y + 0.5*dt*k1y, z + 0.5*dt*k1z);
+  const [k3x, k3y, k3z] = f(x + 0.5*dt*k2x, y + 0.5*dt*k2y, z + 0.5*dt*k2z);
+  const [k4x, k4y, k4z] = f(x + dt*k3x, y + dt*k3y, z + dt*k3z);
+  return [
+    x + (dt/6)*(k1x + 2*k2x + 2*k3x + k4x),
+    y + (dt/6)*(k1y + 2*k2y + 2*k3y + k4y),
+    z + (dt/6)*(k1z + 2*k2z + 2*k3z + k4z),
+  ];
+}
+
+function render() {
+  const a = 0.2, b = 0.2, c = parseFloat($('paramC').value);
+  const yaw = parseFloat($('yaw').value) * Math.PI / 180;
+  $('cVal').textContent = c.toFixed(2);
+  $('yawVal').textContent = $('yaw').value + '°';
+
+  let x = 1.0, y = 1.0, z = 0.1;
+  const dt = 0.02;
+  for (let i = 0; i < 4000; i++) [x, y, z] = rk4Step(x, y, z, dt, a, b, c);
+  const pts = [];
+  let maxZ = 0;
+  for (let i = 0; i < 9000; i++) {
+    [x, y, z] = rk4Step(x, y, z, dt, a, b, c);
+    if (z > maxZ) maxZ = z;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || Math.abs(x) > 1e4) break;
+    pts.push([x, y, z]);
+  }
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const scale = 22, cx = cv.width / 2, cy0 = cv.height * 0.62;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1, z1] = pts[i - 1], [x2, y2, z2] = pts[i];
+    const px1 = cx + (x1 * cy - y1 * sy) * scale;
+    const py1 = cy0 - (z1 * 0.85 - (x1 * sy + y1 * cy) * 0.35) * scale;
+    const px2 = cx + (x2 * cy - y2 * sy) * scale;
+    const py2 = cy0 - (z2 * 0.85 - (x2 * sy + y2 * cy) * 0.35) * scale;
+    const h = 195 + Math.min(130, z2 * 7);
+    ctx.strokeStyle = `hsla(${h}, 85%, 60%, 0.72)`;
+    ctx.beginPath(); ctx.moveTo(px1, py1); ctx.lineTo(px2, py2); ctx.stroke();
+  }
+  $('stats').innerHTML = `
+    <div>Parameters: <b>a=0.2, b=0.2, c=${c.toFixed(2)}</b></div>
+    <div>Peak z Excursion: <b>${maxZ.toFixed(2)}</b></div>
+    <div>Divergence ∇·F = a + x − c (dissipative on average)</div>
+  `;
+}
+
+$('preset').addEventListener('change', () => { $('paramC').value = $('preset').value; render(); });
+$('paramC').addEventListener('input', render);
+$('yaw').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

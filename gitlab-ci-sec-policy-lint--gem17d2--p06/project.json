@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "gitlab-ci-sec-policy-lint--gem17d2--p06",
+  "batch_id": "20261230-gem-17d2",
+  "name": "GitLab CI/CD 流水线安全策略静态扫描器",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "gitlab_ci_sec_lint.py",
+  "summary": "基于 PyYAML AST 的 .gitlab-ci.yml 安全策略扫描 CLI（规则 GLB-001 至 GLB-005），按 global/job 作用域精确检测未固定镜像、管道执行、硬编码凭据与不安全 DinD 配置。",
+  "references": [
+    {
+      "title": "OWASP Top 10 CI/CD Security Risks",
+      "url": "https://owasp.org/www-project-top-10-ci-cd-security-risks/"
+    },
+    {
+      "title": "GitLab CI/CD Security Best Practices & Pipeline Architecture",
+      "url": "https://docs.gitlab.com/ee/ci/yaml/"
+    },
+    {
+      "title": "GitLab Docker-in-Docker TLS Configuration Docs",
+      "url": "https://docs.gitlab.com/ee/ci/docker/using_docker_build.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（CRITICAL）：V1 中 GLB-003 用 '$' not in s 易被含 '$' 的硬编码密钥绕过；GLB-001 漏报带端口的未固定镜像（registry.local:5000/app）；正则剥离注释破坏引号内 '#'；GLB-004 跨 job 全局误报。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改用 PyYAML 结构化解析；GLB-003 仅放行严格合法 CI 变量引用；GLB-001 仅检查最后一个 '/' 后的 tag 分隔符；GLB-004 按单 job 与 global variables 合并作用域独立判定；覆盖隐藏安全模板 job，自测 0 误报全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "CI/CD 供应链攻击频发（未固定 :latest 镜像、curl|bash 远程执行、硬编码 glpat/AKIA 凭据、DinD 关闭 TLS 与安全扫描 job 设为 allow_failure: true 均属 OWASP Top 10 CI/CD Security Risks 核心风险）。"
+}

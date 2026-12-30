@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Epicycloid & Cardioid Modular Caustics Studio</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #090d16; color: #e2e8f0; display: flex; min-height: 100vh; }
+  aside { width: 310px; padding: 18px; background: #111827; border-right: 1px solid #1f2937; display: flex; flex-direction: column; gap: 12px; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  canvas { background: #030712; border: 1px solid #334155; border-radius: 50%; max-width: 100%; height: auto; }
+  label { font-size: 13px; color: #94a3b8; display: flex; justify-content: space-between; }
+  input[type=range], select { width: 100%; margin-top: 4px; }
+  .stat { background: #1e293b; padding: 10px; border-radius: 6px; font-size: 12.5px; line-height: 1.6; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: #f59e0b; }
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Modular Caustics Studio</h1>
+    <div style="font-size:12px;color:#94a3b8">Chord Envelope i → (k·i mod N) & Circular Mirror Caustics</div>
+  </div>
+  <div>
+    <label><span>Preset</span></label>
+    <select id="preset">
+      <option value="2">Cardioid (k = 2, 1 cusp)</option>
+      <option value="3">Nephroid (k = 3, 2 cusps)</option>
+      <option value="4">3-Cusp Epicycloid (k = 4)</option>
+      <option value="5">4-Cusp Epicycloid (k = 5)</option>
+      <option value="51">Star Interference (k = 51)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Multiplier k</span><b id="kVal">2.00</b></label>
+    <input id="mult" type="range" min="1.5" max="60" step="0.05" value="2">
+  </div>
+  <div>
+    <label><span>Modulus N (Circle Points)</span><b id="nVal">240</b></label>
+    <input id="modN" type="range" min="40" max="600" step="10" value="240">
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main>
+  <canvas id="cv" width="700" height="700"></canvas>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function render() {
+  const k = parseFloat($('mult').value);
+  const N = parseInt($('modN').value, 10);
+  $('kVal').textContent = k.toFixed(2);
+  $('nVal').textContent = N;
+
+  const cx = cv.width / 2, cy = cv.height / 2, R = cv.width * 0.45;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.lineWidth = 0.85;
+  for (let i = 0; i < N; i++) {
+    const a1 = (2 * Math.PI * i) / N - Math.PI / 2;
+    const j = (k * i) % N;
+    const a2 = (2 * Math.PI * j) / N - Math.PI / 2;
+    const hue = Math.round((i / N) * 260 + 20);
+    ctx.strokeStyle = `hsla(${hue}, 88%, 62%, 0.48)`;
+    ctx.beginPath();
+    ctx.moveTo(cx + R * Math.cos(a1), cy + R * Math.sin(a1));
+    ctx.lineTo(cx + R * Math.cos(a2), cy + R * Math.sin(a2));
+    ctx.stroke();
+  }
+
+  const cusps = Math.abs(k - 1);
+  const exactInt = Math.abs(k - Math.round(k)) < 1e-6;
+  $('stats').innerHTML = `
+    <div>Mapping: <b>i → (${k.toFixed(2)} · i) mod ${N}</b></div>
+    <div>Envelope Cusps |k − 1|: <b>${exactInt ? Math.round(cusps) : cusps.toFixed(2)}</b></div>
+    <div>Optical Analogy: <b>${Math.abs(k - 2) < 0.05 ? 'Point source on mirror rim (Cardioid)' : Math.abs(k - 3) < 0.05 ? 'Parallel rays in coffee cup (Nephroid)' : 'Generalized Epicycloid Envelope'}</b></div>
+  `;
+}
+
+$('preset').addEventListener('change', () => { $('mult').value = $('preset').value; render(); });
+$('mult').addEventListener('input', render);
+$('modN').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "bwt-mtf-vs-lz77-rle-compress-lab--gem17d2--p13",
+  "batch_id": "20261230-gem-17d2",
+  "name": "探索研发：无损压缩 BWT+MTF+RLE vs LZ77 vs Zlib vs Raw RLE 基准实验室",
+  "category": "E",
+  "category_name": "探索性算法与基准研究",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "compress_lab.py",
+  "summary": "12 种子可复现实验对比 BWT+MTF+RLE+Huffman、Zlib Deflate、LZ77 与 Raw RLE 在结构化日志、DNA 序列及均匀随机噪声（香农不可压缩下界）上的压缩比特率。",
+  "references": [
+    {
+      "title": "Burrows & Wheeler (1994) — A Block-Sorting Lossless Data Compression Algorithm (DEC SRC TR-124)",
+      "url": "https://www.hpl.hp.com/techreports/Compaq-DEC/SRC-RR-124.pdf"
+    },
+    {
+      "title": "Ziv & Lempel (1977) — A Universal Algorithm for Sequential Data Compression (IEEE Trans. Inf. Theory)",
+      "url": "https://ieeexplore.ieee.org/document/1055714"
+    },
+    {
+      "title": "Claude E. Shannon (1948) — A Mathematical Theory of Communication (Bell System Technical Journal)",
+      "url": "https://ieeexplore.ieee.org/document/6773024"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审（评审 #1/#2 MAJOR，评审 #3 MINOR）：H1/H2 数值全部达标，但指出 V1 缺少 BWT+MTF+RLE 的真实逆变换解码器与往返测试，且存在第 55 行无效重复排序。"
+    },
+    {
+      "stage": "V3",
+      "summary": "删除第 55 行冗余排序，将 LZ77 最大匹配长度提升至 127，并完整实现 LF-mapping 逆 BWT、逆 MTF 与逆双射零游程 RLE 解码器，在 --self-test 中通过字节级无损往返断言；12 种子复测结果完全一致（日志 BWT 0.928 bpb、Zlib 0.785 bpb、较 Raw RLE 降幅 93.95%、随机噪声最低 8.022 bpb ≥8.0），官方结论「成立」。"
+    }
+  ],
+  "official_verdict": "成立"
+}

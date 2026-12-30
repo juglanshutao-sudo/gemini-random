@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "openssh-sshd-sec-auditor--gem17d2--p10",
+  "batch_id": "20261230-gem-17d2",
+  "name": "OpenSSH sshd_config 基线加固静态审计器",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "sshd_sec_audit.py",
+  "summary": "遵循 OpenSSH first-match-wins 语义与 Match 条件块作用域的 sshd_config 离线审计 CLI（规则 SSH-001 至 SSH-006），支持令牌级弱算法解析（自动放行 '-algo' 禁用项）。",
+  "references": [
+    {
+      "title": "OpenBSD sshd_config(5) Official Manual Page",
+      "url": "https://man.openbsd.org/sshd_config"
+    },
+    {
+      "title": "Mozilla Infosec OpenSSH Server Guidelines",
+      "url": "https://infosec.mozilla.org/guidelines/openssh"
+    },
+    {
+      "title": "CIS Distribution Independent Linux Benchmark (SSH Server)",
+      "url": "https://www.cisecurity.org/benchmark/distribution_independent_linux"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（MAJOR）：V1 记录了 seen 却未跳过后续重复全局指令，违背 first-match-wins；未隔离 Match 块；WEAK_CRYPTO 子串匹配误报 '-aes128-cbc' 移除项；docstring 声称检查 UsePAM 但未实现。"
+    },
+    {
+      "stage": "V3",
+      "summary": "严格执行全局 first-match-wins；独立追踪 Match 块作用域；按逗号拆分加密套件令牌并忽略 '-' 前缀禁用项；补齐 UsePAM no 检测并全部纳入自测断言。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "OpenSSH 服务器常因 PermitRootLogin yes、弱 CBC/SHA1 加密套件、重复指令覆盖误判或 Match 块配置疏漏暴露于暴力破解与降级攻击（Mozilla OpenSSH Guidelines & CIS Linux Benchmark 核心检查项）。"
+}

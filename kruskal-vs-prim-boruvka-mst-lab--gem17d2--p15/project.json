@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "kruskal-vs-prim-boruvka-mst-lab--gem17d2--p15",
+  "batch_id": "20261230-gem-17d2",
+  "name": "探索研发：最小生成树 Kruskal vs Prim(Heap/Dense) vs Borůvka 基准实验室",
+  "category": "E",
+  "category_name": "探索性算法与基准研究",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "mst_lab.py",
+  "summary": "12 种子可复现实验对比 Kruskal（DSU）、Prim 二叉堆、Prim 稠密矩阵与 Borůvka 并行轮次算法在稀疏图（V=400, E≈1200）与 50% 稠密图（V=400, E≈40000）上的操作数与墙钟耗时。",
+  "references": [
+    {
+      "title": "Joseph B. Kruskal (1956) — On the Shortest Spanning Subtree of a Graph (Proc. AMS)",
+      "url": "https://www.ams.org/journals/proc/1956-007-01/S0002-9939-1956-0078686-7/"
+    },
+    {
+      "title": "Robert C. Prim (1957) — Shortest Connection Networks and Some Generalizations (Bell Syst. Tech. J.)",
+      "url": "https://ieeexplore.ieee.org/document/6773228"
+    },
+    {
+      "title": "Cormen, Leiserson, Rivest & Stein (2022) — Introduction to Algorithms (CLRS 4th ed., Ch. 21 MST)",
+      "url": "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 256 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-17d2。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审一致建议「部分成立」（MAJOR）：H1 稀疏图全部通过，但 H2 稠密图被数据直接否证（C 实现的 Timsort 使 Kruskal 墙钟快于纯 Python 标量循环的 Prim_Dense，比值 0.41× 远低于 ≥2.0× 阈值）；同时指出 V1 Kruskal ops 为估算公式。"
+    },
+    {
+      "stage": "V3",
+      "summary": "将 Kruskal ops 改为独立非计时轮次的真实排序比较计数 + DSU 路径压缩步数（稀疏图 Kruskal/Prim_Dense 降至 0.84%，Prim_Heap 1.12%，Borůvka 4.0 轮，H1 全部成立）；严格保留 H2 否证结果（稠密图 Kruskal/Prim_Dense 墙钟 0.41× < 2.0×），诚实记录 Python 解释器常数效应，官方结论「部分成立」。"
+    }
+  ],
+  "official_verdict": "部分成立"
+}
