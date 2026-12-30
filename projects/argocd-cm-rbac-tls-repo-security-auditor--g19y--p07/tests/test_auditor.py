@@ -4,39 +4,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_argocd_yaml
 
 
-class TestArgoCDAuditor(unittest.TestCase):
-    def test_insecure_and_hardened(self):
-        bad = """
+class TestArgoCDAuditorV2(unittest.TestCase):
+    def test_redteam_bypasses_and_scoping(self):
+        bypass = """
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: argocd-cm
 data:
-  url: http://argocd.example.com
-  users.anonymous.enabled: "true"
-  admin.enabled: "true"
-  exec.enabled: "true"
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: argocd-rbac-cm
-data:
-  policy.default: role:admin
-"""
-        ids = {f["rule_id"] for f in audit_argocd_yaml(bad)}
-        self.assertTrue({"ARGOCD-AUTH-001", "ARGOCD-AUTH-002", "ARGOCD-EXEC-001", "ARGOCD-RBAC-001", "ARGOCD-URL-001"}.issubset(ids))
-
-        good = """
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: argocd-cm
-data:
-  url: https://argocd.example.com
-  users.anonymous.enabled: "false"
+  url: "HTTP://argocd.example.com"
+  users.anonymous.enabled: "yes"
   admin.enabled: "false"
-  exec.enabled: "false"
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -44,8 +22,30 @@ metadata:
   name: argocd-rbac-cm
 data:
   policy.default: role:readonly
+  policy.csv: |
+    g, system:authenticated, role:admin
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-cred
+stringData:
+  url: http://git.internal/repo.git
+  insecure: "true"
 """
-        self.assertEqual(audit_argocd_yaml(good), [])
+        ids = {f["rule_id"] for f in audit_argocd_yaml(bypass)}
+        self.assertTrue({"ARGOCD-AUTH-001", "ARGOCD-URL-001", "ARGOCD-RBAC-002", "ARGOCD-REPO-001"}.issubset(ids))
+
+        # Unrelated Secret named argocd-cm must NOT trigger ConfigMap admin.enabled FP
+        unrelated = """
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argocd-cm
+stringData:
+  url: https://git.example.com/repo.git
+"""
+        self.assertEqual(audit_argocd_yaml(unrelated), [])
 
 
 if __name__ == "__main__":

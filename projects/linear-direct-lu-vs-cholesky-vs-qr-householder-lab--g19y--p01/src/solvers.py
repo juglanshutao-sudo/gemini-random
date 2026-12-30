@@ -1,8 +1,13 @@
-"""Dense linear system direct solvers: LU-PP, Cholesky, Householder QR, MGS, CGS, SciPy LAPACK."""
+"""Dense linear system direct solvers (V2): LU-PP, vectorized Cholesky, implicit/explicit Householder QR, MGS, CGS, SciPy LAPACK."""
 from __future__ import annotations
 
 import numpy as np
 from scipy import linalg as spla
+
+
+def _validate_square(A: np.ndarray, b: np.ndarray):
+    if A.ndim != 2 or A.shape[0] != A.shape[1] or b.ndim != 1 or A.shape[0] != b.shape[0]:
+        raise ValueError("A must be square (n, n) and b must have shape (n,)")
 
 
 def back_substitute(U: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -21,12 +26,18 @@ def forward_substitute(L: np.ndarray, b: np.ndarray, unit_diag: bool = False) ->
     y = np.zeros(n, dtype=np.float64)
     for i in range(n):
         s = b[i] - float(np.dot(L[i, :i], y[:i]))
-        y[i] = s if unit_diag else s / L[i, i]
+        if unit_diag:
+            y[i] = s
+        else:
+            if abs(L[i, i]) < 1e-300:
+                raise np.linalg.LinAlgError("Singular lower triangular matrix")
+            y[i] = s / L[i, i]
     return y
 
 
 def solve_lu_pp(A: np.ndarray, b: np.ndarray) -> np.ndarray:
     """Gaussian elimination with partial pivoting (PA = LU)."""
+    _validate_square(A, b)
     n = A.shape[0]
     U = A.astype(np.float64).copy()
     L = np.eye(n, dtype=np.float64)
@@ -43,56 +54,83 @@ def solve_lu_pp(A: np.ndarray, b: np.ndarray) -> np.ndarray:
         factors = U[k + 1 :, k] / U[k, k]
         L[k + 1 :, k] = factors
         U[k + 1 :, k:] -= np.outer(factors, U[k, k:])
+        U[k + 1 :, k] = 0.0
     y = forward_substitute(L, pb, unit_diag=True)
     return back_substitute(U, y)
 
 
 def solve_cholesky(A: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Cholesky factorization A = L L^T for symmetric positive definite A."""
+    """Vectorized column-oriented Cholesky A = L L^T for SPD matrices."""
+    _validate_square(A, b)
+    if not np.allclose(A, A.T, rtol=1e-10, atol=1e-12):
+        raise np.linalg.LinAlgError("Matrix is not symmetric")
     n = A.shape[0]
     L = np.zeros((n, n), dtype=np.float64)
-    for i in range(n):
-        for j in range(i):
-            L[i, j] = (A[i, j] - float(np.dot(L[i, :j], L[j, :j]))) / L[j, j]
-        diag = A[i, i] - float(np.dot(L[i, :i], L[i, :i]))
+    for j in range(n):
+        diag = A[j, j] - float(np.dot(L[j, :j], L[j, :j]))
         if diag <= 0.0:
             raise np.linalg.LinAlgError("Matrix not positive definite in Cholesky")
-        L[i, i] = np.sqrt(diag)
+        ljj = float(np.sqrt(diag))
+        L[j, j] = ljj
+        if j + 1 < n:
+            L[j + 1 :, j] = (A[j + 1 :, j] - L[j + 1 :, :j] @ L[j, :j]) / ljj
     y = forward_substitute(L, b, unit_diag=False)
     return back_substitute(L.T, y)
 
 
 def qr_householder(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Householder QR factorization returning explicit Q and R."""
+    """Explicit Householder QR factorization returning Q (m, m) and R (m, n)."""
     m, n = A.shape
     R = A.astype(np.float64).copy()
     Q = np.eye(m, dtype=np.float64)
     for k in range(min(m, n)):
         x = R[k:, k]
-        norm_x = float(np.linalg.norm(x))
-        if norm_x == 0.0:
+        scale = float(np.max(np.abs(x)))
+        if scale == 0.0:
             continue
-        sign = 1.0 if x[0] >= 0.0 else -1.0
-        v = x.copy()
+        xs = x / scale
+        norm_x = float(np.linalg.norm(xs))
+        sign = 1.0 if xs[0] >= 0.0 else -1.0
+        v = xs.copy()
         v[0] += sign * norm_x
-        v_norm = float(np.linalg.norm(v))
-        if v_norm == 0.0:
-            continue
-        v /= v_norm
+        v /= float(np.linalg.norm(v))
         R[k:, k:] -= 2.0 * np.outer(v, v @ R[k:, k:])
         Q[:, k:] -= 2.0 * np.outer(Q[:, k:] @ v, v)
     return Q, R
 
 
-def solve_qr_householder(A: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, float]:
+def solve_qr_householder_implicit(A: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Solve Ax=b via implicit Householder reflectors applied directly to b (no explicit Q)."""
+    _validate_square(A, b)
+    n = A.shape[0]
+    R = A.astype(np.float64).copy()
+    y = b.astype(np.float64).copy()
+    for k in range(n):
+        x = R[k:, k]
+        scale = float(np.max(np.abs(x)))
+        if scale == 0.0:
+            continue
+        xs = x / scale
+        norm_x = float(np.linalg.norm(xs))
+        sign = 1.0 if xs[0] >= 0.0 else -1.0
+        v = xs.copy()
+        v[0] += sign * norm_x
+        v /= float(np.linalg.norm(v))
+        R[k:, k:] -= 2.0 * np.outer(v, v @ R[k:, k:])
+        y[k:] -= 2.0 * v * float(np.dot(v, y[k:]))
+    return back_substitute(R, y)
+
+
+def solve_qr_householder(A: np.ndarray, b: np.ndarray, compute_orth: bool = False):
+    if not compute_orth:
+        return solve_qr_householder_implicit(A, b)
     Q, R = qr_householder(A)
     x = back_substitute(R, Q.T @ b)
-    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(A.shape[0]), ord="fro"))
+    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(Q.shape[1]), ord="fro"))
     return x, orth_err
 
 
 def qr_mgs(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Modified Gram-Schmidt QR."""
     m, n = A.shape
     Q = A.astype(np.float64).copy()
     R = np.zeros((n, n), dtype=np.float64)
@@ -109,15 +147,16 @@ def qr_mgs(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return Q, R
 
 
-def solve_qr_mgs(A: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, float]:
+def solve_qr_mgs(A: np.ndarray, b: np.ndarray, compute_orth: bool = False):
     Q, R = qr_mgs(A)
     x = back_substitute(R, Q.T @ b)
-    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(A.shape[0]), ord="fro"))
+    if not compute_orth:
+        return x
+    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(Q.shape[1]), ord="fro"))
     return x, orth_err
 
 
 def qr_cgs(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Classical Gram-Schmidt QR (included to demonstrate catastrophic orthogonality loss)."""
     m, n = A.shape
     Q = np.zeros((m, n), dtype=np.float64)
     R = np.zeros((n, n), dtype=np.float64)
@@ -135,10 +174,12 @@ def qr_cgs(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return Q, R
 
 
-def solve_qr_cgs(A: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, float]:
+def solve_qr_cgs(A: np.ndarray, b: np.ndarray, compute_orth: bool = False):
     Q, R = qr_cgs(A)
     x = back_substitute(R, Q.T @ b)
-    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(A.shape[0]), ord="fro"))
+    if not compute_orth:
+        return x
+    orth_err = float(np.linalg.norm(Q.T @ Q - np.eye(Q.shape[1]), ord="fro"))
     return x, orth_err
 
 
@@ -147,7 +188,6 @@ def solve_scipy(A: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def make_spd_matrix(n: int, cond: float, rng: np.random.Generator) -> np.ndarray:
-    """Construct SPD matrix with exact prescribed 2-norm condition number cond."""
     G = rng.standard_normal((n, n))
     Q, _ = np.linalg.qr(G)
     s = np.geomspace(1.0, 1.0 / cond, n)

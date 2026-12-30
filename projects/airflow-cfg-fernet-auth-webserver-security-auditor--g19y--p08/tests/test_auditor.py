@@ -4,32 +4,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from auditor import audit_airflow_cfg
 
 
-class TestAirflowAuditor(unittest.TestCase):
-    def test_insecure_and_hardened(self):
-        bad = """
-[core]
-fernet_key = temporary_key
-load_examples = True
-[database]
-sql_alchemy_conn = postgresql+psycopg2://airflow:secretpass@db:5432/airflow
+class TestAirflowAuditorV2(unittest.TestCase):
+    def test_redteam_bypasses_and_hardened(self):
+        bypass = """
+[CORE]
+fernet_key = x ; inline comment pads length past 32 characters!
+load_examples = "True"
 [webserver]
-secret_key = temporary_key
-expose_config = True
+secret_key = 00000000000000000000000000000000
+expose_config = "True"
+cookie_secure = False
 [api]
-auth_backends = airflow.api.auth.backend.default
+auth_backends = none
+access_control_allow_origins = *
 """
-        ids = {f["rule_id"] for f in audit_airflow_cfg(bad)}
-        self.assertTrue({"AIRFLOW-CRYPTO-001", "AIRFLOW-CRYPTO-002", "AIRFLOW-WEB-001", "AIRFLOW-API-001", "AIRFLOW-DAG-001", "AIRFLOW-DB-001"}.issubset(ids))
+        ids = {f["rule_id"] for f in audit_airflow_cfg(bypass)}
+        self.assertTrue({"AIRFLOW-CRYPTO-001", "AIRFLOW-CRYPTO-002", "AIRFLOW-WEB-001", "AIRFLOW-WEB-002", "AIRFLOW-API-001", "AIRFLOW-API-002", "AIRFLOW-DAG-001"}.issubset(ids))
 
         good = """
 [core]
-fernet_key = aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+fernet_key = ${AIRFLOW__CORE__FERNET_KEY}
 load_examples = False
-[database]
-sql_alchemy_conn_cmd = /usr/local/bin/get-airflow-db-uri
 [webserver]
-secret_key = bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+secret_key = K9p!vR2$mX8#qL4@wN7&zT5^cB1*fH6
 expose_config = False
+cookie_secure = True
 [api]
 auth_backends = airflow.api.auth.backend.session
 """

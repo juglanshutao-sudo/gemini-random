@@ -1,4 +1,4 @@
-"""Run P02 Blind Source Separation (ICA) benchmark (single-threaded)."""
+"""Run P02 Blind Source Separation (ICA V2 — includes JADE, fixed Infomax, log-scale Panel C)."""
 from __future__ import annotations
 
 import json
@@ -21,6 +21,7 @@ from ica_solvers import (
     fastica_symmetric,
     generate_sources,
     infomax_natural_grad,
+    jade_ica,
     mean_sir_db,
     pca_baseline,
 )
@@ -31,9 +32,9 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     regimes = ["super_gaussian", "sub_gaussian", "mixed_noisy"]
-    methods = ["FastICA (Sym)", "FastICA (Defl)", "Extended Infomax", "PCA Whitening"]
+    methods = ["FastICA (Sym)", "FastICA (Defl)", "JADE (Cumulant)", "Extended Infomax", "PCA Whitening"]
     n_samples = 1500
-    seeds = 8
+    seeds = 10
 
     results = {r: {} for r in regimes}
 
@@ -43,8 +44,7 @@ def main():
             rng = np.random.default_rng(1902 + s * 13 + regimes.index(r) * 100)
             S = generate_sources(r, n_samples, rng)
             A = rng.standard_normal((4, 4))
-            # Ensure well-conditioned mixing
-            U, sv, Vt = np.linalg.svd(A)
+            U, _, Vt = np.linalg.svd(A)
             A = U @ np.diag(np.linspace(1.5, 0.7, 4)) @ Vt
             X = A @ S
             if r == "mixed_noisy":
@@ -57,6 +57,8 @@ def main():
                     S_hat, W_unmix = fastica_symmetric(X, W_init)
                 elif m == "FastICA (Defl)":
                     S_hat, W_unmix = fastica_deflation(X, W_init)
+                elif m == "JADE (Cumulant)":
+                    S_hat, W_unmix = jade_ica(X)
                 elif m == "Extended Infomax":
                     S_hat, W_unmix = infomax_natural_grad(X, W_init)
                 else:
@@ -75,62 +77,69 @@ def main():
                 "sir_p25": float(np.percentile(per_m[m]["sir"], 25)),
                 "sir_p75": float(np.percentile(per_m[m]["sir"], 75)),
                 "ms_med": float(np.median(per_m[m]["ms"])),
+                "ms_p25": float(np.percentile(per_m[m]["ms"], 25)),
+                "ms_p75": float(np.percentile(per_m[m]["ms"], 75)),
             }
 
     payload = {"n_samples": n_samples, "seeds": seeds, "regimes": results}
     (out_dir / "ica_metrics.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    # 3-panel chart
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.9), dpi=160)
-    colors = {"FastICA (Sym)": "#1f77b4", "FastICA (Defl)": "#ff7f0e", "Extended Infomax": "#2ca02c", "PCA Whitening": "#7f7f7f"}
+    # 3-panel V2 chart (log-scale Panel C, accurate Median/IQR labels, 0 dB guide)
+    fig, axes = plt.subplots(1, 3, figsize=(16.0, 5.1), dpi=160)
+    colors = {
+        "FastICA (Sym)": "#1f77b4",
+        "FastICA (Defl)": "#ff7f0e",
+        "JADE (Cumulant)": "#9467bd",
+        "Extended Infomax": "#2ca02c",
+        "PCA Whitening": "#7f7f7f",
+    }
     x = np.arange(len(regimes))
-    width = 0.19
+    width = 0.16
     regime_labels = ["Super-Gaussian\n(Laplace/t)", "Sub-Gaussian\n(Unif/Saw/Sin)", "Mixed + Noise\n(σ=0.08)"]
 
-    # Panel A: Amari Error (lower is better)
     ax = axes[0]
     for idx_m, m in enumerate(methods):
         meds = [results[r][m]["amari_med"] for r in regimes]
-        p25 = [meds[i] - results[r][m]["amari_p25"] for i, r in enumerate(regimes)]
-        p75 = [results[r][m]["amari_p75"] - meds[i] for i, r in enumerate(regimes)]
-        ax.bar(x + (idx_m - 1.5) * width, meds, width, color=colors[m], label=m, yerr=[p25, p75], capsize=2.5, alpha=0.9)
+        p25 = [max(0.0, meds[i] - results[r][m]["amari_p25"]) for i, r in enumerate(regimes)]
+        p75 = [max(0.0, results[r][m]["amari_p75"] - meds[i]) for i, r in enumerate(regimes)]
+        ax.bar(x + (idx_m - 2.0) * width, meds, width, color=colors[m], label=m, yerr=[p25, p75], capsize=2, alpha=0.9)
     ax.set_xticks(x)
     ax.set_xticklabels(regime_labels, fontsize=8.5)
     ax.set_ylabel("Amari Index (Lower = Better)")
-    ax.set_title("A. Unmixing Amari Error (Median ± IQR)", fontsize=10.5, fontweight="bold")
+    ax.set_title("A. Unmixing Amari Error (Median, IQR)", fontsize=10.5, fontweight="bold")
     ax.grid(True, axis="y", alpha=0.25)
 
-    # Panel B: Mean SIR (dB, higher is better)
     ax = axes[1]
     for idx_m, m in enumerate(methods):
         meds = [results[r][m]["sir_med"] for r in regimes]
-        p25 = [meds[i] - results[r][m]["sir_p25"] for i, r in enumerate(regimes)]
-        p75 = [results[r][m]["sir_p75"] - meds[i] for i, r in enumerate(regimes)]
-        ax.bar(x + (idx_m - 1.5) * width, meds, width, color=colors[m], yerr=[p25, p75], capsize=2.5, alpha=0.9)
+        p25 = [max(0.0, meds[i] - results[r][m]["sir_p25"]) for i, r in enumerate(regimes)]
+        p75 = [max(0.0, results[r][m]["sir_p75"] - meds[i]) for i, r in enumerate(regimes)]
+        ax.bar(x + (idx_m - 2.0) * width, meds, width, color=colors[m], yerr=[p25, p75], capsize=2, alpha=0.9)
+    ax.axhline(0.0, ls="--", color="#333333", lw=1.0)
     ax.set_xticks(x)
     ax.set_xticklabels(regime_labels, fontsize=8.5)
-    ax.set_ylabel("Mean SIR (dB, Higher = Better)")
-    ax.set_title("B. Source Recovery SIR (dB)", fontsize=10.5, fontweight="bold")
+    ax.set_ylabel("Median SIR (dB, Higher = Better)")
+    ax.set_title("B. Source Recovery SIR (Median, IQR)", fontsize=10.5, fontweight="bold")
     ax.grid(True, axis="y", alpha=0.25)
 
-    # Panel C: Runtime (ms)
     ax = axes[2]
-    avg_ms = [float(np.mean([results[r][m]["ms_med"] for r in regimes])) for m in methods]
-    bars = ax.barh(methods, avg_ms, color=[colors[m] for m in methods], alpha=0.9)
-    for b, val in zip(bars, avg_ms):
-        ax.text(val + max(avg_ms) * 0.02, b.get_y() + b.get_height() / 2, f"{val:.2f} ms", va="center", fontsize=8.5)
-    ax.set_xlim(0, max(avg_ms) * 1.28)
-    ax.set_xlabel("Mean Single-Threaded Runtime (ms)")
+    med_ms = [float(np.median([results[r][m]["ms_med"] for r in regimes])) for m in methods]
+    bars = ax.barh(methods, med_ms, color=[colors[m] for m in methods], alpha=0.9)
+    ax.set_xscale("log")
+    ax.set_xlim(0.05, max(med_ms) * 4.5)
+    for b, val in zip(bars, med_ms):
+        ax.text(val * 1.18, b.get_y() + b.get_height() / 2, f"{val:.2f} ms", va="center", fontsize=8.5)
+    ax.set_xlabel("Median Runtime (ms, Log Scale)")
     ax.set_title("C. Computational Cost (N=1500, m=4)", fontsize=10.5, fontweight="bold")
-    ax.grid(True, axis="x", alpha=0.25)
+    ax.grid(True, axis="x", which="both", alpha=0.25)
 
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=9, frameon=True, bbox_to_anchor=(0.5, 0.01))
-    fig.suptitle("Blind Source Separation (ICA): FastICA vs Extended Infomax vs PCA (Batch g19y P02)", fontsize=12, fontweight="bold", y=0.98)
+    fig.legend(handles, labels, loc="lower center", ncol=5, fontsize=8.6, frameon=True, bbox_to_anchor=(0.5, 0.01))
+    fig.suptitle("Blind Source Separation (ICA): FastICA vs JADE vs Extended Infomax vs PCA (Batch g19y P02 V2)", fontsize=12, fontweight="bold", y=0.98)
     fig.tight_layout(rect=[0.0, 0.09, 1.0, 0.94])
     fig.savefig(out_dir / "ica_benchmark.png", dpi=160)
     plt.close(fig)
-    print("P02 benchmark complete.")
+    print("P02 V2 benchmark complete.")
 
 
 if __name__ == "__main__":

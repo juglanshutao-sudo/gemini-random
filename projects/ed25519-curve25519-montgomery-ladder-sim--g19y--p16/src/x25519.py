@@ -1,8 +1,15 @@
-"""RFC 7748 X25519 Constant-Time Montgomery Ladder over F_{2^255 - 19}."""
+"""RFC 7748 X25519 Constant-Time Montgomery Ladder (V2 — §6.1 all-zero shared-secret rejection)."""
 from __future__ import annotations
+
+import hmac
 
 P = (1 << 255) - 19
 A24 = 121665
+ZERO_32 = bytes(32)
+
+
+def is_all_zero(buf: bytes) -> bool:
+    return hmac.compare_digest(buf, ZERO_32)
 
 
 def decode_scalar_25519(k: bytes) -> int:
@@ -33,8 +40,7 @@ def cswap(swap: int, x2: int, x3: int) -> tuple[int, int]:
     return x2 ^ dummy, x3 ^ dummy
 
 
-def x25519(k_bytes: bytes, u_bytes: bytes) -> bytes:
-    """RFC 7748 Section 5 Montgomery Ladder."""
+def x25519(k_bytes: bytes, u_bytes: bytes, reject_zero_output: bool = False) -> bytes:
     k = decode_scalar_25519(k_bytes)
     x_1 = decode_u_coordinate(u_bytes)
     x_2, z_2 = 1, 0
@@ -63,5 +69,7 @@ def x25519(k_bytes: bytes, u_bytes: bytes) -> bytes:
 
     x_2, x_3 = cswap(swap, x_2, x_3)
     z_2, z_3 = cswap(swap, z_2, z_3)
-    res = (x_2 * pow(z_2, P - 2, P)) % P
-    return encode_u_coordinate(res)
+    res = encode_u_coordinate((x_2 * pow(z_2, P - 2, P)) % P)
+    if reject_zero_output and is_all_zero(res):
+        raise ValueError("All-zero X25519 shared secret (low-order peer point rejected per RFC 7748 §6.1)")
+    return res

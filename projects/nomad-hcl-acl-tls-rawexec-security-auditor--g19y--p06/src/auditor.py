@@ -1,4 +1,4 @@
-"""HashiCorp Nomad nomad.hcl Security Auditor (ACL, TLS/mTLS, raw_exec, gossip encryption, bind_addr)."""
+"""HashiCorp Nomad nomad.hcl Security Auditor (V2 — block comment & quote-aware parser, all repeated blocks, IPv4-mapped IPv6)."""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +14,7 @@ def to_sarif(tool_name: str, findings: list[dict], target_path: str) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [
             {
-                "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+                "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
                 "results": [
                     {
                         "ruleId": f["rule_id"],
@@ -38,70 +38,107 @@ def to_sarif(tool_name: str, findings: list[dict], target_path: str) -> dict:
 
 
 def _strip_comments(text: str) -> str:
-    lines = []
-    for line in text.splitlines():
-        out = []
-        in_q = False
-        i = 0
-        while i < len(line):
-            ch = line[i]
-            if ch == '"' and (i == 0 or line[i - 1] != '\\'):
-                in_q = not in_q
-            if not in_q and (ch == '#' or line[i : i + 2] == '//'):
-                break
+    out = []
+    i, n = 0, len(text)
+    in_q = False
+    while i < n:
+        ch = text[i]
+        if in_q:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_q = False
+            i += 1
+            continue
+        if ch == '"':
+            in_q = True
             out.append(ch)
             i += 1
-        lines.append("".join(out))
-    return "\n".join(lines)
+        elif ch == "#":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text[i : i + 2] == "//":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif text[i : i + 2] == "/*":
+            i += 2
+            while i < n and text[i : i + 2] != "*/":
+                if text[i] == "\n":
+                    out.append("\n")
+                i += 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
 
 
-def _extract_block(text: str, block_name: str) -> str:
-    m = re.search(r"\b" + re.escape(block_name) + r"\b[^{]*\{", text)
-    if not m:
-        return ""
-    depth = 1
-    i = m.end()
-    start = i
-    while i < len(text) and depth > 0:
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-        i += 1
-    return text[start : i - 1]
+def _extract_all_blocks(text: str, header_regex: str) -> list[str]:
+    blocks: list[str] = []
+    for m in re.finditer(header_regex, text):
+        i = m.end()
+        depth = 1
+        in_q = False
+        start = i
+        while i < len(text) and depth > 0:
+            ch = text[i]
+            if in_q:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_q = False
+            else:
+                if ch == '"':
+                    in_q = True
+                elif ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+            i += 1
+        blocks.append(text[start : i - 1])
+    return blocks
 
 
 def audit_nomad_hcl(text: str) -> list[dict]:
     clean = _strip_comments(text)
     findings: list[dict] = []
 
-    acl_blk = _extract_block(clean, "acl")
-    if not re.search(r"\benabled\s*=\s*true\b", acl_blk, re.I):
+    acl_blks = _extract_all_blocks(clean, r"\bacl\s*\{")
+    # Effective value: last block wins; must have enabled = true and no block setting enabled = false after
+    if not acl_blks or not re.search(r"\benabled\s*=\s*true\b", acl_blks[-1], re.I):
         findings.append({"rule_id": "NOMAD-ACL-001", "severity": "CRITICAL", "line": 1,
-                          "message": "Nomad ACL subsystem is disabled or missing (acl { enabled = true } required)."})
+                          "message": "Nomad ACL subsystem is disabled or missing (last acl block must set enabled = true)."})
 
-    tls_blk = _extract_block(clean, "tls")
-    if not re.search(r"\bhttp\s*=\s*true\b", tls_blk, re.I) or not re.search(r"\brpc\s*=\s*true\b", tls_blk, re.I):
+    tls_blks = _extract_all_blocks(clean, r"\btls\s*\{")
+    tls_eff = tls_blks[-1] if tls_blks else ""
+    if not re.search(r"\bhttp\s*=\s*true\b", tls_eff, re.I) or not re.search(r"\brpc\s*=\s*true\b", tls_eff, re.I):
         findings.append({"rule_id": "NOMAD-TLS-001", "severity": "CRITICAL", "line": 1,
                           "message": "Nomad TLS for HTTP and/or RPC is not enabled."})
-    if not re.search(r"\bverify_server_hostname\s*=\s*true\b", tls_blk, re.I):
+    if not re.search(r"\bverify_server_hostname\s*=\s*true\b", tls_eff, re.I):
         findings.append({"rule_id": "NOMAD-TLS-002", "severity": "HIGH", "line": 1,
                           "message": "tls.verify_server_hostname is not set to true."})
 
-    if re.search(r'plugin\s+"raw_exec"[\s\S]*?enabled\s*=\s*true', clean, re.I):
+    raw_blks = _extract_all_blocks(clean, r'\bplugin\s+"raw_exec"\s*\{')
+    raw_enabled = any(re.search(r"\benabled\s*=\s*true\b", b, re.I) for b in raw_blks)
+    if raw_enabled or re.search(r'"driver\.raw_exec\.enable"\s*=\s*"?(1|true)"?', clean, re.I):
         findings.append({"rule_id": "NOMAD-EXEC-001", "severity": "CRITICAL", "line": 1,
-                          "message": "raw_exec driver is enabled (allows unsandboxed host command execution)."})
+                          "message": "raw_exec driver is enabled (unsandboxed host command execution risk)."})
 
-    srv_blk = _extract_block(clean, "server")
-    if srv_blk and not re.search(r'\bencrypt\s*=\s*"[^"]{16,}"', srv_blk):
+    srv_blks = _extract_all_blocks(clean, r"\bserver\s*\{")
+    if srv_blks and not re.search(r'\bencrypt\s*=\s*"[A-Za-z0-9+/=]{24,}"', srv_blks[-1]):
         findings.append({"rule_id": "NOMAD-GOSSIP-001", "severity": "HIGH", "line": 1,
-                          "message": "Server gossip encryption key (server.encrypt) is missing or too short."})
+                          "message": "Server gossip encryption key (server.encrypt) is missing or weak."})
 
     for m in re.finditer(r'\bbind_addr\s*=\s*"([^"]+)"', clean):
         addr = m.group(1).strip().strip("[]")
         try:
             ip = ipaddress.ip_address(addr)
-            if ip.is_unspecified:
+            mapped = getattr(ip, "ipv4_mapped", None)
+            if ip.is_unspecified or (mapped is not None and mapped.is_unspecified):
                 findings.append({"rule_id": "NOMAD-NET-001", "severity": "MEDIUM", "line": 1,
                                   "message": f"Wildcard bind_addr '{m.group(1)}' exposes Nomad agent on all interfaces."})
         except ValueError:
@@ -111,7 +148,7 @@ def audit_nomad_hcl(text: str) -> list[dict]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Nomad nomad.hcl Security Auditor")
+    ap = argparse.ArgumentParser(description="Nomad nomad.hcl Security Auditor V2")
     ap.add_argument("file")
     ap.add_argument("--format", choices=["text", "json", "sarif"], default="text")
     args = ap.parse_args()

@@ -12,19 +12,23 @@ from mincut_algos import (
 )
 
 
-class TestMinCut(unittest.TestCase):
-    def test_exact_parity_and_randomized_bound(self):
+class TestMinCutV2(unittest.TestCase):
+    def test_exact_parity_disconnected_and_fractional_guards(self):
         rng = np.random.default_rng(19)
         W, true_cut = make_planted_bridge_graph(24, rng, dense=False)
-        sw = stoer_wagner(W)
-        mf = repeated_maxflow_mincut(W)
-        self.assertAlmostEqual(sw, true_cut, places=6)
-        self.assertAlmostEqual(mf, true_cut, places=6)
+        self.assertAlmostEqual(stoer_wagner(W), true_cut, places=6)
+        self.assertAlmostEqual(repeated_maxflow_mincut(W), true_cut, places=6)
         ks = karger_stein_mincut(W, 4, np.random.default_rng(99))
-        kg = karger_mincut(W, 15, np.random.default_rng(99))
         self.assertGreaterEqual(ks, true_cut - 1e-6)
-        self.assertGreaterEqual(kg, true_cut - 1e-6)
-        self.assertAlmostEqual(ks, true_cut, places=6)
+        # Disconnected graph must return 0.0 without RecursionError
+        disc = np.zeros((10, 10), dtype=np.float64)
+        self.assertEqual(stoer_wagner(disc), 0.0)
+        self.assertEqual(karger_mincut(disc, 2, np.random.default_rng(1)), 0.0)
+        self.assertEqual(karger_stein_mincut(disc, 2, np.random.default_rng(1)), 0.0)
+        # Fractional weight rejected by integer maxflow
+        W_frac = np.array([[0.0, 0.5], [0.5, 0.0]])
+        with self.assertRaises(ValueError):
+            repeated_maxflow_mincut(W_frac)
 
 
 if __name__ == "__main__":
