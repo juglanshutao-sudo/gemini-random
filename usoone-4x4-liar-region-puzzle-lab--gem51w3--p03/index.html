@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Uso-One 4×4 谎言区域涂黑谜题实验室</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.board{display:grid;grid-template-columns:repeat(4,68px);gap:4px;margin:14px 0}
+.cell{width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;border-radius:6px;cursor:pointer;border:2px solid #334155;user-select:none}
+.shaded{background:#020617 !important;color:#38bdf8}
+.r0{background:#1e3a5f}.r1{background:#3b1f47}.r2{background:#1d4034}.r3{background:#4a3319}
+button{padding:8px 14px;border-radius:6px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer;margin:0 4px}
+#msg{margin-top:10px;font-size:14px}
+</style>
+</head>
+<body>
+<h2>Uso-One 4×4 谎言区域涂黑谜题实验室</h2>
+<div style="max-width:560px;font-size:13px;color:#cbd5e1;text-align:center">规则：点击空白格涂黑；带数字格不可涂黑；黑格不可正交相邻；白格必须全连通；每个彩色区域内<b>恰有 1 个错误线索</b>，其余线索均为真（周围正交黑格数）。</div>
+<div style="margin-top:10px">
+  <button onclick="load(0)">关卡 UO-1</button>
+  <button onclick="load(1)">关卡 UO-2</button>
+  <button onclick="check()">校验解答</button>
+</div>
+<div class="board" id="board"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [{"name": "UO-1", "regions": [[0, 0, 1, 1], [0, 0, 1, 1], [2, 2, 3, 3], [2, 2, 3, 3]], "clues": {"0,0": 0, "1,0": 0, "1,1": 2, "0,2": 1, "0,3": 0, "1,2": 0, "1,3": 2, "2,0": 3, "3,1": 2, "2,2": 1, "2,3": 2, "3,2": 1}}, {"name": "UO-2", "regions": [[0, 0, 0, 1], [2, 0, 1, 1], [2, 2, 3, 1], [2, 3, 3, 3]], "clues": {"0,1": 1, "0,2": 3, "1,1": 1, "0,3": 2, "1,3": 1, "2,3": 0, "1,0": 1, "2,0": 1, "2,1": 1, "2,2": 2, "3,1": 1, "3,3": 1}}];
+let cur = 0, grid = [];
+function load(i) {
+  cur = i; grid = Array.from({length:4}, () => Array(4).fill(0));
+  render(); document.getElementById('msg').textContent = '';
+}
+function render() {
+  const p = PUZZLES[cur], b = document.getElementById('board');
+  b.innerHTML = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const div = document.createElement('div');
+    const key = r + ',' + c;
+    div.className = 'cell r' + p.regions[r][c] + (grid[r][c] ? ' shaded' : '');
+    div.textContent = (key in p.clues) ? p.clues[key] : (grid[r][c] ? '■' : '');
+    div.onclick = () => { if (!(key in p.clues)) { grid[r][c] ^= 1; render(); } };
+    b.appendChild(div);
+  }
+}
+function check() {
+  const p = PUZZLES[cur], errs = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (grid[r][c] && ((r+1<4 && grid[r+1][c]) || (c+1<4 && grid[r][c+1]))) errs.push('存在正交相邻的黑格');
+  }
+  const unsh = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (!grid[r][c]) unsh.push([r,c]);
+  if (unsh.length) {
+    const seen = new Set([unsh[0][0]+','+unsh[0][1]]), st = [unsh[0]];
+    while (st.length) {
+      const [rr,cc] = st.pop();
+      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr=rr+dr, nc=cc+dc, k=nr+','+nc;
+        if (nr>=0&&nr<4&&nc>=0&&nc<4&&!grid[nr][nc]&&!seen.has(k)) { seen.add(k); st.push([nr,nc]); }
+      }
+    }
+    if (seen.size !== unsh.length) errs.push('白格未形成单一连通块');
+  }
+  const byReg = {};
+  for (const [k, v] of Object.entries(p.clues)) {
+    const [r,c] = k.split(',').map(Number);
+    (byReg[p.regions[r][c]] ||= []).push([r,c,v]);
+  }
+  for (const [rid, cl] of Object.entries(byReg)) {
+    let liars = 0;
+    for (const [r,c,v] of cl) {
+      let cnt = 0;
+      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr=r+dr, nc=c+dc;
+        if (nr>=0&&nr<4&&nc>=0&&nc<4&&grid[nr][nc]) cnt++;
+      }
+      if (cnt !== v) liars++;
+    }
+    if (liars !== 1) errs.push('区域 ' + rid + ' 的错误线索数为 ' + liars + '（应恰为 1）');
+  }
+  const m = document.getElementById('msg');
+  m.style.color = errs.length ? '#f87171' : '#34d399';
+  m.textContent = errs.length ? '未通过：' + errs.join('；') : '✓ 恭喜！所有区域谎言约束与连通性完全通过！';
+}
+load(0);
+</script>
+</body></html>

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Devil's Curve 魔鬼四次曲线交互几何工作室</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:1fr 300px;gap:16px}
+canvas{background:#0f172a;border:1px solid #334155;border-radius:10px;width:100%;height:auto}
+.panel{background:#111827;border:1px solid #334155;border-radius:10px;padding:14px;font-size:13px;line-height:1.6}
+label{display:block;margin:8px 0 2px;color:#93c5fd;font-weight:600}
+input[type=range]{width:100%}
+.stat{background:#1e293b;padding:8px 10px;border-radius:6px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px}
+</style>
+</head>
+<body>
+<h2>Devil's Curve 魔鬼四次曲线交互几何工作室 (y⁴ - x⁴ - a²y² + b²x² = 0)</h2>
+<div class="wrap">
+  <canvas id="cv" width="620" height="520"></canvas>
+  <div class="panel">
+    <div>Gabriel Cramer (1750) / Lacroix (1810) 四次代数曲线，极坐标形式：<code>r²(θ) = (b²cos²θ - a²sin²θ) / cos(2θ)</code>，渐近线 <code>y = ±x</code>。</div>
+    <label>参数 a (y 轴截距): <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.50" max="1.60" step="0.02" value="1.00">
+    <label>参数 b (x 轴截距): <span id="vb">0.94</span></label>
+    <input id="sb" type="range" min="0.20" max="1.50" step="0.02" value="0.94">
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), stats = document.getElementById('stats');
+
+function r2Devil(a, b, th) {
+  const c2 = Math.cos(2 * th);
+  if (Math.abs(c2) < 1e-6) return -1;
+  const c = Math.cos(th), s = Math.sin(th);
+  return (b * b * c * c - a * a * s * s) / c2;
+}
+function simpsonLoopArea(a, b, N = 800) {
+  // Central figure-8 loop exists when b < a on theta in [0, atan(b/a)] (x-axis) or a < b on [atan(b/a), pi/2] (y-axis)
+  if (Math.abs(a - b) < 1e-4) return 0;
+  const th0 = Math.atan(b / a);
+  const lo = b < a ? 0 : th0;
+  const hi = b < a ? th0 : Math.PI / 2;
+  const h = (hi - lo) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = lo + i * h;
+    const val = Math.max(0, r2Devil(a, b, t));
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * val;
+  }
+  return 2 * (h / 3) * sum; // 4 quadrants * (1/2) * integral r^2 dtheta
+}
+function draw() {
+  const a = +sa.value, b = +sb.value;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 110;
+  // Grid & asymptotes y = +-x
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  ctx.strokeStyle = '#475569'; ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(cx - 260, cy - 260); ctx.lineTo(cx + 260, cy + 260);
+  ctx.moveTo(cx - 260, cy + 260); ctx.lineTo(cx + 260, cy - 260); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const steps = 2400;
+  let pen = false;
+  ctx.lineWidth = 2.2;
+  for (const sign of [1, -1]) {
+    pen = false;
+    ctx.beginPath();
+    ctx.strokeStyle = sign === 1 ? '#38bdf8' : '#f472b6';
+    for (let i = 0; i <= steps; i++) {
+      const th = (i / steps) * Math.PI * 2;
+      const r2 = r2Devil(a, b, th);
+      if (r2 < 0 || r2 > 14) { pen = false; continue; }
+      const r = sign * Math.sqrt(r2);
+      const px = cx + r * Math.cos(th) * sc;
+      const py = cy - r * Math.sin(th) * sc;
+      if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  const area = simpsonLoopArea(a, b, 800);
+  const areaFine = simpsonLoopArea(a, b, 1600);
+  const relErr = areaFine > 1e-9 ? Math.abs(area - areaFine) / areaFine * 100 : 0;
+  const reg = Math.abs(a - b) < 1e-4 ? '退化 (圆 + 渐近线 x²=y²)' : (b < a ? '水平 8 字中心环 + 上下双曲支' : '垂直 8 字中心环 + 左右双曲支');
+  stats.innerHTML = `<div><b>拓扑形态</b>: ${reg}</div>
+    <div><b>渐近线</b>: y = ±x (θ = ±45°)</div>
+    <div><b>中心环面积 (Simpson N=800)</b>: ${area.toFixed(5)}</div>
+    <div><b>细网格校验 (N=1600)</b>: ${areaFine.toFixed(5)} (差 ${relErr.toExponential(2)}%)</div>
+    <div><b>原点切线斜率</b>: ±b/a = ±${(b/a).toFixed(3)}</div>`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw);
+draw();
+</script>
+</body></html>

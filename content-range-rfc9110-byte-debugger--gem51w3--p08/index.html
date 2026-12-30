@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HTTP Range & Content-Range (RFC 9110 §14) 字节范围调试器</title>
+<style>
+body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.card{max-width:820px;width:100%;background:#111827;border:1px solid #334155;border-radius:10px;padding:16px}
+input,button{padding:8px 10px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-family:ui-monospace,monospace}
+button{background:#2563eb;border:none;cursor:pointer;font-weight:600}
+.row{display:flex;gap:10px;margin:8px 0;align-items:center}
+pre{background:#020617;padding:12px;border-radius:6px;overflow:auto;font-size:12px}
+.ok{color:#34d399}.warn{color:#fbbf24}.err{color:#f87171}
+</style>
+</head>
+<body>
+<h2>HTTP Range & Content-Range (RFC 9110 §14) 字节范围与 206/416 调试器</h2>
+<div class="card">
+  <div class="row"><label>Range 头部：</label><input id="rng" style="flex:1" value="bytes=0-499, 500-999, -200"></div>
+  <div class="row"><label>资源总长度 (bytes)：</label><input id="len" type="number" value="2048" min="0" style="width:120px"><label>多段合并阈值：</label><input id="maxr" type="number" value="10" min="1" style="width:80px"><button id="runBtn">解析与计算响应</button></div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(v){return String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function evaluateRange(headerStr, totalLen, maxRanges = 10) {
+  if (!Number.isInteger(totalLen) || totalLen < 0) return { status: 400, error: 'Invalid resource length' };
+  if (!Number.isInteger(maxRanges) || maxRanges < 1) return { status: 400, error: 'Invalid maxRanges cap (must be integer >= 1)' };
+  const s = (headerStr || '').trim();
+  if (!s) return { status: 200, note: 'No Range header -> 200 OK full representation', ranges: [] };
+  const eq = s.indexOf('=');
+  if (eq <= 0) return { status: 200, note: 'Malformed Range syntax -> ignore Range per RFC 9110 §14.2 (200 OK)', ranges: [] };
+  const unit = s.slice(0, eq).trim().toLowerCase();
+  if (unit !== 'bytes') return { status: 200, note: `Unsupported range-unit "${unit}" -> ignore Range (200 OK)`, ranges: [] };
+  const rawSpecs = s.slice(eq + 1).split(',').map(x => x.trim());
+  if (rawSpecs.length === 0 || rawSpecs.some(x => x === '')) return { status: 200, note: 'Malformed empty range item -> ignore Range per RFC 9110 §14.2 (200 OK)', ranges: [] };
+  const specs = rawSpecs;
+  // CVE-2011-3192 (Apache Range DoS) protection: cap range count
+  const dosWarning = specs.length > maxRanges;
+  if (dosWarning) return { status: 200, dosWarning: true, note: `Range count (${specs.length}) exceeds cap (${maxRanges}) -> mitigate Range DoS by returning 200 OK`, ranges: [] };
+
+  const valid = [];
+  let syntaxBad = false;
+  for (const sp of specs) {
+    const m = /^(\d*)-(\d*)$/.exec(sp);
+    if (!m || (m[1] === '' && m[2] === '')) { syntaxBad = true; break; }
+    if (totalLen === 0) continue; // unsatisfiable for empty representation
+    let start, end;
+    if (m[1] === '') {
+      // suffix-byte-range-spec: -N
+      const suf = Number(m[2]);
+      if (suf === 0) continue; // unsatisfiable
+      start = Math.max(0, totalLen - suf);
+      end = totalLen - 1;
+    } else if (m[2] === '') {
+      // int-range: start-
+      start = Number(m[1]);
+      if (start >= totalLen) continue;
+      end = totalLen - 1;
+    } else {
+      start = Number(m[1]);
+      end = Number(m[2]);
+      if (start > end) { syntaxBad = true; break; }
+      if (start >= totalLen) continue;
+      end = Math.min(end, totalLen - 1);
+    }
+    valid.push([start, end]);
+  }
+  if (syntaxBad) return { status: 200, note: 'Invalid byte-range-spec (e.g. first > last) -> ignore Range per RFC 9110 §14.1.2 (200 OK)', ranges: [] };
+  if (valid.length === 0) {
+    return { status: 416, contentRange: `bytes */${totalLen}`, note: '416 Range Not Satisfiable', ranges: [] };
+  }
+  // Check overlapping / coalescing recommendation (RFC 9110 §14.1.2)
+  const sorted = [...valid].sort((a, b) => a[0] - b[0]);
+  const coalesced = [];
+  let overlapCount = 0;
+  for (const r of sorted) {
+    if (!coalesced.length || r[0] > coalesced[coalesced.length - 1][1] + 1) {
+      coalesced.push([...r]);
+    } else {
+      overlapCount++;
+      coalesced[coalesced.length - 1][1] = Math.max(coalesced[coalesced.length - 1][1], r[1]);
+    }
+  }
+  const contentRange = coalesced.length === 1
+    ? `bytes ${coalesced[0][0]}-${coalesced[0][1]}/${totalLen}`
+    : `multipart/byteranges (${coalesced.length} parts of ${totalLen} bytes)`;
+  return { status: 206, contentRange, rawRanges: valid, coalescedRanges: coalesced, overlapCount, dosWarning: false };
+}
+
+function run() {
+  const lv = document.getElementById('len').value.trim(), mv = document.getElementById('maxr').value.trim();
+  const r = evaluateRange(document.getElementById('rng').value, /^\d+$/.test(lv) ? Number(lv) : NaN, /^\d+$/.test(mv) ? Number(mv) : NaN);
+  const out = document.getElementById('out');
+  const cls = r.status === 206 ? 'ok' : (r.status === 416 ? 'err' : 'warn');
+  out.innerHTML = `<div class="${cls}"><b>HTTP ${escHtml(r.status)}</b> · ${escHtml(r.contentRange || r.note || r.error)}</div><pre>${escHtml(JSON.stringify(r, null, 2))}</pre>`;
+}
+document.getElementById('runBtn').addEventListener('click', run);
+run();
+</script>
+</body></html>
