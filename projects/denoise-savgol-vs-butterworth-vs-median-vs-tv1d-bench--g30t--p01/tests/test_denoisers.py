@@ -8,8 +8,17 @@ class TestDenoisers(unittest.TestCase):
     def test_constant_signal_preserved(self):
         c = np.full(128, 3.5)
         for fn in [denoise_savgol, denoise_butterworth, denoise_median, denoise_tv1d_condat]:
-            out = fn(c)
-            self.assertTrue(np.allclose(out, c, atol=1e-6))
+            self.assertTrue(np.allclose(fn(c), c, atol=1e-6))
+
+    def test_short_empty_and_nan_guards(self):
+        for arr in [np.array([]), np.array([1.0, 2.0, 3.0])]:
+            for fn in [denoise_savgol, denoise_butterworth, denoise_median, denoise_tv1d_condat]:
+                out = fn(arr)
+                self.assertEqual(len(out), len(arr))
+        bad = np.array([1.0, np.nan, 2.0])
+        for fn in [denoise_savgol, denoise_butterworth, denoise_median, denoise_tv1d_condat]:
+            with self.assertRaises(ValueError):
+                fn(bad)
 
     def test_tv1d_beats_butterworth_on_step_edges(self):
         rng = np.random.default_rng(7)

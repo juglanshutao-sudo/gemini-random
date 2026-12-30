@@ -26,15 +26,18 @@ class TestRESP3Codec(unittest.TestCase):
             got.extend(parser.read_all())
         self.assertEqual(got, payloads)
 
-    def test_nan_roundtrip_and_invalid_prefix_raises(self):
-        p = RESP3StreamParser()
-        p.feed(encode(float("nan")))
-        res = p.read_all()
-        self.assertTrue(math.isnan(res[0]))
-        p2 = RESP3StreamParser()
-        p2.feed(b"?bad\r\n")
+    def test_security_and_protocol_guards(self):
         with self.assertRaises(RESP3Error):
-            p2.read_all()
+            encode(SimpleError("ERR bad\r\n+INJECTED"))
+        for bad in [b"|-1\r\n+ok\r\n", b"~1\r\n*0\r\n", b":abc\r\n", b"?bad\r\n", b"$999999999\r\n"]:
+            p = RESP3StreamParser(max_bulk_len=1024)
+            p.feed(bad)
+            with self.assertRaises(RESP3Error):
+                p.read_all()
+        p_depth = RESP3StreamParser(max_depth=4)
+        p_depth.feed(b"*1\r\n" * 6 + b":1\r\n")
+        with self.assertRaises(RESP3Error):
+            p_depth.read_all()
 
 
 if __name__ == "__main__":

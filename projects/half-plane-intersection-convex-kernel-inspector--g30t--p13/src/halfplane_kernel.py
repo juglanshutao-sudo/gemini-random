@@ -50,6 +50,11 @@ def half_plane_intersection(planes: List[HalfPlane], bbox: float = 1e6) -> List[
         else:
             filtered.append(h)
 
+    if len(filtered) >= 2 and abs((filtered[0].angle + 2.0 * math.pi) - filtered[-1].angle) < 1e-9:
+        if filtered[0].outside(filtered[-1].p):
+            filtered.pop()
+        else:
+            filtered.pop(0)
     dq: deque = deque()
     for h in filtered:
         while len(dq) >= 2 and h.outside(intersect_lines(dq[-2], dq[-1])):
@@ -102,4 +107,5 @@ def polygon_convex_kernel(ccw_vertices: List[Point]) -> List[Point]:
         dx, dy = p2[0] - p1[0], p2[1] - p1[1]
         if math.hypot(dx, dy) > EPS:
             planes.append(HalfPlane(p1, (dx, dy)))
-    return half_plane_intersection(planes)
+    max_c = max((max(abs(x), abs(y)) for x, y in pts), default=1.0)
+    return half_plane_intersection(planes, bbox=max(1e6, 2.0 * max_c + 1.0))

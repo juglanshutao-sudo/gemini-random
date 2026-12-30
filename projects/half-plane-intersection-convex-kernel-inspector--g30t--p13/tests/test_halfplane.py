@@ -21,5 +21,10 @@ class TestHalfPlaneKernel(unittest.TestCase):
         self.assertEqual(k, [])
 
 
+    def test_large_coordinates_not_clipped(self):
+        big = [(0.0, 0.0), (2e6, 0.0), (2e6, 2e6), (0.0, 2e6)]
+        self.assertAlmostEqual(abs(polygon_signed_area(polygon_convex_kernel(big))), 4e12, delta=1e5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -15,5 +15,10 @@ class TestKuromasuCSP(unittest.TestCase):
         self.assertEqual(sols, [])
 
 
+    def test_invalid_bounds_raise_value_error(self):
+        with self.assertRaises(ValueError):
+            solve_kuromasu(3, 3, {(5, 5): 2})
+
+
 if __name__ == "__main__":
     unittest.main()

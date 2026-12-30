@@ -21,5 +21,11 @@ class TestPhyllotaxis(unittest.TestCase):
         self.assertIn("<circle", svg)
 
 
+    def test_large_n_and_invalid_n_guard(self):
+        self.assertEqual(detect_parastichy_pair(1000, GOLDEN_ANGLE_DEG), (55, 89))
+        with self.assertRaises(ValueError):
+            detect_parastichy_pair(0)
+
+
 if __name__ == "__main__":
     unittest.main()

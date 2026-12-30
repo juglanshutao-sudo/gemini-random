@@ -16,6 +16,13 @@ class TestPSDEstimators(unittest.TestCase):
             power = float(np.trapezoid(p, f))
             self.assertAlmostEqual(power, 4.0, delta=0.8)
 
+    def test_odd_nfft_nyquist_and_short_welch_guard(self):
+        f_odd = np.fft.rfftfreq(1025, d=1.0 / 1024.0)
+        psd_odd = ar_true_psd(f_odd, np.array([1.0]), 1.0, 1024.0, nfft=1025)
+        self.assertAlmostEqual(psd_odd[-1], 2.0 / 1024.0, places=9)
+        f_s, p_s = psd_welch(np.random.default_rng(1).normal(size=32), fs=1024.0, seg_len=256)
+        self.assertGreater(float(np.max(p_s)), 0.0)
+
     def test_multitaper_lower_lsd_than_periodogram(self):
         rng = np.random.default_rng(42)
         ar2 = np.array([1.0, -1.35, 0.72])

@@ -112,7 +112,7 @@
     sc.clearRect(0, 0, W, H);
     sc.strokeStyle = "#334155"; sc.beginPath(); sc.moveTo(10, H - 100); sc.lineTo(W - 10, H - 100); sc.stroke();
     sc.strokeStyle = "#a855f7"; sc.lineWidth = 2; sc.beginPath();
-    const tEnd = 10 / (w0 * Math.max(Math.min(zeta, 1), 0.15));
+    const tEnd = zeta > 1.001 ? 8 / Math.max(w0 * (zeta - Math.sqrt(Math.max(zeta * zeta - 1, 0))), 1e-9) : 10 / (w0 * Math.max(zeta, 0.05));
     for (let i = 0; i < 180; i++) {
       const t = tEnd * i / 179;
       let yv = 1;

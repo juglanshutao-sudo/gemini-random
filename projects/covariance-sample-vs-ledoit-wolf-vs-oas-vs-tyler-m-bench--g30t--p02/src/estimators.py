@@ -1,11 +1,11 @@
-"""Covariance Matrix Estimators: Sample, Ledoit-Wolf, OAS, and Regularized Tyler's M-Estimator."""
+"""Covariance Matrix Estimators (V2): Sample, Ledoit-Wolf, OAS, and Cholesky Adaptive Regularized Tyler's M-Estimator."""
 import numpy as np
 
 
 def sample_covariance(X: np.ndarray) -> np.ndarray:
     Xc = X - X.mean(axis=0, keepdims=True)
     n = Xc.shape[0]
-    return (Xc.T @ Xc) / max(n, 1)
+    return (Xc.T @ Xc) / max(n - 1, 1)
 
 
 def ledoit_wolf_covariance(X: np.ndarray) -> np.ndarray:
@@ -17,10 +17,6 @@ def ledoit_wolf_covariance(X: np.ndarray) -> np.ndarray:
     delta2 = np.sum((S - mu * np.eye(p)) ** 2) / p
     if delta2 < 1e-14:
         return S
-    # Estimate beta2 = E[||S - Sigma||_F^2 / p]
-    X2 = Xc ** 2
-    phi_mat = (X2.T @ X2) / n - S ** 2
-    # Exact LW formula: (1/n^2) sum_i ||x_i x_i^T - S||_F^2 / p
     sq_norms = np.sum(Xc ** 2, axis=1)
     beta2 = (np.mean(sq_norms ** 2) - np.sum(S ** 2)) / (n * p)
     beta2 = min(max(beta2, 0.0), delta2)
@@ -42,26 +38,33 @@ def oas_covariance(X: np.ndarray) -> np.ndarray:
     return (1.0 - rho) * S + rho * mu * np.eye(p)
 
 
-def tyler_m_covariance(X: np.ndarray, reg: float = 0.05, max_iter: int = 80, tol: float = 1e-6) -> np.ndarray:
-    """Regularized Tyler's M-Estimator (Chen et al. 2011) with robust scale matching."""
-    # Center via componentwise median for robustness to outliers
+def tyler_m_covariance(X: np.ndarray, reg="auto", max_iter: int = 80, tol: float = 1e-6) -> np.ndarray:
+    """Cholesky-accelerated Regularized Tyler's M-Estimator with adaptive RMT shrinkage (Chen et al. 2011)."""
     Xc = X - np.median(X, axis=0, keepdims=True)
     n, p = Xc.shape
+    if reg == "auto":
+        # Adaptive shrinkage scaling with p/n ratio (inspired by Chen et al. 2011)
+        alpha = float(np.clip(0.25 * (p / max(n, 1)), 0.02, 0.45))
+    else:
+        alpha = float(np.clip(reg, 1e-4, 0.99))
     Sigma = np.eye(p)
     for _ in range(max_iter):
-        Sigma_inv = np.linalg.pinv(Sigma)
-        # Quadratic forms d_i = x_i^T Sigma^{-1} x_i
-        quad = np.einsum("ij,jk,ik->i", Xc, Sigma_inv, Xc)
-        quad = np.maximum(quad, 1e-10)
-        weights = p / quad
-        S_new = (Xc.T * weights) @ Xc / n
-        S_new = (1.0 - reg) * S_new + reg * (np.trace(S_new) / p) * np.eye(p)
-        S_new = S_new * (p / max(np.trace(S_new), 1e-12))
+        L = np.linalg.cholesky(Sigma + 1e-12 * np.eye(p))
+        Z = np.linalg.solve(L, Xc.T)
+        quad = np.sum(Z ** 2, axis=0)
+        valid = quad > 1e-12
+        if not np.any(valid):
+            break
+        weights = np.zeros(n, dtype=float)
+        weights[valid] = p / quad[valid]
+        S_new = (Xc.T * weights) @ Xc / int(np.sum(valid))
+        S_new = (1.0 - alpha) * S_new + alpha * (np.trace(S_new) / p) * np.eye(p)
+        S_new = 0.5 * (S_new + S_new.T)
+        S_new *= p / max(np.trace(S_new), 1e-12)
         diff = np.linalg.norm(S_new - Sigma, ord="fro") / max(np.linalg.norm(Sigma, ord="fro"), 1e-12)
         Sigma = S_new
         if diff < tol:
             break
-    # Match overall scale via MAD squared median so Frobenius & GMV comparisons are well-scaled
     mad = np.median(np.abs(Xc), axis=0) / 0.67448975
     scale = float(np.mean(mad ** 2))
     return Sigma * max(scale, 1e-6)

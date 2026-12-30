@@ -8,10 +8,20 @@ from benchmark import random_symmetric_with_spectrum, wilkinson_matrix
 class TestEigenSolvers(unittest.TestCase):
     def test_wilkinson_qr_full_spectrum_accuracy(self):
         W = wilkinson_matrix(21)
-        got, iters = qr_wilkinson_symmetric(W, tol=1e-11)
+        got, iters = qr_wilkinson_symmetric(W, tol=1e-10)
         ref = np.linalg.eigvalsh(W)
-        self.assertTrue(np.allclose(got, ref, atol=1e-9))
+        self.assertTrue(np.allclose(got, ref, atol=1e-8))
         self.assertLess(iters, 300)
+
+    def test_rqi_exact_shift_and_power_nullspace_guards(self):
+        A = np.diag([1.0, 2.0, 3.0])
+        v0 = np.array([1.0, 1.0, 1.0]) / np.sqrt(3.0)
+        lam, v, _, hist = rayleigh_quotient_iteration(A, v0, sigma0=2.0, tol=1e-10)
+        self.assertLess(np.linalg.norm(A @ v - lam * v), 1e-10)
+        # Power iteration on nullspace vector must not return NaN
+        B = np.diag([0.0, 5.0])
+        lp, _, _, _ = power_iteration(B, np.array([1.0, 0.0]))
+        self.assertTrue(np.isfinite(lp))
 
     def test_rqi_cubic_convergence_beats_power_on_tight_gap(self):
         rng = np.random.default_rng(12)

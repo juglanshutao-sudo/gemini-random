@@ -1,4 +1,4 @@
-"""Model-Agnostic Feature Attribution Engine: Exact Shapley, KernelSHAP, and Permutation Importance."""
+"""Model-Agnostic Feature Attribution Engine (V2): Exact Shapley, KernelSHAP (unbiased IS), and Permutation Importance."""
 import math
 from typing import Callable, Dict, Tuple
 import numpy as np
@@ -11,7 +11,6 @@ def _coalition_expectation(model_fn: Callable[[np.ndarray], np.ndarray], x: np.n
 
 
 def exact_shapley(model_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray, bg: np.ndarray) -> Tuple[float, np.ndarray]:
-    """Exact marginal Shapley values via full 2^M coalition enumeration (M <= 12)."""
     x = np.asarray(x, dtype=float)
     bg = np.asarray(bg, dtype=float)
     m = len(x)
@@ -34,17 +33,23 @@ def exact_shapley(model_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray, b
 
 
 def kernel_shap(model_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray, bg: np.ndarray, n_samples: int = 256, seed: int = 42) -> Tuple[float, np.ndarray]:
-    """Constrained weighted linear regression KernelSHAP (Lundberg & Lee 2017)."""
+    """Constrained weighted linear regression KernelSHAP (exact enumeration or unbiased importance sampling)."""
     x = np.asarray(x, dtype=float)
     bg = np.asarray(bg, dtype=float)
     m = len(x)
     f0 = float(np.mean(model_fn(bg)))
     fx = float(model_fn(x.reshape(1, -1))[0])
+    if m == 1:
+        return f0, np.array([fx - f0], dtype=float)
+    if n_samples < 2:
+        raise ValueError("n_samples must be >= 2")
 
-    # Enumerate all proper coalitions if 2^m - 2 <= n_samples, else sample paired coalitions
     if (1 << m) - 2 <= n_samples:
         masks = np.array([[(bits >> j) & 1 for j in range(m)] for bits in range(1, (1 << m) - 1)], dtype=float)
+        zs = masks.sum(axis=1)
+        weights = np.array([(m - 1.0) / (math.comb(m, int(s)) * s * (m - s)) for s in zs], dtype=float)
     else:
+        # Sample directly from the exact Shapley kernel distribution => uniform regression weights = 1.0 (no double-weighting)
         rng = np.random.default_rng(seed)
         rows = []
         sizes = np.arange(1, m)
@@ -58,24 +63,23 @@ def kernel_shap(model_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray, bg:
             rows.append(z)
             rows.append(1.0 - z)
         masks = np.array(rows, dtype=float)
+        weights = np.ones(len(masks), dtype=float)
 
-    zs = masks.sum(axis=1)
-    weights = np.array([(m - 1.0) / (math.comb(m, int(s)) * s * (m - s)) for s in zs], dtype=float)
     y = np.array([_coalition_expectation(model_fn, x, bg, row.astype(bool)) - f0 for row in masks], dtype=float)
-
-    # Exact efficiency constraint sum(phi) = fx - f0 via Lagrangian KKT system
     W = weights[:, None]
     A = (masks * W).T @ masks + 1e-10 * np.eye(m)
     b = (masks * W).T @ y
     ones = np.ones((m, 1))
     kkt = np.block([[A, ones], [ones.T, np.zeros((1, 1))]])
     rhs = np.concatenate([b, [fx - f0]])
-    sol = np.linalg.solve(kkt, rhs)
+    try:
+        sol = np.linalg.solve(kkt, rhs)
+    except np.linalg.LinAlgError:
+        sol = np.linalg.lstsq(kkt, rhs, rcond=None)[0]
     return f0, sol[:m]
 
 
 def permutation_importance(model_fn: Callable[[np.ndarray], np.ndarray], X: np.ndarray, y: np.ndarray, n_repeats: int = 10, seed: int = 42) -> np.ndarray:
-    """Global Permutation Feature Importance (increase in MSE upon feature shuffling)."""
     rng = np.random.default_rng(seed)
     base_mse = float(np.mean((model_fn(X) - y) ** 2))
     m = X.shape[1]

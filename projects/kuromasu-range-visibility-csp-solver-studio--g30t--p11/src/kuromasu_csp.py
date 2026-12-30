@@ -8,6 +8,8 @@ DIRS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 
 def white_connected_possible(grid: List[List[int]]) -> bool:
     """Check that all non-black cells form a single connected component (necessary condition)."""
+    if not grid or not grid[0]:
+        return True
     R, C = len(grid), len(grid[0])
     start = None
     total_non_black = 0
@@ -105,6 +107,11 @@ def propagate(grid: List[List[int]], clues: Dict[Tuple[int, int], int]) -> bool:
 
 
 def solve_kuromasu(rows: int, cols: int, clues: Dict[Tuple[int, int], int], max_solutions: int = 2) -> List[List[List[int]]]:
+    if rows <= 0 or cols <= 0:
+        raise ValueError('Grid dimensions must be positive')
+    for (r, c), v in clues.items():
+        if not (0 <= r < rows and 0 <= c < cols) or v < 1:
+            raise ValueError(f'Invalid clue at {(r, c)}: {v}')
     grid = [[UNKNOWN] * cols for _ in range(rows)]
     for (r, c) in clues:
         grid[r][c] = WHITE

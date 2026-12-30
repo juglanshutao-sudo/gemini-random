@@ -17,6 +17,8 @@ def generate_vogel_points(n: int = 300, angle_deg: float = GOLDEN_ANGLE_DEG, sca
 
 def detect_parastichy_pair(n: int = 400, angle_deg: float = GOLDEN_ANGLE_DEG) -> Tuple[int, int]:
     """Identify the two dominant parastichy spiral arm counts from nearest-neighbor index differences."""
+    if n < 2:
+        raise ValueError('n must be >= 2')
     pts = generate_vogel_points(n=n, angle_deg=angle_deg, scale=1.0)
     # Inspect an outer ring point (e.g., index 300) and find its 2 closest neighbors with smaller index
     ref = pts[min(n - 1, int(n * 0.75))]
@@ -40,12 +42,15 @@ def detect_parastichy_pair(n: int = 400, angle_deg: float = GOLDEN_ANGLE_DEG) ->
 
 def packing_uniformity_cv(n: int = 300, angle_deg: float = GOLDEN_ANGLE_DEG) -> float:
     """Coefficient of variation of nearest-neighbor distances (lower = more uniform packing)."""
+    if n < 5:
+        raise ValueError('n must be >= 5')
     pts = generate_vogel_points(n=n, angle_deg=angle_deg, scale=1.0)
+    win = max(60, int(4.0 * math.sqrt(n)))
     nn = []
     for i in range(n // 5, int(n * 0.85)):
         best = 1e9
         xi, yi = pts[i]["x"], pts[i]["y"]
-        for j in range(max(0, i - 60), min(n, i + 60)):
+        for j in range(max(0, i - win), min(n, i + win)):
             if i == j:
                 continue
             d = math.hypot(pts[j]["x"] - xi, pts[j]["y"] - yi)
@@ -60,7 +65,7 @@ def packing_uniformity_cv(n: int = 300, angle_deg: float = GOLDEN_ANGLE_DEG) -> 
 def export_svg(n: int = 250, angle_deg: float = GOLDEN_ANGLE_DEG, scale: float = 8.0) -> str:
     pts = generate_vogel_points(n=n, angle_deg=angle_deg, scale=scale)
     max_r = scale * math.sqrt(n) + 16
-    w = int(2 * max_r)
+    w = math.ceil(2 * max_r)
     lines = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-max_r:.1f} {-max_r:.1f} {w} {w}" style="background:#090d16">']
     for p in pts:
         hue = (p["index"] * 1.4) % 360

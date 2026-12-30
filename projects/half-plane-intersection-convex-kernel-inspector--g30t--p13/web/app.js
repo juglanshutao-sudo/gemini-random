@@ -100,13 +100,13 @@
     document.getElementById("spiralBtn").onclick = () => { poly = makeNonStar(); draw(); };
     canvas.onmousedown = (e) => {
       const r = canvas.getBoundingClientRect();
-      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const mx = (e.clientX - r.left) * (canvas.width / r.width), my = (e.clientY - r.top) * (canvas.height / r.height);
       dragIdx = poly.findIndex((p) => Math.hypot(p.x - mx, p.y - my) < 14);
     };
     canvas.onmousemove = (e) => {
       if (dragIdx < 0) return;
       const r = canvas.getBoundingClientRect();
-      poly[dragIdx] = { x: e.clientX - r.left, y: e.clientY - r.top };
+      poly[dragIdx] = { x: (e.clientX - r.left) * (canvas.width / r.width), y: (e.clientY - r.top) * (canvas.height / r.height) };
       draw();
     };
     window.onmouseup = () => { dragIdx = -1; };

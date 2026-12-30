@@ -1,12 +1,10 @@
-"""On-Disk LSM-Tree Storage Engine with CRC32 WAL, Bloom Filters, Sparse Index, Range Scan & Leveled Compaction."""
+"""On-Disk LSM-Tree Storage Engine (V2): Out-of-Band Tombstones, Atomic Compaction, Bloom Filters & L0->L1->L2 Leveling."""
 import hashlib
 import json
 import os
 import struct
 import zlib
 from typing import Dict, List, Optional, Tuple
-
-TOMBSTONE = "__LSM_TOMBSTONE__"
 
 
 class BloomFilter:
@@ -46,24 +44,32 @@ class SSTable:
         self.sparse_index = sparse_index
 
     @classmethod
-    def write_table(cls, path: str, level: int, seq: int, items: List[Tuple[str, str]], stride: int = 4) -> "SSTable":
+    def write_table(cls, path: str, level: int, seq: int, items: List[Tuple[str, Optional[str], bool]], stride: int = 4) -> "SSTable":
         bloom = BloomFilter(m_bits=max(128, len(items) * 10), k_hashes=3)
         sparse: List[Tuple[str, int]] = []
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            for idx, (k, v) in enumerate(items):
+        tmp_data = path + ".tmp"
+        tmp_meta = path + ".meta.json.tmp"
+        with open(tmp_data, "wb") as f:
+            for idx, (k, v, is_del) in enumerate(items):
                 bloom.add(k)
                 if idx % stride == 0:
                     sparse.append((k, f.tell()))
-                line = json.dumps([k, v], ensure_ascii=False).encode("utf-8") + b"\n"
+                line = json.dumps([k, v, is_del], ensure_ascii=False).encode("utf-8") + b"\n"
                 f.write(line)
+            f.flush()
+            os.fsync(f.fileno())
         meta = {
             "level": level, "seq": seq, "min_key": items[0][0], "max_key": items[-1][0],
             "m_bits": bloom.m_bits, "k_hashes": bloom.k_hashes, "bloom_hex": bloom.to_hex(),
             "sparse_index": sparse,
         }
-        with open(path + ".meta.json", "w", encoding="utf-8") as mf:
+        with open(tmp_meta, "w", encoding="utf-8") as mf:
             json.dump(meta, mf)
+            mf.flush()
+            os.fsync(mf.fileno())
+        os.replace(tmp_data, path)
+        os.replace(tmp_meta, path + ".meta.json")
         return cls(path, level, seq, items[0][0], items[-1][0], bloom, sparse)
 
     @classmethod
@@ -73,10 +79,9 @@ class SSTable:
         bf = BloomFilter.from_hex(meta["bloom_hex"], meta["m_bits"], meta["k_hashes"])
         return cls(path, meta["level"], meta["seq"], meta["min_key"], meta["max_key"], bf, [tuple(x) for x in meta["sparse_index"]])
 
-    def get(self, key: str) -> Optional[str]:
+    def get_record(self, key: str) -> Optional[Tuple[Optional[str], bool]]:
         if key < self.min_key or key > self.max_key or not self.bloom.might_contain(key):
             return None
-        # Binary search sparse index for starting byte offset
         offset = 0
         for sk, off in self.sparse_index:
             if sk <= key:
@@ -86,43 +91,43 @@ class SSTable:
         with open(self.path, "rb") as f:
             f.seek(offset)
             for raw in f:
-                k, v = json.loads(raw.decode("utf-8"))
+                k, v, is_del = json.loads(raw.decode("utf-8"))
                 if k == key:
-                    return v
+                    return (v, bool(is_del))
                 if k > key:
                     return None
         return None
 
-    def iter_items(self) -> List[Tuple[str, str]]:
+    def iter_items(self) -> List[Tuple[str, Optional[str], bool]]:
         out = []
         with open(self.path, "rb") as f:
             for raw in f:
-                k, v = json.loads(raw.decode("utf-8"))
-                out.append((k, v))
+                k, v, is_del = json.loads(raw.decode("utf-8"))
+                out.append((k, v, bool(is_del)))
         return out
 
 
 class LSMTree:
-    def __init__(self, data_dir: str, memtable_limit: int = 8, l0_compaction_trigger: int = 3):
+    def __init__(self, data_dir: str, memtable_limit: int = 8, l0_compaction_trigger: int = 3, l1_max_tables: int = 3):
         self.data_dir = data_dir
         self.memtable_limit = memtable_limit
         self.l0_compaction_trigger = l0_compaction_trigger
+        self.l1_max_tables = l1_max_tables
         os.makedirs(data_dir, exist_ok=True)
         self.wal_path = os.path.join(data_dir, "wal.log")
-        self.memtable: Dict[str, str] = {}
+        self.memtable: Dict[str, Tuple[Optional[str], bool]] = {}
         self.levels: Dict[int, List[SSTable]] = {0: [], 1: [], 2: []}
         self.seq = 0
         self.stats = {"flushes": 0, "compactions": 0, "bloom_skips": 0}
         self._recover()
 
-    def _append_wal(self, key: str, value: str):
-        payload = json.dumps([key, value], ensure_ascii=False).encode("utf-8")
+    def _append_wal(self, key: str, value: Optional[str], is_del: bool):
+        payload = json.dumps([key, value, is_del], ensure_ascii=False).encode("utf-8")
         crc = zlib.crc32(payload) & 0xFFFFFFFF
         with open(self.wal_path, "ab") as f:
             f.write(struct.pack(">II", crc, len(payload)) + payload)
 
     def _recover(self):
-        # Load existing SSTables
         for fname in sorted(os.listdir(self.data_dir)):
             if fname.endswith(".sst"):
                 t = SSTable.load_table(os.path.join(self.data_dir, fname))
@@ -130,7 +135,6 @@ class LSMTree:
                 self.seq = max(self.seq, t.seq)
         for lvl in self.levels:
             self.levels[lvl].sort(key=lambda t: t.seq, reverse=True)
-        # Replay CRC32-verified WAL
         if os.path.exists(self.wal_path):
             with open(self.wal_path, "rb") as f:
                 while True:
@@ -141,82 +145,89 @@ class LSMTree:
                     payload = f.read(length)
                     if len(payload) < length or (zlib.crc32(payload) & 0xFFFFFFFF) != crc:
                         break
-                    k, v = json.loads(payload.decode("utf-8"))
-                    self.memtable[k] = v
+                    k, v, is_del = json.loads(payload.decode("utf-8"))
+                    self.memtable[k] = (v, bool(is_del))
 
     def put(self, key: str, value: str):
-        self._append_wal(key, value)
-        self.memtable[key] = value
+        self._append_wal(key, value, False)
+        self.memtable[key] = (value, False)
         if len(self.memtable) >= self.memtable_limit:
             self.flush()
 
     def delete(self, key: str):
-        self.put(key, TOMBSTONE)
+        self._append_wal(key, None, True)
+        self.memtable[key] = (None, True)
+        if len(self.memtable) >= self.memtable_limit:
+            self.flush()
 
     def flush(self):
         if not self.memtable:
             return
         self.seq += 1
-        items = sorted(self.memtable.items(), key=lambda kv: kv[0])
+        items = sorted((k, v, is_del) for k, (v, is_del) in self.memtable.items())
         path = os.path.join(self.data_dir, f"L0_{self.seq:06d}.sst")
         sst = SSTable.write_table(path, level=0, seq=self.seq, items=items)
         self.levels[0].insert(0, sst)
         self.memtable.clear()
-        if os.path.exists(self.wal_path):
-            open(self.wal_path, "wb").close()
+        with open(self.wal_path, "wb") as wf:
+            wf.flush()
+            os.fsync(wf.fileno())
         self.stats["flushes"] += 1
         if len(self.levels[0]) >= self.l0_compaction_trigger:
-            self.compact_l0_to_l1()
+            self.compact_level(0, 1)
 
-    def compact_l0_to_l1(self):
-        if not self.levels[0]:
+    def compact_level(self, src_lvl: int, dst_lvl: int):
+        if not self.levels[src_lvl]:
             return
-        # Merge newest-first across L0 and L1; drop tombstones when no L2 tables exist
-        merged: Dict[str, str] = {}
-        sources = list(self.levels[0]) + list(self.levels[1])
+        merged: Dict[str, Tuple[Optional[str], bool]] = {}
+        sources = list(self.levels[src_lvl]) + list(self.levels[dst_lvl])
         sources.sort(key=lambda t: t.seq, reverse=True)
         for tbl in sources:
-            for k, v in tbl.iter_items():
+            for k, v, is_del in tbl.iter_items():
                 if k not in merged:
-                    merged[k] = v
-        drop_tombstones = len(self.levels[2]) == 0
-        items = sorted((k, v) for k, v in merged.items() if not (drop_tombstones and v == TOMBSTONE))
+                    merged[k] = (v, is_del)
+        has_deeper = any(len(self.levels.get(lv, [])) > 0 for lv in self.levels if lv > dst_lvl)
+        items = sorted((k, v, is_del) for k, (v, is_del) in merged.items() if not (not has_deeper and is_del))
+        # Write replacement SSTable atomically BEFORE deleting obsolete source files
+        new_tbl = None
+        if items:
+            self.seq += 1
+            path = os.path.join(self.data_dir, f"L{dst_lvl}_{self.seq:06d}.sst")
+            new_tbl = SSTable.write_table(path, level=dst_lvl, seq=self.seq, items=items)
         for tbl in sources:
             for p in (tbl.path, tbl.path + ".meta.json"):
                 if os.path.exists(p):
                     os.remove(p)
-        self.levels[0].clear()
-        self.levels[1].clear()
-        if items:
-            self.seq += 1
-            path = os.path.join(self.data_dir, f"L1_{self.seq:06d}.sst")
-            self.levels[1].append(SSTable.write_table(path, level=1, seq=self.seq, items=items))
+        self.levels[src_lvl].clear()
+        self.levels[dst_lvl] = [new_tbl] if new_tbl is not None else []
         self.stats["compactions"] += 1
+        if dst_lvl == 1 and len(self.levels[1]) >= self.l1_max_tables:
+            self.compact_level(1, 2)
 
     def get(self, key: str) -> Optional[str]:
         if key in self.memtable:
-            v = self.memtable[key]
-            return None if v == TOMBSTONE else v
+            v, is_del = self.memtable[key]
+            return None if is_del else v
         for lvl in sorted(self.levels.keys()):
             for tbl in self.levels[lvl]:
                 if not tbl.bloom.might_contain(key):
                     self.stats["bloom_skips"] += 1
                     continue
-                v = tbl.get(key)
-                if v is not None:
-                    return None if v == TOMBSTONE else v
+                rec = tbl.get_record(key)
+                if rec is not None:
+                    return None if rec[1] else rec[0]
         return None
 
     def range_scan(self, start_key: str, end_key: str) -> List[Tuple[str, str]]:
-        merged: Dict[str, str] = {}
-        for k, v in self.memtable.items():
+        merged: Dict[str, Tuple[Optional[str], bool]] = {}
+        for k, rec in self.memtable.items():
             if start_key <= k <= end_key:
-                merged[k] = v
+                merged[k] = rec
         for lvl in sorted(self.levels.keys()):
             for tbl in self.levels[lvl]:
                 if tbl.max_key < start_key or tbl.min_key > end_key:
                     continue
-                for k, v in tbl.iter_items():
+                for k, v, is_del in tbl.iter_items():
                     if start_key <= k <= end_key and k not in merged:
-                        merged[k] = v
-        return sorted((k, v) for k, v in merged.items() if v != TOMBSTONE)
+                        merged[k] = (v, is_del)
+        return sorted((k, v) for k, (v, is_del) in merged.items() if not is_del and v is not None)

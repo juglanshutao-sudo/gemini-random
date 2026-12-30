@@ -1,14 +1,19 @@
-"""Symmetric Eigenvalue Solvers: Power Iteration, Shift-and-Invert, Rayleigh Quotient Iteration, and Wilkinson-Shift QR."""
+"""Symmetric Eigenvalue Solvers (V2): Power, LU-Cached Shift-Invert, Safe RQI, and Householder + Wilkinson-Shift QR."""
 import numpy as np
+from scipy.linalg import lu_factor, lu_solve
 
 
 def power_iteration(A: np.ndarray, v0: np.ndarray, tol: float = 1e-10, max_iter: int = 500):
-    v = v0 / np.linalg.norm(v0)
+    v = v0 / max(np.linalg.norm(v0), 1e-15)
     history = []
     lam = float(v @ (A @ v))
     for k in range(1, max_iter + 1):
         w = A @ v
-        v = w / np.linalg.norm(w)
+        nrm = float(np.linalg.norm(w))
+        if nrm == 0.0:
+            history.append(0.0)
+            return 0.0, v, k, history
+        v = w / nrm
         lam = float(v @ (A @ v))
         res = float(np.linalg.norm(A @ v - lam * v))
         history.append(res)
@@ -19,17 +24,26 @@ def power_iteration(A: np.ndarray, v0: np.ndarray, tol: float = 1e-10, max_iter:
 
 def inverse_shift_iteration(A: np.ndarray, v0: np.ndarray, sigma: float, tol: float = 1e-10, max_iter: int = 500):
     n = A.shape[0]
-    v = v0 / np.linalg.norm(v0)
+    v = v0 / max(np.linalg.norm(v0), 1e-15)
     M = A - sigma * np.eye(n)
-    # Regularize slightly if sigma hits an exact eigenvalue
+    use_lu = True
+    try:
+        lu_piv = lu_factor(M)
+    except np.linalg.LinAlgError:
+        use_lu = False
     history = []
     lam = float(v @ (A @ v))
     for k in range(1, max_iter + 1):
-        try:
-            w = np.linalg.solve(M, v)
-        except np.linalg.LinAlgError:
+        if use_lu:
+            w = lu_solve(lu_piv, v)
+            if not np.all(np.isfinite(w)):
+                w = np.linalg.lstsq(M, v, rcond=None)[0]
+        else:
             w = np.linalg.lstsq(M, v, rcond=None)[0]
-        v = w / np.linalg.norm(w)
+        nrm = float(np.linalg.norm(w))
+        if nrm == 0.0:
+            break
+        v = w / nrm
         lam = float(v @ (A @ v))
         res = float(np.linalg.norm(A @ v - lam * v))
         history.append(res)
@@ -40,7 +54,7 @@ def inverse_shift_iteration(A: np.ndarray, v0: np.ndarray, sigma: float, tol: fl
 
 def rayleigh_quotient_iteration(A: np.ndarray, v0: np.ndarray, sigma0: float = None, tol: float = 1e-10, max_iter: int = 100):
     n = A.shape[0]
-    v = v0 / np.linalg.norm(v0)
+    v = v0 / max(np.linalg.norm(v0), 1e-15)
     lam = float(sigma0) if sigma0 is not None else float(v @ (A @ v))
     history = []
     for k in range(1, max_iter + 1):
@@ -48,12 +62,17 @@ def rayleigh_quotient_iteration(A: np.ndarray, v0: np.ndarray, sigma0: float = N
         try:
             w = np.linalg.solve(M, v)
         except np.linalg.LinAlgError:
-            history.append(0.0)
-            return lam, v, k, history
-        nrm = np.linalg.norm(w)
+            res = float(np.linalg.norm(A @ v - lam * v))
+            if res < tol:
+                history.append(res)
+                return lam, v, k, history
+            _, _, vh = np.linalg.svd(M)
+            w = vh[-1]
+        nrm = float(np.linalg.norm(w))
         if not np.isfinite(nrm) or nrm == 0.0:
-            history.append(0.0)
-            return lam, v, k, history
+            _, _, vh = np.linalg.svd(M)
+            w = vh[-1]
+            nrm = float(np.linalg.norm(w))
         v = w / nrm
         lam = float(v @ (A @ v))
         res = float(np.linalg.norm(A @ v - lam * v))
@@ -64,7 +83,6 @@ def rayleigh_quotient_iteration(A: np.ndarray, v0: np.ndarray, sigma0: float = N
 
 
 def householder_tridiagonalize(A: np.ndarray) -> np.ndarray:
-    """Reduce symmetric A to tridiagonal form T via orthogonal Householder reflections."""
     T = np.array(A, dtype=float, copy=True)
     n = T.shape[0]
     for k in range(n - 2):
@@ -76,7 +94,6 @@ def householder_tridiagonalize(A: np.ndarray) -> np.ndarray:
         v = x.copy()
         v[0] += sign * norm_x
         v /= np.linalg.norm(v)
-        # Symmetric rank-2 update: T_sub <- T_sub - v w^T - w v^T
         sub = T[k + 1 :, k + 1 :]
         p = 2.0 * (sub @ v)
         w = p - float(v @ p) * v
@@ -88,7 +105,7 @@ def householder_tridiagonalize(A: np.ndarray) -> np.ndarray:
     return T
 
 
-def qr_wilkinson_symmetric(A: np.ndarray, tol: float = 1e-11, max_iter: int = 2000):
+def qr_wilkinson_symmetric(A: np.ndarray, tol: float = 1e-10, max_iter: int = 2000):
     """Full-spectrum Symmetric Eigenvalue Solver: Householder Tridiagonalization + Wilkinson-Shift QR with Deflation."""
     T = householder_tridiagonalize(A)
     n = T.shape[0]
@@ -100,7 +117,6 @@ def qr_wilkinson_symmetric(A: np.ndarray, tol: float = 1e-11, max_iter: int = 20
             evals.append(float(T[m - 1, m - 1]))
             m -= 1
             continue
-        # Wilkinson shift from trailing 2x2 block
         a = T[m - 2, m - 2]
         b = T[m - 2, m - 1]
         c = T[m - 1, m - 1]
@@ -108,7 +124,10 @@ def qr_wilkinson_symmetric(A: np.ndarray, tol: float = 1e-11, max_iter: int = 20
         sign_d = 1.0 if delta >= 0.0 else -1.0
         mu = c - sign_d * (b * b) / (abs(delta) + np.hypot(delta, b) + 1e-30)
         Q, R = np.linalg.qr(T[:m, :m] - mu * np.eye(m))
-        T[:m, :m] = R @ Q + mu * np.eye(m)
+        Tm = R @ Q + mu * np.eye(m)
+        # Re-symmetrize and zero off-tridiagonal numerical drift
+        Tm = 0.5 * (Tm + Tm.T)
+        T[:m, :m] = np.triu(np.tril(Tm, 1), -1)
         iters += 1
     while m > 0:
         evals.append(float(T[m - 1, m - 1]))

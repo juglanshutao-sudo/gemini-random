@@ -1,40 +1,60 @@
-"""1D Signal Denoisers: Savitzky-Golay, Zero-Phase Butterworth, Rolling Median, and Condat TV-1D."""
+"""1D Signal Denoisers (V2): Savitzky-Golay, Zero-Phase Butterworth, Rolling Median, and Condat TV-1D."""
 import numpy as np
 from scipy.signal import savgol_filter, butter, filtfilt, medfilt
 
 
+def _validate_signal(y: np.ndarray) -> np.ndarray:
+    arr = np.asarray(y, dtype=float)
+    if arr.size > 0 and not np.all(np.isfinite(arr)):
+        raise ValueError("Input signal contains NaN or Inf.")
+    return arr
+
+
 def denoise_savgol(y: np.ndarray, window: int = 21, polyorder: int = 3) -> np.ndarray:
-    w = max(polyorder + 2, int(window))
+    arr = _validate_signal(y)
+    if arr.size < 3:
+        return arr.copy()
+    p = min(int(polyorder), max(0, arr.size - 2))
+    w = max(p + 2, int(window))
     if w % 2 == 0:
         w += 1
-    w = min(w, len(y) if len(y) % 2 == 1 else len(y) - 1)
-    return savgol_filter(np.asarray(y, dtype=float), window_length=w, polyorder=polyorder)
+    w = min(w, arr.size if arr.size % 2 == 1 else arr.size - 1)
+    if w <= p or w < 3:
+        return arr.copy()
+    return savgol_filter(arr, window_length=w, polyorder=p)
 
 
 def denoise_butterworth(y: np.ndarray, cutoff: float = 0.08, order: int = 4) -> np.ndarray:
-    y = np.asarray(y, dtype=float)
+    arr = _validate_signal(y)
+    min_len = 3 * (order + 1) + 1
+    if arr.size < min_len:
+        return arr.copy()
     wn = float(np.clip(cutoff, 1e-3, 0.99))
     b, a = butter(order, wn, btype="low")
-    return filtfilt(b, a, y)
+    return filtfilt(b, a, arr)
 
 
 def denoise_median(y: np.ndarray, kernel_size: int = 11) -> np.ndarray:
+    arr = _validate_signal(y)
+    if arr.size == 0:
+        return arr.copy()
     k = max(3, int(kernel_size))
     if k % 2 == 0:
         k += 1
-    return medfilt(np.asarray(y, dtype=float), kernel_size=k)
+    k = min(k, arr.size if arr.size % 2 == 1 else max(1, arr.size - 1))
+    return medfilt(arr, kernel_size=k)
 
 
 def denoise_tv1d_condat(y: np.ndarray, lam: float = 0.8) -> np.ndarray:
     """Exact O(N) direct 1D Total Variation (ROF) denoiser (Condat 2013 taut-string algorithm)."""
-    y = np.asarray(y, dtype=float)
-    n = len(y)
+    arr = _validate_signal(y)
+    n = len(arr)
     if n == 0 or lam <= 0.0:
-        return y.copy()
+        return arr.copy()
     x = np.empty(n, dtype=float)
     k = k0 = kplus = kminus = 0
-    vmin = y[0] - lam
-    vmax = y[0] + lam
+    vmin = arr[0] - lam
+    vmax = arr[0] + lam
     umin = lam
     umax = -lam
     while True:
@@ -46,8 +66,8 @@ def denoise_tv1d_condat(y: np.ndarray, lam: float = 0.8) -> np.ndarray:
                 k = k0 = kminus = kplus = kminus + 1
                 if k >= n:
                     break
-                vmin = y[k]
-                vmax = y[k] + 2.0 * lam
+                vmin = arr[k]
+                vmax = arr[k] + 2.0 * lam
                 umin = lam
                 umax = -lam
             elif umax > 0.0:
@@ -57,8 +77,8 @@ def denoise_tv1d_condat(y: np.ndarray, lam: float = 0.8) -> np.ndarray:
                 k = k0 = kminus = kplus = kplus + 1
                 if k >= n:
                     break
-                vmin = y[k] - 2.0 * lam
-                vmax = y[k]
+                vmin = arr[k] - 2.0 * lam
+                vmax = arr[k]
                 umin = lam
                 umax = -lam
             else:
@@ -69,14 +89,14 @@ def denoise_tv1d_condat(y: np.ndarray, lam: float = 0.8) -> np.ndarray:
                 break
             continue
 
-        yk1 = y[k + 1]
+        yk1 = arr[k + 1]
         if yk1 + umin < vmin - lam:
             while k0 <= kminus:
                 x[k0] = vmin
                 k0 += 1
             k = k0 = kminus = kplus = kminus + 1
-            vmin = y[k]
-            vmax = y[k] + 2.0 * lam
+            vmin = arr[k]
+            vmax = arr[k] + 2.0 * lam
             umin = lam
             umax = -lam
         elif yk1 + umax > vmax + lam:
@@ -84,14 +104,14 @@ def denoise_tv1d_condat(y: np.ndarray, lam: float = 0.8) -> np.ndarray:
                 x[k0] = vmax
                 k0 += 1
             k = k0 = kminus = kplus = kplus + 1
-            vmin = y[k] - 2.0 * lam
-            vmax = y[k]
+            vmin = arr[k] - 2.0 * lam
+            vmax = arr[k]
             umin = lam
             umax = -lam
         else:
             k += 1
-            umin += y[k] - vmin
-            umax += y[k] - vmax
+            umin += arr[k] - vmin
+            umax += arr[k] - vmax
             if umin >= lam:
                 vmin += (umin - lam) / (k - k0 + 1)
                 umin = lam

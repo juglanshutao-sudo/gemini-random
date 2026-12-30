@@ -32,5 +32,13 @@ class TestShapEngine(unittest.TestCase):
         self.assertAlmostEqual(imp[3], 0.0, places=6)
 
 
+    def test_single_feature_and_sampling_guards(self):
+        bg = np.zeros((10, 1))
+        f0, phi = kernel_shap(lambda A: 3.0 * A[:, 0], np.array([2.0]), bg)
+        self.assertAlmostEqual(phi[0], 6.0, places=6)
+        with self.assertRaises(ValueError):
+            kernel_shap(lambda A: A.sum(axis=1), np.ones(4), np.zeros((5, 4)), n_samples=1)
+
+
 if __name__ == "__main__":
     unittest.main()

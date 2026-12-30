@@ -1,16 +1,22 @@
-"""Offline Security Auditor for Miniflux (.env & docker-compose.yml).
+"""Offline Security Auditor (V2 Hardened) for Miniflux (.env & docker-compose.yml).
 Grounded in CVE-2026-21885 (GHSA-xwh2-742g-w3wp): https://github.com/advisories/GHSA-xwh2-742g-w3wp
 """
 import argparse
 import dataclasses
+import ipaddress
 import json
+import math
 import os
+import posixpath
 import re
 import sys
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 SEVERITY_RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+SEC_SCORE = {"LOW": "3.0", "MEDIUM": "5.5", "HIGH": "8.0", "CRITICAL": "9.8"}
 WEAK_SECRETS = {"changeme", "secret", "secret123", "default", "admin", "admin123", "password", "123456", "weak", "short", "test", "example"}
+UNPINNED_TAGS = {"latest", "main", "master", "dev", "nightly", "edge", "beta", "next", "canary", "stable"}
 
 
 @dataclasses.dataclass
@@ -22,6 +28,66 @@ class Finding:
     remediation: str
 
 
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    freq = {ch: s.count(ch) / len(s) for ch in set(s)}
+    return -sum(p * math.log2(p) for p in freq.values())
+
+
+def _is_weak_secret(val: str, min_len: int = 24) -> bool:
+    low = val.strip().lower()
+    if not low or len(val) < min_len or low in WEAK_SECRETS:
+        return True
+    if any(tok in low for tok in ("changeme", "password", "123456", "default")):
+        return True
+    if len(set(val)) < 6 or _shannon_entropy(val) < 2.6:
+        return True
+    return False
+
+
+def _is_insecure_http_url(url: str) -> bool:
+    if not url:
+        return False
+    p = urlparse(url.strip())
+    if p.scheme.lower() != "http":
+        return False
+    host = (p.hostname or "").lower()
+    return host not in ("localhost", "127.0.0.1", "::1")
+
+
+def _parse_size_bytes(val: str) -> Optional[int]:
+    s = val.strip().upper()
+    if not s or s == "UNLIMITED":
+        return None
+    m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(B|K|KB|KIB|M|MB|MIB|G|GB|GIB|T|TB|TIB)?", s)
+    if not m:
+        return None
+    num = float(m.group(1))
+    unit = m.group(2) or "B"
+    mult = {"B": 1, "K": 1024, "KB": 1000, "KIB": 1024, "M": 1024**2, "MB": 1000**2, "MIB": 1024**2, "G": 1024**3, "GB": 1000**3, "GIB": 1024**3, "T": 1024**4, "TB": 1000**4, "TIB": 1024**4}[unit]
+    return int(num * mult)
+
+
+def _strip_unquoted_comment(val: str) -> str:
+    in_s, in_d = False, False
+    for i, ch in enumerate(val):
+        if ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif ch == "#" and not in_s and not in_d and (i == 0 or val[i - 1].isspace()):
+            return val[:i].strip()
+    return val.strip()
+
+
+def _unquote(val: str) -> str:
+    v = val.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+        return v[1:-1]
+    return v
+
+
 def parse_env_text(text: str) -> Dict[str, str]:
     env: Dict[str, str] = {}
     for raw in text.splitlines():
@@ -31,14 +97,7 @@ def parse_env_text(text: str) -> Dict[str, str]:
         if line.startswith("export "):
             line = line[7:].strip()
         k, v = line.split("=", 1)
-        k = k.strip()
-        v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        else:
-            if " #" in v:
-                v = v.split(" #", 1)[0].strip()
-        env[k] = v
+        env[k.strip()] = _unquote(_strip_unquoted_comment(v))
     return env
 
 
@@ -54,7 +113,6 @@ def resolve_var(val: str, env: Dict[str, str]) -> str:
 
 
 def parse_compose_services(text: str) -> Dict[str, dict]:
-    """Minimal zero-dependency per-service Docker Compose YAML parser."""
     services: Dict[str, dict] = {}
     in_services = False
     cur_svc: Optional[str] = None
@@ -64,7 +122,7 @@ def parse_compose_services(text: str) -> Dict[str, dict]:
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         indent = len(raw) - len(raw.lstrip(" "))
-        stripped = raw.strip()
+        stripped = _strip_unquoted_comment(raw.strip())
         if indent == 0:
             in_services = stripped.startswith("services:")
             cur_svc = None
@@ -77,30 +135,28 @@ def parse_compose_services(text: str) -> Dict[str, dict]:
             if stripped.endswith(":") and not stripped.startswith("-"):
                 svc_indent = indent
                 cur_svc = stripped[:-1].strip()
-                services[cur_svc] = {"image": "", "ports": [], "volumes": [], "environment": {}, "privileged": False, "user": ""}
+                services[cur_svc] = {"image": "", "ports": [], "volumes": [], "environment": {}, "privileged": False, "user": "", "network_mode": ""}
                 cur_list = None
                 continue
         if cur_svc is None:
             continue
         if stripped.startswith("- "):
-            item = stripped[2:].strip().strip('"').strip("'")
+            item = _unquote(stripped[2:].strip())
             if cur_list == "ports":
                 services[cur_svc]["ports"].append(item)
             elif cur_list == "volumes":
                 services[cur_svc]["volumes"].append(item)
             elif cur_list == "environment" and "=" in item:
                 ek, ev = item.split("=", 1)
-                services[cur_svc]["environment"][ek.strip()] = ev.strip()
+                services[cur_svc]["environment"][ek.strip()] = _unquote(ev)
         elif ":" in stripped:
             key, val = stripped.split(":", 1)
             key = key.strip()
-            val = val.strip().strip('"').strip("'")
-            if " #" in val:
-                val = val.split(" #", 1)[0].strip()
+            val = _unquote(val)
             if key in ("ports", "volumes", "environment") and val == "":
                 cur_list = key
             else:
-                if cur_list == "environment" and indent >= (svc_indent or 2) + 4:
+                if cur_list == "environment" and indent > (svc_indent or 2) + 2:
                     services[cur_svc]["environment"][key] = val
                 else:
                     cur_list = None
@@ -110,126 +166,184 @@ def parse_compose_services(text: str) -> Dict[str, dict]:
                         services[cur_svc]["privileged"] = val.lower() == "true"
                     elif key == "user":
                         services[cur_svc]["user"] = val
+                    elif key == "network_mode":
+                        services[cur_svc]["network_mode"] = val
     return services
 
 
-def parse_semver(tag: str) -> Optional[Tuple[int, int, int]]:
-    m = re.search(r"v?(\d+)\.(\d+)(?:\.(\d+))?", tag)
+def extract_image_tag(img: str) -> Tuple[Optional[str], bool]:
+    """Return (tag_or_None, has_digest). Handles registry:port/repo:tag@sha256:... safely."""
+    has_digest = "@" in img
+    no_digest = img.split("@", 1)[0]
+    last_slash = no_digest.rfind("/")
+    after_slash = no_digest[last_slash + 1 :]
+    if ":" in after_slash:
+        return after_slash.rsplit(":", 1)[1], has_digest
+    return None, has_digest
+
+
+def parse_semver(tag: str) -> Optional[Tuple[int, int, int, bool]]:
+    """Return (major, minor, patch, is_prerelease)."""
+    m = re.search(r"v?(\d+)\.(\d+)(?:\.(\d+))?(-[A-Za-z0-9.]+)?", tag)
     if not m:
         return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), bool(m.group(4)))
 
 
-def audit(env_text: str = "", compose_text: str = "") -> List[Finding]:
+def is_port_publicly_exposed(port_spec: str) -> bool:
+    s = port_spec.strip().split("/", 1)[0]
+    if not s:
+        return False
+    # Bare container port e.g. "3000" or "3000:3000"
+    if s.startswith("["):
+        end = s.find("]")
+        host = s[1:end] if end != -1 else ""
+        try:
+            return not (host in ("127.0.0.1", "::1"))
+        except ValueError:
+            return True
+    parts = s.split(":")
+    if len(parts) <= 2:
+        return True
+    host = parts[0]
+    if not host:
+        return True
+    try:
+        return not (host in ("127.0.0.1", "::1"))
+    except ValueError:
+        return host.lower() != "localhost"
+
+
+def audit(env_text: str = "", compose_text: str = "", env_file: str = ".env", compose_file: str = "docker-compose.yml") -> List[Finding]:
     env = parse_env_text(env_text)
     services = parse_compose_services(compose_text)
-    # Merge inline compose environment for target service
+    image_kws = ['miniflux']
+    # Apply Compose inline environment OVER .env (matching Docker Compose runtime precedence)
     for svc_name, svc in services.items():
-        if "miniflux" in svc.get("image", "").lower() or "miniflux" in svc_name.lower():
+        if any(kw in svc.get("image", "").lower() or kw in svc_name.lower() for kw in image_kws):
             for ek, ev in svc.get("environment", {}).items():
-                env.setdefault(ek, resolve_var(ev, env))
+                env[ek] = resolve_var(ev, env)
 
     findings: List[Finding] = []
-    # Rule 001: CVE version & unpinned tag check
+    target_is_patched = False
+
     for svc_name, svc in services.items():
         img = resolve_var(svc.get("image", ""), env)
-        if not img:
-            continue
-        if "miniflux" in img.lower() or "miniflux" in svc_name.lower():
-            if ":" not in img or img.endswith(":latest") or img.endswith(":main"):
+        is_target = any(kw in img.lower() or kw in svc_name.lower() for kw in image_kws)
+        if img and is_target:
+            tag, has_digest = extract_image_tag(img)
+            if not tag or tag.lower() in UNPINNED_TAGS:
                 findings.append(Finding(
                     "CVE-001", "HIGH",
-                    f"Service '{svc_name}' uses unpinned image '{img}'; cannot verify fix for CVE-2026-21885 (>= 2.2.16)",
-                    f"services.{svc_name}.image",
-                    f"Pin image to >= 2.2.16 (see https://github.com/advisories/GHSA-xwh2-742g-w3wp)."
+                    f"Service '{svc_name}' uses unpinned or digest-only image '{img}'; cannot verify fix for CVE-2026-21885 (>= 2.2.16)",
+                    compose_file, f"Pin image to explicit semver >= 2.2.16 (https://github.com/advisories/GHSA-xwh2-742g-w3wp)."
                 ))
             else:
-                tag = img.rsplit(":", 1)[1]
                 ver = parse_semver(tag)
-                if ver is not None and ver < (2, 2, 16):
-                    findings.append(Finding(
-                        "CVE-001", "CRITICAL",
-                        f"Vulnerable Miniflux image '{img}' (< 2.2.16) affected by CVE-2026-21885 (GHSA-xwh2-742g-w3wp)",
-                        f"services.{svc_name}.image",
-                        f"Upgrade Miniflux to >= 2.2.16 (https://github.com/advisories/GHSA-xwh2-742g-w3wp)."
-                    ))
-        # Host port exposure check
+                if ver is None:
+                    findings.append(Finding("CVE-001", "HIGH", f"Service '{svc_name}' image tag '{tag}' is non-semver; cannot verify CVE-2026-21885", compose_file, f"Pin image to >= 2.2.16."))
+                else:
+                    maj, mn, pat, is_pre = ver
+                    if (maj, mn, pat) < (2, 2, 16) or ((maj, mn, pat) == (2, 2, 16) and is_pre):
+                        findings.append(Finding(
+                            "CVE-001", "CRITICAL",
+                            f"Vulnerable Miniflux image '{img}' (< 2.2.16) affected by CVE-2026-21885 (GHSA-xwh2-742g-w3wp)",
+                            compose_file, f"Upgrade Miniflux to >= 2.2.16 (https://github.com/advisories/GHSA-xwh2-742g-w3wp)."
+                        ))
+                    else:
+                        target_is_patched = True
+
+        if svc.get("network_mode", "").lower() == "host":
+            findings.append(Finding("NET-001", "HIGH", f"Service '{svc_name}' uses network_mode: host, bypassing Docker network isolation", compose_file, "Use bridge networking and bind published ports to 127.0.0.1."))
         for p in svc.get("ports", []):
             p_res = resolve_var(p, env)
-            if p_res.startswith("0.0.0.0:") or (p_res.count(":") == 1 and not p_res.startswith("127.0.0.1")):
-                findings.append(Finding(
-                    "NET-001", "HIGH",
-                    f"Service '{svc_name}' exposes port publicly ({p_res}) instead of binding to 127.0.0.1 behind TLS proxy",
-                    f"services.{svc_name}.ports",
-                    "Bind published ports to 127.0.0.1 and terminate TLS at a reverse proxy."
-                ))
+            if is_port_publicly_exposed(p_res):
+                findings.append(Finding("NET-001", "HIGH", f"Service '{svc_name}' exposes port publicly ({p_res}) instead of binding to 127.0.0.1/::1", compose_file, "Bind published ports to 127.0.0.1 and terminate TLS at a reverse proxy."))
         if svc.get("privileged"):
-            findings.append(Finding(
-                "CTR-001", "CRITICAL",
-                f"Service '{svc_name}' runs with privileged: true",
-                f"services.{svc_name}.privileged",
-                "Remove privileged: true and drop unnecessary Linux capabilities."
-            ))
+            findings.append(Finding("CTR-001", "CRITICAL", f"Service '{svc_name}' runs with privileged: true", compose_file, "Remove privileged: true and drop Linux capabilities."))
+        usr = svc.get("user", "").strip().lower()
+        if usr in ("root", "0", "0:0"):
+            findings.append(Finding("CTR-002", "HIGH", f"Service '{svc_name}' explicitly runs as root (user: {usr})", compose_file, "Run container as a dedicated non-root UID:GID."))
 
-    # Secret strength checks
     for sk in ['MEDIA_PROXY_PRIVATE_KEY', 'ADMIN_PASSWORD', 'OAUTH2_CLIENT_SECRET']:
         if sk in env:
-            val = env[sk]
-            if val.lower() in WEAK_SECRETS or len(val) < 24:
-                findings.append(Finding(
-                    "SEC-001", "CRITICAL",
-                    f"Weak or placeholder secret detected in {sk} (length={len(val)})",
-                    sk,
-                    f"Generate a >=32-byte cryptographically random value for {sk}."
-                ))
+            if _is_weak_secret(env[sk], min_len=24):
+                findings.append(Finding("SEC-001", "CRITICAL", f"Weak, low-entropy, or placeholder secret in {sk} (length={len(env[sk])})", env_file, f"Generate a >=32-byte cryptographically random value for {sk}."))
+        elif sk in [] and env_text.strip():
+            findings.append(Finding("SEC-001", "HIGH", f"Required secret {sk} is missing from configuration", env_file, f"Set a >=32-byte cryptographically random value for {sk}."))
 
-    # App-specific rules
-    # MF-002: MEDIA_PROXY_MODE enables SSRF surface (CVE-2026-21885)
+
+    # MF-002: MEDIA_PROXY_MODE SSRF surface (HIGH if vulnerable/unpinned, MEDIUM if patched >=2.2.16)
     proxy_mode = env.get("MEDIA_PROXY_MODE", "http-only").strip().lower()
     if proxy_mode != "none":
-        findings.append(Finding("MF-002", "HIGH", f"MEDIA_PROXY_MODE={proxy_mode} enables /proxy fetch surface (CVE-2026-21885 SSRF risk to loopback/169.254.169.254)", "MEDIA_PROXY_MODE", "Upgrade to >= 2.2.16 or set MEDIA_PROXY_MODE=none and block RFC1918/link-local egress."))
+        sev = "MEDIUM" if target_is_patched else "HIGH"
+        findings.append(Finding("MF-002", sev, f"MEDIA_PROXY_MODE={proxy_mode} enables /proxy fetch surface (CVE-2026-21885 SSRF risk)", env_file, "Upgrade to >= 2.2.16 or set MEDIA_PROXY_MODE=none and block RFC1918/link-local egress."))
+        if "MEDIA_PROXY_PRIVATE_KEY" not in env:
+            findings.append(Finding("SEC-001", "HIGH", "MEDIA_PROXY_PRIVATE_KEY is missing while MEDIA_PROXY_MODE is enabled", env_file, "Set a >=32-byte random MEDIA_PROXY_PRIVATE_KEY."))
     # MF-003: HSTS disabled
     if env.get("DISABLE_HSTS", "").lower() in ("1", "true"):
-        findings.append(Finding("MF-003", "MEDIUM", "DISABLE_HSTS=1 disables Strict-Transport-Security headers", "DISABLE_HSTS", "Remove DISABLE_HSTS or set DISABLE_HSTS=0."))
-    # MF-004: Auto admin creation left enabled in production
+        findings.append(Finding("MF-003", "MEDIUM", "DISABLE_HSTS=1 disables Strict-Transport-Security headers", env_file, "Remove DISABLE_HSTS or set DISABLE_HSTS=0."))
+    # MF-004: Auto admin creation left enabled
     if env.get("CREATE_ADMIN", "").lower() in ("1", "true"):
-        findings.append(Finding("MF-004", "MEDIUM", "CREATE_ADMIN=1 leaves bootstrap admin credentials active in environment", "CREATE_ADMIN", "Remove CREATE_ADMIN and ADMIN_PASSWORD after initial bootstrap."))
+        findings.append(Finding("MF-004", "MEDIUM", "CREATE_ADMIN=1 leaves bootstrap admin credentials active in environment", env_file, "Remove CREATE_ADMIN and ADMIN_PASSWORD after initial bootstrap."))
+    # MF-005: Cleartext BASE_URL
+    if _is_insecure_http_url(env.get("BASE_URL", "")):
+        findings.append(Finding("MF-005", "HIGH", f"BASE_URL uses cleartext HTTP: {env.get('BASE_URL')}", env_file, "Serve Miniflux behind HTTPS and update BASE_URL."))
+
     return findings
 
 
 def to_sarif(findings: List[Finding]) -> dict:
     level_map = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
+    rules_seen = {}
+    for f in findings:
+        if f.rule_id not in rules_seen:
+            rules_seen[f.rule_id] = {
+                "id": f.rule_id,
+                "shortDescription": {"text": f"Miniflux security check {f.rule_id}"},
+                "help": {"text": f.remediation},
+                "properties": {"security-severity": SEC_SCORE.get(f.severity, "5.5")},
+            }
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": "miniflux-env-compose-ssrf-proxy-auth-security-auditor--g30t--p09", "version": "1.0.0", "informationUri": "https://github.com/advisories/GHSA-xwh2-742g-w3wp"}},
+            "tool": {"driver": {"name": "miniflux-env-compose-ssrf-proxy-auth-security-auditor--g30t--p09", "version": "2.0.0", "informationUri": "https://github.com/advisories/GHSA-xwh2-742g-w3wp", "rules": list(rules_seen.values())}},
             "results": [{
                 "ruleId": f.rule_id,
                 "level": level_map.get(f.severity, "warning"),
                 "message": {"text": f"{f.message} | Remediation: {f.remediation}"},
                 "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.location}}}],
+                "properties": {"security-severity": SEC_SCORE.get(f.severity, "5.5")},
             } for f in findings],
         }],
     }
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Miniflux Offline Security Auditor (CVE-2026-21885)")
+    ap = argparse.ArgumentParser(description="Miniflux Offline Security Auditor V2 (CVE-2026-21885)")
     ap.add_argument("--env", help="Path to .env file")
     ap.add_argument("--compose", help="Path to docker-compose.yml")
     ap.add_argument("--format", choices=["json", "sarif"], default="json")
     ap.add_argument("--fail-on", choices=["NONE", "LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
     args = ap.parse_args(argv)
-    env_txt = ""
-    if args.env and os.path.exists(args.env):
-        with open(args.env, encoding="utf-8") as ef:
+    if not args.env and not args.compose:
+        print("Error: supply at least one of --env or --compose", file=sys.stderr)
+        return 1
+    env_txt, cmp_txt = "", ""
+    if args.env:
+        if not os.path.exists(args.env):
+            print(f"Error: file not found: {args.env}", file=sys.stderr)
+            return 1
+        with open(args.env, encoding="utf-8-sig") as ef:
             env_txt = ef.read()
-    cmp_txt = ""
-    if args.compose and os.path.exists(args.compose):
-        with open(args.compose, encoding="utf-8") as cf:
+    if args.compose:
+        if not os.path.exists(args.compose):
+            print(f"Error: file not found: {args.compose}", file=sys.stderr)
+            return 1
+        with open(args.compose, encoding="utf-8-sig") as cf:
             cmp_txt = cf.read()
-    findings = audit(env_txt, cmp_txt)
+    findings = audit(env_txt, cmp_txt, env_file=args.env or ".env", compose_file=args.compose or "docker-compose.yml")
     if args.format == "sarif":
         print(json.dumps(to_sarif(findings), indent=2))
     else:

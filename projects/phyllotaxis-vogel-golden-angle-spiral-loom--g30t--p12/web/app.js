@@ -39,7 +39,7 @@
       }
     }
     for (const p of pts) {
-      const hue = (p.k * 0.7 + (angDeg - 130) * 15) % 360;
+      const hue = (((p.k * 0.7 + (angDeg - 130) * 15) % 360) + 360) % 360;
       ctx.fillStyle = `hsl(${hue}, 82%, 62%)`;
       const rDot = 2.2 + 2.8 * Math.sqrt(p.k / N);
       ctx.beginPath(); ctx.arc(p.x, p.y, rDot, 0, Math.PI * 2); ctx.fill();

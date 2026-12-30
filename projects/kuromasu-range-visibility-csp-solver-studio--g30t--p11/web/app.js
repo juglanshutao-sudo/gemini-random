@@ -109,8 +109,8 @@
     document.getElementById("solveBtn").onclick = solveCSP;
     document.getElementById("resetBtn").onclick = () => init(cur);
     document.getElementById("checkBtn").onclick = () => {
-      const full = grid.map((row) => row.map((v) => (v === 0 ? 1 : v)));
-      statusEl.textContent = validate(full) ? "Valid Kuromasu solution!" : "Rule violation detected.";
+      if (grid.some((row) => row.includes(0))) { statusEl.textContent = "Board incomplete (unknown cells remain)."; return; }
+      statusEl.textContent = validate(grid) ? "Valid Kuromasu solution!" : "Rule violation detected.";
     };
     init(0);
   }
