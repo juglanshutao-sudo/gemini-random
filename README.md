@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 288
-- **探索研发项目数**: 72
-- **真实需求项目数**: 90
+- **收录项目总数**: 304
+- **探索研发项目数**: 76
+- **真实需求项目数**: 95
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -156,6 +156,22 @@
 | `20261230-g18x` | P14 | **隐马尔可夫模型 (HMM) 对数域 Baum-Welch (EM) 训练与 Viterbi 模拟器** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`hmm-baum-welch-em-logspace-sim--g18x--p14`](./projects/hmm-baum-welch-em-logspace-sim--g18x--p14/README.md) |
 | `20261230-g18x` | P15 | **2D 碰撞检测宽相加速对比模拟器 (Quadtree vs Spatial Hash vs Brute Force)** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`quadtree-vs-spatial-hash-broadphase-sim--g18x--p15`](./projects/quadtree-vs-spatial-hash-broadphase-sim--g18x--p15/README.md) |
 | `20261230-g18x` | P16 | **多模式字符串匹配引擎对比模拟器 (Aho-Corasick vs Commentz-Walter vs Naive)** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`aho-corasick-vs-commentz-walter-multipatt-sim--g18x--p16`](./projects/aho-corasick-vs-commentz-walter-multipatt-sim--g18x--p16/README.md) |
+| `20261230-g19y` | P01 | **稠密线性方程组直接求解器稳定性与正交性实验室 (LU-PP vs Cholesky vs Householder/MGS/CGS QR)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Visual-Stats) | [`linear-direct-lu-vs-cholesky-vs-qr-householder-lab--g19y--p01`](./projects/linear-direct-lu-vs-cholesky-vs-qr-householder-lab--g19y--p01/README.md) |
+| `20261230-g19y` | P02 | **盲源分离独立成分分析 (ICA) 对比实验室 (FastICA Sym/Defl vs JADE vs Extended Infomax vs PCA)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Visual-Stats) | [`ica-fastica-vs-infomax-vs-jade-vs-pca-bss-lab--g19y--p02`](./projects/ica-fastica-vs-infomax-vs-jade-vs-pca-bss-lab--g19y--p02/README.md) |
+| `20261230-g19y` | P03 | **全局最小割算法扩展与精确恢复基准台 (Stoer-Wagner vs Karger vs Pure Karger-Stein vs MaxFlow)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Visual-Stats) | [`mincut-karger-vs-stoer-wagner-vs-maxflow-bench--g19y--p03`](./projects/mincut-karger-vs-stoer-wagner-vs-maxflow-bench--g19y--p03/README.md) |
+| `20261230-g19y` | P04 | **高维准蒙特卡洛积分收敛阶实验室 (Owen Sobol vs Scrambled Halton vs LHS vs PRNG MC)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Visual-Stats) | [`qmc-sobol-vs-halton-vs-lhs-vs-mc-integration-lab--g19y--p04`](./projects/qmc-sobol-vs-halton-vs-lhs-vs-mc-integration-lab--g19y--p04/README.md) |
+| `20261230-g19y` | P05 | **Harbor harbor.yml TLS、Trivy、初始口令与内部通信安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI Red-Team) | [`harbor-yml-tls-trivy-auth-webhook-security-auditor--g19y--p05`](./projects/harbor-yml-tls-trivy-auth-webhook-security-auditor--g19y--p05/README.md) |
+| `20261230-g19y` | P06 | **HashiCorp Nomad HCL ACL、mTLS、raw_exec 与通配绑定安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI Red-Team) | [`nomad-hcl-acl-tls-rawexec-security-auditor--g19y--p06`](./projects/nomad-hcl-acl-tls-rawexec-security-auditor--g19y--p06/README.md) |
+| `20261230-g19y` | P07 | **Argo CD argocd-cm / argocd-rbac-cm 匿名访问、RBAC 提权与明文仓库审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI Red-Team) | [`argocd-cm-rbac-tls-repo-security-auditor--g19y--p07`](./projects/argocd-cm-rbac-tls-repo-security-auditor--g19y--p07/README.md) |
+| `20261230-g19y` | P08 | **Apache Airflow airflow.cfg Fernet 密钥、Web 认证、CORS 与示例 DAG 安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI Red-Team) | [`airflow-cfg-fernet-auth-webserver-security-auditor--g19y--p08`](./projects/airflow-cfg-fernet-auth-webserver-security-auditor--g19y--p08/README.md) |
+| `20261230-g19y` | P09 | **SonarQube sonar.properties 强制认证、JDBC/LDAP 加密与绑定暴露安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI Red-Team) | [`sonarqube-properties-auth-jdbc-ldap-security-auditor--g19y--p09`](./projects/sonarqube-properties-auth-jdbc-ldap-security-auditor--g19y--p09/README.md) |
+| `20261230-g19y` | P10 | **平面三体辛积分编舞沙盒 (Yoshida 4th-Order vs RK4 能量与角动量守恒)** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`three-body-yoshida-choreography-sandbox--g19y--p10`](./projects/three-body-yoshida-choreography-sandbox--g19y--p10/README.md) |
+| `20261230-g19y` | P11 | **摩天大楼可见性约束 (Skyscrapers) CSP 求解与谜题工作室** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`skyscrapers-visibility-csp-solver-studio--g19y--p11`](./projects/skyscrapers-visibility-csp-solver-studio--g19y--p11/README.md) |
+| `20261230-g19y` | P12 | **阿贝尔沙堆 (Bak-Tang-Wiesenfeld) 自组织临界与群单位元织机** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`sandpile-abelian-bak-tang-wiesenfeld-loom--g19y--p12`](./projects/sandpile-abelian-bak-tang-wiesenfeld-loom--g19y--p12/README.md) |
+| `20261230-g19y` | P13 | **有理 Bézier 圆锥曲线与 NURBS 齐次坐标工作室** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`rational-bezier-conic-nurbs-curve-studio--g19y--p13`](./projects/rational-bezier-conic-nurbs-curve-studio--g19y--p13/README.md) |
+| `20261230-g19y` | P14 | **二维 Ising 铁磁相变采样模拟器 (Wolff Cluster vs Gibbs vs Metropolis vs Mean-Field)** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`gibbs-vs-meanfield-ising-2d-phase-sim--g19y--p14`](./projects/gibbs-vs-meanfield-ising-2d-phase-sim--g19y--p14/README.md) |
+| `20261230-g19y` | P15 | **Burrows-Wheeler 变换 (BWT) 与 FM-Index 反向精确匹配引擎** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`bwt-fm-index-backward-search-sim--g19y--p15`](./projects/bwt-fm-index-backward-search-sim--g19y--p15/README.md) |
+| `20261230-g19y` | P16 | **RFC 7748 X25519 / Curve25519 蒙哥马利阶梯标量乘法与测试向量验证器** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`ed25519-curve25519-montgomery-ladder-sim--g19y--p16`](./projects/ed25519-curve25519-montgomery-ladder-sim--g19y--p16/README.md) |
 | `20261230-g1a4` | P01 | **Symplectic Pendulum Bench** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`symplectic-pendulum-bench--g1a4--p01`](./symplectic-pendulum-bench--g1a4--p01/README.md) |
 | `20261230-g1a4` | P02 | **LoRA Rank Spectral Probe** | E/F AI与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lora-rank-spectral-probe--g1a4--p02`](./lora-rank-spectral-probe--g1a4--p02/README.md) |
 | `20261230-g1a4` | P03 | **LSH vs HNSW Recall Lab** | G/F 基础系统与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lsh-vs-hnsw-recall-lab--g1a4--p03`](./lsh-vs-hnsw-recall-lab--g1a4--p03/README.md) |
