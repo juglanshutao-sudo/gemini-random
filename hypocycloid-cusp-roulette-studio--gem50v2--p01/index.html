@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hypocycloid 内摆线交互几何工作室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:20px}
+  .box{max-width:920px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px;color:#f8fafc}
+  p{margin:0 0 14px;color:#94a3b8;font-size:13px}
+  .ctrl{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px;align-items:center}
+  label{font-size:13px;color:#cbd5e1}
+  input[type=range]{vertical-align:middle}
+  canvas{width:100%;height:auto;background:#0b1220;border-radius:10px;border:1px solid #334155;display:block}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}
+  .st{background:#0b1220;border:1px solid #334155;border-radius:8px;padding:10px;font-size:12px}
+  .st b{display:block;font-size:15px;color:#38bdf8;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Hypocycloid 内摆线交互几何工作室</h1>
+  <p>参数方程：x(t) = (R − r) cos(t) + r cos((R−r)t / r)，y(t) = (R − r) sin(t) − r sin((R−r)t / r)，k = R / r（k=3 德尔托线、k=4 星形线）。</p>
+  <div class="ctrl">
+    <label>尖点数 k = R/r: <b id="kv">4</b> <input id="k" type="range" min="3" max="9" step="1" value="4"></label>
+    <label>大圆半径 R: <b id="Rv">4.0</b> <input id="R" type="range" min="2.0" max="5.0" step="0.2" value="4.0"></label>
+    <label>滚动角 θ (deg): <b id="tv">45</b> <input id="th" type="range" min="0" max="360" step="1" value="45"></label>
+  </div>
+  <canvas id="cv" width="860" height="480"></canvas>
+  <div class="stats" id="stats"></div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const kEl = document.getElementById('k'), REl = document.getElementById('R'), thEl = document.getElementById('th');
+function pt(R, k, t) {
+  const r = R / k;
+  const km1 = k - 1;
+  return [r * (km1 * Math.cos(t) + Math.cos(km1 * t)), r * (km1 * Math.sin(t) - Math.sin(km1 * t))];
+}
+function numericAreaArc(R, k, N = 1600) {
+  let area = 0, arc = 0;
+  let prev = pt(R, k, 0);
+  for (let i = 1; i <= N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    const cur = pt(R, k, t);
+    area += 0.5 * (prev[0] * cur[1] - cur[0] * prev[1]);
+    arc += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    prev = cur;
+  }
+  return { area: Math.abs(area), arc };
+}
+function draw() {
+  const k = +kEl.value, R = +REl.value, th = (+thEl.value) * Math.PI / 180;
+  const r = R / k;
+  document.getElementById('kv').textContent = k;
+  document.getElementById('Rv').textContent = R.toFixed(1);
+  document.getElementById('tv').textContent = thEl.value;
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 42;
+  ctx.clearRect(0, 0, W, H);
+  // Axes & outer fixed circle
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#475569'; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.arc(cx, cy, R * sc, 0, 2 * Math.PI); ctx.stroke();
+  ctx.setLineDash([]);
+  // Inner rolling circle at angle th
+  const rcx = cx + (R - r) * Math.cos(th) * sc, rcy = cy - (R - r) * Math.sin(th) * sc;
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(rcx, rcy, r * sc, 0, 2 * Math.PI); ctx.stroke();
+  // Hypocycloid curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 1200; i++) {
+    const t = (2 * Math.PI * i) / 1200;
+    const [x, y] = pt(R, k, t);
+    if (i === 0) ctx.moveTo(cx + x * sc, cy - y * sc);
+    else ctx.lineTo(cx + x * sc, cy - y * sc);
+  }
+  ctx.closePath(); ctx.stroke();
+  // Tracing point & cusps
+  const [px, py] = pt(R, k, th);
+  ctx.strokeStyle = '#fbbf24'; ctx.beginPath(); ctx.moveTo(rcx, rcy); ctx.lineTo(cx + px * sc, cy - py * sc); ctx.stroke();
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(cx + px * sc, cy - py * sc, 5, 0, 2 * Math.PI); ctx.fill();
+  const exactArea = Math.PI * r * r * (k - 1) * (k - 2);
+  const exactArc = 8 * r * (k - 1);
+  const num = numericAreaArc(R, k);
+  document.getElementById('stats').innerHTML = `
+    <div class="st">解析面积 πr²(k−1)(k−2)<b>${exactArea.toFixed(4)}</b></div>
+    <div class="st">格林数值面积（相对误差）<b>${num.area.toFixed(4)} (${(Math.abs(num.area - exactArea) / exactArea * 100).toExponential(1)}%)</b></div>
+    <div class="st">解析总弧长 8r(k−1)<b>${exactArc.toFixed(4)}</b></div>
+    <div class="st">数值折线弧长<b>${num.arc.toFixed(4)}</b></div>`;
+}
+[kEl, REl, thEl].forEach(e => e.addEventListener('input', draw));
+draw();
+</script>
+</body></html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 784 / 784，探索 196，真实需求 245）
+## 作品总览（已完成 800 / 800，探索 200，真实需求 250）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -795,3 +795,19 @@
 | P14 | `Lü（2002）桥接 Lorenz-Chen 三维混沌吸引子动力学实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `lu-2002-chaos-attractor-lab--gem49u1--p14/` |
 | P15 | `最小角回归 LARS vs 热启动坐标下降 Lasso、ISTA 与岭回归稀疏恢复探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `lars-vs-cd-ista-ridge-sparse-reg-lab--gem49u1--p15/` |
 | P16 | `Scapegoat Tree（替罪羊树）α-权重平衡二叉搜索树引擎与局部重构基准器` | E (E · 核心算法与平衡数据结构引擎) | 常规 | V3 | 已完成 | 1 | `scapegoat-tree-balanced-bst-engine--gem49u1--p16/` |
+| P01 | `Hypocycloid 内摆线尖点滚轮曲线交互几何工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `hypocycloid-cusp-roulette-studio--gem50v2--p01/` |
+| P02 | `Fermat Spiral 费马抛物螺线与 Vogel 黄金角叶序交互工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `fermat-spiral-parabolic-curve-studio--gem50v2--p02/` |
+| P03 | `Star Battle 4×4 1-Star 区域星之战逻辑谜题实验室` | B (B · 逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `starbattle-4x4-region-puzzle-lab--gem50v2--p03/` |
+| P04 | `Double Choco 4×4 双色巧克力全等对称逻辑谜题实验室` | B (B · 逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `doublechoco-4x4-mirror-puzzle-lab--gem50v2--p04/` |
+| P05 | `Docmost 开源知识库 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `docmost-env-wiki-sec-auditor--gem50v2--p05/` |
+| P06 | `Penpot 开源设计协作平台 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `penpot-env-design-sec-auditor--gem50v2--p06/` |
+| P07 | `Twenty 开源 CRM .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `twenty-env-crm-sec-auditor--gem50v2--p07/` |
+| P08 | `HTTP Forwarded (RFC 7239) 反向代理链解析与防 IP 伪造调试器` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `forwarded-rfc7239-proxy-chain-debugger--gem50v2--p08/` |
+| P09 | `Zhou (2008) 三维混沌吸引子与 Benettin 最大李雅普诺夫指数实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `zhou-2008-chaos-attractor-lab--gem50v2--p09/` |
+| P10 | `Chatwoot 开源客服平台 .env 生产安全配置审计 CLI` | C (C · 真实需求安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `chatwoot-env-support-sec-auditor--gem50v2--p10/` |
+| P11 | `Shellsort Ciura 步长序列 vs Knuth、Hibbard 与插入排序多工况探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `shellsort-ciura-vs-knuth-hibbard-insert-lab--gem50v2--p11/` |
+| P12 | `Lomb-Scargle 周期图 vs 线性/PCHIP 插值 FFT 与 NU-DFT 非均匀采样探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `lomb-scargle-vs-fft-interp-dft-uneven-lab--gem50v2--p12/` |
+| P13 | `MUSIC 超分辨波达方向估计 vs Capon-MVDR、Bartlett 与空间 FFT 阵列探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `music-doa-vs-capon-bartlett-fft-array-lab--gem50v2--p13/` |
+| P14 | `光滑三次蔡氏电路 (Smooth Cubic Chua) 双涡卷混沌吸引子实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `chua-cubic-smooth-chaos-lab--gem50v2--p14/` |
+| P15 | `K-Medoids 标准 PAM (BUILD+SWAP) vs K-Means++、GMM-EM 与 K-Medians 抗离群探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `kmedoids-pam-vs-kmeans-gmm-median-cluster-lab--gem50v2--p15/` |
+| P16 | `AA Tree (Andersson) 平衡二叉搜索树引擎与 5 条层级不变式验证器` | E (E · 高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `aa-tree-balanced-bst-engine--gem50v2--p16/` |

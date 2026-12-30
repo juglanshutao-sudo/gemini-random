@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fermat Spiral 费马抛物螺线交互几何工作室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:20px}
+  .box{max-width:920px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px;color:#f8fafc}
+  p{margin:0 0 14px;color:#94a3b8;font-size:13px}
+  .ctrl{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:14px;align-items:center}
+  label{font-size:13px;color:#cbd5e1}
+  canvas{width:100%;height:auto;background:#0b1220;border-radius:10px;border:1px solid #334155;display:block}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:12px}
+  .st{background:#0b1220;border:1px solid #334155;border-radius:8px;padding:10px;font-size:12px}
+  .st b{display:block;font-size:15px;color:#34d399;margin-top:2px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Fermat Spiral 费马抛物螺线交互几何工作室</h1>
+  <p>极坐标方程：r² = a² θ（正支 +a√θ 与负支 −a√θ），任意单支相邻两圈扇形面积增量恒等于 2π²a²（二阶差分常数）（等面积螺线），并支持 Vogel 黄金角叶序点阵对照。</p>
+  <div class="ctrl">
+    <label>尺度参数 a: <b id="av">1.2</b> <input id="a" type="range" min="0.6" max="2.0" step="0.1" value="1.2"></label>
+    <label>最大圈数 N: <b id="nv">4.0</b> <input id="n" type="range" min="1.5" max="6.0" step="0.5" value="4.0"></label>
+    <label><input id="vogel" type="checkbox" checked> 叠加 Vogel 黄金角（137.508°）叶序点</label>
+  </div>
+  <canvas id="cv" width="860" height="480"></canvas>
+  <div class="stats" id="stats"></div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const aEl = document.getElementById('a'), nEl = document.getElementById('n'), vEl = document.getElementById('vogel');
+function sectorAreaNumeric(a, t0, t1, steps = 800) {
+  let s = 0, dt = (t1 - t0) / steps;
+  for (let i = 0; i < steps; i++) {
+    const th = t0 + (i + 0.5) * dt;
+    s += 0.5 * (a * a * th) * dt;
+  }
+  return s;
+}
+function draw() {
+  const a = +aEl.value, turns = +nEl.value, showVogel = vEl.checked;
+  const thMax = turns * 2 * Math.PI;
+  document.getElementById('av').textContent = a.toFixed(1);
+  document.getElementById('nv').textContent = turns.toFixed(1);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  const rMax = a * Math.sqrt(thMax);
+  const sc = Math.min(W, H) * 0.43 / rMax;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  for (const [sign, col] of [[1, '#38bdf8'], [-1, '#f472b6']]) {
+    ctx.strokeStyle = col; ctx.lineWidth = 2.1; ctx.beginPath();
+    for (let i = 0; i <= 1400; i++) {
+      const th = thMax * i / 1400;
+      const r = sign * a * Math.sqrt(th);
+      const x = cx + r * Math.cos(th) * sc, y = cy - r * Math.sin(th) * sc;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  if (showVogel) {
+    const ga = Math.PI * (3 - Math.sqrt(5));
+    ctx.fillStyle = '#fbbf24';
+    for (let k = 1; k <= 180; k++) {
+      const r = a * Math.sqrt(k * thMax / 180);
+      const ang = k * ga;
+      ctx.beginPath(); ctx.arc(cx + r * Math.cos(ang) * sc, cy - r * Math.sin(ang) * sc, 2.5, 0, 2 * Math.PI); ctx.fill();
+    }
+  }
+  const exactTurnDiff = 2 * Math.PI * Math.PI * a * a; // single branch A(t+2pi)-A(t) = (a^2/4)*((2pi)^2) = pi^2*a^2; between + and - branches is pi*a^2
+  const ring1 = sectorAreaNumeric(a, 2 * Math.PI, 4 * Math.PI) - sectorAreaNumeric(a, 0, 2 * Math.PI);
+  const exactRing = 2 * Math.PI * Math.PI * a * a;
+  const psiEnd = Math.atan(2 * thMax) * 180 / Math.PI;
+  document.getElementById('stats').innerHTML = `
+    <div class="st">正支首圈扇形面积 A(0→2π)<b>${(Math.PI * Math.PI * a * a).toFixed(4)}</b></div>
+    <div class="st">数值验证环带增量（理论 π²a²）<b>${ring1.toFixed(4)} (理论 ${exactRing.toFixed(4)})</b></div>
+    <div class="st">末端半径 r(θ_max)<b>${rMax.toFixed(4)}</b></div>
+    <div class="st">末端径向切角 ψ = atan(2θ)<b>${psiEnd.toFixed(2)}°</b></div>`;
+}
+[aEl, nEl, vEl].forEach(e => e.addEventListener('input', draw));
+draw();
+</script>
+</body></html>

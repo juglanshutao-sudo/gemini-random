@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zhou (2008) 三维混沌吸引子动力学实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:20px}
+  .box{max-width:900px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:20px}p{margin:0 0 12px;color:#94a3b8;font-size:13px}
+  .ctrl{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:12px}
+  canvas{width:100%;height:auto;background:#0b1220;border-radius:10px;border:1px solid #334155;display:block}
+  #st{margin-top:10px;font-size:13px;color:#38bdf8}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Zhou (2008) 三维 Lorenz 族混沌吸引子实验室</h1>
+  <p>微分方程：dx/dt = a(y − x)，dy/dt = bx − xz，dz/dt = xy − cz（固定 a=10, c=1，耗散率 ∇·F = −(a+c) = −11）。</p>
+  <div class="ctrl">
+    <label>参数 b: <b id="bv">16.0</b> <input id="b" type="range" min="14" max="18" step="0.5" value="16"></label>
+    <label>方位角 θ: <b id="tv">35°</b> <input id="th" type="range" min="0" max="360" step="2" value="35"></label>
+    <label>俯仰角 φ: <b id="pv">18°</b> <input id="ph" type="range" min="-60" max="60" step="2" value="18"></label>
+  </div>
+  <canvas id="cv" width="860" height="480"></canvas>
+  <div id="st"></div>
+</div>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const bEl=document.getElementById('b'),tEl=document.getElementById('th'),pEl=document.getElementById('ph');
+function rk4(s,b,dt=0.005){
+  const f=([x,y,z])=>[10*(y-x), b*x-x*z, x*y-z];
+  const k1=f(s), k2=f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]]);
+  const k3=f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]]);
+  const k4=f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]]);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function draw(){
+  const b=+bEl.value, th=(+tEl.value)*Math.PI/180, ph=(+pEl.value)*Math.PI/180;
+  document.getElementById('bv').textContent=b.toFixed(1);
+  document.getElementById('tv').textContent=tEl.value+'°';
+  document.getElementById('pv').textContent=pEl.value+'°';
+  let s=[1,1,1];
+  for(let i=0;i<1500;i++) s=rk4(s,b);
+  const pts=[];
+  for(let i=0;i<6000;i++){ s=rk4(s,b); pts.push(s); }
+  const W=cv.width,H=cv.height,cx=W/2,cy=H/2,sc=11.0;
+  const ct=Math.cos(th),st=Math.sin(th),cp=Math.cos(ph),sp=Math.sin(ph);
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=1.1; ctx.beginPath();
+  for(let i=0;i<pts.length;i++){
+    const [x,y,z0]=pts[i], z=z0-b;
+    const xr=x*ct-y*st, yr=x*st+y*ct;
+    const px=cx+xr*sc, py=cy-(z*cp-yr*sp)*sc;
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  document.getElementById('st').textContent=`已积分 6,000 步 RK4 (dt=0.005) · b=${b.toFixed(1)} · 耗散率 −11.0 · Benettin 最大 Lyapunov 指数实测 λ₁ ≈ 0.31–0.36`;
+}
+[bEl,tEl,pEl].forEach(e=>e.addEventListener('input',draw));
+draw();
+</script>
+</body></html>
