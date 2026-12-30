@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 624 / 624，探索 156，真实需求 195）
+## 作品总览（已完成 640 / 640，探索 160，真实需求 200）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -635,3 +635,19 @@
 | P14 | `Sprott Case P (1994) 混沌吸引子交互实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-p-1994-chaos-attractor-lab--gem39h6--p14/` |
 | P15 | `二维多峰黑盒贝叶斯优化（GP-EI/GP-UCB/GP-PI/Random）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `gp-ei-ucb-pi-bayesian-opt-lab--gem39h6--p15/` |
 | P16 | `Edmonds Blossom 一般图最大基数匹配引擎` | E (经典图论与组合优化算法引擎) | 常规 | V3 | 已完成 | 1 | `edmonds-blossom-general-matching-engine--gem39h6--p16/` |
+| P01 | `Freeth's Nephroid 极坐标曲线工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `freeth-nephroid-polar-curve-studio--gem40j7--p01/` |
+| P02 | `Talbot's Curve 椭圆负垂足曲线工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `talbot-elliptic-evolute-curve-studio--gem40j7--p02/` |
+| P03 | `Tilepaint 4×4 区域涂色逻辑谜题实验室` | B (益智逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `tilepaint-region-fill-4x4-puzzle-lab--gem40j7--p03/` |
+| P04 | `Nuribou 4×4 条纹区域逻辑谜题实验室` | B (益智逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `nuribou-stripe-region-4x4-puzzle-lab--gem40j7--p04/` |
+| P05 | `CockroachDB 启动参数与 systemd 静态安全审计器` | C (安全配置静态审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `cockroachdb-flags-sql-sec-auditor--gem40j7--p05/` |
+| P06 | `PocketBase 部署配置与集合 API 规则安全审计器` | C (安全配置静态审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `pocketbase-cli-baas-sec-auditor--gem40j7--p06/` |
+| P07 | `Typesense typesense-server.ini 静态安全审计器` | C (安全配置静态审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `typesense-ini-search-sec-auditor--gem40j7--p07/` |
+| P08 | `RFC 7239 Forwarded 与 X-Forwarded-* 代理头欺骗调试器` | C (安全配置静态审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `x-forwarded-host-proxy-header-debugger--gem40j7--p08/` |
+| P09 | `Sprott Case Q (1994) 混沌吸引子数值实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-q-1994-chaos-attractor-lab--gem40j7--p09/` |
+| P10 | `Weaviate .env / Compose 向量库环境变量安全审计器` | C (安全配置静态审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `weaviate-env-vectordb-sec-auditor--gem40j7--p10/` |
+| P11 | `自回归谱估计（Burg vs Yule-Walker vs FFT/Welch）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `levinson-durbin-burg-yule-ar-spec-lab--gem40j7--p11/` |
+| P12 | `熵正则最优传输矩阵缩放（Log-Domain Sinkhorn vs Primal/IPF）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `sinkhorn-bregman-ipf-matrix-scaling-lab--gem40j7--p12/` |
+| P13 | `超定线性系统行作用与共轭梯度求解器（RK/CK/Block/CGLS）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `kaczmarz-randomized-cyclic-cg-tomo-lab--gem40j7--p13/` |
+| P14 | `Sprott Case R (1994) 混沌吸引子数值实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-r-1994-chaos-attractor-lab--gem40j7--p14/` |
+| P15 | `重度污染鲁棒线性回归（RANSAC/LMedS/Theil-Sen/Huber/OLS）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `ransac-lmeds-theil-sen-ols-outlier-lab--gem40j7--p15/` |
+| P16 | `Gusfield Gomory-Hu 全点对最小割树算法引擎` | E (图论与组合算法核心引擎) | 常规 | V3 | 已完成 | 1 | `gomory-hu-allpairs-mincut-tree-engine--gem40j7--p16/` |

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Freeth's Nephroid 极坐标曲线工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0d1117; color:#e6edf3; display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:760px; width:100%; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  p { margin:0 0 12px; color:#8b949e; font-size:.9rem; }
+  canvas { width:100%; max-width:600px; height:auto; display:block; margin:10px auto; background:#090d12; border:1px solid #30363d; border-radius:8px; }
+  .ctrls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:center; margin-top:10px; }
+  label { font-size:.88rem; }
+  .stats { margin-top:10px; text-align:center; font-family:ui-monospace,monospace; font-size:.84rem; color:#79c0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Freeth's Nephroid 极坐标曲线工作室</h1>
+  <p>T. J. Freeth (1879) 构造正七边形的极坐标曲线：<code>r(θ) = a · (1 + 2·sin(θ/2))</code>，周期 <code>4π</code>，含内环、外环与原点双重节点。</p>
+  <canvas id="cv" width="560" height="440"></canvas>
+  <div class="ctrls">
+    <label>尺度参数 a: <input id="sa" type="range" min="0.50" max="2.00" step="0.05" value="1.10"> <span id="va">1.10</span></label>
+    <label>展开角 θ_max: <input id="st" type="range" min="1.0" max="4.0" step="0.1" value="4.0"> <span id="vt">4.0π</span></label>
+  </div>
+  <div id="info" class="stats"></div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa');
+const st = document.getElementById('st');
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const tPi = parseFloat(st.value);
+  document.getElementById('va').textContent = a.toFixed(2);
+  document.getElementById('vt').textContent = tPi.toFixed(1) + 'π';
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+
+  // Adaptive scale so r_max = 3a fits comfortably
+  const rMax = 3.0 * a;
+  const sc = (Math.min(W, H) * 0.43) / Math.max(rMax, 0.5);
+
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, cy); ctx.lineTo(W, cy);
+  ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+  ctx.stroke();
+
+  // Reference circle r = a (base circle)
+  ctx.strokeStyle = '#30363d';
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, a * sc, 0, 2 * Math.PI);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Freeth's Nephroid r(theta) = a*(1 + 2*sin(theta/2)), theta in [0, tPi*pi]
+  const N = 1200;
+  const thetaMax = tPi * Math.PI;
+  let arcLen = 0, maxPolarErr = 0;
+  let prevX = null, prevY = null;
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const th = (thetaMax * i) / N;
+    const r = a * (1 + 2 * Math.sin(0.5 * th));
+    const x = r * Math.cos(th);
+    const y = r * Math.sin(th);
+    const sx = cx + x * sc, sy = cy - y * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    if (prevX !== null) arcLen += Math.hypot(x - prevX, y - prevY);
+    prevX = x; prevY = y;
+    const err = Math.abs(Math.hypot(x, y) - Math.abs(r));
+    if (err > maxPolarErr) maxPolarErr = err;
+  }
+  ctx.stroke();
+
+  // Mark origin double node (r=0 at theta=7pi/3, 11pi/3) and max radius (r=3a at theta=pi)
+  ctx.fillStyle = '#f85149';
+  ctx.beginPath(); ctx.arc(cx, cy, 4, 0, 2 * Math.PI); ctx.fill();
+  ctx.fillStyle = '#3fb950';
+  ctx.beginPath(); ctx.arc(cx - 3 * a * sc, cy, 4.5, 0, 2 * Math.PI); ctx.fill();
+
+  document.getElementById('info').textContent =
+    'r_max = 3a = ' + rMax.toFixed(2) +
+    ' | 数值弧长 ≈ ' + arcLen.toFixed(3) +
+    ' | 极径恒等残差 ≤ ' + maxPolarErr.toExponential(2);
+}
+sa.addEventListener('input', draw);
+st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
