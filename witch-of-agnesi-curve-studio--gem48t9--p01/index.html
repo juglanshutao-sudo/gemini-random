@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Witch of Agnesi 阿涅西女巫三次代数曲线工作室</title>
+<style>
+  :root { --bg: #0b1120; --panel: #1e293b; --accent: #38bdf8; --gold: #f59e0b; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 18px; }
+  .grid { max-width: 1080px; margin: 0 auto; display: grid; grid-template-columns: 1fr 330px; gap: 18px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+  h1 { margin: 0 0 6px; font-size: 1.28rem; color: var(--accent); }
+  .eq { font-family: ui-monospace, monospace; font-size: 0.86rem; background: #0f172a; padding: 8px 10px; border-radius: 8px; margin-bottom: 12px; color: #cbd5e1; }
+  canvas { width: 100%; height: 480px; display: block; background: #020617; border-radius: 10px; }
+  label { display: flex; justify-content: space-between; font-size: 0.85rem; margin-top: 12px; color: #cbd5e1; }
+  input[type=range] { width: 100%; margin-top: 4px; accent-color: var(--accent); }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .m { background: #0f172a; padding: 10px; border-radius: 8px; }
+  .m .k { font-size: 0.74rem; color: var(--muted); }
+  .m .v { font-size: 1rem; font-weight: 700; color: var(--accent); font-family: ui-monospace, monospace; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card">
+    <h1>Witch of Agnesi 阿涅西女巫三次代数曲线</h1>
+    <div class="eq">y = 8a³ / (x² + 4a²)  |  参数方程: x = 2a tan(θ), y = 2a cos²(θ)</div>
+    <canvas id="cv" width="720" height="480"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 6px;font-size:1rem;">几何构造与探针</h2>
+    <label><span>基准圆半径 <i>a</i></span><strong id="vA">1.50</strong></label>
+    <input id="slA" type="range" min="0.6" max="2.6" step="0.05" value="1.50">
+    <label><span>构造射线角 θ</span><strong id="vTh">28°</strong></label>
+    <input id="slTh" type="range" min="-72" max="72" step="1" value="28">
+    <div class="metrics">
+      <div class="m"><div class="k">曲线下总面积 4πa²</div><div class="v" id="mArea">--</div></div>
+      <div class="m"><div class="k">基准圆面积 πa²</div><div class="v" id="mCirc">--</div></div>
+      <div class="m"><div class="k">拐点横坐标 ±2a/√3</div><div class="v" id="mInfl">--</div></div>
+      <div class="m"><div class="k">当前点曲率 |κ|</div><div class="v" id="mCurv">--</div></div>
+    </div>
+    <p style="font-size:0.81rem;color:var(--muted);line-height:1.58;margin-top:14px;">
+      从原点 <i>O</i> 引射线交圆 <i>x</i>² + (<i>y</i> − <i>a</i>)² = <i>a</i>² 于点 <i>A</i>，交顶切线 <i>y</i> = 2<i>a</i> 于点 <i>B</i>；过 <i>A</i> 作水平线与过 <i>B</i> 作铅垂线的交点 <i>P</i> 即轨迹。曲线下总面积恒为基准圆面积的精确 <strong>4 倍</strong>，且与标准柯西分布概率密度成正比。
+    </p>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+function render() {
+  const a = parseFloat(document.getElementById("slA").value);
+  const thDeg = parseFloat(document.getElementById("slTh").value);
+  const th = thDeg * Math.PI / 180;
+  document.getElementById("vA").textContent = a.toFixed(2);
+  document.getElementById("vTh").textContent = `${thDeg}°`;
+
+  const w = cv.width, h = cv.height;
+  const scale = 68, ox = w / 2, oy = h - 75;
+  const toX = x => ox + x * scale;
+  const toY = y => oy - y * scale;
+
+  ctx.fillStyle = "#020617";
+  ctx.fillRect(0, 0, w, h);
+
+  // Axes
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+  ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+  ctx.stroke();
+
+  // Top tangent y = 2a
+  ctx.strokeStyle = "#334155";
+  ctx.setLineDash([5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(0, toY(2 * a)); ctx.lineTo(w, toY(2 * a));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Generating circle centered at (0, a) with radius a
+  ctx.strokeStyle = "#64748b";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(toX(0), toY(a), a * scale, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Shaded area under Witch of Agnesi
+  ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+  ctx.beginPath();
+  const xMax = (w / 2) / scale;
+  ctx.moveTo(toX(-xMax), oy);
+  for (let i = 0; i <= 400; i++) {
+    const x = -xMax + (2 * xMax * i) / 400;
+    const y = (8 * a * a * a) / (x * x + 4 * a * a);
+    ctx.lineTo(toX(x), toY(y));
+  }
+  ctx.lineTo(toX(xMax), oy);
+  ctx.closePath();
+  ctx.fill();
+
+  // Main curve
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  for (let i = 0; i <= 400; i++) {
+    const x = -xMax + (2 * xMax * i) / 400;
+    const y = (8 * a * a * a) / (x * x + 4 * a * a);
+    if (i === 0) ctx.moveTo(toX(x), toY(y));
+    else ctx.lineTo(toX(x), toY(y));
+  }
+  ctx.stroke();
+
+  // Inflection points (±2a/sqrt(3), 3a/2)
+  const xi = 2 * a / Math.sqrt(3), yi = 1.5 * a;
+  ctx.fillStyle = "#22c55e";
+  for (const sx of [-xi, xi]) {
+    ctx.beginPath();
+    ctx.arc(toX(sx), toY(yi), 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Geometric secant construction at angle theta from +y axis
+  const bx = 2 * a * Math.tan(th), by = 2 * a;
+  const ax = 2 * a * Math.sin(th) * Math.cos(th), ay = 2 * a * Math.cos(th) * Math.cos(th);
+  const px = bx, py = ay;
+
+  ctx.strokeStyle = "#f59e0b";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(toX(0), toY(0)); ctx.lineTo(toX(bx), toY(by));
+  ctx.stroke();
+
+  ctx.strokeStyle = "#fb7185";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(toX(ax), toY(ay)); ctx.lineTo(toX(px), toY(py));
+  ctx.moveTo(toX(bx), toY(by)); ctx.lineTo(toX(px), toY(py));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const [xx, yy, col] of [[ax, ay, "#f59e0b"], [bx, by, "#f59e0b"], [px, py, "#fb7185"]]) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(toX(xx), toY(yy), 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Exact curvature kappa(x) = |y''| / (1 + y'^2)^(3/2)
+  const d = px * px + 4 * a * a;
+  const yp = (-16 * a * a * a * px) / (d * d);
+  const ypp = (16 * a * a * a * (3 * px * px - 4 * a * a)) / (d * d * d);
+  const kappa = Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+
+  document.getElementById("mArea").textContent = (4 * Math.PI * a * a).toFixed(3);
+  document.getElementById("mCirc").textContent = (Math.PI * a * a).toFixed(3);
+  document.getElementById("mInfl").textContent = `±${xi.toFixed(3)}`;
+  document.getElementById("mCurv").textContent = kappa.toFixed(4);
+}
+
+document.getElementById("slA").addEventListener("input", render);
+document.getElementById("slTh").addEventListener("input", render);
+render();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 752 / 752，探索 188，真实需求 235）
+## 作品总览（已完成 768 / 768，探索 192，真实需求 240）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -763,3 +763,19 @@
 | P14 | `Chen（1999）双涡卷三维混沌吸引子动力学实验室` | A (交互式代数曲线与混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `chen-system-1999-chaos-lab--gem47s8--p14/` |
 | P15 | `Cyclic Jacobi vs Wilkinson-Shifted QR、无移位 QR 与幂迭代对称特征值探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `jacobi-eigen-vs-qr-shift-symmetric-lab--gem47s8--p15/` |
 | P16 | `BK-Tree（Burkhard-Keller 树）度量空间编辑距离模糊检索引擎与基准器` | E (经典度量空间数据结构与性能基准引擎) | 常规 | V3 | 已完成 | 1 | `bk-tree-fuzzy-edit-search-engine--gem47s8--p16/` |
+| P01 | `Witch of Agnesi 阿涅西女巫三次代数曲线交互几何工作室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `witch-of-agnesi-curve-studio--gem48t9--p01/` |
+| P02 | `Fish Curve 鱼形参数曲线交互几何工作室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `fish-curve-parametric-studio--gem48t9--p02/` |
+| P03 | `Geradeweg 4×4 直段定长单回路逻辑谜题实验室` | B (B. 唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `geradeweg-4x4-loop-puzzle-lab--gem48t9--p03/` |
+| P04 | `Mid-Loop 4×4 中点圆点单回路逻辑谜题实验室` | B (B. 唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `mid-loop-4x4-dot-puzzle-lab--gem48t9--p04/` |
+| P05 | `Dokploy 自托管 PaaS 平台 .env 生产安全配置审计器` | C (C. 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `dokploy-env-paas-sec-auditor--gem48t9--p05/` |
+| P06 | `Infisical 开源密钥管理平台 .env 生产安全配置审计器` | C (C. 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `infisical-env-secrets-sec-auditor--gem48t9--p06/` |
+| P07 | `Windmill 开源工作流编排平台 .env 生产安全配置审计器` | C (C. 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `windmill-env-workflow-sec-auditor--gem48t9--p07/` |
+| P08 | `Accept-Encoding（RFC 9110）HTTP 内容压缩协商调试器` | C (C. 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `accept-encoding-rfc9110-negotiation-debugger--gem48t9--p08/` |
+| P09 | `Liu（2004）双涡卷三维混沌吸引子动力学实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `liu-2004-chaos-attractor-lab--gem48t9--p09/` |
+| P10 | `LiteLLM Proxy 开源大模型网关 .env 生产安全配置审计器` | C (C. 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `litellm-env-proxy-sec-auditor--gem48t9--p10/` |
+| P11 | `Gauss-Hermite 求积 vs 截断梯形法、Simpson 与重要性采样无界积分探索实验` | D (D. 探索性科学计算与算法假设检验) | 探索 | V3 | 已完成 | 3 | `gauss-hermite-vs-trapezoid-mc-unbounded-lab--gem48t9--p11/` |
+| P12 | `Golub-Kahan LSQR vs CGLS、正规方程与梯度下降病态最小二乘探索实验` | D (D. 探索性科学计算与算法假设检验) | 探索 | V3 | 已完成 | 3 | `lsqr-vs-cgls-normal-eq-illcond-lab--gem48t9--p12/` |
+| P13 | `BDF2 vs 隐式梯形法、RK4 与前向欧拉刚性 ODE 探索实验` | D (D. 探索性科学计算与算法假设检验) | 探索 | V3 | 已完成 | 3 | `bdf2-vs-rk4-trapezoid-stiff-ode-lab--gem48t9--p13/` |
+| P14 | `Colpitts（1994）晶体管振荡器三维混沌吸引子动力学实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `colpitts-oscillator-chaos-lab--gem48t9--p14/` |
+| P15 | `AMSGrad vs Adam、RMSProp 与动量 SGD 周期尖峰梯度探索实验` | D (D. 探索性科学计算与算法假设检验) | 探索 | V3 | 已完成 | 3 | `amsgrad-vs-adam-rmsprop-sgd-nonconvex-lab--gem48t9--p15/` |
+| P16 | `VP-Tree（Vantage-Point 树）欧氏度量空间精确 k-NN 剪枝检索引擎与基准器` | E (E. 经典度量空间数据结构与检索引擎) | 常规 | V3 | 已完成 | 1 | `vp-tree-metric-nearest-search-engine--gem48t9--p16/` |

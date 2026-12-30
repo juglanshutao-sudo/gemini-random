@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mid-Loop 4×4 中点圆点单回路逻辑谜题实验室</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --accent: #a855f7; --ok: #22c55e; --err: #ef4444; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 780px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 18px; border: 1px solid #334155; }
+  h1 { margin: 0 0 8px; font-size: 1.32rem; color: var(--accent); }
+  p.sub { margin: 0 0 14px; font-size: 0.88rem; color: var(--muted); line-height: 1.5; }
+  svg { width: 100%; max-width: 440px; display: block; margin: 0 auto; background: #0b1120; border-radius: 10px; user-select: none; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 0.86rem; font-weight: 600; }
+  button.primary { background: var(--accent); color: #fff; }
+  button.active { outline: 2px solid var(--accent); background: #6b21a8; }
+  .status { padding: 12px; border-radius: 8px; background: #0b1120; font-size: 0.88rem; line-height: 1.55; margin-top: 10px; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .err { color: var(--err); font-weight: 700; }
+  .rules { font-size: 0.84rem; color: var(--muted); line-height: 1.6; padding-left: 18px; margin: 8px 0 0; }
+  .clue-list { font-family: ui-monospace, monospace; font-size: 0.82rem; margin-top: 10px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Mid-Loop 4×4 中点圆点单回路谜题</h1>
+    <p class="sub">点击相邻格点连边绘制唯一闭合单回路。回路必须直线穿过每一个黑圆点，且该圆点恰为其所在直段的正中点。</p>
+    <div class="controls">
+      <button id="btnP0" class="active" onclick="loadPuzzle(0)">关卡 ML-1 (唯一解 · 长度 12)</button>
+      <button id="btnP1" onclick="loadPuzzle(1)">关卡 ML-2 (唯一解 · 长度 12)</button>
+      <button onclick="clearEdges()">清空连边</button>
+      <button class="primary" onclick="showSolution()">显示唯一解</button>
+    </div>
+    <svg id="board" viewBox="0 0 400 400"></svg>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1.05rem;">实时中点对称校验</h2>
+    <div id="status" class="status">点击网格虚线边开始绘制单回路。</div>
+    <div id="clueDiag" class="clue-list"></div>
+    <h3 style="margin:16px 0 4px;font-size:0.95rem;color:#cbd5e1;">Mid-Loop 核心规则</h3>
+    <ul class="rules">
+      <li>画一条不自交的简单闭合单回路。</li>
+      <li>每个黑圆点都必须位于回路上，且回路在黑圆点处<strong>不能转弯</strong>。</li>
+      <li>从黑圆点沿直段向相反两个方向延伸至各自转弯点的距离必须<strong>严格相等</strong>（<i>L</i><sub>1</sub> = <i>L</i><sub>2</sub>）。</li>
+    </ul>
+  </div>
+</div>
+<script>
+const N = 4;
+const PUZZLES = [
+  {
+    name: "ML-1",
+    dots: [[0,1],[2,3],[3,2],[1,0]],
+    solution: [[0,0],[0,1],[0,2],[1,2],[1,3],[2,3],[3,3],[3,2],[3,1],[2,1],[2,0],[1,0]]
+  },
+  {
+    name: "ML-2",
+    dots: [[0,2],[1,3],[3,1],[2,0]],
+    solution: [[0,1],[0,2],[0,3],[1,3],[2,3],[2,2],[3,2],[3,1],[3,0],[2,0],[1,0],[1,1]]
+  }
+];
+let currentIdx = 0, activeEdges = new Set();
+
+function edgeKey(r1, c1, r2, c2) {
+  if (r1 > r2 || (r1 === r2 && c1 > c2)) { [r1, r2] = [r2, r1]; [c1, c2] = [c2, c1]; }
+  return `${r1},${c1}-${r2},${c2}`;
+}
+function loadPuzzle(idx) {
+  currentIdx = idx; activeEdges.clear();
+  document.getElementById("btnP0").classList.toggle("active", idx === 0);
+  document.getElementById("btnP1").classList.toggle("active", idx === 1);
+  render();
+}
+function clearEdges() { activeEdges.clear(); render(); }
+function showSolution() {
+  activeEdges.clear();
+  const sol = PUZZLES[currentIdx].solution;
+  for (let i = 0; i < sol.length; i++) {
+    const a = sol[i], b = sol[(i + 1) % sol.length];
+    activeEdges.add(edgeKey(a[0], a[1], b[0], b[1]));
+  }
+  render();
+}
+function toggleEdge(k) { activeEdges.has(k) ? activeEdges.delete(k) : activeEdges.add(k); render(); }
+
+function segLenDir(adj, r, c, dr, dc) {
+  let cr = r, cc = c, l = 0;
+  while (adj[`${cr},${cc}`] && adj[`${cr},${cc}`].includes(`${cr + dr},${cc + dc}`)) { cr += dr; cc += dc; l++; }
+  return l;
+}
+
+function evaluate() {
+  const p = PUZZLES[currentIdx];
+  const adj = {};
+  for (const k of activeEdges) {
+    const [a, b] = k.split("-");
+    (adj[a] ||= []).push(b); (adj[b] ||= []).push(a);
+  }
+  const nodes = Object.keys(adj);
+  if (!nodes.length) return { solved: false, msg: "尚未连线。点击网格边构建单回路。", details: [] };
+  const badDeg = nodes.filter(u => adj[u].length !== 2);
+  let singleLoop = false;
+  if (!badDeg.length) {
+    const vis = new Set([nodes[0]]), st = [nodes[0]];
+    while (st.length) {
+      const u = st.pop();
+      for (const v of adj[u]) if (!vis.has(v)) { vis.add(v); st.push(v); }
+    }
+    singleLoop = vis.size === nodes.length;
+  }
+  const details = [];
+  let allOk = true;
+  for (const [r, c] of p.dots) {
+    const nbrs = adj[`${r},${c}`] || [];
+    if (nbrs.length !== 2) { allOk = false; details.push(`(${r},${c}): 未闭合经过`); continue; }
+    const [r1, c1] = nbrs[0].split(",").map(Number), [r2, c2] = nbrs[1].split(",").map(Number);
+    const d1 = [r1 - r, c1 - c], d2 = [r2 - r, c2 - c];
+    const straight = (d1[0] + d2[0] === 0 && d1[1] + d2[1] === 0);
+    if (!straight) { allOk = false; details.push(`(${r},${c}): 发生转弯（必须直穿）✗`); continue; }
+    const l1 = segLenDir(adj, r, c, d1[0], d1[1]), l2 = segLenDir(adj, r, c, d2[0], d2[1]);
+    const ok = l1 === l2;
+    if (!ok) allOk = false;
+    details.push(`(${r},${c}): L1=${l1}, L2=${l2} ${ok ? "✓" : "✗"}`);
+  }
+  const solved = singleLoop && !badDeg.length && allOk;
+  const msg = solved ? `<span class="ok">✓ 恭喜！${p.name} 唯一解校验通过（边数 ${activeEdges.size}）。</span>`
+    : badDeg.length ? `<span class="err">✗ 存在 ${badDeg.length} 个度数不为 2 的顶点。</span>`
+    : !singleLoop ? `<span class="err">✗ 检测到多条分离回路。</span>`
+    : `<span class="err">✗ 单回路已闭合，但部分圆点中点对称约束尚未满足。</span>`;
+  return { solved, msg, details };
+}
+
+function render() {
+  const svg = document.getElementById("board"), p = PUZZLES[currentIdx];
+  const pad = 65, step = 90;
+  let html = "";
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x = pad + c * step, y = pad + r * step;
+    if (c + 1 < N) {
+      const k = edgeKey(r, c, r, c + 1), on = activeEdges.has(k);
+      html += `<line x1="${x}" y1="${y}" x2="${x+step}" y2="${y}" stroke="${on ? '#a855f7' : '#334155'}" stroke-width="${on ? 7 : 3}" stroke-dasharray="${on ? '' : '6 6'}" stroke-linecap="round"/>`;
+      html += `<line x1="${x}" y1="${y}" x2="${x+step}" y2="${y}" stroke="transparent" stroke-width="26" style="cursor:pointer" onclick="toggleEdge('${k}')"/>`;
+    }
+    if (r + 1 < N) {
+      const k = edgeKey(r, c, r + 1, c), on = activeEdges.has(k);
+      html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+step}" stroke="${on ? '#a855f7' : '#334155'}" stroke-width="${on ? 7 : 3}" stroke-dasharray="${on ? '' : '6 6'}" stroke-linecap="round"/>`;
+      html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+step}" stroke="transparent" stroke-width="26" style="cursor:pointer" onclick="toggleEdge('${k}')"/>`;
+    }
+  }
+  const dset = new Set(p.dots.map(([r, c]) => `${r},${c}`));
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const x = pad + c * step, y = pad + r * step;
+    if (dset.has(`${r},${c}`)) {
+      html += `<circle cx="${x}" cy="${y}" r="14" fill="#0f172a" stroke="#f8fafc" stroke-width="3.5"/>`;
+    } else {
+      html += `<circle cx="${x}" cy="${y}" r="5.5" fill="#64748b"/>`;
+    }
+  }
+  svg.innerHTML = html;
+  const ev = evaluate();
+  document.getElementById("status").innerHTML = ev.msg;
+  document.getElementById("clueDiag").innerHTML = ev.details.map(d => `<div>${d}</div>`).join("");
+}
+render();
+</script>
+</body>
+</html>
