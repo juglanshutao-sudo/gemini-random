@@ -1,90 +1,136 @@
-"""Offline Prometheus alerting rules & Alertmanager config auditor CLI."""
+"""Offline Prometheus alerting rules & Alertmanager config auditor CLI (V2 hardened)."""
 from __future__ import annotations
 import argparse
 import json
 import pathlib
 import re
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Set
+from urllib.parse import urlparse
 import yaml
 
-DUR_RE = re.compile(r"^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
+DUR_RE = re.compile(r"^(?:(\d+)w)?(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$")
 
 
 def _parse_seconds(dur: str) -> int:
     m = DUR_RE.match(str(dur).strip())
     if not m or not any(m.groups()):
         return -1
-    d, h, mn, s = [int(x or 0) for x in m.groups()]
-    return d * 86400 + h * 3600 + mn * 60 + s
+    w_, d, h, mn, s = [int(x or 0) for x in m.groups()]
+    return w_ * 604800 + d * 86400 + h * 3600 + mn * 60 + s
+
+
+def _extract_rate_windows(expr: str) -> List[str]:
+    """Balanced-paren scanner for rate/irate/increase/delta range vectors."""
+    out: List[str] = []
+    for m in re.finditer(r"\b(?:rate|irate|increase|delta|idelta)\s*\(", expr):
+        depth = 1
+        i = m.end()
+        start = i
+        while i < len(expr) and depth > 0:
+            if expr[i] == "(":
+                depth += 1
+            elif expr[i] == ")":
+                depth -= 1
+            i += 1
+        inner = expr[start : i - 1]
+        for bm in re.finditer(r"\[\s*([0-9wdhms]+)\s*\]", inner):
+            out.append(bm.group(1))
+    return out
+
+
+def _check_routes_recursive(route: Any, rec_names: Set[str], findings: List[Dict[str, Any]], is_root: bool = False) -> None:
+    if not isinstance(route, dict):
+        return
+    if is_root and not route.get("group_by"):
+        findings.append({"id": "PRM006", "severity": "MEDIUM", "message": "Alertmanager root route missing 'group_by'."})
+    rec = route.get("receiver")
+    if rec and rec not in rec_names:
+        findings.append({"id": "PRM007", "severity": "CRITICAL", "message": f"Alertmanager route references undefined receiver '{rec}'."})
+    sub_routes = route.get("routes")
+    if isinstance(sub_routes, list):
+        for sr in sub_routes:
+            _check_routes_recursive(sr, rec_names, findings, is_root=False)
+
+
+def _is_insecure_http_url(url: str) -> bool:
+    try:
+        p = urlparse(url.strip())
+        if p.scheme.lower() != "http":
+            return False
+        host = (p.hostname or "").lower()
+        return host not in ("127.0.0.1", "localhost", "::1")
+    except Exception:
+        return False
 
 
 def audit_prometheus_yaml(raw_yaml: str, scrape_interval_s: int = 30) -> List[Dict[str, Any]]:
-    data = yaml.safe_load(raw_yaml)
+    try:
+        data = yaml.safe_load(raw_yaml)
+    except yaml.YAMLError as exc:
+        return [{"id": "PRM000", "severity": "ERROR", "message": f"Invalid YAML syntax: {exc}"}]
     if not isinstance(data, dict):
         return [{"id": "PRM000", "severity": "ERROR", "message": "Top-level YAML must be a mapping."}]
     findings: List[Dict[str, Any]] = []
 
-    # 1. Prometheus alerting rules (groups:)
-    for grp in data.get("groups") or []:
-        if not isinstance(grp, dict):
-            continue
-        gname = grp.get("name", "unnamed")
-        for rule in grp.get("rules") or []:
-            if not isinstance(rule, dict) or "alert" not in rule:
+    groups = data.get("groups")
+    if isinstance(groups, list):
+        for grp in groups:
+            if not isinstance(grp, dict):
                 continue
-            aname = rule["alert"]
-            expr = str(rule.get("expr", ""))
-            # PRM001: missing or 0s `for:` clause -> alert flapping
-            for_val = rule.get("for")
-            if not for_val or _parse_seconds(str(for_val)) <= 0:
-                findings.append({"id": "PRM001", "severity": "MEDIUM", "message": f"Alert '{gname}/{aname}' missing positive 'for:' duration (alert flapping risk)."})
+            gname = str(grp.get("name", "unnamed"))
+            rules = grp.get("rules")
+            if not isinstance(rules, list):
+                continue
+            for rule in rules:
+                if not isinstance(rule, dict) or "alert" not in rule:
+                    continue
+                aname = str(rule["alert"])
+                expr = str(rule.get("expr", ""))
+                for_val = rule.get("for")
+                if not for_val or _parse_seconds(str(for_val)) <= 0:
+                    findings.append({"id": "PRM001", "severity": "MEDIUM", "message": f"Alert '{gname}/{aname}' missing positive 'for:' duration."})
 
-            # PRM002: rate()/increase() window < 2 * scrape_interval
-            for m in re.finditer(r"\b(?:rate|irate|increase)\s*\([^)]*\[(\d+[smhd])\]", expr):
-                win_s = _parse_seconds(m.group(1))
-                if 0 <= win_s < 2 * scrape_interval_s:
-                    findings.append({"id": "PRM002", "severity": "HIGH", "message": f"Alert '{gname}/{aname}' uses rate/increase window [{m.group(1)}] < 2x scrape_interval ({scrape_interval_s}s)."})
+                for win in _extract_rate_windows(expr):
+                    win_s = _parse_seconds(win)
+                    if 0 <= win_s < 2 * scrape_interval_s:
+                        findings.append({"id": "PRM002", "severity": "HIGH", "message": f"Alert '{gname}/{aname}' uses range window [{win}] < 2x scrape_interval ({scrape_interval_s}s)."})
 
-            # PRM003: empty/match-all regex matcher =~".*"
-            if re.search(r'=~\s*"\.\*"', expr):
-                findings.append({"id": "PRM003", "severity": "LOW", "message": f"Alert '{gname}/{aname}' uses redundant match-all regex =~\" .* \"."})
+                if re.search(r"""=~\s*['"](?:\^)?\.\*(?:\$)?['"]""", expr):
+                    findings.append({"id": "PRM003", "severity": "LOW", "message": f"Alert '{gname}/{aname}' uses redundant match-all regex =~'.*'."})
 
-            # PRM004: missing severity label or summary/description annotation
-            labels = rule.get("labels") or {}
-            ann = rule.get("annotations") or {}
-            if not isinstance(labels, dict) or "severity" not in labels:
-                findings.append({"id": "PRM004", "severity": "MEDIUM", "message": f"Alert '{gname}/{aname}' missing 'labels.severity'."})
-            if not isinstance(ann, dict) or ("summary" not in ann and "description" not in ann):
-                findings.append({"id": "PRM005", "severity": "LOW", "message": f"Alert '{gname}/{aname}' missing 'annotations.summary' or 'description'."})
+                labels = rule.get("labels") if isinstance(rule.get("labels"), dict) else {}
+                ann = rule.get("annotations") if isinstance(rule.get("annotations"), dict) else {}
+                if "severity" not in labels:
+                    findings.append({"id": "PRM004", "severity": "MEDIUM", "message": f"Alert '{gname}/{aname}' missing 'labels.severity'."})
+                if "summary" not in ann and "description" not in ann:
+                    findings.append({"id": "PRM005", "severity": "LOW", "message": f"Alert '{gname}/{aname}' missing 'annotations.summary' or 'description'."})
 
-    # 2. Alertmanager config (route: / receivers:)
     if "route" in data or "receivers" in data:
-        route = data.get("route") or {}
-        receivers = data.get("receivers") or []
+        receivers = data.get("receivers") if isinstance(data.get("receivers"), list) else []
         rec_names = {r.get("name") for r in receivers if isinstance(r, dict) and r.get("name")}
-        if isinstance(route, dict):
-            if not route.get("group_by"):
-                findings.append({"id": "PRM006", "severity": "MEDIUM", "message": "Alertmanager root route missing 'group_by' (notification storm risk)."})
-            default_rec = route.get("receiver")
-            if default_rec and default_rec not in rec_names:
-                findings.append({"id": "PRM007", "severity": "CRITICAL", "message": f"Alertmanager root route references undefined receiver '{default_rec}'."})
+        _check_routes_recursive(data.get("route"), rec_names, findings, is_root=True)
         for r in receivers:
             if not isinstance(r, dict):
                 continue
-            rname = r.get("name", "unnamed")
-            for cfg_key in ("webhook_configs", "slack_configs", "pagerduty_configs", "email_configs"):
-                for item in r.get(cfg_key) or []:
+            rname = str(r.get("name", "unnamed"))
+            for cfg_key, items in r.items():
+                if not str(cfg_key).endswith("_configs") or not isinstance(items, list):
+                    continue
+                for item in items:
                     if not isinstance(item, dict):
                         continue
-                    # Plaintext inline secret keys instead of *_file
-                    for sk in ("api_url", "service_key", "routing_key", "auth_password", "bearer_token"):
+                    for sk in ("api_url", "service_key", "routing_key", "auth_password", "bearer_token", "webhook_url"):
                         val = item.get(sk)
                         if isinstance(val, str) and val and not val.startswith("$"):
-                            findings.append({"id": "PRM008", "severity": "HIGH", "message": f"Receiver '{rname}' embeds plaintext '{sk}' in {cfg_key} (use *_file)."})
-                    url = str(item.get("url", ""))
-                    if url.startswith("http://") and "127.0.0.1" not in url and "localhost" not in url:
-                        findings.append({"id": "PRM009", "severity": "HIGH", "message": f"Receiver '{rname}' sends alerts over plaintext http:// webhook ({url})."})
+                            findings.append({"id": "PRM008", "severity": "HIGH", "message": f"Receiver '{rname}' embeds plaintext '{sk}' in {cfg_key}."})
+                    hcfg = item.get("http_config") if isinstance(item.get("http_config"), dict) else {}
+                    if isinstance(hcfg.get("bearer_token"), str) and hcfg["bearer_token"]:
+                        findings.append({"id": "PRM008", "severity": "HIGH", "message": f"Receiver '{rname}' embeds plaintext http_config.bearer_token."})
+                    for uk in ("url", "api_url", "webhook_url"):
+                        uval = item.get(uk)
+                        if isinstance(uval, str) and _is_insecure_http_url(uval):
+                            findings.append({"id": "PRM009", "severity": "HIGH", "message": f"Receiver '{rname}' uses plaintext http:// endpoint ({uval})."})
 
     return findings
 

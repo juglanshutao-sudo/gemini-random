@@ -1,5 +1,5 @@
 /**
- * Lights Out GF(2) Linear Algebra Solver: Gaussian Elimination, Nullspace (Quiet Patterns), Minimum-Weight Search
+ * Lights Out GF(2) Linear Algebra Solver (V2: strict length guards, exactMinWeight flag)
  */
 export function buildToggleMatrix(rows, cols) {
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
@@ -22,8 +22,14 @@ export function buildToggleMatrix(rows, cols) {
 }
 
 export function applyMoves(rows, cols, board, moves) {
+  if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) {
+    throw new Error("rows and cols must be positive integers");
+  }
   const n = rows * cols;
-  const out = Uint8Array.from(board);
+  if (!board || board.length !== n || !moves || moves.length !== n) {
+    throw new Error("board and moves lengths must equal rows * cols");
+  }
+  const out = Uint8Array.from(board, (v) => (v ? 1 : 0));
   for (let idx = 0; idx < n; idx++) {
     if (!moves[idx]) continue;
     const r = Math.floor(idx / cols), c = idx % cols;
@@ -41,7 +47,6 @@ export function solveLightsOutGF2(rows, cols, board) {
   const n = rows * cols;
   if (!board || board.length !== n) throw new Error("board length must equal rows * cols");
   const A = buildToggleMatrix(rows, cols);
-  // Augmented matrix [A | b]
   const aug = A.map((row, i) => {
     const r = new Uint8Array(n + 1);
     r.set(row, 0);
@@ -69,20 +74,17 @@ export function solveLightsOutGF2(rows, cols, board) {
     r++;
   }
 
-  // Check consistency
   for (let i = r; i < n; i++) {
     if (aug[i][n]) {
-      return { solvable: false, rank: r, nullity: n - r, solution: null, nullspace: [] };
+      return { solvable: false, rank: r, nullity: n - r, solution: null, minWeight: null, exactMinWeight: false, nullspace: [] };
     }
   }
 
-  // Particular solution (free vars = 0)
   const x0 = new Uint8Array(n);
   for (let i = 0; i < r; i++) {
     x0[pivotColForRow[i]] = aug[i][n];
   }
 
-  // Nullspace basis (quiet patterns)
   const freeCols = [];
   for (let c = 0; c < n; c++) if (pivotRowForCol[c] === -1) freeCols.push(c);
   const nullspace = freeCols.map((fc) => {
@@ -94,10 +96,10 @@ export function solveLightsOutGF2(rows, cols, board) {
     return v;
   });
 
-  // Exact minimum-weight solution if nullity <= 12
   let best = x0;
   let bestWeight = x0.reduce((s, v) => s + v, 0);
-  if (nullspace.length > 0 && nullspace.length <= 12) {
+  const exactMinWeight = nullspace.length <= 12;
+  if (nullspace.length > 0 && exactMinWeight) {
     const total = 1 << nullspace.length;
     for (let mask = 1; mask < total; mask++) {
       const cand = Uint8Array.from(x0);
@@ -115,5 +117,5 @@ export function solveLightsOutGF2(rows, cols, board) {
     }
   }
 
-  return { solvable: true, rank: r, nullity: nullspace.length, solution: best, minWeight: bestWeight, nullspace };
+  return { solvable: true, rank: r, nullity: nullspace.length, solution: best, minWeight: bestWeight, exactMinWeight, nullspace };
 }

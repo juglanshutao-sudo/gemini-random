@@ -1,19 +1,24 @@
+import math
 import pathlib
 import sys
+import numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
-from gnn_sim import run_oversmoothing_benchmark
+from gnn_sim import run_oversmoothing_benchmark, propagate_gat, dirichlet_energy
 
 
-def test_gcn_oversmooths_faster_than_graphsage_and_gat():
+def test_oversmoothing_and_guards():
     res = run_oversmoothing_benchmark(depths=(1, 2, 8, 16), seed=42)
-    e_gcn_1 = res["GCN"][0]["dirichlet_energy"]
-    e_gcn_16 = res["GCN"][-1]["dirichlet_energy"]
-    e_sage_16 = res["GraphSAGE"][-1]["dirichlet_energy"]
-    assert e_gcn_16 < e_gcn_1 * 0.2, f"GCN should decay Dirichlet energy: {e_gcn_1} -> {e_gcn_16}"
-    assert e_sage_16 > e_gcn_16, f"GraphSAGE self-residual should preserve more energy than GCN: {e_sage_16} vs {e_gcn_16}"
+    assert res["GCN"][-1]["dirichlet_energy"] < res["GCN"][0]["dirichlet_energy"] * 0.2
+    assert res["GraphSAGE"][-1]["dirichlet_energy"] > res["GCN"][-1]["dirichlet_energy"]
     assert res["GCN"][1]["test_acc"] > 0.80
+    assert math.isnan(dirichlet_energy(np.zeros((4, 4)), np.ones((4, 2))))
+    try:
+        propagate_gat(np.eye(4), np.ones((4, 2)), 1, temp=0.0)
+        assert False, "Should reject temp <= 0"
+    except ValueError:
+        pass
 
 
 if __name__ == "__main__":
-    test_gcn_oversmooths_faster_than_graphsage_and_gat()
-    print("P14 tests passed!")
+    test_oversmoothing_and_guards()
+    print("P14 V2 tests passed!")

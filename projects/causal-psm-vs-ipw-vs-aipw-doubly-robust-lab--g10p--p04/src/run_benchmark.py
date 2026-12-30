@@ -1,4 +1,4 @@
-"""Run P04 Causal ATE Estimation benchmark across 4 specification regimes (20 seeds)."""
+"""Run P04 Causal ATE V2 benchmark (40 seeds, correlated propensity misspecification, non-occluded charts)."""
 from __future__ import annotations
 import json
 import pathlib
@@ -17,7 +17,7 @@ def main():
     true_ate = 2.0
     regimes = ["both_correct", "outcome_misspecified", "propensity_misspecified", "positivity_stress"]
     estimators = ["Naive", "PSM", "IPW", "AIPW"]
-    seeds = 20
+    seeds = 40
 
     summary = {}
     for reg in regimes:
@@ -38,12 +38,11 @@ def main():
                 "rmse": float(np.sqrt(np.mean(err ** 2))),
             }
 
-    # Sample-size convergence under propensity_misspecified
     ns = [250, 500, 1000, 2000, 4000]
     conv = {e: [] for e in estimators}
     for n in ns:
         errs = {e: [] for e in estimators}
-        for s in range(15):
+        for s in range(30):
             X, T, Y = generate_causal_data(n, "propensity_misspecified", true_ate=true_ate, seed=600 + s)
             res = estimate_all(X, T, Y)
             for e in estimators:
@@ -51,14 +50,14 @@ def main():
         for e in estimators:
             conv[e].append(float(np.sqrt(np.mean(errs[e]))))
 
-    payload = {"true_ate": true_ate, "regimes": summary, "convergence_ns": ns, "convergence_rmse": conv}
+    payload = {"true_ate": true_ate, "seeds": seeds, "regimes": summary, "convergence_ns": ns, "convergence_rmse": conv}
     (RESULTS_DIR / "causal_metrics.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
     colors = {"Naive": "#e63946", "PSM": "#f4a261", "IPW": "#2a9d8f", "AIPW": "#1d3557"}
-    fig, axes = plt.subplots(1, 3, figsize=(16.8, 5.2), dpi=160)
-    fig.suptitle("Causal Inference ATE Lab: Naive vs PSM vs Hajek IPW vs AIPW Doubly Robust (True ATE = 2.0, 20 Seeds)", fontsize=12.5, fontweight="bold", y=0.98)
+    fig, axes = plt.subplots(1, 3, figsize=(17.0, 5.4), dpi=160)
+    fig.suptitle("Causal Inference ATE Lab (V2): Naive vs PSM vs Hajek IPW vs AIPW Doubly Robust (True ATE = 2.0, 40 Seeds)", fontsize=12.6, fontweight="bold", y=0.98)
 
-    # Panel 1: RMSE by Regime
+    # Panel 1: Log-scale RMSE by Regime so Naive doesn't crush AIPW/IPW separation
     ax = axes[0]
     rlabels = ["Both\nCorrect", "Outcome\nMisspec", "Propensity\nMisspec", "Positivity\nStress"]
     x = np.arange(len(regimes))
@@ -68,40 +67,45 @@ def main():
         ax.bar(x + (i - 1.5) * w, rmses, w, color=colors[e], label=e, alpha=0.9)
     ax.set_xticks(x)
     ax.set_xticklabels(rlabels, fontsize=9)
-    ax.set_ylabel("ATE RMSE (lower is better)")
-    ax.set_title("RMSE Across 4 Specification Regimes", fontsize=11, fontweight="bold")
-    ax.grid(axis="y", alpha=0.25)
-    ax.legend(frameon=True, fontsize=8.5)
+    ax.set_yscale("log")
+    ax.set_ylim(0.03, 8.0)
+    ax.set_ylabel("ATE RMSE (log, lower is better)")
+    ax.set_title("RMSE Across 4 Regimes (Log Scale)", fontsize=11, fontweight="bold")
+    ax.grid(axis="y", which="both", alpha=0.25)
+    ax.legend(frameon=True, fontsize=8.3, loc="upper left", ncol=2)
 
-    # Panel 2: Mean Estimate +/- SD across Regimes
+    # Panel 2: Mean Estimate +/- 1 SD with legend placed cleanly in upper left (non-occluding)
     ax = axes[1]
     for i, e in enumerate(estimators):
         means = [summary[r][e]["mean"] for r in regimes]
         sds = [summary[r][e]["sd"] for r in regimes]
-        ax.errorbar(x + (i - 1.5) * 0.14, means, yerr=sds, fmt="o", capsize=3.5, color=colors[e], label=e)
+        ax.errorbar(x + (i - 1.5) * 0.14, means, yerr=sds, fmt="o", capsize=3.2, color=colors[e], label=e)
     ax.axhline(true_ate, color="#111", ls="--", lw=1.3, label="True ATE = 2.0")
     ax.set_xticks(x)
     ax.set_xticklabels(rlabels, fontsize=9)
-    ax.set_ylabel("Estimated ATE (mean +/- SD)")
-    ax.set_title("Bias & Variance vs True ATE", fontsize=11, fontweight="bold")
+    ax.set_ylim(0.8, 6.4)
+    ax.set_ylabel("Estimated ATE (mean +/- 1 SD)")
+    ax.set_title("Bias & Spread vs True ATE", fontsize=11, fontweight="bold")
     ax.grid(True, alpha=0.25)
-    ax.legend(frameon=True, fontsize=8.2, loc="upper right")
+    ax.legend(frameon=True, fontsize=8.2, loc="upper left")
 
-    # Panel 3: Convergence under propensity_misspecified
+    # Panel 3: Convergence under propensity_misspecified (30 seeds, explicit x ticks)
     ax = axes[2]
     for e in estimators:
-        ax.loglog(ns, conv[e], marker="o", lw=2.0, color=colors[e], label=e)
-    ax.set_title("Propensity-Misspecified Convergence\n(AIPW Consistency vs Persistent Bias)", fontsize=10.5, fontweight="bold")
+        ax.loglog(ns, conv[e], marker="o", lw=2.1, color=colors[e], label=e)
+    ax.set_xticks(ns)
+    ax.set_xticklabels([str(n) for n in ns], fontsize=8.5)
+    ax.set_title("Propensity-Misspecified Convergence\n(AIPW Consistency vs IPW/PSM Persistent Bias)", fontsize=10.2, fontweight="bold")
     ax.set_xlabel("Sample Size N (log)")
     ax.set_ylabel("ATE RMSE (log)")
     ax.grid(True, which="both", alpha=0.25)
-    ax.legend(frameon=True, fontsize=8.5)
+    ax.legend(frameon=True, fontsize=8.3, loc="lower left")
 
     fig.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(RESULTS_DIR / "causal_benchmark.png", dpi=160)
     plt.close(fig)
 
-    print("Saved P04 causal benchmark")
+    print("Saved P04 V2 causal benchmark")
     for r in regimes:
         print(f"--- {r} ---")
         for e in estimators:

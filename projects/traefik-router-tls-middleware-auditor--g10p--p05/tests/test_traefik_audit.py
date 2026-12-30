@@ -4,17 +4,22 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
 from traefik_audit import audit_traefik_config
 
 
-def test_insecure_traefik_config():
+def test_insecure_and_lowercase_keys():
     cfg = """
 api:
   insecure: true
 providers:
   docker: {}
-entryPoints:
+entrypoints:
   web:
-    address: ":80"
-    forwardedHeaders:
+    address: ":80/tcp"
+    forwardedheaders:
       insecure: true
+    http:
+      redirections:
+        entrypoint:
+          to: ""
+          scheme: http
 tls:
   options:
     default:
@@ -23,13 +28,21 @@ http:
   middlewares:
     cors-mw:
       headers:
-        accessControlAllowOriginList: ["*"]
+        accessControlAllowOriginListRegex: [".*"]
         accessControlAllowCredentials: true
-serversTransport:
-  insecureSkipVerify: true
+  serversTransports:
+    up:
+      insecureSkipVerify: true
+serverstransport:
+  insecureskipverify: true
 """
     ids = {f["id"] for f in audit_traefik_config(cfg)}
-    assert {"TRF001", "TRF002", "TRF003", "TRF004", "TRF005", "TRF006", "TRF007"}.issubset(ids), ids
+    assert {"TRF001", "TRF002", "TRF003", "TRF004", "TRF005", "TRF006", "TRF007", "TRF008"}.issubset(ids), ids
+
+
+def test_malformed_yaml_does_not_crash():
+    res = audit_traefik_config("a: [1, 2")
+    assert res and res[0]["id"] == "TRF000"
 
 
 def test_hardened_traefik_config():
@@ -56,6 +69,7 @@ tls:
 
 
 if __name__ == "__main__":
-    test_insecure_traefik_config()
+    test_insecure_and_lowercase_keys()
+    test_malformed_yaml_does_not_crash()
     test_hardened_traefik_config()
-    print("P05 tests passed!")
+    print("P05 V2 tests passed!")
