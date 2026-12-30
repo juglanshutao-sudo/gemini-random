@@ -69,16 +69,36 @@ function cellFromEvent(e) {
 if (typeof document !== "undefined" && canvas) {
   canvas.addEventListener("mousedown", (e) => { dragStart = cellFromEvent(e); dragCur = dragStart; render(); });
   canvas.addEventListener("mousemove", (e) => { if (dragStart) { dragCur = cellFromEvent(e); render(); } });
-  canvas.addEventListener("mouseup", () => {
+  window.addEventListener("mouseup", () => {
     if (dragStart && dragCur) {
       const r0 = Math.min(dragStart[0], dragCur[0]), r1 = Math.max(dragStart[0], dragCur[0]);
       const c0 = Math.min(dragStart[1], dragCur[1]), c1 = Math.max(dragStart[1], dragCur[1]);
       userRects.push([r0, c0, r1, c1]);
     }
-    dragStart = dragCur = null; render();
+    dragStart = dragCur = null; checkWin(); render();
   });
   document.getElementById("newBtn").addEventListener("click", () => generatePuzzle(Number(document.getElementById("sizeSel").value)));
   document.getElementById("solveBtn").addEventListener("click", () => { userRects = solution.slice(); document.getElementById("status").textContent = `Solved: ${solution.length} rectangles.`; render(); });
   document.getElementById("clearBtn").addEventListener("click", () => { userRects = []; render(); });
   generatePuzzle(6);
+}
+
+function validateRects() {
+  const seen = new Set();
+  for (const [r0, c0, r1, c1] of userRects) {
+    const area = (r1 - r0 + 1) * (c1 - c0 + 1);
+    const inside = clues.filter(([r, c]) => r >= r0 && r <= r1 && c >= c0 && c <= c1);
+    if (inside.length !== 1 || inside[0][2] !== area) return false;
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const k = r * N + c;
+      if (seen.has(k)) return false;
+      seen.add(k);
+    }
+  }
+  return seen.size === N * N;
+}
+function checkWin() {
+  const st = document.getElementById("status");
+  if (!st) return;
+  if (validateRects()) st.textContent = "Solved! Every rectangle matches its clue area with zero overlap.";
 }

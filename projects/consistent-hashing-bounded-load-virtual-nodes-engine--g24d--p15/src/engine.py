@@ -26,7 +26,9 @@ class ConsistentHashRing:
     def add_node(self, node: str, weight: int = 1) -> None:
         if node in self._nodes:
             return
-        self._nodes[node] = max(1, weight)
+        if weight < 1:
+            raise ValueError("weight must be >= 1")
+        self._nodes[node] = int(weight)
         self._loads.setdefault(node, 0)
         total_vnodes = self.vnodes_per_node * self._nodes[node]
         for i in range(total_vnodes):
@@ -56,6 +58,13 @@ class ConsistentHashRing:
         avg = (self._total_load + 1) / n
         return int(math.ceil(self.load_factor * avg))
 
+    def capacity_bound_for(self, node: str) -> int:
+        total_w = sum(self._nodes.values())
+        if total_w == 0:
+            return 0
+        share = (self._total_load + 1) * (self._nodes[node] / total_w)
+        return int(math.ceil(self.load_factor * share))
+
     def get_node(self, key: str, bounded: bool = False) -> Optional[str]:
         if not self._ring_hashes:
             return None
@@ -74,11 +83,11 @@ class ConsistentHashRing:
             if node in visited:
                 continue
             visited.add(node)
-            if self._loads[node] < cap:
+            if self._loads[node] < self.capacity_bound_for(node):
                 return node
             if len(visited) == len(self._nodes):
                 break
-        return self._hash_to_node[self._ring_hashes[idx]]
+        return min(self._nodes, key=lambda n: self._loads[n] / self._nodes[n])
 
     def assign(self, key: str, bounded: bool = True) -> str:
         node = self.get_node(key, bounded=bounded)

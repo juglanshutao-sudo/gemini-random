@@ -88,7 +88,7 @@ def decode_domain_name(data: bytes, offset: int, max_jumps: int = 16) -> Tuple[s
             if cur + 1 >= len(data):
                 raise ValueError("Truncated DNS compression pointer")
             ptr = ((length & 0x3F) << 8) | data[cur + 1]
-            if ptr in seen_ptrs or jumps >= max_jumps or ptr >= len(data):
+            if ptr in seen_ptrs or jumps >= max_jumps or ptr >= cur or ptr >= len(data):
                 raise ValueError("DNS compression pointer loop or out-of-bounds")
             seen_ptrs.add(ptr)
             if not jumped:
@@ -131,9 +131,14 @@ def _encode_rdata(rr: DNSResourceRecord, buf: bytearray, offsets: Dict[str, int]
         return out
     if rr.rtype == TYPE_TXT:
         raw = rr.rdata_value.encode("utf-8")
-        if len(raw) > 255:
-            raise ValueError("TXT chunk exceeds 255 bytes")
-        return bytes([len(raw)]) + raw
+        if not raw:
+            return b"\x00"
+        out = bytearray()
+        for pos in range(0, len(raw), 255):
+            chunk = raw[pos : pos + 255]
+            out.append(len(chunk))
+            out.extend(chunk)
+        return bytes(out)
     return bytes.fromhex(rr.rdata_value)
 
 
@@ -198,8 +203,16 @@ def decode_packet(data: bytes) -> DNSPacket:
                 host, _ = decode_domain_name(data, rdata_start + 2)
                 val = f"{pref} {host}"
             elif rtype == TYPE_TXT:
-                tlen = data[rdata_start]
-                val = data[rdata_start + 1 : rdata_start + 1 + tlen].decode("utf-8")
+                chunks = []
+                pos = rdata_start
+                while pos < rdata_end:
+                    tlen = data[pos]
+                    pos += 1
+                    if pos + tlen > rdata_end:
+                        raise ValueError("Truncated DNS TXT character-string")
+                    chunks.append(data[pos : pos + tlen].decode("utf-8"))
+                    pos += tlen
+                val = "".join(chunks)
             else:
                 val = data[rdata_start:rdata_end].hex()
             off = rdata_end

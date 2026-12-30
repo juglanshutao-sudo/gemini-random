@@ -1,7 +1,7 @@
 import unittest
 import numpy as np
 from src.benchmark import (
-    make_gaussian_psf, make_test_signal, blur_circular,
+    make_gaussian_psf, make_piecewise_signal as make_test_signal, blur_circular,
     deconvolve_wiener, deconvolve_tikhonov, deconvolve_richardson_lucy,
     deconvolve_tv_admm, psnr, run_benchmark
 )
@@ -27,7 +27,7 @@ class TestDeconvolutionBenchmark(unittest.TestCase):
         self.assertTrue(np.all(est > 0.0))
 
     def test_benchmark_structure(self):
-        _, res, _ = run_benchmark(seeds=(11, 23))
+        _, res, _, _ = run_benchmark(seeds=(11, 23))
         self.assertEqual(len(res), 4)
         for reg in res.values():
             self.assertEqual(set(reg.keys()), {"Wiener", "Tikhonov-L2", "Richardson-Lucy", "TV-ADMM"})

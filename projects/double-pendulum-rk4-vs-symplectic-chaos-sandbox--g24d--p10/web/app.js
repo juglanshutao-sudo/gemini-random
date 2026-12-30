@@ -100,7 +100,8 @@ function tick() {
   }
   document.getElementById("rkDrift").textContent = Math.abs(energy(sRK) - e0).toFixed(5);
   document.getElementById("symDrift").textContent = Math.abs(energy(sSym) - e0).toFixed(5);
-  document.getElementById("divVal").textContent = Math.hypot(sRK[0] - sGhost[0], sRK[1] - sGhost[1]).toFixed(4);
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  document.getElementById("divVal").textContent = Math.hypot(wrap(sRK[0] - sGhost[0]), wrap(sRK[1] - sGhost[1])).toFixed(4);
   requestAnimationFrame(tick);
 }
 

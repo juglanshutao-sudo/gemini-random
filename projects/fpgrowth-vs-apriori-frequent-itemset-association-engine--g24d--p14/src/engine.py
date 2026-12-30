@@ -1,4 +1,4 @@
-import itertools
+import itertools, math
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
@@ -47,9 +47,9 @@ def mine_fpgrowth(transactions: List[Iterable[str]], min_support: float) -> Dict
     n = len(transactions)
     if n == 0:
         return {}
-    min_count = max(1, int(min_support * n + 1e-12))
-    if min_support * n > min_count:
-        min_count += 1
+    if not (0.0 < min_support <= 1.0):
+        raise ValueError("min_support must be in (0, 1]")
+    min_count = max(1, int(math.ceil(min_support * n - 1e-12)))
     weighted = [(list(set(t)), 1) for t in transactions]
     results: Dict[FrozenSet[str], int] = {}
 
@@ -83,9 +83,9 @@ def mine_apriori(transactions: List[Iterable[str]], min_support: float) -> Dict[
     if n == 0:
         return {}
     txns = [frozenset(t) for t in transactions]
-    min_count = max(1, int(min_support * n + 1e-12))
-    if min_support * n > min_count:
-        min_count += 1
+    if not (0.0 < min_support <= 1.0):
+        raise ValueError("min_support must be in (0, 1]")
+    min_count = max(1, int(math.ceil(min_support * n - 1e-12)))
 
     item_counts: Dict[str, int] = defaultdict(int)
     for t in txns:
@@ -145,6 +145,6 @@ def generate_association_rules(freq_itemsets: Dict[FrozenSet[str], float], min_c
                 if conf >= min_confidence - 1e-12:
                     lift = conf / sup_cons
                     conv = float("inf") if conf >= 1.0 - 1e-12 else (1.0 - sup_cons) / (1.0 - conf)
-                    rules.append(AssociationRule(ant, cons, round(sup, 6), round(conf, 6), round(lift, 6), round(conv, 6) if conv != float("inf") else conv))
+                    rules.append(AssociationRule(ant, cons, sup, conf, lift, conv))
     rules.sort(key=lambda r: (-r.lift, -r.confidence, sorted(r.antecedent)))
     return rules

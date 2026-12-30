@@ -1,4 +1,5 @@
-import argparse, ast, json, math, os, re, sys
+import argparse, ast, base64, json, math, os, re, sys
+from urllib.parse import urlparse
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -19,6 +20,15 @@ class Finding:
     remediation: str
     cwe: str = ""
     reference: str = ""
+
+
+def is_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
+
+def is_non_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1", "")
 
 
 def shannon_entropy(s: str) -> float:
@@ -95,7 +105,9 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
                 "name": f.title,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation},
-                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}[f.severity]), "tags": [f.cwe] if f.cwe else []},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
+                "helpUri": f.reference or info_uri,
+                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}.get(f.severity, 5.5)), "tags": ["security"] + ([f"external/cwe/{f.cwe.lower()}"] if f.cwe else [])},
             }
         results.append({
             "ruleId": f.rule_id,
@@ -103,7 +115,7 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
             "message": {"text": f"{f.title}: {f.evidence} — Remediation: {f.remediation}"},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
+                    "artifactLocation": {"uri": Path(f.file).as_posix()},
                     "region": {"startLine": max(1, int(f.line))},
                 }
             }],
@@ -147,8 +159,17 @@ def run_cli(tool_name: str, tool_version: str, info_uri: str, audit_fn):
     for p_str in args.paths:
         p = Path(p_str)
         if p.is_dir():
+            skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+            allow_exts = {".env", ".yml", ".yaml", ".py", ".conf", ".ini"}
             for child in sorted(p.rglob("*")):
-                if child.is_file():
+                if not child.is_file():
+                    continue
+                if any(part in skip_dirs for part in child.parts):
+                    continue
+                low_name = child.name.lower()
+                if low_name.endswith((".example", ".sample", ".template", ".dist")):
+                    continue
+                if low_name.startswith(".env") or child.suffix.lower() in allow_exts:
                     findings.extend(audit_fn(child))
         elif p.is_file():
             findings.extend(audit_fn(p))
@@ -203,7 +224,8 @@ def audit_file(path: Path) -> List[Finding]:
     fname = str(path)
     findings: List[Finding] = []
     is_py = path.suffix.lower() == ".py"
-    assigns = extract_python_assignments(text) if is_py else {k: (v, ln) for k, (v, ln) in parse_env_lines(text).items()}
+    is_yaml = path.suffix.lower() in (".yml", ".yaml")
+    assigns = extract_python_assignments(text) if is_py else {k: (v, ln) for k, (v, ln) in (parse_compose_env_lines(text) if is_yaml else parse_env_lines(text)).items()}
 
     def add(rid, sev, title, line, ev, rem, cwe, ref=""):
         findings.append(Finding(rid, sev, title, fname, line, ev, rem, cwe, ref))
@@ -214,7 +236,7 @@ def audit_file(path: Path) -> List[Finding]:
         add("SUPERSET-001", "critical", "Missing SECRET_KEY (CVE-2023-27524 session forgery risk)", 1, "SECRET_KEY absent", "Set SECRET_KEY via `openssl rand -base64 42`.", "CWE-798", "https://nvd.nist.gov/vuln/detail/cve-2023-27524")
     else:
         val, ln = assigns[key_var]
-        if isinstance(val, str) and (val in DEFAULT_SUPERSET_KEYS or is_placeholder_secret(val)):
+        if isinstance(val, str) and not val.startswith(("os.environ", "os.getenv")) and (val in DEFAULT_SUPERSET_KEYS or is_placeholder_secret(val)):
             add("SUPERSET-001", "critical", "Known default or weak SECRET_KEY (CVE-2023-27524)", ln, f"{key_var} matches known default/weak value", "Rotate SECRET_KEY using `openssl rand -base64 42` and run `superset re-encrypt-secrets`.", "CWE-798", "https://nvd.nist.gov/vuln/detail/cve-2023-27524")
 
     # 2. TALISMAN_ENABLED = False

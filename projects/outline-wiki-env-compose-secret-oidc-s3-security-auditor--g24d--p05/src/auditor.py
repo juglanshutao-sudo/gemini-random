@@ -1,4 +1,5 @@
-import argparse, ast, json, math, os, re, sys
+import argparse, ast, base64, json, math, os, re, sys
+from urllib.parse import urlparse
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -19,6 +20,15 @@ class Finding:
     remediation: str
     cwe: str = ""
     reference: str = ""
+
+
+def is_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
+
+def is_non_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1", "")
 
 
 def shannon_entropy(s: str) -> float:
@@ -95,7 +105,9 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
                 "name": f.title,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation},
-                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}[f.severity]), "tags": [f.cwe] if f.cwe else []},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
+                "helpUri": f.reference or info_uri,
+                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}.get(f.severity, 5.5)), "tags": ["security"] + ([f"external/cwe/{f.cwe.lower()}"] if f.cwe else [])},
             }
         results.append({
             "ruleId": f.rule_id,
@@ -103,7 +115,7 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
             "message": {"text": f"{f.title}: {f.evidence} — Remediation: {f.remediation}"},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
+                    "artifactLocation": {"uri": Path(f.file).as_posix()},
                     "region": {"startLine": max(1, int(f.line))},
                 }
             }],
@@ -147,8 +159,17 @@ def run_cli(tool_name: str, tool_version: str, info_uri: str, audit_fn):
     for p_str in args.paths:
         p = Path(p_str)
         if p.is_dir():
+            skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+            allow_exts = {".env", ".yml", ".yaml", ".py", ".conf", ".ini"}
             for child in sorted(p.rglob("*")):
-                if child.is_file():
+                if not child.is_file():
+                    continue
+                if any(part in skip_dirs for part in child.parts):
+                    continue
+                low_name = child.name.lower()
+                if low_name.endswith((".example", ".sample", ".template", ".dist")):
+                    continue
+                if low_name.startswith(".env") or child.suffix.lower() in allow_exts:
                     findings.extend(audit_fn(child))
         elif p.is_file():
             findings.extend(audit_fn(p))
@@ -215,7 +236,7 @@ def audit_file(path: Path) -> List[Finding]:
 
     # 7. Plaintext HTTP URL or OIDC_ISSUER_URL
     for key in ("URL", "OIDC_ISSUER_URL", "AWS_S3_UPLOAD_BUCKET_URL"):
-        if key in env and env[key][0].lower().startswith("http://") and "localhost" not in env[key][0].lower() and "127.0.0.1" not in env[key][0].lower():
+        if key in env and is_non_loopback_http_url(env[key][0]):
             add("OUTLINE-007", "high", f"Plaintext HTTP endpoint in {key}", env[key][1], f"{key}={env[key][0]}", f"Use https:// for {key} in production.", "CWE-319")
 
     # 8. PGSSLMODE=disable
@@ -235,7 +256,7 @@ def audit_file(path: Path) -> List[Finding]:
         for idx, raw in enumerate(text.splitlines(), start=1):
             if re.search(r"image:\s*docker\.getoutline\.com/outlinewiki/outline:latest\b", raw):
                 add("OUTLINE-011", "medium", "Unpinned Outline Docker image tag (:latest)", idx, raw.strip(), "Pin an explicit release tag (e.g., >=1.7.1) per Outline Docker hosting docs.", "CWE-1104", "https://docs.getoutline.com/s/hosting/doc/docker-7pfeLP5a8t")
-            if re.search(r"[\"']?(0\.0\.0\.0:)?(5432|6379):(5432|6379)[\"']?", raw):
+            if re.search(r"(?:0\.0\.0\.0:|\[::\]:|\b)(?:\d+:)?(5432|6379)\b", raw) and "127.0.0.1:" not in raw and "[::1]:" not in raw and ":" in raw:
                 add("OUTLINE-012", "high", "PostgreSQL or Redis port published publicly", idx, raw.strip(), "Keep Postgres/Redis on an internal Docker network without host port publishing.", "CWE-668")
 
     return findings

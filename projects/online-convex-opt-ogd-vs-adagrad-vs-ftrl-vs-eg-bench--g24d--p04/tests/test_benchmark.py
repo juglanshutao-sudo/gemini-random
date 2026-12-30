@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from src.benchmark import project_simplex, generate_loss_sequence, run_ogd, run_adagrad, run_ftrl_proximal, run_exponentiated_gradient
+from src.benchmark import project_simplex, project_simplex_weighted, generate_loss_sequence, run_ogd, run_adagrad, run_ftrl_proximal, run_exponentiated_gradient
 
 
 class TestOCOBenchmark(unittest.TestCase):
@@ -19,6 +19,13 @@ class TestOCOBenchmark(unittest.TestCase):
             regret = float(np.sum(fn(L))) - best
             self.assertLess(regret / T, 0.08, f"{name} avg regret too high: {regret / T}")
 
+
+    def test_weighted_simplex_projection_exact(self):
+        v = np.array([0.8, -0.2, 0.5, 0.9])
+        w = np.array([1.0, 2.0, 4.0, 0.5])
+        p = project_simplex_weighted(v, w)
+        self.assertAlmostEqual(float(np.sum(p)), 1.0, places=6)
+        self.assertTrue(np.all(p >= -1e-12))
 
 if __name__ == "__main__":
     unittest.main()

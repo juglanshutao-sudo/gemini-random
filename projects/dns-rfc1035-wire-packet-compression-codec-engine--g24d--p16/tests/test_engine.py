@@ -38,5 +38,17 @@ class TestDNSCodec(unittest.TestCase):
             decode_domain_name(bad, 0)
 
 
+    def test_multichunk_txt_and_forward_pointer(self):
+        long_txt = "A" * 300
+        pkt = DNSPacket(
+            header=DNSHeader(txid=0x1234, flags=0x8180),
+            answers=[DNSResourceRecord("txt.example.com", TYPE_TXT, CLASS_IN, 60, long_txt)],
+        )
+        wire = encode_packet(pkt, compress=True)
+        dec = decode_packet(wire)
+        self.assertEqual(dec.answers[0].rdata_value, long_txt)
+        with self.assertRaises(ValueError):
+            decode_domain_name(b"\xc0\x02\x03foo\x00", 0)
+
 if __name__ == "__main__":
     unittest.main()

@@ -28,5 +28,15 @@ class TestConsistentHashing(unittest.TestCase):
         self.assertLessEqual(max(snap.values()), math.ceil(1.25 * 100))
 
 
+    def test_weighted_capacity_bound(self):
+        ring = ConsistentHashRing(vnodes_per_node=64, load_factor=1.25)
+        ring.add_node("small", weight=1)
+        ring.add_node("big", weight=5)
+        for i in range(600):
+            ring.assign(f"k-{i}", bounded=True)
+        snap = ring.load_snapshot()
+        self.assertLessEqual(snap["small"], 126)
+        self.assertGreater(snap["big"], snap["small"] * 3)
+
 if __name__ == "__main__":
     unittest.main()

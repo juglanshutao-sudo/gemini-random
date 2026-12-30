@@ -4,7 +4,8 @@ const TILES = [
   [0, 0, 0, 0], [0, 0, 1, 1], [0, 1, 0, 1], [0, 1, 1, 0],
   [1, 0, 0, 1], [1, 0, 1, 0], [1, 1, 0, 0], [1, 1, 1, 1],
 ];
-const EDGE_COLORS = ["#38bdf8", "#f59e0b"];
+const EDGE_COLORS = ["#38bdf8", "#f59e0b", "#34d399", "#f472b6"];
+let cachedGrid = null, cachedCols = 0;
 
 function buildGrid(rows, cols) {
   const g = Array.from({ length: rows }, () => Array(cols).fill(-1));
@@ -57,7 +58,8 @@ function render() {
   const style = document.getElementById("styleSel").value;
   const sz = canvas.width / cols;
   const rows = Math.ceil(canvas.height / sz);
-  const g = buildGrid(rows, cols);
+  if (!cachedGrid || cachedCols !== cols) { cachedGrid = buildGrid(rows, cols); cachedCols = cols; }
+  const g = cachedGrid;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   for (let r = 0; r < rows; r++)
     for (let c = 0; c < cols; c++)
@@ -65,7 +67,7 @@ function render() {
 }
 
 if (typeof document !== "undefined" && canvas) {
-  document.getElementById("regenBtn").addEventListener("click", render);
+  document.getElementById("regenBtn").addEventListener("click", () => { cachedGrid = null; render(); });
   document.getElementById("styleSel").addEventListener("change", render);
   document.getElementById("colsSlider").addEventListener("input", render);
   document.getElementById("exportBtn").addEventListener("click", () => {

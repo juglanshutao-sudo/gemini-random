@@ -13,20 +13,26 @@ def point_segment_distance(p: Point, a: Point, b: Point) -> float:
 
 
 def simplify_rdp(pts: List[Point], epsilon: float) -> List[Point]:
-    if len(pts) <= 2:
+    n = len(pts)
+    if n <= 2:
         return list(pts)
-    max_d = -1.0
-    idx = 0
-    for i in range(1, len(pts) - 1):
-        d = point_segment_distance(pts[i], pts[0], pts[-1])
-        if d > max_d:
-            max_d = d
-            idx = i
-    if max_d > epsilon:
-        left = simplify_rdp(pts[: idx + 1], epsilon)
-        right = simplify_rdp(pts[idx:], epsilon)
-        return left[:-1] + right
-    return [pts[0], pts[-1]]
+    keep = [False] * n
+    keep[0] = keep[-1] = True
+    stack = [(0, n - 1)]
+    while stack:
+        lo, hi = stack.pop()
+        if hi - lo <= 1:
+            continue
+        max_d, idx = -1.0, lo
+        for i in range(lo + 1, hi):
+            d = point_segment_distance(pts[i], pts[lo], pts[hi])
+            if d > max_d:
+                max_d, idx = d, i
+        if max_d > epsilon:
+            keep[idx] = True
+            stack.append((lo, idx))
+            stack.append((idx, hi))
+    return [pts[i] for i in range(n) if keep[i]]
 
 
 def triangle_area(a: Point, b: Point, c: Point) -> float:

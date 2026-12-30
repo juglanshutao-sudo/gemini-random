@@ -82,12 +82,14 @@ def step_symplectic_midpoint(state: Tuple[float, float, float, float], dt: float
 
     # 4 fixed-point iterations for implicit midpoint (exact symplectic 2nd-order for non-separable H)
     mq1, mq2, mP1, mP2 = t1, t2, p1, p2
-    for _ in range(5):
+    for _ in range(16):
         dq1, dq2, dp1, dp2 = h_grad(mq1, mq2, mP1, mP2)
-        mq1 = t1 + 0.5 * dt * dq1
-        mq2 = t2 + 0.5 * dt * dq2
-        mP1 = p1 + 0.5 * dt * dp1
-        mP2 = p2 + 0.5 * dt * dp2
+        nq1, nq2 = t1 + 0.5 * dt * dq1, t2 + 0.5 * dt * dq2
+        nP1, nP2 = p1 + 0.5 * dt * dp1, p2 + 0.5 * dt * dp2
+        err = max(abs(nq1 - mq1), abs(nq2 - mq2), abs(nP1 - mP1), abs(nP2 - mP2))
+        mq1, mq2, mP1, mP2 = nq1, nq2, nP1, nP2
+        if err < 1e-12:
+            break
     dq1, dq2, dp1, dp2 = h_grad(mq1, mq2, mP1, mP2)
     nt1, nt2 = t1 + dt * dq1, t2 + dt * dq2
     np1, np2 = p1 + dt * dp1, p2 + dt * dp2

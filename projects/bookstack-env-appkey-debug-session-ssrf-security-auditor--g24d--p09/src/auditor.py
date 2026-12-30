@@ -1,4 +1,5 @@
-import argparse, ast, json, math, os, re, sys
+import argparse, ast, base64, json, math, os, re, sys
+from urllib.parse import urlparse
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -19,6 +20,15 @@ class Finding:
     remediation: str
     cwe: str = ""
     reference: str = ""
+
+
+def is_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() in ("localhost", "127.0.0.1", "::1")
+
+def is_non_loopback_http_url(url: str) -> bool:
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "http" and (parsed.hostname or "").lower() not in ("localhost", "127.0.0.1", "::1", "")
 
 
 def shannon_entropy(s: str) -> float:
@@ -95,7 +105,9 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
                 "name": f.title,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation},
-                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}[f.severity]), "tags": [f.cwe] if f.cwe else []},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
+                "helpUri": f.reference or info_uri,
+                "properties": {"security-severity": str({"low": 3.0, "medium": 5.5, "high": 8.0, "critical": 9.5}.get(f.severity, 5.5)), "tags": ["security"] + ([f"external/cwe/{f.cwe.lower()}"] if f.cwe else [])},
             }
         results.append({
             "ruleId": f.rule_id,
@@ -103,7 +115,7 @@ def to_sarif(tool_name: str, tool_version: str, info_uri: str, findings: List[Fi
             "message": {"text": f"{f.title}: {f.evidence} — Remediation: {f.remediation}"},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
+                    "artifactLocation": {"uri": Path(f.file).as_posix()},
                     "region": {"startLine": max(1, int(f.line))},
                 }
             }],
@@ -147,8 +159,17 @@ def run_cli(tool_name: str, tool_version: str, info_uri: str, audit_fn):
     for p_str in args.paths:
         p = Path(p_str)
         if p.is_dir():
+            skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv"}
+            allow_exts = {".env", ".yml", ".yaml", ".py", ".conf", ".ini"}
             for child in sorted(p.rglob("*")):
-                if child.is_file():
+                if not child.is_file():
+                    continue
+                if any(part in skip_dirs for part in child.parts):
+                    continue
+                low_name = child.name.lower()
+                if low_name.endswith((".example", ".sample", ".template", ".dist")):
+                    continue
+                if low_name.startswith(".env") or child.suffix.lower() in allow_exts:
                     findings.extend(audit_fn(child))
         elif p.is_file():
             findings.extend(audit_fn(p))
@@ -174,7 +195,8 @@ def run_cli(tool_name: str, tool_version: str, info_uri: str, audit_fn):
 def audit_file(path: Path) -> List[Finding]:
     text = path.read_text(encoding="utf-8", errors="replace")
     fname = str(path)
-    env = parse_env_lines(text)
+    is_yaml = path.suffix.lower() in (".yml", ".yaml")
+    env = parse_compose_env_lines(text) if is_yaml else parse_env_lines(text)
     findings: List[Finding] = []
 
     def add(rid, sev, title, line, ev, rem, cwe, ref=""):
@@ -186,7 +208,13 @@ def audit_file(path: Path) -> List[Finding]:
     else:
         val, ln = env["APP_KEY"]
         raw = val[7:] if val.startswith("base64:") else val
-        if is_placeholder_secret(raw) or "SomeRandomString" in val:
+        bad_b64 = False
+        if val.startswith("base64:"):
+            try:
+                bad_b64 = len(base64.b64decode(raw, validate=True)) != 32
+            except Exception:
+                bad_b64 = True
+        if bad_b64 or is_placeholder_secret(raw) or "somerandomstring" in val.lower():
             add("BOOKSTACK-001", "critical", "Default or weak APP_KEY", ln, "Weak/default APP_KEY", "Generate a fresh key via `php artisan key:generate`.", "CWE-798", "https://www.bookstackapp.com/docs/admin/updates/")
 
     # 2. APP_DEBUG=true
@@ -202,11 +230,11 @@ def audit_file(path: Path) -> List[Finding]:
         add("BOOKSTACK-004", "critical", "ALLOW_CONTENT_SCRIPTS enabled (Stored XSS risk)", env["ALLOW_CONTENT_SCRIPTS"][1], "ALLOW_CONTENT_SCRIPTS=true", "Remove ALLOW_CONTENT_SCRIPTS and enforce APP_CONTENT_FILTERING=js,form,iframe.", "CWE-79")
 
     # 5. APP_CONTENT_FILTERING disabled/empty
-    if "APP_CONTENT_FILTERING" in env and env["APP_CONTENT_FILTERING"][0].strip().lower() in ("", "none", "false"):
+    if "APP_CONTENT_FILTERING" in env and "js" not in {tok.strip().lower() for tok in env["APP_CONTENT_FILTERING"][0].split(",") if tok.strip()}:
         add("BOOKSTACK-005", "high", "APP_CONTENT_FILTERING disabled", env["APP_CONTENT_FILTERING"][1], f"APP_CONTENT_FILTERING={env['APP_CONTENT_FILTERING'][0]}", "Enable default HTML filtering (APP_CONTENT_FILTERING=js,form,iframe).", "CWE-79")
 
     # 6. Plaintext HTTP APP_URL
-    if "APP_URL" in env and env["APP_URL"][0].lower().startswith("http://") and "localhost" not in env["APP_URL"][0].lower():
+    if "APP_URL" in env and is_non_loopback_http_url(env["APP_URL"][0]):
         add("BOOKSTACK-006", "high", "Plaintext HTTP APP_URL", env["APP_URL"][1], f"APP_URL={env['APP_URL'][0]}", "Use https:// for APP_URL.", "CWE-319")
 
     # 7. SESSION_SECURE_COOKIE=false
