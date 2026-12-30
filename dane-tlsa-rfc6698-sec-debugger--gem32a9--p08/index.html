@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>DANE TLSA (RFC 6698 / 7671) Security Debugger</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;}
+  .wrap{max-width:920px;margin:0 auto;display:grid;gap:16px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px;}
+  h1{margin:0 0 6px;font-size:1.25rem;}
+  .sub{margin:0 0 12px;color:var(--muted);font-size:0.86rem;}
+  textarea{width:100%;height:110px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:0.86rem;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;}
+  button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:0.84rem;}
+  button:hover{background:#334155;}
+  .item{padding:9px 12px;border-radius:8px;margin-top:8px;font-size:0.86rem;border-left:4px solid #38bdf8;background:#0f172a;}
+  .item.ERROR{border-left-color:#ef4444;}
+  .item.WARN{border-left-color:#f59e0b;}
+  .item.OK{border-left-color:#10b981;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>RFC 6698 / 7671 DANE TLSA DNS 记录安全调试器</h1>
+    <p class="sub">校验 TLSA 记录的 Owner Name（_port._proto.host）、Usage (0–3)、Selector (0–1)、Matching Type (0–2) 及 SHA-256 / SHA-512 十六进制摘要长度与最佳实践。</p>
+    <div class="bar">
+      <button id="pGood">合规 DANE-EE SPKI SHA-256 (3 1 1)</button>
+      <button id="pWarn">PKIX-TA 全证书 (0 0 0 建议优化)</button>
+      <button id="pBad">畸形 / XSS 注入测试</button>
+    </div>
+    <textarea id="inp"></textarea>
+    <div id="out"></div>
+  </div>
+</div>
+<script>
+const USAGE = {0:'PKIX-TA (CA Constraint)', 1:'PKIX-EE (Service Cert Constraint)', 2:'DANE-TA (Trust Anchor Assertion)', 3:'DANE-EE (Domain-Issued Cert)'};
+const SELECTOR = {0:'Full Certificate (DER)', 1:'SubjectPublicKeyInfo (SPKI)'};
+const MTYPE = {0:'Exact Match (Full DER)', 1:'SHA-256 (64 hex chars)', 2:'SHA-512 (128 hex chars)'};
+
+const PRESETS = {
+  good: '_443._tcp.mail.example.com. 3600 IN TLSA 3 1 1 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  warn: '_25._tcp.mx1.example.com. IN TLSA 0 0 0 30820122300d06092a864886f70d0101010500',
+  bad: '_99999._icmp.<script>alert(1)<\/script>.example.com. IN TLSA 9 2 1 deadbeef'
+};
+
+function auditLine(rawLine, lineNo) {
+  const findings = [];
+  const clean = rawLine.replace(/;.*$/, '').trim();
+  if (!clean) return findings;
+  const parts = clean.split(/\s+/);
+  const tlsaIdx = parts.findIndex(t => t.toUpperCase() === 'TLSA');
+  if (tlsaIdx === -1) {
+    findings.push({sev:'ERROR', code:'TLSA-000', msg:`Line ${lineNo}: Missing 'TLSA' RRTYPE keyword.`});
+    return findings;
+  }
+  const owner = parts[0];
+  const mOwner = /^_(\d+)\._(tcp|udp|sctp)\.([a-z0-9.-]+)\.?$/i.exec(owner);
+  if (!mOwner) {
+    findings.push({sev:'ERROR', code:'TLSA-001', msg:`Line ${lineNo}: Invalid DANE owner name '${owner}' (expected _<port>._<tcp|udp|sctp>.<domain>).`});
+  } else {
+    const port = Number(mOwner[1]);
+    if (port < 1 || port > 65535) {
+      findings.push({sev:'ERROR', code:'TLSA-001', msg:`Line ${lineNo}: Port ${port} out of valid range 1..65535.`});
+    }
+  }
+  const rdata = parts.slice(tlsaIdx + 1);
+  if (rdata.length < 4) {
+    findings.push({sev:'ERROR', code:'TLSA-002', msg:`Line ${lineNo}: Incomplete TLSA RDATA (need Usage, Selector, MatchingType, HexData).`});
+    return findings;
+  }
+  const u = Number(rdata[0]), sel = Number(rdata[1]), mt = Number(rdata[2]);
+  const hexData = rdata.slice(3).join('');
+
+  if (!Number.isInteger(u) || !(u in USAGE)) {
+    findings.push({sev:'ERROR', code:'TLSA-003', msg:`Line ${lineNo}: Invalid Certificate Usage '${rdata[0]}' (RFC 6698 allows 0..3).`});
+  }
+  if (!Number.isInteger(sel) || !(sel in SELECTOR)) {
+    findings.push({sev:'ERROR', code:'TLSA-004', msg:`Line ${lineNo}: Invalid Selector '${rdata[1]}' (RFC 6698 allows 0 or 1).`});
+  }
+  if (!Number.isInteger(mt) || !(mt in MTYPE)) {
+    findings.push({sev:'ERROR', code:'TLSA-005', msg:`Line ${lineNo}: Invalid Matching Type '${rdata[2]}' (RFC 6698 allows 0, 1, or 2).`});
+  }
+  if (!/^[0-9a-fA-F]+$/.test(hexData) || hexData.length % 2 !== 0) {
+    findings.push({sev:'ERROR', code:'TLSA-006', msg:`Line ${lineNo}: Certificate Association Data must be even-length hexadecimal.`});
+  } else {
+    if (mt === 1 && hexData.length !== 64) {
+      findings.push({sev:'ERROR', code:'TLSA-007', msg:`Line ${lineNo}: SHA-256 (Matching Type 1) requires 64 hex chars, got ${hexData.length}.`});
+    }
+    if (mt === 2 && hexData.length !== 128) {
+      findings.push({sev:'ERROR', code:'TLSA-007', msg:`Line ${lineNo}: SHA-512 (Matching Type 2) requires 128 hex chars, got ${hexData.length}.`});
+    }
+  }
+  if (findings.length === 0) {
+    if (mt === 0) {
+      findings.push({sev:'WARN', code:'TLSA-BP1', msg:`Line ${lineNo}: Matching Type 0 (full DER) inflates DNS UDP responses; RFC 7671 recommends SHA-256 (1).`});
+    }
+    if (sel === 0) {
+      findings.push({sev:'WARN', code:'TLSA-BP2', msg:`Line ${lineNo}: Selector 0 (full cert) breaks on cert renewal even with same key; RFC 7671 recommends SPKI (1).`});
+    }
+    findings.push({sev:'OK', code:'TLSA-VALID', msg:`Line ${lineNo}: Valid TLSA — ${USAGE[u]} | ${SELECTOR[sel]} | ${MTYPE[mt]}.`});
+  }
+  return findings;
+}
+
+function run() {
+  const raw = document.getElementById('inp').value.replace(/\r\n?/g, '\n');
+  const out = document.getElementById('out');
+  out.textContent = '';
+  const all = [];
+  raw.split('\n').forEach((ln, idx) => all.push(...auditLine(ln, idx + 1)));
+  if (all.length === 0) {
+    const d = document.createElement('div');
+    d.className = 'item WARN';
+    d.textContent = '请输入至少一条 TLSA DNS 记录。';
+    out.appendChild(d);
+    return;
+  }
+  for (const f of all) {
+    const d = document.createElement('div');
+    d.className = 'item ' + f.sev;
+    d.textContent = `[${f.sev}] ${f.code}: ${f.msg}`;
+    out.appendChild(d);
+  }
+}
+
+document.getElementById('pGood').addEventListener('click', () => { document.getElementById('inp').value = PRESETS.good; run(); });
+document.getElementById('pWarn').addEventListener('click', () => { document.getElementById('inp').value = PRESETS.warn; run(); });
+document.getElementById('pBad').addEventListener('click', () => { document.getElementById('inp').value = PRESETS.bad; run(); });
+document.getElementById('inp').addEventListener('input', run);
+document.getElementById('inp').value = PRESETS.good;
+run();
+</script>
+</body>
+</html>

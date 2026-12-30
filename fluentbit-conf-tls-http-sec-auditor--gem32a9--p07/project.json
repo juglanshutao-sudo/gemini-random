@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "fluentbit-conf-tls-http-sec-auditor--gem32a9--p07",
+  "batch_id": "20261230-gem-32a9",
+  "name": "Fluent Bit fluent-bit.conf TLS 校验与明文凭据安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "fluentbit_auditor.py",
+  "summary": "静态审计 Fluent Bit classic 配置中的 [SERVICE] HTTP_Server 公网暴露、[OUTPUT]/[INPUT] 禁用 TLS 或 tls.verify Off、高危 tls.debug 日志泄漏以及明文硬编码密码/Token。",
+  "references": [
+    {
+      "title": "Fluent Bit Official Documentation — TLS/SSL",
+      "url": "https://docs.fluentbit.io/manual/administration/transport-security"
+    },
+    {
+      "title": "Fluent Bit Configuration File Format",
+      "url": "https://docs.fluentbit.io/manual/administration/configuring-fluent-bit/classic-mode/configuration-file"
+    },
+    {
+      "title": "OWASP Logging Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Fluent Bit fluent-bit.conf TLS 校验与明文凭据安全审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（fluentbit_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 指出本机回环 Host 触发 FB-002 误报、缺少 opentelemetry/s3 插件与 bearer_token 等密钥名、以及 [INPUT] 段 tls.verify Off 漏检。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 豁免 loopback Host 的 FB-002 误报，扩展远程输出插件与敏感键集合，并补齐 [INPUT] 段 tls.verify Off 审计（--self-test 2/2 PASSED）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "云原生日志采集链路中 Fluent Bit 常处理含敏感字段的业务日志，误关 tls.verify、明文硬编码 HTTP_Passwd/Splunk_Token 或公网暴露 HTTP_Server 是高频审计项。"
+}

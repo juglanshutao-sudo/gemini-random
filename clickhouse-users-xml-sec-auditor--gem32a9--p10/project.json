@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "clickhouse-users-xml-sec-auditor--gem32a9--p10",
+  "batch_id": "20261230-gem-32a9",
+  "name": "ClickHouse users.xml 默认账号、明文密码与网络暴露安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "clickhouse_auditor.py",
+  "summary": "静态解析 ClickHouse users.xml，检测空密码/no_password、明文密码、::/0 与 host_regexp 通配符暴露、default 账号 access_management 提权与 readonly=0 写权限，同时正确豁免 remove=\"1\" 加固写法。",
+  "references": [
+    {
+      "title": "ClickHouse Docs — Users & Access Management (users.xml)",
+      "url": "https://clickhouse.com/docs/en/operations/settings/settings-users"
+    },
+    {
+      "title": "ClickHouse Security Hardening Guide",
+      "url": "https://clickhouse.com/docs/en/operations/server-configuration-parameters/settings"
+    },
+    {
+      "title": "OWASP Database Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P10（ClickHouse users.xml 默认账号、明文密码与网络暴露安全审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（clickhouse_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 指出 <default remove=\"1\"/> 加固写法会触发 CH-001 误报，以及 <host_regexp>.*</host_regexp> 和 access_management=true 漏检。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 跳过 remove=\"1\"/\"true\" 删除节点，扩展 CH-003 覆盖 host/host_regexp 通配符并归一化 access_management=true，复验 --self-test 2/2 PASSED。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "ClickHouse 默认安装包含无密码 default 用户与 ::/0 网络放行，公网暴露后屡次引发数据泄露与勒索事件，急需上线前静态 XML 审计。"
+}

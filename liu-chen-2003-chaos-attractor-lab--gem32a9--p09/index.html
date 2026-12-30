@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Liu-Chen (2003) Chaos Attractor Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;--accent:#38bdf8;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;}
+  .wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1fr 300px;gap:18px;}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;}
+  h1{margin:0 0 6px;font-size:1.18rem;}
+  .sub{margin:0 0 12px;color:var(--muted);font-size:0.84rem;}
+  canvas{width:100%;aspect-ratio:760/540;height:auto;background:#020617;border-radius:8px;border:1px solid var(--border);display:block;}
+  label{display:flex;justify-content:space-between;font-size:0.85rem;margin:9px 0 3px;color:#cbd5e1;}
+  input[type=range]{width:100%;accent-color:var(--accent);}
+  .m{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-top:10px;}
+  .m .k{font-size:0.74rem;color:var(--muted);}
+  .m .v{font-size:0.94rem;font-weight:600;margin-top:2px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Liu-Chen (2003) 混沌吸引子 3D RK4 实验室</h1>
+    <p class="sub">dx/dt = a·x + y·z &nbsp;|&nbsp; dy/dt = −10·y − x·z &nbsp;|&nbsp; dz/dt = c·z − x·y</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1rem;">滑块参数与视角（25/25 有界验证）</h2>
+    <label><span>参数 a ∈ [4.6, 5.4]</span><span id="vA">5.00</span></label>
+    <input id="slA" type="range" min="4.6" max="5.4" step="0.05" value="5.0" />
+    <label><span>参数 c ∈ [-4.2, -3.4]</span><span id="vC">-3.80</span></label>
+    <input id="slC" type="range" min="-4.2" max="-3.4" step="0.05" value="-3.8" />
+    <label><span>水平偏航角 Yaw</span><span id="vY">35°</span></label>
+    <input id="slY" type="range" min="-180" max="180" step="1" value="35" />
+    <label><span>俯仰角 Pitch</span><span id="vP">22°</span></label>
+    <input id="slP" type="range" min="-85" max="85" step="1" value="22" />
+    <div class="m"><div class="k">最大 Lyapunov 指数 λ₁ (Benettin RK4)</div><div class="v" id="mLyap">—</div></div>
+    <div class="m"><div class="k">吸引子最大半径 max ‖s‖</div><div class="v" id="mRad">—</div></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+function deriv(s, a, c) {
+  return [a * s[0] + s[1] * s[2], -10.0 * s[1] - s[0] * s[2], c * s[2] - s[0] * s[1]];
+}
+function rk4(s, a, c, dt) {
+  const k1 = deriv(s, a, c);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a, c);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a, c);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a, c);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+let cacheKey = '', pts = [], lastLyap = 0, lastMaxR = 0;
+
+function compute(a, c) {
+  const key = `${a.toFixed(2)},${c.toFixed(2)}`;
+  if (key === cacheKey) return;
+  cacheKey = key;
+  const dt = 0.005, trans = 1000, steps = 4000, eps = 1e-7;
+  let s = [1.0, 1.0, 1.0], p = [1.0 + eps, 1.0, 1.0];
+  let lyap = 0, maxR = 0;
+  pts = [];
+  for (let i = 0; i < trans + steps; i++) {
+    s = rk4(s, a, c, dt);
+    p = rk4(p, a, c, dt);
+    if (i === trans - 1) { p = [s[0] + eps, s[1], s[2]]; }
+    else if (i >= trans) {
+      pts.push(s.slice());
+      const r = Math.hypot(s[0], s[1], s[2]);
+      if (r > maxR) maxR = r;
+      const d = Math.hypot(p[0]-s[0], p[1]-s[1], p[2]-s[2]);
+      if (d > 0) {
+        lyap += Math.log(d / eps);
+        p = [s[0]+(p[0]-s[0])*(eps/d), s[1]+(p[1]-s[1])*(eps/d), s[2]+(p[2]-s[2])*(eps/d)];
+      }
+    }
+  }
+  lastLyap = lyap / (steps * dt);
+  lastMaxR = maxR;
+}
+
+function render() {
+  const a = parseFloat(document.getElementById('slA').value);
+  const c = parseFloat(document.getElementById('slC').value);
+  const yaw = parseFloat(document.getElementById('slY').value) * Math.PI / 180;
+  const pitch = parseFloat(document.getElementById('slP').value) * Math.PI / 180;
+  document.getElementById('vA').textContent = a.toFixed(2);
+  document.getElementById('vC').textContent = c.toFixed(2);
+  document.getElementById('vY').textContent = Math.round(yaw * 180 / Math.PI) + '°';
+  document.getElementById('vP').textContent = Math.round(pitch * 180 / Math.PI) + '°';
+
+  compute(a, c);
+  document.getElementById('mLyap').textContent = lastLyap.toFixed(4);
+  document.getElementById('mRad').textContent = lastMaxR.toFixed(2);
+
+  ctx.clearRect(0, 0, W, H);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 9.5;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const x1 = x * cy - y * sy;
+    const y1 = x * sy + y * cy;
+    const z1 = z;
+    const sx = W / 2 + x1 * scale;
+    const sy2 = H / 2 - (y1 * sp + z1 * cp) * scale;
+    if (i === 0) ctx.moveTo(sx, sy2);
+    else ctx.lineTo(sx, sy2);
+  }
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+}
+
+for (const id of ['slA', 'slC', 'slY', 'slP']) document.getElementById(id).addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 496 / 496，探索 124，真实需求 155）
+## 作品总览（已完成 512 / 512，探索 128，真实需求 160）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -379,6 +379,22 @@
 | P14 | `Sprott-Linz Case F 混沌吸引子 3D RK4 与 Lyapunov 实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `sprott-linz-f-chaos-attractor-lab--gem31f8--p14/` |
 | P15 | `保序单调回归多基线探索实验（Linear-OLS / Poly-Deg3 / Isotonic-PAVA / Smoothed-PAVA）` | E (探索性科学研究与多基线对照实验) | 探索 | V3 | 已完成 | 3 | `isotonic-monotone-reg-ols-pava-lab--gem31f8--p15/` |
 | P16 | `O(n) Manacher 回文与 Z 算法字符串匹配/周期性引擎` | D (确定性算法引擎与差分验证实验室) | 常规 | V3 | 已完成 | 1 | `manacher-z-algo-palindrome-engine--gem31f8--p16/` |
+| P01 | `双叶四次曲线（Bifolium Quartic Curve）极坐标与解析面积工作室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `bifolium-quartic-curve-studio--gem32a9--p01/` |
+| P02 | `弹头四次曲线（Bullet-Nose Curve）双渐近线与第一象限解析积分工作室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `bullet-nose-quartic-curve-studio--gem32a9--p02/` |
+| P03 | `Chocona 矩形区域逻辑谜题交互求解与唯一解验证实验室` | B (逻辑谜题与组合算法交互实验室) | 常规 | V3 | 已完成 | 1 | `chocona-rect-region-puzzle-lab--gem32a9--p03/` |
+| P04 | `Nurimisaki 海角白格连通逻辑谜题与唯一解验证实验室` | B (逻辑谜题与组合算法交互实验室) | 常规 | V3 | 已完成 | 1 | `nurimisaki-cape-unshaded-puzzle-lab--gem32a9--p04/` |
+| P05 | `Linux NFS /etc/exports 权限提升与 root_squash 安全配置审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `nfs-exports-root-squash-sec-auditor--gem32a9--p05/` |
+| P06 | `PgBouncer pgbouncer.ini 认证降级与 TLS 传输安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `pgbouncer-ini-auth-tls-sec-auditor--gem32a9--p06/` |
+| P07 | `Fluent Bit fluent-bit.conf TLS 校验与明文凭据安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `fluentbit-conf-tls-http-sec-auditor--gem32a9--p07/` |
+| P08 | `DANE TLSA (RFC 6698 / RFC 7671) 记录语义解析与安全调试器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `dane-tlsa-rfc6698-sec-debugger--gem32a9--p08/` |
+| P09 | `Liu-Chen (2003) 三维二次混沌吸引子 RK4 积分与 Lyapunov 指数实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `liu-chen-2003-chaos-attractor-lab--gem32a9--p09/` |
+| P10 | `ClickHouse users.xml 默认账号、明文密码与网络暴露安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `clickhouse-users-xml-sec-auditor--gem32a9--p10/` |
+| P11 | `异方差偏态噪声下分位数回归（Pinball IRLS）与稳健回归对比探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `quant-reg-ols-huber-pinball-lab--gem32a9--p11/` |
+| P12 | `流式概念漂移检测（Page-Hinkley / ADWIN / CUSUM / Fixed-Window-Z）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `drift-detect-page-hinkley-adwin-lab--gem32a9--p12/` |
+| P13 | `多臂伯努利老虎机（Thompson Sampling / KL-UCB / UCB1 / ε-Greedy）有限时域探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `bandit-ucb1-thompson-klucb-lab--gem32a9--p13/` |
+| P14 | `TSUCS1 三scroll 统一混沌吸引子 RK4 积分与 Benettin Lyapunov 实验室` | A (交互式数学几何与物理视觉实验室) | 常规 | V3 | 已完成 | 1 | `tsucs1-chen-chaos-attractor-lab--gem32a9--p14/` |
+| P15 | `1:20 极度不平衡分类下 Focal Loss、类别加权与 Platt 概率校准探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `focal-classweight-pr-auc-lab--gem32a9--p15/` |
+| P16 | `Eertree（回文树 / Palindromic Tree）线性时间在线回文统计引擎` | B (逻辑谜题与组合算法交互实验室) | 常规 | V3 | 已完成 | 1 | `eertree-palindromic-tree-engine--gem32a9--p16/` |
 | P01 | `Multi-Rule Langton's Ant & Turmite Symmetry Lab` | A () | 常规 | V0 | 已完成 | 1 | `langtons-ant-multi-rule--gem3f9e--p01/` |
 | P02 | `Lissajous & Damped Harmonograph Oscilloscope Studio` | A () | 常规 | V0 | 已完成 | 1 | `lissajous-phase-oscilloscope--gem3f9e--p02/` |
 | P03 | `Color Flood-Fill Puzzle & 2-Ply Lookahead Coach` | B () | 常规 | V0 | 已完成 | 1 | `flood-fill-optimal-puzzle--gem3f9e--p03/` |

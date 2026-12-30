@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Bifolium Quartic Curve Studio</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;--accent:#38bdf8;--accent2:#f472b6;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;}
+  .wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:1fr 310px;gap:18px;}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr;}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;}
+  h1{margin:0 0 6px;font-size:1.2rem;color:#f8fafc;}
+  .sub{margin:0 0 12px;color:var(--muted);font-size:0.86rem;}
+  canvas{width:100%;aspect-ratio:760/540;height:auto;background:#020617;border-radius:8px;border:1px solid var(--border);display:block;}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;margin:10px 0 4px;color:#cbd5e1;}
+  input[type=range]{width:100%;accent-color:var(--accent);}
+  .metrics{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px;}
+  .m{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px 10px;}
+  .m .k{font-size:0.74rem;color:var(--muted);}
+  .m .v{font-size:0.92rem;font-weight:600;color:#f8fafc;margin-top:2px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>双叶四次曲线实验室（Bifolium Quartic Curve）</h1>
+    <p class="sub">隐式方程：(x² + y²)² = a·x²·y &nbsp;|&nbsp; 极坐标：r(θ) = a·sin(θ)·cos²(θ), θ ∈ [0, π]</p>
+    <canvas id="cv" width="760" height="540"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1rem;">参数控制与解析验证</h2>
+    <label><span>尺度参数 a</span><span id="valA">3.00</span></label>
+    <input id="slA" type="range" min="1.0" max="5.0" step="0.05" value="3.0" />
+    <label><span>采样角度 θ (deg)</span><span id="valT">35.3°</span></label>
+    <input id="slT" type="range" min="1" max="179" step="0.5" value="35.3" />
+    <div class="metrics">
+      <div class="m"><div class="k">解析闭合总面积 πa² / 32</div><div class="v" id="mExact">—</div></div>
+      <div class="m"><div class="k">Simpson 数值积分 (N=400)</div><div class="v" id="mSimp">—</div></div>
+      <div class="m"><div class="k">积分绝对误差</div><div class="v" id="mErr">—</div></div>
+      <div class="m"><div class="k">极径最大值 r_max (θ = arctan(1/√2) ≈ 35.26°)</div><div class="v" id="mRmax">—</div></div>
+      <div class="m"><div class="k">采样点隐式方程残差 |(x²+y²)² - ax²y|</div><div class="v" id="mRes">—</div></div>
+    </div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+
+function polarPoint(a, theta) {
+  const s = Math.sin(theta), c = Math.cos(theta);
+  const r = a * s * c * c;
+  return { r, x: r * c, y: r * s };
+}
+
+function exactArea(a) {
+  // Total area over theta in [0, pi]: 0.5 * int_0^pi a^2 sin^2(t) cos^4(t) dt = pi * a^2 / 32
+  return (Math.PI * a * a) / 32;
+}
+
+function simpsonArea(a, N) {
+  const h = Math.PI / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const r = a * Math.sin(t) * Math.cos(t) * Math.cos(t);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+
+function render() {
+  const a = parseFloat(document.getElementById('slA').value);
+  const tDeg = parseFloat(document.getElementById('slT').value);
+  const theta = tDeg * Math.PI / 180;
+  document.getElementById('valA').textContent = a.toFixed(2);
+  document.getElementById('valT').textContent = tDeg.toFixed(1) + '°';
+
+  ctx.clearRect(0, 0, W, H);
+  const scale = 170;
+  const cx = W / 2, cy = H * 0.78;
+  const toX = x => cx + x * scale;
+  const toY = y => cy - y * scale;
+
+  // Grid & axes
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    ctx.beginPath(); ctx.moveTo(toX(g), 0); ctx.lineTo(toX(g), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, toY(g)); ctx.lineTo(W, toY(g)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Fill & stroke bifolium
+  ctx.beginPath();
+  const steps = 600;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI;
+    const p = polarPoint(a, t);
+    if (i === 0) ctx.moveTo(toX(p.x), toY(p.y));
+    else ctx.lineTo(toX(p.x), toY(p.y));
+  }
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+  ctx.fill();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  // Sample point & ray
+  const sp = polarPoint(a, theta);
+  ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(toX(sp.x), toY(sp.y)); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f472b6';
+  ctx.beginPath(); ctx.arc(toX(sp.x), toY(sp.y), 5.5, 0, Math.PI * 2); ctx.fill();
+
+  // Max radius lobes at theta = arctan(1/sqrt(2)) and pi - arctan(1/sqrt(2))
+  const tMax = Math.atan(1 / Math.SQRT2);
+  for (const tm of [tMax, Math.PI - tMax]) {
+    const mp = polarPoint(a, tm);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(toX(mp.x), toY(mp.y), 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const ex = exactArea(a);
+  const si = simpsonArea(a, 400);
+  const rmax = (2 * a) / (3 * Math.sqrt(3));
+  const res = Math.abs(Math.pow(sp.x * sp.x + sp.y * sp.y, 2) - a * sp.x * sp.x * sp.y);
+
+  document.getElementById('mExact').textContent = ex.toFixed(8);
+  document.getElementById('mSimp').textContent = si.toFixed(8);
+  document.getElementById('mErr').textContent = Math.abs(ex - si).toExponential(2);
+  document.getElementById('mRmax').textContent = rmax.toFixed(5) + ' (2a / 3√3)';
+  document.getElementById('mRes').textContent = res.toExponential(2);
+}
+
+document.getElementById('slA').addEventListener('input', render);
+document.getElementById('slT').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

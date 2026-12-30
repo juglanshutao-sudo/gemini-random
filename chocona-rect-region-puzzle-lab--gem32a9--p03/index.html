@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Chocona Rect-Region Puzzle Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;}
+  body{margin:0;background:var(--bg);color:var(--text);padding:20px;display:flex;justify-content:center;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:520px;width:100%;}
+  h1{margin:0 0 6px;font-size:1.2rem;}
+  .sub{margin:0 0 14px;color:var(--muted);font-size:0.86rem;line-height:1.45;}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
+  button{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:0.85rem;}
+  button:hover{background:#334155;}
+  .board{display:grid;grid-template-columns:repeat(4,72px);width:292px;border:2px solid #94a3b8;margin:0 auto 14px;user-select:none;}
+  .cell{width:72px;height:72px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.1rem;cursor:pointer;background:#f8fafc;color:#0f172a;border:1px solid #cbd5e1;position:relative;}
+  .cell.shaded{background:#1e293b;color:#f8fafc;}
+  .clue{position:absolute;top:4px;left:6px;font-size:0.78rem;opacity:0.9;}
+  #status{padding:10px 12px;border-radius:8px;background:#0f172a;border:1px solid var(--border);font-size:0.88rem;line-height:1.45;}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Chocona 矩形涂黑逻辑谜题实验室</h1>
+  <p class="sub">规则：① 每个粗线区域内的涂黑格数必须等于该区左上角数字；② 所有涂黑格形成的每个正交连通块都必须是完整的实心矩形（可跨越区域边界）。</p>
+  <div class="bar">
+    <button id="bP1">关卡 1 (唯一解)</button>
+    <button id="bP2">关卡 2 (唯一解)</button>
+    <button id="bReset">清空</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status">点击格子切换涂黑/留白状态。</div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    regions: [[0,0,1,1],[0,2,2,1],[3,2,4,4],[3,3,4,5]],
+    clues: {0:2, 1:3, 2:2, 3:0, 4:0, 5:0},
+    solution: [[1,0,1,1],[1,0,1,1],[0,1,0,0],[0,0,0,0]]
+  },
+  {
+    regions: [[0,1,1,2],[0,0,2,2],[3,3,4,2],[3,4,4,5]],
+    clues: {0:3, 1:2, 2:2, 3:0, 4:0, 5:0},
+    solution: [[1,1,1,0],[1,1,1,0],[0,0,0,1],[0,0,0,0]]
+  }
+];
+let cur = 0;
+let grid = Array.from({length:4}, () => Array(4).fill(0));
+
+function firstCells(regions) {
+  const seen = new Set(), map = {};
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const id = regions[r][c];
+      if (!seen.has(id)) { seen.add(id); map[`${r},${c}`] = id; }
+    }
+  }
+  return map;
+}
+
+function validate() {
+  const p = PUZZLES[cur];
+  const errs = [];
+  for (const [ridStr, req] of Object.entries(p.clues)) {
+    const rid = Number(ridStr);
+    let cnt = 0;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (p.regions[r][c] === rid && grid[r][c] === 1) cnt++;
+    if (cnt !== req) errs.push(`区域 #${rid} 需要 ${req} 个黑格（当前 ${cnt}）`);
+  }
+  const vis = Array.from({length:4}, () => Array(4).fill(false));
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === 1 && !vis[r][c]) {
+        const q = [[r, c]], comp = [];
+        vis[r][c] = true;
+        while (q.length) {
+          const [cr, cc] = q.shift();
+          comp.push([cr, cc]);
+          for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 1 && !vis[nr][nc]) {
+              vis[nr][nc] = true; q.push([nr, nc]);
+            }
+          }
+        }
+        const rs = comp.map(x => x[0]), cs = comp.map(x => x[1]);
+        const area = (Math.max(...rs) - Math.min(...rs) + 1) * (Math.max(...cs) - Math.min(...cs) + 1);
+        if (comp.length !== area) errs.push(`位于 (${r+1},${c+1}) 的黑格连通块不是完整矩形`);
+      }
+    }
+  }
+  const st = document.getElementById('status');
+  st.textContent = errs.length === 0 ? '全部规则满足！已达成唯一解。' : errs.slice(0, 3).join('；');
+}
+
+function draw() {
+  const p = PUZZLES[cur];
+  const fc = firstCells(p.regions);
+  const bd = document.getElementById('board');
+  bd.textContent = '';
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell' + (grid[r][c] ? ' shaded' : '');
+      const rid = p.regions[r][c];
+      if (r > 0 && p.regions[r-1][c] !== rid) div.style.borderTop = '3px solid #0f172a';
+      if (c > 0 && p.regions[r][c-1] !== rid) div.style.borderLeft = '3px solid #0f172a';
+      if (r < 3 && p.regions[r+1][c] !== rid) div.style.borderBottom = '3px solid #0f172a';
+      if (c < 3 && p.regions[r][c+1] !== rid) div.style.borderRight = '3px solid #0f172a';
+      const k = `${r},${c}`;
+      if (k in fc) {
+        const sp = document.createElement('span');
+        sp.className = 'clue';
+        sp.textContent = String(p.clues[fc[k]]);
+        div.appendChild(sp);
+      }
+      div.addEventListener('click', () => { grid[r][c] ^= 1; draw(); validate(); });
+      bd.appendChild(div);
+    }
+  }
+}
+
+document.getElementById('bP1').addEventListener('click', () => { cur = 0; grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bP2').addEventListener('click', () => { cur = 1; grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bReset').addEventListener('click', () => { grid = Array.from({length:4},()=>Array(4).fill(0)); draw(); validate(); });
+document.getElementById('bSolve').addEventListener('click', () => { grid = PUZZLES[cur].solution.map(r => r.slice()); draw(); validate(); });
+draw(); validate();
+</script>
+</body>
+</html>
