@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Multi-Scale Truchet Tile SVG Loom</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  .bar { display: flex; gap: 12px; margin-bottom: 12px; align-items: center; background: #1e293b; padding: 10px 14px; border-radius: 10px; }
+  #stage svg { border-radius: 12px; border: 1px solid #334155; }
+</style>
+</head>
+<body>
+  <h1>Multi-Scale Truchet Tile SVG Loom</h1>
+  <div class="bar">
+    <label>Depth <input id="depth" type="range" min="1" max="4" value="3" /></label>
+    <label>Seed <input id="seed" type="number" value="42" style="width:70px" /></label>
+    <button id="render">Regenerate</button>
+  </div>
+  <div id="stage"></div>
+<script type="module">
+  import { generateMultiscaleTiles, tilesToSvg } from "./src/truchet.js";
+  function draw() {
+    const tiles = generateMultiscaleTiles({ size: 480, maxDepth: Number(document.getElementById("depth").value), seed: Number(document.getElementById("seed").value) });
+    document.getElementById("stage").innerHTML = tilesToSvg(tiles, { size: 480 });
+  }
+  document.getElementById("render").onclick = draw;
+  draw();
+</script>
+</body>
+</html>
