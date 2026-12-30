@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Teardrop Curve 水滴参数代数曲线交互几何工作室</title>
+<style>
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; color:#38bdf8; }
+  .eq { font-family:"Times New Roman", serif; font-size:1.05rem; color:#cbd5e1; margin-bottom:14px; }
+  .wrap { display:flex; gap:18px; flex-wrap:wrap; justify-content:center; max-width:1040px; width:100%; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { width:300px; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  label { display:flex; justify-content:space-between; font-size:0.88rem; color:#cbd5e1; }
+  input[type=range] { width:100%; accent-color:#38bdf8; }
+  .stat { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px; font-size:0.84rem; line-height:1.55; }
+  .v { color:#f8fafc; font-weight:600; font-family:monospace; }
+</style>
+</head>
+<body>
+<h1>Teardrop Curve 水滴参数代数曲线工作室</h1>
+<div class="eq">x(t) = a cos t, &nbsp; y(t) = a sin t · sinᵐ(t/2) &nbsp; (t ∈ [0, 2π])</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div><label><span>缩放参数 a</span><span id="aVal" class="v">2.00</span></label>
+      <input id="aRange" type="range" min="0.5" max="3.0" step="0.05" value="2.0"></div>
+    <div><label><span>尖锐指数 m</span><span id="mVal" class="v">2</span></label>
+      <input id="mRange" type="range" min="1" max="6" step="1" value="2"></div>
+    <div><label><span>参数角 t (rad)</span><span id="tVal" class="v">1.80</span></label>
+      <input id="tRange" type="range" min="0.05" max="6.23" step="0.01" value="1.80"></div>
+    <div class="stat" id="stats"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const aRange = document.getElementById('aRange'), mRange = document.getElementById('mRange'), tRange = document.getElementById('tRange');
+const aVal = document.getElementById('aVal'), mVal = document.getElementById('mVal'), tVal = document.getElementById('tVal'), stats = document.getElementById('stats');
+
+function pt(t, a, m) {
+  const s = Math.sin(t / 2);
+  return [a * Math.cos(t), a * Math.sin(t) * Math.pow(s, m)];
+}
+
+function draw() {
+  const a = parseFloat(aRange.value), m = parseInt(mRange.value, 10), tp = parseFloat(tRange.value);
+  aVal.textContent = a.toFixed(2); mVal.textContent = String(m); tVal.textContent = tp.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = Math.min(W, H) / 7.2;
+  const cx = W / 2, cy = H / 2;
+  const toX = x => cx + x * scale, toY = y => cy - y * scale;
+
+  const gMax = Math.ceil(Math.max(W, H) / (2 * scale));
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -gMax; g <= gMax; g++) {
+    ctx.beginPath(); ctx.moveTo(toX(g), 0); ctx.lineTo(toX(g), H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, toY(g)); ctx.lineTo(W, toY(g)); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  const N = 600;
+  let area = 0, arcLen = 0, maxY = 0;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  let prev = pt(0, a, m);
+  ctx.moveTo(toX(prev[0]), toY(prev[1]));
+  for (let i = 1; i <= N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    const cur = pt(t, a, m);
+    ctx.lineTo(toX(cur[0]), toY(cur[1]));
+    area += 0.5 * (prev[0] * cur[1] - cur[0] * prev[1]);
+    arcLen += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    maxY = Math.max(maxY, Math.abs(cur[1]));
+    prev = cur;
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Cusp / tip at (a, 0)
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(toX(a), toY(0), 4.5, 0, 2 * Math.PI); ctx.fill();
+
+  // Probe point + finite-diff tangent & curvature
+  const h = 1e-4;
+  const p0 = pt(tp, a, m), pm = pt(tp - h, a, m), pp = pt(tp + h, a, m);
+  const dx = (pp[0] - pm[0]) / (2 * h), dy = (pp[1] - pm[1]) / (2 * h);
+  const ddx = (pp[0] - 2 * p0[0] + pm[0]) / (h * h), ddy = (pp[1] - 2 * p0[1] + pm[1]) / (h * h);
+  const spd = Math.hypot(dx, dy);
+  const kappa = spd > 1e-8 ? Math.abs(dx * ddy - dy * ddx) / Math.pow(spd, 3) : 0;
+
+  if (spd > 1e-8) {
+    const tx = dx / spd, ty = dy / spd;
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(toX(p0[0] - 0.8 * tx), toY(p0[1] - 0.8 * ty));
+    ctx.lineTo(toX(p0[0] + 0.8 * tx), toY(p0[1] + 0.8 * ty));
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath(); ctx.arc(toX(p0[0]), toY(p0[1]), 5.5, 0, 2 * Math.PI); ctx.fill();
+
+  stats.innerHTML = [
+    `<div>探针坐标：<span class="v">(${p0[0].toFixed(3)}, ${p0[1].toFixed(3)})</span></div>`,
+    `<div>瞬时曲率 κ(t)：<span class="v">${kappa.toFixed(4)}</span></div>`,
+    `<div>闭合面积（Green 积分）：<span class="v">${Math.abs(area).toFixed(4)}</span></div>`,
+    `<div>总周长：<span class="v">${arcLen.toFixed(4)}</span></div>`,
+    `<div>最大半宽 max|y|：<span class="v">${maxY.toFixed(4)}</span></div>`
+  ].join('');
+}
+[aRange, mRange, tRange].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

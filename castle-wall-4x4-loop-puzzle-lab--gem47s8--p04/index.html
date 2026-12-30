@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Castle Wall 4×4 城墙内外提示单回路谜题实验室</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --accent: #f59e0b; --ok: #22c55e; --err: #ef4444; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 780px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 18px; border: 1px solid #334155; }
+  h1 { margin: 0 0 8px; font-size: 1.35rem; color: var(--accent); }
+  p.sub { margin: 0 0 14px; font-size: 0.88rem; color: var(--muted); line-height: 1.5; }
+  svg { width: 100%; max-width: 440px; display: block; margin: 0 auto; background: #0b1120; border-radius: 10px; user-select: none; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 0.88rem; font-weight: 600; }
+  button:hover { background: #475569; }
+  button.primary { background: var(--accent); color: #0f172a; }
+  button.active { outline: 2px solid var(--accent); background: #b45309; }
+  .status { padding: 12px; border-radius: 8px; background: #0b1120; font-size: 0.88rem; line-height: 1.55; margin-top: 10px; }
+  .ok { color: var(--ok); font-weight: 700; }
+  .err { color: var(--err); font-weight: 700; }
+  .rules { font-size: 0.84rem; color: var(--muted); line-height: 1.6; padding-left: 18px; margin: 8px 0 0; }
+  .clue-list { font-family: ui-monospace, monospace; font-size: 0.82rem; margin-top: 10px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Castle Wall 4×4 城墙内外提示单回路谜题</h1>
+    <p class="sub">点击相邻格子中心之间的连边构建闭合单回路。城墙格不可被回路穿过，并根据黑白颜色严格区分内外拓扑。</p>
+    <div class="controls">
+      <button id="btnP0" class="active" onclick="loadPuzzle(0)">关卡 CW-1 (唯一解 · 长度 10)</button>
+      <button id="btnP1" onclick="loadPuzzle(1)">关卡 CW-2 (唯一解 · 长度 12)</button>
+      <button onclick="clearEdges()">清空连边</button>
+      <button class="primary" onclick="showSolution()">显示唯一解</button>
+    </div>
+    <svg id="board" viewBox="0 0 400 400"></svg>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1.05rem;color:#e2e8f0;">实时拓扑与城墙校验</h2>
+    <div id="status" class="status">点击网格边开始构建城墙单回路。</div>
+    <div id="clueDiag" class="clue-list"></div>
+    <h3 style="margin:16px 0 4px;font-size:0.95rem;color:#cbd5e1;">Castle Wall 核心规则</h3>
+    <ul class="rules">
+      <li>画一条不自交的简单闭合回路，回路<strong>不能经过</strong>任何城墙提示格（黑格/白格）。</li>
+      <li><strong>白色城墙（W）</strong>必须位于回路<strong>内部</strong>（射线穿刺奇偶校验为奇数）。</li>
+      <li><strong>黑色城墙（B）</strong>必须位于回路<strong>外部</strong>（射线穿刺奇偶校验为偶数）。</li>
+      <li>箭头与数字 <i>k</i> 表示从该城墙格沿箭头方向到边界，共有 <i>k</i> 条<strong>与箭头同方向</strong>的回路线段。</li>
+    </ul>
+  </div>
+</div>
+<script>
+const N = 4;
+const ARROWS = { U: "↑", D: "↓", L: "←", R: "→" };
+const PUZZLES = [
+  {
+    name: "CW-1",
+    clues: [
+      { r: 0, c: 2, color: "B", dir: "D", val: 2 },
+      { r: 2, c: 1, color: "W", dir: "U", val: 1 }
+    ],
+    solution: [[0,0],[0,1],[1,1],[1,2],[2,2],[3,2],[3,1],[3,0],[2,0],[1,0]]
+  },
+  {
+    name: "CW-2",
+    clues: [
+      { r: 0, c: 2, color: "B", dir: "D", val: 1 },
+      { r: 1, c: 3, color: "B", dir: "D", val: 1 },
+      { r: 2, c: 1, color: "W", dir: "U", val: 1 }
+    ],
+    solution: [[0,0],[0,1],[1,1],[1,2],[2,2],[2,3],[3,3],[3,2],[3,1],[3,0],[2,0],[1,0]]
+  }
+];
+
+let currentIdx = 0;
+let activeEdges = new Set();
+
+function edgeKey(r1, c1, r2, c2) {
+  if (r1 > r2 || (r1 === r2 && c1 > c2)) { [r1, r2] = [r2, r1]; [c1, c2] = [c2, c1]; }
+  return `${r1},${c1}-${r2},${c2}`;
+}
+
+function loadPuzzle(idx) {
+  currentIdx = idx;
+  activeEdges.clear();
+  document.getElementById("btnP0").classList.toggle("active", idx === 0);
+  document.getElementById("btnP1").classList.toggle("active", idx === 1);
+  render();
+}
+
+function clearEdges() { activeEdges.clear(); render(); }
+
+function showSolution() {
+  activeEdges.clear();
+  const sol = PUZZLES[currentIdx].solution;
+  for (let i = 0; i < sol.length; i++) {
+    const a = sol[i], b = sol[(i + 1) % sol.length];
+    activeEdges.add(edgeKey(a[0], a[1], b[0], b[1]));
+  }
+  render();
+}
+
+function toggleEdge(k) {
+  if (activeEdges.has(k)) activeEdges.delete(k);
+  else activeEdges.add(k);
+  render();
+}
+
+function isInsideLoop(r, c, edges) {
+  // Cast horizontal ray to the left from (r + 0.01, c) and count vertical edges crossing y = r + 0.01
+  // Equivalently count vertical edges between (r, x) and (r+1, x) for x < c, using half-open [r, r+1)
+  let crossings = 0;
+  for (let x = 0; x < c; x++) {
+    if (edges.has(edgeKey(r, x, r + 1, x))) crossings++;
+  }
+  return (crossings % 2) === 1;
+}
+
+function countDirectionalSegments(r, c, dir, edges) {
+  let cnt = 0;
+  if (dir === "D") {
+    for (let rr = r + 1; rr < N - 1; rr++) if (edges.has(edgeKey(rr, c, rr + 1, c))) cnt++;
+  } else if (dir === "U") {
+    for (let rr = 0; rr < r - 1; rr++) if (edges.has(edgeKey(rr, c, rr + 1, c))) cnt++;
+  } else if (dir === "R") {
+    for (let cc = c + 1; cc < N - 1; cc++) if (edges.has(edgeKey(r, cc, r, cc + 1))) cnt++;
+  } else if (dir === "L") {
+    for (let cc = 0; cc < c - 1; cc++) if (edges.has(edgeKey(r, cc, r, cc + 1))) cnt++;
+  }
+  return cnt;
+}
+
+function evaluate() {
+  const p = PUZZLES[currentIdx];
+  const wallSet = new Set(p.clues.map(cl => `${cl.r},${cl.c}`));
+  const adj = {};
+  let wallHit = false;
+  for (const k of activeEdges) {
+    const [a, b] = k.split("-");
+    if (wallSet.has(a) || wallSet.has(b)) wallHit = true;
+    if (!adj[a]) adj[a] = [];
+    if (!adj[b]) adj[b] = [];
+    adj[a].push(b);
+    adj[b].push(a);
+  }
+  const nodes = Object.keys(adj);
+  if (nodes.length === 0) return { solved: false, msg: "尚未连线。点击非城墙格子之间的连边。", details: [] };
+
+  const badDeg = nodes.filter(u => adj[u].length !== 2);
+  let singleLoop = false;
+  if (badDeg.length === 0 && !wallHit) {
+    const vis = new Set([nodes[0]]);
+    const stack = [nodes[0]];
+    while (stack.length) {
+      const u = stack.pop();
+      for (const v of adj[u]) {
+        if (!vis.has(v)) { vis.add(v); stack.push(v); }
+      }
+    }
+    singleLoop = (vis.size === nodes.length);
+  }
+
+  const details = [];
+  let allOk = true;
+  for (const cl of p.clues) {
+    const inside = singleLoop ? isInsideLoop(cl.r, cl.c, activeEdges) : null;
+    const topoOk = singleLoop && (cl.color === "W" ? inside : !inside);
+    const segCnt = countDirectionalSegments(cl.r, cl.c, cl.dir, activeEdges);
+    const cntOk = (segCnt === cl.val);
+    const ok = topoOk && cntOk;
+    if (!ok) allOk = false;
+    const posStr = inside === null ? "未闭合" : (inside ? "内部" : "外部");
+    details.push(`(${cl.r},${cl.c}) ${cl.color}${cl.val}${ARROWS[cl.dir]}: 位置=${posStr}, 同向段=${segCnt}/${cl.val} ${ok ? "✓" : "✗"}`);
+  }
+
+  const solved = singleLoop && !wallHit && allOk;
+  let msg = "";
+  if (solved) msg = `<span class="ok">✓ 恭喜！${p.name} 唯一解校验通过（边数 ${activeEdges.size}）。</span>`;
+  else if (wallHit) msg = `<span class="err">✗ 回路穿过了城墙格！城墙格不可参与连线。</span>`;
+  else if (badDeg.length > 0) msg = `<span class="err">✗ 存在 ${badDeg.length} 个度数不为 2 的顶点。</span>`;
+  else if (!singleLoop) msg = `<span class="err">✗ 存在分离的多条回路。</span>`;
+  else msg = `<span class="err">✗ 单回路已闭合，但城墙内外位置或方向计数未完全满足。</span>`;
+  return { solved, msg, details };
+}
+
+function render() {
+  const svg = document.getElementById("board");
+  const p = PUZZLES[currentIdx];
+  const clueMap = {};
+  for (const cl of p.clues) clueMap[`${cl.r},${cl.c}`] = cl;
+  const pad = 65, step = 90;
+  let html = "";
+
+  // Background cells
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const x = pad + c * step - 40, y = pad + r * step - 40;
+      html += `<rect x="${x}" y="${y}" width="80" height="80" rx="8" fill="#111827" stroke="#1e293b" stroke-width="1.5"/>`;
+    }
+  }
+
+  // Clickable edges (only between non-wall cells)
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const x = pad + c * step, y = pad + r * step;
+      if (c + 1 < N && !clueMap[`${r},${c}`] && !clueMap[`${r},${c+1}`]) {
+        const k = edgeKey(r, c, r, c + 1);
+        const on = activeEdges.has(k);
+        html += `<line x1="${x}" y1="${y}" x2="${x+step}" y2="${y}" stroke="${on ? '#f59e0b' : '#334155'}" stroke-width="${on ? 7 : 3}" stroke-dasharray="${on ? '' : '6 6'}" stroke-linecap="round"/>`;
+        html += `<line x1="${x}" y1="${y}" x2="${x+step}" y2="${y}" stroke="transparent" stroke-width="26" style="cursor:pointer" onclick="toggleEdge('${k}')"/>`;
+      }
+      if (r + 1 < N && !clueMap[`${r},${c}`] && !clueMap[`${r+1},${c}`]) {
+        const k = edgeKey(r, c, r + 1, c);
+        const on = activeEdges.has(k);
+        html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+step}" stroke="${on ? '#f59e0b' : '#334155'}" stroke-width="${on ? 7 : 3}" stroke-dasharray="${on ? '' : '6 6'}" stroke-linecap="round"/>`;
+        html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+step}" stroke="transparent" stroke-width="26" style="cursor:pointer" onclick="toggleEdge('${k}')"/>`;
+      }
+    }
+  }
+
+  // Nodes & walls
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const x = pad + c * step, y = pad + r * step;
+      const cl = clueMap[`${r},${c}`];
+      if (cl) {
+        const fill = cl.color === "W" ? "#f8fafc" : "#0f172a";
+        const stroke = cl.color === "W" ? "#94a3b8" : "#f8fafc";
+        const txt = cl.color === "W" ? "#0f172a" : "#f8fafc";
+        html += `<rect x="${x-26}" y="${y-26}" width="52" height="52" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="3"/>`;
+        html += `<text x="${x}" y="${y+6}" text-anchor="middle" font-size="17" font-weight="700" fill="${txt}">${cl.val}${ARROWS[cl.dir]}</text>`;
+      } else {
+        html += `<circle cx="${x}" cy="${y}" r="5" fill="#64748b"/>`;
+      }
+    }
+  }
+  svg.innerHTML = html;
+
+  const ev = evaluate();
+  document.getElementById("status").innerHTML = ev.msg;
+  document.getElementById("clueDiag").innerHTML = ev.details.map(d => `<div>${d}</div>`).join("");
+}
+
+render();
+</script>
+</body>
+</html>

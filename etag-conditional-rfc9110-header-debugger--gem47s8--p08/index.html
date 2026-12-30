@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETag / If-Match (RFC 9110) HTTP 条件请求与弱标签安全调试器</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 1020px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 18px; border: 1px solid #334155; }
+  h1 { margin: 0 0 6px; font-size: 1.25rem; color: var(--accent); }
+  p.sub { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); }
+  label { display: block; font-size: 0.84rem; color: #cbd5e1; margin-top: 10px; font-weight: 600; }
+  input, select { width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0b1120; color: var(--text); font-family: ui-monospace, monospace; font-size: 0.86rem; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
+  button:hover { background: #475569; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-family: ui-monospace, monospace; font-size: 0.92rem; margin-bottom: 10px; }
+  .b-ok { background: rgba(34,197,94,0.2); color: var(--ok); }
+  .b-warn { background: rgba(245,158,11,0.2); color: var(--warn); }
+  .b-err { background: rgba(239,68,68,0.2); color: var(--err); }
+  .log { background: #0b1120; padding: 12px; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; line-height: 1.6; white-space: pre-wrap; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>ETag / If-Match (RFC 9110) 条件请求调试器</h1>
+    <p class="sub">严格按 RFC 9110 §8.8.3 与 §13.2.2（覆盖 ETag 条件头 If-Match / If-None-Match / If-Range）评估强/弱实体标签比较、并发写入乐观锁与缓存再验证。</p>
+    <div class="presets">
+      <button onclick="loadPreset('put_strong_ok')">PUT 强标签乐观锁通过</button>
+      <button onclick="loadPreset('put_weak_fail')">PUT 弱标签降级 412 陷阱</button>
+      <button onclick="loadPreset('get_weak_304')">GET 弱标签命中 304</button>
+      <button onclick="loadPreset('create_if_none_star')">PUT If-None-Match: * 防覆盖</button>
+      <button onclick="loadPreset('range_weak_reject')">Range If-Range 弱标签拒绝</button>
+    </div>
+    <label>HTTP 方法</label>
+    <select id="method" onchange="evaluateAll()">
+      <option value="GET">GET</option>
+      <option value="HEAD">HEAD</option>
+      <option value="PUT">PUT</option>
+      <option value="PATCH">PATCH</option>
+      <option value="DELETE">DELETE</option>
+    </select>
+    <label>服务端当前资源 ETag（留空表示资源尚不存在）</label>
+    <input id="serverEtag" value='"v42-sha256"' oninput="evaluateAll()">
+    <label>请求头 If-Match（强比较 · 逗号分隔或 *）</label>
+    <input id="ifMatch" value="" oninput="evaluateAll()">
+    <label>请求头 If-None-Match（弱比较 · 逗号分隔或 *）</label>
+    <input id="ifNoneMatch" value="" oninput="evaluateAll()">
+    <label>请求头 If-Range（仅 GET+Range 时适用，须强比较）</label>
+    <input id="ifRange" value="" oninput="evaluateAll()">
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:1.05rem;">RFC 9110 §13.2.2 判定结果</h2>
+    <div id="statusBadge" class="badge b-ok">200 OK</div>
+    <div id="trace" class="log"></div>
+  </div>
+</div>
+<script>
+function parseSingleEtag(raw, allowWildcard = false) {
+  const s = (raw || "").trim();
+  if (!s) return { invalid: true, raw: s };
+  if (s === "*") return allowWildcard ? { wildcard: true, weak: false, opaque: "*" } : { invalid: true, raw: s };
+  // RFC 9110 §8.8.3: etagc = %x21 / %x23-7E / obs-text (no backslash escaping, no DQUOTE inside)
+  const m = /^(W\/)?"([^"]*)"$/.exec(s);
+  if (!m) return { invalid: true, raw: s };
+  return { wildcard: false, weak: Boolean(m[1]), opaque: m[2], raw: s };
+}
+
+function parseEtagList(header) {
+  const trimmed = (header || "").trim();
+  if (!trimmed) return [];
+  if (trimmed === "*") return [{ wildcard: true, weak: false, opaque: "*" }];
+  const parts = [];
+  let cur = "", inQuotes = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    if (ch === "," && !inQuotes) { parts.push(cur.trim()); cur = ""; }
+    else cur += ch;
+  }
+  if (inQuotes) return [{ invalid: true, raw: trimmed }];
+  if (cur.trim()) parts.push(cur.trim());
+  return parts.map(p => parseSingleEtag(p, false));
+}
+
+function strongMatch(a, b) {
+  if (!a || !b || a.invalid || b.invalid) return false;
+  return !a.weak && !b.weak && a.opaque === b.opaque;
+}
+
+function weakMatch(a, b) {
+  if (!a || !b || a.invalid || b.invalid) return false;
+  return a.opaque === b.opaque;
+}
+
+function evaluateConditionals({ method, serverEtagRaw, ifMatchRaw, ifNoneMatchRaw, ifRangeRaw }) {
+  const trace = [];
+  const hasResource = Boolean((serverEtagRaw || "").trim());
+  const srv = hasResource ? parseSingleEtag(serverEtagRaw) : null;
+  if (srv && srv.invalid) {
+    return { status: 400, label: "400 Invalid Server ETag", cls: "b-err", trace: [`服务端 ETag 语法非法: ${srv.raw}（RFC 9110 要求使用双引号包裹，可选前缀 W/）`] };
+  }
+  trace.push(`资源状态: ${hasResource ? `存在 (${srv.weak ? "弱标签" : "强标签"} "${srv.opaque}")` : "不存在 (404/新建场景)"}`);
+
+  // Step 1: If-Match (RFC 9110 §13.1.1 — Strong Comparison)
+  const imList = parseEtagList(ifMatchRaw);
+  if (imList.length > 0) {
+    if (imList.some(x => x.invalid)) {
+      return { status: 400, label: "400 Malformed If-Match", cls: "b-err", trace: [...trace, "If-Match 语法错误：标签必须使用双引号或 *"] };
+    }
+    let matched = false;
+    if (imList.some(x => x.wildcard)) {
+      matched = hasResource;
+      trace.push(`If-Match: * -> 资源${hasResource ? "存在（通过）" : "不存在（失败）"}`);
+    } else if (hasResource) {
+      matched = imList.some(tag => strongMatch(tag, srv));
+      const weakOnly = !matched && imList.some(tag => weakMatch(tag, srv));
+      trace.push(`If-Match 强比较: ${matched ? "匹配通过" : "不匹配"}`);
+      if (weakOnly) {
+        trace.push("⚠ 安全/语义陷阱：不透明值相同但包含弱标签 W/，RFC 9110 §13.1.1 禁止弱标签通过 If-Match 强比较！");
+      }
+    }
+    if (!matched) {
+      return { status: 412, label: "412 Precondition Failed", cls: "b-err", trace: [...trace, "决策：中止执行并返回 412 Precondition Failed（防止并发写丢失）。"] };
+    }
+  }
+
+  // Step 3: If-None-Match (RFC 9110 §13.1.2 — Weak Comparison)
+  const inmList = parseEtagList(ifNoneMatchRaw);
+  if (inmList.length > 0) {
+    if (inmList.some(x => x.invalid)) {
+      return { status: 400, label: "400 Malformed If-None-Match", cls: "b-err", trace: [...trace, "If-None-Match 语法错误。"] };
+    }
+    let matched = false;
+    if (inmList.some(x => x.wildcard)) {
+      matched = hasResource;
+      trace.push(`If-None-Match: * -> 资源${hasResource ? "已存在（触发前置失败）" : "不存在（允许创建）"}`);
+    } else if (hasResource) {
+      matched = inmList.some(tag => weakMatch(tag, srv));
+      trace.push(`If-None-Match 弱比较: ${matched ? "命中现有表示" : "未命中（继续执行）"}`);
+    }
+    if (matched) {
+      if (method === "GET" || method === "HEAD") {
+        return { status: 304, label: "304 Not Modified", cls: "b-warn", trace: [...trace, "决策：安全方法命中 If-None-Match，返回 304 Not Modified 复用客户端缓存。"] };
+      }
+      return { status: 412, label: "412 Precondition Failed", cls: "b-err", trace: [...trace, "决策：非安全写方法命中 If-None-Match，返回 412 Precondition Failed（防止覆盖已有资源）。"] };
+    }
+  }
+
+  // Step 5: If-Range (RFC 9110 §13.1.5 — Strong Comparison only)
+  if ((ifRangeRaw || "").trim() && method === "GET") {
+    const ir = parseSingleEtag(ifRangeRaw, false);
+    if (ir.invalid) {
+      trace.push(`If-Range 非合法实体标签 (${ifRangeRaw.trim()})：若非合法 HTTP-date，则忽略 Range 并返回完整 200 OK。`);
+      return { status: 200, label: "200 OK (Invalid/Non-ETag If-Range)", cls: "b-warn", trace };
+    }
+    if (hasResource && strongMatch(ir, srv)) {
+      trace.push("If-Range 强比较通过 -> 返回 206 Partial Content（安全断点续传）。");
+      return { status: 206, label: "206 Partial Content", cls: "b-ok", trace };
+    }
+    trace.push("If-Range 强比较失败（含弱标签 W/ 或值不匹配）-> 忽略 Range 头，回退完整 200 OK 表示。");
+    return { status: 200, label: "200 OK (Range Ignored)", cls: "b-warn", trace };
+  }
+
+  trace.push(`所有前置条件均通过 -> 正常执行 ${method} 请求。`);
+  return { status: 200, label: `200 OK (${method} Allowed)`, cls: "b-ok", trace };
+}
+
+function loadPreset(name) {
+  const presets = {
+    put_strong_ok: { method: "PUT", srv: '"v42-sha256"', im: '"v42-sha256"', inm: "", ir: "" },
+    put_weak_fail: { method: "PUT", srv: 'W/"v42-gzip"', im: 'W/"v42-gzip"', inm: "", ir: "" },
+    get_weak_304: { method: "GET", srv: 'W/"v42-gzip"', im: "", inm: '"v42-gzip"', ir: "" },
+    create_if_none_star: { method: "PUT", srv: '"existing-doc"', im: "", inm: "*", ir: "" },
+    range_weak_reject: { method: "GET", srv: 'W/"file-v1"', im: "", inm: "", ir: 'W/"file-v1"' }
+  };
+  const p = presets[name];
+  document.getElementById("method").value = p.method;
+  document.getElementById("serverEtag").value = p.srv;
+  document.getElementById("ifMatch").value = p.im;
+  document.getElementById("ifNoneMatch").value = p.inm;
+  document.getElementById("ifRange").value = p.ir;
+  evaluateAll();
+}
+
+function evaluateAll() {
+  const res = evaluateConditionals({
+    method: document.getElementById("method").value,
+    serverEtagRaw: document.getElementById("serverEtag").value,
+    ifMatchRaw: document.getElementById("ifMatch").value,
+    ifNoneMatchRaw: document.getElementById("ifNoneMatch").value,
+    ifRangeRaw: document.getElementById("ifRange").value
+  });
+  const badge = document.getElementById("statusBadge");
+  badge.textContent = res.label;
+  badge.className = `badge ${res.cls}`;
+  document.getElementById("trace").textContent = res.trace.join("\n");
+}
+
+if (typeof document !== "undefined") {
+  loadPreset("put_weak_fail");
+}
+if (typeof module !== "undefined") {
+  module.exports = { parseSingleEtag, parseEtagList, strongMatch, weakMatch, evaluateConditionals };
+}
+</script>
+</body>
+</html>
