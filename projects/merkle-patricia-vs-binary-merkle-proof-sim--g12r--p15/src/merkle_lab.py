@@ -1,4 +1,6 @@
-"""Cryptographic Authenticated Storage Lab: Binary Merkle Tree vs Sparse Merkle Tree vs Hexary MPT."""
+"""Binary Merkle Tree (RFC 6962 odd-node promotion), Sparse Merkle Tree (collision-safe), & Hexary MPT with Inclusion/Non-Inclusion Proofs."""
+from __future__ import annotations
+
 import hashlib
 
 
@@ -6,156 +8,210 @@ def _h(data: bytes) -> bytes:
     return hashlib.sha256(data).digest()
 
 
+def _lp(b: bytes) -> bytes:
+    return len(b).to_bytes(4, "big") + b
+
+
 class BinaryMerkleTree:
-    def __init__(self, items: list[bytes]):
-        if not items:
-            raise ValueError("items must be non-empty")
-        self.leaves = [_h(b"\x00" + x) for x in items]
-        self.levels = [self.leaves]
-        cur = self.leaves
+    """Binary Merkle tree promoting odd nodes without duplicating leaves (prevents second-preimage/odd-leaf collision)."""
+
+    def __init__(self, leaves: list[bytes]):
+        if not leaves:
+            raise ValueError("leaves must be non-empty")
+        self.leaf_count = len(leaves)
+        self.levels: list[list[bytes]] = [[_h(b"\x00" + x) for x in leaves]]
+        cur = self.levels[0]
         while len(cur) > 1:
             nxt = []
             for i in range(0, len(cur), 2):
-                left = cur[i]
-                right = cur[i + 1] if i + 1 < len(cur) else left
-                nxt.append(_h(b"\x01" + left + right))
+                if i + 1 < len(cur):
+                    nxt.append(_h(b"\x01" + cur[i] + cur[i + 1]))
+                else:
+                    nxt.append(cur[i])  # Promote odd node without duplication
             self.levels.append(nxt)
             cur = nxt
 
     @property
     def root(self) -> bytes:
-        return self.levels[-1][0]
+        return _h(b"\x02" + self.leaf_count.to_bytes(8, "big") + self.levels[-1][0])
 
-    def prove(self, idx: int):
-        if not (0 <= idx < len(self.leaves)):
-            raise IndexError("leaf index out of bounds")
-        proof = []
-        pos = idx
+    def prove(self, index: int) -> list[tuple[str, bytes]]:
+        if not (0 <= index < self.leaf_count):
+            raise IndexError("leaf index out of range")
+        proof: list[tuple[str, bytes]] = []
+        idx = index
         for lvl in self.levels[:-1]:
-            sib = pos ^ 1
-            if sib >= len(lvl):
-                sib = pos
-            is_right = (pos % 2 == 0)
-            proof.append((lvl[sib], is_right))
-            pos //= 2
+            if idx % 2 == 0:
+                if idx + 1 < len(lvl):
+                    proof.append(("R", lvl[idx + 1]))
+            else:
+                proof.append(("L", lvl[idx - 1]))
+            idx //= 2
         return proof
 
     @staticmethod
-    def verify(item: bytes, proof, root: bytes) -> bool:
-        cur = _h(b"\x00" + item)
-        for sib, is_right in proof:
-            cur = _h(b"\x01" + cur + sib) if is_right else _h(b"\x01" + sib + cur)
-        return cur == root
+    def verify(leaf: bytes, proof: list[tuple[str, bytes]], root: bytes, leaf_count: int) -> bool:
+        h = _h(b"\x00" + leaf)
+        for side, sib in proof:
+            h = _h(b"\x01" + h + sib) if side == "R" else _h(b"\x01" + sib + h)
+        return _h(b"\x02" + leaf_count.to_bytes(8, "big") + h) == root
 
 
 class SparseMerkleTree:
-    """Fixed-depth Sparse Merkle Tree supporting both inclusion and non-inclusion proofs."""
+    """Collision-safe Sparse Merkle Tree storing (full_key_hash, value) in leaves with cached nodes."""
+
     def __init__(self, depth: int = 16):
         if not (1 <= depth <= 64):
-            raise ValueError("depth must be in 1..64")
+            raise ValueError("depth must be in [1, 64]")
         self.depth = depth
-        self.defaults = [b"\x00" * 32]
+        self.defaults = [_h(b"SMT_EMPTY")]
         for _ in range(depth):
-            prev = self.defaults[-1]
-            self.defaults.append(_h(b"\x02" + prev + prev))
-        self.store = {}  # key_int -> value_bytes
+            self.defaults.append(_h(b"\x01" + self.defaults[-1] + self.defaults[-1]))
+        self.store: dict[int, tuple[bytes, bytes]] = {}
+        self._cache: dict[tuple[int, int], bytes] = {}
 
-    def _key_bits(self, key: bytes) -> int:
-        return int.from_bytes(_h(key)[:8], "big") & ((1 << self.depth) - 1)
+    def _slot(self, key: bytes) -> tuple[bytes, int]:
+        kh = _h(key)
+        slot = int.from_bytes(kh[:8], "big") & ((1 << self.depth) - 1)
+        return kh, slot
 
-    def update(self, key: bytes, value: bytes):
-        self.store[self._key_bits(key)] = value
-
-    def _node_hash(self, level: int, prefix: int) -> bytes:
-        # level=0 is leaf, level=depth is root
-        if level == 0:
-            v = self.store.get(prefix)
-            return _h(b"\x00" + v) if v is not None else self.defaults[0]
-        # Check if any stored key shares prefix
-        shift = level
-        has_any = any((k >> shift) == prefix for k in self.store)
-        if not has_any:
-            return self.defaults[level]
-        left = self._node_hash(level - 1, prefix << 1)
-        right = self._node_hash(level - 1, (prefix << 1) | 1)
-        return _h(b"\x02" + left + right)
+    def update(self, key: bytes, val: bytes) -> None:
+        kh, slot = self._slot(key)
+        if slot in self.store and self.store[slot][0] != kh:
+            raise ValueError("Truncated key slot collision detected in SparseMerkleTree")
+        self.store[slot] = (kh, val)
+        # Recompute cached path from leaf to root in O(depth)
+        h = _h(b"\x00" + kh + _lp(val))
+        prefix = slot
+        self._cache[(0, prefix)] = h
+        for level in range(1, self.depth + 1):
+            parent = prefix >> 1
+            left = self._cache.get((level - 1, parent << 1), self.defaults[level - 1])
+            right = self._cache.get((level - 1, (parent << 1) | 1), self.defaults[level - 1])
+            h = _h(b"\x01" + left + right)
+            self._cache[(level, parent)] = h
+            prefix = parent
 
     @property
     def root(self) -> bytes:
-        return self._node_hash(self.depth, 0)
+        return self._cache.get((self.depth, 0), self.defaults[self.depth])
 
-    def prove(self, key: bytes):
-        k = self._key_bits(key)
-        siblings = []
-        for lvl in range(self.depth):
-            bit = (k >> lvl) & 1
-            sib_prefix = ((k >> lvl) ^ 1)
-            siblings.append(self._node_hash(lvl, sib_prefix))
-        return siblings, self.store.get(k)
+    def prove(self, key: bytes) -> tuple[bytes | None, list[bytes]]:
+        kh, slot = self._slot(key)
+        entry = self.store.get(slot)
+        val = entry[1] if (entry is not None and entry[0] == kh) else None
+        sibs: list[bytes] = []
+        prefix = slot
+        for level in range(self.depth):
+            sib_prefix = prefix ^ 1
+            sibs.append(self._cache.get((level, sib_prefix), self.defaults[level]))
+            prefix >>= 1
+        return val, sibs
 
-    def verify(self, key: bytes, value, siblings, root: bytes) -> bool:
-        if len(siblings) != self.depth:
-            return False
-        k = self._key_bits(key)
-        cur = _h(b"\x00" + value) if value is not None else self.defaults[0]
-        for lvl, sib in enumerate(siblings):
-            bit = (k >> lvl) & 1
-            cur = _h(b"\x02" + sib + cur) if bit else _h(b"\x02" + cur + sib)
-        return cur == root
+    def verify(self, key: bytes, val: bytes | None, sibs: list[bytes], root: bytes) -> bool:
+        kh, slot = self._slot(key)
+        h = self.defaults[0] if val is None else _h(b"\x00" + kh + _lp(val))
+        for level, sib in enumerate(sibs):
+            bit = (slot >> level) & 1
+            h = _h(b"\x01" + h + sib) if bit == 0 else _h(b"\x01" + sib + h)
+        return h == root
 
 
 class HexaryMPT:
-    """Simplified Hexary Merkle Patricia Trie (16-way nibble branching) with inclusion proofs."""
-    def __init__(self):
-        self.kv = {}
+    """Hexary (16-way) Merkle Patricia Trie with real inclusion & non-inclusion proofs."""
 
-    def put(self, key: bytes, value: bytes):
-        self.kv[key.hex()] = value
+    def __init__(self) -> None:
+        self.kv: dict[str, bytes] = {}
 
-    def _hash_subtrie(self, items, depth):
+    def put(self, key: bytes, val: bytes) -> None:
+        self.kv[_h(key).hex()] = val
+
+    def _build_node(self, items: list[tuple[str, bytes]], depth: int) -> dict:
         if not items:
-            return b"\x00" * 32
+            return {"type": "empty", "hash": _h(b"MPT_EMPTY")}
         if len(items) == 1:
             k, v = items[0]
-            return _h(b"L" + k[depth:].encode() + b":" + v)
-        buckets = [[] for _ in range(16)]
-        val_here = b""
+            rem = k[depth:]
+            h = _h(b"L" + _lp(rem.encode()) + _lp(v))
+            return {"type": "leaf", "rem": rem, "val": v, "hash": h}
+
+        buckets: list[list[tuple[str, bytes]]] = [[] for _ in range(16)]
+        val_here: bytes | None = None
         for k, v in items:
             if depth == len(k):
                 val_here = v
             else:
                 buckets[int(k[depth], 16)].append((k, v))
-        child_hashes = [self._hash_subtrie(b, depth + 1) for b in buckets]
-        return _h(b"B" + b"".join(child_hashes) + val_here)
+
+        children = [self._build_node(b, depth + 1) for b in buckets]
+        child_hashes = [c["hash"] for c in children]
+        val_enc = b"\x00" if val_here is None else (b"\x01" + _lp(val_here))
+        h = _h(b"B" + b"".join(child_hashes) + val_enc)
+        return {"type": "branch", "children": children, "child_hashes": child_hashes, "val": val_here, "hash": h}
 
     @property
     def root(self) -> bytes:
-        return self._hash_subtrie(list(self.kv.items()), 0)
+        return self._build_node(list(self.kv.items()), 0)["hash"]
 
-    def proof_depth(self, key: bytes) -> int:
-        hk = key.hex()
-        items = list(self.kv.items())
-        d = 0
-        while len(items) > 1 and d < len(hk):
-            nib = hk[d]
-            items = [(k, v) for k, v in items if d < len(k) and k[d] == nib]
-            d += 1
-        return d
+    def prove(self, key: bytes) -> dict:
+        """Generate an inclusion or non-inclusion proof path from root to terminal node."""
+        hk = _h(key).hex()
+        node = self._build_node(list(self.kv.items()), 0)
+        steps: list[dict] = []
+        depth = 0
+        while node["type"] == "branch":
+            if depth == len(hk):
+                return {"found": node["val"] is not None, "val": node["val"], "steps": steps, "terminal": {"type": "branch_val", "child_hashes": node["child_hashes"], "val": node["val"]}}
+            nib = int(hk[depth], 16)
+            steps.append({
+                "nib": nib,
+                "siblings": {i: node["child_hashes"][i] for i in range(16) if i != nib},
+                "val": node["val"],
+            })
+            node = node["children"][nib]
+            depth += 1
 
+        if node["type"] == "empty":
+            return {"found": False, "val": None, "steps": steps, "terminal": {"type": "empty"}}
+        # Leaf node
+        matched = (hk[depth:] == node["rem"])
+        return {
+            "found": matched,
+            "val": node["val"] if matched else None,
+            "steps": steps,
+            "terminal": {"type": "leaf", "rem": node["rem"], "val": node["val"]},
+        }
 
-if __name__ == "__main__":
-    keys = [f"acct-{i:04d}".encode() for i in range(64)]
-    vals = [f"bal-{i*10}".encode() for i in range(64)]
-    bmt = BinaryMerkleTree(vals)
-    smt = SparseMerkleTree(depth=16)
-    mpt = HexaryMPT()
-    for k, v in zip(keys, vals):
-        smt.update(k, v)
-        mpt.put(k, v)
-    bp = bmt.prove(7)
-    sp, sv = smt.prove(keys[7])
-    print(
-        f"BinaryMerkle proof={len(bp)*32}B valid={bmt.verify(vals[7], bp, bmt.root)} | "
-        f"SparseMerkle(d=16) proof={len(sp)*32}B valid={smt.verify(keys[7], sv, sp, smt.root)} | "
-        f"MPT depth={mpt.proof_depth(keys[7])}"
-    )
+    @staticmethod
+    def verify(key: bytes, expected_val: bytes | None, proof: dict, root: bytes) -> bool:
+        """Verify either inclusion (expected_val is bytes) or non-inclusion (expected_val is None)."""
+        hk = _h(key).hex()
+        term = proof["terminal"]
+        depth = len(proof["steps"])
+        if term["type"] == "empty":
+            if expected_val is not None:
+                return False
+            cur_hash = _h(b"MPT_EMPTY")
+        elif term["type"] == "leaf":
+            rem = term["rem"]
+            val = term["val"]
+            if expected_val is not None:
+                if hk[depth:] != rem or val != expected_val:
+                    return False
+            else:
+                if hk[depth:] == rem:
+                    return False
+            cur_hash = _h(b"L" + _lp(rem.encode()) + _lp(val))
+        else:
+            return False
+
+        # Reconstruct root bottom-up
+        for idx in range(depth - 1, -1, -1):
+            st = proof["steps"][idx]
+            nib = st["nib"]
+            if int(hk[idx], 16) != nib:
+                return False
+            ch = [cur_hash if i == nib else st["siblings"][i] for i in range(16)]
+            val_enc = b"\x00" if st["val"] is None else (b"\x01" + _lp(st["val"]))
+            cur_hash = _h(b"B" + b"".join(ch) + val_enc)
+        return cur_hash == root

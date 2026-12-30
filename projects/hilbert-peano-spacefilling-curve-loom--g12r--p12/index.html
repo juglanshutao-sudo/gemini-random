@@ -1,12 +1,25 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"/><title>Space-Filling Curve Loom</title>
-<style>body{background:#0f172a;color:#f1f5f9;font-family:system-ui,sans-serif;padding:24px}</style>
-</head><body>
-<h2>Hilbert & Morton Space-Filling Curve Loom</h2>
-<div id="out"></div>
-<script type="module">
-import { generateCurve, renderCurveSVG } from "./src/curves.js";
-const order = 4;
-const pts = generateCurve("hilbert", order);
-document.getElementById("out").innerHTML = renderCurveSVG(pts, 1 << order, 480);
-</script></body></html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Hilbert, Peano &amp; Morton Space-Filling Curve Loom</title></head>
+<body style="background:#0f172a;color:#e2e8f0;font-family:system-ui;text-align:center;padding:24px;">
+  <h2>Hilbert, Peano &amp; Morton Space-Filling Curve Loom</h2>
+  <div style="margin-bottom:12px;">
+    <select id="kind"><option value="hilbert">Hilbert (2^k)</option><option value="peano">Peano (3^k)</option><option value="morton">Morton / Z-Order (2^k)</option></select>
+    <label style="margin-left:10px;">Order: <input id="ord" type="range" min="1" max="5" value="3" /></label>
+    <span id="info" style="margin-left:10px;"></span>
+  </div>
+  <div id="out"></div>
+  <script type="module">
+    import { renderCurveSVG, generateCurve, averageStepJump } from "./src/curves.js";
+    const kEl = document.getElementById("kind"), oEl = document.getElementById("ord");
+    function update() {
+      const k = kEl.value;
+      const ord = Math.min(parseInt(oEl.value, 10), k === "peano" ? 3 : 5);
+      const { n, pts } = generateCurve(k, ord);
+      document.getElementById("out").innerHTML = renderCurveSVG(k, ord, 480);
+      document.getElementById("info").textContent = `Grid ${n}x${n} | Mean L1 Jump = ${averageStepJump(pts).toFixed(3)}`;
+    }
+    kEl.onchange = update; oEl.oninput = update; update();
+  </script>
+</body>
+</html>

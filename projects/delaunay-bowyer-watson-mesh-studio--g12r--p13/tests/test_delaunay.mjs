@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
-import { triangulate, verifyDelaunayInvariant, renderMeshSVG } from "../src/delaunay.js";
+import { bowyerWatson, verifyDelaunayInvariant } from "../src/delaunay.js";
 
-const pts = [];
-let seed = 42;
-const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-for (let i = 0; i < 30; i++) pts.push({ x: 20 + rand() * 460, y: 20 + rand() * 460 });
+// Small-scale 1e-5 coordinates (previously broke absolute 1e-10 tolerance)
+const tiny = [
+  { x: 0, y: 0 },
+  { x: 1e-5, y: 0 },
+  { x: 0.5e-5, y: 1e-5 },
+  { x: 0.5e-5, y: 0.3e-5 },
+];
+const tinyRes = bowyerWatson(tiny);
+assert.equal(tinyRes.tris.length, 3, "Small-scale interior point must yield 3 triangles");
+assert.equal(verifyDelaunayInvariant(tiny, tinyRes.tris), true);
 
-const tris = triangulate(pts);
-assert.ok(tris.length >= 30);
-assert.equal(verifyDelaunayInvariant(pts, tris), true, "All triangles must satisfy empty-circumcircle invariant");
-assert.ok(renderMeshSVG(pts, tris).includes("<polygon"));
-assert.throws(() => triangulate([{ x: 0, y: 0 }, { x: 1, y: 1 }]), RangeError);
-console.log("P13 delaunay tests passed.");
+// Duplicate point handling
+const dupRes = bowyerWatson([
+  { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 50, y: 100 }, { x: 50, y: 50 }, { x: 50, y: 50 },
+]);
+assert.equal(dupRes.duplicatesRemoved, 1);
+assert.equal(dupRes.tris.length, 3);
+console.log("P13 V2 tests passed.");

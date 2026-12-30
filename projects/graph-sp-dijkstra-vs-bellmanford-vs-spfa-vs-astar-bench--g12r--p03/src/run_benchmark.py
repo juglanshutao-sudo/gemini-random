@@ -1,4 +1,6 @@
-"""Run Shortest Path Benchmark (Dijkstra vs Bellman-Ford vs SPFA vs A*) and plot 3-panel figure."""
+"""V2 Benchmark for P03: Dijkstra vs A* (Manhattan) vs Bellman-Ford vs SPFA."""
+from __future__ import annotations
+
 import json
 import time
 from pathlib import Path
@@ -6,144 +8,198 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import NullFormatter
 
-from shortest_paths import dijkstra, astar, bellman_ford, spfa, make_grid_graph, make_spfa_trap_graph
+from shortest_paths import (
+    dijkstra,
+    astar,
+    bellman_ford,
+    spfa,
+    make_grid_graph,
+    make_spfa_trap_graph,
+)
 
-OUT_DIR = Path(__file__).resolve().parent.parent / "results"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+RESULTS_DIR = Path(__file__).resolve().parent.parent / "results"
+RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def med_iqr(vals):
+def _iqr(vals: list[float]) -> dict:
     a = np.asarray(vals, dtype=np.float64)
-    return {"median": float(np.median(a)), "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75))}
-
-
-def main():
-    seeds = list(range(5))
-    # Warmup
-    nw, aw, cw, sw, dw = make_grid_graph(12, seed=99)
-    dijkstra(nw, aw, sw, dw)
-    astar(nw, aw, cw, sw, dw)
-    bellman_ford(nw, aw, sw)
-    spfa(nw, aw, sw)
-
-    # Panel 1 & 2: 2D Grid Scaling (side = 10, 16, 22, 28, 34 -> N = 100..1156)
-    sides = [10, 16, 22, 28, 34]
-    grid_bench = []
-    for side in sides:
-        rec = {"side": side, "n": side * side}
-        for name in ("A*", "Dijkstra", "SPFA", "BellmanFord"):
-            ts, rxs = [], []
-            for s in seeds:
-                n, adj, coords, src, dst = make_grid_graph(side, seed=s)
-                t0 = time.perf_counter()
-                if name == "A*":
-                    _, rx = astar(n, adj, coords, src, dst)
-                elif name == "Dijkstra":
-                    _, rx = dijkstra(n, adj, src, dst)
-                elif name == "SPFA":
-                    _, rx = spfa(n, adj, src)
-                else:
-                    _, rx = bellman_ford(n, adj, src)
-                ts.append((time.perf_counter() - t0) * 1000.0)
-                rxs.append(rx)
-            rec[f"{name}_ms"] = med_iqr(ts)
-            rec[f"{name}_rx"] = med_iqr(rxs)
-        grid_bench.append(rec)
-
-    # Panel 3: SPFA-Adversarial Trap Graph (k = 60, 120, 200, 320, 450)
-    ks = [60, 120, 200, 320, 450]
-    trap_bench = []
-    for k in ks:
-        rec = {"k": k, "n": 2 * k}
-        for name in ("Dijkstra", "SPFA", "BellmanFord"):
-            ts, rxs = [], []
-            for s in seeds:
-                n, adj, src, dst = make_spfa_trap_graph(k, seed=s)
-                t0 = time.perf_counter()
-                if name == "Dijkstra":
-                    _, rx = dijkstra(n, adj, src, dst)
-                elif name == "SPFA":
-                    _, rx = spfa(n, adj, src)
-                else:
-                    _, rx = bellman_ford(n, adj, src)
-                ts.append((time.perf_counter() - t0) * 1000.0)
-                rxs.append(rx)
-            rec[f"{name}_ms"] = med_iqr(ts)
-            rec[f"{name}_rx"] = med_iqr(rxs)
-        trap_bench.append(rec)
-
-    metrics = {"grid_bench": grid_bench, "trap_bench": trap_bench}
-    (OUT_DIR / "sp_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
-
-    # Plot 3-panel chart
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), dpi=160)
-    styles = {
-        "A*": ("#2ca02c", "D", "-"),
-        "Dijkstra": ("#1f77b4", "s", "-"),
-        "SPFA": ("#ff7f0e", "^", "--"),
-        "BellmanFord": ("#d62728", "o", "-."),
+    return {
+        "median": float(np.median(a)),
+        "p25": float(np.percentile(a, 25)),
+        "p75": float(np.percentile(a, 75)),
     }
 
-    ns_grid = [r["n"] for r in grid_bench]
+
+def main() -> None:
+    seeds = list(range(8))
+    sides = [16, 24, 32, 42, 50]
+    grid_rows = []
+    for side in sides:
+        n_nodes = side * side
+        ms = {k: [] for k in ("A*", "Dijkstra", "SPFA", "BellmanFord")}
+        rx = {k: [] for k in ("A*", "Dijkstra", "SPFA", "BellmanFord")}
+        n_edges = 0
+        for s in seeds:
+            n, adj, coords = make_grid_graph(side, seed=s)
+            n_edges = sum(len(a) for a in adj)
+            src = (side // 2) * side + 1
+            dst = (side // 2) * side + (side - 2)
+
+            t0 = time.perf_counter()
+            d_as, r_as = astar(n, adj, coords, src, dst, metric="manhattan")
+            ms["A*"].append((time.perf_counter() - t0) * 1000.0)
+            rx["A*"].append(r_as)
+
+            t0 = time.perf_counter()
+            d_dj, r_dj = dijkstra(n, adj, src, dst)
+            ms["Dijkstra"].append((time.perf_counter() - t0) * 1000.0)
+            rx["Dijkstra"].append(r_dj)
+
+            t0 = time.perf_counter()
+            d_sp, r_sp = spfa(n, adj, src)
+            ms["SPFA"].append((time.perf_counter() - t0) * 1000.0)
+            rx["SPFA"].append(r_sp)
+
+            t0 = time.perf_counter()
+            d_bf, r_bf = bellman_ford(n, adj, src)
+            ms["BellmanFord"].append((time.perf_counter() - t0) * 1000.0)
+            rx["BellmanFord"].append(r_bf)
+
+            assert abs(d_as - d_dj[dst]) < 1e-9
+            assert abs(d_sp[dst] - d_dj[dst]) < 1e-9
+            assert abs(d_bf[dst] - d_dj[dst]) < 1e-9
+
+        grid_rows.append({
+            "side": side,
+            "N": n_nodes,
+            "E": n_edges,
+            **{f"{k}_ms": _iqr(ms[k]) for k in ms},
+            **{f"{k}_rx": _iqr(rx[k]) for k in rx},
+        })
+
+    # Panel 3: True O(k^2) SPFA Adversarial Trap (N = 2k)
+    trap_ks = [40, 80, 140, 220, 320]
+    trap_rows = []
+    for k in trap_ks:
+        n, adj = make_spfa_trap_graph(k)
+        n_edges = sum(len(a) for a in adj)
+        ms = {alg: [] for alg in ("Dijkstra", "SPFA", "BellmanFord")}
+        rx = {}
+        for _ in range(5):
+            t0 = time.perf_counter()
+            d_dj, r_dj = dijkstra(n, adj, 0)
+            ms["Dijkstra"].append((time.perf_counter() - t0) * 1000.0)
+
+            t0 = time.perf_counter()
+            d_sp, r_sp = spfa(n, adj, 0)
+            ms["SPFA"].append((time.perf_counter() - t0) * 1000.0)
+
+            t0 = time.perf_counter()
+            d_bf, r_bf = bellman_ford(n, adj, 0)
+            ms["BellmanFord"].append((time.perf_counter() - t0) * 1000.0)
+
+            assert abs(d_dj[-1] - d_sp[-1]) < 1e-9
+            assert abs(d_dj[-1] - d_bf[-1]) < 1e-9
+            rx = {"Dijkstra": r_dj, "SPFA": r_sp, "BellmanFord": r_bf}
+
+        trap_rows.append({
+            "k": k,
+            "N": n,
+            "E": n_edges,
+            **{f"{alg}_ms": _iqr(ms[alg]) for alg in ms},
+            **{f"{alg}_rx": rx[alg] for alg in rx},
+        })
+
+    # Assert true quadratic SPFA blowup (relaxations / k strictly increases)
+    ratios = [r["SPFA_rx"] / r["k"] for r in trap_rows]
+    assert ratios[-1] > ratios[0] * 4.0, f"SPFA trap did not blow up quadratically: {ratios}"
+
+    payload = {
+        "metadata": {
+            "n_seeds": len(seeds),
+            "seeds": seeds,
+            "grid_weight_range": [1.0, 1.35],
+            "astar_heuristic": "Manhattan (admissible, scale=1.0)",
+            "note": "A* and Dijkstra use dst early-exit on Panels 1-2; SPFA and Bellman-Ford compute full SSSP.",
+        },
+        "grid_scaling": grid_rows,
+        "spfa_trap": trap_rows,
+    }
+    (RESULTS_DIR / "sp_metrics.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    # 1x3 figure with clean tick formatting (zero minor-tick collisions!)
+    fig, axes = plt.subplots(1, 3, figsize=(15.2, 4.9), dpi=160)
+    cols = {"A*": "#2ca02c", "Dijkstra": "#1f77b4", "SPFA": "#ff7f0e", "BellmanFord": "#d62728"}
+    ns = [r["N"] for r in grid_rows]
+
+    # Panel 1: 2D Grid Runtime
     ax = axes[0]
-    for name, (col, mk, ls) in styles.items():
-        meds = [r[f"{name}_ms"]["median"] for r in grid_bench]
-        p25 = [r[f"{name}_ms"]["p25"] for r in grid_bench]
-        p75 = [r[f"{name}_ms"]["p75"] for r in grid_bench]
-        ax.plot(ns_grid, meds, marker=mk, linestyle=ls, color=col, lw=2, label=name)
-        ax.fill_between(ns_grid, p25, p75, color=col, alpha=0.14)
+    for alg in ("A*", "Dijkstra", "SPFA", "BellmanFord"):
+        med = [r[f"{alg}_ms"]["median"] for r in grid_rows]
+        p25 = [r[f"{alg}_ms"]["p25"] for r in grid_rows]
+        p75 = [r[f"{alg}_ms"]["p75"] for r in grid_rows]
+        ax.plot(ns, med, marker="o", lw=2.2, color=cols[alg], label=alg)
+        ax.fill_between(ns, p25, p75, color=cols[alg], alpha=0.14)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xticks(ns_grid)
-    ax.set_xticklabels([str(x) for x in ns_grid])
-    ax.set_xlabel("Grid Vertices N")
-    ax.set_ylabel("Wall Time (ms, median & IQR)")
-    ax.set_title("2D Geometric Grid Runtime (Source->Target)")
-    ax.grid(True, alpha=0.3)
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.set_xticks(ns)
+    ax.set_xticklabels([str(x) for x in ns])
+    ax.set_xlabel("2D Grid Vertices N")
+    ax.set_ylabel("Runtime (ms, log)")
+    ax.set_title("2D Grid Point-to-Point vs SSSP Runtime")
+    ax.grid(True, which="major", alpha=0.28)
+    ax.legend(fontsize=8.5, loc="upper left")
 
+    # Panel 2: Edge Relaxations
     ax = axes[1]
-    for name, (col, mk, ls) in styles.items():
-        meds = [r[f"{name}_rx"]["median"] for r in grid_bench]
-        ax.plot(ns_grid, meds, marker=mk, linestyle=ls, color=col, lw=2, label=name)
+    for alg in ("A*", "Dijkstra", "SPFA", "BellmanFord"):
+        med = [r[f"{alg}_rx"]["median"] for r in grid_rows]
+        p25 = [r[f"{alg}_rx"]["p25"] for r in grid_rows]
+        p75 = [r[f"{alg}_rx"]["p75"] for r in grid_rows]
+        ax.plot(ns, med, marker="s", lw=2.2, color=cols[alg], label=alg)
+        ax.fill_between(ns, p25, p75, color=cols[alg], alpha=0.14)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xticks(ns_grid)
-    ax.set_xticklabels([str(x) for x in ns_grid])
-    ax.set_xlabel("Grid Vertices N")
-    ax.set_ylabel("Edge Relaxations (median, log)")
-    ax.set_title("2D Grid Edge Relaxations")
-    ax.grid(True, alpha=0.3)
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.set_xticks(ns)
+    ax.set_xticklabels([str(x) for x in ns])
+    ax.set_xlabel("2D Grid Vertices N")
+    ax.set_ylabel("Edge Relaxations (log)")
+    ax.set_title("Manhattan A* Prunes Relaxations vs Dijkstra")
+    ax.grid(True, which="major", alpha=0.28)
+    ax.legend(fontsize=8.5, loc="upper left")
 
+    # Panel 3: True O(k^2) SPFA Trap (Relaxations & Runtime — clean non-colliding ticks!)
     ax = axes[2]
-    ns_trap = [r["n"] for r in trap_bench]
-    for name in ("Dijkstra", "SPFA", "BellmanFord"):
-        col, mk, ls = styles[name]
-        meds = [r[f"{name}_ms"]["median"] for r in trap_bench]
-        p25 = [r[f"{name}_ms"]["p25"] for r in trap_bench]
-        p75 = [r[f"{name}_ms"]["p75"] for r in trap_bench]
-        ax.plot(ns_trap, meds, marker=mk, linestyle=ls, color=col, lw=2, label=name)
-        ax.fill_between(ns_trap, p25, p75, color=col, alpha=0.14)
+    tns = [r["N"] for r in trap_rows]
+    for alg in ("Dijkstra", "SPFA", "BellmanFord"):
+        med = [r[f"{alg}_ms"]["median"] for r in trap_rows]
+        p25 = [r[f"{alg}_ms"]["p25"] for r in trap_rows]
+        p75 = [r[f"{alg}_ms"]["p75"] for r in trap_rows]
+        ax.plot(tns, med, marker="^", lw=2.2, color=cols[alg], label=alg)
+        ax.fill_between(tns, p25, p75, color=cols[alg], alpha=0.14)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xticks(ns_trap)
-    ax.set_xticklabels([str(x) for x in ns_trap])
-    ax.set_xlabel("Trap Graph Vertices N = 2k")
-    ax.set_ylabel("Wall Time (ms, median & IQR)")
-    ax.set_title("SPFA Adversarial Chain Trap (O(k^2) Blowup)")
-    ax.grid(True, alpha=0.3)
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.set_xticks(tns)
+    ax.set_xticklabels([str(x) for x in tns])
+    ax.set_xlabel("Trap Graph Vertices N = 2k (no coords -> A* N/A)")
+    ax.set_ylabel("Runtime (ms, log)")
+    ax.set_title("Adversarial SPFA Trap: True $O(k^2)$ Blowup")
+    ax.grid(True, which="major", alpha=0.28)
+    ax.legend(fontsize=8.5, loc="upper left")
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=4, bbox_to_anchor=(0.5, 0.94), fontsize=9.5)
-    fig.suptitle("Single-Source Shortest Path Benchmark: A* vs Dijkstra vs SPFA vs Bellman-Ford (5 Seeds)", fontsize=12.5, fontweight="bold", y=0.99)
-    fig.tight_layout(rect=[0, 0, 1, 0.88])
-    fig.savefig(OUT_DIR / "sp_benchmark.png")
+    fig.suptitle("Single-Source Shortest Paths Benchmark (8 Seeds, Median ± IQR)", fontsize=13.0, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.93])
+    fig.savefig(RESULTS_DIR / "sp_benchmark.png")
     plt.close(fig)
     print(
-        f"P03 complete: Grid N=1156 A*={grid_bench[-1]['A*_ms']['median']:.2f}ms "
-        f"Dijkstra={grid_bench[-1]['Dijkstra_ms']['median']:.2f}ms "
-        f"SPFA={grid_bench[-1]['SPFA_ms']['median']:.2f}ms "
-        f"BF={grid_bench[-1]['BellmanFord_ms']['median']:.2f}ms"
+        f"P03 V2 done: Grid N=2500 A*={grid_rows[-1]['A*_ms']['median']:.2f}ms ({int(grid_rows[-1]['A*_rx']['median'])} rx) "
+        f"vs Dijkstra={grid_rows[-1]['Dijkstra_ms']['median']:.2f}ms ({int(grid_rows[-1]['Dijkstra_rx']['median'])} rx) | "
+        f"Trap N=640 SPFA={trap_rows[-1]['SPFA_ms']['median']:.2f}ms ({trap_rows[-1]['SPFA_rx']} rx) vs Dijkstra={trap_rows[-1]['Dijkstra_ms']['median']:.2f}ms ({trap_rows[-1]['Dijkstra_rx']} rx)"
     )
 
 

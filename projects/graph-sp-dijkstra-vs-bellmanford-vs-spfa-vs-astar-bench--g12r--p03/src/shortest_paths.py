@@ -1,13 +1,24 @@
-"""Single-Source Shortest Path Benchmark: Binary-Heap Dijkstra vs Bellman-Ford vs SPFA vs A*."""
-from collections import deque
+"""Single-Source Shortest Paths: Dijkstra, A* (Manhattan/Euclidean), Bellman-Ford, SPFA."""
+from __future__ import annotations
+
 import heapq
 import math
+from collections import deque
 import random
 
 
-def dijkstra(n, adj, src, dst=None):
+def _validate_graph(n: int, adj: list[list[tuple[int, float]]], src: int, dst: int | None = None) -> None:
+    if n < 1 or len(adj) < n:
+        raise ValueError("Invalid graph size n or adjacency list")
     if not (0 <= src < n):
-        raise ValueError("src out of bounds")
+        raise ValueError("src out of range")
+    if dst is not None and not (0 <= dst < n):
+        raise ValueError("dst out of range")
+
+
+def dijkstra(n: int, adj: list[list[tuple[int, float]]], src: int, dst: int | None = None) -> tuple[list[float], int]:
+    """Binary-heap Dijkstra for non-negative edge weights."""
+    _validate_graph(n, adj, src, dst)
     dist = [math.inf] * n
     dist[src] = 0.0
     pq = [(0.0, src)]
@@ -19,8 +30,8 @@ def dijkstra(n, adj, src, dst=None):
         if dst is not None and u == dst:
             break
         for v, w in adj[u]:
-            if w < 0:
-                raise ValueError("Dijkstra requires non-negative edge weights")
+            if math.isnan(w) or w < 0:
+                raise ValueError("Dijkstra requires finite non-negative edge weights")
             relaxations += 1
             nd = d + w
             if nd < dist[v]:
@@ -29,63 +40,86 @@ def dijkstra(n, adj, src, dst=None):
     return dist, relaxations
 
 
-def astar(n, adj, coords, src, dst):
-    if not (0 <= src < n and 0 <= dst < n):
-        raise ValueError("src or dst out of bounds")
+def astar(
+    n: int,
+    adj: list[list[tuple[int, float]]],
+    coords: list[tuple[float, float]],
+    src: int,
+    dst: int,
+    metric: str = "manhattan",
+    heuristic_scale: float = 1.0,
+) -> tuple[float, int]:
+    """A* search with admissible heuristic (precondition: w(u,v) >= heuristic_scale * d(u,v))."""
+    _validate_graph(n, adj, src, dst)
+    if len(coords) < n:
+        raise ValueError("coords length must be >= n")
     tx, ty = coords[dst]
+    if metric == "manhattan":
+        def h_fn(u: int) -> float:
+            ux, uy = coords[u]
+            return heuristic_scale * (abs(ux - tx) + abs(uy - ty))
+    elif metric == "euclidean":
+        def h_fn(u: int) -> float:
+            ux, uy = coords[u]
+            return heuristic_scale * math.hypot(ux - tx, uy - ty)
+    else:
+        raise ValueError(f"Unknown metric: {metric!r}")
+
     dist = [math.inf] * n
     dist[src] = 0.0
-    h0 = math.hypot(coords[src][0] - tx, coords[src][1] - ty)
-    pq = [(h0, 0.0, src)]
+    pq = [(h_fn(src), 0.0, src)]
     relaxations = 0
     while pq:
         _, g, u = heapq.heappop(pq)
         if g > dist[u]:
             continue
         if u == dst:
-            break
+            return g, relaxations
         for v, w in adj[u]:
-            if w < 0:
-                raise ValueError("A* requires non-negative edge weights")
+            if math.isnan(w) or w < 0:
+                raise ValueError("A* requires finite non-negative weights")
             relaxations += 1
             ng = g + w
             if ng < dist[v]:
                 dist[v] = ng
-                h = math.hypot(coords[v][0] - tx, coords[v][1] - ty)
-                heapq.heappush(pq, (ng + h, ng, v))
-    return dist, relaxations
+                heapq.heappush(pq, (ng + h_fn(v), ng, v))
+    return math.inf, relaxations
 
 
-def bellman_ford(n, adj, src):
-    if not (0 <= src < n):
-        raise ValueError("src out of bounds")
+def bellman_ford(n: int, adj: list[list[tuple[int, float]]], src: int) -> tuple[list[float], int]:
+    """Bellman-Ford SSSP with early-exit and negative-cycle detection."""
+    _validate_graph(n, adj, src)
+    edges = []
+    for u in range(n):
+        for v, w in adj[u]:
+            if math.isnan(w):
+                raise ValueError("NaN edge weight")
+            edges.append((u, v, w))
     dist = [math.inf] * n
     dist[src] = 0.0
-    edges = [(u, v, w) for u in range(n) for v, w in adj[u]]
     relaxations = 0
     for _ in range(n - 1):
         changed = False
         for u, v, w in edges:
-            du = dist[u]
-            if du == math.inf:
-                continue
-            relaxations += 1
-            nd = du + w
-            if nd < dist[v]:
-                dist[v] = nd
-                changed = True
+            if dist[u] < math.inf:
+                relaxations += 1
+                nd = dist[u] + w
+                if nd < dist[v] - 1e-12:
+                    dist[v] = nd
+                    changed = True
         if not changed:
             break
-    # Negative cycle check
     for u, v, w in edges:
-        if dist[u] != math.inf and dist[u] + w < dist[v] - 1e-12:
-            raise ValueError("Negative-weight cycle detected")
+        if dist[u] < math.inf:
+            relaxations += 1
+            if dist[u] + w < dist[v] - 1e-12:
+                raise ValueError("Negative-weight cycle detected")
     return dist, relaxations
 
 
-def spfa(n, adj, src):
-    if not (0 <= src < n):
-        raise ValueError("src out of bounds")
+def spfa(n: int, adj: list[list[tuple[int, float]]], src: int) -> tuple[list[float], int]:
+    """Shortest Path Faster Algorithm (FIFO queue Bellman-Ford) with float tolerance."""
+    _validate_graph(n, adj, src)
     dist = [math.inf] * n
     dist[src] = 0.0
     in_q = [False] * n
@@ -98,9 +132,11 @@ def spfa(n, adj, src):
         in_q[u] = False
         du = dist[u]
         for v, w in adj[u]:
+            if math.isnan(w):
+                raise ValueError("NaN edge weight")
             relaxations += 1
             nd = du + w
-            if nd < dist[v]:
+            if nd < dist[v] - 1e-12:
                 dist[v] = nd
                 if not in_q[v]:
                     cnt[v] += 1
@@ -111,12 +147,12 @@ def spfa(n, adj, src):
     return dist, relaxations
 
 
-def make_grid_graph(side, seed=0):
-    """2D geometric road-like grid (side x side) with Euclidean-admissible weights >= 1."""
+def make_grid_graph(side: int, seed: int = 0) -> tuple[int, list[list[tuple[int, float]]], list[tuple[float, float]]]:
+    """4-connected 2D grid with weights in [1.0, 1.35] so Manhattan heuristic (scale=1.0) is tight & admissible."""
     rng = random.Random(seed)
     n = side * side
-    adj = [[] for _ in range(n)]
-    coords = [(i % side, i // side) for i in range(n)]
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
+    coords = [(float(i % side), float(i // side)) for i in range(n)]
     for y in range(side):
         for x in range(side):
             u = y * side + x
@@ -124,22 +160,41 @@ def make_grid_graph(side, seed=0):
                 nx, ny = x + dx, y + dy
                 if 0 <= nx < side and 0 <= ny < side:
                     v = ny * side + nx
-                    w = 1.0 + rng.random() * 2.5
+                    w = 1.0 + rng.random() * 0.35
                     adj[u].append((v, w))
-    return n, adj, coords, 0, n - 1
+    return n, adj, coords
 
 
-def make_spfa_trap_graph(k, seed=0):
-    """Classic 2 x k chain + shortcut graph that triggers O(k^2) SPFA re-enqueues while Dijkstra stays O(k log k)."""
+def make_spfa_trap_graph(k: int) -> tuple[int, list[list[tuple[int, float]]]]:
+    """Adversarial FIFO SPFA killer graph with N=2k vertices triggering Omega(k^2) relaxations.
+
+    Gadget chain 0 -> 1 -> ... -> k-1 (weight 1) plus tail chain k -> k+1 -> ... -> 2k-1 (weight 1).
+    Each gadget node i has edge (i -> k) BEFORE (i -> i+1) with strictly decreasing arrival distance
+    i + (10*k - 5*i) = 10*k - 4*i, forcing FIFO SPFA to push a full wave down the k-node tail
+    on every single gadget step -> Theta(k^2) relaxations vs O(k log k) for Dijkstra.
+    """
+    if k < 4:
+        raise ValueError("k must be >= 4")
     n = 2 * k
-    adj = [[] for _ in range(n)]
-    for i in range(k - 1):
-        # Upper spine with heavy edges, lower spine with tiny edges, cross links
-        adj[i].append((i + 1, 1.0))
-        adj[i].append((k + i, 2.0 * (k - i)))
-        adj[k + i].append((k + i + 1, 1.0))
-    adj[k - 1].append((2 * k - 1, 1.0))
-    # Back-shortcuts along lower spine from upper spine
-    for i in range(k - 1):
-        adj[i].append((k + i + 1, 1.5 * (k - i)))
-    return n, adj, 0, 2 * k - 1
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
+    base_w = float(10 * k)
+    for i in range(k):
+        # Put shortcut to tail head k FIRST so k is popped before i+1!
+        adj[i].append((k, base_w - 5.0 * i))
+        if i + 1 < k:
+            adj[i].append((i + 1, 1.0))
+    for j in range(k, 2 * k - 1):
+        adj[j].append((j + 1, 1.0))
+    return n, adj
+
+
+def make_negative_weight_dag(n: int = 80, seed: int = 0) -> tuple[int, list[list[tuple[int, float]]]]:
+    """Acyclic graph with negative edge weights (no negative cycles) for Bellman-Ford vs SPFA."""
+    rng = random.Random(seed)
+    adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]
+    for u in range(n - 1):
+        adj[u].append((u + 1, rng.uniform(-2.0, 5.0)))
+        for _ in range(2):
+            v = rng.randint(u + 1, n - 1)
+            adj[u].append((v, rng.uniform(-3.0, 6.0)))
+    return n, adj

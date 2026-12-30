@@ -1,7 +1,9 @@
-// Bowyer-Watson Incremental Delaunay Triangulation & Empty-Circumcircle Verifier
-export function circumcircle(a, b, c) {
+/**
+ * Bowyer-Watson Delaunay Triangulation with Coordinate Normalization, Deduplication & Invariant Verifier.
+ */
+function circumcircle(a, b, c) {
   const d = 2 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
-  if (Math.abs(d) < 1e-12) return null;
+  if (Math.abs(d) < 1e-14) return null;
   const a2 = a.x * a.x + a.y * a.y;
   const b2 = b.x * b.x + b.y * b.y;
   const c2 = c.x * c.x + c.y * c.y;
@@ -11,9 +13,9 @@ export function circumcircle(a, b, c) {
   return { x: ux, y: uy, r2 };
 }
 
-export function triangulate(points) {
+export function bowyerWatson(points) {
   if (!Array.isArray(points) || points.length < 3) {
-    throw new RangeError("At least 3 points are required for Delaunay triangulation");
+    throw new RangeError("At least 3 points required for triangulation");
   }
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of points) {
@@ -22,71 +24,86 @@ export function triangulate(points) {
     if (p.x > maxX) maxX = p.x;
     if (p.y > maxY) maxY = p.y;
   }
-  const dx = maxX - minX || 1;
-  const dy = maxY - minY || 1;
-  const dmax = Math.max(dx, dy);
-  const midX = 0.5 * (minX + maxX);
-  const midY = 0.5 * (minY + maxY);
+  const dmax = Math.max(maxX - minX, maxY - minY, 1e-12);
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
 
-  const n = points.length;
-  const all = points.concat([
-    { x: midX - 20 * dmax, y: midY - dmax },
-    { x: midX, y: midY + 20 * dmax },
-    { x: midX + 20 * dmax, y: midY - dmax },
-  ]);
-
-  let tris = [[n, n + 1, n + 2]];
-
-  for (let i = 0; i < n; i++) {
-    const p = all[i];
-    const bad = [];
-    const good = [];
-    for (const tri of tris) {
-      const cc = circumcircle(all[tri[0]], all[tri[1]], all[tri[2]]);
-      if (cc && ((p.x - cc.x) ** 2 + (p.y - cc.y) ** 2) < cc.r2 - 1e-10) {
-        bad.push(tri);
-      } else {
-        good.push(tri);
+  // Normalize to [-1, 1] and deduplicate coincident points (scale-relative tolerance 1e-9)
+  const normPts = [];
+  const origIdx = [];
+  let duplicatesRemoved = 0;
+  for (let i = 0; i < points.length; i++) {
+    const nx = (points[i].x - midX) / dmax;
+    const ny = (points[i].y - midY) / dmax;
+    let dup = false;
+    for (let j = 0; j < normPts.length; j++) {
+      if (Math.hypot(normPts[j].x - nx, normPts[j].y - ny) < 1e-9) {
+        dup = true;
+        duplicatesRemoved++;
+        break;
       }
     }
-    // Boundary edges of polygonal hole (edges appearing exactly once among bad triangles)
+    if (!dup) {
+      normPts.push({ x: nx, y: ny });
+      origIdx.push(i);
+    }
+  }
+  if (normPts.length < 3) return { tris: [], duplicatesRemoved };
+
+  const m = normPts.length;
+  const st0 = { x: -20, y: -10 };
+  const st1 = { x: 0, y: 20 };
+  const st2 = { x: 20, y: -10 };
+  const allPts = [...normPts, st0, st1, st2];
+  let tris = [[m, m + 1, m + 2]];
+
+  for (let pi = 0; pi < m; pi++) {
+    const p = allPts[pi];
+    const bad = [];
+    for (const tri of tris) {
+      const cc = circumcircle(allPts[tri[0]], allPts[tri[1]], allPts[tri[2]]);
+      if (cc && (p.x - cc.x) ** 2 + (p.y - cc.y) ** 2 < cc.r2 * (1 - 1e-10)) {
+        bad.push(tri);
+      }
+    }
     const edgeCount = new Map();
     for (const tri of bad) {
-      const edges = [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]];
-      for (const [u, v] of edges) {
+      for (const [u, v] of [[tri[0], tri[1]], [tri[1], tri[2]], [tri[2], tri[0]]]) {
         const key = u < v ? `${u},${v}` : `${v},${u}`;
         edgeCount.set(key, (edgeCount.get(key) || 0) + 1);
       }
     }
+    const badSet = new Set(bad);
+    tris = tris.filter((t) => !badSet.has(t));
     for (const [key, cnt] of edgeCount.entries()) {
       if (cnt === 1) {
         const [u, v] = key.split(",").map(Number);
-        good.push([u, v, i]);
+        tris.push([u, v, pi]);
       }
     }
-    tris = good;
   }
 
-  return tris.filter((t) => t[0] < n && t[1] < n && t[2] < n);
+  const finalTris = tris
+    .filter(([a, b, c]) => a < m && b < m && c < m)
+    .map(([a, b, c]) => [origIdx[a], origIdx[b], origIdx[c]]);
+  return { tris: finalTris, duplicatesRemoved };
 }
 
 export function verifyDelaunayInvariant(points, tris) {
-  for (const [i, j, k] of tris) {
-    const cc = circumcircle(points[i], points[j], points[k]);
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of points) {
+    if (p.x < minX) minX = p.x; if (p.y < minY) minY = p.y;
+    if (p.x > maxX) maxX = p.x; if (p.y > maxY) maxY = p.y;
+  }
+  const dmax = Math.max(maxX - minX, maxY - minY, 1e-12);
+  const norm = points.map((p) => ({ x: (p.x - minX) / dmax, y: (p.y - minY) / dmax }));
+  for (const [a, b, c] of tris) {
+    const cc = circumcircle(norm[a], norm[b], norm[c]);
     if (!cc) return false;
-    for (let m = 0; m < points.length; m++) {
-      if (m === i || m === j || m === k) continue;
-      const d2 = (points[m].x - cc.x) ** 2 + (points[m].y - cc.y) ** 2;
-      if (d2 < cc.r2 - 1e-7) return false;
+    for (let i = 0; i < norm.length; i++) {
+      if (i === a || i === b || i === c) continue;
+      if ((norm[i].x - cc.x) ** 2 + (norm[i].y - cc.y) ** 2 < cc.r2 * (1 - 1e-7)) return false;
     }
   }
   return true;
-}
-
-export function renderMeshSVG(points, tris, size = 500) {
-  const polys = tris.map(([i, j, k]) => {
-    const a = points[i], b = points[j], c = points[k];
-    return `<polygon points="${a.x.toFixed(1)},${a.y.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)} ${c.x.toFixed(1)},${c.y.toFixed(1)}" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>`;
-  });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}"><rect width="${size}" height="${size}" fill="#0f172a"/>${polys.join("")}</svg>`;
 }

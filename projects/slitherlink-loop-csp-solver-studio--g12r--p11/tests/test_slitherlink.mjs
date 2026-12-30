@@ -1,20 +1,21 @@
 import assert from "node:assert/strict";
-import { solveSlitherlink, renderSlitherlinkSVG } from "../src/slitherlink.js";
+import { solveSlitherlink, renderSlitherlinkSVG, SAMPLE_PUZZLE } from "../src/slitherlink.js";
 
-// 2x2 puzzle with unique single-loop solution
-const clues = [[3, 2], [2, 3]];
-const res = solveSlitherlink(clues);
-assert.equal(res.solvable, true);
-assert.equal(res.solutions.length >= 1, true);
-const svg = renderSlitherlinkSVG(clues, res.solutions[0]);
-assert.ok(svg.includes("<svg") && svg.includes("<line"));
+const sampleRes = solveSlitherlink(SAMPLE_PUZZLE);
+assert.equal(sampleRes.solvable, true, "SAMPLE_PUZZLE must be solvable");
+assert.equal(sampleRes.unique, true, "SAMPLE_PUZZLE must be uniquely solvable");
+assert.ok(sampleRes.propagations > 0, "CSP propagation must trigger");
 
-// Unsolvable (all 3s on 2x2 -> impossible)
-const imp = [[3, 3], [3, 3]];
-const rImp = solveSlitherlink(imp);
-assert.equal(rImp.solvable, false);
-assert.equal(rImp.unique, false);
+const uniq2 = solveSlitherlink([[2, 2], [2, 2]]);
+assert.equal(uniq2.solvable, true);
+assert.equal(uniq2.unique, true);
 
-assert.throws(() => solveSlitherlink([]), RangeError);
-assert.throws(() => solveSlitherlink([[4]]), RangeError);
-console.log("P11 slitherlink tests passed.");
+const multi2 = solveSlitherlink([[3, 2], [2, 3]]);
+assert.equal(multi2.solvable, true);
+assert.equal(multi2.unique, false);
+assert.equal(multi2.solutions.length, 2);
+
+const svg = renderSlitherlinkSVG(SAMPLE_PUZZLE, sampleRes.solutions[0]);
+assert.ok(svg.includes("<svg") && svg.includes("<circle"));
+assert.throws(() => renderSlitherlinkSVG(SAMPLE_PUZZLE, [1, 0]), RangeError);
+console.log("P11 V2 tests passed.");

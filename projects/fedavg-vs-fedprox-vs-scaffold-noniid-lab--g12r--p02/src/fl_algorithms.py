@@ -1,49 +1,58 @@
-"""Federated Learning Client-Drift Lab: FedAvg vs FedProx vs SCAFFOLD vs Centralized SGD."""
+"""Federated Learning under Non-IID Client Drift: FedAvg, FedProx, SCAFFOLD (Partial Participation + SGD)."""
+from __future__ import annotations
+
 import numpy as np
 
 
-def make_federated_classification(n_clients=10, n_samples_per_client=120, d=12, n_classes=4, alpha=0.2, seed=0):
-    """Generate synthetic multiclass logistic regression data partitioned across clients via Dirichlet(alpha)."""
-    if n_clients < 2 or alpha <= 0:
-        raise ValueError("n_clients must be >= 2 and alpha > 0")
+def make_noniid_classification(
+    n_samples: int = 3600,
+    n_features: int = 16,
+    n_classes: int = 5,
+    n_clients: int = 10,
+    alpha: float = 0.1,
+    seed: int = 0,
+) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Generate harder overlapping nonlinear/noisy 5-class problem with disjoint Dirichlet client shards."""
     rng = np.random.default_rng(seed)
-    W_true = rng.normal(0.0, 1.4, size=(d, n_classes))
+    # Use a fixed data RNG independent of alpha so Centralized baseline is strictly invariant across alpha
+    W_true = rng.normal(0.0, 1.0, size=(n_features, n_classes))
     b_true = rng.normal(0.0, 0.3, size=(n_classes,))
-    n_total = n_clients * n_samples_per_client
-    X_all = rng.normal(0.0, 1.0, size=(n_total + 400, d))
-    logits = X_all @ W_true + b_true + rng.normal(0.0, 0.4, size=(n_total + 400, n_classes))
-    y_all = np.argmax(logits, axis=1)
+    X = rng.normal(0.0, 1.0, size=(n_samples, n_features))
+    # Add mild quadratic interaction + higher logit noise to create realistic non-trivial boundary
+    logits = X @ W_true + 0.35 * (X[:, :n_classes] ** 2 - 1.0) + b_true + rng.normal(0.0, 1.1, size=(n_samples, n_classes))
+    y = np.argmax(logits, axis=1)
 
-    X_test, y_test = X_all[n_total:], y_all[n_total:]
-    X_tr, y_tr = X_all[:n_total], y_all[:n_total]
+    n_tr = int(0.8 * n_samples)
+    X_tr, y_tr = X[:n_tr], y[:n_tr]
+    X_te, y_te = X[n_tr:], y[n_tr:]
 
-    # Dirichlet non-IID label partition
-    client_indices = [[] for _ in range(n_clients)]
+    part_rng = np.random.default_rng(seed + 10007)
+    client_indices: list[list[int]] = [[] for _ in range(n_clients)]
     for c in range(n_classes):
         idx_c = np.where(y_tr == c)[0]
-        rng.shuffle(idx_c)
-        props = rng.dirichlet(np.full(n_clients, alpha))
-        cuts = (np.cumsum(props)[:-1] * len(idx_c)).astype(int)
-        splits = np.split(idx_c, cuts)
-        for k, sp in enumerate(splits):
-            client_indices[k].extend(sp.tolist())
+        part_rng.shuffle(idx_c)
+        props = part_rng.dirichlet(np.full(n_clients, max(alpha, 1e-3)))
+        splits = (np.cumsum(props)[:-1] * len(idx_c)).astype(int)
+        for k, chunk in enumerate(np.split(idx_c, splits)):
+            client_indices[k].extend(chunk.tolist())
 
-    clients = []
+    # Guarantee disjoint non-empty shards by moving samples from largest client (never duplicating)
     for k in range(n_clients):
-        idxs = np.array(client_indices[k], dtype=int)
-        if len(idxs) == 0:
-            idxs = np.array([k % len(X_tr)], dtype=int)
-        clients.append((X_tr[idxs], y_tr[idxs]))
-    return clients, (X_test, y_test), d, n_classes
+        while len(client_indices[k]) < 4:
+            donor = max(range(n_clients), key=lambda j: len(client_indices[j]))
+            client_indices[k].append(client_indices[donor].pop())
+
+    clients = [(X_tr[np.array(idxs, dtype=int)], y_tr[np.array(idxs, dtype=int)]) for idxs in client_indices]
+    return clients, X_tr, y_tr, X_te, y_te
 
 
-def _softmax(z):
-    z = z - np.max(z, axis=1, keepdims=True)
+def _softmax(logits: np.ndarray) -> np.ndarray:
+    z = logits - np.max(logits, axis=1, keepdims=True)
     e = np.exp(z)
     return e / np.sum(e, axis=1, keepdims=True)
 
 
-def _grad_ce(W, b, X, y, l2=1e-3):
+def _grad_ce(W: np.ndarray, b: np.ndarray, X: np.ndarray, y: np.ndarray, l2: float = 5e-4) -> tuple[np.ndarray, np.ndarray]:
     n = len(X)
     probs = _softmax(X @ W + b)
     probs[np.arange(n), y] -= 1.0
@@ -53,87 +62,134 @@ def _grad_ce(W, b, X, y, l2=1e-3):
     return gW, gb
 
 
-def accuracy(W, b, X, y):
-    preds = np.argmax(X @ W + b, axis=1)
-    return float(np.mean(preds == y))
+def accuracy(W: np.ndarray, b: np.ndarray, X: np.ndarray, y: np.ndarray) -> float:
+    return float(np.mean(np.argmax(X @ W + b, axis=1) == y))
 
 
-def run_federated(method, clients, test_data, d, n_classes, rounds=45, local_steps=10, lr=0.15, mu=0.2, seed=0):
-    """Run FedAvg, FedProx, SCAFFOLD, or Centralized SGD and track accuracy & client drift per round."""
-    if method not in ("FedAvg", "FedProx", "SCAFFOLD", "Centralized"):
-        raise ValueError(f"Unknown method: {method}")
-    if rounds < 1 or local_steps < 1 or lr <= 0 or mu < 0:
-        raise ValueError("rounds>=1, local_steps>=1, lr>0, mu>=0 required")
+def run_federated(
+    clients: list[tuple[np.ndarray, np.ndarray]],
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    method: str = "fedavg",
+    rounds: int = 40,
+    local_steps: int = 10,
+    lr: float = 0.12,
+    mu: float = 0.05,
+    participation_frac: float = 0.4,
+    batch_size: int = 32,
+    seed: int = 0,
+) -> dict:
+    """Run FedAvg, FedProx, SCAFFOLD (Option II with partial-participation invariant), or Centralized SGD."""
+    if not clients or any(len(c[0]) == 0 or len(c[0]) != len(c[1]) for c in clients):
+        raise ValueError("All clients must be non-empty with matching X and y lengths")
+    if len(X_test) == 0 or len(X_test) != len(y_test):
+        raise ValueError("Test set must be non-empty with matching X and y lengths")
+    if not (0.0 < participation_frac <= 1.0):
+        raise ValueError("participation_frac must be in (0, 1]")
 
-    X_test, y_test = test_data
     K = len(clients)
-    weights = np.array([len(c[0]) for c in clients], dtype=np.float64)
-    weights /= np.sum(weights)
+    d = clients[0][0].shape[1]
+    C = int(max(int(np.max(y_test)), max(int(np.max(c[1])) for c in clients)) + 1)
+    n_params = d * C + C
+    rng = np.random.default_rng(seed + 4242)
 
-    W = np.zeros((d, n_classes), dtype=np.float64)
-    b = np.zeros(n_classes, dtype=np.float64)
+    W = np.zeros((d, C), dtype=np.float64)
+    b = np.zeros((C,), dtype=np.float64)
 
-    # SCAFFOLD control variates
-    c_gW = np.zeros_like(W)
-    c_gb = np.zeros_like(b)
-    c_iW = [np.zeros_like(W) for _ in range(K)]
-    c_ib = [np.zeros_like(b) for _ in range(K)]
+    sizes = np.array([len(c[0]) for c in clients], dtype=np.float64)
+    total_n = float(np.sum(sizes))
+    global_weights = sizes / total_n  # p_k = n_k / N_total
 
-    if method == "Centralized":
-        X_cat = np.vstack([c[0] for c in clients])
-        y_cat = np.concatenate([c[1] for c in clients])
+    c_global_W = np.zeros_like(W)
+    c_global_b = np.zeros_like(b)
+    c_local_W = [np.zeros_like(W) for _ in range(K)]
+    c_local_b = [np.zeros_like(b) for _ in range(K)]
 
     acc_hist = []
     drift_hist = []
-    for _ in range(rounds):
-        if method == "Centralized":
-            for _s in range(local_steps):
-                gW, gb = _grad_ce(W, b, X_cat, y_cat)
+    comm_floats = 0
+
+    if method == "centralized":
+        X_all = np.vstack([c[0] for c in clients])
+        y_all = np.concatenate([c[1] for c in clients])
+        n_all = len(X_all)
+        for _ in range(rounds):
+            for _ in range(local_steps):
+                idx = rng.integers(0, n_all, size=min(batch_size * max(1, int(round(K * participation_frac))), n_all))
+                gW, gb = _grad_ce(W, b, X_all[idx], y_all[idx])
                 W -= lr * gW
                 b -= lr * gb
             acc_hist.append(accuracy(W, b, X_test, y_test))
             drift_hist.append(0.0)
-            continue
+        return {
+            "acc_history": acc_hist,
+            "final_acc": acc_hist[-1],
+            "drift_mean": 0.0,
+            "comm_floats": 0,
+        }
 
-        new_W = np.zeros_like(W)
-        new_b = np.zeros_like(b)
-        drifts = []
+    m = max(1, min(K, int(round(K * participation_frac))))
+    for _ in range(rounds):
+        selected = rng.choice(K, size=m, replace=False) if m < K else np.arange(K)
+        W_glob, b_glob = W.copy(), b.copy()
+        sel_sizes = sizes[selected]
+        sel_weights = sel_sizes / np.sum(sel_sizes)
+
+        W_new = np.zeros_like(W)
+        b_new = np.zeros_like(b)
         dc_W_sum = np.zeros_like(W)
         dc_b_sum = np.zeros_like(b)
+        drifts = []
 
-        for k, (Xk, yk) in enumerate(clients):
-            Wk = W.copy()
-            bk = b.copy()
-            for _s in range(local_steps):
-                gW, gb = _grad_ce(Wk, bk, Xk, yk)
-                if method == "FedProx":
-                    gW = gW + mu * (Wk - W)
-                    gb = gb + mu * (bk - b)
-                elif method == "SCAFFOLD":
-                    gW = gW - c_iW[k] + c_gW
-                    gb = gb - c_ib[k] + c_gb
+        for idx_pos, k in enumerate(selected):
+            Xk, yk = clients[k]
+            nk = len(Xk)
+            Wk, bk = W_glob.copy(), b_glob.copy()
+            for _ in range(local_steps):
+                if batch_size < nk:
+                    bidx = rng.integers(0, nk, size=batch_size)
+                    Xb, yb = Xk[bidx], yk[bidx]
+                else:
+                    Xb, yb = Xk, yk
+                gW, gb = _grad_ce(Wk, bk, Xb, yb)
+                if method == "fedprox":
+                    gW = gW + mu * (Wk - W_glob)
+                    gb = gb + mu * (bk - b_glob)
+                elif method == "scaffold":
+                    gW = gW - c_local_W[k] + c_global_W
+                    gb = gb - c_local_b[k] + c_global_b
+                elif method != "fedavg":
+                    raise ValueError(f"Unknown method: {method}")
                 Wk -= lr * gW
                 bk -= lr * gb
 
-            drifts.append(float(np.linalg.norm(Wk - W)))
-            new_W += weights[k] * Wk
-            new_b += weights[k] * bk
+            drifts.append(float(np.linalg.norm(Wk - W_glob)))
+            W_new += sel_weights[idx_pos] * Wk
+            b_new += sel_weights[idx_pos] * bk
 
-            if method == "SCAFFOLD":
-                # Option II control variate update (Karimireddy et al. 2020)
-                c_plus_W = c_iW[k] - c_gW + (W - Wk) / (local_steps * lr)
-                c_plus_b = c_ib[k] - c_gb + (b - bk) / (local_steps * lr)
-                dc_W_sum += weights[k] * (c_plus_W - c_iW[k])
-                dc_b_sum += weights[k] * (c_plus_b - c_ib[k])
-                c_iW[k] = c_plus_W
-                c_ib[k] = c_plus_b
+            if method == "scaffold":
+                # Karimireddy et al. (2020) Option II + partial-participation invariant c_g = sum_k p_k c_k
+                c_plus_W = c_local_W[k] - c_global_W + (W_glob - Wk) / (local_steps * lr)
+                c_plus_b = c_local_b[k] - c_global_b + (b_glob - bk) / (local_steps * lr)
+                dc_W_sum += global_weights[k] * (c_plus_W - c_local_W[k])
+                dc_b_sum += global_weights[k] * (c_plus_b - c_local_b[k])
+                c_local_W[k] = c_plus_W
+                c_local_b[k] = c_plus_b
 
-        W, b = new_W, new_b
-        if method == "SCAFFOLD":
-            c_gW += dc_W_sum
-            c_gb += dc_b_sum
+        W, b = W_new, b_new
+        if method == "scaffold":
+            c_global_W += dc_W_sum
+            c_global_b += dc_b_sum
+            comm_floats += m * 4 * n_params  # 2x uplink + 2x downlink (model + control variate)
+        else:
+            comm_floats += m * 2 * n_params  # 1x uplink + 1x downlink
 
         acc_hist.append(accuracy(W, b, X_test, y_test))
         drift_hist.append(float(np.mean(drifts)))
 
-    return {"acc": acc_hist, "drift": drift_hist, "final_acc": acc_hist[-1], "final_drift": drift_hist[-1]}
+    return {
+        "acc_history": acc_hist,
+        "final_acc": acc_hist[-1],
+        "drift_mean": float(np.mean(drift_hist)),
+        "comm_floats": int(comm_floats),
+    }

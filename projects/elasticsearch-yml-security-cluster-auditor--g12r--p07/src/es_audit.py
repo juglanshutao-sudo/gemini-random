@@ -1,4 +1,6 @@
-"""Offline Elasticsearch / OpenSearch elasticsearch.yml Security & Cluster Auditor CLI."""
+"""Elasticsearch & OpenSearch elasticsearch.yml Security & Cluster Auditor (V2 hardened)."""
+from __future__ import annotations
+
 import argparse
 import json
 import sys
@@ -6,108 +8,100 @@ from pathlib import Path
 import yaml
 
 
-def _flatten(d, prefix=""):
-    out = {}
-    if not isinstance(d, dict):
-        return out
-    for k, v in d.items():
-        nk = f"{prefix}.{k}" if prefix else str(k)
+def _flatten(d: dict, prefix: str = "") -> dict[str, object]:
+    out: dict[str, object] = {}
+    for k, v in (d or {}).items():
+        key = f"{prefix}.{k}".lower() if prefix else str(k).lower()
         if isinstance(v, dict):
-            out.update(_flatten(v, nk))
+            out.update(_flatten(v, key))
         else:
-            out[nk] = v
+            out[key] = v
     return out
 
 
-def _as_bool(v, default=False):
-    if v is None:
-        return default
-    if isinstance(v, bool):
-        return v
-    s = str(v).strip().lower()
-    if s in ("true", "yes", "1"):
-        return True
-    if s in ("false", "no", "0"):
-        return False
-    return default
+def _is_true(val: object) -> bool:
+    return val is True or str(val).strip().lower() == "true"
 
 
-def audit_elasticsearch_text(text):
-    findings = []
-    try:
-        raw = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
-        return [{"rule": "ELS000", "severity": "HIGH", "message": f"Invalid YAML syntax: {exc}"}]
+def _is_false(val: object) -> bool:
+    return val is False or str(val).strip().lower() == "false"
+
+
+def audit_es_yaml(text: str) -> list[dict]:
+    raw = yaml.safe_load(text) or {}
     if not isinstance(raw, dict):
-        return [{"rule": "ELS000", "severity": "HIGH", "message": "Empty or non-mapping elasticsearch.yml"}]
-
+        return [{"rule": "ELS000", "severity": "HIGH", "key": "", "message": "Invalid YAML mapping"}]
     cfg = _flatten(raw)
+    findings: list[dict] = []
 
-    # ELS001: xpack.security.enabled: false
-    if not _as_bool(cfg.get("xpack.security.enabled"), default=False):
-        findings.append({
-            "rule": "ELS001",
-            "severity": "CRITICAL",
-            "message": "xpack.security.enabled is false or unset; cluster authentication/RBAC is disabled.",
-        })
+    def add(rule: str, sev: str, msg: str, key: str = "") -> None:
+        findings.append({"rule": rule, "severity": sev, "key": key, "message": msg})
 
-    # ELS002: HTTP SSL disabled
-    if not _as_bool(cfg.get("xpack.security.http.ssl.enabled"), default=False):
-        findings.append({
-            "rule": "ELS002",
-            "severity": "HIGH",
-            "message": "xpack.security.http.ssl.enabled is not true; REST API traffic is unencrypted.",
-        })
+    is_opensearch = any(k.startswith("plugins.security.") for k in cfg)
 
-    # ELS003: Transport SSL disabled
-    if not _as_bool(cfg.get("xpack.security.transport.ssl.enabled"), default=False):
-        findings.append({
-            "rule": "ELS003",
-            "severity": "HIGH",
-            "message": "xpack.security.transport.ssl.enabled is not true; inter-node cluster traffic is unencrypted.",
-        })
+    if is_opensearch:
+        if _is_true(cfg.get("plugins.security.disabled", False)):
+            add("ELS001", "CRITICAL", "OpenSearch plugins.security.disabled is true", "plugins.security.disabled")
+        if not _is_true(cfg.get("plugins.security.ssl.http.enabled", False)):
+            add("ELS002", "CRITICAL", "OpenSearch HTTP TLS (plugins.security.ssl.http.enabled) is not enabled", "plugins.security.ssl.http.enabled")
+        if not _is_true(cfg.get("plugins.security.ssl.transport.enabled", False)):
+            add("ELS003", "CRITICAL", "OpenSearch transport TLS (plugins.security.ssl.transport.enabled) is not enabled", "plugins.security.ssl.transport.enabled")
+        if _is_false(cfg.get("plugins.security.ssl.transport.enforce_hostname_verification", True)):
+            add("ELS008", "HIGH", "OpenSearch transport hostname verification is disabled", "plugins.security.ssl.transport.enforce_hostname_verification")
+    else:
+        if not _is_true(cfg.get("xpack.security.enabled", False)):
+            add("ELS001", "CRITICAL", "xpack.security.enabled is false or missing", "xpack.security.enabled")
+        if not _is_true(cfg.get("xpack.security.http.ssl.enabled", False)):
+            add("ELS002", "CRITICAL", "HTTP TLS (xpack.security.http.ssl.enabled) is not enabled", "xpack.security.http.ssl.enabled")
+        if not _is_true(cfg.get("xpack.security.transport.ssl.enabled", False)):
+            add("ELS003", "CRITICAL", "Transport TLS (xpack.security.transport.ssl.enabled) is not enabled", "xpack.security.transport.ssl.enabled")
+        for vm_key in ("xpack.security.http.ssl.verification_mode", "xpack.security.transport.ssl.verification_mode"):
+            if str(cfg.get(vm_key, "")).strip().lower() == "none":
+                add("ELS008", "HIGH", f"{vm_key}: none disables TLS certificate verification", vm_key)
 
-    # ELS004: Wildcard CORS with allow-credentials or open *
-    if _as_bool(cfg.get("http.cors.enabled"), default=False):
-        origin = str(cfg.get("http.cors.allow-origin", "")).strip()
-        if origin in ("*", "/.*/"):
-            findings.append({
-                "rule": "ELS004",
-                "severity": "HIGH",
-                "message": f"http.cors.allow-origin is wildcard '{origin}'; restrict to trusted origins.",
-            })
+    # ELS004: CORS wildcard / broad regex / allow-credentials
+    if _is_true(cfg.get("http.cors.enabled", False)):
+        orig = cfg.get("http.cors.allow-origin", "")
+        origins = orig if isinstance(orig, list) else [orig]
+        creds = _is_true(cfg.get("http.cors.allow-credentials", False))
+        for o in origins:
+            os_ = str(o).strip()
+            is_wild = os_ in ("*", "/.*/", "/*/") or (os_.startswith("/") and os_.endswith("/") and ".*" in os_)
+            if is_wild:
+                sev = "CRITICAL" if creds else "HIGH"
+                add("ELS004", sev, f"Wildcard/broad regex CORS allow-origin '{os_}' (allow-credentials={creds})", "http.cors.allow-origin")
 
-    # ELS005: action.destructive_requires_name not true
-    if not _as_bool(cfg.get("action.destructive_requires_name"), default=False):
-        findings.append({
-            "rule": "ELS005",
-            "severity": "MEDIUM",
-            "message": "action.destructive_requires_name is not true; wildcard DELETE /* can wipe all indices.",
-        })
+    # ELS005: Destructive wildcard deletes
+    if not _is_true(cfg.get("action.destructive_requires_name", False)):
+        add("ELS005", "MEDIUM", "action.destructive_requires_name is not true; wildcard index deletion allowed", "action.destructive_requires_name")
 
-    # ELS006: discovery.type: single-node with public network.host
-    net_host = str(cfg.get("network.host", "127.0.0.1")).strip()
-    if str(cfg.get("discovery.type", "")).lower() == "single-node" and net_host in ("0.0.0.0", "_site_", "_global_"):
-        findings.append({
-            "rule": "ELS006",
-            "severity": "MEDIUM",
-            "message": f"discovery.type: single-node bypasses bootstrap security checks while binding network.host={net_host}.",
-        })
+    # ELS006: network.host / network.bind_host list-aware check when security disabled
+    sec_off = any(f["rule"] == "ELS001" for f in findings)
+    for nk in ("network.host", "network.bind_host"):
+        if nk in cfg and sec_off:
+            vals = cfg[nk] if isinstance(cfg[nk], list) else [cfg[nk]]
+            for v in vals:
+                if str(v).strip().lower() in ("0.0.0.0", "::", "_site_", "_global_", "_all_"):
+                    add("ELS006", "CRITICAL", f"{nk} exposes non-loopback interface '{v}' without security enabled", nk)
+
+    # ELS007: Discovery single-node
+    if str(cfg.get("discovery.type", "")).strip().lower() == "single-node":
+        add("ELS007", "LOW", "discovery.type=single-node disables cluster quorum/HA", "discovery.type")
 
     return findings
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description="Elasticsearch elasticsearch.yml Security Auditor")
-    parser.add_argument("file")
-    parser.add_argument("--json", action="store_true")
-    args = parser.parse_args(argv)
-    findings = audit_elasticsearch_text(Path(args.file).read_text(encoding="utf-8"))
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Audit Elasticsearch/OpenSearch elasticsearch.yml.")
+    ap.add_argument("file")
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args(argv)
+    findings = audit_es_yaml(Path(args.file).read_text(encoding="utf-8"))
     if args.json:
-        print(json.dumps({"findings": findings, "count": len(findings)}, indent=2))
+        print(json.dumps(findings, indent=2))
     else:
         for f in findings:
-            print(f"[{f['severity']}] {f['rule']}: {f['message']}")
+            print(f"[{f['severity']}] {f['rule']} ({f['key']}): {f['message']}")
     return 1 if any(f["severity"] in ("CRITICAL", "HIGH") for f in findings) else 0
 
 
