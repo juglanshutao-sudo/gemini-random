@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Slants (Gokigen Naname) 4×4 无环斜线逻辑谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:24px; gap:14px; }
+  h1 { font-size:20px; margin:0; color:#38bdf8; }
+  .bar { display:flex; gap:10px; align-items:center; }
+  button, select { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button:hover { background:#334155; }
+  #status { font-size:14px; padding:8px 14px; border-radius:8px; background:#1e293b; border:1px solid #334155; }
+  svg { background:#020617; border:1px solid #334155; border-radius:10px; user-select:none; }
+</style>
+</head>
+<body>
+<h1>Slants (Gokigen Naname) 4×4 逻辑谜题</h1>
+<div class="bar">
+  <select id="puzSel">
+    <option value="0">关卡 1（唯一解验证）</option>
+    <option value="1">关卡 2（唯一解验证）</option>
+  </select>
+  <button id="btnReset">清空</button>
+  <button id="btnSolve">显示唯一解</button>
+</div>
+<div id="status">点击格子切换 / → \ → 空。规则：每个顶点接触的斜线数等于数字，且全盘禁止形成任何闭环。</div>
+<svg id="board" width="380" height="380" viewBox="0 0 380 380"></svg>
+<script>
+const PUZZLES = [
+  {
+    clues: [[1,null,null,null,null],[null,1,null,3,null],[null,null,null,3,null],[null,null,3,null,null],[null,2,null,0,null]],
+    sol: ["\\\\\\/", "\\///", "\\\\/\\", "\\//\\"]
+  },
+  {
+    clues: [[null,1,null,null,null],[2,null,2,1,null],[null,2,null,1,null],[null,2,3,null,null],[null,null,null,1,null]],
+    sol: ["///\\", "\\\\\\\\", "\\\\\\/", "//\\\\"]
+  }
+];
+let cur = 0;
+let grid = Array.from({length:4}, () => Array(4).fill(''));
+const svg = document.getElementById('board');
+const statusEl = document.getElementById('status');
+
+function hasCycle() {
+  const parent = Array.from({length:25}, (_, i) => i);
+  const find = x => parent[x] === x ? x : (parent[x] = find(parent[x]));
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const ch = grid[r][c];
+      if (!ch) continue;
+      const u = ch === '\\' ? r*5 + c : (r+1)*5 + c;
+      const v = ch === '\\' ? (r+1)*5 + (c+1) : r*5 + (c+1);
+      const ru = find(u), rv = find(v);
+      if (ru === rv) return true;
+      parent[ru] = rv;
+    }
+  }
+  return false;
+}
+
+function render() {
+  const pz = PUZZLES[cur];
+  const deg = Array.from({length:5}, () => Array(5).fill(0));
+  let filled = 0;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const ch = grid[r][c];
+      if (ch === '\\') { deg[r][c]++; deg[r+1][c+1]++; filled++; }
+      else if (ch === '/') { deg[r+1][c]++; deg[r][c+1]++; filled++; }
+    }
+  }
+  const cyc = hasCycle();
+  let allCluesOk = true;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    if (pz.clues[r][c] !== null && deg[r][c] !== pz.clues[r][c]) allCluesOk = false;
+  }
+
+  svg.innerHTML = '';
+  const pad = 50, cell = 70;
+  const ns = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, txt) => {
+    const n = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (txt !== undefined) n.textContent = txt;
+    return n;
+  };
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const x = pad + c * cell, y = pad + r * cell;
+      const rect = el('rect', {x, y, width:cell, height:cell, fill:'#0f172a', stroke:'#334155', 'stroke-width':1.5, cursor:'pointer'});
+      rect.addEventListener('click', () => {
+        grid[r][c] = grid[r][c] === '' ? '/' : (grid[r][c] === '/' ? '\\' : '');
+        render();
+      });
+      svg.appendChild(rect);
+      if (grid[r][c] === '/') {
+        svg.appendChild(el('line', {x1:x, y1:y+cell, x2:x+cell, y2:y, stroke: cyc ? '#f43f5e' : '#38bdf8', 'stroke-width':4, 'pointer-events':'none'}));
+      } else if (grid[r][c] === '\\') {
+        svg.appendChild(el('line', {x1:x, y1:y, x2:x+cell, y2:y+cell, stroke: cyc ? '#f43f5e' : '#38bdf8', 'stroke-width':4, 'pointer-events':'none'}));
+      }
+    }
+  }
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const cl = pz.clues[r][c];
+      if (cl === null) continue;
+      const cx = pad + c * cell, cy = pad + r * cell;
+      const ok = deg[r][c] === cl, over = deg[r][c] > cl;
+      const fill = ok ? '#059669' : (over ? '#dc2626' : '#1e293b');
+      svg.appendChild(el('circle', {cx, cy, r:13, fill, stroke:'#cbd5e1', 'stroke-width':1.5, 'pointer-events':'none'}));
+      svg.appendChild(el('text', {x:cx, y:cy+5, 'text-anchor':'middle', fill:'#fff', 'font-size':14, 'font-weight':'bold', 'pointer-events':'none'}, String(cl)));
+    }
+  }
+
+  if (filled === 16 && allCluesOk && !cyc) {
+    statusEl.textContent = '恭喜通关！全部 16 格满足顶点度数约束且无任何闭环。';
+  } else if (cyc) {
+    statusEl.textContent = '警告：检测到闭环（Slants 规则禁止形成闭环）！';
+  } else {
+    statusEl.textContent = '已填 ' + filled + '/16 格。绿色顶点表示度数已满足，红色表示超限。';
+  }
+}
+
+document.getElementById('puzSel').addEventListener('change', e => {
+  cur = Number(e.target.value);
+  grid = Array.from({length:4}, () => Array(4).fill(''));
+  render();
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  grid = Array.from({length:4}, () => Array(4).fill(''));
+  render();
+});
+document.getElementById('btnSolve').addEventListener('click', () => {
+  grid = PUZZLES[cur].sol.map(row => row.split(''));
+  render();
+});
+render();
+</script>
+</body>
+</html>

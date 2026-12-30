@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Lorenz-84 (1984) 大气环流混沌吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; }
+  aside { width:320px; padding:18px; background:#1e293b; border-right:1px solid #334155; display:flex; flex-direction:column; gap:12px; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  h1 { font-size:17px; margin:0; color:#38bdf8; }
+  label { font-size:13px; display:flex; justify-content:space-between; color:#cbd5e1; }
+  input[type=range] { width:100%; margin-top:4px; }
+  .card { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:12.5px; line-height:1.55; }
+  .val { color:#fbbf24; font-weight:600; font-family:ui-monospace,monospace; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Lorenz-84 大气环流混沌系统</h1>
+  <div>
+    <label>热力强迫 F（有界区间 [6.0, 9.0]） <span id="vF" class="val">8.0</span></label>
+    <input id="pF" type="range" min="6.0" max="9.0" step="0.2" value="8.0">
+  </div>
+  <div>
+    <label>不对称强迫 G <span id="vG" class="val">1.00</span></label>
+    <input id="pG" type="range" min="0.5" max="1.5" step="0.1" value="1.0">
+  </div>
+  <div>
+    <label>视角方位角 θ <span id="vAng" class="val">35°</span></label>
+    <input id="pAng" type="range" min="0" max="360" step="5" value="35">
+  </div>
+  <div class="card" id="info"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="620"></canvas>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const pF = document.getElementById('pF'), pG = document.getElementById('pG'), pAng = document.getElementById('pAng');
+const infoEl = document.getElementById('info');
+const A = 0.25, B = 4.0, DT = 0.01;
+
+function rk4(x, y, z, F, G) {
+  const f = (u, v, w) => [-v*v - w*w - A*u + A*F, u*v - B*u*w - v + G, B*u*v + u*w - w];
+  const k1 = f(x, y, z);
+  const k2 = f(x + 0.5*DT*k1[0], y + 0.5*DT*k1[1], z + 0.5*DT*k1[2]);
+  const k3 = f(x + 0.5*DT*k2[0], y + 0.5*DT*k2[1], z + 0.5*DT*k2[2]);
+  const k4 = f(x + DT*k3[0], y + DT*k3[1], z + DT*k3[2]);
+  return [
+    x + (DT/6)*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0]),
+    y + (DT/6)*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1]),
+    z + (DT/6)*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])
+  ];
+}
+
+function render() {
+  const F = Number(pF.value), G = Number(pG.value), ang = Number(pAng.value) * Math.PI / 180;
+  document.getElementById('vF').textContent = F.toFixed(1);
+  document.getElementById('vG').textContent = G.toFixed(2);
+  document.getElementById('vAng').textContent = pAng.value + '°';
+
+  let st = [1.0, 0.5, 0.5];
+  for (let i = 0; i < 2500; i++) st = rk4(st[0], st[1], st[2], F, G);
+  const pts = [];
+  let rmax = 0, divSum = 0;
+  for (let i = 0; i < 7000; i++) {
+    st = rk4(st[0], st[1], st[2], F, G);
+    pts.push(st);
+    rmax = Math.max(rmax, Math.hypot(st[0], st[1], st[2]));
+    divSum += (2 * st[0] - A - 2);
+  }
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 92;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const rx = (x - 1.0) * ca - y * sa;
+    const ry = z;
+    const sx = cx + rx * sc, sy = cy - ry * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.strokeStyle = 'rgba(56,189,248,0.62)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  infoEl.innerHTML =
+    '<div><strong>Lorenz-84 (a=0.25, b=4.0)</strong></div>' +
+    '<div>dx = -y² - z² - ax + aF</div>' +
+    '<div>dy = xy - bxz - y + G, dz = bxy + xz - z</div>' +
+    '<div>时间平均散度 ⟨2x-a-2⟩: <span class="val">' + (divSum / pts.length).toFixed(3) + '</span></div>' +
+    '<div>轨道最大半径 R_max: <span class="val">' + rmax.toFixed(3) + '</span></div>';
+}
+pF.addEventListener('input', render);
+pG.addEventListener('input', render);
+pAng.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

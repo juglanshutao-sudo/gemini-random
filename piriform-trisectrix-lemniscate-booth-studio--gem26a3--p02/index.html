@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>梨形线、马克劳林三等分角线与布斯双纽线工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; }
+  aside { width:330px; padding:18px; background:#1e293b; border-right:1px solid #334155; display:flex; flex-direction:column; gap:12px; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  h1 { font-size:16.5px; margin:0; color:#38bdf8; }
+  label { font-size:13px; display:flex; justify-content:space-between; color:#cbd5e1; }
+  input[type=range], select { width:100%; margin-top:4px; }
+  .card { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:12.5px; line-height:1.55; }
+  .val { color:#fbbf24; font-weight:600; font-family:ui-monospace,monospace; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>经典代数曲线解析与求积台</h1>
+  <div>
+    <label>曲线族</label>
+    <select id="curve">
+      <option value="piriform">梨形线 (Piriform Curve)</option>
+      <option value="trisectrix">马克劳林三等分角线 (Maclaurin Trisectrix)</option>
+      <option value="booth">布斯双纽线 (Lemniscate of Booth)</option>
+    </select>
+  </div>
+  <div>
+    <label>主参数 a / c <span id="vA" class="val">1.40</span></label>
+    <input id="pA" type="range" min="0.6" max="2.4" step="0.05" value="1.40">
+  </div>
+  <div>
+    <label>副参数 b / d <span id="vB" class="val">1.10</span></label>
+    <input id="pB" type="range" min="0.4" max="2.2" step="0.05" value="1.10">
+  </div>
+  <div class="card" id="info"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="620"></canvas>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const curveEl = document.getElementById('curve');
+const pA = document.getElementById('pA');
+const pB = document.getElementById('pB');
+const infoEl = document.getElementById('info');
+
+function simpson(fn, a, b, N = 400) {
+  const h = (b - a) / N;
+  let sum = fn(a) + fn(b);
+  for (let i = 1; i < N; i++) sum += (i % 2 === 1 ? 4 : 2) * fn(a + i * h);
+  return sum * h / 3;
+}
+
+function drawAxes(cx, cy) {
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+}
+
+function render() {
+  const cType = curveEl.value;
+  const a = Number(pA.value), b = Number(pB.value);
+  document.getElementById('vA').textContent = a.toFixed(2);
+  document.getElementById('vB').textContent = b.toFixed(2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  if (cType === 'piriform') {
+    const cx = cv.width * 0.30, cy = cv.height / 2, sc = 115;
+    drawAxes(cx, cy);
+    ctx.beginPath();
+    const M = 600;
+    for (let i = 0; i <= M; i++) {
+      const t = -Math.PI / 2 + (2 * Math.PI * i) / M;
+      const x = a * (1 + Math.sin(t));
+      const y = b * Math.cos(t) * (1 + Math.sin(t));
+      const sx = cx + x * sc, sy = cy - y * sc;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.fill();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.stroke();
+
+    const exact = Math.PI * a * b;
+    const num = simpson(t => a * b * Math.cos(t) * Math.cos(t) * (1 + Math.sin(t)), -Math.PI / 2, 1.5 * Math.PI, 400);
+    infoEl.innerHTML =
+      '<div><strong>梨形线 (Piriform)</strong></div>' +
+      '<div>方程: a⁴y² = b²x³(2a - x)</div>' +
+      '<div>解析面积 πab: <span class="val">' + exact.toFixed(8) + '</span></div>' +
+      '<div>辛普森求积: <span class="val">' + num.toFixed(8) + '</span></div>' +
+      '<div>绝对误差: <span class="val">' + Math.abs(exact - num).toExponential(2) + '</span></div>';
+  } else if (cType === 'trisectrix') {
+    const cx = cv.width * 0.35, cy = cv.height / 2, sc = 78;
+    drawAxes(cx, cy);
+    ctx.beginPath();
+    const M = 600;
+    const lim = Math.PI / 3;
+    for (let i = 0; i <= M; i++) {
+      const th = -lim + (2 * lim * i) / M;
+      const r = a * (4 * Math.cos(th) - 1 / Math.cos(th));
+      const sx = cx + r * Math.cos(th) * sc;
+      const sy = cy - r * Math.sin(th) * sc;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(245,158,11,0.18)'; ctx.fill();
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.4; ctx.stroke();
+
+    const exact = 3 * Math.sqrt(3) * a * a;
+    const num = simpson(th => {
+      const r = a * (4 * Math.cos(th) - 1 / Math.cos(th));
+      return 0.5 * r * r;
+    }, -lim, lim, 400);
+    infoEl.innerHTML =
+      '<div><strong>马克劳林三等分角线</strong></div>' +
+      '<div>极坐标: r(θ) = a(4cosθ - secθ)</div>' +
+      '<div>闭合环解析面积 3√3a²: <span class="val">' + exact.toFixed(8) + '</span></div>' +
+      '<div>辛普森求积: <span class="val">' + num.toFixed(8) + '</span></div>' +
+      '<div>绝对误差: <span class="val">' + Math.abs(exact - num).toExponential(2) + '</span></div>';
+  } else {
+    const cx = cv.width / 2, cy = cv.height / 2, sc = 135;
+    drawAxes(cx, cy);
+    ctx.beginPath();
+    const M = 600;
+    for (let i = 0; i <= M; i++) {
+      const th = (2 * Math.PI * i) / M;
+      const r = Math.sqrt(a * Math.cos(th) * Math.cos(th) + b * Math.sin(th) * Math.sin(th));
+      const sx = cx + r * Math.cos(th) * sc;
+      const sy = cy - r * Math.sin(th) * sc;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(52,211,153,0.18)'; ctx.fill();
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.4; ctx.stroke();
+
+    const exact = 0.5 * Math.PI * (a + b);
+    const num = simpson(th => 0.5 * (a * Math.cos(th) ** 2 + b * Math.sin(th) ** 2), 0, 2 * Math.PI, 400);
+    infoEl.innerHTML =
+      '<div><strong>布斯双纽线（椭圆型）</strong></div>' +
+      '<div>方程: (x²+y²)² = cx² + dy²</div>' +
+      '<div>解析面积 π(c+d)/2: <span class="val">' + exact.toFixed(8) + '</span></div>' +
+      '<div>辛普森求积: <span class="val">' + num.toFixed(8) + '</span></div>' +
+      '<div>绝对误差: <span class="val">' + Math.abs(exact - num).toExponential(2) + '</span></div>';
+  }
+}
+curveEl.addEventListener('change', render);
+pA.addEventListener('input', render);
+pB.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

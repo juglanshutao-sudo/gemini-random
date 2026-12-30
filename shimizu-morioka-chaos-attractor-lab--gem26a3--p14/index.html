@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Shimizu-Morioka (1980) 混沌吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; }
+  aside { width:320px; padding:18px; background:#1e293b; border-right:1px solid #334155; display:flex; flex-direction:column; gap:12px; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  h1 { font-size:17px; margin:0; color:#38bdf8; }
+  label { font-size:13px; display:flex; justify-content:space-between; color:#cbd5e1; }
+  input[type=range] { width:100%; margin-top:4px; }
+  .card { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:12.5px; line-height:1.55; }
+  .val { color:#fbbf24; font-weight:600; font-family:ui-monospace,monospace; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Shimizu-Morioka (1980) 吸引子</h1>
+  <div>
+    <label>参数 α（有界区间 [0.30, 0.60]） <span id="vA" class="val">0.45</span></label>
+    <input id="pA" type="range" min="0.30" max="0.60" step="0.05" value="0.45">
+  </div>
+  <div>
+    <label>阻尼 λ（有界区间 [0.65, 0.90]） <span id="vL" class="val">0.75</span></label>
+    <input id="pL" type="range" min="0.65" max="0.90" step="0.05" value="0.75">
+  </div>
+  <div>
+    <label>投影视角 θ <span id="vAng" class="val">25°</span></label>
+    <input id="pAng" type="range" min="0" max="360" step="5" value="25">
+  </div>
+  <div class="card" id="info"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="620"></canvas>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const pA = document.getElementById('pA'), pL = document.getElementById('pL'), pAng = document.getElementById('pAng');
+const infoEl = document.getElementById('info');
+const DT = 0.01;
+
+function rk4(x, y, z, alpha, lam) {
+  const f = (u, v, w) => [v, u - lam*v - u*w, -alpha*w + u*u];
+  const k1 = f(x, y, z);
+  const k2 = f(x + 0.5*DT*k1[0], y + 0.5*DT*k1[1], z + 0.5*DT*k1[2]);
+  const k3 = f(x + 0.5*DT*k2[0], y + 0.5*DT*k2[1], z + 0.5*DT*k2[2]);
+  const k4 = f(x + DT*k3[0], y + DT*k3[1], z + DT*k3[2]);
+  return [
+    x + (DT/6)*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0]),
+    y + (DT/6)*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1]),
+    z + (DT/6)*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])
+  ];
+}
+
+function render() {
+  const alpha = Number(pA.value), lam = Number(pL.value), ang = Number(pAng.value) * Math.PI / 180;
+  document.getElementById('vA').textContent = alpha.toFixed(2);
+  document.getElementById('vL').textContent = lam.toFixed(2);
+  document.getElementById('vAng').textContent = pAng.value + '°';
+
+  let st = [0.1, 0.0, 0.0];
+  for (let i = 0; i < 3000; i++) st = rk4(st[0], st[1], st[2], alpha, lam);
+  const pts = [];
+  let rmax = 0;
+  for (let i = 0; i < 9000; i++) {
+    st = rk4(st[0], st[1], st[2], alpha, lam);
+    pts.push(st);
+    rmax = Math.max(rmax, Math.hypot(st[0], st[1], st[2]));
+  }
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height * 0.72, sc = 130;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const rx = x * ca - y * sa;
+    const sx = cx + rx * sc, sy = cy - z * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.strokeStyle = 'rgba(251,191,36,0.68)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  const eqX = Math.sqrt(alpha);
+  infoEl.innerHTML =
+    '<div><strong>Shimizu-Morioka (1980)</strong></div>' +
+    '<div>dx = y, dy = x - λy - xz, dz = -αz + x²</div>' +
+    '<div>恒定散度 ∇·f = -(λ+α): <span class="val">' + (-(lam + alpha)).toFixed(2) + '</span></div>' +
+    '<div>对称平衡点: <span class="val">(±' + eqX.toFixed(3) + ', 0, 1)</span></div>' +
+    '<div>轨道最大半径 R_max: <span class="val">' + rmax.toFixed(3) + '</span></div>';
+}
+pA.addEventListener('input', render);
+pL.addEventListener('input', render);
+pAng.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

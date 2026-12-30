@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 400 / 400，探索 100，真实需求 125）
+## 作品总览（已完成 416 / 416，探索 104，真实需求 130）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -267,6 +267,22 @@
 | P14 | `Burke-Shaw (1981) 耗散混沌吸引子实验室` | F (混沌动力学与数值物理实验) | 常规 | V3 | 已完成 | 1 | `burke-shaw-chaos-attractor-lab--gem25f2--p14/` |
 | P15 | `探索实验：二维泊松方程迭代求解器 Jacobi vs GS vs 最优 SOR vs CG` | E (探索研发与实证基准实验) | 探索 | V3 | 已完成 | 3 | `linear-solver-jacobi-gs-sor-cg-lab--gem25f2--p15/` |
 | P16 | `可回滚并查集与在线二分图冲突引擎` | D (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `rollback-dsu-bipartite-engine--gem25f2--p16/` |
+| P01 | `双龙分形（Twindragon）与回旋曲线/科纽螺线（Clothoid/Cornu）工作室` | A (交互式数学/几何/物理可视化) | 常规 | V3 | 已完成 | 1 | `twindragon-clothoid-cornu-spiral-studio--gem26a3--p01/` |
+| P02 | `梨形曲线、麦克劳林三等分线与布斯双纽线几何工作室` | A (交互式数学/几何/物理可视化) | 常规 | V3 | 已完成 | 1 | `piriform-trisectrix-lemniscate-booth-studio--gem26a3--p02/` |
+| P03 | `Slants（Gokigen Naname 斜线无环）逻辑益智与唯一解验证实验室` | B (经典逻辑益智与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `slants-gokigen-naname-puzzle-lab--gem26a3--p03/` |
+| P04 | `Kropki 黑白点拉丁方逻辑益智与唯一解验证实验室` | B (经典逻辑益智与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `kropki-dot-latin-puzzle-lab--gem26a3--p04/` |
+| P05 | `Linux sudoers 权限提升与 GTFOBins 安全策略审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `sudoers-policy-sec-auditor--gem26a3--p05/` |
+| P06 | `Linux sysctl.conf 内核网络与内存加固审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `sysctl-kernel-hardening-auditor--gem26a3--p06/` |
+| P07 | `Prometheus prometheus.yml 凭据泄露与 TLS 安全审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `prometheus-yml-sec-auditor--gem26a3--p07/` |
+| P08 | `RFC 6238 TOTP & otpauth:// URI 离线安全调试与熵审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `totp-rfc6238-otpauth-sec-debugger--gem26a3--p08/` |
+| P09 | `Lorenz-84 大气环流混沌吸引子与散度数值实验室` | F (非线性混沌动力系统数值实验) | 常规 | V3 | 已完成 | 1 | `lorenz84-atmospheric-chaos-lab--gem26a3--p09/` |
+| P10 | `Fail2ban jail.conf / jail.local 防爆破配置安全审计器` | C (真实运维安全与配置合规审计工具) | 需求 | V3 | 已完成 | 1 | `fail2ban-jail-conf-sec-auditor--gem26a3--p10/` |
+| P11 | `数值求积算法对比实验室：梯形 vs 辛普森 vs 龙贝格 vs 高斯-勒让德（N=17 同预算）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `quadrature-trapezoid-simpson-romberg-gauss-lab--gem26a3--p11/` |
+| P12 | `多臂老虎机探索策略对比实验室：ε-Greedy vs UCB1 vs Thompson vs EXP3` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `bandit-epsgreedy-ucb1-thompson-exp3-lab--gem26a3--p12/` |
+| P13 | `离散分布采样算法对比实验室：线性扫描 vs 二分 CDF vs Vose 别名法 vs 拒绝采样` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `discrete-sampling-binary-alias-rejection-lab--gem26a3--p13/` |
+| P14 | `Shimizu-Morioka 混沌吸引子与对称双翼分岔实验室` | F (非线性混沌动力系统数值实验) | 常规 | V3 | 已完成 | 1 | `shimizu-morioka-chaos-attractor-lab--gem26a3--p14/` |
+| P15 | `有序数组查找算法对比实验室：二分 vs 插值 vs 指数 vs 斐波那契（均匀与三次偏态）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `search-binary-interpolation-exponential-fib-lab--gem26a3--p15/` |
+| P16 | `Piece Table 不可变追加式文本缓冲区引擎（含事务 Undo/Redo）` | D (核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `piece-table-text-buffer-engine--gem26a3--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |
