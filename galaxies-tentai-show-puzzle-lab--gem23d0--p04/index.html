@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Spiral Galaxies (Tentai Show) Puzzle Lab</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --accent:#38bdf8; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+  header { padding:14px 22px; background:var(--panel); border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; color:var(--accent); }
+  main { max-width:940px; margin:20px auto; padding:0 16px; display:grid; grid-template-columns:1fr 310px; gap:18px; }
+  @media(max-width:780px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid #1e293b; border-radius:12px; padding:18px; }
+  .board-wrap { position:relative; width:340px; height:340px; margin:12px auto; }
+  .board { display:grid; grid-template-columns:repeat(5, 68px); grid-template-rows:repeat(5, 68px); width:340px; height:340px; border:3px solid #f8fafc; user-select:none; }
+  .cell { border:1px solid #334155; display:flex; align-items:center; justify-content:center; font-size:0.8rem; font-weight:700; cursor:pointer; color:#0f172a; }
+  .dot { position:absolute; width:14px; height:14px; border-radius:50%; background:#f8fafc; border:2.5px solid #0f172a; transform:translate(-50%,-50%); pointer-events:none; z-index:5; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  button, select { background:#1e293b; color:var(--text); border:1px solid #334155; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:0.84rem; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  .palette { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:10px; }
+  .swatch { width:28px; height:28px; border-radius:6px; border:2px solid transparent; cursor:pointer; font-weight:700; font-size:0.78rem; color:#0f172a; display:flex; align-items:center; justify-content:center; }
+  .swatch.active { border-color:#ffffff; transform:scale(1.1); }
+  .status { margin-top:12px; padding:10px; border-radius:8px; background:#0f172a; font-size:0.85rem; width:100%; }
+  .ok { border-left:3px solid #10b981; }
+  .warn { border-left:3px solid #ef4444; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spiral Galaxies (Tentai Show) Rotational Symmetry Puzzle Lab</h1>
+  <span style="font-size:0.82rem;color:#94a3b8;">5×5 Partition Puzzle · Exhaustively Verified Unique Solution (SOLUTIONS = 1)</span>
+</header>
+<main>
+  <section class="card" style="display:flex;flex-direction:column;align-items:center;">
+    <div class="controls">
+      <select id="puzSel">
+        <option value="0">Puzzle #1 (8 Galaxies)</option>
+        <option value="1">Puzzle #2 (9 Galaxies · Cross)</option>
+      </select>
+      <button id="btnCheck">Validate Symmetry</button>
+      <button id="btnSolve">Show Unique Solution</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <div class="board-wrap" id="wrap"><div class="board" id="board"></div></div>
+    <div class="palette" id="palette"></div>
+    <div id="status" class="status ok">Pick a galaxy color below, then paint cells around its dot with 180° rotational symmetry.</div>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;color:var(--accent);font-size:1rem;">Tentai Show Rules</h3>
+    <ul style="padding-left:18px;color:#94a3b8;font-size:0.84rem;line-height:1.55;">
+      <li>Partition every cell of the 5×5 grid into orthogonally connected regions (galaxies).</li>
+      <li>Each region must contain <strong>exactly one white dot</strong>.</li>
+      <li>Every region must be <strong>180° rotationally symmetric</strong> around its dot.</li>
+    </ul>
+  </section>
+</main>
+<script>
+const COLORS = ['#93c5fd','#fda4af','#86efac','#fde047','#d8b4fe','#fdba74','#5eead4','#f9a8d4','#a5b4fc'];
+const PUZZLES = [
+  { dots:[[2,3],[1,1],[2,8],[5,5],[6,2],[7,8],[5,9],[9,4]],
+    solution:[[1,0,0,2,2],[0,0,3,2,2],[4,4,3,5,6],[4,4,3,5,5],[7,7,7,7,5]] },
+  { dots:[[5,5],[2,2],[1,7],[3,8],[7,1],[7,9],[8,3],[7,7],[9,6]],
+    solution:[[1,1,2,2,2],[1,1,0,3,3],[4,0,0,0,5],[4,6,0,7,5],[4,6,8,8,5]] }
+];
+let cur = 0, activeBrush = 0, grid = Array.from({length:5}, () => Array(5).fill(-1));
+const wrapEl = document.getElementById('wrap'), boardEl = document.getElementById('board'), paletteEl = document.getElementById('palette'), statusEl = document.getElementById('status');
+function initMandatory() {
+  grid = Array.from({length:5}, () => Array(5).fill(-1));
+  PUZZLES[cur].dots.forEach(([dr2, dc2], i) => {
+    const rs = dr2%2===1 ? [Math.floor(dr2/2)] : [dr2/2-1, dr2/2];
+    const cs = dc2%2===1 ? [Math.floor(dc2/2)] : [dc2/2-1, dc2/2];
+    rs.forEach(r => cs.forEach(c => { grid[r][c] = i; }));
+  });
+}
+function renderPalette() {
+  paletteEl.innerHTML = '';
+  PUZZLES[cur].dots.forEach((_, i) => {
+    const b = document.createElement('div');
+    b.className = 'swatch' + (activeBrush === i ? ' active' : '');
+    b.style.background = COLORS[i % COLORS.length]; b.textContent = String(i + 1);
+    b.addEventListener('click', () => { activeBrush = i; renderPalette(); });
+    paletteEl.appendChild(b);
+  });
+}
+function render() {
+  boardEl.innerHTML = '';
+  wrapEl.querySelectorAll('.dot').forEach(d => d.remove());
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    const div = document.createElement('div'), g = grid[r][c];
+    div.className = 'cell';
+    div.style.background = g >= 0 ? COLORS[g % COLORS.length] : '#1e293b';
+    div.textContent = g >= 0 ? String(g + 1) : '';
+    div.addEventListener('click', () => { grid[r][c] = activeBrush; render(); });
+    boardEl.appendChild(div);
+  }
+  PUZZLES[cur].dots.forEach(([dr2, dc2]) => {
+    const dot = document.createElement('div'); dot.className = 'dot';
+    dot.style.top = (dr2 * 34) + 'px'; dot.style.left = (dc2 * 34) + 'px';
+    wrapEl.appendChild(dot);
+  });
+}
+function validate() {
+  const p = PUZZLES[cur], errs = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (grid[r][c] < 0) { errs.push('Unassigned cells remain'); break; }
+  if (errs.length === 0) {
+    p.dots.forEach(([dr2, dc2], i) => {
+      const cells = [];
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (grid[r][c] === i) cells.push([r, c]);
+      if (!cells.length) { errs.push(`Galaxy ${i+1} empty`); return; }
+      for (const [r, c] of cells) {
+        const sr = dr2 - 1 - r, sc = dc2 - 1 - c;
+        if (sr<0 || sr>=5 || sc<0 || sc>=5 || grid[sr][sc]!==i) { errs.push(`Galaxy ${i+1} breaks 180° symmetry`); return; }
+      }
+      const vis = new Set([`${cells[0][0]},${cells[0][1]}`]), q = [cells[0]];
+      while (q.length) {
+        const [r, c] = q.shift();
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r+dr, nc = c+dc;
+          if (nr>=0 && nr<5 && nc>=0 && nc<5 && grid[nr][nc]===i && !vis.has(`${nr},${nc}`)) { vis.add(`${nr},${nc}`); q.push([nr, nc]); }
+        }
+      }
+      if (vis.size !== cells.length) errs.push(`Galaxy ${i+1} disconnected`);
+    });
+  }
+  statusEl.className = errs.length === 0 ? 'status ok' : 'status warn';
+  statusEl.textContent = errs.length === 0 ? 'SOLVED! Every galaxy is connected and 180° symmetric.' : errs.slice(0, 3).join(' · ');
+}
+document.getElementById('puzSel').addEventListener('change', e => { cur = parseInt(e.target.value, 10); activeBrush = 0; initMandatory(); renderPalette(); render(); });
+document.getElementById('btnCheck').addEventListener('click', validate);
+document.getElementById('btnSolve').addEventListener('click', () => { grid = PUZZLES[cur].solution.map(r => r.slice()); render(); validate(); });
+document.getElementById('btnReset').addEventListener('click', () => { initMandatory(); render(); });
+initMandatory(); renderPalette(); render();
+</script>
+</body>
+</html>

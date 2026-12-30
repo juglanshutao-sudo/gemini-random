@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 352 / 352，探索 88，真实需求 110）
+## 作品总览（已完成 368 / 368，探索 92，真实需求 115）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -219,6 +219,22 @@
 | P14 | `Genesio-Tesi 三阶非线性混沌吸引子 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `genesio-tesi-chaos-attractor-lab--gem22c9--p14/` |
 | P15 | `探索研发：高频子串存在性查询在线 KMP vs 离线后缀自动机 (SAM) vs 定长哈希索引摊销基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `suffix-automaton-vs-trie-kmp-substr-lab--gem22c9--p15/` |
 | P16 | `斐波那契堆 (Fibonacci Heap) 均摊 O(1) 减键可合并优先队列引擎` | D (算法数据结构与工程引擎) | 常规 | V3 | 已完成 | 1 | `fibonacci-heap-amortized-pq-engine--gem22c9--p16/` |
+| P01 | `Koch 雪花与反雪花分形周长发散/面积收敛工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `koch-snowflake-antisnowflake-fractal-studio--gem23d0--p01/` |
+| P02 | `笛卡尔叶形线、直角环索线与阿涅西女巫曲线工作室` | A (古典代数曲线交互可视化) | 常规 | V3 | 已完成 | 1 | `folium-descartes-strophoid-curve-studio--gem23d0--p02/` |
+| P03 | `Heyawake（房间涂黑）5×5 唯一解逻辑谜题实验室` | B (约束满足逻辑益智实验室) | 常规 | V3 | 已完成 | 1 | `heyawake-room-shading-puzzle-lab--gem23d0--p03/` |
+| P04 | `Tentai Show（螺旋星系）180° 旋转对称谜题实验室` | B (约束满足逻辑益智实验室) | 常规 | V3 | 已完成 | 1 | `galaxies-tentai-show-puzzle-lab--gem23d0--p04/` |
+| P05 | `vsftpd.conf FTP 服务器安全加固离线审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `vsftpd-conf-sec-auditor--gem23d0--p05/` |
+| P06 | `PostgreSQL postgresql.conf 安全加固离线审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `postgresql-conf-sec-auditor--gem23d0--p06/` |
+| P07 | `Exim4 MTA exim4.conf 邮件传输安全离线审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `exim4-conf-sec-auditor--gem23d0--p07/` |
+| P08 | `XXE 与 Billion Laughs XML 实体安全离线调试器` | C (交互式安全 Payload 调试器) | 需求 | V3 | 已完成 | 1 | `xxe-xml-entity-sec-debugger--gem23d0--p08/` |
+| P09 | `Sprott Case E 极简五项混沌吸引子 3D 实验室` | F (非线性动力学与混沌模拟) | 常规 | V3 | 已完成 | 1 | `sprott-e-minimal-chaos-attractor-lab--gem23d0--p09/` |
+| P10 | `Lighttpd lighttpd.conf Web 服务器安全离线审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `lighttpd-conf-sec-auditor--gem23d0--p10/` |
+| P11 | `频繁项集挖掘：Apriori vs FP-Growth vs Eclat 12 种子对比实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `apriori-vs-fpgrowth-eclat-mining-lab--gem23d0--p11/` |
+| P12 | `全局最小割：Karger vs Karger-Stein vs Stoer-Wagner 12 种子实证实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `mincut-karger-stein-vs-stoer-wagner-lab--gem23d0--p12/` |
+| P13 | `常微分方程数值积分：Euler vs RK2 vs RK4 vs 自适应 RK45 实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `ode-euler-rk2-rk4-rk45-adaptive-lab--gem23d0--p13/` |
+| P14 | `Chen-Lee 刚体反馈混沌吸引子 3D 实验室` | F (非线性动力学与混沌模拟) | 常规 | V3 | 已完成 | 1 | `chen-lee-rigid-body-chaos-attractor-lab--gem23d0--p14/` |
+| P15 | `模糊字符串匹配：Levenshtein vs Damerau-OSA vs Jaro-Winkler vs Bigram 实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `string-distance-jaro-winkler-vs-levenshtein-ngram-lab--gem23d0--p15/` |
+| P16 | `Radix Tree（Patricia Trie）压缩前缀映射引擎` | D (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `radix-tree-patricia-trie-engine--gem23d0--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

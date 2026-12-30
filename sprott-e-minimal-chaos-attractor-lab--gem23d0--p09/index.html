@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sprott Case E Minimal Chaos Attractor 3D Lab</title>
+<style>
+  :root { --bg:#070b14; --panel:#111827; --accent:#22d3ee; --accent2:#f43f5e; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+  header { padding:14px 22px; background:var(--panel); border-bottom:1px solid #1f2937; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; color:var(--accent); }
+  main { display:grid; grid-template-columns:310px 1fr; gap:16px; padding:16px; }
+  @media(max-width:860px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid #1f2937; border-radius:12px; padding:16px; }
+  label { display:block; font-size:0.84rem; color:var(--muted); margin:10px 0 4px; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  canvas { width:100%; height:560px; background:#030712; border-radius:10px; border:1px solid #1f2937; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .stat { background:#0b1220; border:1px solid #1f2937; border-radius:8px; padding:8px; }
+  .stat .k { font-size:0.72rem; color:var(--muted); }
+  .stat .v { font-size:0.9rem; font-weight:600; font-variant-numeric:tabular-nums; }
+  .eq { background:#0b1220; border-left:3px solid var(--accent); padding:9px; border-radius:6px; font-family:ui-monospace,monospace; font-size:0.82rem; }
+  button { background:#1f2937; color:var(--text); border:1px solid #374151; padding:7px 12px; border-radius:6px; cursor:pointer; margin-top:10px; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sprott Case E Minimal Chaos Attractor 3D Lab</h1>
+  <span style="font-size:0.82rem;color:#94a3b8;">Sprott (1994), Phys. Rev. E 50, R647 · 5-Term Quadratic Chaotic Flow · RK4</span>
+</header>
+<main>
+  <section class="card">
+    <div class="eq">dx/dt = yz<br/>dy/dt = x² - y<br/>dz/dt = 1 - a·x</div>
+    <label>Parameter a (verified bounded [3.50, 5.00]): <strong id="aVal">4.00</strong></label>
+    <input id="paramA" type="range" min="3.5" max="5.0" step="0.05" value="4.0" />
+    <label>Yaw Rotation: <strong id="yawVal">0.65</strong></label>
+    <input id="yaw" type="range" min="-3.14" max="3.14" step="0.02" value="0.65" />
+    <label>Pitch Rotation: <strong id="pitchVal">0.45</strong></label>
+    <input id="pitch" type="range" min="-1.5" max="1.5" step="0.02" value="0.45" />
+    <label><input id="showTwin" type="checkbox" checked /> Show Perturbed Twin (δ₀ = 10⁻⁴)</label>
+    <button id="btnReset">Canonical a=4.0</button>
+    <div class="stats" id="stats"></div>
+  </section>
+  <section class="card"><canvas id="cv" width="900" height="560"></canvas></section>
+</main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const aEl = document.getElementById('paramA'), yawEl = document.getElementById('yaw'), pitchEl = document.getElementById('pitch'), showTwinEl = document.getElementById('showTwin'), statsEl = document.getElementById('stats');
+function rk4Step(s, a, dt) {
+  const f = ([x, y, z]) => [y * z, x * x - y, 1.0 - a * x];
+  const k1 = f(s);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]]);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]]);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]]);
+  return [s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function project(p, yaw, pitch, scale) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = p[0]*cy - p[2]*sy, z1 = p[0]*sy + p[2]*cy, y2 = p[1]*cp - z1*sp;
+  return [cv.width/2 + x1*scale, cv.height/2 - y2*scale];
+}
+function render() {
+  const a = parseFloat(aEl.value), yaw = parseFloat(yawEl.value), pitch = parseFloat(pitchEl.value);
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('yawVal').textContent = yaw.toFixed(2);
+  document.getElementById('pitchVal').textContent = pitch.toFixed(2);
+  let s1 = [1.0, 0.0, 0.0], s2 = [1.0001, 0.0, 0.0];
+  const dt = 0.01, steps = 12000, burn = 1500, pts1 = [], pts2 = [];
+  let maxR = 0, maxDiv = 0, bounded = true;
+  for (let i = 0; i < steps; i++) {
+    s1 = rk4Step(s1, a, dt); s2 = rk4Step(s2, a, dt);
+    const r1 = Math.hypot(s1[0], s1[1], s1[2]), r2 = Math.hypot(s2[0], s2[1], s2[2]);
+    if (!Number.isFinite(r1) || !Number.isFinite(r2) || r1 > 1e3 || r2 > 1e3) { bounded = false; break; }
+    if (i >= burn) {
+      pts1.push(s1); pts2.push(s2);
+      if (r1 > maxR) maxR = r1;
+      const d = Math.hypot(s1[0]-s2[0], s1[1]-s2[1], s1[2]-s2[2]);
+      if (d > maxDiv) maxDiv = d;
+    }
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const scale = 52;
+  ctx.lineWidth = 1.1; ctx.strokeStyle = 'rgba(34,211,238,0.75)'; ctx.beginPath();
+  pts1.forEach((p, idx) => { const [sx, sy] = project([p[0], p[1]-1.2, p[2]], yaw, pitch, scale); idx === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); });
+  ctx.stroke();
+  if (showTwinEl.checked) {
+    ctx.strokeStyle = 'rgba(244,63,94,0.45)'; ctx.beginPath();
+    pts2.forEach((p, idx) => { const [sx, sy] = project([p[0], p[1]-1.2, p[2]], yaw, pitch, scale); idx === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy); });
+    ctx.stroke();
+  }
+  const rows = [
+    ['Status', bounded ? 'Bounded Chaos' : 'Diverged'],
+    ['Points Plotted', pts1.length.toLocaleString()],
+    ['Max Radius |r|', maxR.toFixed(4)],
+    ['Twin Max Div', maxDiv.toFixed(4)],
+    ['Fixed Point', `(${(1/a).toFixed(3)}, ${(1/(a*a)).toFixed(3)}, 0)`],
+    ['Divergence ∇·f', '-1 (Dissipative)']
+  ];
+  statsEl.innerHTML = rows.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+[aEl, yawEl, pitchEl, showTwinEl].forEach(el => el.addEventListener('input', render));
+document.getElementById('btnReset').addEventListener('click', () => { aEl.value = '4.0'; yawEl.value = '0.65'; pitchEl.value = '0.45'; render(); });
+render();
+</script>
+</body>
+</html>

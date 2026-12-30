@@ -1,0 +1,48 @@
+{
+  "slot": "P06",
+  "project_id": "postgresql-conf-sec-auditor--gem23d0--p06",
+  "batch_id": "20261230-gem-23d0",
+  "name": "PostgreSQL postgresql.conf 安全加固离线审计 CLI",
+  "category": "C",
+  "category_name": "离线安全配置审计 CLI",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "postgresql_auditor.py",
+  "summary": "离线审计 postgresql.conf（区别于 pg_hba.conf），检测 TLS 关闭、弱 ssl_min_protocol_version、顺序敏感的 OpenSSL ssl_ciphers 弱套件、md5/plain 密码加密、宽泛 listen_addresses 与审计日志缺失。",
+  "references": [
+    {
+      "title": "PostgreSQL Official Docs — Secure TCP/IP Connections with SSL",
+      "url": "https://www.postgresql.org/docs/current/ssl-tcp.html"
+    },
+    {
+      "title": "CIS PostgreSQL Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/postgresql"
+    },
+    {
+      "title": "PostgreSQL Official Docs — Password Authentication (scram-sha-256)",
+      "url": "https://www.postgresql.org/docs/current/auth-password.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 352 项目零重叠查重、登记 lab/coordination 并从 main 切出独立分支 batch/20261230-gem-23d0。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则或 12 种子探索实验实现，运行自测、数值/穷举验证与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 发现 1 项 MAJOR（!3DES 子串匹配导致 RC4:MD5:!3DES 与 !3DES:+3DES 绕过，小写 !3des 误报）及 MINOR（SSLv2 与 plain 密码加密漏检）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 实现大小写不敏感、令牌顺序敏感的 OpenSSL ssl_ciphers 解析器，并补齐 SSLv2、plain 与 0.0.0.0/:: 监听检测，V3 对抗自测全通过。"
+    }
+  ],
+  "official_verdict": null
+}
