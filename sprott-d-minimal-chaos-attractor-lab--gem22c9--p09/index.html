@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Sprott Case D 极简三维混沌吸引子 RK4 实验室</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --border:#30363d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:1040px; margin:0 auto; display:grid; grid-template-columns:300px 1fr; gap:20px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { font-size:1.12rem; margin:0 0 8px; }
+  p.sub { color:var(--muted); font-size:0.84rem; line-height:1.5; margin:0 0 12px; }
+  label { display:block; font-size:0.84rem; margin:10px 0 4px; color:var(--muted); }
+  input[type=range] { width:100%; }
+  button { background:#21262d; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:0.84rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .stats { margin-top:12px; padding:10px; border-radius:8px; background:#0d1117; border:1px solid var(--border); font-size:0.82rem; line-height:1.65; white-space:pre-line; }
+  canvas { width:100%; height:auto; background:#090d12; border-radius:12px; border:1px solid var(--border); display:block; }
+  @media (max-width:820px){ .wrap { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Sprott Case D 混沌吸引子</h1>
+    <p class="sub">极简三维二次混沌系统：<br>dx/dt = -y<br>dy/dt = x + z<br>dz/dt = x·z + c·y²（经典 c = 3.0）</p>
+    <label>非线性参数 c: <strong id="cVal">3.00</strong></label>
+    <input id="cRange" type="range" min="2.4" max="3.4" step="0.05" value="3.0" />
+    <label>水平视角 Yaw: <strong id="yawVal">0.70</strong> rad</label>
+    <input id="yawRange" type="range" min="-3.14" max="3.14" step="0.05" value="0.7" />
+    <label>俯仰角 Pitch: <strong id="pitchVal">0.45</strong> rad</label>
+    <input id="pitchRange" type="range" min="-1.5" max="1.5" step="0.05" value="0.45" />
+    <div style="margin-top:12px"><button id="resetBtn">重置经典参数</button></div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div class="panel">
+    <canvas id="cv" width="720" height="580"></canvas>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const cRange = document.getElementById('cRange');
+const yawRange = document.getElementById('yawRange');
+const pitchRange = document.getElementById('pitchRange');
+const statsEl = document.getElementById('stats');
+
+function deriv(s, c) {
+  return [-s[1], s[0] + s[2], s[0] * s[2] + c * s[1] * s[1]];
+}
+function rk4(s, dt, c) {
+  const k1 = deriv(s, c);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], c);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], c);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], c);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+function render() {
+  const c = parseFloat(cRange.value);
+  const yaw = parseFloat(yawRange.value);
+  const pitch = parseFloat(pitchRange.value);
+  document.getElementById('cVal').textContent = c.toFixed(2);
+  document.getElementById('yawVal').textContent = yaw.toFixed(2);
+  document.getElementById('pitchVal').textContent = pitch.toFixed(2);
+
+  let s1 = [-0.1, 0.0, 0.0], s2 = [-0.1 + 1e-5, 0.0, 0.0];
+  const dt = 0.015;
+  for (let i = 0; i < 1500; i++) { s1 = rk4(s1, dt, c); s2 = rk4(s2, dt, c); }
+
+  const pts = [];
+  let maxR = 0, maxDiv = 0;
+  for (let i = 0; i < 7000; i++) {
+    s1 = rk4(s1, dt, c);
+    s2 = rk4(s2, dt, c);
+    const r = Math.hypot(s1[0], s1[1], s1[2]);
+    if (!Number.isFinite(r) || r > 50) break;
+    if (r > maxR) maxR = r;
+    const d = Math.hypot(s1[0]-s2[0], s1[1]-s2[1], s1[2]-s2[2]);
+    if (d > maxDiv) maxDiv = d;
+    pts.push(s1);
+  }
+
+  ctx.fillStyle = '#090d12';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 95, ox = cv.width / 2, oy = cv.height / 2;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[i-1], p1 = pts[i];
+    const x0 = cy*p0[0] - sy*p0[1], y0 = sp*(sy*p0[0]+cy*p0[1]) + cp*p0[2];
+    const x1 = cy*p1[0] - sy*p1[1], y1 = sp*(sy*p1[0]+cy*p1[1]) + cp*p1[2];
+    const hue = 190 + (i / pts.length) * 140;
+    ctx.strokeStyle = `hsl(${hue}, 85%, 60%)`;
+    ctx.beginPath();
+    ctx.moveTo(ox + x0 * scale, oy - y0 * scale);
+    ctx.lineTo(ox + x1 * scale, oy - y1 * scale);
+    ctx.stroke();
+  }
+  statsEl.textContent =
+    `有效轨迹点数: ${pts.length} / 7000\n` +
+    `吸引子最大半径 max_r: ${maxR.toFixed(4)}\n` +
+    `双轨初值微扰 (1e-5) 最大分离: ${maxDiv.toFixed(4)}`;
+}
+
+[cRange, yawRange, pitchRange].forEach(el => el.addEventListener('input', render));
+document.getElementById('resetBtn').addEventListener('click', () => {
+  cRange.value = '3.0'; yawRange.value = '0.7'; pitchRange.value = '0.45'; render();
+});
+render();
+</script>
+</body>
+</html>

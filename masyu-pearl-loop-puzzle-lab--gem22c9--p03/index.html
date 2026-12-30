@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Masyu（珍珠项链）唯一解单环逻辑谜题实验室</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --fg:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --err:#f85149; --border:#30363d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:920px; margin:0 auto; display:grid; grid-template-columns:300px 1fr; gap:20px; }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { font-size:1.12rem; margin:0 0 8px; }
+  p.sub { color:var(--muted); font-size:0.84rem; line-height:1.5; margin:0 0 12px; }
+  button, select { background:#21262d; color:var(--fg); border:1px solid var(--border); border-radius:8px; padding:8px 10px; font-size:0.85rem; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+  .status { margin-top:14px; padding:10px; border-radius:8px; background:#0d1117; border:1px solid var(--border); font-size:0.84rem; line-height:1.6; white-space:pre-line; }
+  svg { width:100%; max-width:460px; display:block; margin:0 auto; background:#090d12; border-radius:12px; border:1px solid var(--border); user-select:none; }
+  @media (max-width:780px){ .wrap { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="panel">
+    <h1>Masyu 珍珠项链谜题实验室</h1>
+    <p class="sub">点击相邻格中心之间的连线区域绘制一条单一闭合回路：<br>• 白珍珠 ○：必须直穿，且相邻两格至少一处转弯。<br>• 黑珍珠 ●：必须 90° 转弯，且两端各直行至少 2 格。</p>
+    <label style="font-size:0.84rem;color:var(--muted)">选择唯一解关卡</label>
+    <select id="lvlSel" style="width:100%;margin-top:4px">
+      <option value="0">关卡 1（经典 5×5 · 4 颗珍珠）</option>
+      <option value="1">关卡 2（进阶 5×5 · 6 颗珍珠）</option>
+    </select>
+    <div class="btns">
+      <button id="checkBtn">校验规则</button>
+      <button id="solveBtn">显示唯一解</button>
+      <button id="clearBtn">清空连线</button>
+    </div>
+    <div class="status" id="status">点击网格中相邻格之间的通道切换连线。</div>
+  </div>
+  <div class="panel">
+    <svg id="board" viewBox="0 0 420 420"></svg>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    pearls: { '0,1':'W', '1,4':'B', '3,0':'B', '4,3':'W' },
+    sol: [[3,1,4,0,0],[2,0,5,1,4],[2,0,0,0,2],[5,1,4,0,2],[0,0,5,1,6]]
+  },
+  {
+    pearls: { '0,0':'B', '2,0':'W', '2,2':'W', '3,1':'W', '3,3':'W', '3,4':'W' },
+    sol: [[3,1,1,1,4],[2,0,3,4,2],[2,0,2,2,2],[5,1,6,2,2],[0,0,0,5,6]]
+  }
+];
+const SHAPES = [[0,0,0,0],[0,1,0,1],[1,0,1,0],[0,1,1,0],[0,0,1,1],[1,1,0,0],[1,0,0,1]];
+const N = 5, PAD = 50, STEP = 80;
+let curLvl = 0;
+let hEdges = Array.from({length:N}, () => Array(N - 1).fill(false));
+let vEdges = Array.from({length:N - 1}, () => Array(N).fill(false));
+
+const svg = document.getElementById('board');
+const statusEl = document.getElementById('status');
+
+function cx(c){ return PAD + c * STEP; }
+function cy(r){ return PAD + r * STEP; }
+
+function buildAdj() {
+  const adj = {};
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) adj[`${r},${c}`] = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N - 1; c++) {
+    if (hEdges[r][c]) { adj[`${r},${c}`].push(`${r},${c+1}`); adj[`${r},${c+1}`].push(`${r},${c}`); }
+  }
+  for (let r = 0; r < N - 1; r++) for (let c = 0; c < N; c++) {
+    if (vEdges[r][c]) { adj[`${r},${c}`].push(`${r+1},${c}`); adj[`${r+1},${c}`].push(`${r},${c}`); }
+  }
+  return adj;
+}
+
+function isStraight(key, adj) {
+  const n = adj[key];
+  if (!n || n.length !== 2) return false;
+  const [r1, c1] = n[0].split(',').map(Number);
+  const [r2, c2] = n[1].split(',').map(Number);
+  return r1 === r2 || c1 === c2;
+}
+
+function evaluate() {
+  const adj = buildAdj();
+  const active = Object.keys(adj).filter(k => adj[k].length > 0);
+  const errs = [];
+  if (active.length < 4) errs.push('尚未形成闭合回路。');
+  const badDeg = active.filter(k => adj[k].length !== 2);
+  if (badDeg.length > 0) errs.push(`存在 ${badDeg.length} 个非 2 度端点或分叉。`);
+  if (active.length >= 4 && badDeg.length === 0) {
+    const vis = new Set();
+    let cur = active[0];
+    while (!vis.has(cur)) {
+      vis.add(cur);
+      const nxt = adj[cur].find(x => !vis.has(x));
+      if (!nxt) break;
+      cur = nxt;
+    }
+    if (vis.size !== active.length) errs.push('必须为单一连通闭合回路（当前包含多个分离环）。');
+  }
+  const pearls = PUZZLES[curLvl].pearls;
+  for (const [k, p] of Object.entries(pearls)) {
+    if (adj[k].length !== 2) { errs.push(`珍珠 (${k}) 未被回路穿过。`); continue; }
+    const straight = isStraight(k, adj);
+    if (p === 'W') {
+      if (!straight) errs.push(`白珍珠 (${k}) 必须直穿。`);
+      else if (!adj[k].some(nb => adj[nb].length === 2 && !isStraight(nb, adj))) {
+        errs.push(`白珍珠 (${k}) 相邻两格至少一处须转弯。`);
+      }
+    } else {
+      if (straight) errs.push(`黑珍珠 (${k}) 必须 90° 转弯。`);
+      else if (!adj[k].every(nb => adj[nb].length === 2 && isStraight(nb, adj))) {
+        errs.push(`黑珍珠 (${k}) 转弯两端须各直行至少 2 格。`);
+      }
+    }
+  }
+  if (errs.length === 0) {
+    statusEl.textContent = '恭喜！单一闭合回路满足全部黑白珍珠约束，已达成唯一解！';
+    statusEl.style.borderColor = '#3fb950';
+  } else {
+    statusEl.textContent = errs.slice(0, 4).join('\n');
+    statusEl.style.borderColor = '#f85149';
+  }
+}
+
+function render() {
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+    return node;
+  };
+  // Grid cells
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    svg.appendChild(el('rect', {
+      x: cx(c) - STEP/2, y: cy(r) - STEP/2, width: STEP, height: STEP,
+      fill: '#0d1117', stroke: '#21262d', 'stroke-width': 1
+    }));
+  }
+  // Horizontal edge hit zones & lines
+  for (let r = 0; r < N; r++) for (let c = 0; c < N - 1; c++) {
+    if (hEdges[r][c]) {
+      svg.appendChild(el('line', { x1: cx(c), y1: cy(r), x2: cx(c+1), y2: cy(r), stroke: '#58a6ff', 'stroke-width': 6, 'stroke-linecap': 'round' }));
+    }
+    const hit = el('line', { x1: cx(c), y1: cy(r), x2: cx(c+1), y2: cy(r), stroke: 'transparent', 'stroke-width': 26, style: 'cursor:pointer' });
+    hit.addEventListener('click', () => { hEdges[r][c] = !hEdges[r][c]; render(); evaluate(); });
+    svg.appendChild(hit);
+  }
+  // Vertical edge hit zones & lines
+  for (let r = 0; r < N - 1; r++) for (let c = 0; c < N; c++) {
+    if (vEdges[r][c]) {
+      svg.appendChild(el('line', { x1: cx(c), y1: cy(r), x2: cx(c), y2: cy(r+1), stroke: '#58a6ff', 'stroke-width': 6, 'stroke-linecap': 'round' }));
+    }
+    const hit = el('line', { x1: cx(c), y1: cy(r), x2: cx(c), y2: cy(r+1), stroke: 'transparent', 'stroke-width': 26, style: 'cursor:pointer' });
+    hit.addEventListener('click', () => { vEdges[r][c] = !vEdges[r][c]; render(); evaluate(); });
+    svg.appendChild(hit);
+  }
+  // Pearls
+  for (const [k, p] of Object.entries(PUZZLES[curLvl].pearls)) {
+    const [r, c] = k.split(',').map(Number);
+    svg.appendChild(el('circle', {
+      cx: cx(c), cy: cy(r), r: 16,
+      fill: p === 'W' ? '#e6edf3' : '#090d12',
+      stroke: '#e6edf3', 'stroke-width': 3
+    }));
+  }
+}
+
+function clearEdges() {
+  hEdges = Array.from({length:N}, () => Array(N - 1).fill(false));
+  vEdges = Array.from({length:N - 1}, () => Array(N).fill(false));
+  statusEl.textContent = '已清空连线，点击相邻格之间的通道开始绘制。';
+  statusEl.style.borderColor = '#30363d';
+  render();
+}
+
+document.getElementById('lvlSel').addEventListener('change', (e) => { curLvl = parseInt(e.target.value, 10); clearEdges(); });
+document.getElementById('clearBtn').addEventListener('click', clearEdges);
+document.getElementById('checkBtn').addEventListener('click', evaluate);
+document.getElementById('solveBtn').addEventListener('click', () => {
+  clearEdges();
+  const sol = PUZZLES[curLvl].sol;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const [, ri, d] = SHAPES[sol[r][c]];
+    if (ri && c < N - 1) hEdges[r][c] = true;
+    if (d && r < N - 1) vEdges[r][c] = true;
+  }
+  render(); evaluate();
+});
+render();
+</script>
+</body>
+</html>
