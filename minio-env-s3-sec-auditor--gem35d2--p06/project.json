@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "minio-env-s3-sec-auditor--gem35d2--p06",
+  "batch_id": "20261231-gem-35d2",
+  "name": "MinIO 对象存储环境变量（minio.env）安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "minio_auditor.py",
+  "summary": "面向 MinIO S3 服务器环境变量配置的安全审计器，检测默认 root 凭据、弱密码、明文 http:// 端点、公开 Prometheus 指标、通配符控制台监听、弱 TLS 版本与缺失自动加密。",
+  "references": [
+    {
+      "title": "MinIO Docs — Server Environment Variables",
+      "url": "https://min.io/docs/minio/linux/reference/minio-server/settings/core.html"
+    },
+    {
+      "title": "MinIO Docs — Network Encryption (TLS)",
+      "url": "https://min.io/docs/minio/linux/operations/network-encryption.html"
+    },
+    {
+      "title": "CIS Benchmarks — Cloud & Object Storage Security",
+      "url": "https://www.cisecurity.org/cis-benchmarks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P06（MinIO 对象存储环境变量（minio.env）安全配置审计器）零重叠立项核查、真实权威参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（minio_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 检出 2 个 MAJOR（大小写敏感导致 tls1.1 漏报；引号值+行内注释解析顺序缺陷）及 1 个 MINOR（--console-address 匹配不够精确）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改为大小写无关 TLS 1.2/1.3 白名单、重构引号感知注释剥离、精确定位 --console-address 通配符监听并通过 V3 --self-test 2/2。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "MinIO 安全通告与对象存储加固基线指出，默认 minioadmin 凭据、公开指标接口与控制台 0.0.0.0 暴露是自建 S3 集群最频发的安全事故根因。"
+}

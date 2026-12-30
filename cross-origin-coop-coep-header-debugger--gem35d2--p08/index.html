@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>COOP / COEP / CORP Cross-Origin Isolation Debugger</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  .card { background: #1e293b; border-radius: 12px; padding: 20px; max-width: 780px; width: 100%; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 12px; }
+  textarea { width: 100%; height: 110px; background: #020617; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.88rem; box-sizing: border-box; }
+  .bar { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  button { background: #38bdf8; color: #0f172a; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+  .badge { display: inline-block; padding: 6px 12px; border-radius: 6px; font-weight: 700; margin-bottom: 10px; }
+  .ok { background: #064e3b; color: #34d399; }
+  .warn { background: #78350f; color: #fbbf24; }
+  .bad { background: #7f1d1d; color: #f87171; }
+  ul { padding-left: 18px; margin: 8px 0; }
+  li { margin-bottom: 6px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>COOP / COEP / CORP Cross-Origin Isolation Debugger</h1>
+  <div class="sub">Paste HTTP response headers to evaluate crossOriginIsolated (SharedArrayBuffer) readiness and Spectre isolation compliance.</div>
+  <textarea id="hdrInput">Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+Cross-Origin-Resource-Policy: same-origin</textarea>
+  <div class="bar">
+    <button id="btnAudit">Audit Headers</button>
+    <button id="btnPresetIso">Preset: Strict Isolated</button>
+    <button id="btnPresetWeak">Preset: Misconfigured</button>
+  </div>
+  <div id="verdict" class="badge ok">-</div>
+  <ul id="outList"></ul>
+</div>
+<script>
+const VALID_COOP = new Set(['unsafe-none', 'same-origin-allow-popups', 'same-origin', 'noopener-allow-popups']);
+const VALID_COEP = new Set(['unsafe-none', 'require-corp', 'credentialless']);
+const VALID_CORP = new Set(['same-site', 'same-origin', 'cross-origin']);
+
+function parseHeaders(raw) {
+  const map = {};
+  const dups = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    // Strip Structured Field parameters (e.g., ; report-to="coop")
+    const v = line.slice(idx + 1).split(';')[0].trim().toLowerCase();
+    if (k in map) dups.push(k);
+    map[k] = v;
+  }
+  return { map, dups };
+}
+function evaluate() {
+  const { map: hdrs, dups } = parseHeaders(document.getElementById('hdrInput').value);
+  const coop = hdrs['cross-origin-opener-policy'] || '';
+  const coep = hdrs['cross-origin-embedder-policy'] || '';
+  const corp = hdrs['cross-origin-resource-policy'] || '';
+  const notes = [];
+  for (const dk of dups) notes.push('[MEDIUM] Duplicate header detected: ' + dk + ' (last value used).');
+  if (!coop) notes.push('[HIGH] Missing Cross-Origin-Opener-Policy (defaults to unsafe-none; breaks process isolation).');
+  else if (!VALID_COOP.has(coop)) notes.push('[HIGH] Invalid COOP token: ' + coop);
+  else if (coop !== 'same-origin') notes.push('[MEDIUM] COOP is "' + coop + '"; same-origin is required for crossOriginIsolated.');
+
+  if (!coep) notes.push('[HIGH] Missing Cross-Origin-Embedder-Policy (defaults to unsafe-none; SharedArrayBuffer unavailable).');
+  else if (!VALID_COEP.has(coep)) notes.push('[HIGH] Invalid COEP token: ' + coep);
+  else if (coep === 'unsafe-none') notes.push('[MEDIUM] COEP is unsafe-none; use require-corp or credentialless.');
+
+  if (!corp) notes.push('[INFO] Cross-Origin-Resource-Policy not set; subresources loaded by COEP pages need CORP or CORS.');
+  else if (!VALID_CORP.has(corp)) notes.push('[MEDIUM] Invalid CORP token: ' + corp);
+
+  const isolated = (coop === 'same-origin') && (coep === 'require-corp' || coep === 'credentialless');
+  const vEl = document.getElementById('verdict');
+  vEl.className = 'badge ' + (isolated ? 'ok' : (notes.some(n => n.startsWith('[HIGH]')) ? 'bad' : 'warn'));
+  vEl.textContent = isolated ? 'crossOriginIsolated = true (SharedArrayBuffer READY)' : 'crossOriginIsolated = false (NOT ISOLATED)';
+
+  const ul = document.getElementById('outList');
+  ul.textContent = '';
+  if (notes.length === 0) {
+    const li = document.createElement('li');
+    li.textContent = 'All COOP/COEP/CORP directives valid and strict isolation satisfied.';
+    ul.appendChild(li);
+  } else {
+    for (const msg of notes) {
+      const li = document.createElement('li');
+      li.textContent = msg;
+      ul.appendChild(li);
+    }
+  }
+}
+document.getElementById('btnAudit').addEventListener('click', evaluate);
+document.getElementById('btnPresetIso').addEventListener('click', () => {
+  document.getElementById('hdrInput').value = 'Cross-Origin-Opener-Policy: same-origin\nCross-Origin-Embedder-Policy: require-corp\nCross-Origin-Resource-Policy: same-origin';
+  evaluate();
+});
+document.getElementById('btnPresetWeak').addEventListener('click', () => {
+  document.getElementById('hdrInput').value = 'Cross-Origin-Opener-Policy: same-origin-allow-popups\nCross-Origin-Embedder-Policy: unsafe-none';
+  evaluate();
+});
+evaluate();
+</script>
+</body>
+</html>

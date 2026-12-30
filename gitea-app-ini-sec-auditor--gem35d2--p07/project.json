@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "gitea-app-ini-sec-auditor--gem35d2--p07",
+  "batch_id": "20261231-gem-35d2",
+  "name": "Gitea (app.ini) 代码托管服务器安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "gitea_auditor.py",
+  "summary": "面向自建 Gitea app.ini 的分节安全审计器，覆盖 INSTALL_LOCK、弱密钥（SECRET_KEY/INTERNAL_TOKEN/JWT_SECRET）、明文 HTTP、pprof 暴露、开放注册、Cookie Secure 与 Webhook SSRF 防护。",
+  "references": [
+    {
+      "title": "Gitea Docs — Configuration Cheat Sheet (app.ini)",
+      "url": "https://docs.gitea.com/administration/config-cheat-sheet"
+    },
+    {
+      "title": "OWASP — Server-Side Request Forgery Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+    },
+    {
+      "title": "CWE-918 — Server-Side Request Forgery (SSRF)",
+      "url": "https://cwe.mitre.org/data/definitions/918.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P07（Gitea (app.ini) 代码托管服务器安全配置审计器）零重叠立项核查、真实权威参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（gitea_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 检出 2 个 MAJOR（未先处理引号导致含 # 密钥截断；WEBHOOK 子串匹配对 private-partner 误报且漏报 loopback）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重构引号感知 strip_ini_value、改为逗号分词精确匹配 SSRF 危险项（含 loopback/127.*/169.254.*）、新增 INTERNAL_TOKEN/JWT_SECRET 检查并通过 V3 --self-test 2/2。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自建 Git 平台的 Webhook SSRF（ALLOWED_HOST_LIST 放行内网/loopback）与未开启 COOKIE_SECURE / pprof 暴露是 DevSecOps 审计的典型高危风险。"
+}

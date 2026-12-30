@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "keycloak-conf-iam-sec-auditor--gem35d2--p05",
+  "batch_id": "20261231-gem-35d2",
+  "name": "Keycloak (keycloak.conf) 身份认证安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "keycloak_auditor.py",
+  "summary": "针对生产环境 Keycloak 身份服务器 keycloak.conf 的静态安全审计器，覆盖明文 HTTP、hostname-strict 放宽、硬编码/回退密钥、代理头风险、未隔离指标端口与弱 TLS 协议。",
+  "references": [
+    {
+      "title": "Keycloak Server Guide — Configuring Hostname & TLS",
+      "url": "https://www.keycloak.org/server/hostname"
+    },
+    {
+      "title": "Keycloak Server Guide — All Configuration Options",
+      "url": "https://www.keycloak.org/server/all-config"
+    },
+    {
+      "title": "OWASP — Authentication Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P05（Keycloak (keycloak.conf) 身份认证安全配置审计器）零重叠立项核查、真实权威参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（keycloak_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 检出 1 个 MAJOR（引号内值后跟行内注释导致误报 KC-004）与 2 个 MINOR（${VAR:-fallback} 绕过、缺少 keystore 密码规则）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重构引号感知解析器 strip_value、收紧 ENV_REF_RE 禁止默认回退值、新增 keystore/truststore 密码检查并通过 V3 --self-test 2/2。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Keycloak 官方生产加固文档与 OWASP IAM 指南多次强调 hostname-strict=false、明文 db-password 与未隔离管理端口是企业 SSO 部署的常见高危误配。"
+}
