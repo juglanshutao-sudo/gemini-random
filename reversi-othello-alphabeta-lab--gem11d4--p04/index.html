@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Reversi (Othello) Interactive Arena & Alpha-Beta AI Coach</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --accent:#22c55e; --border:#1f2937; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:900px; margin:0 auto; display:grid; grid-template-columns:1fr 290px; gap:18px; }
+  @media(max-width:780px){ .wrap{grid-template-columns:1fr;} }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:.85rem; margin:0 0 12px; }
+  .board { display:grid; grid-template-columns:repeat(8,1fr); gap:2px; background:#064e3b; padding:4px; border-radius:8px; max-width:460px; margin:0 auto; }
+  .sq { aspect-ratio:1/1; background:#047857; display:flex; align-items:center; justify-content:center; cursor:pointer; position:relative; }
+  .sq.legal::after { content:""; width:12px; height:12px; border-radius:50%; background:rgba(250,204,21,0.75); }
+  .disc { width:78%; height:78%; border-radius:50%; box-shadow:0 2px 4px rgba(0,0,0,.45); }
+  .disc.b { background:radial-gradient(circle at 35% 35%, #475569, #020617); }
+  .disc.w { background:radial-gradient(circle at 35% 35%, #ffffff, #cbd5e1); }
+  button, select { width:100%; background:#0b1220; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:8px; margin-top:8px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#052e16; font-weight:700; border:none; }
+  .stat { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:10px; font-size:.86rem; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Reversi (Othello) Arena & Alpha-Beta AI Coach</h1>
+    <p class="sub">Play Black vs an Alpha-Beta pruning AI (White) using classic corner/X-square positional weights + mobility evaluation.</p>
+    <div id="board" class="board"></div>
+  </div>
+  <div class="card">
+    <label style="font-size:.83rem;color:#94a3b8">AI Search Depth (Alpha-Beta)</label>
+    <select id="depth">
+      <option value="2">Depth 2 (Fast)</option>
+      <option value="3" selected>Depth 3 (Balanced)</option>
+      <option value="4">Depth 4 (Strong)</option>
+    </select>
+    <button id="hintBtn" class="primary">Ask AI Coach for Best Move</button>
+    <button id="resetBtn">New Game</button>
+    <div class="stat" id="scoreBox">Black: 2 | White: 2</div>
+    <div class="stat" id="telemetry">Ready. Your turn (Black).</div>
+  </div>
+</div>
+<script>
+const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const WEIGHTS = [
+  100,-20, 10,  5,  5, 10,-20,100,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+   10, -2,  1,  1,  1,  1, -2, 10,
+    5, -2,  1,  1,  1,  1, -2,  5,
+    5, -2,  1,  1,  1,  1, -2,  5,
+   10, -2,  1,  1,  1,  1, -2, 10,
+  -20,-50, -2, -2, -2, -2,-50,-20,
+  100,-20, 10,  5,  5, 10,-20,100,
+];
+
+let board = new Int8Array(64); // 0 empty, 1 black, -1 white
+let turn = 1; // 1 = Black (human), -1 = White (AI)
+let gameOver = false;
+
+function initBoard() {
+  board.fill(0);
+  board[27] = -1; board[28] = 1; board[35] = 1; board[36] = -1;
+  turn = 1; gameOver = false;
+  render();
+}
+
+function flipsFor(b, idx, player) {
+  if (b[idx] !== 0) return [];
+  const r0 = idx >> 3, c0 = idx & 7;
+  const flipped = [];
+  for (const [dr, dc] of DIRS) {
+    let r = r0 + dr, c = c0 + dc;
+    const line = [];
+    while (r >= 0 && r < 8 && c >= 0 && c < 8) {
+      const v = b[(r << 3) | c];
+      if (v === -player) { line.push((r << 3) | c); r += dr; c += dc; }
+      else if (v === player) { if (line.length) flipped.push(...line); break; }
+      else break;
+    }
+  }
+  return flipped;
+}
+
+function legalMoves(b, player) {
+  const moves = [];
+  for (let i = 0; i < 64; i++) {
+    const fl = flipsFor(b, i, player);
+    if (fl.length) moves.push({ idx: i, fl });
+  }
+  return moves;
+}
+
+function applyMove(b, idx, fl, player) {
+  const nb = new Int8Array(b);
+  nb[idx] = player;
+  for (const f of fl) nb[f] = player;
+  return nb;
+}
+
+function evaluate(b, player) {
+  let pos = 0;
+  for (let i = 0; i < 64; i++) pos += b[i] * WEIGHTS[i];
+  const mob = legalMoves(b, 1).length - legalMoves(b, -1).length;
+  return (pos + 4 * mob) * player;
+}
+
+function alphaBeta(b, depth, alpha, beta, player, stats) {
+  stats.nodes++;
+  const moves = legalMoves(b, player);
+  if (depth === 0) return { score: evaluate(b, player), move: null };
+  if (moves.length === 0) {
+    const opp = legalMoves(b, -player);
+    if (opp.length === 0) {
+      let diff = 0; for (let i = 0; i < 64; i++) diff += b[i];
+      return { score: diff * player * 1000, move: null };
+    }
+    const res = alphaBeta(b, depth - 1, -beta, -alpha, -player, stats);
+    return { score: -res.score, move: null };
+  }
+  let bestMove = moves[0];
+  let bestScore = -Infinity;
+  for (const m of moves) {
+    const nb = applyMove(b, m.idx, m.fl, player);
+    const sc = -alphaBeta(nb, depth - 1, -beta, -alpha, -player, stats).score;
+    if (sc > bestScore) { bestScore = sc; bestMove = m; }
+    if (sc > alpha) alpha = sc;
+    if (alpha >= beta) { stats.prunes++; break; }
+  }
+  return { score: bestScore, move: bestMove };
+}
+
+function countDiscs() {
+  let bk = 0, wh = 0;
+  for (let i = 0; i < 64; i++) { if (board[i] === 1) bk++; else if (board[i] === -1) wh++; }
+  return [bk, wh];
+}
+
+function aiTurn() {
+  if (gameOver || turn !== -1) return;
+  const d = parseInt(document.getElementById('depth').value, 10);
+  const stats = { nodes: 0, prunes: 0 };
+  const res = alphaBeta(board, d, -Infinity, Infinity, -1, stats);
+  if (res.move) {
+    board = applyMove(board, res.move.idx, res.move.fl, -1);
+    const r = res.move.idx >> 3, c = res.move.idx & 7;
+    document.getElementById('telemetry').textContent = `AI played (${r + 1},${c + 1}) | eval=${res.score} | nodes=${stats.nodes} | prunes=${stats.prunes}`;
+  } else {
+    document.getElementById('telemetry').textContent = 'AI has no legal moves — passed.';
+  }
+  advanceTurn(1);
+}
+
+function advanceTurn(nextPlayer) {
+  if (legalMoves(board, nextPlayer).length > 0) {
+    turn = nextPlayer;
+  } else if (legalMoves(board, -nextPlayer).length > 0) {
+    turn = -nextPlayer;
+  } else {
+    gameOver = true;
+    const [bk, wh] = countDiscs();
+    document.getElementById('telemetry').textContent = `Game Over! Black ${bk} – White ${wh} (${bk > wh ? 'Black Wins' : wh > bk ? 'White Wins' : 'Draw'}).`;
+  }
+  render();
+  if (!gameOver && turn === -1) setTimeout(aiTurn, 160);
+}
+
+function render() {
+  const el = document.getElementById('board');
+  el.innerHTML = '';
+  const legals = new Set(turn === 1 && !gameOver ? legalMoves(board, 1).map(m => m.idx) : []);
+  for (let i = 0; i < 64; i++) {
+    const sq = document.createElement('div');
+    sq.className = 'sq' + (legals.has(i) ? ' legal' : '');
+    if (board[i] !== 0) {
+      const d = document.createElement('div');
+      d.className = 'disc ' + (board[i] === 1 ? 'b' : 'w');
+      sq.appendChild(d);
+    }
+    if (legals.has(i)) {
+      sq.addEventListener('click', () => {
+        const fl = flipsFor(board, i, 1);
+        board = applyMove(board, i, fl, 1);
+        advanceTurn(-1);
+      });
+    }
+    el.appendChild(sq);
+  }
+  const [bk, wh] = countDiscs();
+  document.getElementById('scoreBox').textContent = `Black (You): ${bk} | White (AI): ${wh} | Turn: ${gameOver ? 'Over' : turn === 1 ? 'Black' : 'White'}`;
+}
+
+document.getElementById('hintBtn').addEventListener('click', () => {
+  if (gameOver || turn !== 1) return;
+  const d = parseInt(document.getElementById('depth').value, 10);
+  const stats = { nodes: 0, prunes: 0 };
+  const res = alphaBeta(board, d, -Infinity, Infinity, 1, stats);
+  if (res.move) {
+    document.getElementById('telemetry').textContent = `Coach suggests row ${(res.move.idx >> 3) + 1}, col ${(res.move.idx & 7) + 1} (eval=${res.score}, nodes=${stats.nodes}, prunes=${stats.prunes}).`;
+  }
+});
+document.getElementById('resetBtn').addEventListener('click', initBoard);
+initBoard();
+</script>
+</body>
+</html>

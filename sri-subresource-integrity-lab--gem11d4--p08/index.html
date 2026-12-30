@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Subresource Integrity (SRI) Hash Generator & HTML Auditor</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --border:#1f2937; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; display:grid; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  h2 { margin:0 0 10px; font-size:1.05rem; color:var(--accent); }
+  .sub { color:var(--muted); font-size:.86rem; margin:0 0 12px; }
+  textarea { width:100%; min-height:110px; background:#030712; color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:.83rem; }
+  button { background:var(--accent); color:#0b1120; font-weight:700; border:none; border-radius:7px; padding:8px 14px; cursor:pointer; margin-top:10px; }
+  .out-box { background:#030712; border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:10px; font-family:ui-monospace,monospace; font-size:.82rem; word-break:break-all; line-height:1.55; }
+  .finding { border-left:4px solid #64748b; background:#030712; padding:9px 12px; border-radius:6px; margin-top:8px; font-size:.86rem; }
+  .CRITICAL { border-color:#ef4444; } .HIGH { border-color:#f97316; } .MEDIUM { border-color:#eab308; } .PASS { border-color:#22c55e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Subresource Integrity (SRI) Hash Generator & HTML Auditor</h1>
+    <p class="sub">100% offline Web Crypto API generator for W3C SRI <code>sha256</code>/<code>sha384</code>/<code>sha512</code> digests + static auditor for external <code>&lt;script&gt;</code> and <code>&lt;link&gt;</code> tags.</p>
+    <h2>1. Offline SRI Digest Generator (Web Crypto API)</h2>
+    <textarea id="assetText">console.log("Verified offline bundle v1.0.0");</textarea>
+    <button id="hashBtn">Compute SHA-256 / SHA-384 / SHA-512 SRI</button>
+    <div id="hashOut" class="out-box">Click Compute to generate W3C SRI integrity strings...</div>
+  </div>
+  <div class="card">
+    <h2>2. HTML External Subresource Security Auditor</h2>
+    <textarea id="htmlText">&lt;script src="https://cdn.example.com/app.min.js"&gt;&lt;/script&gt;
+&lt;script src="http://cdn.example.com/legacy.js" integrity="sha256-abc123"&gt;&lt;/script&gt;
+&lt;link rel="stylesheet" href="https://cdn.example.com/style.css" integrity="sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC" crossorigin="anonymous"&gt;</textarea>
+    <button id="auditBtn">Audit HTML Tags</button>
+    <div id="auditOut"></div>
+  </div>
+</div>
+<script>
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+async function computeSRI() {
+  const txt = document.getElementById('assetText').value;
+  const data = new TextEncoder().encode(txt);
+  const algos = [['SHA-256', 'sha256'], ['SHA-384', 'sha384'], ['SHA-512', 'sha512']];
+  const lines = [];
+  for (const [webAlg, prefix] of algos) {
+    if (!window.crypto || !crypto.subtle) { document.getElementById('hashOut').textContent = 'Web Crypto requires HTTPS or localhost.'; return; }
+    const buf = await crypto.subtle.digest(webAlg, data);
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin);
+    lines.push(`<b>${prefix}:</b> integrity="${prefix}-${b64}"`);
+  }
+  document.getElementById('hashOut').innerHTML = lines.join('<br>');
+}
+
+function auditHTML() {
+  const html = document.getElementById('htmlText').value;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const findings = [];
+  const tags = [...doc.querySelectorAll('script[src], link[rel~="stylesheet"][href], link[rel~="preload"][href], link[rel~="modulepreload"][href]')];
+  tags.forEach((el, idx) => {
+    const tag = el.tagName.toLowerCase();
+    const url = (el.getAttribute(tag === 'script' ? 'src' : 'href') || '').trim();
+    const isExt = /^https?:\/\//i.test(url) || url.startsWith('//');
+    if (!isExt) return;
+    const integrity = (el.getAttribute('integrity') || '').trim();
+    const crossorigin = (el.getAttribute('crossorigin') || '').trim().toLowerCase();
+    if (/^http:\/\//i.test(url) || url.startsWith('//')) {
+      findings.push({ rule: 'SRI001', sev: 'CRITICAL', loc: `<${tag}> #${idx+1}`, msg: `Plaintext HTTP subresource '${url}' enables active MITM tampering.` });
+    }
+    if (!integrity) {
+      findings.push({ rule: 'SRI002', sev: 'HIGH', loc: `<${tag}> #${idx+1}`, msg: `External resource '${url}' missing integrity="..." attribute.` });
+    } else {
+      const tokens = integrity.split(/\s+/);
+      const valid = tokens.every(t => /^sha256-[A-Za-z0-9+/]{43}=$/.test(t) || /^sha384-[A-Za-z0-9+/]{64}$/.test(t) || /^sha512-[A-Za-z0-9+/]{86}==$/.test(t));
+      if (!valid) {
+        findings.push({ rule: 'SRI003', sev: 'HIGH', loc: `<${tag}> #${idx+1}`, msg: `Malformed or truncated SRI digest '${integrity}'.` });
+      }
+      if (!el.hasAttribute('crossorigin') || !['', 'anonymous', 'use-credentials'].includes(crossorigin)) {
+        findings.push({ rule: 'SRI004', sev: 'MEDIUM', loc: `<${tag}> #${idx+1}`, msg: `External SRI tag missing crossorigin="anonymous" (browsers skip SRI check without CORS).` });
+      }
+    }
+  });
+  const out = document.getElementById('auditOut');
+  if (!findings.length) {
+    out.innerHTML = '<div class="finding PASS"><b>PASS</b> — All external script/stylesheet tags have valid HTTPS + SRI + crossorigin attributes.</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f => `<div class="finding ${f.sev}"><b>[${esc(f.sev)}] ${esc(f.rule)}</b> (${esc(f.loc)})<div>${esc(f.msg)}</div></div>`).join('');
+}
+
+document.getElementById('hashBtn').addEventListener('click', computeSRI);
+document.getElementById('auditBtn').addEventListener('click', auditHTML);
+auditHTML();
+</script>
+</body>
+</html>

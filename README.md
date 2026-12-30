@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 160 / 160，探索 40，真实需求 50）
+## 作品总览（已完成 176 / 176，探索 44，真实需求 55）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,22 @@
 | P14 | `Brachistochrone Cycloid vs Parabola & Line Variational Lab` | F () | 常规 | V0 | 已完成 | 1 | `brachistochrone-variational-lab--gem10a8--p14/` |
 | P15 | `API Rate Limiters: Fixed Window vs Token Bucket vs GCRA Isomorphism Lab` | E () | 探索 | V0 | 已完成 | 3 | `token-bucket-vs-gcra-limiter-lab--gem10a8--p15/` |
 | P16 | `Disjoint-Set Union (Path Halving + Rollback DSU) & Kruskal MST Engine` | G () | 常规 | V0 | 已完成 | 1 | `disjoint-set-kruskal-engine--gem10a8--p16/` |
+| P01 | `Mandelbrot & Julia Set Smooth Escape + Cross Orbit-Trap Explorer` | A () | 常规 | V0 | 已完成 | 1 | `mandelbrot-julia-orbit-explorer--gem11d4--p01/` |
+| P02 | `Penrose P3 Rhomb & Robinson Triangle Aperiodic Substitution Studio` | A () | 常规 | V0 | 已完成 | 1 | `penrose-robinson-tiling-studio--gem11d4--p02/` |
+| P03 | `Nonogram (Picross) Line-Deduction & Backtracking Solver Studio` | B () | 常规 | V0 | 已完成 | 1 | `nonogram-line-solver-studio--gem11d4--p03/` |
+| P04 | `Reversi (Othello) Alpha-Beta Minimax & Positional Mobility AI Lab` | B () | 常规 | V0 | 已完成 | 1 | `reversi-othello-alphabeta-lab--gem11d4--p04/` |
+| P05 | `Offline HTTP CORS Header Policy & Origin Reflection Security Auditor CLI` | C () | 需求 | V0 | 已完成 | 1 | `cors-header-policy-auditor--gem11d4--p05/` |
+| P06 | `Offline OpenAPI 3.x OWASP API Security Spec Linter CLI` | C () | 需求 | V0 | 已完成 | 1 | `openapi-security-spec-lint--gem11d4--p06/` |
+| P07 | `Offline .env & Dotenv Secret Leak, Entropy & Placeholder Guard CLI` | C () | 需求 | V0 | 已完成 | 1 | `env-dotenv-secret-guard--gem11d4--p07/` |
+| P08 | `Subresource Integrity (SRI) HTML Tag Auditor & WebCrypto Hash Generator` | C () | 需求 | V0 | 已完成 | 1 | `sri-subresource-integrity-lab--gem11d4--p08/` |
+| P09 | `Cubic Bézier de Casteljau Subdivision, Hodograph & Curvature Comb Lab` | D () | 常规 | V0 | 已完成 | 1 | `bezier-decasteljau-curvature-lab--gem11d4--p09/` |
+| P10 | `Offline Crontab Schedule Conflict, High-Frequency & Safety Linter CLI` | D () | 需求 | V0 | 已完成 | 1 | `cron-schedule-conflict-lint--gem11d4--p10/` |
+| P11 | `Curse of Dimensionality in Exact 1-NN: KD-Tree vs Ball-Tree vs Brute-Force Lab` | E () | 探索 | V0 | 已完成 | 3 | `kdtree-vs-balltree-ann-lab--gem11d4--p11/` |
+| P12 | `Numerical Quadrature Efficiency: Trapezoidal vs Adaptive Simpson vs Gauss-Legendre Lab` | E () | 探索 | V0 | 已完成 | 3 | `adaptive-simpson-vs-gauss-quad-lab--gem11d4--p12/` |
+| P13 | `Hash Table Tail Latency: Linear Probing vs Robin Hood vs 2-Table Cuckoo Lab` | E () | 探索 | V0 | 已完成 | 3 | `cuckoo-vs-robinhood-hash-lab--gem11d4--p13/` |
+| P14 | `Keplerian Hohmann vs Bi-Elliptic Orbital Transfer Delta-v Simulator` | F () | 常规 | V0 | 已完成 | 1 | `kepler-orbital-transfer-lab--gem11d4--p14/` |
+| P15 | `Online Mean-Shift Change-Point Detection: Shewhart 3σ vs EWMA vs Two-Sided CUSUM Lab` | E () | 探索 | V0 | 已完成 | 3 | `ewma-vs-cusum-drift-detect-lab--gem11d4--p15/` |
+| P16 | `Fenwick Tree (BIT) & Lazy-Propagation Segment Tree Range-Query Engine` | G () | 常规 | V0 | 已完成 | 1 | `fenwick-segment-tree-engine--gem11d4--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

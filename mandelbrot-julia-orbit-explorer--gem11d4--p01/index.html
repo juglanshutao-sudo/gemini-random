@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mandelbrot & Linked Julia Set Orbit-Trap Explorer</title>
+<style>
+  :root { --bg:#070b14; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --border:#1f2937; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:18px; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:.86rem; margin:0 0 14px; }
+  .canvases { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media(max-width:780px){ .canvases{grid-template-columns:1fr;} }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; }
+  canvas { width:100%; aspect-ratio:1/1; display:block; border-radius:8px; cursor:crosshair; background:#000; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-top:14px; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:12px 16px; }
+  label { font-size:.83rem; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  select, button { background:#0b1220; color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:6px 10px; cursor:pointer; }
+  .readout { margin-left:auto; font-family:ui-monospace,monospace; font-size:.84rem; color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mandelbrot & Linked Julia Set Orbit-Trap Explorer</h1>
+  <p class="sub">Click or drag on the Mandelbrot set (left) to inspect the forward orbit <code>z<sub>n+1</sub> = z<sub>n</sub>² + c</code> and live-render the linked Julia set (right).</p>
+  <div class="canvases">
+    <div class="card">
+      <div style="font-size:.82rem;color:#94a3b8;margin-bottom:6px">Mandelbrot Set (c-plane) + Forward Orbit Overlay</div>
+      <canvas id="cvM" width="380" height="380"></canvas>
+    </div>
+    <div class="card">
+      <div style="font-size:.82rem;color:#94a3b8;margin-bottom:6px">Linked Julia Set (z₀-plane for selected c)</div>
+      <canvas id="cvJ" width="380" height="380"></canvas>
+    </div>
+  </div>
+  <div class="controls">
+    <label>Max Iter: <input id="iter" type="range" min="40" max="240" value="110" /><span id="iterVal">110</span></label>
+    <label>Preset c:
+      <select id="preset">
+        <option value="-0.745,0.186">Seahorse Valley (-0.745 + 0.186i)</option>
+        <option value="-0.123,0.745">Douady Rabbit (-0.123 + 0.745i)</option>
+        <option value="0.285,0.01">Spiral Dendrite (0.285 + 0.01i)</option>
+        <option value="-0.8,0.156">Dragon Swirl (-0.800 + 0.156i)</option>
+        <option value="-1.0,0.0">Basilica Period-2 (-1.000 + 0.000i)</option>
+      </select>
+    </label>
+    <label>Coloring: <select id="mode"><option value="smooth">Smooth Escape Time</option><option value="trap">Cross Orbit-Trap</option></select></label><div class="readout" id="readout">c = -0.745 + 0.186i</div>
+  </div>
+</div>
+<script>
+const cvM = document.getElementById('cvM'), ctxM = cvM.getContext('2d');
+const cvJ = document.getElementById('cvJ'), ctxJ = cvJ.getContext('2d');
+const iterEl = document.getElementById('iter'), iterVal = document.getElementById('iterVal');
+const presetEl = document.getElementById('preset'), modeEl = document.getElementById('mode'), readout = document.getElementById('readout');
+
+let cx = -0.745, cy = 0.186;
+let baseMandel = null;
+const M_XMIN = -2.2, M_XMAX = 1.0, M_YMIN = -1.6, M_YMAX = 1.6;
+const J_XMIN = -1.7, J_XMAX = 1.7, J_YMIN = -1.7, J_YMAX = 1.7;
+
+function palette(mu, maxIter) {
+  if (mu >= maxIter) return [6, 9, 18];
+  const t = mu / maxIter;
+  const r = Math.floor(255 * (0.5 + 0.5 * Math.cos(6.28318 * (t * 2.2 + 0.00))));
+  const g = Math.floor(255 * (0.5 + 0.5 * Math.cos(6.28318 * (t * 2.2 + 0.33))));
+  const b = Math.floor(255 * (0.5 + 0.5 * Math.cos(6.28318 * (t * 2.2 + 0.67))));
+  return [r, g, b];
+}
+
+function escapeSmooth(zx, zy, cr, ci, maxIter) {
+  let i = 0, r2 = zx * zx + zy * zy, minTrap = 1e9;
+  const useTrap = modeEl && modeEl.value === 'trap';
+  while (i < maxIter && r2 <= 256.0) {
+    const nx = zx * zx - zy * zy + cr;
+    zy = 2.0 * zx * zy + ci;
+    zx = nx;
+    r2 = zx * zx + zy * zy;
+    if (useTrap) minTrap = Math.min(minTrap, Math.min(Math.abs(zx), Math.abs(zy)));
+    i++;
+  }
+  if (useTrap) return i >= maxIter ? maxIter : Math.min(maxIter - 0.01, Math.sqrt(minTrap) * maxIter * 1.6);
+  if (i >= maxIter) return maxIter;
+  const logZn = Math.log(r2) * 0.5;
+  const nu = Math.log(logZn / Math.LN2) / Math.LN2;
+  return Math.max(0, i + 1 - nu);
+}
+
+function renderMandelbrotBase() {
+  const W = cvM.width, H = cvM.height, maxIter = parseInt(iterEl.value, 10);
+  const img = ctxM.createImageData(W, H);
+  for (let py = 0; py < H; py++) {
+    const ci = M_YMAX - (py / (H - 1)) * (M_YMAX - M_YMIN);
+    for (let px = 0; px < W; px++) {
+      const cr = M_XMIN + (px / (W - 1)) * (M_XMAX - M_XMIN);
+      const mu = escapeSmooth(0, 0, cr, ci, maxIter);
+      const [r, g, b] = palette(mu, maxIter);
+      const idx = (py * W + px) * 4;
+      img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
+    }
+  }
+  baseMandel = img;
+}
+
+function drawOrbitOverlay() {
+  if (!baseMandel) renderMandelbrotBase();
+  ctxM.putImageData(baseMandel, 0, 0);
+  const W = cvM.width, H = cvM.height, maxIter = parseInt(iterEl.value, 10);
+  const toPx = (x, y) => [((x - M_XMIN) / (M_XMAX - M_XMIN)) * (W - 1), ((M_YMAX - y) / (M_YMAX - M_YMIN)) * (H - 1)];
+  let zx = 0, zy = 0, escaped = -1;
+  ctxM.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctxM.lineWidth = 1.25;
+  ctxM.beginPath();
+  for (let i = 0; i < maxIter; i++) {
+    const [px, py] = toPx(zx, zy);
+    if (i === 0) ctxM.moveTo(px, py); else ctxM.lineTo(px, py);
+    const nx = zx * zx - zy * zy + cx;
+    zy = 2 * zx * zy + cy;
+    zx = nx;
+    if (zx * zx + zy * zy > 256) { escaped = i + 1; break; }
+  }
+  ctxM.stroke();
+  const [cpx, cpy] = toPx(cx, cy);
+  ctxM.fillStyle = '#facc15';
+  ctxM.beginPath(); ctxM.arc(cpx, cpy, 4.5, 0, Math.PI * 2); ctxM.fill();
+  readout.textContent = `c = ${cx.toFixed(4)} ${cy >= 0 ? '+' : '-'} ${Math.abs(cy).toFixed(4)}i | ${escaped > 0 ? 'Escaped @ iter ' + escaped : 'Bounded (in M)'}`;
+}
+
+function renderJulia() {
+  const W = cvJ.width, H = cvJ.height, maxIter = parseInt(iterEl.value, 10);
+  const img = ctxJ.createImageData(W, H);
+  for (let py = 0; py < H; py++) {
+    const zy0 = J_YMAX - (py / (H - 1)) * (J_YMAX - J_YMIN);
+    for (let px = 0; px < W; px++) {
+      const zx0 = J_XMIN + (px / (W - 1)) * (J_XMAX - J_XMIN);
+      const mu = escapeSmooth(zx0, zy0, cx, cy, maxIter);
+      const [r, g, b] = palette(mu, maxIter);
+      const idx = (py * W + px) * 4;
+      img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
+    }
+  }
+  ctxJ.putImageData(img, 0, 0);
+}
+
+let dragging = false;
+function pickC(ev) {
+  const rect = cvM.getBoundingClientRect();
+  const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+  const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+  cx = M_XMIN + fx * (M_XMAX - M_XMIN);
+  cy = M_YMAX - fy * (M_YMAX - M_YMIN);
+  drawOrbitOverlay();
+  renderJulia();
+}
+
+cvM.addEventListener('mousedown', e => { dragging = true; pickC(e); });
+window.addEventListener('mouseup', () => { dragging = false; });
+cvM.addEventListener('mousemove', e => { if (dragging) pickC(e); });
+iterEl.addEventListener('input', () => {
+  iterVal.textContent = iterEl.value;
+  renderMandelbrotBase(); drawOrbitOverlay(); renderJulia();
+});
+presetEl.addEventListener('change', () => {
+  const [r, i] = presetEl.value.split(',').map(Number);
+  cx = r; cy = i;
+  drawOrbitOverlay(); renderJulia();
+});
+
+modeEl.addEventListener('change', () => { renderMandelbrotBase(); drawOrbitOverlay(); renderJulia(); });
+renderMandelbrotBase();
+drawOrbitOverlay();
+renderJulia();
+</script>
+</body>
+</html>

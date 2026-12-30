@@ -1,0 +1,47 @@
+{
+  "slot": "P10",
+  "project_id": "cron-schedule-conflict-lint--gem11d4--p10",
+  "batch_id": "20261230-gem-11d4",
+  "name": "Offline Crontab Schedule Conflict, High-Frequency & Safety Linter CLI",
+  "category": "D",
+  "status": "已完成",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "cron_lint.py",
+  "summary": "Zero-dependency offline CLI auditing POSIX crontabs and @daily/@hourly/@reboot macros for canonical schedule stampedes, <=5-minute high-frequency overlap risks, missing flock locks, missing stderr redirection, and dangerous rm -rf / commands.",
+  "references": [
+    {
+      "title": "POSIX.1-2017 crontab Specification (IEEE Std 1003.1)",
+      "url": "https://pubs.opengroup.org/onlinepubs/9699919799/utilities/crontab.html"
+    },
+    {
+      "title": "Linux man-pages — crontab(5) File Format",
+      "url": "https://man7.org/linux/man-pages/man5/crontab.5.html"
+    },
+    {
+      "title": "Linux man-pages — flock(1) Lock Management",
+      "url": "https://man7.org/linux/man-pages/man1/flock.1.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 160 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-11d4 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable cron_lint.py prototype, passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, security/edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "MAJOR V2 fix: hardened CRON004 rm -rf / regex against trailing args, fixed CRON002 to flag <=5 min (len(mins)>=12), grouped CRON003 by canonical expanded schedule tuple, scanned @daily/@hourly/@reboot macros, and separated CRON006 (missing flock)."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "SRE and DevOps teams need static crontab linters in CI to catch thundering-herd schedule collisions, missing flock guards on high-frequency jobs, and destructive shell commands before production deployment."
+}
