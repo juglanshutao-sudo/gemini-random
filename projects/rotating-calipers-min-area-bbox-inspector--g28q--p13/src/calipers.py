@@ -1,10 +1,13 @@
 import math
 
 def convex_hull(points):
-    pts = sorted(set((float(x), float(y)) for x, y in points))
-    for x, y in pts:
-        if not (math.isfinite(x) and math.isfinite(y)):
+    clean = []
+    for x, y in points:
+        fx, fy = float(x), float(y)
+        if not (math.isfinite(fx) and math.isfinite(fy)):
             raise ValueError("Non-finite point")
+        clean.append((fx, fy))
+    pts = sorted(set(clean))
     if len(pts) <= 2:
         return pts
     def cross(o, a, b):
@@ -61,4 +64,7 @@ def min_area_bounding_box(points):
                 (min_u * ux + max_v * vx, min_u * uy + max_v * vy),
             ]
             best = {"area": area, "width": w, "height": h, "corners": corners, "hull": hull}
+    if best is None:
+        x, y = hull[0]
+        return {"area": 0.0, "width": 0.0, "height": 0.0, "corners": [(x, y)] * 4, "hull": hull}
     return best

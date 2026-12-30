@@ -1,7 +1,11 @@
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), info = document.getElementById("info");
 let pts = [];
 function hull(ps) {
-  const s = [...ps].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const sorted = [...ps].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const s = [];
+  for (const p of sorted) {
+    if (!s.length || Math.hypot(p[0] - s[s.length - 1][0], p[1] - s[s.length - 1][1]) > 1e-9) s.push(p);
+  }
   if (s.length <= 2) return s;
   const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lo = [], up = [];
@@ -41,7 +45,12 @@ function draw() {
     box.corners.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
     ctx.closePath(); ctx.stroke();
     info.textContent = `Points: ${pts.length} | Hull: ${h.length} | Min Area: ${box.area.toFixed(1)} px^2`;
-  } else info.textContent = `Points: ${pts.length} (click canvas to add)`;
+  } else if (h.length === 2) {
+    const len = Math.hypot(h[1][0] - h[0][0], h[1][1] - h[0][1]);
+    info.textContent = `Points: ${pts.length} | Collinear/Line (len=${len.toFixed(1)} px, Area: 0.0 px^2)`;
+  } else {
+    info.textContent = `Points: ${pts.length} (click canvas to add)`;
+  }
   if (h.length >= 2) {
     ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.5; ctx.beginPath();
     h.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));

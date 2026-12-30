@@ -1,5 +1,11 @@
-import json, os, re
-from urllib.parse import urlparse
+import json, os, re, shlex
+from collections import Counter
+
+_FLOATING_TAGS = {
+    "latest", "stable", "edge", "nightly", "main", "master", "canary",
+    "dev", "develop", "snapshot", "rolling", "next", "latest-fat",
+    "latest-ultra-lite", "postgresql-latest", "mysql-latest",
+}
 
 def _strip_inline_comment(val):
     in_single = False
@@ -26,8 +32,43 @@ def _parse_flow_list(val):
         inner = s[1:-1].strip()
         if not inner:
             return []
-        return [_unquote(x) for x in inner.split(",") if _unquote(x)]
+        items = []
+        buf = []
+        in_s = False
+        in_d = False
+        depth = 0
+        for ch in inner:
+            if ch == "'" and not in_d:
+                in_s = not in_s
+            elif ch == '"' and not in_s:
+                in_d = not in_d
+            elif not in_s and not in_d:
+                if ch in "{[":
+                    depth += 1
+                elif ch in "}]":
+                    depth = max(0, depth - 1)
+                elif ch == "," and depth == 0:
+                    tok = _unquote("".join(buf))
+                    if tok:
+                        items.append(tok)
+                    buf = []
+                    continue
+            buf.append(ch)
+        tok = _unquote("".join(buf))
+        if tok:
+            items.append(tok)
+        return items
     return None
+
+def _extract_env_file_path(item):
+    s = item.strip()
+    if s.startswith("{") and s.endswith("}"):
+        m = re.search(r"path\s*:\s*([^,}]+)", s)
+        if m:
+            return _unquote(m.group(1))
+    if s.startswith("path:"):
+        return _unquote(s.split(":", 1)[1])
+    return _unquote(s)
 
 def parse_env_file(path):
     env = {}
@@ -52,6 +93,7 @@ def parse_compose_basic(path):
         "volumes": [],
         "env": {},
         "env_files": [],
+        "commands": [],
         "privileged": False,
         "network_modes": [],
         "pids": [],
@@ -72,12 +114,12 @@ def parse_compose_basic(path):
         stripped = _strip_inline_comment(raw).strip()
         if not stripped or stripped.startswith("#"):
             continue
-        indent = len(raw) - len(raw.lstrip(" "))
+        indent = len(raw) - len(raw.lstrip(" \t"))
         if section is not None and indent <= section_indent:
             section = None
             section_indent = -1
 
-        m_sec = re.match(r"^(ports|volumes|environment|env_file|cap_add|security_opt):\s*(.*)$", stripped)
+        m_sec = re.match(r"^(ports|volumes|environment|env_file|cap_add|security_opt|command):\s*(.*)$", stripped)
         if m_sec:
             key, rest = m_sec.group(1), m_sec.group(2).strip()
             if not rest:
@@ -93,25 +135,37 @@ def parse_compose_basic(path):
                 elif key == "cap_add":
                     info["cap_add"].extend(x.upper() for x in fl)
                 elif key == "env_file":
-                    info["env_files"].extend(fl)
+                    info["env_files"].extend(_extract_env_file_path(x) for x in fl)
                 elif key == "security_opt":
                     info["security_opt"].extend(x.lower() for x in fl)
+                elif key == "command":
+                    info["commands"].extend(fl)
                 elif key == "environment":
                     for item in fl:
                         if "=" in item:
                             k, v = item.split("=", 1)
                             info["env"][_unquote(k)] = _unquote(v)
+                        elif ":" in item:
+                            k, v = item.split(":", 1)
+                            info["env"][_unquote(k)] = _unquote(v)
                 section = None
                 continue
             if key == "env_file":
-                info["env_files"].append(_unquote(rest))
+                info["env_files"].append(_extract_env_file_path(rest))
+                section = None
+                continue
+            if key == "command":
+                try:
+                    info["commands"].extend(shlex.split(_unquote(rest)))
+                except ValueError:
+                    info["commands"].extend(_unquote(rest).split())
                 section = None
                 continue
 
         if stripped.startswith("image:"):
             info["images"].append(_unquote(stripped.split(":", 1)[1]))
             continue
-        if stripped.lower().startswith("privileged:") and _unquote(stripped.split(":", 1)[1]).lower() == "true":
+        if stripped.lower().startswith("privileged:") and _unquote(stripped.split(":", 1)[1]).lower() in ("true", "yes", "on", "1"):
             info["privileged"] = True
             continue
         if stripped.startswith("network_mode:"):
@@ -135,22 +189,27 @@ def parse_compose_basic(path):
             info["cap_add"].append(_unquote(stripped[1:]).upper())
         elif section == "security_opt" and stripped.startswith("-"):
             info["security_opt"].append(_unquote(stripped[1:]).lower())
+        elif section == "command" and stripped.startswith("-"):
+            info["commands"].append(_unquote(stripped[1:]))
         elif section == "env_file":
             if stripped.startswith("-"):
-                item = stripped[1:].strip()
-                if item.startswith("path:"):
-                    info["env_files"].append(_unquote(item.split(":", 1)[1]))
-                else:
-                    info["env_files"].append(_unquote(item))
+                info["env_files"].append(_extract_env_file_path(stripped[1:]))
             elif stripped.startswith("path:"):
-                info["env_files"].append(_unquote(stripped.split(":", 1)[1]))
+                info["env_files"].append(_extract_env_file_path(stripped))
         elif section == "environment":
-            item = stripped[1:].strip() if stripped.startswith("-") else stripped
-            if "=" in item:
-                k, v = item.split("=", 1)
+            if stripped.startswith("-"):
+                item = stripped[1:].strip()
+                if "=" in item:
+                    k, v = item.split("=", 1)
+                    info["env"][_unquote(k)] = _unquote(v)
+                elif ":" in item:
+                    k, v = item.split(":", 1)
+                    info["env"][_unquote(k)] = _unquote(v)
+            elif ":" in stripped:
+                k, v = stripped.split(":", 1)
                 info["env"][_unquote(k)] = _unquote(v)
-            elif ":" in item:
-                k, v = item.split(":", 1)
+            elif "=" in stripped:
+                k, v = stripped.split("=", 1)
                 info["env"][_unquote(k)] = _unquote(v)
 
     merged_env = {}
@@ -162,19 +221,27 @@ def parse_compose_basic(path):
     return info
 
 def has_digest(image_ref):
-    return "@sha256:" in (image_ref or "").lower()
+    return bool(re.search(r"@sha256:[0-9a-f]{64}(?:$|\s)", (image_ref or "").strip(), re.I))
 
 def extract_image_tag(image_ref):
-    ref = image_ref.split("@", 1)[0]
+    ref = (image_ref or "").split("@", 1)[0]
     last_slash = ref.rfind("/")
     last_colon = ref.rfind(":")
     if last_colon > last_slash:
         return ref[last_colon + 1:]
     return ""
 
+def is_floating_tag(tag):
+    t = (tag or "").strip().lower()
+    return (not t) or (t in _FLOATING_TAGS)
+
 def parse_semver(tag):
     t = (tag or "").strip()
-    m = re.match(r"^(?:v|release[-_]?|ver[-_]?)?(\d+)\.(\d+)(?:\.(\d+))?(?:[-.](alpha|beta|rc|dev|nightly|snapshot)\.?(\d+)?)?", t, re.I)
+    m = re.match(
+        r"^(?:v|release[-_]?|ver[-_]?)?(\d+)\.(\d+)(?:\.(\d+))?(?:[-._](alpha|beta|rc|dev|nightly|snapshot)[._-]?(\d+)?)?",
+        t,
+        re.I,
+    )
     if not m:
         return None
     maj, mn, pat = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
@@ -186,6 +253,16 @@ def parse_semver(tag):
         pre_num = int(m.group(5) or 0)
     return (maj, mn, pat, pre_rank, pre_num)
 
+def is_truthy(val, default=False):
+    if val is None or str(val).strip() == "":
+        return default
+    return str(val).strip().lower() in ("true", "1", "yes", "on")
+
+def is_falsy(val, default=False):
+    if val is None or str(val).strip() == "":
+        return default
+    return str(val).strip().lower() in ("false", "0", "no", "off")
+
 def is_public_port_binding(port_spec):
     spec = port_spec.split("/", 1)[0].strip()
     if spec.startswith("["):
@@ -194,9 +271,7 @@ def is_public_port_binding(port_spec):
             host = spec[1:end]
             return host in ("", "::", "0.0.0.0")
     parts = spec.split(":")
-    if len(parts) == 1:
-        return True
-    if len(parts) == 2:
+    if len(parts) <= 2:
         return True
     host = parts[0]
     return host in ("", "0.0.0.0", "*")
@@ -214,10 +289,13 @@ def is_weak_secret(val, min_len=32):
     if not val or len(val) < min_len:
         return True
     low = val.lower()
-    weak_tokens = ("changeme", "secret", "password", "example", "default", "replace", "123456", "test", "admin", "dev", "dify-sandbox")
+    weak_tokens = ("changeme", "secret", "password", "example", "default", "replace", "123456", "test", "admin", "dev", "placeholder", "qwerty")
     if any(t in low for t in weak_tokens):
         return True
     if len(set(val)) < 8:
+        return True
+    top_count = Counter(val).most_common(1)[0][1]
+    if top_count / len(val) >= 0.45:
         return True
     return False
 
@@ -229,33 +307,60 @@ def check_container_escape(compose_info, rule_prefix):
         findings.append((f"{rule_prefix}-ESC2", "HIGH", "Host network mode exposes internal loopback services."))
     if "host" in compose_info.get("pids", []):
         findings.append((f"{rule_prefix}-ESC3", "HIGH", "Host PID namespace (pid: host) enables cross-container inspection."))
+    dangerous_caps = {
+        "SYS_ADMIN", "ALL", "SYS_PTRACE", "NET_ADMIN", "DAC_OVERRIDE",
+        "SYS_MODULE", "BPF", "PERFMON", "SYS_RAWIO", "SETUID", "SETGID",
+    }
     for cap in compose_info.get("cap_add", []):
         norm = cap.upper()
         if norm.startswith("CAP_"):
             norm = norm[4:]
-        if norm in ("SYS_ADMIN", "ALL", "SYS_PTRACE", "NET_ADMIN", "DAC_OVERRIDE"):
+        if norm in dangerous_caps:
             findings.append((f"{rule_prefix}-ESC4", "CRITICAL", f"Dangerous Linux capability added: {cap}."))
     for vol in compose_info.get("volumes", []):
-        vlow = vol.lower()
+        vlow = vol.lower().strip()
         if any(sock in vlow for sock in ("docker.sock", "podman.sock", "containerd.sock")):
             findings.append((f"{rule_prefix}-ESC5", "CRITICAL", f"Container runtime socket mounted into container ({vol}); enables host takeover or secret inspection."))
+        host_src = vol.split(":", 1)[0].strip().rstrip("/") or "/"
+        if vol.startswith("/") and host_src in ("/", "/etc", "/proc", "/sys", "/root"):
+            findings.append((f"{rule_prefix}-ESC8", "CRITICAL", f"Sensitive host filesystem path mounted into container ({vol})."))
     if "host" in compose_info.get("ipcs", []) or "host" in compose_info.get("utss", []):
         findings.append((f"{rule_prefix}-ESC6", "HIGH", "Host IPC/UTS namespace shared (ipc: host or uts: host)."))
     for opt in compose_info.get("security_opt", []):
-        if "seccomp:unconfined" in opt or "seccomp=unconfined" in opt or "apparmor:unconfined" in opt or "apparmor=unconfined" in opt:
-            findings.append((f"{rule_prefix}-ESC7", "HIGH", f"Unconfined container security profile ({opt})."))
+        olow = opt.lower().replace("=", ":")
+        if any(bad in olow for bad in ("seccomp:unconfined", "apparmor:unconfined", "label:disable", "no-new-privileges:false")):
+            findings.append((f"{rule_prefix}-ESC7", "HIGH", f"Weakened or unconfined container security profile ({opt})."))
     return findings
 
 def to_sarif(tool_name, findings):
     level_map = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
+    score_map = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.5", "LOW": "2.5"}
+    rules_by_id = {}
+    for f in findings:
+        rid = f["rule_id"]
+        if rid not in rules_by_id:
+            rules_by_id[rid] = {
+                "id": rid,
+                "shortDescription": {"text": f["message"]},
+                "defaultConfiguration": {"level": level_map.get(f["severity"], "warning")},
+                "properties": {"security-severity": score_map.get(f["severity"], "5.0")},
+            }
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": [{"id": f["rule_id"], "shortDescription": {"text": f["message"]}} for f in findings]}},
+            "tool": {"driver": {"name": tool_name, "version": "2.1.0", "rules": list(rules_by_id.values())}},
             "results": [{"ruleId": f["rule_id"], "level": level_map.get(f["severity"], "warning"), "message": {"text": f["message"]}} for f in findings]
         }]
     }
+
+
+def _normalize_spdf_tag(tag):
+    t = (tag or "").strip()
+    for suffix in ("-ultra-lite", "-fat"):
+        if t.lower().endswith(suffix):
+            return t[:-len(suffix)]
+    return t
 
 def audit(env_path=None, compose_path=None):
     base_env = parse_env_file(env_path) if env_path else {}
@@ -268,30 +373,41 @@ def audit(env_path=None, compose_path=None):
         findings.append({"rule_id": rule_id, "severity": severity, "message": message})
 
     for img in compose_info.get("images", []):
-        if "stirling" in img.lower():
-            tag = extract_image_tag(img)
-            if has_digest(img) and (not tag or tag.lower() == "latest"):
+        if "stirling" in img.lower() or "s-pdf" in img.lower():
+            raw_tag = extract_image_tag(img)
+            norm_tag = _normalize_spdf_tag(raw_tag)
+            if has_digest(img) and (is_floating_tag(raw_tag) or is_floating_tag(norm_tag)):
                 continue
-            if not tag or tag.lower() in ("latest", "stable"):
-                add("SPDF-001", "HIGH", f"Unpinned or :latest Stirling-PDF image '{img}'; pin >= 2.13.2 (CVE-2026-119342 / GHSA-pr4g-9qp2-g8j8).")
-            else:
-                ver = parse_semver(tag)
-                if ver is not None and ver < (2, 13, 2, 4, 0):
-                    add("SPDF-001", "CRITICAL", f"Vulnerable Stirling-PDF image '{img}' (< 2.13.2); affected by CVE-2026-119342 SVG-to-PDF SvgSanitizer bypass.")
+            ver = parse_semver(norm_tag)
+            if is_floating_tag(raw_tag) or is_floating_tag(norm_tag) or (ver is None and not has_digest(img)):
+                add("SPDF-001", "HIGH", f"Unpinned or floating Stirling-PDF image '{img}'; pin >= 2.13.2 (CVE-2026-119342 / GHSA-pr4g-9qp2-g8j8).")
+            elif ver is not None and ver < (2, 13, 2, 4, 0):
+                add("SPDF-001", "CRITICAL", f"Vulnerable Stirling-PDF image '{img}' (< 2.13.2); affected by CVE-2026-119342 SVG-to-PDF SvgSanitizer bypass.")
 
-    if env.get("DOCKER_ENABLE_SECURITY", "false").lower() not in ("true", "1") and env.get("SECURITY_ENABLELOGIN", "false").lower() not in ("true", "1"):
-        add("SPDF-002", "CRITICAL", "Stirling-PDF authentication is disabled (DOCKER_ENABLE_SECURITY / SECURITY_ENABLELOGIN not true).")
+    docker_sec = is_truthy(env.get("DOCKER_ENABLE_SECURITY"), default=False)
+    login_raw = env.get("SECURITY_ENABLELOGIN")
+    login_explicit_off = is_falsy(login_raw)
+    login_on = is_truthy(login_raw, default=False)
+    if login_explicit_off or (not docker_sec and not login_on):
+        add("SPDF-002", "CRITICAL", "Stirling-PDF authentication is disabled or bypassed (DOCKER_ENABLE_SECURITY / SECURITY_ENABLELOGIN).")
+
     if env.get("SECURITY_INITIALLOGIN_PASSWORD") and is_weak_secret(env.get("SECURITY_INITIALLOGIN_PASSWORD", ""), 14):
         add("SPDF-003", "HIGH", "Weak SECURITY_INITIALLOGIN_PASSWORD configured.")
-    if env.get("SYSTEM_ENABLEANALYTICS", "true").lower() in ("true", "1"):
+    if is_truthy(env.get("SYSTEM_ENABLEANALYTICS"), default=True):
         add("SPDF-004", "LOW", "SYSTEM_ENABLEANALYTICS is enabled.")
     for p in compose_info.get("ports", []):
         if is_public_port_binding(p) and extract_container_port(p) == "8080":
             add("SPDF-005", "MEDIUM", f"Stirling-PDF port 8080 bound publicly ({p}) without reverse-proxy loopback restriction.")
 
+    if is_truthy(env.get("SECURITY_CSRFDISABLED"), default=False):
+        add("SPDF-006", "HIGH", "SECURITY_CSRFDISABLED=true disables CSRF protection on Stirling-PDF endpoints.")
+    if is_truthy(env.get("SYSTEM_ENABLEURLTOPDF"), default=False):
+        add("SPDF-006", "HIGH", "SYSTEM_ENABLEURLTOPDF=true exposes URL-to-PDF SSRF surface; restrict egress or disable.")
+
     for rid, sev, msg in check_container_escape(compose_info, "SPDF"):
         add(rid, sev, msg)
     return {"tool": "stirling-pdf-auditor", "findings": findings, "sarif": to_sarif("stirling-pdf-auditor", findings)}
+
 
 if __name__ == "__main__":
     import argparse

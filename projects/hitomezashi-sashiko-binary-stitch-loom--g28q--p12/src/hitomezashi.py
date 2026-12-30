@@ -1,18 +1,33 @@
+import math
+
+def _validate_bits(bits, name):
+    if not bits:
+        raise ValueError(f"{name} must be non-empty")
+    out = []
+    for b in bits:
+        if isinstance(b, bool):
+            out.append(int(b))
+        elif isinstance(b, int) and b in (0, 1):
+            out.append(b)
+        elif isinstance(b, str) and b in ("0", "1"):
+            out.append(int(b))
+        else:
+            raise ValueError(f"{name} entries must be 0 or 1")
+    return out
+
 def generate_hitomezashi(row_bits, col_bits, cell=20.0):
-    if not row_bits or not col_bits or cell <= 0:
-        raise ValueError("row_bits, col_bits must be non-empty and cell > 0")
-    rows, cols = len(row_bits), len(col_bits)
+    rb = _validate_bits(row_bits, "row_bits")
+    cb = _validate_bits(col_bits, "col_bits")
+    if not math.isfinite(cell) or cell <= 0:
+        raise ValueError("cell must be finite and > 0")
+    rows, cols = len(rb), len(cb)
     segments = []
-    # Horizontal stitches along row grid lines
-    for r, b in enumerate(row_bits):
-        parity = int(b) & 1
+    for r, parity in enumerate(rb):
         y = r * cell
         for c in range(cols):
             if (c & 1) == parity:
                 segments.append((c * cell, y, (c + 1) * cell, y))
-    # Vertical stitches along column grid lines
-    for c, b in enumerate(col_bits):
-        parity = int(b) & 1
+    for c, parity in enumerate(cb):
         x = c * cell
         for r in range(rows):
             if (r & 1) == parity:
@@ -20,20 +35,19 @@ def generate_hitomezashi(row_bits, col_bits, cell=20.0):
     return segments
 
 def two_color_regions(row_bits, col_bits):
-    # Every Hitomezashi dual graph is bipartite (2-colorable) because every vertex has even degree (2)!
-    rows, cols = len(row_bits) - 1, len(col_bits) - 1
+    rb = _validate_bits(row_bits, "row_bits")
+    cb = _validate_bits(col_bits, "col_bits")
+    rows, cols = len(rb) - 1, len(cb) - 1
     if rows <= 0 or cols <= 0:
         return []
     color = [[0] * cols for _ in range(rows)]
     for r in range(rows):
         for c in range(cols):
             if c > 0:
-                # Vertical edge between (r, c-1) and (r, c) is at column line c
-                cross = ((r & 1) == (int(col_bits[c]) & 1))
+                cross = ((r & 1) == cb[c])
                 color[r][c] = color[r][c - 1] ^ (1 if cross else 0)
             elif r > 0:
-                # Horizontal edge between (r-1, 0) and (r, 0) is at row line r
-                cross = ((0 & 1) == (int(row_bits[r]) & 1))
+                cross = (0 == rb[r])
                 color[r][0] = color[r - 1][0] ^ (1 if cross else 0)
     return color
 

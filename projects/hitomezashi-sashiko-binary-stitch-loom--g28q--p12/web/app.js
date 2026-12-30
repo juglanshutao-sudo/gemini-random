@@ -3,9 +3,14 @@ const rbEl = document.getElementById("rb"), cbEl = document.getElementById("cb")
 function draw() {
   const rb = rbEl.value.replace(/[^01]/g, "").split("").map(Number);
   const cb = cbEl.value.replace(/[^01]/g, "").split("").map(Number);
-  if (rb.length < 2 || cb.length < 2) return;
-  const cell = Math.min((cv.width - 40) / cb.length, (cv.height - 40) / rb.length);
   ctx.clearRect(0, 0, cv.width, cv.height);
+  if (rb.length < 2 || cb.length < 2) {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "14px system-ui, sans-serif";
+    ctx.fillText("Enter at least 2 binary digits (0/1) for both rows and columns.", 24, 40);
+    return;
+  }
+  const cell = Math.min((cv.width - 40) / cb.length, (cv.height - 40) / rb.length);
   const rows = rb.length - 1, cols = cb.length - 1;
   const col = Array.from({length: rows}, () => Array(cols).fill(0));
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {

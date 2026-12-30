@@ -1,82 +1,111 @@
 import numpy as np
 
-def _eval_hermite(x, y, m, xq):
+def _validate_knots(x, y):
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
-    m = np.asarray(m, dtype=float)
+    if x.ndim != 1 or y.ndim != 1 or len(x) != len(y) or len(x) < 2:
+        raise ValueError("x and y must be 1D arrays of equal length >= 2")
+    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+        raise ValueError("x and y must be finite")
+    if np.any(np.diff(x) <= 0.0):
+        raise ValueError("x must be strictly increasing")
+    return x, y
+
+def _thomas_solve(lower, diag, upper, rhs):
+    n = len(diag)
+    c = np.empty(n, dtype=float)
+    d = np.empty(n, dtype=float)
+    c[0] = upper[0] / diag[0]
+    d[0] = rhs[0] / diag[0]
+    for i in range(1, n):
+        denom = diag[i] - lower[i - 1] * c[i - 1]
+        c[i] = upper[i] / denom if i < n - 1 else 0.0
+        d[i] = (rhs[i] - lower[i - 1] * d[i - 1]) / denom
+    out = np.empty(n, dtype=float)
+    out[-1] = d[-1]
+    for i in range(n - 2, -1, -1):
+        out[i] = d[i] - c[i] * out[i + 1]
+    return out
+
+def _eval_hermite(x, y, m, xq):
     xq = np.asarray(xq, dtype=float)
     idx = np.clip(np.searchsorted(x, xq, side="right") - 1, 0, len(x) - 2)
     h = x[idx + 1] - x[idx]
     t = (xq - x[idx]) / h
     t2 = t * t
     t3 = t2 * t
-    h00 = 2 * t3 - 3 * t2 + 1
-    h10 = t3 - 2 * t2 + t
-    h01 = -2 * t3 + 3 * t2
-    h11 = t3 - t2
-    return h00 * y[idx] + h10 * h * m[idx] + h01 * y[idx + 1] + h11 * h * m[idx + 1]
+    return ((2 * t3 - 3 * t2 + 1) * y[idx] + (t3 - 2 * t2 + t) * h * m[idx]
+            + (-2 * t3 + 3 * t2) * y[idx + 1] + (t3 - t2) * h * m[idx + 1])
 
 def natural_cubic_spline(x, y, xq):
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
+    x, y = _validate_knots(x, y)
     n = len(x)
     h = np.diff(x)
     d = np.diff(y) / h
-    A = np.zeros((n, n), dtype=float)
-    b = np.zeros(n, dtype=float)
-    A[0, 0] = 2.0
-    A[0, 1] = 1.0
-    b[0] = 3.0 * d[0]
-    A[n - 1, n - 2] = 1.0
-    A[n - 1, n - 1] = 2.0
-    b[n - 1] = 3.0 * d[-1]
+    if n == 2:
+        m = np.array([d[0], d[0]], dtype=float)
+        return _eval_hermite(x, y, m, xq)
+    lower = np.zeros(n - 1, dtype=float)
+    diag = np.zeros(n, dtype=float)
+    upper = np.zeros(n - 1, dtype=float)
+    rhs = np.zeros(n, dtype=float)
+    diag[0] = 2.0; upper[0] = 1.0; rhs[0] = 3.0 * d[0]
+    lower[-1] = 1.0; diag[-1] = 2.0; rhs[-1] = 3.0 * d[-1]
     for i in range(1, n - 1):
-        A[i, i - 1] = h[i]
-        A[i, i] = 2.0 * (h[i - 1] + h[i])
-        A[i, i + 1] = h[i - 1]
-        b[i] = 3.0 * (h[i] * d[i - 1] + h[i - 1] * d[i])
-    m = np.linalg.solve(A, b)
+        lower[i - 1] = h[i]
+        diag[i] = 2.0 * (h[i - 1] + h[i])
+        upper[i] = h[i - 1]
+        rhs[i] = 3.0 * (h[i] * d[i - 1] + h[i - 1] * d[i])
+    m = _thomas_solve(lower, diag, upper, rhs)
     return _eval_hermite(x, y, m, xq)
 
 def pchip_interpolate(x, y, xq):
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
+    x, y = _validate_knots(x, y)
     n = len(x)
     h = np.diff(x)
     d = np.diff(y) / h
+    if n == 2:
+        m = np.array([d[0], d[0]], dtype=float)
+        return _eval_hermite(x, y, m, xq)
     m = np.zeros(n, dtype=float)
     for i in range(1, n - 1):
-        if d[i - 1] * d[i] > 0:
-            w1 = 2 * h[i] + h[i - 1]
-            w2 = h[i] + 2 * h[i - 1]
-            m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+        if d[i - 1] * d[i] > 0.0:
+            w1 = 2.0 * h[i] + h[i - 1]
+            w2 = h[i] + 2.0 * h[i - 1]
+            # Overflow-safe scaled harmonic mean
+            s_max = max(abs(d[i - 1]), abs(d[i]))
+            r0 = d[i - 1] / s_max
+            r1 = d[i] / s_max
+            m[i] = s_max * (w1 + w2) * r0 * r1 / (w1 * r1 + w2 * r0)
         else:
             m[i] = 0.0
-    # Endpoint slopes (Fritsch-Butland / SciPy one-sided 3-point formula)
     def _edge(h0, h1, d0, d1):
-        s = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1)
+        s = ((2.0 * h0 + h1) * d0 - h0 * d1) / (h0 + h1)
         if np.sign(s) != np.sign(d0):
             return 0.0
-        if np.sign(d0) != np.sign(d1) and abs(s) > abs(3 * d0):
+        if np.sign(d0) != np.sign(d1) and abs(s) > abs(3.0 * d0):
             return 3.0 * d0
         return s
-    m[0] = _edge(h[0], h[1], d[0], d[1]) if n > 2 else d[0]
-    m[-1] = _edge(h[-1], h[-2], d[-1], d[-2]) if n > 2 else d[-1]
+    m[0] = _edge(h[0], h[1], d[0], d[1])
+    m[-1] = _edge(h[-1], h[-2], d[-1], d[-2])
     return _eval_hermite(x, y, m, xq)
 
 def _akima_core(x, y, xq, modified=False):
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
+    x, y = _validate_knots(x, y)
     n = len(x)
     h = np.diff(x)
     d = np.diff(y) / h
-    # Pad slopes by 2 on each side
+    if n == 2:
+        m = np.array([d[0], d[0]], dtype=float)
+        return _eval_hermite(x, y, m, xq)
     dp = np.empty(len(d) + 4, dtype=float)
     dp[2:-2] = d
-    dp[1] = 2 * d[0] - d[1] if len(d) > 1 else d[0]
-    dp[0] = 2 * dp[1] - d[0]
-    dp[-2] = 2 * d[-1] - d[-2] if len(d) > 1 else d[-1]
-    dp[-1] = 2 * dp[-2] - d[-1]
+    dp[1] = 2.0 * d[0] - d[1]
+    dp[0] = 2.0 * dp[1] - d[0]
+    dp[-2] = 2.0 * d[-1] - d[-2]
+    dp[-1] = 2.0 * dp[-2] - d[-1]
+    scale = max(float(np.max(np.abs(dp))), 1.0)
+    tol = 1e-12 * scale
     m = np.zeros(n, dtype=float)
     for i in range(n):
         dm2, dm1, d0, d1 = dp[i], dp[i + 1], dp[i + 2], dp[i + 3]
@@ -86,7 +115,7 @@ def _akima_core(x, y, xq, modified=False):
         else:
             w1 = abs(d1 - d0)
             w2 = abs(dm1 - dm2)
-        if w1 + w2 == 0.0:
+        if w1 + w2 <= tol:
             m[i] = 0.5 * (dm1 + d0)
         else:
             m[i] = (w1 * dm1 + w2 * d0) / (w1 + w2)
