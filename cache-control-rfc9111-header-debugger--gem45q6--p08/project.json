@@ -1,0 +1,53 @@
+{
+  "slot": "P08",
+  "project_id": "cache-control-rfc9111-header-debugger--gem45q6--p08",
+  "batch_id": "20261231-gem-45q6",
+  "name": "Cache-Control（RFC 9111）HTTP 缓存与私有泄露安全调试器",
+  "category": "C",
+  "category_name": "安全审计与协议诊断工程工具（含真实需求证据）",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯前端 RFC 9111 Cache-Control 响应头解析与安全诊断工作台，检测认证/Set-Cookie 响应误设 public/s-maxage、缺少 no-store、互斥指令冲突、非法 delta-seconds、重复指令覆盖与超长 max-age。",
+  "references": [
+    {
+      "title": "RFC 9111: HTTP Caching (Cache-Control Specification)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9111"
+    },
+    {
+      "title": "MDN Web Docs: Cache-Control HTTP Header",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control"
+    },
+    {
+      "title": "OWASP Web Cache Deception & Caching Security Guidance",
+      "url": "https://owasp.org/www-community/attacks/Cache_Poisoning"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "notes": "零重叠去重核验、lab/coordination 协调登记与目标规范冻结"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "notes": "完整实现核心功能、自测/数值校验与实验图表生成"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "notes": "完成 1 份独立子智能体代码与科学评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "notes": "V3 按评审 #2 发现强化 splitDirectives 反斜杠转义引号解析、改用多值 Map 杜绝重复 max-age 覆盖掩盖 CC-007、新增 private+s-maxage 冲突检测及 RFC 9110 指令名合法性校验，且保留全量 escapeHtml() 防 DOM XSS（Node vm 全通过）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Web 应用与 CDN 网关配置 Cache-Control 不当时（如带 Set-Cookie/Authorization 的接口误加 public 或 s-maxage）是引发跨用户 Web 缓存欺骗与敏感数据泄露的典型高危缺陷（参见 RFC 9111 与 OWASP 缓存安全指南）。"
+}

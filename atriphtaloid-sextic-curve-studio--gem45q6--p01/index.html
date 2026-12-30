@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Atriphtaloid 六次代数曲线交互几何工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0b1020; color:#e6edf7; display:flex; flex-direction:column; align-items:center; padding:16px; }
+  h1 { font-size:1.25rem; margin:0 0 8px; }
+  .ctrl { display:flex; gap:16px; flex-wrap:wrap; align-items:center; margin-bottom:10px; font-size:0.9rem; }
+  canvas { background:#111936; border:1px solid #2b3b6e; border-radius:10px; max-width:100%; }
+  .meta { margin-top:8px; font-size:0.85rem; color:#9fb3d9; }
+</style>
+</head>
+<body>
+  <h1>Atriphtaloid 六次代数曲线：x⁴(x²+y²) − (ax²−b)² = 0</h1>
+  <div class="ctrl">
+    <label>a = <span id="va">1.60</span> <input id="sa" type="range" min="0.6" max="2.6" step="0.05" value="1.60"></label>
+    <label>b = <span id="vb">0.45</span> <input id="sb" type="range" min="0.05" max="1.20" step="0.05" value="0.45"></label>
+  </div>
+  <canvas id="cv" width="680" height="460"></canvas>
+  <div id="info" class="meta"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), info = document.getElementById('info');
+
+function discFn(x, a, b) {
+  const val = a - b / (x * x);
+  return val * val - x * x;
+}
+
+function bisectRoot(lo, hi, a, b) {
+  let fl = discFn(lo, a, b);
+  for (let i = 0; i < 40; i++) {
+    const mid = 0.5 * (lo + hi);
+    const fm = discFn(mid, a, b);
+    if ((fl >= 0) === (fm >= 0)) { lo = mid; fl = fm; } else { hi = mid; }
+  }
+  return 0.5 * (lo + hi);
+}
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const xMax = a + Math.sqrt(a * a + 4 * b) + 0.3;
+  const yViewCap = Math.min(3.0, Math.max(1.8, a * 1.35));
+  const xViewCap = Math.max(1.8, xMax * 0.95);
+  const scale = Math.min((W * 0.43) / xViewCap, (H * 0.43) / yViewCap);
+  const cx = W * 0.5, cy = H * 0.5;
+  const toX = x => cx + x * scale;
+  const toY = y => cy - y * scale;
+
+  const pts = [];
+  const roots = [];
+  let maxRes = 0;
+  const N = 1600, xMin = 0.05;
+  let prevX = xMin, prevD = discFn(xMin, a, b);
+  for (let i = 0; i <= N; i++) {
+    const x = xMin + (xMax - xMin) * (i / N);
+    const d = discFn(x, a, b);
+    if (i > 0 && ((prevD < 0 && d >= 0) || (prevD >= 0 && d < 0))) {
+      const xr = bisectRoot(prevX, x, a, b);
+      roots.push(xr);
+      pts.push([xr, 0]);
+    }
+    if (d >= 0) {
+      const y = Math.sqrt(d);
+      if (y <= yViewCap * 1.08) {
+        pts.push([x, y]);
+        const res = Math.abs(Math.pow(x, 4) * (x * x + y * y) - Math.pow(a * x * x - b, 2));
+        if (res > maxRes) maxRes = res;
+      }
+    }
+    prevX = x; prevD = d;
+  }
+
+  ctx.strokeStyle = '#24345c'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.stroke();
+  // Vertical asymptote x = 0
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = '#f97316';
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fdba74'; ctx.font = '11px monospace';
+  ctx.fillText('渐近线 x=0', cx + 6, 16);
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  for (const [sx, sy] of [[1,1],[1,-1],[-1,1],[-1,-1]]) {
+    ctx.beginPath();
+    let started = false, prev = null;
+    for (const [x, y] of pts) {
+      const px = toX(sx * x), py = toY(sy * y);
+      if (prev && Math.hypot(px - prev[0], py - prev[1]) > 20) started = false;
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      prev = [px, py];
+    }
+    ctx.stroke();
+  }
+  // Mark bisected x-intercepts
+  ctx.fillStyle = '#facc15';
+  for (const xr of roots) {
+    for (const sx of [1, -1]) {
+      ctx.beginPath(); ctx.arc(toX(sx * xr), cy, 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  info.textContent = `实轴截距: ±${roots.map(r => r.toFixed(3)).join(', ±')} | 缩放: ${scale.toFixed(1)} px/u | 最大隐式残差: ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw);
+sb.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

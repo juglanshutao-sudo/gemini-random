@@ -1,0 +1,53 @@
+{
+  "slot": "P06",
+  "project_id": "plausible-env-analytics-sec-auditor--gem45q6--p06",
+  "batch_id": "20261231-gem-45q6",
+  "name": "Plausible Analytics 隐私分析平台 .env 生产安全配置审计器",
+  "category": "C",
+  "category_name": "安全审计与协议诊断工程工具（含真实需求证据）",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_plausible.py",
+  "summary": "针对自托管 Plausible Analytics 的 .env 离线安全审计器，检测短/低熵 SECRET_KEY_BASE（≥64 字符）与 TOTP_VAULT_KEY、明文 BASE_URL、开放注册、弱 Postgres/ClickHouse 口令与明文 ClickHouse/SMTP 传输。",
+  "references": [
+    {
+      "title": "Plausible Official Docs: Self-Hosting Configuration",
+      "url": "https://plausible.io/docs/self-hosting-configuration"
+    },
+    {
+      "title": "Plausible Community Edition Docker Deployment Guide",
+      "url": "https://github.com/plausible/community-edition"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "notes": "零重叠去重核验、lab/coordination 协调登记与目标规范冻结"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "notes": "完整实现核心功能、自测/数值校验与实验图表生成"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "notes": "完成 1 份独立子智能体代码与科学评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "notes": "V3 按评审 #2 发现升级状态机 .env 解析器与 unquote/IPv4-mapped IPv6 校验，为 CLICKHOUSE_DATABASE_URL 补充非回环明文 http:// 告警，并将 SMTP_HOST_SSL_ENABLED 兼容 true/1/yes 消除假阳性（--self-test PASS: vuln=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Plausible 自托管部署常因未将 DISABLE_REGISTRATION 设为 invite_only/true、沿用示例 SECRET_KEY_BASE 或以明文 HTTP 连接远程 ClickHouse 引发未授权注册与会话伪造风险（参见 Plausible 官方自托管文档）。"
+}
