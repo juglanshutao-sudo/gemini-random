@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 432
-- **探索研发项目数**: 100
-- **真实需求项目数**: 125
+- **收录项目总数**: 448
+- **探索研发项目数**: 104
+- **真实需求项目数**: 130
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -444,3 +444,19 @@
 | `20261231-g27m` | P14 | **HDBSCAN Mutual-Reachability & Excess-of-Mass Clustering Engine** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互评审 (R5) | [`dbscan-hdbscan-mutual-reachability-clustering-engine--g27m--p14`](./projects/dbscan-hdbscan-mutual-reachability-clustering-engine--g27m--p14/README.md) |
 | `20261231-g27m` | P15 | **Chandy-Lamport Distributed Global Snapshot & Causal Consistency Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互评审 (R5) | [`chandy-lamport-distributed-snapshot-causal-engine--g27m--p15`](./projects/chandy-lamport-distributed-snapshot-causal-engine--g27m--p15/README.md) |
 | `20261231-g27m` | P16 | **MessagePack Binary Wire Codec & Strict Ext/Timestamp Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互评审 (R5) | [`msgpack-binary-rpc-ext-wire-codec-engine--g27m--p16`](./projects/msgpack-binary-rpc-ext-wire-codec-engine--g27m--p16/README.md) |
+| `20261231-g28q` | P01 | **Monotone & Shape-Preserving 1D Interpolation Benchmark (NaturalCubic / PCHIP / Akima / Makima)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R1 公平性 + R2 数学正确性 + R3 视觉统计) | [`monotone-interpolation-cubic-vs-pchip-vs-akima-vs-makima-bench--g28q--p01`](./projects/monotone-interpolation-cubic-vs-pchip-vs-akima-vs-makima-bench--g28q--p01/README.md) |
+| `20261231-g28q` | P02 | **Missing-Data Imputation Benchmark (Mean / kNN / IterRidge MICE / SoftSVD)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R1 公平性 + R2 数学正确性 + R3 视觉统计) | [`imputation-mean-vs-knn-vs-mice-vs-svd-missing-data-bench--g28q--p02`](./projects/imputation-mean-vs-knn-vs-mice-vs-svd-missing-data-bench--g28q--p02/README.md) |
+| `20261231-g28q` | P03 | **Network Centrality Benchmark (PageRank / Katz / Brandes Betweenness / Harmonic Closeness)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R1 公平性 + R2 数学正确性 + R3 视觉统计) | [`centrality-pagerank-vs-katz-vs-betweenness-vs-closeness-bench--g28q--p03`](./projects/centrality-pagerank-vs-katz-vs-betweenness-vs-closeness-bench--g28q--p03/README.md) |
+| `20261231-g28q` | P04 | **Streaming Cardinality Sketches Benchmark (HyperLogLog / LogLog+LC / LinearCounting / KMV)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R1 公平性 + R2 数学正确性 + R3 视觉统计) | [`cardinality-hyperloglog-vs-linear-counting-vs-kmv-vs-loglog-bench--g28q--p04`](./projects/cardinality-hyperloglog-vs-linear-counting-vs-kmv-vs-loglog-bench--g28q--p04/README.md) |
+| `20261231-g28q` | P05 | **PocketBase Offline Env & Compose Security Auditor (SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立安全红队评审 (R4) | [`pocketbase-env-compose-auth-cors-backup-security-auditor--g28q--p05`](./projects/pocketbase-env-compose-auth-cors-backup-security-auditor--g28q--p05/README.md) |
+| `20261231-g28q` | P06 | **Forgejo Offline Env & Compose Security Auditor (SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立安全红队评审 (R4) | [`forgejo-env-compose-actions-webhook-ssh-security-auditor--g28q--p06`](./projects/forgejo-env-compose-actions-webhook-ssh-security-auditor--g28q--p06/README.md) |
+| `20261231-g28q` | P07 | **Umami Analytics Offline Env & Compose Security Auditor (SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立安全红队评审 (R4) | [`umami-env-compose-secret-cors-share-security-auditor--g28q--p07`](./projects/umami-env-compose-secret-cors-share-security-auditor--g28q--p07/README.md) |
+| `20261231-g28q` | P08 | **Meilisearch Offline Env & Compose Security Auditor (SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立安全红队评审 (R4) | [`meilisearch-env-compose-masterkey-env-cors-security-auditor--g28q--p08`](./projects/meilisearch-env-compose-masterkey-env-cors-security-auditor--g28q--p08/README.md) |
+| `20261231-g28q` | P09 | **Stirling-PDF Offline Env & Compose Security Auditor (SARIF)** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立安全红队评审 (R4) | [`stirling-pdf-env-compose-auth-svg-ssrf-security-auditor--g28q--p09`](./projects/stirling-pdf-env-compose-auth-svg-ssrf-security-auditor--g28q--p09/README.md) |
+| `20261231-g28q` | P10 | **Maxwell-Boltzmann 2D Elastic Gas Sandbox** | F | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`maxwell-boltzmann-2d-elastic-gas-sandbox--g28q--p10`](./projects/maxwell-boltzmann-2d-elastic-gas-sandbox--g28q--p10/README.md) |
+| `20261231-g28q` | P11 | **Fillomino Polyomino CSP Solver Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`fillomino-polyomino-csp-solver-studio--g28q--p11`](./projects/fillomino-polyomino-csp-solver-studio--g28q--p11/README.md) |
+| `20261231-g28q` | P12 | **Hitomezashi Sashiko Binary Stitch Loom** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`hitomezashi-sashiko-binary-stitch-loom--g28q--p12`](./projects/hitomezashi-sashiko-binary-stitch-loom--g28q--p12/README.md) |
+| `20261231-g28q` | P13 | **Rotating Calipers Minimum-Area Bounding Box Inspector** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`rotating-calipers-min-area-bbox-inspector--g28q--p13`](./projects/rotating-calipers-min-area-bbox-inspector--g28q--p13/README.md) |
+| `20261231-g28q` | P14 | **LOESS & Nadaraya-Watson Tricube Robust Smoother Engine** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`loess-nadaraya-watson-tricube-smoother-engine--g28q--p14`](./projects/loess-nadaraya-watson-tricube-smoother-engine--g28q--p14/README.md) |
+| `20261231-g28q` | P15 | **Phi Accrual Failure Detector Heartbeat Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`phi-accrual-failure-detector-heartbeat-engine--g28q--p15`](./projects/phi-accrual-failure-detector-heartbeat-engine--g28q--p15/README.md) |
+| `20261231-g28q` | P16 | **BSON Binary Document Wire Codec Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立系统与交互 QA 评审 (R5) | [`bson-binary-document-wire-codec-engine--g28q--p16`](./projects/bson-binary-document-wire-codec-engine--g28q--p16/README.md) |
