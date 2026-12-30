@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cissoid of Diocles &amp; Conchoid of Nicomedes Studio</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#34d399;--accent2:#fb7185;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:330px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:12px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  select,input[type=range]{width:100%;accent-color:var(--accent)}
+  select{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.74rem;color:var(--muted)}
+  .metric .v{font-size:0.95rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  canvas{width:100%;max-width:720px;aspect-ratio:4/3;background:#020617;border:1px solid var(--border);border-radius:10px;display:block;margin:0 auto}
+  .note{font-size:0.8rem;color:var(--muted);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>狄奥克勒斯蔓叶线 &amp; 尼科米德斯蚌线几何实验室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">Classical Greek Cubic &amp; Quartic Curves</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>曲线家族</span></label>
+      <select id="curve">
+        <option value="cissoid">Cissoid of Diocles (蔓叶线)</option>
+        <option value="conchoid">Conchoid of Nicomedes (蚌线)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label><span>主尺度参数 a</span><strong id="aVal">1.50</strong></label>
+      <input id="paramA" type="range" min="0.6" max="2.5" step="0.05" value="1.5">
+    </div>
+    <div class="row" id="bRow">
+      <label><span>蚌线偏移参数 b (仅蚌线)</span><strong id="bVal">2.00</strong></label>
+      <input id="paramB" type="range" min="0.4" max="3.5" step="0.05" value="2.0">
+    </div>
+    <div class="row">
+      <label><span>动态构造射线角 θ (deg)</span><strong id="thetaVal">35°</strong></label>
+      <input id="theta" type="range" min="-68" max="68" step="1" value="35">
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="k">渐近线方程</div><div class="v" id="mAsym">-</div></div>
+      <div class="metric"><div class="k">奇点形态</div><div class="v" id="mSing">-</div></div>
+      <div class="metric"><div class="k">解析面积 / 特征</div><div class="v" id="mAnalytic">-</div></div>
+      <div class="metric"><div class="k">紧化数值积分验算</div><div class="v" id="mNumeric">-</div></div>
+    </div>
+    <p class="note" id="descNote"></p>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="760" height="570"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const curveEl = document.getElementById('curve');
+const aEl = document.getElementById('paramA');
+const bEl = document.getElementById('paramB');
+const thEl = document.getElementById('theta');
+
+function toScreen(x, y, scale) {
+  return [cv.width * 0.42 + x * scale, cv.height * 0.5 - y * scale];
+}
+
+// Compactified quadrature for Cissoid area:
+// x(t)=2a t^2/(1+t^2), y(t)=2a t^3/(1+t^2), substitute t = tan(u), u in [0, pi/2)
+// Area = 2 * int_{0}^{2a} y dx = 2 * int_{0}^{pi/2} y(tan u) * (dx/du) du
+// x = 2a sin^2(u), dx/du = 4a sin(u)cos(u), y = 2a sin^3(u)/cos(u)
+// y dx/du = 8 a^2 sin^4(u), so Area = 16 a^2 * int_0^{pi/2} sin^4(u) du = 3*pi*a^2
+function computeCissoidAreaNumeric(a) {
+  const N = 2000;
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const u = i * h;
+    const s = Math.sin(u);
+    const f = 16 * a * a * s * s * s * s;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return sum * h / 3;
+}
+
+function draw() {
+  const mode = curveEl.value;
+  const a = parseFloat(aEl.value);
+  const b = parseFloat(bEl.value);
+  const deg = parseFloat(thEl.value);
+  const rad = deg * Math.PI / 180;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('bVal').textContent = b.toFixed(2);
+  document.getElementById('thetaVal').textContent = deg.toFixed(0) + '°';
+  document.getElementById('bRow').style.opacity = mode === 'conchoid' ? '1' : '0.4';
+  bEl.disabled = (mode !== 'conchoid');
+
+  const scale = 65;
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // Grid & axes
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  for (let gx = -6; gx <= 8; gx++) {
+    const [sx] = toScreen(gx, 0, scale);
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, cv.height); ctx.stroke();
+  }
+  for (let gy = -5; gy <= 5; gy++) {
+    const [, sy] = toScreen(0, gy, scale);
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(cv.width, sy); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.lineWidth = 1.5;
+  const [ox, oy] = toScreen(0, 0, scale);
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(cv.width, oy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, cv.height); ctx.stroke();
+
+  if (mode === 'cissoid') {
+    // Asymptote x = 2a
+    const [ax] = toScreen(2 * a, 0, scale);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = '#fb7185';
+    ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, cv.height); ctx.stroke();
+    ctx.restore();
+
+    // Generating circle (x-a)^2 + y^2 = a^2
+    const [cx, cy] = toScreen(a, 0, scale);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(cx, cy, a * scale, 0, Math.PI * 2); ctx.stroke();
+
+    // Cissoid curve
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    let started = false;
+    for (let u = -1.42; u <= 1.42; u += 0.005) {
+      const t = Math.tan(u);
+      const x = (2 * a * t * t) / (1 + t * t);
+      const y = (2 * a * t * t * t) / (1 + t * t);
+      const [sx, sy] = toScreen(x, y, scale);
+      if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+
+    // Geometric ray construction at angle rad
+    const t = Math.tan(rad);
+    const px = (2 * a * t * t) / (1 + t * t);
+    const py = (2 * a * t * t * t) / (1 + t * t);
+    const qx = 2 * a, qy = 2 * a * t;
+    const [spx, spy] = toScreen(px, py, scale);
+    const [sqx, sqy] = toScreen(qx, qy, scale);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(sqx, sqy); ctx.stroke();
+    const rx = 2 * a / (1 + t * t), ry = 2 * a * t / (1 + t * t);
+    const [srx, sry] = toScreen(rx, ry, scale);
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(srx, sry, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(spx, spy, 5, 0, Math.PI * 2); ctx.fill();
+
+    const exactArea = 3 * Math.PI * a * a;
+    const numArea = computeCissoidAreaNumeric(a);
+    document.getElementById('mAsym').textContent = 'x = ' + (2 * a).toFixed(2);
+    document.getElementById('mSing').textContent = '尖点 (Cusp at 0,0)';
+    document.getElementById('mAnalytic').textContent = '3πa² = ' + exactArea.toFixed(4);
+    document.getElementById('mNumeric').textContent = numArea.toFixed(4) + ' (误差 ' + Math.abs(exactArea - numArea).toExponential(1) + ')';
+    document.getElementById('descNote').textContent = '狄奥克勒斯蔓叶线（约公元前180年，用于倍立方问题）：x=2at²/(1+t²), y=2at³/(1+t²)。通过变量替换 t=tan(u) 将无穷积分紧化到 [0, π/2]，Simpson 积分高精度验证其与渐近线 x=2a 围成面积为 3πa²。';
+  } else {
+    // Asymptote x = a
+    const [ax] = toScreen(a, 0, scale);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = '#fb7185';
+    ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, cv.height); ctx.stroke();
+    ctx.restore();
+
+    // Outer (+) and Inner (-) branches
+    const branches = [
+      { sign: 1, color: '#34d399' },
+      { sign: -1, color: '#38bdf8' }
+    ];
+    for (const br of branches) {
+      ctx.strokeStyle = br.color;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      let started = false;
+      for (let u = -1.40; u <= 1.40; u += 0.005) {
+        const r = a / Math.cos(u) + br.sign * b;
+        const x = r * Math.cos(u);
+        const y = r * Math.sin(u);
+        const [sx, sy] = toScreen(x, y, scale);
+        if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+
+    // Ray construction
+    const rPlus = a / Math.cos(rad) + b;
+    const rMinus = a / Math.cos(rad) - b;
+    const [p1x, p1y] = toScreen(rPlus * Math.cos(rad), rPlus * Math.sin(rad), scale);
+    const [p2x, p2y] = toScreen(rMinus * Math.cos(rad), rMinus * Math.sin(rad), scale);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(p1x, p1y); ctx.stroke();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(p1x, p1y, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p2x, p2y, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    let sing = '孤立点 (b < a)';
+    if (Math.abs(b - a) < 1e-6) sing = '尖点 (b = a)';
+    else if (b > a) sing = '自交结环 (b > a)';
+    // Loop area when b > a: int_{-acos(a/b)}^{acos(a/b)} 0.5 * (b - a sec u)^2 du
+    let loopStr = '无闭合环 (b ≤ a)';
+    let numStr = 'N/A';
+    if (b > a) {
+      const uMax = Math.acos(a / b);
+      const N = 1000, h = uMax / N;
+      let s = 0;
+      for (let i = 0; i <= N; i++) {
+        const u = i * h;
+        const r = b - a / Math.cos(u);
+        const f = r * r; // 2 * 0.5 * r^2
+        const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+        s += w * f;
+      }
+      const areaNum = s * h / 3;
+      const areaExact = a * Math.sqrt(b * b - a * a) - 2 * a * b * Math.log((b + Math.sqrt(b * b - a * a)) / a) + b * b * uMax;
+      loopStr = areaExact.toFixed(4);
+      numStr = areaNum.toFixed(4) + ' (误差 ' + Math.abs(areaExact - areaNum).toExponential(1) + ')';
+    }
+    document.getElementById('mAsym').textContent = 'x = ' + a.toFixed(2);
+    document.getElementById('mSing').textContent = sing;
+    document.getElementById('mAnalytic').textContent = loopStr;
+    document.getElementById('mNumeric').textContent = numStr;
+    document.getElementById('descNote').textContent = '尼科米德斯蚌线（约公元前200年，用于三等分角与倍立方）：极坐标 r = a·sec(θ) ± b。当 b > a 时内支在原点形成闭合自交环，其解析面积与 Simpson 数值积分实时交叉校验。';
+  }
+}
+
+curveEl.addEventListener('change', draw);
+aEl.addEventListener('input', draw);
+bEl.addEventListener('input', draw);
+thEl.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

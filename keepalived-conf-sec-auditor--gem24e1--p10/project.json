@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "keepalived-conf-sec-auditor--gem24e1--p10",
+  "batch_id": "20261230-gem-24e1",
+  "name": "keepalived.conf VRRP 与脚本权限安全审计 CLI",
+  "category": "C",
+  "category_name": "离线安全配置审计 CLI",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "keepalived_auditor.py",
+  "summary": "针对高可用组件 keepalived.conf 的离线安全审计工具（支持 --json / --self-test），检测缺失 enable_script_security、root 权限运行脚本、/tmp|/var/tmp|/dev/shm 临时路径脚本、VRRP 明文 auth_type PASS 与弱/短 auth_pass 及广播多播暴露。",
+  "references": [
+    {
+      "title": "Keepalived Official Man Page — keepalived.conf(5)",
+      "url": "https://www.keepalived.org/manpage.html"
+    },
+    {
+      "title": "RFC 5798 — Virtual Router Redundancy Protocol (VRRP) Version 3",
+      "url": "https://datatracker.ietf.org/doc/html/rfc5798"
+    },
+    {
+      "title": "Red Hat Security Guide — Hardening Keepalived VRRP Scripts",
+      "url": "https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成立项查重（与历史 368 项 0 重叠）、架构设计与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心源码、单元测试/穷举验证器或 12 种子实证基准与可视化图表。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读评审员审计并记录结构化缺陷。"
+    },
+    {
+      "stage": "V3",
+      "note": "补齐 vrrp_script 块内 script 路径的 /tmp|/var/tmp|/dev/shm 检测、引号剥离后的弱口令与长度检查，并修复 vrrp_has_auth 作用域越界问题。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Keepalived 广泛用于 LVS/HAProxy/Kubernetes API VIP 高可用，缺失 enable_script_security 或将健康检查脚本置于可写目录是经典的本地提权（LPE）漏洞场景。"
+}

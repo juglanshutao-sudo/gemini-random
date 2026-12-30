@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraphQL Query Depth &amp; Alias DoS Security Debugger</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--high:#ef4444;--med:#f59e0b;--low:#22c55e;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);padding:18px}
+  h1{margin:0 0 6px;font-size:1.25rem;color:var(--accent)}
+  .sub{color:var(--muted);font-size:0.86rem;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  textarea{width:100%;height:260px;background:#020617;color:#e2e8f0;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:0.86rem;resize:vertical}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  button,input[type=number]{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:0.85rem}
+  button{cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+  .m{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px;text-align:center}
+  .m .k{font-size:0.74rem;color:var(--muted)}
+  .m .v{font-size:1.1rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  .finding{border-left:4px solid var(--med);background:#0f172a;padding:9px 12px;border-radius:6px;margin-bottom:8px;font-size:0.86rem}
+  .finding.HIGH{border-left-color:var(--high)}
+  .finding.LOW{border-left-color:var(--low)}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:0.72rem;font-weight:700;margin-right:6px}
+  .HIGH .badge{background:rgba(239,68,68,0.2);color:#fca5a5}
+  .MEDIUM .badge{background:rgba(245,158,11,0.2);color:#fcd34d}
+  .LOW .badge{background:rgba(34,197,94,0.2);color:#86efac}
+</style>
+</head>
+<body>
+<h1>GraphQL 查询深度与别名 DoS 安全调试器</h1>
+<p class="sub">离线静态分析 GraphQL 查询的嵌套深度、别名批量放大（Alias Batching）、循环与指数 DAG Fragment 展开、生产内省（Introspection）与估算复杂度，防御 OWASP API4 资源耗尽攻击。</p>
+<div class="grid">
+  <section class="card">
+    <div class="controls">
+      <button id="exSafe">载入安全查询</button>
+      <button id="exAlias">载入别名放大攻击</button>
+      <button id="exCycle">载入循环 Fragment + 深嵌套</button>
+      <button id="exIntro">载入内省探测</button>
+    </div>
+    <textarea id="qInput" spellcheck="false"></textarea>
+    <div class="controls">
+      <label>最大深度阈值 <input id="maxDepth" type="number" value="6" min="1" max="50" style="width:62px"></label>
+      <label>最大别名阈值 <input id="maxAlias" type="number" value="10" min="1" max="500" style="width:68px"></label>
+      <label>复杂度阈值 <input id="maxComp" type="number" value="100" min="10" max="5000" style="width:76px"></label>
+      <button id="runBtn" style="background:#0284c7;border-color:#38bdf8">执行安全分析</button>
+    </div>
+  </section>
+  <section class="card">
+    <div class="metrics">
+      <div class="m"><div class="k">最大深度</div><div class="v" id="vDepth">-</div></div>
+      <div class="m"><div class="k">可达别名数</div><div class="v" id="vAlias">-</div></div>
+      <div class="m"><div class="k">可达字段数</div><div class="v" id="vFields">-</div></div>
+      <div class="m"><div class="k">复杂度评分</div><div class="v" id="vComp">-</div></div>
+    </div>
+    <div id="findings"></div>
+  </section>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function tokenize(src) {
+  const tokens = [];
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i];
+    if (/\s|,/.test(ch)) { i++; continue; }
+    if (ch === '#') { while (i < src.length && src[i] !== '\n') i++; continue; }
+    if (src.slice(i, i + 3) === '...') { tokens.push({t:'SPREAD', v:'...'}); i += 3; continue; }
+    if ('{}():@=!$[]'.includes(ch)) { tokens.push({t:ch, v:ch}); i++; continue; }
+    if (ch === '"') {
+      if (src.slice(i, i + 3) === '"""') {
+        const end = src.indexOf('"""', i + 3);
+        i = end === -1 ? src.length : end + 3;
+      } else {
+        i++;
+        while (i < src.length && src[i] !== '"') { if (src[i] === '\\') i++; i++; }
+        i++;
+      }
+      tokens.push({t:'STR', v:'""'}); continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i;
+      while (j < src.length && /[A-Za-z0-9_]/.test(src[j])) j++;
+      tokens.push({t:'NAME', v:src.slice(i, j)}); i = j; continue;
+    }
+    if (/[0-9]/.test(ch) || (ch === '-' && i + 1 < src.length && /[0-9]/.test(src[i + 1]))) {
+      let j = i + 1;
+      while (j < src.length && /[0-9.eE+-]/.test(src[j])) j++;
+      tokens.push({t:'NUM', v:src.slice(i, j)}); i = j; continue;
+    }
+    i++;
+  }
+  return tokens;
+}
+
+function analyzeGraphQL(src, limits) {
+  const toks = tokenize(src);
+  let pos = 0;
+  const fragments = {};
+  const dupFragments = [];
+  const operations = [];
+  const findings = [];
+  let directiveCount = 0;
+
+  function peek(k = 0) { return toks[pos + k] || null; }
+  function next() { return toks[pos++] || null; }
+  function skipBalanced(openT, closeT) {
+    if (!peek() || peek().t !== openT) return;
+    let d = 0;
+    while (pos < toks.length) {
+      const tk = next();
+      if (tk.t === openT) d++;
+      else if (tk.t === closeT) { d--; if (d === 0) break; }
+    }
+  }
+  function skipDirectives() {
+    while (peek() && peek().t === '@') {
+      directiveCount++;
+      next();
+      if (peek() && peek().t === 'NAME') next();
+      if (peek() && peek().t === '(') skipBalanced('(', ')');
+    }
+  }
+  function parseSelectionSet() {
+    const node = { fields: [], spreads: [], inline: [] };
+    if (!peek() || peek().t !== '{') return node;
+    next();
+    while (pos < toks.length && peek().t !== '}') {
+      if (peek().t === 'SPREAD') {
+        next();
+        if (peek() && peek().t === 'NAME' && peek().v === 'on') {
+          next();
+          if (peek() && peek().t === 'NAME') next();
+          skipDirectives();
+          node.inline.push(parseSelectionSet());
+        } else if (peek() && peek().t === 'NAME') {
+          const fname = next().v;
+          skipDirectives();
+          node.spreads.push(fname);
+        } else {
+          skipDirectives();
+          if (peek() && peek().t === '{') node.inline.push(parseSelectionSet());
+        }
+      } else if (peek().t === 'NAME') {
+        let name = next().v;
+        let isAlias = false;
+        if (peek() && peek().t === ':') {
+          isAlias = true;
+          next();
+          if (peek() && peek().t === 'NAME') name = next().v;
+        }
+        if (peek() && peek().t === '(') skipBalanced('(', ')');
+        skipDirectives();
+        const sub = (peek() && peek().t === '{') ? parseSelectionSet() : null;
+        node.fields.push({ name, isAlias, sub });
+      } else {
+        next();
+      }
+    }
+    if (peek() && peek().t === '}') next();
+    return node;
+  }
+
+  while (pos < toks.length) {
+    const tk = peek();
+    if (tk.t === 'NAME' && tk.v === 'fragment') {
+      next();
+      const fname = (peek() && peek().t === 'NAME') ? next().v : 'anon';
+      if (peek() && peek().t === 'NAME' && peek().v === 'on') { next(); if (peek() && peek().t === 'NAME') next(); }
+      skipDirectives();
+      if (Object.prototype.hasOwnProperty.call(fragments, fname)) dupFragments.push(fname);
+      fragments[fname] = parseSelectionSet();
+    } else if (tk.t === 'NAME' && (tk.v === 'query' || tk.v === 'mutation' || tk.v === 'subscription')) {
+      next();
+      if (peek() && peek().t === 'NAME') next();
+      if (peek() && peek().t === '(') skipBalanced('(', ')');
+      skipDirectives();
+      operations.push(parseSelectionSet());
+    } else if (tk.t === '{') {
+      operations.push(parseSelectionSet());
+    } else {
+      next();
+    }
+  }
+
+  const cycles = [];
+  const memo = new Map(); // fragment name -> { relDepth, comp, aliases, fields, intros }
+  const COMP_CAP = 1e9;
+
+  function measure(sel, stack) {
+    let relDepth = 0, comp = 0, aliases = 0, fields = 0;
+    const intros = new Set();
+    for (const f of sel.fields) {
+      fields++;
+      if (f.isAlias) aliases++;
+      if (f.name === '__schema' || f.name === '__type') intros.add(f.name);
+      if (f.sub) {
+        const sr = measure(f.sub, stack);
+        if (1 + sr.relDepth > relDepth) relDepth = 1 + sr.relDepth;
+        comp = Math.min(COMP_CAP, comp + 1 + sr.comp * 2);
+        aliases = Math.min(COMP_CAP, aliases + sr.aliases);
+        fields = Math.min(COMP_CAP, fields + sr.fields);
+        for (const x of sr.intros) intros.add(x);
+      } else {
+        if (1 > relDepth) relDepth = 1;
+        comp = Math.min(COMP_CAP, comp + 1);
+      }
+    }
+    for (const inl of sel.inline) {
+      const r = measure(inl, stack);
+      if (r.relDepth > relDepth) relDepth = r.relDepth;
+      comp = Math.min(COMP_CAP, comp + r.comp);
+      aliases = Math.min(COMP_CAP, aliases + r.aliases);
+      fields = Math.min(COMP_CAP, fields + r.fields);
+      for (const x of r.intros) intros.add(x);
+    }
+    for (const sp of sel.spreads) {
+      if (stack.has(sp)) { cycles.push(sp); continue; }
+      if (fragments[sp]) {
+        let r;
+        if (memo.has(sp)) {
+          r = memo.get(sp);
+        } else {
+          const nextStack = new Set(stack);
+          nextStack.add(sp);
+          r = measure(fragments[sp], nextStack);
+          memo.set(sp, r);
+        }
+        if (r.relDepth > relDepth) relDepth = r.relDepth;
+        comp = Math.min(COMP_CAP, comp + r.comp);
+        aliases = Math.min(COMP_CAP, aliases + r.aliases);
+        fields = Math.min(COMP_CAP, fields + r.fields);
+        for (const x of r.intros) intros.add(x);
+      }
+    }
+    return { relDepth, comp, aliases, fields, intros };
+  }
+
+  let maxDepth = 0, totalComp = 0, aliasCount = 0, fieldCount = 0;
+  const introspectionHits = new Set();
+  for (const op of operations) {
+    const r = measure(op, new Set());
+    if (r.relDepth > maxDepth) maxDepth = r.relDepth;
+    totalComp = Math.min(COMP_CAP, totalComp + r.comp);
+    aliasCount = Math.min(COMP_CAP, aliasCount + r.aliases);
+    fieldCount = Math.min(COMP_CAP, fieldCount + r.fields);
+    for (const x of r.intros) introspectionHits.add(x);
+  }
+  totalComp = Math.min(COMP_CAP, totalComp + aliasCount * 2);
+
+  if (cycles.length > 0) {
+    findings.push({ sev:'HIGH', id:'GQL-001', msg:'检测到循环 Fragment 展开：' + Array.from(new Set(cycles)).join(', ') + '，可导致解析器栈溢出或无限递归 DoS。' });
+  }
+  if (maxDepth > limits.maxDepth) {
+    findings.push({ sev:'HIGH', id:'GQL-002', msg:'查询嵌套深度为 ' + maxDepth + '，超过阈值 ' + limits.maxDepth + '（建议启用 graphql-depth-limit）。' });
+  }
+  if (aliasCount > limits.maxAlias) {
+    findings.push({ sev:'HIGH', id:'GQL-003', msg:'可达别名展开数为 ' + aliasCount + '，超过阈值 ' + limits.maxAlias + '，存在 Alias Batching 放大/爆破风险。' });
+  }
+  if (totalComp > limits.maxComp) {
+    findings.push({ sev:'MEDIUM', id:'GQL-004', msg:'估算查询复杂度为 ' + totalComp + '，超过阈值 ' + limits.maxComp + '（建议配置基于成本的 Query Complexity 拦截）。' });
+  }
+  if (introspectionHits.size > 0) {
+    findings.push({ sev:'MEDIUM', id:'GQL-005', msg:'包含可达内省字段（' + Array.from(introspectionHits).join(', ') + '），生产环境应禁用 Introspection 以防 Schema 泄露。' });
+  }
+  if (directiveCount > 8) {
+    findings.push({ sev:'MEDIUM', id:'GQL-006', msg:'指令数量偏高（' + directiveCount + ' 个），存在 Directive Overloading 解析耗时风险。' });
+  }
+  if (dupFragments.length > 0) {
+    findings.push({ sev:'MEDIUM', id:'GQL-007', msg:'检测到重复定义 Fragment：' + Array.from(new Set(dupFragments)).join(', ') + '。' });
+  }
+  if (findings.length === 0) {
+    findings.push({ sev:'LOW', id:'GQL-OK', msg:'未发现深度、别名放大、循环片段或内省风险，查询处于安全基线内。' });
+  }
+  return { maxDepth, aliasCount, fieldCount, totalComp, findings };
+}
+
+const EXAMPLES = {
+  safe: `query GetProfile($id: ID!) {\n  user(id: $id) {\n    id\n    displayName\n    recentPosts(limit: 5) {\n      title\n      createdAt\n    }\n  }\n}`,
+  alias: `mutation BruteForceOTP {\n` + Array.from({length: 14}, (_, i) => `  a${i}: verifyOtp(code: "${100000+i}") { ok token }`).join('\n') + `\n}`,
+  cycle: `query DeepCycle {\n  user { friends { friends { friends { friends { friends { friends { id } } } } } } ...FragA }\n}\nfragment FragA on User { id ...FragB }\nfragment FragB on User { name ...FragA }`,
+  intro: `query DumpSchema {\n  __schema {\n    types {\n      name\n      fields { name }\n    }\n  }\n}`
+};
+
+const qInput = document.getElementById('qInput');
+function run() {
+  const limits = {
+    maxDepth: Math.max(1, parseInt(document.getElementById('maxDepth').value, 10) || 6),
+    maxAlias: Math.max(1, parseInt(document.getElementById('maxAlias').value, 10) || 10),
+    maxComp: Math.max(10, parseInt(document.getElementById('maxComp').value, 10) || 100)
+  };
+  const res = analyzeGraphQL(qInput.value, limits);
+  document.getElementById('vDepth').textContent = String(res.maxDepth);
+  document.getElementById('vAlias').textContent = String(res.aliasCount);
+  document.getElementById('vFields').textContent = String(res.fieldCount);
+  document.getElementById('vComp').textContent = String(res.totalComp);
+  const box = document.getElementById('findings');
+  box.innerHTML = res.findings.map(f =>
+    `<div class="finding ${escapeHtml(f.sev)}"><span class="badge">${escapeHtml(f.sev)} · ${escapeHtml(f.id)}</span>${escapeHtml(f.msg)}</div>`
+  ).join('');
+}
+
+document.getElementById('exSafe').addEventListener('click', () => { qInput.value = EXAMPLES.safe; run(); });
+document.getElementById('exAlias').addEventListener('click', () => { qInput.value = EXAMPLES.alias; run(); });
+document.getElementById('exCycle').addEventListener('click', () => { qInput.value = EXAMPLES.cycle; run(); });
+document.getElementById('exIntro').addEventListener('click', () => { qInput.value = EXAMPLES.intro; run(); });
+document.getElementById('runBtn').addEventListener('click', run);
+qInput.value = EXAMPLES.alias;
+run();
+</script>
+</body>
+</html>

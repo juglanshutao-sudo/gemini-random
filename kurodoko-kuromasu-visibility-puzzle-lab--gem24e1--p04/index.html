@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kuromasu (Kurodoko) 5×5 Visibility Puzzle Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#a78bfa;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;align-items:center;padding:18px}
+  h1{margin:0 0 6px;font-size:1.25rem;color:var(--accent)}
+  .sub{color:var(--muted);font-size:0.86rem;margin-bottom:14px;text-align:center;max-width:620px}
+  .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center}
+  button,select{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:0.9rem}
+  button:hover{border-color:var(--accent)}
+  .board{display:grid;grid-template-columns:repeat(5,66px);grid-template-rows:repeat(5,66px);border:2px solid #94a3b8;background:#0f172a}
+  .cell{display:flex;align-items:center;justify-content:center;font-size:1.45rem;font-weight:700;cursor:pointer;user-select:none;border:1px solid #334155;background:#f8fafc;color:#0f172a}
+  .cell.black{background:#0f172a;color:#0f172a}
+  .cell.clue{cursor:default;background:#e2e8f0;color:#1e293b}
+  .cell.clue-ok{background:#bbf7d0;color:#14532d}
+  .cell.clue-bad{background:#fecaca;color:#7f1d1d}
+  .cell.clue-over{background:#fef3c7;color:#78350f}
+  .cell.adj-bad{outline:3px solid #ef4444;outline-offset:-3px}
+  .status{margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--border);font-size:0.9rem;min-width:340px;text-align:center}
+</style>
+</head>
+<body>
+<h1>黑格视野 (Kuromasu / Kurodoko) 5×5 逻辑谜题实验室</h1>
+<p class="sub">规则：① 数字格必为白格，其数值等于从该格出发沿上下左右四方向可见的连续白格总数（含自身）；② 任意两个黑格不得上下左右相邻；③ 所有白格必须正交连通。点击非数字格切换白/黑。</p>
+<div class="toolbar">
+  <select id="puzzleSel">
+    <option value="0">谜题 #1（5 视野提示，唯一解已穷举验证）</option>
+    <option value="1">谜题 #2（5 视野提示，唯一解已穷举验证）</option>
+  </select>
+  <button id="resetBtn">重置盘面</button>
+  <button id="checkBtn">校验规则</button>
+  <button id="solveBtn">显示唯一解</button>
+</div>
+<div id="board" class="board"></div>
+<div id="status" class="status">点击非数字格涂黑/留白</div>
+<script>
+const PUZZLES = [
+  {
+    clues: { '0,0': 5, '0,3': 6, '2,1': 3, '2,3': 5, '4,3': 6 },
+    solution: [[0,1,0,0,1],[0,0,0,0,0],[0,0,1,0,1],[0,1,0,0,0],[0,0,1,0,0]]
+  },
+  {
+    clues: { '0,0': 5, '1,0': 2, '2,3': 4, '4,0': 2, '4,2': 7 },
+    solution: [[0,0,0,0,1],[0,1,0,1,0],[1,0,0,0,0],[0,0,0,1,0],[0,1,0,0,0]]
+  }
+];
+let curIdx = 0;
+let grid = [];
+
+function initPuzzle(idx) {
+  curIdx = idx;
+  grid = Array.from({length: 5}, () => Array(5).fill(0));
+  render();
+  setStatus('已载入谜题 #' + (idx + 1) + '：点击空白格切换黑格。');
+}
+
+function visibleCount(r, c) {
+  let vis = 1;
+  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let nr = r + dr, nc = c + dc;
+    while (nr >= 0 && nr < 5 && nc >= 0 && nc < 5 && grid[nr][nc] === 0) {
+      vis++; nr += dr; nc += dc;
+    }
+  }
+  return vis;
+}
+
+function isWhiteConnected() {
+  const whites = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (grid[r][c] === 0) whites.push([r, c]);
+  if (!whites.length) return false;
+  const seen = new Set([whites[0][0] + ',' + whites[0][1]]);
+  const st = [whites[0]];
+  while (st.length) {
+    const [r, c] = st.pop();
+    for (const [nr, nc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]) {
+      const k = nr + ',' + nc;
+      if (nr >= 0 && nr < 5 && nc >= 0 && nc < 5 && grid[nr][nc] === 0 && !seen.has(k)) {
+        seen.add(k); st.push([nr, nc]);
+      }
+    }
+  }
+  return seen.size === whites.length;
+}
+
+function render() {
+  const pz = PUZZLES[curIdx];
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell';
+      const key = r + ',' + c;
+      const isClue = Object.prototype.hasOwnProperty.call(pz.clues, key);
+      if (isClue) {
+        div.classList.add('clue');
+        div.textContent = String(pz.clues[key]);
+        const v = visibleCount(r, c);
+        if (v === pz.clues[key]) div.classList.add('clue-ok');
+        else if (v < pz.clues[key]) div.classList.add('clue-bad');
+        else div.classList.add('clue-over');
+      } else {
+        if (grid[r][c] === 1) {
+          div.classList.add('black');
+          const adj = [[-1,0],[1,0],[0,-1],[0,1]].some(([dr,dc]) => {
+            const nr = r+dr, nc = c+dc;
+            return nr>=0 && nr<5 && nc>=0 && nc<5 && grid[nr][nc]===1;
+          });
+          if (adj) div.classList.add('adj-bad');
+        }
+        div.addEventListener('click', () => {
+          grid[r][c] = 1 - grid[r][c];
+          render();
+        });
+      }
+      board.appendChild(div);
+    }
+  }
+}
+
+function setStatus(m) { document.getElementById('status').textContent = m; }
+
+document.getElementById('puzzleSel').addEventListener('change', e => initPuzzle(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => initPuzzle(curIdx));
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const pz = PUZZLES[curIdx];
+  let adjBad = false;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    if (grid[r][c] === 1) {
+      if ((r+1<5 && grid[r+1][c]===1) || (c+1<5 && grid[r][c+1]===1)) adjBad = true;
+    }
+  }
+  const conn = isWhiteConnected();
+  const cluesOk = Object.entries(pz.clues).every(([k, t]) => {
+    const [r, c] = k.split(',').map(Number);
+    return visibleCount(r, c) === t;
+  });
+  if (adjBad) setStatus('违反规则：存在正交相邻的黑格（已红框标出）。');
+  else if (!conn) setStatus('违反规则：白格被黑格割裂，未保持正交连通。');
+  else if (!cluesOk) setStatus('尚有数字视野数不匹配，请继续调整黑格位置。');
+  else setStatus('恭喜！完全满足 Kuromasu 全部规则（唯一解通关）。');
+});
+document.getElementById('solveBtn').addEventListener('click', () => {
+  grid = PUZZLES[curIdx].solution.map(r => r.slice());
+  render();
+  setStatus('已展示唯一解。');
+});
+initPuzzle(0);
+</script>
+</body>
+</html>

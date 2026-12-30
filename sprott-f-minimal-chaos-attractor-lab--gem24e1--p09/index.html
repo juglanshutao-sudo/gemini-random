@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprott Case F Minimal Chaos Attractor Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#f472b6;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:12px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  input[type=range],select,button{width:100%;accent-color:var(--accent)}
+  select,button{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px;cursor:pointer}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.74rem;color:var(--muted)}
+  .metric .v{font-size:0.96rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  canvas{width:100%;max-width:720px;aspect-ratio:4/3;background:#020617;border:1px solid var(--border);border-radius:10px;display:block;margin:0 auto}
+  .note{font-size:0.8rem;color:var(--muted);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sprott Case F 极简混沌吸引子相空间实验室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">dx=y+z, dy=-x+a·y, dz=x²-z (RK4)</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>控制参数 a（有界区间 [0.30, 0.50]）</span><strong id="aVal">0.50</strong></label>
+      <input id="paramA" type="range" min="0.30" max="0.50" step="0.01" value="0.50">
+    </div>
+    <div class="row">
+      <label><span>方位角 Yaw (deg)</span><strong id="yawVal">35°</strong></label>
+      <input id="yaw" type="range" min="0" max="360" step="1" value="35">
+    </div>
+    <div class="row">
+      <label><span>俯仰角 Pitch (deg)</span><strong id="pitchVal">22°</strong></label>
+      <input id="pitch" type="range" min="-80" max="80" step="1" value="22">
+    </div>
+    <div class="row">
+      <label><span>投影平面</span></label>
+      <select id="proj">
+        <option value="3d">3D 旋转投影</option>
+        <option value="xy">X-Y 相平面</option>
+        <option value="xz">X-Z 相平面</option>
+        <option value="yz">Y-Z 相平面</option>
+      </select>
+    </div>
+    <div class="row">
+      <button id="toggleRot">暂停/继续自动旋转</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="k">相空间散度 ∇·f = a-1</div><div class="v" id="mDiv">-</div></div>
+      <div class="metric"><div class="k">轨道最大半径 R_max</div><div class="v" id="mRmax">-</div></div>
+      <div class="metric"><div class="k">最大李雅普诺夫指数 λ₁</div><div class="v" id="mLyap">-</div></div>
+      <div class="metric"><div class="k">动力学状态</div><div class="v" id="mState">-</div></div>
+    </div>
+    <p class="note">Sprott (1994) 提出的 19 个极简三维混沌流之一（Case F）：仅含 6 项与 1 个二次非线性项 x²，固定步长 RK4（dt=0.01）积分 16,000 步并用 Benettin 双轨重正化估算 λ₁。</p>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="760" height="570"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const aEl = document.getElementById('paramA');
+const yawEl = document.getElementById('yaw');
+const pitchEl = document.getElementById('pitch');
+const projEl = document.getElementById('proj');
+let autoRot = true;
+let pts = [];
+let stats = { rMax: 0, lyap: 0 };
+
+function rk4Step(x, y, z, a, dt) {
+  const f = (u, v, w) => [v + w, -u + a * v, u * u - w];
+  const k1 = f(x, y, z);
+  const k2 = f(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2]);
+  const k3 = f(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2]);
+  const k4 = f(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2]);
+  return [
+    x + (dt/6)*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0]),
+    y + (dt/6)*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1]),
+    z + (dt/6)*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])
+  ];
+}
+
+function integrate() {
+  const a = parseFloat(aEl.value);
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  const dt = 0.01;
+  let s = [0.1, 0.0, 0.0];
+  // Warmup
+  for (let i = 0; i < 4000; i++) s = rk4Step(s[0], s[1], s[2], a, dt);
+  // Benettin dual-trajectory Lyapunov estimate + trajectory recording
+  const eps = 1e-6;
+  let p = [s[0] + eps, s[1], s[2]];
+  let lyapSum = 0;
+  let rMax = 0;
+  const N = 12000;
+  pts = [];
+  for (let i = 0; i < N; i++) {
+    s = rk4Step(s[0], s[1], s[2], a, dt);
+    p = rk4Step(p[0], p[1], p[2], a, dt);
+    const dx = p[0]-s[0], dy = p[1]-s[1], dz = p[2]-s[2];
+    const d = Math.hypot(dx, dy, dz) || eps;
+    if ((i + 1) % 10 === 0) {
+      lyapSum += Math.log(d / eps);
+      const scale = eps / d;
+      p = [s[0] + dx*scale, s[1] + dy*scale, s[2] + dz*scale];
+    }
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > rMax) rMax = r;
+    if (i % 2 === 0) pts.push(s);
+  }
+  const lyap = lyapSum / (N * dt);
+  stats = { rMax, lyap };
+  document.getElementById('mDiv').textContent = (a - 1).toFixed(3);
+  document.getElementById('mRmax').textContent = rMax.toFixed(3);
+  document.getElementById('mLyap').textContent = lyap.toFixed(4);
+  document.getElementById('mState').textContent = lyap > 0.02 ? '混沌吸引子' : '周期/准周期';
+}
+
+function render() {
+  const yaw = parseFloat(yawEl.value) * Math.PI / 180;
+  const pitch = parseFloat(pitchEl.value) * Math.PI / 180;
+  document.getElementById('yawVal').textContent = Math.round(parseFloat(yawEl.value)) + '°';
+  document.getElementById('pitchVal').textContent = Math.round(parseFloat(pitchEl.value)) + '°';
+  const mode = projEl.value;
+
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 68;
+  const cx = cv.width / 2, cy0 = cv.height / 2 + 40;
+
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1, z1] = pts[i - 1];
+    const [x2, y2, z2] = pts[i];
+    let u1, v1, u2, v2;
+    if (mode === 'xy') { u1 = x1; v1 = y1; u2 = x2; v2 = y2; }
+    else if (mode === 'xz') { u1 = x1; v1 = z1 - 1.5; u2 = x2; v2 = z2 - 1.5; }
+    else if (mode === 'yz') { u1 = y1; v1 = z1 - 1.5; u2 = y2; v2 = z2 - 1.5; }
+    else {
+      const rx1 = x1*cy - y1*sy, ry1 = x1*sy + y1*cy;
+      const rx2 = x2*cy - y2*sy, ry2 = x2*sy + y2*cy;
+      u1 = rx1; v1 = (z1 - 1.5)*cp - ry1*sp;
+      u2 = rx2; v2 = (z2 - 1.5)*cp - ry2*sp;
+    }
+    const hue = 290 + (z2 / 5) * 70;
+    ctx.strokeStyle = `hsla(${hue}, 85%, 65%, 0.65)`;
+    ctx.beginPath();
+    ctx.moveTo(cx + u1 * scale, cy0 - v1 * scale);
+    ctx.lineTo(cx + u2 * scale, cy0 - v2 * scale);
+    ctx.stroke();
+  }
+}
+
+aEl.addEventListener('input', () => { integrate(); render(); });
+yawEl.addEventListener('input', render);
+pitchEl.addEventListener('input', render);
+projEl.addEventListener('change', render);
+document.getElementById('toggleRot').addEventListener('click', () => { autoRot = !autoRot; });
+
+integrate();
+function tick() {
+  if (autoRot && projEl.value === '3d') {
+    yawEl.value = String((parseFloat(yawEl.value) + 0.4) % 360);
+    render();
+  }
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
