@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Dadras 多涡卷三维混沌吸引子 RK4 交互实验室</title>
+<style>
+  body { margin: 0; background: #090d16; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #fb923c; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
+  .bar { display: flex; gap: 12px; flex-wrap: wrap; background: #131c31; padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #050811; border-radius: 12px; border: 1px solid #1e293b; cursor: grab; }
+  .stats { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Dadras 多涡卷三维混沌吸引子 RK4 交互实验室</h1>
+<div class="sub">dx = y - ax + byz, dy = cy - xz + z, dz = dxy - ez（Dadras & Momeni 2009，拖拽画布旋转 3D 视角）</div>
+<div class="bar">
+  <label>a: <input id="pa" type="range" min="2.4" max="3.6" step="0.05" value="3.0"><span id="va">3.00</span></label>
+  <label>b: <input id="pb" type="range" min="2.2" max="3.2" step="0.05" value="2.7"><span id="vb">2.70</span></label>
+  <label>c: <input id="pc" type="range" min="1.3" max="2.1" step="0.05" value="1.7"><span id="vc">1.70</span></label>
+  <label><input id="twin" type="checkbox" checked> 双初值对比 (Δx=1e-4)</label>
+</div>
+<canvas id="cv" width="780" height="520"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let yaw = 0.65, pitch = 0.38, dragging = false, lx = 0, ly = 0;
+
+function deriv(s, p) {
+  const [x, y, z] = s;
+  return [
+    y - p.a * x + p.b * y * z,
+    p.c * y - x * z + z,
+    p.d * x * y - p.e * z
+  ];
+}
+
+function rk4Step(s, dt, p) {
+  const k1 = deriv(s, p);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], p);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], p);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], p);
+  return [
+    s[0] + dt * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]) / 6,
+    s[1] + dt * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]) / 6,
+    s[2] + dt * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]) / 6,
+  ];
+}
+
+function integrate(s0, p, steps=5000, dt=0.008) {
+  let s = s0.slice();
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    s = rk4Step(s, dt, p);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(r) || r > 80) break;
+    if (i >= 500) pts.push(s);
+  }
+  return pts;
+}
+
+function proj(pt) {
+  const [x, y, z] = pt;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cy - y * sy;
+  const y1 = x * sy + y * cy;
+  const y2 = y1 * cp - z * sp;
+  const scale = 15;
+  return [cv.width / 2 + x1 * scale, cv.height / 2 - y2 * scale];
+}
+
+function render() {
+  const p = {
+    a: parseFloat(document.getElementById('pa').value),
+    b: parseFloat(document.getElementById('pb').value),
+    c: parseFloat(document.getElementById('pc').value),
+    d: 2.0, e: 9.0
+  };
+  document.getElementById('va').textContent = p.a.toFixed(2);
+  document.getElementById('vb').textContent = p.b.toFixed(2);
+  document.getElementById('vc').textContent = p.c.toFixed(2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const pts1 = integrate([1.1, 2.1, -2.0], p);
+  ctx.lineWidth = 1.2;
+  for (let i = 1; i < pts1.length; i++) {
+    const a = proj(pts1[i-1]), b = proj(pts1[i]);
+    ctx.strokeStyle = `hsl(${20 + (i / pts1.length) * 160}, 88%, 58%)`;
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  }
+  let maxDiv = 0;
+  if (document.getElementById('twin').checked) {
+    const pts2 = integrate([1.1001, 2.1, -2.0], p);
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    for (let i = 0; i < pts2.length; i++) {
+      const q = proj(pts2[i]);
+      if (i === 0) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
+      if (i < pts1.length) {
+        const d = Math.hypot(pts1[i][0]-pts2[i][0], pts1[i][1]-pts2[i][1], pts1[i][2]-pts2[i][2]);
+        if (d > maxDiv) maxDiv = d;
+      }
+    }
+    ctx.stroke();
+  }
+  document.getElementById('stats').textContent =
+    `有效轨迹点=${pts1.length} | 双初值最大分离=${maxDiv.toFixed(3)} | 参数 a=${p.a}, b=${p.b}, c=${p.c}, d=2.0, e=9.0`;
+}
+
+cv.addEventListener('mousedown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+window.addEventListener('mouseup', () => dragging = false);
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  yaw += (e.clientX - lx) * 0.01;
+  pitch += (e.clientY - ly) * 0.01;
+  lx = e.clientX; ly = e.clientY;
+  render();
+});
+['pa','pb','pc','twin'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

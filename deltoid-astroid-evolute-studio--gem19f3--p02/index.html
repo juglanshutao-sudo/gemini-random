@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Deltoid / Astroid 摆线包络与渐屈线（Evolute）几何工作室</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #f472b6; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .controls { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; background: #1e293b; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; }
+  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #090d16; border-radius: 12px; border: 1px solid #334155; }
+  .stats { margin-top: 8px; font-size: 12px; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Deltoid / Astroid 摆线包络与渐屈线（Evolute）几何工作室</h1>
+<div class="sub">内摆线 x=(R-r)cos t + r cos((R-r)t/r) 与解析渐屈线（曲率中心轨迹）实时包络对照</div>
+<div class="controls">
+  <label>曲线族: <select id="curve">
+    <option value="deltoid">Deltoid 三尖摆线 (k=3)</option>
+    <option value="astroid" selected>Astroid 星形线 (k=4)</option>
+    <option value="pentoid">5-尖内摆线 (k=5)</option>
+    <option value="ellipse">椭圆 + Astroid 渐屈线</option>
+  </select></label>
+  <label>法线束密度: <input id="normals" type="range" min="12" max="120" value="48"><span id="normVal">48</span></label>
+  <label>显示曲率圆位置 t: <input id="tpos" type="range" min="0" max="360" value="42"><span id="tVal">42°</span></label>
+  <label><input id="showEvo" type="checkbox" checked> 显示解析渐屈线</label>
+</div>
+<canvas id="cv" width="760" height="540"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const curveEl = document.getElementById('curve');
+const normEl = document.getElementById('normals');
+const tEl = document.getElementById('tpos');
+const evoEl = document.getElementById('showEvo');
+
+function evalPoint(kind, t) {
+  if (kind === 'ellipse') {
+    const a = 190, b = 120;
+    const x = a * Math.cos(t), y = b * Math.sin(t);
+    const dx = -a * Math.sin(t), dy = b * Math.cos(t);
+    const ddx = -a * Math.cos(t), ddy = -b * Math.sin(t);
+    return {x, y, dx, dy, ddx, ddy};
+  }
+  const k = kind === 'deltoid' ? 3 : (kind === 'astroid' ? 4 : 5);
+  const R = kind === 'deltoid' ? 78 : (kind === 'astroid' ? 115 : 138), r = R / k;
+  const m = (R - r) / r; // k - 1
+  const x = (R - r) * Math.cos(t) + r * Math.cos(m * t);
+  const y = (R - r) * Math.sin(t) - r * Math.sin(m * t);
+  const dx = -(R - r) * Math.sin(t) - r * m * Math.sin(m * t);
+  const dy = (R - r) * Math.cos(t) - r * m * Math.cos(m * t);
+  const ddx = -(R - r) * Math.cos(t) - r * m * m * Math.cos(m * t);
+  const ddy = -(R - r) * Math.sin(t) + r * m * m * Math.sin(m * t);
+  return {x, y, dx, dy, ddx, ddy};
+}
+
+function evolute(p) {
+  const denom = p.dx * p.ddy - p.dy * p.ddx;
+  if (Math.abs(denom) < 1e-6) return null;
+  const spd2 = p.dx * p.dx + p.dy * p.dy;
+  const ex = p.x - p.dy * spd2 / denom;
+  const ey = p.y + p.dx * spd2 / denom;
+  const radius = Math.pow(spd2, 1.5) / Math.abs(denom);
+  return {ex, ey, radius};
+}
+
+function draw() {
+  const kind = curveEl.value;
+  const nNorm = parseInt(normEl.value, 10);
+  const tDeg = parseInt(tEl.value, 10);
+  document.getElementById('normVal').textContent = nNorm;
+  document.getElementById('tVal').textContent = tDeg + '°';
+  const cx = cv.width / 2, cy = cv.height / 2;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Draw normal family (envelope forms the evolute!)
+  ctx.lineWidth = 0.9;
+  for (let i = 0; i < nNorm; i++) {
+    const t = (i / nNorm) * Math.PI * 2 + 0.013;
+    const p = evalPoint(kind, t);
+    const ev = evolute(p);
+    if (!ev || ev.radius > 1200) continue;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.beginPath();
+    ctx.moveTo(cx + p.x, cy - p.y);
+    ctx.lineTo(cx + ev.ex, cy - ev.ey);
+    ctx.stroke();
+  }
+
+  // Draw base curve
+  ctx.strokeStyle = '#f472b6';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  const steps = 480;
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const p = evalPoint(kind, t);
+    if (i === 0) ctx.moveTo(cx + p.x, cy - p.y);
+    else ctx.lineTo(cx + p.x, cy - p.y);
+  }
+  ctx.stroke();
+
+  // Draw evolute curve
+  if (evoEl.checked) {
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.8;
+    let penDown = false;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (i / steps) * Math.PI * 2 + 0.004;
+      const p = evalPoint(kind, t);
+      const ev = evolute(p);
+      if (!ev || Math.hypot(ev.ex, ev.ey) > 650) { penDown = false; continue; }
+      if (!penDown) { ctx.moveTo(cx + ev.ex, cy - ev.ey); penDown = true; }
+      else ctx.lineTo(cx + ev.ex, cy - ev.ey);
+    }
+    ctx.stroke();
+  }
+
+  // Draw osculating circle at tDeg
+  const t0 = (tDeg * Math.PI) / 180 + 0.005;
+  const p0 = evalPoint(kind, t0);
+  const ev0 = evolute(p0);
+  if (ev0 && ev0.radius < 450) {
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(cx + ev0.ex, cy - ev0.ey, ev0.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath(); ctx.arc(cx + p0.x, cy - p0.y, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(cx + ev0.ex, cy - ev0.ey, 4.5, 0, Math.PI * 2); ctx.fill();
+    document.getElementById('stats').textContent =
+      `曲线=${kind} | 采样角 t=${tDeg}° | 曲率半径 ρ=${ev0.radius.toFixed(2)} px | 曲率中心=(${ev0.ex.toFixed(1)}, ${ev0.ey.toFixed(1)})`;
+  } else {
+    document.getElementById('stats').textContent = `曲线=${kind} | 当前点接近尖点（曲率趋于无穷）`;
+  }
+}
+
+[curveEl, normEl, tEl, evoEl].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 288 / 288，探索 72，真实需求 90）
+## 作品总览（已完成 304 / 304，探索 76，真实需求 95）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -155,6 +155,22 @@
 | P14 | `Thomas 循环对称耗散吸引子与 Hopf 分岔实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `thomas-cyclically-symmetric-attractor--gem18e5--p14/` |
 | P15 | `探索研发：最大流 Dinic vs Edmonds-Karp vs Capacity Scaling vs DFS FF 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `maxflow-dinic-vs-edmonds-karp-lab--gem18e5--p15/` |
 | P16 | `Splay Tree 自调整伸展树引擎（Zipf 工作集局部性与 Split/Join）` | G (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `splay-tree-self-adjusting-engine--gem18e5--p16/` |
+| P01 | `Lévy C-Curve L-System 连续分形曲线工作室` | A (分形几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `levy-c-curve-fractal-studio--gem19f3--p01/` |
+| P02 | `Deltoid / Astroid 摆线包络与渐屈线（Evolute）几何工作室` | A (分形几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `deltoid-astroid-evolute-studio--gem19f3--p02/` |
+| P03 | `Futoshiki 不等式拉丁方谜题与精确约束求解实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `futoshiki-inequality-puzzle-lab--gem19f3--p03/` |
+| P04 | `Skyscrapers 摩天大楼视线谜题与精确回溯求解实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `skyscrapers-visibility-puzzle-lab--gem19f3--p04/` |
+| P05 | `Varnish VCL 缓存投毒与 PURGE ACL 安全审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `varnish-vcl-cache-sec-auditor--gem19f3--p05/` |
+| P06 | `RabbitMQ 配置默认账户、TLS 与管理端口安全审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `rabbitmq-conf-sec-auditor--gem19f3--p06/` |
+| P07 | `MySQL / MariaDB my.cnf 安全加固配置审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `mysql-mycnf-sec-hardening-auditor--gem19f3--p07/` |
+| P08 | `RFC 4515 LDAP 查询过滤器离线语法树解析与注入风险调试器` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `ldap-filter-injection-sec-debugger--gem19f3--p08/` |
+| P09 | `Aizawa 环面三维混沌吸引子 RK4 积分与发散实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `aizawa-torus-chaos-attractor-lab--gem19f3--p09/` |
+| P10 | `Apache Kafka server.properties 监听与 ACL 安全审计器 CLI` | C (DevSecOps 与工程安全审计) | 需求 | V3 | 已完成 | 1 | `kafka-server-props-sec-auditor--gem19f3--p10/` |
+| P11 | `探索研发：32 位整数排序 LSD Radix Sort vs 3-Way Quicksort vs Merge Sort vs Heap Sort 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `radix-sort-vs-quicksort-mergesort-lab--gem19f3--p11/` |
+| P12 | `探索研发：稀疏对称正定方程组 Jacobi vs Gauss-Seidel vs SOR vs Conjugate Gradient 收敛基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `linear-solve-cg-vs-jacobi-sor-lab--gem19f3--p12/` |
+| P13 | `探索研发：有向图强连通分量 (SCC) Tarjan vs Kosaraju vs Gabow 遍历与耗时基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `scc-tarjan-vs-kosaraju-pathbased-lab--gem19f3--p13/` |
+| P14 | `Dadras 多涡卷三维混沌吸引子 RK4 交互实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `dadras-multiscroll-attractor-lab--gem19f3--p14/` |
+| P15 | `探索研发：全源最短路 (APSP) Floyd-Warshall vs Johnson vs N×Dijkstra 稀疏/稠密图基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `apsp-floyd-warshall-vs-johnson-dijkstra-lab--gem19f3--p15/` |
+| P16 | `Pairing Heap 配对堆（Two-Pass Merge + Decrease-Key + Meld）核心引擎` | G (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `pairing-heap-decrease-key-engine--gem19f3--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

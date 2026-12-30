@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "varnish-vcl-cache-sec-auditor--gem19f3--p05",
+  "batch_id": "20261230-gem-19f3",
+  "name": "Varnish VCL 缓存投毒与 PURGE ACL 安全审计器 CLI",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "varnish_sec_audit.py",
+  "summary": "零依赖离线 Varnish VCL 安全审计 CLI（规则 VAR-001 至 VAR-006），采用字符串感知单遍词法分析器检测无 ACL 保护的 PURGE/BAN、Web 缓存投毒头、全网 ACL、认证响应误缓存与通配后端。",
+  "references": [
+    {
+      "title": "Varnish Cache Official VCL Reference & Security Guide",
+      "url": "https://varnish-cache.org/docs/trunk/users-guide/vcl.html"
+    },
+    {
+      "title": "PortSwigger Research — Practical Web Cache Poisoning",
+      "url": "https://portswigger.net/research/practical-web-cache-poisoning"
+    },
+    {
+      "title": "Varnish Purging & ACL Best Practices",
+      "url": "https://varnish-cache.org/docs/trunk/users-guide/purging.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 288 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-19f3。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（CRITICAL）：V1 块提取被字符串内的 '}' 截断；VAR-001 全局搜索 client.ip ~ 易被无关分支绕过且漏报正则 req.method ~ \"PURGE|BAN\"；VAR-002 单个 unset 可掩盖其它投毒头；VAR-003 漏报 ::0/0；同名 sub 被覆盖；VAR-004 仅匹配 Authorization 出现未校验 return(pass)。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重写为字符串感知单遍词法分析器（支持 \"...\" 与 {\"...\"}）、拼接同名 sub 块、在 PURGE/BAN 分支内校验 client.ip ~、逐头检测缓存投毒、用 ipaddress 校验 prefixlen<=1 ACL、要求 Authorization 分支显式 return(pass) 并补齐 :: 后端检查；--self-test PASS（bad=6, good=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Varnish 作为边缘反向代理，若 PURGE/BAN 缺失 ACL 保护或未清理 X-Forwarded-Host 等非键控头，将直接引发 Web 缓存投毒与未授权清缓存 DoS（PortSwigger 经典高危面），离线 VCL CI 审计是高频工程刚需。"
+}

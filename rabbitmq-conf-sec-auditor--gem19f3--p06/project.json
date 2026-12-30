@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "rabbitmq-conf-sec-auditor--gem19f3--p06",
+  "batch_id": "20261230-gem-19f3",
+  "name": "RabbitMQ 配置默认账户、TLS 与管理端口安全审计器 CLI",
+  "category": "C",
+  "category_name": "DevSecOps 与工程安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "rabbitmq_sec_audit.py",
+  "summary": "零依赖离线 RabbitMQ rabbitmq.conf 安全审计 CLI（规则 RMQ-001 至 RMQ-006），基于 ipaddress 校验远程 guest 登录、非回环明文 AMQP 端口、TLS 对端证书校验、弱协议版本、硬编码密码与管理 HTTP 暴露。",
+  "references": [
+    {
+      "title": "RabbitMQ Official Production Checklist & Access Control",
+      "url": "https://www.rabbitmq.com/docs/access-control"
+    },
+    {
+      "title": "RabbitMQ Official TLS Support Documentation",
+      "url": "https://www.rabbitmq.com/docs/ssl"
+    },
+    {
+      "title": "CIS / NIST Message Broker Hardening Guidance",
+      "url": "https://www.rabbitmq.com/docs/production-checklist"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 288 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-19f3。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2（MAJOR）：V1 中 RMQ-002 漏报 [::]:5672 与局域网 IP 且误报 ::1:5672；RMQ-003 把 listeners.ssl.default=none 当作已启 TLS 且未检 fail_if_no_peer_cert=false；RMQ-004 漏报 tlsv1.0；RMQ-001 漏报 loopback_users=none；RMQ-006 在同时配 SSL 端口时漏报明文 management.tcp.port。"
+    },
+    {
+      "stage": "V3",
+      "summary": "引入 ipaddress.ip_address.is_loopback 精确判定 IPv4/IPv6 监听暴露、严格过滤 listeners.ssl=none 并补齐 fail_if_no_peer_cert 检查、纳入 tlsv1.0/sslv2 与 loopback_users=none、无条件审计暴露的 management.tcp.port；--self-test PASS（bad=6, good=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "RabbitMQ 生产部署中远程开放默认 guest、暴露未加密 5672/15672 端口或禁用 TLS 对端校验是常见高危配置缺陷，离线静态校验可在发布前拦截风险。"
+}

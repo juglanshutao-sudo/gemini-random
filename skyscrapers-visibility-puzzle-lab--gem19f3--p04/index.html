@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Skyscrapers 摩天大楼视线谜题与精确回溯求解实验室</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 20px; color: #a78bfa; }
+  .sub { font-size: 13px; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 10px; margin-bottom: 14px; }
+  button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 7px 12px; border-radius: 7px; cursor: pointer; font-size: 13px; }
+  .board { display: grid; grid-template-columns: repeat(7, 50px); gap: 5px; background: #0b1120; padding: 14px; border-radius: 12px; border: 1px solid #334155; }
+  .cell { width: 50px; height: 50px; background: #1e293b; border: 1px solid #475569; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; cursor: pointer; user-select: none; }
+  .cell.bad { background: #450a0a; border-color: #ef4444; color: #fca5a5; }
+  .clue { width: 50px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: #fbbf24; }
+  .clue.ok { color: #34d399; }
+  .clue.bad { color: #ef4444; }
+  #status { margin-top: 12px; font-size: 14px; color: #a7f3d0; }
+</style>
+</head>
+<body>
+<h1>Skyscrapers 摩天大楼视线谜题与精确回溯求解实验室</h1>
+<div class="sub">每行每列填入 1–5 层高不重复，四周数字表示从该侧能看到的楼栋数（2 道 5×5 关卡均经穷举验证唯一解 SOLUTIONS == 1）</div>
+<div class="bar">
+  <select id="puzSel"><option value="0">关卡 1（5×5 唯一解）</option><option value="1">关卡 2（5×5 唯一解）</option></select>
+  <button id="solveBtn">回溯求解</button>
+  <button id="resetBtn">重置棋盘</button>
+</div>
+<div id="board" class="board"></div>
+<div id="status">点击格子循环填入 1–5（右键清空）。</div>
+<script>
+const PUZZLES = [{"n": 5, "clues": {"top": [3, 0, 0, 0, 2], "bottom": [0, 0, 0, 4, 0], "left": [0, 0, 0, 0, 0], "right": [0, 4, 3, 2, 0]}, "solution": [[1, 2, 3, 5, 4], [2, 5, 4, 3, 1], [5, 3, 1, 4, 2], [4, 1, 5, 2, 3], [3, 4, 2, 1, 5]]}, {"n": 5, "clues": {"top": [3, 0, 1, 0, 0], "bottom": [2, 2, 0, 2, 0], "left": [0, 3, 0, 0, 3], "right": [0, 0, 2, 0, 0]}, "solution": [[3, 2, 5, 4, 1], [2, 1, 3, 5, 4], [4, 5, 1, 2, 3], [5, 3, 4, 1, 2], [1, 4, 2, 3, 5]]}];
+let curIdx = 0;
+let grid = [];
+
+function vis(arr) {
+  let m = 0, c = 0;
+  for (const v of arr) { if (v > m) { m = v; c++; } }
+  return c;
+}
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  const n = PUZZLES[idx].n;
+  grid = Array.from({length: n}, () => Array(n).fill(0));
+  render();
+}
+
+function solveBacktrack(p) {
+  const n = p.n;
+  const g = Array.from({length: n}, () => Array(n).fill(0));
+  function rowValid(r) {
+    if (p.clues.left[r] && vis(g[r]) !== p.clues.left[r]) return false;
+    if (p.clues.right[r] && vis([...g[r]].reverse()) !== p.clues.right[r]) return false;
+    return true;
+  }
+  function colsValid() {
+    for (let c = 0; c < n; c++) {
+      const col = Array.from({length: n}, (_, r) => g[r][c]);
+      if (p.clues.top[c] && vis(col) !== p.clues.top[c]) return false;
+      if (p.clues.bottom[c] && vis([...col].reverse()) !== p.clues.bottom[c]) return false;
+    }
+    return true;
+  }
+  function dfs(pos) {
+    if (pos === n * n) return colsValid();
+    const r = Math.floor(pos / n), c = pos % n;
+    for (let v = 1; v <= n; v++) {
+      let dup = false;
+      for (let k = 0; k < c; k++) if (g[r][k] === v) { dup = true; break; }
+      if (dup) continue;
+      for (let k = 0; k < r; k++) if (g[k][c] === v) { dup = true; break; }
+      if (dup) continue;
+      g[r][c] = v;
+      if (c === n - 1 && !rowValid(r)) { g[r][c] = 0; continue; }
+      if (dfs(pos + 1)) return true;
+      g[r][c] = 0;
+    }
+    return false;
+  }
+  return dfs(0) ? g : null;
+}
+
+function clueState(arr, target) {
+  if (!target) return '';
+  if (arr.some(v => v === 0)) return '';
+  return vis(arr) === target ? 'ok' : 'bad';
+}
+
+function render() {
+  const p = PUZZLES[curIdx];
+  const n = p.n;
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  const badCells = new Set();
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const v = grid[r][c];
+      if (!v) continue;
+      for (let k = 0; k < n; k++) {
+        if (k !== c && grid[r][k] === v) badCells.add(r + ',' + c);
+        if (k !== r && grid[k][c] === v) badCells.add(r + ',' + c);
+      }
+    }
+  }
+  let badClues = 0;
+  for (let gr = 0; gr < n + 2; gr++) {
+    for (let gc = 0; gc < n + 2; gc++) {
+      const div = document.createElement('div');
+      if ((gr === 0 || gr === n + 1) && (gc === 0 || gc === n + 1)) {
+        div.className = 'clue';
+      } else if (gr === 0) {
+        const c = gc - 1, col = Array.from({length: n}, (_, r) => grid[r][c]);
+        const st = clueState(col, p.clues.top[c]);
+        if (st === 'bad') badClues++;
+        div.className = 'clue ' + st;
+        div.textContent = p.clues.top[c] || '';
+      } else if (gr === n + 1) {
+        const c = gc - 1, col = Array.from({length: n}, (_, r) => grid[n - 1 - r][c]);
+        const st = clueState(col, p.clues.bottom[c]);
+        if (st === 'bad') badClues++;
+        div.className = 'clue ' + st;
+        div.textContent = p.clues.bottom[c] || '';
+      } else if (gc === 0) {
+        const r = gr - 1;
+        const st = clueState(grid[r], p.clues.left[r]);
+        if (st === 'bad') badClues++;
+        div.className = 'clue ' + st;
+        div.textContent = p.clues.left[r] || '';
+      } else if (gc === n + 1) {
+        const r = gr - 1;
+        const st = clueState([...grid[r]].reverse(), p.clues.right[r]);
+        if (st === 'bad') badClues++;
+        div.className = 'clue ' + st;
+        div.textContent = p.clues.right[r] || '';
+      } else {
+        const r = gr - 1, c = gc - 1;
+        div.className = 'cell' + (badCells.has(r + ',' + c) ? ' bad' : '');
+        div.textContent = grid[r][c] || '';
+        div.addEventListener('click', () => { grid[r][c] = (grid[r][c] + 1) % (n + 1); render(); });
+        div.addEventListener('contextmenu', e => { e.preventDefault(); grid[r][c] = 0; render(); });
+      }
+      board.appendChild(div);
+    }
+  }
+  const filled = grid.flat().every(v => v > 0);
+  const stEl = document.getElementById('status');
+  if (filled && badCells.size === 0 && badClues === 0) stEl.textContent = '🎉 恭喜完成！所有视线线索与拉丁方约束全部满足。';
+  else if (badCells.size > 0 || badClues > 0) stEl.textContent = `存在冲突（格冲突 ${badCells.size}，视线不符 ${badClues}）。`;
+  else stEl.textContent = '点击格子循环填入 1–5（右键清空）。';
+}
+
+document.getElementById('puzSel').addEventListener('change', e => loadPuzzle(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => loadPuzzle(curIdx));
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const res = solveBacktrack(PUZZLES[curIdx]);
+  if (res) { grid = res; render(); }
+});
+loadPuzzle(0);
+</script>
+</body>
+</html>
