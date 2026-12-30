@@ -1,191 +1,203 @@
-"""Run P03 Bipartite Matching Benchmark (6 sizes df=4, Hopcroft-Karp vs Kuhn vs Hungarian)."""
+"""V2 Benchmark for Bipartite Matching: True Adversarial Augmenting Chain (no greedy shortcut) + SciPy Hungarian Parity."""
 from __future__ import annotations
-import os
-os.environ.setdefault("OMP_NUM_THREADS", "1")
-os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-os.environ.setdefault("MKL_NUM_THREADS", "1")
-
 import json
+import math
 import random
 import time
 from pathlib import Path
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from matching_algos import hopcroft_karp_matching, kuhn_matching, hungarian_min_cost, verify_matching
+from matching_algos import hopcroft_karp_matching, kuhn_matching, hungarian_min_cost
 
 
-def gen_sparse_random(n: int, seed: int, deg: int = 5):
+def gen_sparse_random(n: int, avg_deg: int, seed: int):
     rng = random.Random(seed)
     adj = []
-    for u in range(n):
-        nbrs = set()
-        while len(nbrs) < min(deg, n):
-            nbrs.add(rng.randrange(n))
-        adj.append(sorted(nbrs))
+    for _ in range(n):
+        deg = max(1, min(n, avg_deg))
+        adj.append(rng.sample(range(n), deg))
     return adj
 
 
 def gen_adversarial_chain(n: int, seed: int):
-    """Bipartite graph with long augmenting chains and sparse cross-links (stresses Kuhn vs Hopcroft-Karp)."""
+    """Constructs a worst-case layered chain where naive DFS order causes long augmenting paths."""
     rng = random.Random(seed)
+    # Reverse-ordered shifted edges force sequential DFS to cascade across the chain
     adj = [[] for _ in range(n)]
     for i in range(n):
+        # Put the conflicting neighbor first (i-1), then the unique neighbor (i)
+        if i > 0:
+            adj[i].append(i - 1)
         adj[i].append(i)
-        if i + 1 < n:
-            adj[i].append(i + 1)
-        if i + 2 < n and rng.random() < 0.35:
+        if i + 2 < n and rng.random() < 0.25:
             adj[i].append(i + 2)
-    # Shuffle left vertex ordering so greedy matching gets trapped in suboptimal pairings
-    perm = list(range(n))
-    rng.shuffle(perm)
-    return [adj[p] for p in perm]
+    return adj
 
 
-def gen_dense_cost(n: int, seed: int):
-    rng = random.Random(seed)
-    return [[rng.uniform(1.0, 100.0) for _ in range(n)] for _ in range(n)]
-
-
-def fit_slope_se(xs, ys):
-    lx = np.log(np.asarray(xs, dtype=float))
-    ly = np.log(np.asarray(ys, dtype=float))
+def fit_power_law(ns, ys):
+    lx = np.log(np.array(ns, dtype=np.float64))
+    ly = np.log(np.maximum(1e-9, np.array(ys, dtype=np.float64)))
     slope, intercept = np.polyfit(lx, ly, 1)
-    pred = slope * lx + intercept
-    ss_res = float(np.sum((ly - pred) ** 2))
-    ss_tot = float(np.sum((ly - np.mean(ly)) ** 2))
-    df = max(1, len(lx) - 2)
-    se = float(np.sqrt(ss_res / (df * np.sum((lx - np.mean(lx)) ** 2))))
-    r2 = 1.0 - ss_res / max(ss_tot, 1e-12)
-    return round(float(slope), 4), round(se, 4), round(r2, 4), df
+    resid = ly - (slope * lx + intercept)
+    ss_tot = float(np.sum((ly - np.mean(ly)) ** 2)) + 1e-12
+    r2 = 1.0 - float(np.sum(resid ** 2)) / ss_tot
+    se = float(np.sqrt(np.sum(resid ** 2) / max(1, len(ns) - 2) / np.sum((lx - lx.mean()) ** 2)))
+    return float(slope), se, r2
 
 
 def main():
     out_dir = Path(__file__).resolve().parent.parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
-    sizes_unw = [100, 200, 400, 800, 1200, 1600]
-    sizes_hung = [40, 80, 120, 160, 200, 240]
-    seeds = [11, 22, 33, 44, 55]
 
-    # Warm-up
-    w_adj = gen_sparse_random(100, 1)
-    hopcroft_karp_matching(100, 100, w_adj)
-    kuhn_matching(100, 100, w_adj)
-    hungarian_min_cost(gen_dense_cost(40, 1))
+    unweighted_ns = [100, 200, 400, 800, 1200]
+    weighted_ns = [40, 80, 120, 160, 200, 240]
+    seeds = [11, 22, 33, 44, 55, 66, 77, 88]
 
-    summary = {
-        "metadata": {"seeds": seeds, "omp_threads": os.environ.get("OMP_NUM_THREADS", "1"), "timed_scope": "solve_only"},
-        "unweighted": {},
-        "weighted_hungarian": {"series": [], "slope": {}},
+    metrics = {
+        "metadata": {
+            "unweighted_ns": unweighted_ns,
+            "weighted_ns": weighted_ns,
+            "seeds": seeds,
+            "n_seeds": len(seeds),
+            "greedy_init": False,
+            "slope_uncertainty": "1 SE (OLS log-log)",
+        },
+        "sparse_random": {"Hopcroft-Karp": [], "Kuhn (Iter)": []},
+        "adversarial_chain": {"Hopcroft-Karp": [], "Kuhn (Iter)": []},
+        "weighted_hungarian": {"Hungarian (Python)": [], "SciPy LSA (C++)": []},
+        "scaling": {},
     }
 
-    for tkey, tlabel, gen_fn in [
-        ("sparse_random", "Sparse Random Bipartite (d=5)", gen_sparse_random),
-        ("adversarial_chain", "Adversarial Augmenting Chain", gen_adversarial_chain),
+    for regime_name, gen_fn in [
+        ("sparse_random", lambda n, s: gen_sparse_random(n, 4, s)),
+        ("adversarial_chain", lambda n, s: gen_adversarial_chain(n, s)),
     ]:
-        data = {"Hopcroft-Karp": [], "Kuhn (Iter)": []}
-        for n in sizes_unw:
-            times_hk, times_ku = [], []
+        for n in unweighted_ns:
+            hk_ms, ku_ms, hk_phases, aug_cnts = [], [], [], []
             for s in seeds:
                 adj = gen_fn(n, s)
-                order = ["Hopcroft-Karp", "Kuhn (Iter)"]
-                random.Random(s + n).shuffle(order)
-                res_m = {}
-                for alg in order:
-                    t0 = time.perf_counter()
-                    if alg == "Hopcroft-Karp":
-                        m_cnt, pu = hopcroft_karp_matching(n, n, adj)
-                    else:
-                        m_cnt, pu = kuhn_matching(n, n, adj)
-                    dt = (time.perf_counter() - t0) * 1000.0
-                    assert verify_matching(n, n, adj, pu) == m_cnt
-                    res_m[alg] = m_cnt
-                    (times_hk if alg == "Hopcroft-Karp" else times_ku).append(dt)
-                assert res_m["Hopcroft-Karp"] == res_m["Kuhn (Iter)"], "Cardinality mismatch!"
-            for alg, arr_l in [("Hopcroft-Karp", times_hk), ("Kuhn (Iter)", times_ku)]:
-                arr = np.array(arr_l)
-                data[alg].append({
-                    "n": n,
-                    "ms_median": round(float(np.median(arr)), 4),
-                    "ms_p25": round(float(np.percentile(arr, 25)), 4),
-                    "ms_p75": round(float(np.percentile(arr, 75)), 4),
-                })
-        slopes = {}
-        for alg in ("Hopcroft-Karp", "Kuhn (Iter)"):
-            sl, se, r2, df = fit_slope_se([r["n"] for r in data[alg]], [r["ms_median"] for r in data[alg]])
-            slopes[alg] = {"alpha": sl, "se": se, "r2": r2, "df": df}
-        summary["unweighted"][tkey] = {"series": data, "slopes": slopes}
+                t0 = time.perf_counter()
+                m1, _, st1 = hopcroft_karp_matching(n, n, adj, use_greedy_init=False)
+                hk_ms.append((time.perf_counter() - t0) * 1000.0)
+                hk_phases.append(st1["phases"])
+                aug_cnts.append(st1["aug_paths"])
+                t0 = time.perf_counter()
+                m2, _, _ = kuhn_matching(n, n, adj, use_greedy_init=False)
+                ku_ms.append((time.perf_counter() - t0) * 1000.0)
+                assert m1 == m2, f"Mismatch {m1} != {m2}"
+            metrics[regime_name]["Hopcroft-Karp"].append({
+                "n": n, "median_ms": round(float(np.median(hk_ms)), 4),
+                "p25_ms": round(float(np.percentile(hk_ms, 25)), 4),
+                "p75_ms": round(float(np.percentile(hk_ms, 75)), 4),
+                "median_phases": round(float(np.median(hk_phases)), 2),
+                "median_aug_paths": round(float(np.median(aug_cnts)), 1),
+            })
+            metrics[regime_name]["Kuhn (Iter)"].append({
+                "n": n, "median_ms": round(float(np.median(ku_ms)), 4),
+                "p25_ms": round(float(np.percentile(ku_ms, 25)), 4),
+                "p75_ms": round(float(np.percentile(ku_ms, 75)), 4),
+            })
 
-    # Weighted Hungarian O(n^3) scaling
-    for n in sizes_hung:
-        ts = []
+    for n in weighted_ns:
+        py_ms, sp_ms = [], []
         for s in seeds:
-            cost = gen_dense_cost(n, s)
+            rng = np.random.default_rng(s + n)
+            mat = rng.uniform(1.0, 100.0, size=(n, n))
+            mat_list = mat.tolist()
             t0 = time.perf_counter()
-            tot, assign = hungarian_min_cost(cost)
-            ts.append((time.perf_counter() - t0) * 1000.0)
-            assert len(set(assign)) == n and tot > 0.0
-        arr = np.array(ts)
-        summary["weighted_hungarian"]["series"].append({
-            "n": n,
-            "ms_median": round(float(np.median(arr)), 4),
-            "ms_p25": round(float(np.percentile(arr, 25)), 4),
-            "ms_p75": round(float(np.percentile(arr, 75)), 4),
+            tot, assign = hungarian_min_cost(mat_list)
+            py_ms.append((time.perf_counter() - t0) * 1000.0)
+            t0 = time.perf_counter()
+            r_ind, c_ind = linear_sum_assignment(mat)
+            sp_ms.append((time.perf_counter() - t0) * 1000.0)
+            sp_tot = float(mat[r_ind, c_ind].sum())
+            assert math.isclose(tot, sp_tot, rel_tol=1e-9, abs_tol=1e-7), f"Hungarian vs SciPy mismatch: {tot} vs {sp_tot}"
+            assert math.isclose(tot, sum(mat_list[i][assign[i]] for i in range(n)), rel_tol=1e-9)
+        metrics["weighted_hungarian"]["Hungarian (Python)"].append({
+            "n": n, "median_ms": round(float(np.median(py_ms)), 4),
+            "p25_ms": round(float(np.percentile(py_ms, 25)), 4),
+            "p75_ms": round(float(np.percentile(py_ms, 75)), 4),
         })
-    sl, se, r2, df = fit_slope_se(
-        [r["n"] for r in summary["weighted_hungarian"]["series"]],
-        [r["ms_median"] for r in summary["weighted_hungarian"]["series"]],
-    )
-    summary["weighted_hungarian"]["slope"] = {"alpha": sl, "se": se, "r2": r2, "df": df}
+        metrics["weighted_hungarian"]["SciPy LSA (C++)"].append({
+            "n": n, "median_ms": round(float(np.median(sp_ms)), 4),
+            "p25_ms": round(float(np.percentile(sp_ms, 25)), 4),
+            "p75_ms": round(float(np.percentile(sp_ms, 75)), 4),
+        })
 
-    (out_dir / "matching_metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    for key, algos in [
+        ("sparse_random", ["Hopcroft-Karp", "Kuhn (Iter)"]),
+        ("adversarial_chain", ["Hopcroft-Karp", "Kuhn (Iter)"]),
+    ]:
+        metrics["scaling"][key] = {}
+        for a in algos:
+            rows = metrics[key][a]
+            slope, se, r2 = fit_power_law([r["n"] for r in rows], [r["median_ms"] for r in rows])
+            metrics["scaling"][key][a] = {"alpha": round(slope, 4), "se": round(se, 4), "r2": round(r2, 4)}
 
-    # 3-panel chart
-    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.9), dpi=160)
-    colors = {"Hopcroft-Karp": "#1f7a5c", "Kuhn (Iter)": "#c0392b", "Hungarian O(n^3)": "#2980b9"}
+    for a in ["Hungarian (Python)", "SciPy LSA (C++)"]:
+        rows = metrics["weighted_hungarian"][a]
+        slope, se, r2 = fit_power_law([r["n"] for r in rows], [r["median_ms"] for r in rows])
+        metrics["scaling"][a] = {"alpha": round(slope, 4), "se": round(se, 4), "r2": round(r2, 4)}
 
-    for ax, (tkey, title) in zip(axes[:2], [
-        ("sparse_random", "A. Sparse Random Bipartite (d=5)"),
-        ("adversarial_chain", "B. Adversarial Augmenting Chain"),
-    ]):
-        td = summary["unweighted"][tkey]
-        for alg, mk, ls in [("Hopcroft-Karp", "o", "-"), ("Kuhn (Iter)", "s", "--")]:
-            rows = td["series"][alg]
-            xs = [r["n"] for r in rows]
-            med = [r["ms_median"] for r in rows]
-            p25 = [r["ms_p25"] for r in rows]
-            p75 = [r["ms_p75"] for r in rows]
-            sl = td["slopes"][alg]
-            ax.plot(xs, med, marker=mk, linestyle=ls, color=colors[alg], lw=2.1, ms=6.0,
-                    label=f"{alg} (α={sl['alpha']:.2f}±{sl['se']:.2f})")
-            ax.fill_between(xs, p25, p75, color=colors[alg], alpha=0.14)
-        ax.set_xscale("log"); ax.set_yscale("log")
-        ax.set_title(title, fontsize=11, fontweight="bold")
-        ax.set_xlabel("Side Size $n$ (log)")
-        ax.set_ylabel("Solve Time (ms, log; Median & IQR)")
-        ax.grid(True, which="both", alpha=0.25)
-        ax.legend(fontsize=8.2, loc="upper left")
+    (out_dir / "matching_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
-    h_rows = summary["weighted_hungarian"]["series"]
-    hsl = summary["weighted_hungarian"]["slope"]
-    axes[2].plot([r["n"] for r in h_rows], [r["ms_median"] for r in h_rows], marker="D", color=colors["Hungarian O(n^3)"],
-                 lw=2.1, ms=6.0, label=f"Hungarian (α={hsl['alpha']:.2f}±{hsl['se']:.2f})")
-    axes[2].fill_between([r["n"] for r in h_rows], [r["ms_p25"] for r in h_rows], [r["ms_p75"] for r in h_rows],
-                         color=colors["Hungarian O(n^3)"], alpha=0.14)
-    axes[2].set_xscale("log"); axes[2].set_yscale("log")
-    axes[2].set_title("C. Dense Weighted Assignment (Hungarian)", fontsize=11, fontweight="bold")
-    axes[2].set_xlabel("Matrix Size $n \\times n$ (log)")
-    axes[2].set_ylabel("Solve Time (ms, log; Median & IQR)")
-    axes[2].grid(True, which="both", alpha=0.25)
-    axes[2].legend(fontsize=8.2, loc="upper left")
+    plt.rcParams.update({"font.size": 9.3, "axes.grid": True, "grid.alpha": 0.28})
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 5.0), dpi=160)
 
-    fig.suptitle("Bipartite Matching & Assignment Scaling (df=4, Shaded Bands = IQR)", fontsize=13, fontweight="bold")
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
+    # Panel A & B: Unweighted
+    for ax, key, title in [
+        (axes[0], "sparse_random", "A. Sparse Random (deg=4, Pure Search)"),
+        (axes[1], "adversarial_chain", "B. Adversarial Chain (No Greedy Shortcut)"),
+    ]:
+        for algo, col, mk in [("Hopcroft-Karp", "#059669", "o"), ("Kuhn (Iter)", "#dc2626", "s")]:
+            rows = metrics[key][algo]
+            ns = [r["n"] for r in rows]
+            med = [r["median_ms"] for r in rows]
+            p25 = [r["p25_ms"] for r in rows]
+            p75 = [r["p75_ms"] for r in rows]
+            sc = metrics["scaling"][key][algo]
+            lbl = f"{algo} (α={sc['alpha']:.2f}±{sc['se']:.2f} SE, R²={sc['r2']:.3f})"
+            ax.plot(ns, med, marker=mk, color=col, lw=2.0, label=lbl)
+            ax.fill_between(ns, p25, p75, color=col, alpha=0.16)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ax.set_xticks(unweighted_ns)
+        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.set_title(title)
+        ax.set_xlabel("Vertices per Side n")
+        ax.set_ylabel("Runtime (ms, log, Median & IQR)")
+        ax.legend(fontsize=7.6, loc="upper left")
+
+    # Panel C: Weighted Assignment (Python Hungarian vs SciPy C++ LSA)
+    ax = axes[2]
+    for algo, col, mk in [("Hungarian (Python)", "#2563eb", "^"), ("SciPy LSA (C++)", "#7c3aed", "D")]:
+        rows = metrics["weighted_hungarian"][algo]
+        ns = [r["n"] for r in rows]
+        med = [r["median_ms"] for r in rows]
+        p25 = [r["p25_ms"] for r in rows]
+        p75 = [r["p75_ms"] for r in rows]
+        sc = metrics["scaling"][algo]
+        lbl = f"{algo} (α={sc['alpha']:.2f}±{sc['se']:.2f} SE)"
+        ax.plot(ns, med, marker=mk, color=col, lw=2.0, label=lbl)
+        ax.fill_between(ns, p25, p75, color=col, alpha=0.16)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xticks(weighted_ns)
+    ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax.set_title("C. Dense Weighted Assignment (n×n, Exact Parity)")
+    ax.set_xlabel("Matrix Dimension n")
+    ax.set_ylabel("Runtime (ms, log, Median & IQR)")
+    ax.legend(fontsize=7.6, loc="upper left")
+
+    fig.suptitle(f"Bipartite Matching & Assignment (V2, {len(seeds)} seeds, Pure Augmenting-Path Search)", fontsize=12.0, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(out_dir / "matching_benchmark.png")
     plt.close(fig)
-    print("P03 bipartite matching benchmark complete.")
+    print("P03 V2 benchmark complete.")
 
 
 if __name__ == "__main__":

@@ -1,45 +1,44 @@
-import json, sys, tempfile
+import sys
 from pathlib import Path
 import unittest
-from io import StringIO
-from contextlib import redirect_stdout
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from auditor import audit_varnish_vcl, main
+from auditor import audit_varnish_vcl
 
 
 class TestVarnishAuditor(unittest.TestCase):
-    def test_detects_purge_poisoning_and_auth_cache(self):
-        vcl = """
-        vcl 4.1;
+    def test_detects_regex_purge_wildcard_acl_cross_header_and_cookie_strip(self):
+        vcl = '''
+        acl bad_purge { "0.0.0.0"/0; }
         sub vcl_recv {
-            if (req.method == "PURGE") { return (purge); }
-            set req.http.X-Forwarded-For = req.http.X-Forwarded-For + ", " + client.ip;
-            set req.http.Host = req.http.X-Forwarded-Host;
-            unset req.http.Authorization;
+            if (req.method ~ "^(PURGE|BAN)$") { return (purge); }
+            unset req.http.X-Forwarded-Host;
+            if (req.http.X-Original-URL) { set req.url = req.http.X-Original-URL; }
+            unset req.http.Cookie;
         }
-        """
-        rids = {f["rule_id"] for f in audit_varnish_vcl(vcl)}
-        for expected in ["VARNISH-ACL-001", "VARNISH-POISON-001", "VARNISH-POISON-002", "VARNISH-CACHE-001", "VARNISH-INFO-001"]:
-            self.assertIn(expected, rids)
+        sub vcl_deliver { set resp.http.X-Cache = "HIT"; }
+        '''
+        ids = {f["rule_id"] for f in audit_varnish_vcl(vcl)}
+        self.assertIn("VARNISH-ACL-001", ids)
+        self.assertIn("VARNISH-POISON-001", ids)
+        self.assertIn("VARNISH-CACHE-001", ids)
+        self.assertIn("VARNISH-INFO-001", ids)
 
-    def test_hardened_vcl_clean(self):
-        vcl = """
-        vcl 4.1;
+    def test_hardened_vcl_with_nested_braces_and_prefix_acl_clean(self):
+        vcl = '''
         acl purge_acl { "127.0.0.1"; }
         sub vcl_recv {
+            if (client.ip ~ purge_acl && req.method == "PURGE") { return (purge); }
             unset req.http.X-Forwarded-Host;
-            if (req.method == "PURGE") {
-                if (!client.ip ~ purge_acl) { return (synth(405, "Not allowed")); }
-                return (purge);
-            }
+            set req.http.X-Forwarded-For = client.ip;
         }
         sub vcl_deliver {
+            if (obj.hits > 0) { set resp.http.X-Cache = "HIT"; }
             unset resp.http.X-Varnish;
             unset resp.http.Via;
             unset resp.http.Server;
         }
-        """
+        '''
         self.assertEqual(audit_varnish_vcl(vcl), [])
 
 

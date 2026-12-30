@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g16v",
+  "slot": "P08",
+  "slug": "chrony-conf-ntp-nts-amplification-security-auditor--g16v--p08",
+  "name": "Chrony chrony.conf NTP 放大攻击、NTS 认证与控制端口安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "静态安全审计 Chrony NTP 配置文件，使用 ipaddress 网段语义识别宽泛或公网 allow 放大面、非回环 cmdallow/bindcmdaddress 远程控制风险、未启用 NTS（RFC 8915）的明文上游节点与 nocerttimecheck 禁用证书校验，支持 Text/JSON/SARIF 2.1.0。",
+  "core_mechanism": "基于 ipaddress.ip_network 判断回环网段（正确放行 127.0.0.1/32 与 ::1/128）与公网/超宽前缀（检出 0.0.0.0/1 拆分通配绕过），行内注释保留 % 以兼容 IPv6 Zone ID，并逐条核查 server/pool/peer 的 nts 认证。",
+  "references": [
+    "https://chrony-project.org/doc/4.6.1/chrony.conf.html",
+    "https://chrony-project.org/doc/4.6/chronyc.html",
+    "https://chrony-project.org/doc/4.4/chronyc.html",
+    "https://chrony-project.org/faq.html",
+    "https://chrony-project.org/doc/spec/nts-compliant-128gcm.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "全部红队绕过与回环误报回归测试通过（2/2 OK），精准拦截 0.0.0.0/1、bindcmdaddress 10.0.0.5、混合明文 pool 与 nocerttimecheck 1，同时对 127.0.0.1/32 与 ::1/128 零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-86x8-8236-jh9x",
+    "https://github.com/bottlerocket-os/bottlerocket/issues/4473",
+    "https://github.com/advisories/GHSA-73h7-c2xm-9mrv"
+  ]
+}

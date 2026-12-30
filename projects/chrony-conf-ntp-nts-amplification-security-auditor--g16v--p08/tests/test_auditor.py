@@ -7,24 +7,28 @@ from auditor import audit_chrony_conf
 
 
 class TestChronyAuditor(unittest.TestCase):
-    def test_detects_open_ntp_cmdallow_and_no_nts(self):
-        cfg = """
-        pool pool.ntp.org iburst
-        allow 0.0.0.0/0
-        cmdallow 10.0.0.0/8
-        bindcmdaddress 0.0.0.0
-        """
-        rids = {f["rule_id"] for f in audit_chrony_conf(cfg)}
-        for expected in ["CHRONY-AMP-001", "CHRONY-CMD-001", "CHRONY-NTS-001"]:
-            self.assertIn(expected, rids)
-
-    def test_hardened_chrony_nts_clean(self):
-        cfg = """
+    def test_detects_split_wildcard_non_loopback_bind_and_mixed_plaintext_pool(self):
+        cfg = '''
         server time.cloudflare.com iburst nts
-        allow 192.168.1.0/24
+        pool pool.ntp.org iburst
+        allow 0.0.0.0/1
+        bindcmdaddress 10.0.0.5
+        nocerttimecheck 1
+        '''
+        ids = {f["rule_id"] for f in audit_chrony_conf(cfg)}
+        self.assertIn("CHRONY-AMP-001", ids)
+        self.assertIn("CHRONY-CMD-001", ids)
+        self.assertIn("CHRONY-NTS-001", ids)
+
+    def test_hardened_chrony_with_loopback_cidr_clean(self):
+        cfg = '''
+        server time.cloudflare.com iburst nts
+        allow 10.0.0.0/8
+        cmdallow 127.0.0.1/32
+        cmdallow ::1/128
         bindcmdaddress 127.0.0.1
         bindcmdaddress ::1
-        """
+        '''
         self.assertEqual(audit_chrony_conf(cfg), [])
 
 

@@ -1,51 +1,51 @@
-"""1D Heat Equation PDE Solvers: FTCS, BTCS (Thomas O(n)), Crank-Nicolson (Thomas O(n)), Spectral DST Exact."""
+"""1D Heat Equation Solvers (V2): FTCS, BTCS (LAPACK banded), Crank-Nicolson, and Exact DST Spectral."""
 from __future__ import annotations
 import numpy as np
+from scipy.linalg import solve_banded
 
 
-def _thomas_solve(a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray) -> np.ndarray:
-    """O(n) Thomas algorithm for strictly diagonally dominant tridiagonal systems."""
-    n = len(d)
-    cp = np.empty(n, dtype=float)
-    dp = np.empty(n, dtype=float)
-    cp[0] = c[0] / b[0]
-    dp[0] = d[0] / b[0]
-    for i in range(1, n):
-        denom = b[i] - a[i] * cp[i - 1]
-        cp[i] = c[i] / denom if i < n - 1 else 0.0
-        dp[i] = (d[i] - a[i] * dp[i - 1]) / denom
-    x = np.empty(n, dtype=float)
-    x[-1] = dp[-1]
-    for i in range(n - 2, -1, -1):
-        x[i] = dp[i] - cp[i] * x[i + 1]
-    return x
+def _validate_inputs(u0: np.ndarray, alpha: float, dx: float = 1.0, dt: float = 0.0, n_steps: int = 0, L: float = 1.0):
+    if len(u0) < 3:
+        raise ValueError("u0 must have at least 3 grid points (including 2 Dirichlet boundaries).")
+    if alpha < 0.0:
+        raise ValueError("Thermal diffusivity alpha must be non-negative.")
+    if dx <= 0.0 or L <= 0.0:
+        raise ValueError("Grid spacing dx and domain length L must be positive.")
+    if dt < 0.0 or n_steps < 0:
+        raise ValueError("Time step dt and n_steps must be non-negative.")
 
 
-def _dst_i_exact_step(u_inner: np.ndarray, alpha: float, t_end: float) -> np.ndarray:
-    """Exact Dirichlet sine-series propagation on interior points x_j = j/(N+1), j=1..N via FFT odd extension."""
-    n = len(u_inner)
-    # Odd periodic extension of length 2*(n+1)
-    ext = np.zeros(2 * (n + 1), dtype=float)
-    ext[1:n + 1] = u_inner
-    ext[n + 2:] = -u_inner[::-1]
-    fft_vals = np.fft.rfft(ext)
-    # Sine modes correspond to -imag(fft_vals[1:n+1])
-    k = np.arange(1, n + 1, dtype=float)
-    decay = np.exp(-alpha * (k * np.pi) ** 2 * t_end)
-    fft_vals[1:n + 1] *= decay
-    out = np.fft.irfft(fft_vals, n=2 * (n + 1))
-    return out[1:n + 1]
+def total_variation(u: np.ndarray) -> float:
+    return float(np.sum(np.abs(np.diff(u))))
+
+
+def _dst1(v: np.ndarray) -> np.ndarray:
+    """Discrete Sine Transform Type-I via odd-extended real FFT."""
+    m = len(v)
+    n = m + 1
+    ext = np.zeros(2 * n, dtype=np.float64)
+    ext[1:n] = v
+    ext[n + 1:] = -v[::-1]
+    spec = np.fft.rfft(ext)
+    return -0.5 * spec[1:n].imag
+
+
+def _idst1(c: np.ndarray) -> np.ndarray:
+    """Inverse DST Type-I."""
+    n = len(c) + 1
+    return (2.0 / n) * _dst1(c)
 
 
 def solve_heat_ftcs(u0: np.ndarray, alpha: float, dx: float, dt: float, n_steps: int) -> np.ndarray:
-    """Explicit Forward-Time Central-Space (Dirichlet 0 BCs). Stable iff r = alpha*dt/dx^2 <= 0.5."""
-    u = np.asarray(u0, dtype=float).copy()
+    """Explicit Forward-Time Central-Space (conditionally stable for r = alpha*dt/dx^2 <= 0.5)."""
+    _validate_inputs(u0, alpha, dx, dt, n_steps)
+    u = np.array(u0, dtype=np.float64, copy=True)
+    u[0] = 0.0
+    u[-1] = 0.0
     r = alpha * dt / (dx * dx)
     for _ in range(n_steps):
         u_next = u.copy()
         u_next[1:-1] = u[1:-1] + r * (u[2:] - 2.0 * u[1:-1] + u[:-2])
-        u_next[0] = 0.0
-        u_next[-1] = 0.0
         u = u_next
         if not np.all(np.isfinite(u)) or np.max(np.abs(u)) > 1e12:
             break
@@ -53,70 +53,81 @@ def solve_heat_ftcs(u0: np.ndarray, alpha: float, dx: float, dt: float, n_steps:
 
 
 def solve_heat_btcs(u0: np.ndarray, alpha: float, dx: float, dt: float, n_steps: int) -> np.ndarray:
-    """Implicit Backward-Time Central-Space via O(N) Thomas algorithm (unconditionally stable & monotone)."""
-    u = np.asarray(u0, dtype=float).copy()
+    """Implicit Backward-Time Central-Space (unconditionally stable & TVD, using LAPACK solve_banded)."""
+    _validate_inputs(u0, alpha, dx, dt, n_steps)
+    u = np.array(u0, dtype=np.float64, copy=True)
+    u[0] = 0.0
+    u[-1] = 0.0
     m = len(u) - 2
     r = alpha * dt / (dx * dx)
-    a = np.full(m, -r, dtype=float); a[0] = 0.0
-    b = np.full(m, 1.0 + 2.0 * r, dtype=float)
-    c = np.full(m, -r, dtype=float); c[-1] = 0.0
+    ab = np.zeros((3, m), dtype=np.float64)
+    ab[0, 1:] = -r
+    ab[1, :] = 1.0 + 2.0 * r
+    ab[2, :-1] = -r
     for _ in range(n_steps):
-        u[1:-1] = _thomas_solve(a, b, c, u[1:-1])
-        u[0] = 0.0
-        u[-1] = 0.0
+        u[1:-1] = solve_banded((1, 1), ab, u[1:-1], overwrite_ab=False, overwrite_b=False, check_finite=False)
     return u
 
 
 def solve_heat_crank_nicolson(u0: np.ndarray, alpha: float, dx: float, dt: float, n_steps: int) -> np.ndarray:
-    """Crank-Nicolson O(dt^2 + dx^2) via O(N) Thomas algorithm (L2-stable, may ring on discontinuities at large r)."""
-    u = np.asarray(u0, dtype=float).copy()
+    """Crank-Nicolson 2nd-order in time & space (unconditionally stable, non-TVD ringing at large r)."""
+    _validate_inputs(u0, alpha, dx, dt, n_steps)
+    u = np.array(u0, dtype=np.float64, copy=True)
+    u[0] = 0.0
+    u[-1] = 0.0
     m = len(u) - 2
     r = alpha * dt / (dx * dx)
-    half_r = 0.5 * r
-    a = np.full(m, -half_r, dtype=float); a[0] = 0.0
-    b = np.full(m, 1.0 + r, dtype=float)
-    c = np.full(m, -half_r, dtype=float); c[-1] = 0.0
+    ab = np.zeros((3, m), dtype=np.float64)
+    ab[0, 1:] = -0.5 * r
+    ab[1, :] = 1.0 + r
+    ab[2, :-1] = -0.5 * r
     for _ in range(n_steps):
-        rhs = half_r * u[:-2] + (1.0 - r) * u[1:-1] + half_r * u[2:]
-        u[1:-1] = _thomas_solve(a, b, c, rhs)
-        u[0] = 0.0
-        u[-1] = 0.0
+        rhs = 0.5 * r * u[:-2] + (1.0 - r) * u[1:-1] + 0.5 * r * u[2:]
+        u[1:-1] = solve_banded((1, 1), ab, rhs, overwrite_ab=False, overwrite_b=True, check_finite=False)
     return u
 
 
-def solve_heat_spectral(u0: np.ndarray, alpha: float, t_end: float) -> np.ndarray:
-    """Exact Dirichlet sine-spectral propagator via FFT odd extension (one-shot O(N log N))."""
-    u = np.asarray(u0, dtype=float).copy()
+def solve_heat_spectral(u0: np.ndarray, alpha: float, t_end: float, L: float = 1.0) -> np.ndarray:
+    """Exact-in-time Fourier Sine Spectral (DST-I) solver for homogeneous Dirichlet BC on [0, L]."""
+    _validate_inputs(u0, alpha, dx=L / max(1, len(u0) - 1), dt=t_end, n_steps=1, L=L)
+    if abs(float(u0[0])) > 1e-12 or abs(float(u0[-1])) > 1e-12:
+        raise ValueError("solve_heat_spectral requires homogeneous Dirichlet boundaries u0[0]=u0[-1]=0.")
+    u = np.array(u0, dtype=np.float64, copy=True)
     u[0] = 0.0
     u[-1] = 0.0
-    u[1:-1] = _dst_i_exact_step(u[1:-1], alpha, t_end)
+    c0 = _dst1(u[1:-1])
+    k = np.arange(1, len(c0) + 1, dtype=np.float64)
+    decay = np.exp(-alpha * (k * np.pi / L) ** 2 * t_end)
+    u[1:-1] = _idst1(c0 * decay)
     return u
 
 
-def get_initial_conditions(x: np.ndarray):
-    return {
-        "smooth_sine": ("Smooth Sine Modes", np.sin(np.pi * x) + 0.5 * np.sin(3.0 * np.pi * x)),
-        "square_pulse": ("Discontinuous Square Pulse", np.where((x >= 0.3) & (x <= 0.7), 1.0, 0.0)),
-        "high_freq_stiff": ("High-Freq Stiff sin(11πx)", np.sin(11.0 * np.pi * x)),
-        "triangle_kink": ("C0 Triangle Tent", np.where(x <= 0.5, 2.0 * x, 2.0 * (1.0 - x))),
-    }
-
-
-def exact_reference_solution(regime: str, x: np.ndarray, alpha: float, t_end: float) -> np.ndarray:
-    """Analytic Fourier sine-series reference solution on [0, 1] with Dirichlet 0 BCs."""
+def exact_reference_solution(regime: str, x: np.ndarray, alpha: float, t_end: float, L: float = 1.0, n_modes: int = 400) -> np.ndarray:
+    """Analytic Fourier sine series reference solution on [0, L] with homogeneous Dirichlet BCs."""
+    x_arr = np.asarray(x, dtype=np.float64)
+    u = np.zeros_like(x_arr, dtype=np.float64)
     if regime == "smooth_sine":
-        return np.sin(np.pi * x) * np.exp(-alpha * np.pi**2 * t_end) + 0.5 * np.sin(3.0 * np.pi * x) * np.exp(-alpha * (3.0 * np.pi)**2 * t_end)
-    if regime == "high_freq_stiff":
-        return np.sin(11.0 * np.pi * x) * np.exp(-alpha * (11.0 * np.pi)**2 * t_end)
-    # High-order Fourier sine series (200 modes) for square_pulse and triangle_kink
-    u = np.zeros_like(x)
-    for k in range(1, 201):
-        kp = k * np.pi
-        if regime == "square_pulse":
-            bk = (2.0 / kp) * (np.cos(0.3 * kp) - np.cos(0.7 * kp))
-        else:  # triangle_kink
-            bk = (8.0 / (kp * kp)) * np.sin(0.5 * kp)
-        u += bk * np.sin(kp * x) * np.exp(-alpha * kp * kp * t_end)
-    u[0] = 0.0
-    u[-1] = 0.0
+        u = (
+            np.sin(np.pi * x_arr / L) * np.exp(-alpha * (np.pi / L) ** 2 * t_end)
+            + 0.5 * np.sin(3.0 * np.pi * x_arr / L) * np.exp(-alpha * (3.0 * np.pi / L) ** 2 * t_end)
+        )
+    elif regime == "high_freq_stiff":
+        u = (
+            np.sin(np.pi * x_arr / L) * np.exp(-alpha * (np.pi / L) ** 2 * t_end)
+            + 0.6 * np.sin(9.0 * np.pi * x_arr / L) * np.exp(-alpha * (9.0 * np.pi / L) ** 2 * t_end)
+            + 0.4 * np.sin(17.0 * np.pi * x_arr / L) * np.exp(-alpha * (17.0 * np.pi / L) ** 2 * t_end)
+        )
+    elif regime == "square_pulse":
+        # Grid-aligned [0.25*L, 0.75*L] so N=64/128/256 discrete nodes align cleanly with step edges
+        a, b = 0.25 * L, 0.75 * L
+        for k in range(1, n_modes + 1):
+            ck = (2.0 / (k * np.pi)) * (np.cos(k * np.pi * a / L) - np.cos(k * np.pi * b / L))
+            u += ck * np.sin(k * np.pi * x_arr / L) * np.exp(-alpha * (k * np.pi / L) ** 2 * t_end)
+    elif regime == "triangle_kink":
+        for k in range(1, n_modes + 1):
+            ck = (8.0 / ((k * np.pi) ** 2)) * np.sin(0.5 * k * np.pi)
+            u += ck * np.sin(k * np.pi * x_arr / L) * np.exp(-alpha * (k * np.pi / L) ** 2 * t_end)
+    else:
+        raise ValueError(f"Unknown regime: {regime}")
+    u = np.where(np.isclose(x_arr, 0.0) | np.isclose(x_arr, L), 0.0, u)
     return u

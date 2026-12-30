@@ -1,12 +1,13 @@
-"""Chrony chrony.conf NTP Amplification, NTS & Command ACL Security Auditor."""
+"""Chrony chrony.conf NTP Amplification, NTS & Command-Port Auditor (V2)."""
 from __future__ import annotations
-import ipaddress
-import re
 import argparse
+import ipaddress
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List
+
 
 SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
@@ -61,7 +62,7 @@ def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalo
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
+            "tool": {"driver": {"name": tool_name, "semanticVersion": "2.0.0", "rules": list(rules_map.values())}},
             "results": results,
         }],
     }
@@ -95,62 +96,98 @@ def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) 
 
 
 RULE_CATALOG = {
-    "CHRONY-AMP-001": "Open NTP server ('allow all' or 0.0.0.0/0) enables NTP amplification abuse.",
-    "CHRONY-CMD-001": "Remote chronyc control exposed via cmdallow or non-loopback bindcmdaddress.",
-    "CHRONY-NTS-001": "No upstream NTP server/pool uses NTS (Network Time Security) authentication.",
-    "CHRONY-AUTH-001": "Weak MD5/SHA1 symmetric keyfile configured without NTS.",
+    "CHRONY-AMP-001": "Open or wide public NTP allow directive exposes amplification surface.",
+    "CHRONY-CMD-001": "Remote chronyc command port exposed (non-loopback cmdallow / bindcmdaddress).",
+    "CHRONY-NTS-001": "Unauthenticated NTP upstream (server/pool/peer missing nts) or nocerttimecheck enabled.",
+    "CHRONY-AUTH-001": "Legacy symmetric keyfile used without NTS.",
 }
 
 
-def _is_global_target(tok: str) -> bool:
-    t = tok.strip().lower()
-    if t in ("all", "0/0"):
+def _is_loopback_target(target: str) -> bool:
+    t = target.strip().strip("[]")
+    if t.startswith("/") or t in ("localhost", "127.0.0.1", "::1"):
         return True
     try:
-        return ipaddress.ip_network(t, strict=False).prefixlen == 0
+        net = ipaddress.ip_network(t, strict=False)
+        return net.is_loopback
     except ValueError:
         return False
 
 
+def _is_wide_or_public_allow(tokens: List[str]) -> bool:
+    if len(tokens) == 1 or tokens[1].lower() == "all":
+        return True
+    target = tokens[1] if tokens[1].lower() != "all" else (tokens[2] if len(tokens) > 2 else "")
+    if not target:
+        return True
+    try:
+        net = ipaddress.ip_network(target, strict=False)
+        if net.prefixlen <= 4:
+            return True
+        if not (net.is_private or net.is_loopback or net.is_link_local):
+            return True
+    except ValueError:
+        return False
+    return False
+
+
 def audit_chrony_conf(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    has_upstream = False
-    has_nts = False
-    first_upstream_line = 1
+    cmdport_disabled = False
+    has_any_nts = False
+    keyfile_line = None
+
+    # First pass for cmdport 0
+    for raw in text.splitlines():
+        s = raw.strip()
+        if not s or s[0] in ("#", "!", ";", "%"):
+            continue
+        s = strip_inline_comment(s, ("#", "!", ";"))
+        toks = s.split()
+        if len(toks) >= 2 and toks[0].lower() == "cmdport" and toks[1] == "0":
+            cmdport_disabled = True
 
     for lineno, raw in enumerate(text.splitlines(), start=1):
-        line = strip_inline_comment(raw, ("#", "!", ";", "%"))
+        s = raw.strip()
+        if not s or s[0] in ("#", "!", ";", "%"):
+            continue
+        # Only strip #, !, ; inline (never % to preserve IPv6 zone IDs like fe80::1%eth0)
+        line = strip_inline_comment(s, ("#", "!", ";"))
         if not line:
             continue
-        parts = line.split()
-        cmd = parts[0].lower()
-        rest = parts[1:]
+        tokens = line.split()
+        cmd = tokens[0].lower()
 
-        if cmd == "allow":
-            if not rest or any(_is_global_target(t) for t in rest):
-                findings.append({"rule_id": "CHRONY-AMP-001", "severity": "CRITICAL", "line": lineno,
-                                 "message": f"Open NTP access ('{line}') permits global NTP queries / amplification."})
-        elif cmd == "cmdallow":
-            if not rest or any(t not in ("127.0.0.1", "::1", "localhost") for t in rest):
+        if cmd == "allow" and _is_wide_or_public_allow(tokens):
+            findings.append({"rule_id": "CHRONY-AMP-001", "severity": "HIGH", "line": lineno,
+                             "message": f"Overly broad/public NTP allow directive: '{line}'."})
+        elif cmd == "cmdallow" and not cmdport_disabled:
+            target = tokens[1] if len(tokens) > 1 else "all"
+            if target.lower() == "all" and len(tokens) > 2:
+                target = tokens[2]
+            if not _is_loopback_target(target):
                 findings.append({"rule_id": "CHRONY-CMD-001", "severity": "CRITICAL", "line": lineno,
-                                 "message": f"Remote chronyc control allowed ('{line}'); restrict to localhost only."})
-        elif cmd == "bindcmdaddress":
-            if rest and rest[0] in ("0.0.0.0", "::", "::0"):
+                                 "message": f"Remote chronyc command access permitted: '{line}'."})
+        elif cmd == "bindcmdaddress" and not cmdport_disabled and len(tokens) > 1:
+            if not _is_loopback_target(tokens[1]):
                 findings.append({"rule_id": "CHRONY-CMD-001", "severity": "HIGH", "line": lineno,
-                                 "message": f"bindcmdaddress exposed on wildcard {rest[0]}."})
-        elif cmd in ("server", "pool"):
-            if not has_upstream:
-                first_upstream_line = lineno
-            has_upstream = True
-            if "nts" in [r.lower() for r in rest]:
-                has_nts = True
+                                 "message": f"Command socket bound to non-loopback address: {tokens[1]}."})
+        elif cmd in ("server", "pool", "peer"):
+            low_toks = [t.lower() for t in tokens[1:]]
+            if "nts" in low_toks:
+                has_any_nts = True
+            else:
+                findings.append({"rule_id": "CHRONY-NTS-001", "severity": "MEDIUM", "line": lineno,
+                                 "message": f"Unauthenticated NTP upstream missing 'nts': '{line}'."})
+        elif cmd == "nocerttimecheck" and len(tokens) > 1 and tokens[1] != "0":
+            findings.append({"rule_id": "CHRONY-NTS-001", "severity": "MEDIUM", "line": lineno,
+                             "message": "nocerttimecheck enabled (disables NTS certificate validity checks)."})
         elif cmd == "keyfile":
-            findings.append({"rule_id": "CHRONY-AUTH-001", "severity": "LOW", "line": lineno,
-                             "message": "Legacy symmetric keyfile configured; ensure SHA256/AES-CMAC or migrate to NTS."})
+            keyfile_line = lineno
 
-    if has_upstream and not has_nts:
-        findings.append({"rule_id": "CHRONY-NTS-001", "severity": "MEDIUM", "line": first_upstream_line,
-                         "message": "Upstream NTP servers/pools do not enable 'nts' (Network Time Security)."})
+    if keyfile_line is not None and not has_any_nts:
+        findings.append({"rule_id": "CHRONY-AUTH-001", "severity": "LOW", "line": keyfile_line,
+                         "message": "Legacy symmetric keyfile used without NTS; prefer NTS (RFC 8915)."})
     return findings
 
 

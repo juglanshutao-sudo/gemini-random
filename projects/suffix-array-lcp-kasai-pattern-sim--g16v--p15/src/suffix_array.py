@@ -1,57 +1,90 @@
-"""Suffix Array (O(n log n) Prefix Doubling), Kasai O(n) LCP Array, Binary Substring Search & LRS."""
+"""Suffix Array (O(n log n) Radix Prefix Doubling) & Kasai O(n) LCP Engine (V2)."""
 from __future__ import annotations
 from typing import List, Tuple
 
 
 def build_suffix_array(s: str) -> List[int]:
+    """True O(n log n) prefix-doubling suffix array using two-pass counting sort."""
     n = len(s)
     if n == 0:
         return []
+    if n == 1:
+        return [0]
+    # Coordinate-compress Unicode characters to [1..m]
+    chars = sorted(set(s))
+    c2i = {ch: i + 1 for i, ch in enumerate(chars)}
+    rank = [c2i[ch] for ch in s]
     sa = list(range(n))
-    rank = [ord(c) for c in s]
-    tmp = [0] * n
+    max_r = len(chars) + 1
     k = 1
     while k < n:
-        sa.sort(key=lambda i: (rank[i], rank[i + k] if i + k < n else -1))
-        tmp[sa[0]] = 0
+        # Counting sort by second key (rank[i+k] or 0)
+        cnt = [0] * (max_r + 1)
+        for i in sa:
+            key2 = rank[i + k] if i + k < n else 0
+            cnt[key2] += 1
+        for i in range(1, len(cnt)):
+            cnt[i] += cnt[i - 1]
+        tmp_sa = [0] * n
+        for i in reversed(sa):
+            key2 = rank[i + k] if i + k < n else 0
+            cnt[key2] -= 1
+            tmp_sa[cnt[key2]] = i
+
+        # Counting sort by first key (rank[i])
+        cnt = [0] * (max_r + 1)
+        for i in tmp_sa:
+            cnt[rank[i]] += 1
+        for i in range(1, len(cnt)):
+            cnt[i] += cnt[i - 1]
+        for i in reversed(tmp_sa):
+            key1 = rank[i]
+            cnt[key1] -= 1
+            sa[cnt[key1]] = i
+
+        tmp_r = [0] * n
+        r = 1
+        tmp_r[sa[0]] = r
         for idx in range(1, n):
-            prev, cur = sa[idx - 1], sa[idx]
-            same = (rank[prev] == rank[cur]) and ((rank[prev + k] if prev + k < n else -1) == (rank[cur + k] if cur + k < n else -1))
-            tmp[cur] = tmp[prev] if same else tmp[prev] + 1
-        rank = tmp[:]
-        if rank[sa[-1]] == n - 1:
+            prev, curr = sa[idx - 1], sa[idx]
+            p2 = rank[prev + k] if prev + k < n else 0
+            c2 = rank[curr + k] if curr + k < n else 0
+            if rank[prev] != rank[curr] or p2 != c2:
+                r += 1
+            tmp_r[curr] = r
+        rank = tmp_r
+        max_r = r + 1
+        if r == n:
             break
         k <<= 1
     return sa
 
 
 def build_lcp_kasai(s: str, sa: List[int]) -> List[int]:
-    """Kasai et al. (2001) O(n) LCP array where lcp[i] = LCP(sa[i], sa[i+1])."""
     n = len(s)
-    if n <= 1:
+    if len(sa) != n:
+        raise ValueError(f"sa length ({len(sa)}) must equal string length ({n}).")
+    if n == 0:
         return []
-    inv = [0] * n
+    rank = [0] * n
     for i, pos in enumerate(sa):
-        inv[pos] = i
-    lcp = [0] * (n - 1)
+        rank[pos] = i
+    lcp = [0] * n
     h = 0
     for i in range(n):
-        r = inv[i]
-        if r == n - 1:
-            h = 0
-            continue
-        j = sa[r + 1]
-        while i + h < n and j + h < n and s[i + h] == s[j + h]:
-            h += 1
-        lcp[r] = h
-        if h > 0:
-            h -= 1
+        r = rank[i]
+        if r > 0:
+            j = sa[r - 1]
+            while i + h < n and j + h < n and s[i + h] == s[j + h]:
+                h += 1
+            lcp[r] = h
+            if h > 0:
+                h -= 1
     return lcp
 
 
-def search_pattern(s: str, sa: List[int], pattern: str) -> List[int]:
-    """O(|pattern| log n) binary search for all occurrences of pattern."""
-    if not pattern or not sa:
+def pattern_search(s: str, sa: List[int], pattern: str) -> List[int]:
+    if not pattern:
         return []
     n, m = len(s), len(pattern)
     lo, hi = 0, n
@@ -62,7 +95,7 @@ def search_pattern(s: str, sa: List[int], pattern: str) -> List[int]:
         else:
             hi = mid
     left = lo
-    hi = n
+    lo, hi = left, n
     while lo < hi:
         mid = (lo + hi) // 2
         if s[sa[mid]:sa[mid] + m] <= pattern:
@@ -77,6 +110,13 @@ def longest_repeated_substring(s: str) -> Tuple[str, int]:
     lcp = build_lcp_kasai(s, sa)
     if not lcp:
         return "", 0
-    best_i = max(range(len(lcp)), key=lambda i: lcp[i])
-    length = lcp[best_i]
-    return s[sa[best_i]:sa[best_i] + length], length
+    best_idx = max(range(len(lcp)), key=lambda i: lcp[i])
+    best_len = lcp[best_idx]
+    return s[sa[best_idx]:sa[best_idx] + best_len], best_len
+
+
+def count_distinct_substrings(s: str) -> int:
+    n = len(s)
+    sa = build_suffix_array(s)
+    lcp = build_lcp_kasai(s, sa)
+    return n * (n + 1) // 2 - sum(lcp)

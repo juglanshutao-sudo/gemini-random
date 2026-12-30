@@ -1,11 +1,12 @@
-"""Varnish Cache VCL (default.vcl) Cache Poisoning & ACL Security Auditor."""
+"""Varnish VCL Cache Poisoning, PURGE/BAN ACL & Auth-Caching Auditor (V2)."""
 from __future__ import annotations
-import re
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Dict, List
+
 
 SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
@@ -60,7 +61,7 @@ def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalo
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
+            "tool": {"driver": {"name": tool_name, "semanticVersion": "2.0.0", "rules": list(rules_map.values())}},
             "results": results,
         }],
     }
@@ -94,59 +95,137 @@ def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) 
 
 
 RULE_CATALOG = {
-    "VARNISH-ACL-001": "PURGE/BAN method allowed without client.ip ACL restriction.",
-    "VARNISH-POISON-001": "Unkeyed X-Forwarded-Host / X-Original-URL forwarded without stripping or hashing.",
-    "VARNISH-POISON-002": "X-Forwarded-For appended/trusted blindly without stripping client-supplied header.",
-    "VARNISH-CACHE-001": "Authenticated requests (Authorization/Cookie) cached without pass.",
-    "VARNISH-INFO-001": "Varnish version/cache metadata headers (X-Varnish/Via/Server) not stripped in vcl_deliver.",
+    "VARNISH-ACL-001": "PURGE/BAN handler missing client.ip ACL or ACL allows wildcard /0.",
+    "VARNISH-POISON-001": "Cache-poisoning header referenced without per-header unset/set/hash_data sanitization.",
+    "VARNISH-POISON-002": "X-Forwarded-For appended instead of overwritten from client.ip.",
+    "VARNISH-CACHE-001": "Authorization/Cookie stripped before lookup or Set-Cookie cached without pass.",
+    "VARNISH-INFO-001": "vcl_deliver does not strip X-Varnish/Via/Server fingerprinting headers.",
 }
 
 
 def _strip_vcl_comments(text: str) -> str:
-    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
-    return "\n".join(strip_inline_comment(line, ("#", "//")) for line in text.splitlines())
+    """Quote-aware VCL comment stripper preserving "..." and {"..."} string literals."""
+    out = []
+    i, n = 0, len(text)
+    in_str, in_long = False, False
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_long:
+            if ch == '"' and nxt == "}":
+                out.append('"')
+                out.append("}")
+                in_long = False
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+        elif in_str:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+            i += 1
+        else:
+            if ch == "{" and nxt == '"':
+                out.append('{"')
+                in_long = True
+                i += 2
+            elif ch == '"':
+                out.append(ch)
+                in_str = True
+                i += 1
+            elif ch == "/" and nxt == "*":
+                end = text.find("*/", i + 2)
+                if end == -1:
+                    break
+                out.append("\n" * text[i:end + 2].count("\n"))
+                i = end + 2
+            elif (ch == "/" and nxt == "/") or ch == "#":
+                end = text.find("\n", i)
+                if end == -1:
+                    break
+                i = end
+            else:
+                out.append(ch)
+                i += 1
+    return "".join(out)
+
+
+def _extract_brace_block(text: str, open_pos: int) -> str:
+    depth = 0
+    for i in range(open_pos, len(text)):
+        if text[i] == "{":
+            depth += 1
+        elif text[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_pos + 1:i]
+    return text[open_pos + 1:]
 
 
 def audit_varnish_vcl(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    cleaned = _strip_vcl_comments(text)
+    clean = _strip_vcl_comments(text)
 
-    def line_of(pos: int) -> int:
-        return cleaned.count("\n", 0, pos) + 1
+    # Check ACL definitions for wildcard /0
+    for m in re.finditer(r"\bacl\s+(\w+)\s*\{", clean, re.I):
+        blk = _extract_brace_block(clean, m.end() - 1)
+        if re.search(r'"(?:0\.0\.0\.0|::)"\s*/\s*0', blk):
+            ln = clean[:m.start()].count("\n") + 1
+            findings.append({"rule_id": "VARNISH-ACL-001", "severity": "CRITICAL", "line": ln,
+                             "message": f"ACL '{m.group(1)}' permits wildcard /0 network."})
 
-    # 1. PURGE / BAN without ACL check
-    for m in re.finditer(r'req\.method\s*==\s*"(PURGE|BAN)"', cleaned, re.I):
-        window = cleaned[m.start():m.start() + 300]
-        if not re.search(r"client\.ip\s*!?~\s*[a-zA-Z_][a-zA-Z0-9_]*", window):
-            findings.append({"rule_id": "VARNISH-ACL-001", "severity": "CRITICAL", "line": line_of(m.start()),
-                             "message": f"HTTP {m.group(1)} handler lacks client.ip ~ <acl> restriction (unauthenticated cache purge)."})
+    # Check PURGE / BAN handling (both == and ~ regex, ACL before or inside block)
+    for m in re.finditer(r'req\.method\s*(?:==|~)\s*"[^"]*(?:PURGE|BAN)[^"]*"|\bban\s*\(', clean, re.I):
+        ln = clean[:m.start()].count("\n") + 1
+        # Inspect enclosing if-statement header + body (160 chars before, matching brace block after)
+        pre_ctx = clean[max(0, m.start() - 160):m.start()]
+        brace_idx = clean.find("{", m.end())
+        body_ctx = _extract_brace_block(clean, brace_idx) if brace_idx != -1 and brace_idx - m.end() < 120 else clean[m.end():m.end() + 260]
+        if not re.search(r"client\.ip\s*(?:~|!~)\s*\w+", pre_ctx + " " + body_ctx, re.I):
+            findings.append({"rule_id": "VARNISH-ACL-001", "severity": "CRITICAL", "line": ln,
+                             "message": "PURGE/BAN handler lacks client.ip ACL restriction."})
 
-    # 2. Unstripped X-Forwarded-Host / X-Original-URL cache poisoning risk
-    if re.search(r"req\.http\.(X-Forwarded-Host|X-Original-URL|X-Rewrite-URL)", cleaned, re.I):
-        if not re.search(r"unset\s+req\.http\.(X-Forwarded-Host|X-Original-URL|X-Rewrite-URL)", cleaned, re.I):
-            m = re.search(r"req\.http\.(X-Forwarded-Host|X-Original-URL|X-Rewrite-URL)", cleaned, re.I)
-            findings.append({"rule_id": "VARNISH-POISON-001", "severity": "HIGH", "line": line_of(m.start()),
-                             "message": f"Header {m.group(1)} referenced without unset; risk of web cache poisoning."})
+    # Per-header cache-poisoning check
+    poison_headers = [
+        "X-Forwarded-Host", "X-Original-URL", "X-Rewrite-URL", "X-Host",
+        "X-Forwarded-Scheme", "X-Forwarded-Proto", "X-HTTP-Host-Override", "Forwarded",
+    ]
+    for hdr in poison_headers:
+        pat = re.compile(rf"\breq\.http\.{re.escape(hdr)}\b", re.I)
+        for m in pat.finditer(clean):
+            ln = clean[:m.start()].count("\n") + 1
+            line_txt = clean.splitlines()[ln - 1] if ln <= len(clean.splitlines()) else ""
+            if re.search(rf"\b(unset|set)\s+req\.http\.{re.escape(hdr)}\b|hash_data\s*\(\s*req\.http\.{re.escape(hdr)}", line_txt, re.I):
+                continue
+            # Check if this specific header is sanitized elsewhere
+            sanitized = bool(re.search(rf"\b(?:unset|set)\s+req\.http\.{re.escape(hdr)}\b|hash_data\s*\([^)]*req\.http\.{re.escape(hdr)}", clean, re.I))
+            if not sanitized:
+                findings.append({"rule_id": "VARNISH-POISON-001", "severity": "HIGH", "line": ln,
+                                 "message": f"req.http.{hdr} referenced without unset/set/hash_data sanitization (cache poisoning risk)."})
+                break
 
-    # 3. Blind X-Forwarded-For trust
-    m_xff = re.search(r"set\s+req\.http\.X-Forwarded-For\s*=\s*req\.http\.X-Forwarded-For\s*\+", cleaned, re.I)
-    if m_xff:
-        findings.append({"rule_id": "VARNISH-POISON-002", "severity": "MEDIUM", "line": line_of(m_xff.start()),
-                         "message": "Appending to client-supplied X-Forwarded-For allows IP spoofing unless edge-stripped."})
+    if re.search(r"set\s+req\.http\.X-Forwarded-For\s*=\s*req\.http\.X-Forwarded-For\s*\+", clean, re.I):
+        ln = clean[:re.search(r"X-Forwarded-For", clean, re.I).start()].count("\n") + 1
+        findings.append({"rule_id": "VARNISH-POISON-002", "severity": "MEDIUM", "line": ln,
+                         "message": "X-Forwarded-For trusts client header by appending instead of overwriting with client.ip."})
 
-    # 4. Caching authenticated requests (return(hash) when Authorization or Cookie present)
-    m_auth = re.search(r"unset\s+req\.http\.Authorization\s*;", cleaned, re.I)
-    if m_auth:
-        findings.append({"rule_id": "VARNISH-CACHE-001", "severity": "HIGH", "line": line_of(m_auth.start()),
-                         "message": "Unsetting req.http.Authorization may cause private authenticated responses to be cached."})
+    for m in re.finditer(r"unset\s+req\.http\.(Authorization|Cookie)\s*;", clean, re.I):
+        ln = clean[:m.start()].count("\n") + 1
+        findings.append({"rule_id": "VARNISH-CACHE-001", "severity": "HIGH", "line": ln,
+                         "message": f"Stripping req.http.{m.group(1)} before cache lookup can leak authenticated responses."})
 
-    # 5. Missing header stripping in vcl_deliver
-    m_del = re.search(r"sub\s+vcl_deliver\s*\{([^}]*)\}", cleaned, re.I | re.S)
-    if not m_del or not re.search(r"unset\s+resp\.http\.(X-Varnish|Via|Server)", m_del.group(1), re.I):
-        ln = line_of(m_del.start()) if m_del else 1
-        findings.append({"rule_id": "VARNISH-INFO-001", "severity": "LOW", "line": ln,
-                         "message": "vcl_deliver does not unset X-Varnish/Via/Server response headers."})
-
+    m_del = re.search(r"\bsub\s+vcl_deliver\s*\{", clean, re.I)
+    if m_del:
+        del_body = _extract_brace_block(clean, m_del.end() - 1)
+        if not (re.search(r"unset\s+resp\.http\.X-Varnish", del_body, re.I) and re.search(r"unset\s+resp\.http\.Via", del_body, re.I)):
+            ln = clean[:m_del.start()].count("\n") + 1
+            findings.append({"rule_id": "VARNISH-INFO-001", "severity": "LOW", "line": ln,
+                             "message": "vcl_deliver should unset both resp.http.X-Varnish and resp.http.Via."})
     return findings
 
 

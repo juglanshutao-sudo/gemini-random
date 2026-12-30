@@ -1,15 +1,7 @@
-"""2D Acoustics Doppler Shift & Supersonic Mach Cone Wavefront Simulator."""
+"""2D Acoustic Doppler Shift & Supersonic Mach Cone Wavefront Engine (V2 with strict validation)."""
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import List, Optional, Tuple
 import math
-
-
-@dataclass
-class Wavefront:
-    x0: float
-    y0: float
-    t_emit: float
+from typing import Dict, List, Optional, Tuple
 
 
 def mach_number(v_source: float, c_sound: float = 343.0) -> float:
@@ -19,7 +11,6 @@ def mach_number(v_source: float, c_sound: float = 343.0) -> float:
 
 
 def mach_cone_half_angle_deg(v_source: float, c_sound: float = 343.0) -> Optional[float]:
-    """Return Mach cone half-angle arcsin(1/M) in degrees for supersonic M > 1, else None."""
     m = mach_number(v_source, c_sound)
     if m <= 1.0:
         return None
@@ -27,33 +18,49 @@ def mach_cone_half_angle_deg(v_source: float, c_sound: float = 343.0) -> Optiona
 
 
 def doppler_observed_frequency(
-    f_emit: float, c_sound: float,
-    src_pos: Tuple[float, float], src_vel: Tuple[float, float],
-    obs_pos: Tuple[float, float], obs_vel: Tuple[float, float] = (0.0, 0.0),
+    f_emit: float,
+    src_pos: Tuple[float, float],
+    src_vel: Tuple[float, float],
+    obs_pos: Tuple[float, float],
+    obs_vel: Tuple[float, float] = (0.0, 0.0),
+    c_sound: float = 343.0,
 ) -> Optional[float]:
-    """2D relativistic-free acoustic Doppler frequency observed along line-of-sight."""
+    if c_sound <= 0.0:
+        raise ValueError("c_sound must be positive.")
+    if f_emit < 0.0:
+        raise ValueError("f_emit must be non-negative.")
     dx = obs_pos[0] - src_pos[0]
     dy = obs_pos[1] - src_pos[1]
     dist = math.hypot(dx, dy)
     if dist < 1e-12:
         return f_emit
     ux, uy = dx / dist, dy / dist
-    # Radial velocity components along source -> observer unit vector
-    v_s_rad = src_vel[0] * ux + src_vel[1] * uy
-    v_o_rad = obs_vel[0] * ux + obs_vel[1] * uy
-    denom = c_sound - v_s_rad
+    v_s_radial = src_vel[0] * ux + src_vel[1] * uy
+    v_o_radial = -(obs_vel[0] * ux + obs_vel[1] * uy)
+    denom = c_sound - v_s_radial
     if denom <= 1e-9:
-        return None  # Shock / supersonic singularity ahead of source
-    return f_emit * (c_sound - v_o_rad) / denom
+        return None
+    return f_emit * (c_sound + v_o_radial) / denom
 
 
-def simulate_wavefronts(v_source: float, c_sound: float, emit_rate: float, t_total: float) -> List[Tuple[float, float, float]]:
-    """Return list of (center_x, center_y, radius) for circular wavefronts emitted along +x up to t_total."""
-    dt = 1.0 / emit_rate
-    n = int(t_total / dt)
+def simulate_wavefronts(
+    v_source: float,
+    c_sound: float = 343.0,
+    emit_rate: float = 5.0,
+    t_total: float = 2.0,
+) -> List[Dict[str, float]]:
+    if c_sound <= 0.0:
+        raise ValueError("c_sound must be positive.")
+    if emit_rate <= 0.0:
+        raise ValueError("emit_rate must be positive.")
+    if t_total < 0.0:
+        raise ValueError("t_total must be non-negative.")
+    dt_emit = 1.0 / emit_rate
     waves = []
-    for k in range(n + 1):
-        te = k * dt
-        r = c_sound * (t_total - te)
-        waves.append((v_source * te, 0.0, r))
+    k = 0
+    while k * dt_emit <= t_total + 1e-9:
+        t_emit = k * dt_emit
+        radius = c_sound * (t_total - t_emit)
+        waves.append({"t_emit": round(t_emit, 6), "cx": round(v_source * t_emit, 6), "cy": 0.0, "radius": round(radius, 6)})
+        k += 1
     return waves

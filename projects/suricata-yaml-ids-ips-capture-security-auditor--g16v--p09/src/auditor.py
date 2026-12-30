@@ -1,12 +1,13 @@
-"""Suricata suricata.yaml IDS/IPS Capture & Parser Security Auditor."""
+"""Suricata suricata.yaml IDS/IPS Capture, Privilege & Evasion Auditor (V2)."""
 from __future__ import annotations
-import re
-import yaml
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
+import yaml
+
 
 SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
@@ -61,7 +62,7 @@ def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalo
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
+            "tool": {"driver": {"name": tool_name, "semanticVersion": "2.0.0", "rules": list(rules_map.values())}},
             "results": results,
         }],
     }
@@ -95,70 +96,111 @@ def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) 
 
 
 RULE_CATALOG = {
-    "SURICATA-PARSE-001": "Invalid YAML syntax in suricata.yaml.",
-    "SURICATA-NET-001": "HOME_NET is set to 'any', disabling directional rule scoping.",
-    "SURICATA-PRIV-001": "Suricata run-as user/group not configured (runs as root).",
-    "SURICATA-BYPASS-001": "Stream/packet checksum-validation disabled or midstream/async-oneside bypass enabled.",
-    "SURICATA-PARSER-001": "Critical app-layer protocol parser (tls/http/dns) is disabled.",
-    "SURICATA-LOG-001": "eve-log JSON telemetry output is missing or disabled.",
+    "SURICATA-NET-001": "HOME_NET set to 'any' or wildcard /0 (blinds directional IDS signatures).",
+    "SURICATA-PRIV-001": "Suricata run-as non-root user/group missing or set to root/UID 0.",
+    "SURICATA-BYPASS-001": "Stream checksum-validation disabled, async-oneside enabled, or exception-policy ignore.",
+    "SURICATA-PARSER-001": "Critical app-layer protocol parser (tls/http/http2/dns/quic/ssh/smb) disabled.",
+    "SURICATA-LOG-001": "EVE JSON alert logging disabled, missing alert type, or routed to /dev/null.",
+    "SURICATA-PARSE-001": "YAML parsing error.",
 }
 
 
-def _find_line(text: str, key: str) -> int:
-    m = re.search(rf"^\s*{re.escape(key)}\s*:", text, re.M)
-    return text.count("\n", 0, m.start()) + 1 if m else 1
+def _is_false_like(val: Any) -> bool:
+    if isinstance(val, bool):
+        return not val
+    if isinstance(val, (int, float)):
+        return val == 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("no", "false", "off", "0", "disable", "disabled")
+    return False
+
+
+def _is_true_like(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("yes", "true", "on", "1", "enable", "enabled")
+    return False
+
+
+def _find_line(text: str, *needles: str) -> int:
+    for idx, line in enumerate(text.splitlines(), start=1):
+        low = line.lower()
+        if any(n.lower() in low for n in needles):
+            return idx
+    return 1
+
+
+def _home_net_is_wildcard(val: Any) -> bool:
+    if isinstance(val, list):
+        return any(_home_net_is_wildcard(x) for x in val)
+    s = re.sub(r"[\s\[\]]+", "", str(val or "")).lower()
+    if not s:
+        return True
+    parts = [p for p in s.split(",") if p]
+    return any(p in ("any", "0.0.0.0/0", "::/0") for p in parts)
 
 
 def audit_suricata_yaml(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    # Strip YAML %YAML directive if present so PyYAML safe_load handles Suricata headers
-    cleaned_yaml = re.sub(r"^%YAML\s+[^\n]*\n", "", text, flags=re.M)
     try:
-        cfg = yaml.safe_load(cleaned_yaml) or {}
-    except Exception as e:
-        return [{"rule_id": "SURICATA-PARSE-001", "severity": "HIGH", "line": 1, "message": f"Invalid YAML: {e}"}]
-    if not isinstance(cfg, dict):
+        data = yaml.safe_load(text) or {}
+    except Exception as exc:
+        return [{"rule_id": "SURICATA-PARSE-001", "severity": "HIGH", "line": 1, "message": f"Invalid YAML: {exc}"}]
+    if not isinstance(data, dict):
         return [{"rule_id": "SURICATA-PARSE-001", "severity": "HIGH", "line": 1, "message": "Root YAML must be a mapping."}]
 
-    vars_blk = cfg.get("vars", {}) if isinstance(cfg.get("vars"), dict) else {}
-    addr_groups = vars_blk.get("address-groups", {}) if isinstance(vars_blk.get("address-groups"), dict) else {}
-    home_net = str(addr_groups.get("HOME_NET", "") or "").strip().lower()
-    if not home_net or home_net in ("any", "[any]"):
+    vars_sec = data.get("vars") if isinstance(data.get("vars"), dict) else {}
+    addr_groups = vars_sec.get("address-groups") if isinstance(vars_sec.get("address-groups"), dict) else {}
+    if _home_net_is_wildcard(addr_groups.get("HOME_NET")):
         findings.append({"rule_id": "SURICATA-NET-001", "severity": "HIGH", "line": _find_line(text, "HOME_NET"),
-                         "message": "HOME_NET is 'any' or unset; scope to internal CIDR ranges."})
+                         "message": "HOME_NET is set to 'any' or wildcard /0; restrict to monitored internal CIDRs."})
 
-    run_as = cfg.get("run-as")
-    if not isinstance(run_as, dict) or not run_as.get("user") or str(run_as.get("user")).lower() == "root":
+    run_as = data.get("run-as") if isinstance(data.get("run-as"), dict) else {}
+    r_user = str(run_as.get("user", "")).strip().lower()
+    r_group = str(run_as.get("group", "")).strip().lower()
+    if not r_user or r_user in ("root", "0") or r_group in ("root", "0"):
         findings.append({"rule_id": "SURICATA-PRIV-001", "severity": "HIGH", "line": _find_line(text, "run-as"),
-                         "message": "Suricata lacks non-root run-as.user privilege drop."})
+                         "message": "Suricata run-as must specify a non-root user and non-root group."})
 
-    stream = cfg.get("stream", {}) if isinstance(cfg.get("stream"), dict) else {}
-    if str(stream.get("checksum-validation", "yes")).lower() in ("no", "false"):
-        findings.append({"rule_id": "SURICATA-BYPASS-001", "severity": "HIGH", "line": _find_line(text, "checksum-validation"),
-                         "message": "stream.checksum-validation is disabled (IDS evasion via invalid TCP checksums)."})
-    if str(stream.get("midstream", "false")).lower() in ("yes", "true"):
-        findings.append({"rule_id": "SURICATA-BYPASS-001", "severity": "MEDIUM", "line": _find_line(text, "midstream"),
-                         "message": "stream.midstream: true weakens TCP handshake validation."})
+    stream = data.get("stream") if isinstance(data.get("stream"), dict) else {}
+    if _is_false_like(stream.get("checksum-validation", True)):
+        findings.append({"rule_id": "SURICATA-BYPASS-001", "severity": "MEDIUM", "line": _find_line(text, "checksum-validation"),
+                         "message": "stream.checksum-validation is disabled (IDS evasion risk if NIC offload is absent)."})
+    if _is_true_like(stream.get("async-oneside", False)):
+        findings.append({"rule_id": "SURICATA-BYPASS-001", "severity": "HIGH", "line": _find_line(text, "async-oneside"),
+                         "message": "stream.async-oneside enabled (weakens TCP state tracking against evasion)."})
+    if str(data.get("exception-policy", "")).strip().lower() == "ignore":
+        findings.append({"rule_id": "SURICATA-BYPASS-001", "severity": "HIGH", "line": _find_line(text, "exception-policy"),
+                         "message": "exception-policy: ignore fails open under memcap exhaustion."})
 
-    app_layer = cfg.get("app-layer", {}) if isinstance(cfg.get("app-layer"), dict) else {}
-    protos = app_layer.get("protocols", {}) if isinstance(app_layer.get("protocols"), dict) else {}
-    for proto in ("tls", "http", "dns"):
-        p_cfg = protos.get(proto)
-        if isinstance(p_cfg, dict) and str(p_cfg.get("enabled", "yes")).lower() in ("no", "false"):
-            findings.append({"rule_id": "SURICATA-PARSER-001", "severity": "HIGH", "line": _find_line(text, proto),
-                             "message": f"app-layer.protocols.{proto}.enabled is disabled (blinds protocol inspection)."})
+    app_layer = data.get("app-layer") if isinstance(data.get("app-layer"), dict) else {}
+    protos = app_layer.get("protocols") if isinstance(app_layer.get("protocols"), dict) else {}
+    for proto in ("tls", "http", "http2", "dns", "quic", "ssh", "smb"):
+        if proto not in protos:
+            continue
+        p_cfg = protos[proto]
+        if (isinstance(p_cfg, dict) and _is_false_like(p_cfg.get("enabled", True))) or (not isinstance(p_cfg, dict) and _is_false_like(p_cfg)):
+            findings.append({"rule_id": "SURICATA-PARSER-001", "severity": "HIGH", "line": _find_line(text, f"{proto}:"),
+                             "message": f"Critical app-layer protocol parser '{proto}' is disabled."})
 
-    outputs = cfg.get("outputs", [])
-    eve_enabled = False
-    if isinstance(outputs, list):
-        for item in outputs:
-            if isinstance(item, dict) and isinstance(item.get("eve-log"), dict):
-                if str(item["eve-log"].get("enabled", "no")).lower() in ("yes", "true"):
-                    eve_enabled = True
-    if not eve_enabled:
+    outputs = data.get("outputs") if isinstance(data.get("outputs"), list) else []
+    eve_ok = False
+    for item in outputs:
+        if isinstance(item, dict) and "eve-log" in item and isinstance(item["eve-log"], dict):
+            ev = item["eve-log"]
+            fname = str(ev.get("filename", "eve.json")).strip()
+            types = ev.get("types")
+            has_alert = True if types is None else any(
+                (t == "alert") or (isinstance(t, dict) and "alert" in t) for t in (types if isinstance(types, list) else [])
+            )
+            if _is_true_like(ev.get("enabled", False)) and fname != "/dev/null" and has_alert:
+                eve_ok = True
+    if not eve_ok:
         findings.append({"rule_id": "SURICATA-LOG-001", "severity": "MEDIUM", "line": _find_line(text, "eve-log"),
-                         "message": "outputs.eve-log is missing or disabled; JSON alert telemetry lost."})
-
+                         "message": "EVE JSON alert logging is disabled, lacks 'alert' in types, or writes to /dev/null."})
     return findings
 
 

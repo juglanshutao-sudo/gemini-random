@@ -1,0 +1,26 @@
+{
+  "batch_id": "20261230-g16v",
+  "slot": "P04",
+  "slug": "robust-reg-ols-vs-huber-vs-ransac-vs-theilsen-lab--g16v--p04",
+  "name": "鲁棒线性回归抗离群与崩溃点实验室 (OLS vs Huber IRLS vs LMedS-RANSAC vs Theil-Sen)",
+  "category": "E",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "在纯高斯无污染、25% 垂直 Y-离群值、20% 高杠杆污染（Bad Leverage）与柯西重尾噪声 4 类工况以及 0%→40% 高杠杆污染崩溃曲线（Breakdown Curve）上，系统对比 OLS、Huber IRLS、全数据驱动两阶段 LMedS-RANSAC 与尺度无关条件数保护 Theil-Sen 的斜率误差与单线程耗时。",
+  "core_mechanism": "彻底移除 RANSAC 的先验 σ 泄漏阈值，改用 50% 崩溃点的 Rousseeuw LMedS 第一阶段最小中位数残差自动估计噪声尺度；将 Theil-Sen 奇异子集过滤从尺度敏感行列式升级为标准化条件数 cond(Xs)>1e8，并修复 d=1 全同 x 返回 NaN 的 P0 缺陷。",
+  "references": [
+    "https://projecteuclid.org/journals/annals-of-mathematical-statistics/volume-35/issue-1/Robust-Estimation-of-a-Location-Parameter/10.1214/aoms/1177703732.full",
+    "https://www.cs.ait.ac.th/~mdailey/cvreadings/Fischler-RANSAC.pdf",
+    "https://www.tandfonline.com/doi/abs/10.1080/01621459.1968.10480934",
+    "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.HuberRegressor.html",
+    "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.RANSACRegressor.html",
+    "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.TheilSenRegressor.html"
+  ],
+  "review_summary": "3 独立评审 (R&D Fairness / Math-Code / Stats-Charts)",
+  "tests_passed": true,
+  "visual_verification": "passed_real_png_visual_inspection",
+  "key_findings": "单线程 20 种子（n=240, d=3）实测：Gaussian Clean 下严格满足高斯-马尔可夫最优排序（OLS 0.0093 < Huber 0.0101 < LMedS-RANSAC 0.0103 < Theil-Sen 0.0212）；25% Y-Outliers 下 Huber（0.0201）与 LMedS-RANSAC（0.0146）相对 OLS（0.3019）降误 15–21×；20% Bad Leverage 下 OLS（0.7649）与 Huber（0.7708）均在 5% 污染即彻底崩溃，Theil-Sen 退化至 0.2099，唯有纯数据驱动 LMedS-RANSAC 保持 0.0115（直至 30% 仍 <0.02，35% 升至 0.3974）；耗时上 OLS（0.035 ms）< Huber（0.43 ms）<< RANSAC/Theil-Sen（13.1–14.1 ms）。"
+}

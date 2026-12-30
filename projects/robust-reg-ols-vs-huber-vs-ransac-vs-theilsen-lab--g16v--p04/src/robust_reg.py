@@ -1,120 +1,158 @@
-"""Robust Regression Estimators from scratch: OLS, Huber IRLS (MAD scale), RANSAC, Theil-Sen."""
+"""Robust Linear Regression Estimators (V2): OLS, Huber IRLS, Data-Driven RANSAC, Condition-Guarded Theil-Sen."""
 from __future__ import annotations
 from typing import Tuple
 import numpy as np
 
 
-def _add_intercept(X: np.ndarray) -> np.ndarray:
-    return np.column_stack([np.ones(X.shape[0], dtype=float), X])
+def _design(X: np.ndarray) -> np.ndarray:
+    return np.hstack([X, np.ones((X.shape[0], 1), dtype=np.float64)])
 
 
 def fit_ols(X: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, float]:
-    Xa = _add_intercept(X)
-    coef, *_ = np.linalg.lstsq(Xa, y, rcond=None)
-    return coef[1:], float(coef[0])
+    Xd = _design(X)
+    beta, *_ = np.linalg.lstsq(Xd, y, rcond=None)
+    return beta[:-1], float(beta[-1])
 
 
-def fit_huber_irls(X: np.ndarray, y: np.ndarray, delta: float = 1.35, max_iter: int = 50, tol: float = 1e-6) -> Tuple[np.ndarray, float]:
-    """Huber M-estimator via Iteratively Reweighted Least Squares with MAD scale estimate."""
-    Xa = _add_intercept(X)
-    coef, *_ = np.linalg.lstsq(Xa, y, rcond=None)
+def fit_huber_irls(X: np.ndarray, y: np.ndarray, delta: float = 1.345, max_iter: int = 50, tol: float = 1e-6) -> Tuple[np.ndarray, float]:
+    """Huber M-estimator solved by IRLS with zero-centered MAD residual scale."""
+    Xd = _design(X)
+    beta, *_ = np.linalg.lstsq(Xd, y, rcond=None)
     for _ in range(max_iter):
-        r = y - Xa @ coef
-        mad = float(np.median(np.abs(r - np.median(r)))) * 1.4826
+        r = y - Xd @ beta
+        mad = float(np.median(np.abs(r))) * 1.4826
         scale = max(mad, 1e-6)
         u = np.abs(r) / scale
         w = np.where(u <= delta, 1.0, delta / np.maximum(u, 1e-12))
-        Xw = Xa * w[:, None]
-        new_coef = np.linalg.solve(Xw.T @ Xa + 1e-9 * np.eye(Xa.shape[1]), Xw.T @ y)
-        if float(np.linalg.norm(new_coef - coef)) < tol:
-            coef = new_coef
+        Xw = Xd * w[:, None]
+        beta_new = np.linalg.solve(Xw.T @ Xd + 1e-9 * np.eye(Xd.shape[1]), Xw.T @ y)
+        if float(np.linalg.norm(beta_new - beta)) < tol:
+            beta = beta_new
             break
-        coef = new_coef
-    return coef[1:], float(coef[0])
+        beta = beta_new
+    return beta[:-1], float(beta[-1])
 
 
-def fit_ransac(X: np.ndarray, y: np.ndarray, n_trials: int = 180, resid_thresh: float | None = None, seed: int = 0) -> Tuple[np.ndarray, float]:
-    """RANSAC minimal-subset consensus estimator with final OLS refit on best inlier set."""
+def fit_ransac(
+    X: np.ndarray,
+    y: np.ndarray,
+    n_trials: int = 220,
+    resid_thresh: float | None = None,
+    seed: int = 42,
+) -> Tuple[np.ndarray, float]:
+    """RANSAC with purely data-driven residual threshold (no oracle sigma leakage) and n >= d+1 guard."""
     rng = np.random.default_rng(seed)
     n, d = X.shape
-    Xa = _add_intercept(X)
     min_samples = d + 1
+    if n < min_samples:
+        return fit_huber_irls(X, y)
+    Xd = _design(X)
     if resid_thresh is None:
-        mad_y = float(np.median(np.abs(y - np.median(y)))) * 1.4826
-        resid_thresh = max(0.75, 0.5 * mad_y)
+        # Stage-1 LMedS (Rousseeuw 1984) 50%-breakdown scale estimator (zero oracle leakage, immune to bad leverage)
+        best_med = float("inf")
+        for _ in range(min(80, n_trials)):
+            idx0 = rng.choice(n, size=min_samples, replace=False)
+            Xs0 = Xd[idx0]
+            if np.linalg.cond(Xs0) > 1e8:
+                continue
+            b0 = np.linalg.solve(Xs0, y[idx0])
+            med_r = float(np.median(np.abs(y - Xd @ b0)))
+            if med_r < best_med:
+                best_med = med_r
+        sigma_lmeds = 1.4826 * best_med if np.isfinite(best_med) else 1.0
+        resid_thresh = max(0.25, 2.5 * sigma_lmeds)
 
-    best_inliers = None
-    best_cnt = -1
-    best_err = float("inf")
+    best_inliers = np.zeros(n, dtype=bool)
+    best_count = -1
+    best_loss = float("inf")
+
     for _ in range(n_trials):
         idx = rng.choice(n, size=min_samples, replace=False)
-        Xs = Xa[idx]
-        if np.linalg.matrix_rank(Xs) < min_samples:
+        Xs = Xd[idx]
+        if np.linalg.cond(Xs) > 1e8:
             continue
-        cand = np.linalg.solve(Xs, y[idx])
-        res = np.abs(y - Xa @ cand)
-        inl = res <= resid_thresh
-        cnt = int(np.sum(inl))
-        err = float(np.mean(res[inl])) if cnt > 0 else float("inf")
-        if cnt > best_cnt or (cnt == best_cnt and err < best_err):
-            best_cnt = cnt
-            best_err = err
-            best_inliers = inl
+        beta = np.linalg.solve(Xs, y[idx])
+        resid = np.abs(y - Xd @ beta)
+        inliers = resid <= resid_thresh
+        cnt = int(np.sum(inliers))
+        loss = float(np.sum(np.minimum(resid, resid_thresh) ** 2))
+        if cnt > best_count or (cnt == best_count and loss < best_loss):
+            best_count = cnt
+            best_loss = loss
+            best_inliers = inliers
 
-    if best_inliers is None or int(np.sum(best_inliers)) < min_samples:
-        return fit_huber_irls(X, y)
-    coef, *_ = np.linalg.lstsq(Xa[best_inliers], y[best_inliers], rcond=None)
-    return coef[1:], float(coef[0])
+    if best_count >= min_samples:
+        beta, *_ = np.linalg.lstsq(Xd[best_inliers], y[best_inliers], rcond=None)
+        return beta[:-1], float(beta[-1])
+    return fit_huber_irls(X, y)
 
 
-def fit_theil_sen(X: np.ndarray, y: np.ndarray, max_subsamples: int = 260, seed: int = 0) -> Tuple[np.ndarray, float]:
-    """Subsampled multivariate Theil-Sen estimator (componentwise median of minimal-subset OLS solutions)."""
-    rng = np.random.default_rng(seed)
+def fit_theil_sen(X: np.ndarray, y: np.ndarray, max_subsamples: int = 500, seed: int = 42) -> Tuple[np.ndarray, float]:
+    """Theil-Sen median-of-subsamples estimator with scale-invariant condition-number guard and empty-slope protection."""
     n, d = X.shape
-    Xa = _add_intercept(X)
-    p = d + 1
-    if d == 1 and n * (n - 1) // 2 <= max_subsamples:
+    if n < d + 1:
+        return fit_huber_irls(X, y)
+    if d == 1:
+        xv = X[:, 0]
         slopes = []
         for i in range(n):
-            for j in range(i + 1, n):
-                dx = X[j, 0] - X[i, 0]
-                if abs(dx) > 1e-12:
-                    slopes.append((y[j] - y[i]) / dx)
-        w = np.array([float(np.median(slopes))])
-        b = float(np.median(y - X @ w))
-        return w, b
-    sols = []
-    for _ in range(max_subsamples):
-        idx = rng.choice(n, size=p, replace=False)
-        Xs = Xa[idx]
-        if abs(float(np.linalg.det(Xs))) < 1e-8:
-            continue
-        sols.append(np.linalg.solve(Xs, y[idx]))
-    if not sols:
-        return fit_huber_irls(X, y)
-    med = np.median(np.asarray(sols), axis=0)
-    return med[1:], float(med[0])
+            dx = xv[i + 1:] - xv[i]
+            dy = y[i + 1:] - y[i]
+            mask = np.abs(dx) > 1e-12
+            if np.any(mask):
+                slopes.extend((dy[mask] / dx[mask]).tolist())
+        if not slopes:
+            return np.zeros(1, dtype=np.float64), float(np.median(y))
+        w = float(np.median(slopes))
+        b = float(np.median(y - w * xv))
+        return np.array([w], dtype=np.float64), b
 
-
-def generate_robust_regime(name: str, seed: int, n_train: int = 240, n_test: int = 160, d: int = 3):
+    # Standardize X before condition-number check so filtering is strictly scale-invariant
+    mu = np.mean(X, axis=0)
+    sd = np.std(X, axis=0)
+    sd_safe = np.where(sd > 1e-12, sd, 1.0)
+    Xn = (X - mu) / sd_safe
     rng = np.random.default_rng(seed)
-    beta_true = np.array([2.0, -1.5, 1.0][:d], dtype=float)
-    b_true = 0.5
-    Xtr = rng.normal(0.0, 1.0, size=(n_train, d))
-    Xte = rng.normal(0.0, 1.0, size=(n_test, d))
-    ytr = Xtr @ beta_true + b_true + rng.normal(0.0, 0.4, n_train)
-    yte = Xte @ beta_true + b_true  # clean test ground truth
+    Xd = _design(Xn)
+    betas = []
+    for _ in range(max_subsamples):
+        idx = rng.choice(n, size=d + 1, replace=False)
+        Xs = Xd[idx]
+        if np.linalg.cond(Xs) > 1e8:
+            continue
+        betas.append(np.linalg.solve(Xs, y[idx]))
+    if not betas:
+        return fit_huber_irls(X, y)
+    med_n = np.median(np.vstack(betas), axis=0)
+    w_orig = med_n[:-1] / sd_safe
+    b_orig = float(np.median(y - X @ w_orig))
+    return w_orig, b_orig
 
-    if name == "cauchy_heavy_tail":
-        ytr = Xtr @ beta_true + b_true + 0.35 * rng.standard_cauchy(n_train)
-    elif name == "vertical_y_outliers_25pct":
-        k = int(0.25 * n_train)
-        idx = rng.choice(n_train, size=k, replace=False)
-        ytr[idx] += rng.choice([-1.0, 1.0], size=k) * rng.uniform(15.0, 30.0, size=k)
-    elif name == "bad_leverage_20pct":
-        # High-leverage X outliers with corrupted Y (breaks Huber M-estimator, while RANSAC survives!)
-        k = int(0.20 * n_train)
-        idx = rng.choice(n_train, size=k, replace=False)
-        Xtr[idx] = rng.normal(10.0, 1.0, size=(k, d))
-        ytr[idx] = -15.0 + rng.normal(0.0, 1.0, size=k)
-    return Xtr, ytr, Xte, yte, beta_true, b_true
+
+def generate_contaminated_data(regime: str, n: int = 240, d: int = 3, seed: int = 42, eps_frac: float | None = None):
+    rng = np.random.default_rng(seed)
+    true_w = np.array([2.0, -1.5, 1.2][:d], dtype=np.float64)
+    true_b = 0.7
+    X = rng.normal(0.0, 1.0, size=(n, d))
+    y = X @ true_w + true_b + rng.normal(0.0, 0.4, size=n)
+
+    if regime == "gaussian_clean":
+        pass
+    elif regime == "y_outliers":
+        frac = 0.25 if eps_frac is None else eps_frac
+        m = int(round(frac * n))
+        if m > 0:
+            idx = rng.choice(n, size=m, replace=False)
+            y[idx] += rng.choice([-1.0, 1.0], size=m) * rng.uniform(12.0, 25.0, size=m)
+    elif regime == "bad_leverage":
+        frac = 0.20 if eps_frac is None else eps_frac
+        m = int(round(frac * n))
+        if m > 0:
+            idx = rng.choice(n, size=m, replace=False)
+            X[idx] = rng.normal(6.0, 0.6, size=(m, d))
+            y[idx] = -2.0 * X[idx, 0] + rng.normal(0.0, 0.5, size=m)
+    elif regime == "cauchy_heavy_tail":
+        y = X @ true_w + true_b + 0.4 * rng.standard_cauchy(size=n)
+    else:
+        raise ValueError(regime)
+    return X, y, true_w, true_b

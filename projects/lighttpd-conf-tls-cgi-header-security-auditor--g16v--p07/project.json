@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g16v",
+  "slot": "P07",
+  "slug": "lighttpd-conf-tls-cgi-header-security-auditor--g16v--p07",
+  "name": "Lighttpd lighttpd.conf TLS、目录浏览、CGI/WebDAV 与安全响应头审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 Lighttpd 配置文件中的目录浏览开启、弱 TLS 协议（MinProtocol/Protocol）、多行弱 OpenSSL 密码套件与 @SECLEVEL=0、server.tag 版本泄露、mod_cgi/mod_webdav 高危处理器以及缺失/无效（如 max-age=0）的 HSTS 与 X-Content-Type-Options 响应头，支持 SARIF 2.1.0。",
+  "core_mechanism": "采用全文注释剥离后的多行语句匹配，支持 =、:=、+= 赋值语法，精准区分 TLSv1.3 与 TLSv1.0/1.1 协议，并对 setenv.add-response-header 块内 HSTS max-age>0 与 nosniff 值做语义校验。",
+  "references": [
+    "https://redmine.lighttpd.net/projects/lighttpd/wiki/Docs_ConfigurationOptions",
+    "https://redmine.lighttpd.net/projects/lighttpd/wiki/mod_cgi",
+    "https://redmine.lighttpd.net/projects/lighttpd/wiki/Mod_fastcgi",
+    "https://redmine.lighttpd.net/projects/lighttpd/wiki/Release-1_4_68"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "全部红队绕过与加固单测通过（2/2 OK），成功检出多行 CipherString、Protocol +TLSv1.0、max-age=0、:= 赋值与 webdav.activate，且对 TLSv1.3 零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-q6m4-mc63-6534",
+    "https://github.com/advisories/GHSA-fvx8-q97q-cw73",
+    "https://github.com/advisories/GHSA-23jw-jg3f-6352",
+    "https://github.com/advisories/GHSA-qfjw-8qqh-5c6x"
+  ]
+}

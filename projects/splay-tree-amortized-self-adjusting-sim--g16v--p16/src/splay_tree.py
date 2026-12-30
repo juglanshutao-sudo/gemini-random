@@ -1,24 +1,40 @@
-"""Sleator-Tarjan (1985) Splay Tree Self-Adjusting BST with Rotation & Working-Set Telemetry."""
+"""Self-Adjusting Splay Tree (Sleator-Tarjan) with Granular Rotation & Working-Set Telemetry (V2)."""
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
-@dataclass
 class SplayNode:
-    key: int
-    left: Optional["SplayNode"] = None
-    right: Optional["SplayNode"] = None
-    parent: Optional["SplayNode"] = None
+    __slots__ = ("key", "left", "right", "parent")
+    def __init__(self, key: int):
+        self.key = key
+        self.left: Optional[SplayNode] = None
+        self.right: Optional[SplayNode] = None
+        self.parent: Optional[SplayNode] = None
 
 
 class SplayTree:
     def __init__(self):
         self.root: Optional[SplayNode] = None
-        self.rotations = 0
-        self.size = 0
+        self.rotations: int = 0
+        self.zig_count: int = 0
+        self.zig_zig_count: int = 0
+        self.zig_zag_count: int = 0
 
-    def _rot_left(self, x: SplayNode):
+    def reset_stats(self) -> None:
+        self.rotations = 0
+        self.zig_count = 0
+        self.zig_zig_count = 0
+        self.zig_zag_count = 0
+
+    def stats(self) -> Dict[str, int]:
+        return {
+            "rotations": self.rotations,
+            "zig": self.zig_count,
+            "zig_zig": self.zig_zig_count,
+            "zig_zag": self.zig_zag_count,
+        }
+
+    def _rotate_left(self, x: SplayNode):
         y = x.right
         if y is None:
             return
@@ -36,7 +52,7 @@ class SplayTree:
         x.parent = y
         self.rotations += 1
 
-    def _rot_right(self, x: SplayNode):
+    def _rotate_right(self, x: SplayNode):
         y = x.left
         if y is None:
             return
@@ -59,69 +75,66 @@ class SplayTree:
             p = x.parent
             g = p.parent
             if g is None:
-                # Zig
+                self.zig_count += 1
                 if x is p.left:
-                    self._rot_right(p)
+                    self._rotate_right(p)
                 else:
-                    self._rot_left(p)
+                    self._rotate_left(p)
             elif x is p.left and p is g.left:
-                # Zig-Zig
-                self._rot_right(g)
-                self._rot_right(p)
+                self.zig_zig_count += 1
+                self._rotate_right(g)
+                self._rotate_right(p)
             elif x is p.right and p is g.right:
-                # Zig-Zig
-                self._rot_left(g)
-                self._rot_left(p)
+                self.zig_zig_count += 1
+                self._rotate_left(g)
+                self._rotate_left(p)
             elif x is p.right and p is g.left:
-                # Zig-Zag
-                self._rot_left(p)
-                self._rot_right(g)
+                self.zig_zag_count += 1
+                self._rotate_left(p)
+                self._rotate_right(g)
             else:
-                # Zig-Zag
-                self._rot_right(p)
-                self._rot_left(g)
+                self.zig_zag_count += 1
+                self._rotate_right(p)
+                self._rotate_left(g)
 
-    def insert(self, key: int) -> bool:
+    def insert(self, key: int) -> None:
         if self.root is None:
             self.root = SplayNode(key)
-            self.size = 1
-            return True
+            return
         cur = self.root
         while True:
-            if key == cur.key:
-                self._splay(cur)
-                return False
             if key < cur.key:
                 if cur.left is None:
-                    node = SplayNode(key, parent=cur)
-                    cur.left = node
-                    self.size += 1
-                    self._splay(node)
-                    return True
+                    cur.left = SplayNode(key)
+                    cur.left.parent = cur
+                    self._splay(cur.left)
+                    return
                 cur = cur.left
-            else:
+            elif key > cur.key:
                 if cur.right is None:
-                    node = SplayNode(key, parent=cur)
-                    cur.right = node
-                    self.size += 1
-                    self._splay(node)
-                    return True
+                    cur.right = SplayNode(key)
+                    cur.right.parent = cur
+                    self._splay(cur.right)
+                    return
                 cur = cur.right
+            else:
+                self._splay(cur)
+                return
 
     def find(self, key: int) -> Tuple[bool, int]:
         cur = self.root
         last = None
-        steps = 0
+        depth = 0
         while cur is not None:
-            steps += 1
             last = cur
+            depth += 1
             if key == cur.key:
                 self._splay(cur)
-                return True, steps
+                return True, depth
             cur = cur.left if key < cur.key else cur.right
         if last is not None:
             self._splay(last)
-        return False, steps
+        return False, depth
 
     def delete(self, key: int) -> bool:
         found, _ = self.find(key)
@@ -132,22 +145,21 @@ class SplayTree:
             left.parent = None
         if right is not None:
             right.parent = None
-        self.size -= 1
         if left is None:
             self.root = right
         else:
             self.root = left
-            mx = left
-            while mx.right is not None:
-                mx = mx.right
-            self._splay(mx)
-            self.root.right = right
+            m = left
+            while m.right is not None:
+                m = m.right
+            self._splay(m)
+            m.right = right
             if right is not None:
-                right.parent = self.root
+                right.parent = m
         return True
 
     def inorder(self) -> List[int]:
-        out: List[int] = []
+        res: List[int] = []
         stack: List[SplayNode] = []
         cur = self.root
         while cur is not None or stack:
@@ -155,6 +167,6 @@ class SplayTree:
                 stack.append(cur)
                 cur = cur.left
             cur = stack.pop()
-            out.append(cur.key)
+            res.append(cur.key)
             cur = cur.right
-        return out
+        return res

@@ -1,93 +1,109 @@
-"""Futoshiki Latin-Square + Inequality CSP Solver (AC-3 Arc Consistency + MRV Backtracking)."""
+"""Futoshiki Inequality Latin Square CSP Solver (AC-3 + MRV Backtracking, V2)."""
 from __future__ import annotations
 from collections import deque
 from typing import Dict, List, Optional, Set, Tuple
 
 Cell = Tuple[int, int]
-Ineq = Tuple[Cell, Cell]  # (a, b) means grid[a] < grid[b]
+Ineq = Tuple[Cell, Cell]
 
 
 def validate_futoshiki(n: int, grid: List[List[int]], ineqs: List[Ineq]) -> Tuple[bool, str]:
-    target = set(range(1, n + 1))
+    if n <= 0:
+        return False, "Grid size n must be positive."
+    if len(grid) != n or any(len(row) != n for row in grid):
+        return False, f"Grid dimensions must be {n}x{n}."
+    expected = set(range(1, n + 1))
     for r in range(n):
-        if set(grid[r]) != target:
-            return False, f"Row {r} violates Latin square"
+        if set(grid[r]) != expected:
+            return False, f"Row {r} violates Latin square."
     for c in range(n):
-        if {grid[r][c] for r in range(n)} != target:
-            return False, f"Col {c} violates Latin square"
+        if {grid[r][c] for r in range(n)} != expected:
+            return False, f"Col {c} violates Latin square."
     for (r1, c1), (r2, c2) in ineqs:
+        if not (0 <= r1 < n and 0 <= c1 < n and 0 <= r2 < n and 0 <= c2 < n):
+            return False, f"Inequality coordinates out of bounds: {(r1, c1)} < {(r2, c2)}."
         if not (grid[r1][c1] < grid[r2][c2]):
-            return False, f"Inequality ({r1},{c1}) < ({r2},{c2}) violated"
+            return False, f"Inequality violated: ({r1},{c1}) < ({r2},{c2})."
     return True, "OK"
 
 
-def solve_futoshiki(n: int, givens: Dict[Cell, int], ineqs: List[Ineq]) -> Optional[List[List[int]]]:
-    """Solve n x n Futoshiki puzzle via AC-3 propagation + MRV backtracking."""
+def solve_futoshiki(
+    n: int, givens: Dict[Cell, int], ineqs: List[Ineq]
+) -> Tuple[Optional[List[List[int]]], Dict[str, int]]:
+    if n <= 0:
+        raise ValueError("n must be positive.")
     domains: Dict[Cell, Set[int]] = {(r, c): set(range(1, n + 1)) for r in range(n) for c in range(n)}
     for cell, val in givens.items():
-        if not (1 <= val <= n):
-            return None
+        if cell not in domains or not (1 <= val <= n):
+            return None, {"nodes": 0, "ac3_prunes": 0}
         domains[cell] = {val}
-
-    # Build inequality adjacency
-    lt_nbrs: Dict[Cell, List[Cell]] = {(r, c): [] for r in range(n) for c in range(n)}
-    gt_nbrs: Dict[Cell, List[Cell]] = {(r, c): [] for r in range(n) for c in range(n)}
     for a, b in ineqs:
-        lt_nbrs[a].append(b)  # a < b
-        gt_nbrs[b].append(a)  # b > a
+        if a not in domains or b not in domains or a == b:
+            return None, {"nodes": 0, "ac3_prunes": 0}
 
-    def propagate(dom: Dict[Cell, Set[int]]) -> bool:
-        q = deque(dom.keys())
+    lt_out: Dict[Cell, List[Cell]] = {(r, c): [] for r in range(n) for c in range(n)}
+    gt_out: Dict[Cell, List[Cell]] = {(r, c): [] for r in range(n) for c in range(n)}
+    for a, b in ineqs:
+        lt_out[a].append(b)
+        gt_out[b].append(a)
+
+    stats = {"nodes": 0, "ac3_prunes": 0}
+
+    def ac3(doms: Dict[Cell, Set[int]]) -> bool:
+        q = deque(doms.keys())
         while q:
-            u = q.popleft()
-            du = dom[u]
-            if not du:
+            cell = q.popleft()
+            d_c = doms[cell]
+            if not d_c:
                 return False
-            # Inequality bounds: u < v => max(du) < max(dv) and min(dv) > min(du)
-            min_u, max_u = min(du), max(du)
-            for v in lt_nbrs[u]:
-                new_v = {x for x in dom[v] if x > min_u}
-                if len(new_v) < len(dom[v]):
-                    dom[v] = new_v
-                    if not new_v:
-                        return False
-                    q.append(v)
-            for v in gt_nbrs[u]:
-                new_v = {x for x in dom[v] if x < max_u}
-                if len(new_v) < len(dom[v]):
-                    dom[v] = new_v
-                    if not new_v:
-                        return False
-                    q.append(v)
-            # All-different singleton elimination in row & col
-            if len(du) == 1:
-                val = next(iter(du))
-                r, c = u
+            if len(d_c) == 1:
+                val = next(iter(d_c))
+                r, c = cell
                 for k in range(n):
                     for peer in ((r, k), (k, c)):
-                        if peer != u and val in dom[peer]:
-                            dom[peer] = dom[peer] - {val}
-                            if not dom[peer]:
+                        if peer != cell and val in doms[peer]:
+                            doms[peer].remove(val)
+                            stats["ac3_prunes"] += 1
+                            if not doms[peer]:
                                 return False
                             q.append(peer)
+            mn, mx = min(d_c), max(d_c)
+            for b in lt_out[cell]:
+                rem = {v for v in doms[b] if v <= mn}
+                if rem:
+                    doms[b] -= rem
+                    stats["ac3_prunes"] += len(rem)
+                    if not doms[b]:
+                        return False
+                    q.append(b)
+            for a in gt_out[cell]:
+                rem = {v for v in doms[a] if v >= mx}
+                if rem:
+                    doms[a] -= rem
+                    stats["ac3_prunes"] += len(rem)
+                    if not doms[a]:
+                        return False
+                    q.append(a)
         return True
 
-    def backtrack(dom: Dict[Cell, Set[int]]) -> Optional[List[List[int]]]:
-        if not propagate(dom):
+    def backtrack(doms: Dict[Cell, Set[int]]) -> Optional[Dict[Cell, Set[int]]]:
+        stats["nodes"] += 1
+        if not ac3(doms):
             return None
-        unassigned = [cell for cell, vals in dom.items() if len(vals) > 1]
+        unassigned = [c for c, d in doms.items() if len(d) > 1]
         if not unassigned:
-            grid = [[next(iter(dom[(r, c)])) for c in range(n)] for r in range(n)]
-            ok, _ = validate_futoshiki(n, grid, ineqs)
-            return grid if ok else None
-        # MRV heuristic
-        var = min(unassigned, key=lambda cell: len(dom[cell]))
-        for val in sorted(dom[var]):
-            nxt = {k: set(v) for k, v in dom.items()}
-            nxt[var] = {val}
-            sol = backtrack(nxt)
-            if sol is not None:
-                return sol
+            return doms
+        cell = min(unassigned, key=lambda c: len(doms[c]))
+        for val in sorted(doms[cell]):
+            nxt = {k: set(v) for k, v in doms.items()}
+            nxt[cell] = {val}
+            res = backtrack(nxt)
+            if res is not None:
+                return res
         return None
 
-    return backtrack(domains)
+    sol = backtrack(domains)
+    if sol is None:
+        return None, stats
+    grid = [[next(iter(sol[(r, c)])) for c in range(n)] for r in range(n)]
+    return grid, stats

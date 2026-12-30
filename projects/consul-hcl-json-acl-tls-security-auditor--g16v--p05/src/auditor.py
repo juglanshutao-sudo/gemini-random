@@ -1,11 +1,13 @@
-"""HashiCorp Consul Agent Config (JSON) ACL, Gossip & TLS Security Auditor."""
+"""HashiCorp Consul HCL/JSON ACL, Gossip Encryption & TLS Security Auditor (V2)."""
 from __future__ import annotations
-import re
 import argparse
+import base64
 import json
+import re
 import sys
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List
+
 
 SEV_ORDER = {"NONE": 0, "INFO": 1, "LOW": 2, "MEDIUM": 3, "HIGH": 4, "CRITICAL": 5}
 SARIF_LEVEL = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
@@ -60,7 +62,7 @@ def to_sarif(tool_name: str, config_path: str, findings: List[Dict], rule_catalo
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "semanticVersion": "1.0.0", "rules": list(rules_map.values())}},
+            "tool": {"driver": {"name": tool_name, "semanticVersion": "2.0.0", "rules": list(rules_map.values())}},
             "results": results,
         }],
     }
@@ -94,67 +96,195 @@ def cli_main(tool_name: str, audit_fn, rule_catalog: Dict[str, str], argv=None) 
 
 
 RULE_CATALOG = {
-    "CONSUL-PARSE-001": "Invalid JSON configuration syntax.",
-    "CONSUL-ACL-001": "Consul ACL system is disabled (acl.enabled != true).",
-    "CONSUL-ACL-002": "Consul ACL default_policy is 'allow' instead of 'deny'.",
-    "CONSUL-GOSSIP-001": "Consul gossip encryption key ('encrypt') is missing or empty.",
-    "CONSUL-TLS-001": "TLS verify_incoming / verify_outgoing / verify_server_hostname not enforced.",
-    "CONSUL-TLS-002": "Plaintext HTTP API port exposed alongside wildcard client_addr.",
-    "CONSUL-RCE-001": "Remote script checks enabled (enable_script_checks / enable_local_script_checks).",
+    "CONSUL-ACL-001": "Consul ACL system disabled or default_policy not set to deny.",
+    "CONSUL-GOSSIP-001": "Consul gossip encryption key missing or invalid (<32 decoded bytes).",
+    "CONSUL-TLS-001": "TLS verify_incoming/verify_outgoing/verify_server_hostname disabled or weak tls_min_version.",
+    "CONSUL-TLS-002": "Consul HTTP API exposed on wildcard address without HTTPS enforcement.",
+    "CONSUL-EXEC-001": "Dangerous script checks enabled (enable_script_checks / enable_local_script_checks).",
+    "CONSUL-PARSE-001": "Configuration failed JSON and HCL parsing.",
 }
 
 
-def _find_line(text: str, key: str) -> int:
-    m = re.search(rf'"{re.escape(key)}"\s*:', text)
-    return text.count("\n", 0, m.start()) + 1 if m else 1
+def _is_true(val: Any) -> bool:
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, (int, float)):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "yes", "on", "1")
+    return False
+
+
+def _is_wildcard_addr(addr_str: Any) -> bool:
+    if not isinstance(addr_str, str):
+        return False
+    for tok in addr_str.split():
+        cleaned = tok.strip().strip("[]")
+        if cleaned in ("0.0.0.0", "::", "::0"):
+            return True
+    return False
+
+
+def _find_line(text: str, *needles: str) -> int:
+    for idx, line in enumerate(text.splitlines(), start=1):
+        low = line.lower()
+        if any(n.lower() in low for n in needles):
+            return idx
+    return 1
+
+
+def _parse_simple_hcl(text: str) -> Dict[str, Any]:
+    """Lightweight recursive-descent HCL subset parser for Consul agent configs."""
+    cleaned = []
+    for raw in text.splitlines():
+        s = strip_inline_comment(raw, ("#", "//"))
+        if s:
+            cleaned.append(s)
+    src = "\n".join(cleaned)
+    tokens = re.findall(r'"[^"]*"|\{|\}|=|\[|\]|,|[^\s\{\}=\[\],]+', src)
+    pos = 0
+
+    def parse_val():
+        nonlocal pos
+        if pos >= len(tokens):
+            return None
+        tok = tokens[pos]
+        if tok == "{":
+            pos += 1
+            return parse_block()
+        if tok == "[":
+            pos += 1
+            arr = []
+            while pos < len(tokens) and tokens[pos] != "]":
+                if tokens[pos] == ",":
+                    pos += 1
+                    continue
+                arr.append(parse_val())
+            if pos < len(tokens) and tokens[pos] == "]":
+                pos += 1
+            return arr
+        pos += 1
+        if tok.startswith('"') and tok.endswith('"'):
+            return tok[1:-1]
+        low = tok.lower()
+        if low == "true":
+            return True
+        if low == "false":
+            return False
+        if low == "null":
+            return None
+        try:
+            return int(tok)
+        except ValueError:
+            return tok
+
+    def parse_block() -> Dict[str, Any]:
+        nonlocal pos
+        obj: Dict[str, Any] = {}
+        while pos < len(tokens) and tokens[pos] != "}":
+            if tokens[pos] == ",":
+                pos += 1
+                continue
+            key = tokens[pos].strip('"')
+            pos += 1
+            if pos < len(tokens) and tokens[pos] == "=":
+                pos += 1
+                obj[key] = parse_val()
+            elif pos < len(tokens) and tokens[pos] == "{":
+                pos += 1
+                obj[key] = parse_block()
+            elif pos + 1 < len(tokens) and tokens[pos + 1] == "{":
+                subkey = tokens[pos].strip('"')
+                pos += 2
+                obj.setdefault(key, {})[subkey] = parse_block()
+            else:
+                break
+        if pos < len(tokens) and tokens[pos] == "}":
+            pos += 1
+        return obj
+
+    res = parse_block()
+    if not res:
+        raise ValueError("Empty or invalid HCL")
+    return res
+
+
+def _valid_gossip_key(key: Any) -> bool:
+    if not isinstance(key, str) or not key.strip():
+        return False
+    try:
+        raw = base64.b64decode(key.strip(), validate=True)
+        return len(raw) in (16, 24, 32)
+    except Exception:
+        return False
 
 
 def audit_consul_config(text: str) -> List[Dict]:
     findings: List[Dict] = []
     try:
-        cfg = json.loads(text)
-    except Exception as e:
-        return [{"rule_id": "CONSUL-PARSE-001", "severity": "HIGH", "line": 1, "message": f"Invalid JSON: {e}"}]
-    if not isinstance(cfg, dict):
-        return [{"rule_id": "CONSUL-PARSE-001", "severity": "HIGH", "line": 1, "message": "Root config must be a JSON object."}]
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        try:
+            data = _parse_simple_hcl(text)
+        except Exception as exc:
+            return [{"rule_id": "CONSUL-PARSE-001", "severity": "HIGH", "line": 1, "message": f"Invalid JSON/HCL: {exc}"}]
 
-    acl = cfg.get("acl")
-    if not isinstance(acl, dict) or not acl.get("enabled", False):
+    if not isinstance(data, dict):
+        return [{"rule_id": "CONSUL-PARSE-001", "severity": "HIGH", "line": 1, "message": "Top-level config must be an object."}]
+
+    acl = data.get("acl") if isinstance(data.get("acl"), dict) else {}
+    if not _is_true(acl.get("enabled", False)):
         findings.append({"rule_id": "CONSUL-ACL-001", "severity": "CRITICAL", "line": _find_line(text, "acl"),
-                         "message": "Consul ACLs are disabled; set acl.enabled = true."})
+                         "message": "Consul ACL system is not enabled (acl.enabled must be true)."})
     elif str(acl.get("default_policy", "allow")).lower() != "deny":
-        findings.append({"rule_id": "CONSUL-ACL-002", "severity": "CRITICAL", "line": _find_line(text, "default_policy"),
-                         "message": f"acl.default_policy is '{acl.get('default_policy', 'allow')}'; enforce 'deny'."})
+        findings.append({"rule_id": "CONSUL-ACL-001", "severity": "CRITICAL", "line": _find_line(text, "default_policy", "acl"),
+                         "message": "Consul acl.default_policy must be 'deny' (fail-closed)."})
 
-    if not str(cfg.get("encrypt", "") or "").strip():
+    if not _valid_gossip_key(data.get("encrypt")):
         findings.append({"rule_id": "CONSUL-GOSSIP-001", "severity": "HIGH", "line": _find_line(text, "encrypt"),
-                         "message": "Gossip encryption key ('encrypt') is not configured."})
+                         "message": "Missing or invalid gossip encryption key (must be valid 16/24/32-byte base64)."})
 
-    # TLS checks (top-level legacy or modern tls.defaults)
-    tls_def = cfg.get("tls", {}).get("defaults", {}) if isinstance(cfg.get("tls"), dict) else {}
-    v_in = bool(cfg.get("verify_incoming") or cfg.get("verify_incoming_rpc") or tls_def.get("verify_incoming"))
-    v_out = bool(cfg.get("verify_outgoing") or tls_def.get("verify_outgoing"))
-    v_host = bool(cfg.get("verify_server_hostname") or (cfg.get("tls", {}).get("internal_rpc", {}).get("verify_server_hostname") if isinstance(cfg.get("tls"), dict) else False))
-    if not (v_in and v_out and v_host):
-        findings.append({"rule_id": "CONSUL-TLS-001", "severity": "HIGH", "line": _find_line(text, "tls"),
-                         "message": "Incomplete mTLS enforcement: require verify_incoming, verify_outgoing, and verify_server_hostname."})
+    tls = data.get("tls") if isinstance(data.get("tls"), dict) else {}
+    defaults_tls = tls.get("defaults") if isinstance(tls.get("defaults"), dict) else {}
+    rpc_tls = tls.get("internal_rpc") if isinstance(tls.get("internal_rpc"), dict) else {}
+    https_tls = tls.get("https") if isinstance(tls.get("https"), dict) else {}
 
-    client_addr = str(cfg.get("client_addr", "127.0.0.1") or "").strip()
-    ports = cfg.get("ports", {}) if isinstance(cfg.get("ports"), dict) else {}
+    def eff_tls(k: str, legacy_k: str | None = None) -> bool:
+        if k in rpc_tls:
+            return _is_true(rpc_tls[k])
+        if k in defaults_tls:
+            return _is_true(defaults_tls[k])
+        if legacy_k and legacy_k in data:
+            return _is_true(data[legacy_k])
+        return _is_true(data.get(k, False))
+
+    if not (eff_tls("verify_incoming", "verify_incoming_rpc") and eff_tls("verify_outgoing") and eff_tls("verify_server_hostname")):
+        findings.append({"rule_id": "CONSUL-TLS-001", "severity": "HIGH", "line": _find_line(text, "verify_incoming", "tls"),
+                         "message": "TLS mutual auth incomplete: require verify_incoming, verify_outgoing, and verify_server_hostname."})
+
+    for scope_name, scope_obj in [("defaults", defaults_tls), ("internal_rpc", rpc_tls), ("https", https_tls)]:
+        min_v = str(scope_obj.get("tls_min_version", "")).upper()
+        if min_v in ("TLSV1_0", "TLSV1_1", "TLS10", "TLS11"):
+            findings.append({"rule_id": "CONSUL-TLS-001", "severity": "HIGH", "line": _find_line(text, "tls_min_version"),
+                             "message": f"Weak tls_min_version={min_v} in tls.{scope_name}; require TLSv1_2 or TLSv1_3."})
+
+    ports = data.get("ports") if isinstance(data.get("ports"), dict) else {}
+    addrs = data.get("addresses") if isinstance(data.get("addresses"), dict) else {}
     http_port = ports.get("http", 8500)
-    if client_addr in ("0.0.0.0", "::", "::0") and http_port != -1:
-        findings.append({"rule_id": "CONSUL-TLS-002", "severity": "CRITICAL", "line": _find_line(text, "client_addr"),
-                         "message": f"Plaintext HTTP API (port {http_port}) bound to wildcard client_addr '{client_addr}'; set ports.http = -1."})
+    https_port = ports.get("https", -1)
+    exposed = _is_wildcard_addr(data.get("client_addr", "")) or _is_wildcard_addr(addrs.get("http", ""))
+    if exposed and http_port != -1 and (not isinstance(https_port, int) or https_port <= 0):
+        findings.append({"rule_id": "CONSUL-TLS-002", "severity": "HIGH", "line": _find_line(text, "client_addr", "addresses"),
+                         "message": "HTTP API exposed on wildcard address without HTTPS enforcement (set ports.http = -1)."})
 
-    if cfg.get("enable_script_checks", False) or cfg.get("enable_local_script_checks", False):
-        findings.append({"rule_id": "CONSUL-RCE-001", "severity": "CRITICAL", "line": _find_line(text, "enable_script_checks"),
-                         "message": "Script health checks enabled (RCE vector if agent HTTP API is reachable)."})
-
+    if _is_true(data.get("enable_script_checks", False)) or _is_true(data.get("enable_local_script_checks", False)):
+        findings.append({"rule_id": "CONSUL-EXEC-001", "severity": "HIGH", "line": _find_line(text, "enable_local_script_checks", "enable_script_checks"),
+                         "message": "Script checks enabled (RCE risk); disable enable_script_checks and enable_local_script_checks."})
     return findings
 
 
 def main(argv=None) -> int:
-    return cli_main("consul-config-security-auditor", audit_consul_config, RULE_CATALOG, argv)
+    return cli_main("consul-acl-tls-security-auditor", audit_consul_config, RULE_CATALOG, argv)
 
 
 if __name__ == "__main__":
