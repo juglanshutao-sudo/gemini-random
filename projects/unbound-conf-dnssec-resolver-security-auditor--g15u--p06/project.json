@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g15u",
+  "slot": "P06",
+  "slug": "unbound-conf-dnssec-resolver-security-auditor--g15u--p06",
+  "name": "Unbound DNSSEC 解析器配置安全静态审计器 (unbound.conf Security Auditor)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "面向递归 DNS 解析器运维的 Unbound unbound.conf 静态安全审计 CLI，自动检测开放递归解析、DNSSEC 宽松模式、DoT 上游证书与 SNI 缺失、remote-control 通配符暴露与隐私开关，支持 SARIF 2.1.0 与 --fail-on。",
+  "core_mechanism": "采用指令感知注释剥离（仅在 forward-addr 保留 #hostname SNI）、ipaddress 网络解析识别全局与半段拼接 CIDR（0.0.0.0/1 + 128.0.0.0/1），并逐条核验 forward-addr SNI 与 @port 后缀控制接口。",
+  "references": [
+    "https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound.conf.html",
+    "https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound-control.html",
+    "https://unbound.docs.nlnetlabs.nl/en/latest/getting-started/configuration.html",
+    "https://unbound.docs.nlnetlabs.nl/en/latest/use-cases/home-resolver.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "通过全部红队单测与 SARIF 2.1.0 验证：成功捕获 allow#comment 注释绕过、0.0.0.0/1+128.0.0.0/1 拆段开放递归、0.0.0.0@8953 控制面暴露、tls-system-cert: no 假开启与多条 forward-addr 漏配 SNI，加固配置零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/ghsa-r7j4-9v27-x32x",
+    "https://github.com/advisories/ghsa-8wrv-pfvg-j383",
+    "https://github.com/advisories/GHSA-6w73-x38p-26g5",
+    "https://github.com/advisories/GHSA-g7cv-x9wx-38gx",
+    "https://github.com/NLnetLabs/unbound/issues/994"
+  ]
+}

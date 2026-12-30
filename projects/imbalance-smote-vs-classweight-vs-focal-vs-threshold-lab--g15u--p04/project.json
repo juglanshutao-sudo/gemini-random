@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261230-g15u",
+  "slot": "P04",
+  "slug": "imbalance-smote-vs-classweight-vs-focal-vs-threshold-lab--g15u--p04",
+  "name": "极端类别不平衡治理与概率校准对比实验室 (SMOTE vs Class-Weight vs Focal Loss vs Threshold)",
+  "category": "E",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "从零实现基准 BCE、逆频次类权重、仅训练集 SMOTE 过采样、精确解析梯度 Focal Loss 与无泄露内层验证集阈值调优五类方案，在 1:5 至 1:80 极端不平衡梯度下联合评测 F1、PR-AUC、10-Bin 校准误差 ECE 与单线程耗时。",
+  "core_mechanism": "采用分层训练/验证/测试划分并随不平衡度动态扩大样本量（1:80 时 N=8000 确保每种子测试集正样本充足），统一 300 步梯度下降预算，严格保证标准化、SMOTE 与阈值搜索零数据泄露。",
+  "references": [
+    "https://www.jair.org/index.php/jair/article/view/10302",
+    "https://arxiv.org/abs/1106.1813",
+    "https://arxiv.org/abs/1708.02002",
+    "https://openaccess.thecvf.com/content_ICCV_2017/papers/Lin_Focal_Loss_for_ICCV_2017_paper.pdf",
+    "https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.SMOTE.html",
+    "https://scikit-learn.org/stable/modules/calibration.html",
+    "https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TunedThresholdClassifierCV.html"
+  ],
+  "review_summary": "3 独立评审 (R&D Fairness / Math-Code / Stats-Charts)",
+  "tests_passed": true,
+  "visual_verification": "passed_real_png_visual_inspection",
+  "key_findings": "单线程 10 种子（1:5..1:80, 统一 300 GD 步）实测：核心发现是五类方法在 1:80 下的排序指标 PR-AUC 几乎完全不变（0.3415–0.3464，极差仅 0.0049），但决策阈值与先验偏移决定成败——Threshold-Tuned 在 1:80 下取得最高 F1=0.3215（对比 Baseline BCE 0.0000、Class-Weight 0.1110、SMOTE 0.1155、Focal Loss 0.1815）且完整保留低校准误差 ECE=0.0165（较 Class-Weight 0.2290 / SMOTE 0.2092 / Focal 0.2316 低约 13x）。"
+}

@@ -1,91 +1,101 @@
-"""From-scratch Hamming(7,4), Extended Hamming(8,4) SEC-DED, and Block Interleaving burst ECC."""
-
-from typing import List, Tuple
+"""Hamming(8,4) SECDED + Block Interleaving Burst-Error Simulator V2 (full bounds validation)."""
+from __future__ import annotations
+from typing import Dict, List, Tuple
 
 
 def encode_hamming84(nibble: int) -> int:
-    """Encode 4-bit nibble (d3 d2 d1 d0) into 8-bit Extended Hamming(8,4) SEC-DED codeword.
-    Bit positions 1..7 are standard Hamming(7,4), bit 0 is overall even parity.
-    """
-    d0 = (nibble >> 0) & 1
-    d1 = (nibble >> 1) & 1
+    """Encode a 4-bit nibble (0..15) into an 8-bit Hamming(8,4) SECDED codeword."""
+    if not isinstance(nibble, int) or not (0 <= nibble <= 15):
+        raise ValueError(f"nibble must be an int in 0..15, got {nibble!r}")
+    d1 = (nibble >> 3) & 1
     d2 = (nibble >> 2) & 1
-    d3 = (nibble >> 3) & 1
-    p1 = d0 ^ d1 ^ d3
-    p2 = d0 ^ d2 ^ d3
-    p4 = d1 ^ d2 ^ d3
-    # Positions 1..7: p1, p2, d0, p4, d1, d2, d3
-    bits7 = (p1 << 1) | (p2 << 2) | (d0 << 3) | (p4 << 4) | (d1 << 5) | (d2 << 6) | (d3 << 7)
-    p0 = bin(bits7).count("1") & 1
-    return bits7 | p0
+    d3 = (nibble >> 1) & 1
+    d4 = nibble & 1
+    p1 = d1 ^ d2 ^ d4
+    p2 = d1 ^ d3 ^ d4
+    p3 = d2 ^ d3 ^ d4
+    p0 = p1 ^ p2 ^ d1 ^ p3 ^ d2 ^ d3 ^ d4
+    bits = [p0, p1, p2, d1, p3, d2, d3, d4]
+    val = 0
+    for b in bits:
+        val = (val << 1) | b
+    return val
 
 
 def decode_hamming84(codeword: int) -> Tuple[int, str]:
-    """Decode 8-bit SEC-DED codeword. Returns (nibble, status) where status in
-    {'clean', 'corrected_single', 'detected_double'}.
+    """Decode an 8-bit Hamming(8,4) SECDED codeword.
+    Note: Minimum Hamming distance is 4 (corrects any 1-bit error, detects any 2-bit error;
+    3-bit errors exceed the distance-4 bound and alias to a 1-bit syndrome).
     """
-    b = [(codeword >> i) & 1 for i in range(8)]
-    s1 = b[1] ^ b[3] ^ b[5] ^ b[7]
-    s2 = b[2] ^ b[3] ^ b[6] ^ b[7]
-    s4 = b[4] ^ b[5] ^ b[6] ^ b[7]
-    syndrome = s1 | (s2 << 1) | (s4 << 2)
-    overall_parity = sum(b) & 1
+    if not isinstance(codeword, int) or not (0 <= codeword <= 255):
+        raise ValueError(f"codeword must be an int in 0..255, got {codeword!r}")
+    bits = [(codeword >> (7 - i)) & 1 for i in range(8)]
+    p0, p1, p2, d1, p3, d2, d3, d4 = bits
+    s1 = p1 ^ d1 ^ d2 ^ d4
+    s2 = p2 ^ d1 ^ d3 ^ d4
+    s3 = p3 ^ d2 ^ d3 ^ d4
+    syndrome = s1 | (s2 << 1) | (s3 << 2)
+    overall = 0
+    for b in bits:
+        overall ^= b
 
-    if syndrome == 0 and overall_parity == 0:
-        status = "clean"
-    elif syndrome != 0 and overall_parity == 1:
-        b[syndrome] ^= 1
+    if syndrome == 0 and overall == 0:
+        status = "ok"
+    elif syndrome == 0 and overall == 1:
+        bits[0] ^= 1
         status = "corrected_single"
-    elif syndrome == 0 and overall_parity == 1:
-        b[0] ^= 1
+    elif syndrome != 0 and overall == 1:
+        bits[syndrome] ^= 1
         status = "corrected_single"
     else:
-        status = "detected_double"
+        status = "double_error_detected"
 
-    nibble = b[3] | (b[5] << 1) | (b[6] << 2) | (b[7] << 3)
+    nibble = (bits[3] << 3) | (bits[5] << 2) | (bits[6] << 1) | bits[7]
     return nibble, status
 
 
 def encode_bytes_interleaved(data: bytes, depth: int = 4) -> List[int]:
-    """Encode bytes into 8-bit SEC-DED codewords and bit-interleave across `depth` codewords."""
+    if not isinstance(depth, int) or depth < 1:
+        raise ValueError(f"depth must be an integer >= 1, got {depth!r}")
     codewords = []
     for byte in data:
-        codewords.append(encode_hamming84(byte & 0x0F))
-        codewords.append(encode_hamming84((byte >> 4) & 0x0F))
+        codewords.append(encode_hamming84((byte >> 4) & 0xF))
+        codewords.append(encode_hamming84(byte & 0xF))
     while len(codewords) % depth != 0:
         codewords.append(encode_hamming84(0))
-
-    bits_out: List[int] = []
+    bits = []
     for blk in range(0, len(codewords), depth):
-        group = codewords[blk : blk + depth]
-        for bit_pos in range(8):
-            for cw in group:
-                bits_out.append((cw >> bit_pos) & 1)
-    return bits_out
+        chunk = codewords[blk:blk + depth]
+        for bit_pos in range(7, -1, -1):
+            for cw in chunk:
+                bits.append((cw >> bit_pos) & 1)
+    return bits
 
 
-def decode_bytes_interleaved(bits: List[int], orig_len: int, depth: int = 4) -> Tuple[bytes, int, int]:
-    """De-interleave bits and SEC-DED decode. Returns (bytes, single_corrected, double_detected)."""
-    cw_list: List[int] = []
+def decode_bytes_interleaved(bits: List[int], orig_len: int, depth: int = 4) -> Tuple[bytes, Dict[str, int]]:
+    if not isinstance(depth, int) or depth < 1:
+        raise ValueError(f"depth must be an integer >= 1, got {depth!r}")
+    if len(bits) % (8 * depth) != 0:
+        raise ValueError(f"bitstream length {len(bits)} must be a multiple of 8*depth ({8 * depth})")
+    needed_cw = orig_len * 2
+    codewords = []
     blk_bits = 8 * depth
     for start in range(0, len(bits), blk_bits):
-        group = [0] * depth
-        for bit_pos in range(8):
-            for g in range(depth):
-                b = bits[start + bit_pos * depth + g]
-                group[g] |= b << bit_pos
-        cw_list.extend(group)
+        vals = [0] * depth
+        for bit_idx in range(8):
+            for j in range(depth):
+                vals[j] = (vals[j] << 1) | bits[start + bit_idx * depth + j]
+        codewords.extend(vals)
+    if len(codewords) < needed_cw:
+        raise ValueError(f"bitstream too short for orig_len={orig_len}")
 
+    stats = {"ok": 0, "corrected_single": 0, "double_error_detected": 0}
+    nibbles = []
+    for cw in codewords[:needed_cw]:
+        nib, st = decode_hamming84(cw)
+        stats[st] += 1
+        nibbles.append(nib)
     out = bytearray()
-    single_corr = 0
-    double_det = 0
-    for i in range(0, orig_len * 2, 2):
-        lo, s1 = decode_hamming84(cw_list[i])
-        hi, s2 = decode_hamming84(cw_list[i + 1])
-        for st in (s1, s2):
-            if st == "corrected_single":
-                single_corr += 1
-            elif st == "detected_double":
-                double_det += 1
-        out.append((hi << 4) | lo)
-    return bytes(out), single_corr, double_det
+    for i in range(0, len(nibbles), 2):
+        out.append((nibbles[i] << 4) | nibbles[i + 1])
+    return bytes(out), stats

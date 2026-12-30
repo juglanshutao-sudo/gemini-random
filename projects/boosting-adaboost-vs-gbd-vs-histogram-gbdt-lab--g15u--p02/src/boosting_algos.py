@@ -1,231 +1,250 @@
-"""From-scratch AdaBoost, Exact-Split GBDT, Histogram-Binned GBDT, and Bagged Trees."""
-
+"""Boosting algorithms from scratch: AdaBoost (depth-1/2), Exact GBDT, Histogram GBDT (fixed boundary parity), Bagged Trees."""
+from __future__ import annotations
+from dataclasses import dataclass
 from typing import List, Optional, Tuple
 import numpy as np
 
 
 def _sigmoid(z: np.ndarray) -> np.ndarray:
-    z = np.clip(z, -30.0, 30.0)
+    z = np.clip(z, -35.0, 35.0)
     return 1.0 / (1.0 + np.exp(-z))
 
 
 def roc_auc_score_binary(y_true: np.ndarray, y_score: np.ndarray) -> float:
-    y_true = np.asarray(y_true, dtype=np.int64)
-    y_score = np.asarray(y_score, dtype=np.float64)
-    pos = np.sum(y_true == 1)
-    neg = np.sum(y_true == 0)
-    if pos == 0 or neg == 0:
+    y = np.asarray(y_true, dtype=int)
+    s = np.asarray(y_score, dtype=float)
+    pos = s[y == 1]
+    neg = s[y == 0]
+    if len(pos) == 0 or len(neg) == 0:
         return 0.5
-    order = np.argsort(y_score)
-    ranks = np.empty_like(order, dtype=np.float64)
-    ranks[order] = np.arange(1, len(y_score) + 1, dtype=np.float64)
-    # Handle ties with average rank
-    sorted_s = y_score[order]
-    i = 0
-    n = len(sorted_s)
-    while i < n:
-        j = i + 1
-        while j < n and sorted_s[j] == sorted_s[i]:
-            j += 1
-        if j - i > 1:
-            avg = 0.5 * (i + 1 + j)
-            ranks[order[i:j]] = avg
-        i = j
-    sum_pos_ranks = float(np.sum(ranks[y_true == 1]))
-    return (sum_pos_ranks - pos * (pos + 1) / 2.0) / (pos * neg)
+    diff = pos[:, None] - neg[None, :]
+    return float(np.mean((diff > 0).astype(float) + 0.5 * (diff == 0).astype(float)))
+
+
+def pr_auc_score_binary(y_true: np.ndarray, y_score: np.ndarray) -> float:
+    y = np.asarray(y_true, dtype=int)
+    s = np.asarray(y_score, dtype=float)
+    total_pos = int(np.sum(y == 1))
+    if total_pos == 0:
+        return 0.0
+    order = np.argsort(-s, kind="mergesort")
+    s_sorted = s[order]
+    y_sorted = y[order]
+    distinct = np.r_[np.where(np.diff(s_sorted) != 0)[0], len(s_sorted) - 1]
+    tp = np.cumsum(y_sorted)[distinct]
+    fp = (distinct + 1) - tp
+    rec = tp / total_pos
+    prec = tp / np.maximum(tp + fp, 1)
+    rec_prev = np.r_[0.0, rec[:-1]]
+    return float(np.sum((rec - rec_prev) * prec))
 
 
 def log_loss_binary(y_true: np.ndarray, y_prob: np.ndarray) -> float:
-    p = np.clip(y_prob, 1e-7, 1.0 - 1e-7)
-    return float(-np.mean(y_true * np.log(p) + (1.0 - y_true) * np.log(1.0 - p)))
+    y = np.asarray(y_true, dtype=float)
+    p = np.clip(np.asarray(y_prob, dtype=float), 1e-7, 1.0 - 1e-7)
+    return float(-np.mean(y * np.log(p) + (1.0 - y) * np.log(1.0 - p)))
 
 
-class RegTreeNode:
-    __slots__ = ("feat", "thresh", "left", "right", "value")
+@dataclass
+class RegNode:
+    is_leaf: bool
+    value: float = 0.0
+    feat: int = -1
+    thresh: float = 0.0
+    left: Optional["RegNode"] = None
+    right: Optional["RegNode"] = None
 
-    def __init__(self, value: float = 0.0, feat: int = -1, thresh: float = 0.0, left=None, right=None):
-        self.value = value
-        self.feat = feat
-        self.thresh = thresh
-        self.left = left
-        self.right = right
 
-
-def _fit_reg_tree_exact(X: np.ndarray, g: np.ndarray, h: np.ndarray, depth: int, max_depth: int, lam: float = 1.0) -> RegTreeNode:
+def _fit_reg_tree_exact(
+    X: np.ndarray, g: np.ndarray, h: np.ndarray, depth: int, max_depth: int, lam: float = 1.0, min_samples_leaf: int = 4
+) -> RegNode:
+    n, d = X.shape
     G = float(np.sum(g))
     H = float(np.sum(h))
     leaf_val = -G / (H + lam)
-    if depth >= max_depth or len(g) < 6:
-        return RegTreeNode(value=leaf_val)
+    if depth >= max_depth or n < 2 * min_samples_leaf:
+        return RegNode(is_leaf=True, value=leaf_val)
 
-    best_gain = 1e-7
+    best_gain = 1e-9
     best_feat = -1
     best_thresh = 0.0
-    parent_score = (G * G) / (H + lam)
+    base_score = (G * G) / (H + lam)
 
-    n_samples, n_features = X.shape
-    for f in range(n_features):
+    for f in range(d):
         order = np.argsort(X[:, f])
         xf = X[order, f]
         gf = g[order]
         hf = h[order]
-        g_cum = np.cumsum(gf)
-        h_cum = np.cumsum(hf)
-        valid = xf[:-1] < xf[1:]
-        if not np.any(valid):
+        gl = np.cumsum(gf)
+        hl = np.cumsum(hf)
+        valid = np.where(xf[:-1] < xf[1:])[0]
+        valid = valid[(valid + 1 >= min_samples_leaf) & (n - (valid + 1) >= min_samples_leaf)]
+        if len(valid) == 0:
             continue
-        gl = g_cum[:-1][valid]
-        hl = h_cum[:-1][valid]
-        gr = G - gl
-        hr = H - hl
-        gains = (gl * gl) / (hl + lam) + (gr * gr) / (hr + lam) - parent_score
-        idx_rel = int(np.argmax(gains))
-        if gains[idx_rel] > best_gain:
-            best_gain = float(gains[idx_rel])
+        gl_v = gl[valid]
+        hl_v = hl[valid]
+        gr_v = G - gl_v
+        hr_v = H - hl_v
+        gains = (gl_v * gl_v) / (hl_v + lam) + (gr_v * gr_v) / (hr_v + lam) - base_score
+        idx = int(np.argmax(gains))
+        if gains[idx] > best_gain:
+            best_gain = float(gains[idx])
             best_feat = f
-            pos = np.where(valid)[0][idx_rel]
-            best_thresh = 0.5 * (xf[pos] + xf[pos + 1])
+            pos = int(valid[idx])
+            best_thresh = float(xf[pos] + 0.5 * (xf[pos + 1] - xf[pos]))
 
     if best_feat == -1:
-        return RegTreeNode(value=leaf_val)
+        return RegNode(is_leaf=True, value=leaf_val)
+    left_mask = X[:, best_feat] <= best_thresh
+    if not np.any(left_mask) or np.all(left_mask):
+        return RegNode(is_leaf=True, value=leaf_val)
+    return RegNode(
+        is_leaf=False,
+        feat=best_feat,
+        thresh=best_thresh,
+        left=_fit_reg_tree_exact(X[left_mask], g[left_mask], h[left_mask], depth + 1, max_depth, lam, min_samples_leaf),
+        right=_fit_reg_tree_exact(X[~left_mask], g[~left_mask], h[~left_mask], depth + 1, max_depth, lam, min_samples_leaf),
+    )
 
-    mask = X[:, best_feat] <= best_thresh
-    if not np.any(mask) or np.all(mask):
-        return RegTreeNode(value=leaf_val)
-    left = _fit_reg_tree_exact(X[mask], g[mask], h[mask], depth + 1, max_depth, lam)
-    right = _fit_reg_tree_exact(X[~mask], g[~mask], h[~mask], depth + 1, max_depth, lam)
-    return RegTreeNode(value=leaf_val, feat=best_feat, thresh=best_thresh, left=left, right=right)
 
-
-def _fit_reg_tree_hist(X_bins: np.ndarray, bin_edges: List[np.ndarray], g: np.ndarray, h: np.ndarray, depth: int, max_depth: int, n_bins: int, lam: float = 1.0) -> RegTreeNode:
+def _fit_reg_tree_hist(
+    X_bins: np.ndarray, bin_edges: List[np.ndarray], g: np.ndarray, h: np.ndarray,
+    depth: int, max_depth: int, n_bins: int, lam: float = 1.0, min_samples_leaf: int = 4
+) -> RegNode:
+    n, d = X_bins.shape
     G = float(np.sum(g))
     H = float(np.sum(h))
     leaf_val = -G / (H + lam)
-    if depth >= max_depth or len(g) < 6:
-        return RegTreeNode(value=leaf_val)
+    if depth >= max_depth or n < 2 * min_samples_leaf:
+        return RegNode(is_leaf=True, value=leaf_val)
 
-    best_gain = 1e-7
+    best_gain = 1e-9
     best_feat = -1
     best_bin = -1
-    parent_score = (G * G) / (H + lam)
+    base_score = (G * G) / (H + lam)
 
-    n_features = X_bins.shape[1]
-    for f in range(n_features):
+    for f in range(d):
         bf = X_bins[:, f]
-        g_hist = np.bincount(bf, weights=g, minlength=n_bins)
-        h_hist = np.bincount(bf, weights=h, minlength=n_bins)
+        nb = len(bin_edges[f]) + 1
+        g_hist = np.bincount(bf, weights=g, minlength=nb)
+        h_hist = np.bincount(bf, weights=h, minlength=nb)
+        c_hist = np.bincount(bf, minlength=nb)
         gl = np.cumsum(g_hist)[:-1]
         hl = np.cumsum(h_hist)[:-1]
-        gr = G - gl
-        hr = H - hl
-        valid = (hl > 0) & (hr > 0)
-        if not np.any(valid):
+        cl = np.cumsum(c_hist)[:-1]
+        valid = np.where((cl >= min_samples_leaf) & (n - cl >= min_samples_leaf))[0]
+        if len(valid) == 0:
             continue
-        gains = np.where(valid, (gl * gl) / (hl + lam) + (gr * gr) / (hr + lam) - parent_score, -1.0)
-        b_idx = int(np.argmax(gains))
-        if gains[b_idx] > best_gain:
-            best_gain = float(gains[b_idx])
+        gl_v = gl[valid]
+        hl_v = hl[valid]
+        gr_v = G - gl_v
+        hr_v = H - hl_v
+        gains = (gl_v * gl_v) / (hl_v + lam) + (gr_v * gr_v) / (hr_v + lam) - base_score
+        idx = int(np.argmax(gains))
+        if gains[idx] > best_gain:
+            best_gain = float(gains[idx])
             best_feat = f
-            best_bin = b_idx
+            best_bin = int(valid[idx])
 
     if best_feat == -1:
-        return RegTreeNode(value=leaf_val)
-
-    mask = X_bins[:, best_feat] <= best_bin
-    if not np.any(mask) or np.all(mask):
-        return RegTreeNode(value=leaf_val)
+        return RegNode(is_leaf=True, value=leaf_val)
+    left_mask = X_bins[:, best_feat] <= best_bin
+    if not np.any(left_mask) or np.all(left_mask):
+        return RegNode(is_leaf=True, value=leaf_val)
     edges = bin_edges[best_feat]
-    thresh = float(edges[min(best_bin, len(edges) - 1)])
-    left = _fit_reg_tree_hist(X_bins[mask], bin_edges, g[mask], h[mask], depth + 1, max_depth, n_bins, lam)
-    right = _fit_reg_tree_hist(X_bins[~mask], bin_edges, g[~mask], h[~mask], depth + 1, max_depth, n_bins, lam)
-    return RegTreeNode(value=leaf_val, feat=best_feat, thresh=thresh, left=left, right=right)
+    thresh = float(edges[min(best_bin, len(edges) - 1)]) if len(edges) > 0 else 0.0
+    return RegNode(
+        is_leaf=False,
+        feat=best_feat,
+        thresh=thresh,
+        left=_fit_reg_tree_hist(X_bins[left_mask], bin_edges, g[left_mask], h[left_mask], depth + 1, max_depth, n_bins, lam, min_samples_leaf),
+        right=_fit_reg_tree_hist(X_bins[~left_mask], bin_edges, g[~left_mask], h[~left_mask], depth + 1, max_depth, n_bins, lam, min_samples_leaf),
+    )
 
 
-def _predict_tree(node: RegTreeNode, X: np.ndarray) -> np.ndarray:
-    if node.feat == -1:
-        return np.full(X.shape[0], node.value, dtype=np.float64)
-    out = np.empty(X.shape[0], dtype=np.float64)
-    mask = X[:, node.feat] <= node.thresh
-    if np.any(mask):
-        out[mask] = _predict_tree(node.left, X[mask])
-    if np.any(~mask):
-        out[~mask] = _predict_tree(node.right, X[~mask])
+def _predict_tree(node: RegNode, X: np.ndarray) -> np.ndarray:
+    if node.is_leaf:
+        return np.full(X.shape[0], node.value, dtype=float)
+    out = np.empty(X.shape[0], dtype=float)
+    left_mask = X[:, node.feat] <= node.thresh
+    if np.any(left_mask):
+        out[left_mask] = _predict_tree(node.left, X[left_mask])
+    if np.any(~left_mask):
+        out[~left_mask] = _predict_tree(node.right, X[~left_mask])
     return out
 
 
 class AdaBoostClassifier:
-    """Freund & Schapire (1997) Discrete AdaBoost with weighted decision stumps."""
-
-    def __init__(self, n_estimators: int = 50):
+    """Discrete AdaBoost with weighted decision stumps (early-stops on degenerate features)."""
+    def __init__(self, n_estimators: int = 45):
         self.n_estimators = n_estimators
         self.stumps: List[Tuple[int, float, int, float]] = []
 
-    def fit(self, X: np.ndarray, y: np.ndarray):
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "AdaBoostClassifier":
         n, d = X.shape
         y_pm = np.where(y > 0, 1.0, -1.0)
-        w = np.full(n, 1.0 / n, dtype=np.float64)
+        w = np.full(n, 1.0 / n, dtype=float)
         self.stumps = []
-
         for _ in range(self.n_estimators):
             best_err = 1.0
-            best_stump = (0, 0.0, 1)
+            best_stump = None
             for f in range(d):
                 order = np.argsort(X[:, f])
                 xf = X[order, f]
                 yf = y_pm[order]
                 wf = w[order]
-                # Prefix weight of y=+1 and y=-1
                 w_pos_total = float(np.sum(wf[yf == 1.0]))
-                w_neg_total = 1.0 - w_pos_total
-                w_pos_cum = np.cumsum(wf * (yf == 1.0))
-                w_neg_cum = np.cumsum(wf * (yf == -1.0))
-                valid = xf[:-1] < xf[1:]
-                if not np.any(valid):
+                w_neg_total = float(np.sum(wf[yf == -1.0]))
+                w_pos_cum = np.cumsum(np.where(yf == 1.0, wf, 0.0))
+                w_neg_cum = np.cumsum(np.where(yf == -1.0, wf, 0.0))
+                valid = np.where(xf[:-1] < xf[1:])[0]
+                if len(valid) == 0:
                     continue
-                # Polarity +1: left -> -1, right -> +1; err = w_pos_left + w_neg_right
-                err_pos = w_pos_cum[:-1] + (w_neg_total - w_neg_cum[:-1])
-                err_neg = 1.0 - err_pos
-                e_min = np.minimum(err_pos, err_neg)
-                e_min_v = np.where(valid, e_min, 2.0)
-                idx = int(np.argmin(e_min_v))
-                if e_min_v[idx] < best_err:
-                    best_err = float(e_min_v[idx])
-                    pol = 1 if err_pos[idx] <= err_neg[idx] else -1
-                    thresh = 0.5 * (xf[idx] + xf[idx + 1])
-                    best_stump = (f, thresh, pol)
-
-            err = np.clip(best_err, 1e-6, 1.0 - 1e-6)
-            alpha = 0.5 * np.log((1.0 - err) / err)
-            f, thresh, pol = best_stump
-            pred = np.where(X[:, f] <= thresh, -pol, pol)
+                err_pos = w_pos_cum[valid] + (w_neg_total - w_neg_cum[valid])
+                err_neg = w_neg_cum[valid] + (w_pos_total - w_pos_cum[valid])
+                i_p = int(np.argmin(err_pos))
+                if err_pos[i_p] < best_err:
+                    best_err = float(err_pos[i_p])
+                    pos = int(valid[i_p])
+                    best_stump = (f, float(xf[pos] + 0.5 * (xf[pos + 1] - xf[pos])), 1)
+                i_n = int(np.argmin(err_neg))
+                if err_neg[i_n] < best_err:
+                    best_err = float(err_neg[i_n])
+                    pos = int(valid[i_n])
+                    best_stump = (f, float(xf[pos] + 0.5 * (xf[pos + 1] - xf[pos])), -1)
+            if best_stump is None or best_err >= 0.5 - 1e-12:
+                break
+            err = max(best_err, 1e-6)
+            alpha = 0.5 * float(np.log((1.0 - err) / err))
+            f, thr, pol = best_stump
+            pred = np.where(X[:, f] <= thr, -pol, pol).astype(float)
             w *= np.exp(-alpha * y_pm * pred)
             w /= np.sum(w)
-            self.stumps.append((f, thresh, pol, float(alpha)))
+            self.stumps.append((f, thr, pol, alpha))
         return self
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        score = np.zeros(X.shape[0], dtype=np.float64)
-        for f, thresh, pol, alpha in self.stumps:
-            pred = np.where(X[:, f] <= thresh, -pol, pol)
+        score = np.zeros(X.shape[0], dtype=float)
+        for f, thr, pol, alpha in self.stumps:
+            pred = np.where(X[:, f] <= thr, -pol, pol).astype(float)
             score += alpha * pred
         return _sigmoid(2.0 * score)
 
 
 class ExactGBDTClassifier:
-    """Friedman (2001) second-order log-loss GBDT with exact split finding."""
-
-    def __init__(self, n_estimators: int = 45, max_depth: int = 2, lr: float = 0.15, lam: float = 1.0):
+    """Gradient Boosted Decision Trees with exact sorted split search (log-loss)."""
+    def __init__(self, n_estimators: int = 45, learning_rate: float = 0.15, max_depth: int = 2, lam: float = 1.0):
         self.n_estimators = n_estimators
+        self.lr = learning_rate
         self.max_depth = max_depth
-        self.lr = lr
         self.lam = lam
-        self.init_log_odds = 0.0
-        self.trees: List[RegTreeNode] = []
+        self.init_logit = 0.0
+        self.trees: List[RegNode] = []
 
-    def fit(self, X: np.ndarray, y: np.ndarray):
-        p0 = np.clip(float(np.mean(y)), 1e-5, 1.0 - 1e-5)
-        self.init_log_odds = float(np.log(p0 / (1.0 - p0)))
-        F = np.full(X.shape[0], self.init_log_odds, dtype=np.float64)
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "ExactGBDTClassifier":
+        p0 = float(np.clip(np.mean(y), 1e-4, 1.0 - 1e-4))
+        self.init_logit = float(np.log(p0 / (1.0 - p0)))
+        F = np.full(X.shape[0], self.init_logit, dtype=float)
         self.trees = []
         for _ in range(self.n_estimators):
             p = _sigmoid(F)
@@ -237,39 +256,37 @@ class ExactGBDTClassifier:
         return self
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        F = np.full(X.shape[0], self.init_log_odds, dtype=np.float64)
+        F = np.full(X.shape[0], self.init_logit, dtype=float)
         for tree in self.trees:
             F += self.lr * _predict_tree(tree, X)
         return _sigmoid(F)
 
 
 class HistogramGBDTClassifier:
-    """Histogram-binned second-order GBDT (LightGBM / HistGBDT style)."""
-
-    def __init__(self, n_estimators: int = 45, max_depth: int = 2, lr: float = 0.15, n_bins: int = 32, lam: float = 1.0):
+    """Histogram-binned GBDT using side='left' so X_bins <= b <=> X <= edges[b] identically in fit and predict."""
+    def __init__(self, n_estimators: int = 45, learning_rate: float = 0.15, max_depth: int = 2, n_bins: int = 32, lam: float = 1.0):
         self.n_estimators = n_estimators
+        self.lr = learning_rate
         self.max_depth = max_depth
-        self.lr = lr
         self.n_bins = n_bins
         self.lam = lam
-        self.init_log_odds = 0.0
-        self.trees: List[RegTreeNode] = []
+        self.init_logit = 0.0
+        self.trees: List[RegNode] = []
 
-    def fit(self, X: np.ndarray, y: np.ndarray):
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "HistogramGBDTClassifier":
         n, d = X.shape
-        bin_edges = []
-        X_bins = np.empty((n, d), dtype=np.int32)
+        bin_edges: List[np.ndarray] = []
+        X_bins = np.zeros((n, d), dtype=np.int32)
         qs = np.linspace(0.0, 1.0, self.n_bins + 1)[1:-1]
         for f in range(d):
             edges = np.unique(np.quantile(X[:, f], qs))
-            if len(edges) == 0:
-                edges = np.array([float(X[0, f])])
             bin_edges.append(edges)
-            X_bins[:, f] = np.searchsorted(edges, X[:, f], side="right")
+            # side='left': idx is first position where edges[idx] >= x => idx <= b iff x <= edges[b]
+            X_bins[:, f] = np.searchsorted(edges, X[:, f], side="left")
 
-        p0 = np.clip(float(np.mean(y)), 1e-5, 1.0 - 1e-5)
-        self.init_log_odds = float(np.log(p0 / (1.0 - p0)))
-        F = np.full(n, self.init_log_odds, dtype=np.float64)
+        p0 = float(np.clip(np.mean(y), 1e-4, 1.0 - 1e-4))
+        self.init_logit = float(np.log(p0 / (1.0 - p0)))
+        F = np.full(n, self.init_logit, dtype=float)
         self.trees = []
         for _ in range(self.n_estimators):
             p = _sigmoid(F)
@@ -281,31 +298,29 @@ class HistogramGBDTClassifier:
         return self
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
-        F = np.full(X.shape[0], self.init_log_odds, dtype=np.float64)
+        F = np.full(X.shape[0], self.init_logit, dtype=float)
         for tree in self.trees:
             F += self.lr * _predict_tree(tree, X)
         return _sigmoid(F)
 
 
 class BaggedTreesClassifier:
-    """Bootstrap-aggregated depth-3 trees baseline."""
-
-    def __init__(self, n_estimators: int = 30, max_depth: int = 3, seed: int = 0):
+    """Bootstrap-aggregated depth-matched trees (variance-reduction baseline)."""
+    def __init__(self, n_estimators: int = 45, max_depth: int = 2, seed: int = 0):
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.seed = seed
-        self.trees: List[RegTreeNode] = []
+        self.trees: List[RegNode] = []
 
-    def fit(self, X: np.ndarray, y: np.ndarray):
+    def fit(self, X: np.ndarray, y: np.ndarray) -> "BaggedTreesClassifier":
         rng = np.random.default_rng(self.seed)
         n = X.shape[0]
         self.trees = []
         for _ in range(self.n_estimators):
             idx = rng.integers(0, n, size=n)
-            # Squared error tree on binary target y in {0, 1}: g = -y, h = 1 -> leaf = mean(y)
-            g = -y[idx].astype(np.float64)
-            h = np.ones(n, dtype=np.float64)
-            tree = _fit_reg_tree_exact(X[idx], g, h, 0, self.max_depth, lam=1e-6)
+            Xb = X[idx]
+            yb = y[idx].astype(float)
+            tree = _fit_reg_tree_exact(Xb, -yb, np.ones_like(yb), 0, self.max_depth, lam=1e-6)
             self.trees.append(tree)
         return self
 
@@ -314,28 +329,28 @@ class BaggedTreesClassifier:
         return np.clip(preds, 1e-6, 1.0 - 1e-6)
 
 
-def generate_dataset(name: str, n_train: int = 360, n_test: int = 240, seed: int = 0):
+def generate_regime(name: str, seed: int, n_train: int = 480, n_test: int = 320):
     rng = np.random.default_rng(seed)
     n = n_train + n_test
+    d = 24 if name == "high_dim_sparse" else 6
+    X = rng.normal(0.0, 1.0, size=(n, d))
     if name == "checkerboard_xor":
-        X = rng.uniform(-2.0, 2.0, (n, 8))
         signal = 2.0 * ((X[:, 0] - 0.35) * (X[:, 1] + 0.35)) + 0.35 * X[:, 2]
-        y = (signal + rng.normal(0, 0.25, n) > 0).astype(np.int64)
+        probs = _sigmoid(2.4 * signal)
+        y = (rng.random(n) < probs).astype(int)
     elif name == "label_noise_15pct":
-        X = rng.normal(0, 1.0, (n, 8))
-        logit = 1.6 * X[:, 0] - 1.4 * X[:, 1] + 0.9 * X[:, 0] * X[:, 1]
-        y_clean = (rng.random(n) < _sigmoid(logit)).astype(np.int64)
+        signal = 1.3 * X[:, 0] - 1.1 * X[:, 1] + 0.7 * X[:, 0] * X[:, 1]
+        y_clean = (signal > 0.0).astype(int)
         y = y_clean.copy()
         flip = rng.random(n_train) < 0.15
         y[:n_train] = np.where(flip, 1 - y[:n_train], y[:n_train])
+        return X[:n_train], y[:n_train], X[n_train:], y_clean[n_train:]
     elif name == "imbalanced_10to1":
-        X = rng.normal(0, 1.0, (n, 10))
-        score = 1.2 * X[:, 0] + 1.1 * X[:, 1] * X[:, 2] - 2.3
-        y = (score + rng.normal(0, 0.5, n) > 0).astype(np.int64)
-    elif name == "sparse_highdim":
-        X = rng.normal(0, 1.0, (n, 24))
-        score = 1.3 * X[:, 0] * X[:, 1] - 1.1 * np.abs(X[:, 2]) + 1.2 * X[:, 3]
-        y = (score + rng.normal(0, 0.45, n) > 0).astype(np.int64)
-    else:
-        raise ValueError(f"Unknown dataset: {name}")
+        signal = 1.4 * X[:, 0] + 1.1 * X[:, 1] - 0.8 * X[:, 2] - 2.35
+        probs = _sigmoid(signal)
+        y = (rng.random(n) < probs).astype(int)
+    else:  # high_dim_sparse
+        signal = 1.5 * X[:, 0] - 1.2 * X[:, 1] + 1.0 * (X[:, 2] * X[:, 3])
+        probs = _sigmoid(1.5 * signal)
+        y = (rng.random(n) < probs).astype(int)
     return X[:n_train], y[:n_train], X[n_train:], y[n_train:]

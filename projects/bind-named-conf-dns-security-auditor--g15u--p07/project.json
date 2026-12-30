@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g15u",
+  "slot": "P07",
+  "slug": "bind-named-conf-dns-security-auditor--g15u--p07",
+  "name": "BIND 9 named.conf DNS 安全静态审计器 (BIND 9 named.conf Security Auditor)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "面向权威与递归 BIND 9 服务器的 named.conf 静态安全审计 CLI，自动检测开放递归/缓存、无限制 AXFR 区域传送、动态 DNS 更新暴露、DNSSEC 关闭、rndc 控制面暴露与弱 TSIG 算法，输出 SARIF 2.1.0。",
+  "core_mechanism": "采用单趟引号感知词法注释剥离器（支持 /* */、//、# 且不破坏字符串字面量），构建 acl 符号表递归展开命名 ACL 并用 ipaddress 识别 0.0.0.0/0 与 ::/0，同时免疫 !any 否定项误报。",
+  "references": [
+    "https://bind9.readthedocs.io/en/stable/reference.html",
+    "https://bind9.readthedocs.io/en/stable/dnssec-guide.html",
+    "https://bind9.readthedocs.io/en/stable/chapter5.html",
+    "https://bind9.readthedocs.io/en/v9.18.13/reference.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "通过红队测试与 CLI/SARIF 验证：准确检出命名 ACL 间接指向 0.0.0.0/0、::/0 无限制 AXFR、controls inet 0.0.0.0 与 hmac-md5 弱 TSIG 密钥，且含 !any; 的加固配置零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-qhh7-j7w3-xfxq",
+    "https://github.com/advisories/GHSA-84m6-p53c-x4wp",
+    "https://github.com/advisories/GHSA-xmqp-6cj2-2hh3",
+    "https://github.com/advisories/GHSA-gqgx-hgvf-f75f"
+  ]
+}

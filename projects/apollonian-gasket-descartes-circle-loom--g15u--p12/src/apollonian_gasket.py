@@ -1,16 +1,15 @@
-"""Apollonian Gasket packing engine via Complex Descartes Circle Theorem (Lagarias et al. 2002)."""
-
-import cmath
-from collections import deque
+"""Apollonian Gasket Generator V2 via Complex Descartes Circle Theorem (fixes symmetric root drop!)."""
+from __future__ import annotations
 from dataclasses import dataclass
-import math
 from typing import List, Tuple
+import cmath
+import math
 
 
 @dataclass(frozen=True)
 class Circle:
-    k: float  # signed curvature (1/r; negative for outer bounding circle)
-    z: complex  # center in complex plane
+    k: float
+    z: complex
 
     @property
     def radius(self) -> float:
@@ -18,61 +17,64 @@ class Circle:
 
 
 def descartes_curvatures(k1: float, k2: float, k3: float) -> Tuple[float, float]:
+    s = k1 + k2 + k3
     disc = max(0.0, k1 * k2 + k2 * k3 + k3 * k1)
-    s = 2.0 * math.sqrt(disc)
-    base = k1 + k2 + k3
-    return base + s, base - s
+    r = 2.0 * math.sqrt(disc)
+    return s + r, s - r
 
 
-def descartes_circles(c1: Circle, c2: Circle, c3: Circle) -> List[Circle]:
-    """Compute the two Soddy tangent circles via Complex Descartes Theorem."""
+def _tangency_residual(c: Circle, others: Tuple[Circle, Circle, Circle]) -> float:
+    err = 0.0
+    for o in others:
+        dist = abs(c.z - o.z)
+        target = abs(1.0 / c.k + 1.0 / o.k) if (c.k * o.k > 0) else abs(abs(1.0 / o.k) - abs(1.0 / c.k))
+        err += abs(dist - target)
+    return err
+
+
+def descartes_circles(c1: Circle, c2: Circle, c3: Circle, tol: float = 1e-4) -> List[Circle]:
+    """Return ALL distinct tangent circles for both +/- curvature and +/- complex roots."""
     k1, k2, k3 = c1.k, c2.k, c3.k
-    z1, z2, z3 = c1.z, c2.z, c3.z
     kp, km = descartes_curvatures(k1, k2, k3)
-    zk_sum = k1 * z1 + k2 * z2 + k3 * z3
-    zk_term = 2.0 * cmath.sqrt(k1 * k2 * z1 * z2 + k2 * k3 * z2 * z3 + k3 * k1 * z3 * z1)
+    kz1, kz2, kz3 = k1 * c1.z, k2 * c2.z, k3 * c3.z
+    root = 2.0 * cmath.sqrt(kz1 * kz2 + kz2 * kz3 + kz3 * kz1)
+    s_kz = kz1 + kz2 + kz3
 
-    out: List[Circle] = []
+    found: List[Circle] = []
     for k4 in (kp, km):
         if abs(k4) < 1e-9:
             continue
-        # Pick the sign of zk_term that satisfies tangency to all 3 parent circles
-        best_c = None
-        best_err = float("inf")
         for sgn in (1.0, -1.0):
-            z4 = (zk_sum + sgn * zk_term) / k4
+            z4 = (s_kz + sgn * root) / k4
             cand = Circle(k4, z4)
-            err = sum(abs(abs(cand.z - p.z) - abs(1.0 / cand.k + 1.0 / p.k)) for p in (c1, c2, c3))
-            if err < best_err:
-                best_err = err
-                best_c = cand
-        if best_c is not None and best_err < 1e-3:
-            out.append(best_c)
-    return out
+            if _tangency_residual(cand, (c1, c2, c3)) < tol:
+                if not any(abs(cand.k - f.k) < 1e-4 and abs(cand.z - f.z) < 1e-4 for f in found):
+                    found.append(cand)
+    return found
 
 
-def generate_gasket(max_curvature: float = 40.0, max_circles: int = 400) -> List[Circle]:
-    """Generate classic symmetric (-1, 2, 2, 3) Apollonian gasket via BFS."""
+def generate_gasket(max_curvature: float = 50.0, max_circles: int = 350) -> List[Circle]:
+    """Generate full symmetric (-1, 2, 2, 3, 3) Apollonian gasket with spatial-tolerance deduplication."""
     c0 = Circle(-1.0, 0.0 + 0.0j)
     c1 = Circle(2.0, -0.5 + 0.0j)
     c2 = Circle(2.0, 0.5 + 0.0j)
-    circles = [c0, c1, c2]
-    seen = {(round(c.k, 3), round(c.z.real, 4), round(c.z.imag, 4)) for c in circles}
+    circles: List[Circle] = [c0, c1, c2]
 
-    q = deque([(c0, c1, c2)])
-    while q and len(circles) < max_circles:
-        a, b, c = q.popleft()
-        for cand in descartes_circles(a, b, c):
-            if cand.k <= 0 or cand.k > max_curvature:
+    def is_duplicate(cand: Circle) -> bool:
+        return any(abs(cand.k - c.k) < 1e-3 and abs(cand.z - c.z) < 1e-4 for c in circles)
+
+    queue: List[Tuple[Circle, Circle, Circle]] = [(c0, c1, c2)]
+    while queue and len(circles) < max_circles:
+        a, b, c = queue.pop(0)
+        for nxt in descartes_circles(a, b, c):
+            if nxt.k <= 0.0 or nxt.k > max_curvature:
                 continue
-            key = (round(cand.k, 3), round(cand.z.real, 4), round(cand.z.imag, 4))
-            if key in seen:
+            if is_duplicate(nxt):
                 continue
-            seen.add(key)
-            circles.append(cand)
-            q.append((a, b, cand))
-            q.append((b, c, cand))
-            q.append((c, a, cand))
+            circles.append(nxt)
+            queue.append((a, b, nxt))
+            queue.append((a, c, nxt))
+            queue.append((b, c, nxt))
             if len(circles) >= max_circles:
                 break
     return circles

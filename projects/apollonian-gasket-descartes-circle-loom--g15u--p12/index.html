@@ -45,13 +45,13 @@ function soddy(c1, c2, c3) {
   const res = [];
   for (const k4 of [k1+k2+k3+s, k1+k2+k3-s]) {
     if (Math.abs(k4) < 1e-6) continue;
-    let best = null, bestErr = 1e9;
     for (const sgn of [1, -1]) {
       const z4 = cscale(sgn > 0 ? cadd(zkSum, zkSqrt) : csub(zkSum, zkSqrt), 1/k4);
       const err = [c1, c2, c3].reduce((acc, p) => acc + Math.abs(Math.hypot(z4[0]-p.z[0], z4[1]-p.z[1]) - Math.abs(1/k4 + 1/p.k)), 0);
-      if (err < bestErr) { bestErr = err; best = { k: k4, z: z4 }; }
+      if (err < 1e-2 && !res.some(f => Math.abs(f.k - k4) < 1e-3 && Math.hypot(f.z[0]-z4[0], f.z[1]-z4[1]) < 1e-3)) {
+        res.push({ k: k4, z: z4 });
+      }
     }
-    if (best && bestErr < 1e-2) res.push(best);
   }
   return res;
 }

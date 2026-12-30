@@ -34,6 +34,8 @@ def extract_isocontours(
 ) -> List[Tuple[Tuple[float, float], Tuple[float, float]]]:
     """Extract line segments using 16-case Marching Squares with asymptotic decider on saddles (5, 10)."""
     ny, nx = field.shape
+    if (ny, nx) != (len(ys), len(xs)):
+        raise ValueError(f'field.shape {field.shape} != ({len(ys)}, {len(xs)})')
     segments: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
 
     for j in range(ny - 1):

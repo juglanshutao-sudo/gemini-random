@@ -1,6 +1,5 @@
-"""Hashiwokakero (Bridges) rule validator, CSP backtracking solver, and hint generator."""
-
-from collections import deque
+"""Hashiwokakero (Bridges) CSP Solver & Validator V2 (ID-mapped, crossing validation)."""
+from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -14,155 +13,122 @@ class Island:
 
 
 def build_candidate_edges(islands: List[Island]) -> List[Tuple[int, int]]:
-    """Find all valid orthogonal line-of-sight island pairs (u < v)."""
-    pos_map = {(isl.r, isl.c): isl.id for isl in islands}
-    max_r = max((isl.r for isl in islands), default=0)
-    max_c = max((isl.c for isl in islands), default=0)
-    edges = set()
+    edges = []
+    by_r: Dict[int, List[Island]] = {}
+    by_c: Dict[int, List[Island]] = {}
     for isl in islands:
-        for dr, dc in [(0, 1), (1, 0)]:
-            r, c = isl.r + dr, isl.c + dc
-            while 0 <= r <= max_r and 0 <= c <= max_c:
-                if (r, c) in pos_map:
-                    u, v = isl.id, pos_map[(r, c)]
-                    edges.add((min(u, v), max(u, v)))
-                    break
-                r += dr
-                c += dc
-    return sorted(edges)
+        by_r.setdefault(isl.r, []).append(isl)
+        by_c.setdefault(isl.c, []).append(isl)
+    for row_list in by_r.values():
+        row_list.sort(key=lambda x: x.c)
+        for a, b in zip(row_list, row_list[1:]):
+            edges.append((min(a.id, b.id), max(a.id, b.id)))
+    for col_list in by_c.values():
+        col_list.sort(key=lambda x: x.r)
+        for a, b in zip(col_list, col_list[1:]):
+            edges.append((min(a.id, b.id), max(a.id, b.id)))
+    return sorted(set(edges))
 
 
 def edges_cross(islands: List[Island], e1: Tuple[int, int], e2: Tuple[int, int]) -> bool:
-    a, b = islands[e1[0]], islands[e1[1]]
-    c, d = islands[e2[0]], islands[e2[1]]
-    if len({e1[0], e1[1], e2[0], e2[1]}) < 4:
-        return False
-    h1 = a.r == b.r
-    h2 = c.r == d.r
-    if h1 == h2:
-        return False
-    horiz = (a, b) if h1 else (c, d)
-    vert = (c, d) if h1 else (a, b)
-    hr = horiz[0].r
-    hc1, hc2 = min(horiz[0].c, horiz[1].c), max(horiz[0].c, horiz[1].c)
-    vc = vert[0].c
-    vr1, vr2 = min(vert[0].r, vert[1].r), max(vert[0].r, vert[1].r)
-    return (hc1 < vc < hc2) and (vr1 < hr < vr2)
+    by_id = {isl.id: isl for isl in islands}
+    a, b = by_id[e1[0]], by_id[e1[1]]
+    c, d = by_id[e2[0]], by_id[e2[1]]
+    if a.r == b.r and c.c == d.c:
+        return min(a.c, b.c) < c.c < max(a.c, b.c) and min(c.r, d.r) < a.r < max(c.r, d.r)
+    if a.c == b.c and c.r == d.r:
+        return min(c.c, d.c) < a.c < max(c.c, d.c) and min(a.r, b.r) < c.r < max(a.r, b.r)
+    return False
 
 
-def validate_hashi(islands: List[Island], bridges: Dict[Tuple[int, int], int]) -> Tuple[bool, List[str]]:
-    """Validate complete Nikoli Hashiwokakero rules: counts, max-2, non-crossing, single component."""
-    errors: List[str] = []
-    valid_pairs = set(build_candidate_edges(islands))
-    deg = [0] * len(islands)
-    active_edges: List[Tuple[int, int]] = []
-
+def validate_hashi(islands: List[Island], bridges: Dict[Tuple[int, int], int]) -> Tuple[bool, str]:
+    ids = {isl.id for isl in islands}
+    deg = {isl.id: 0 for isl in islands}
+    active = []
     for (u, v), cnt in bridges.items():
-        if cnt == 0:
-            continue
-        pair = (min(u, v), max(u, v))
-        if pair not in valid_pairs:
-            errors.append(f"Invalid bridge pair {pair}")
-            continue
-        if cnt not in (1, 2):
-            errors.append(f"Bridge count on {pair} must be 0, 1, or 2 (got {cnt})")
-            continue
-        deg[pair[0]] += cnt
-        deg[pair[1]] += cnt
-        active_edges.append(pair)
-
+        if cnt < 0 or cnt > 2:
+            return False, f"Invalid bridge count {cnt} on edge {(u, v)}"
+        if cnt > 0:
+            if u not in ids or v not in ids:
+                return False, f"Unknown island in edge {(u, v)}"
+            deg[u] += cnt
+            deg[v] += cnt
+            active.append((u, v))
     for isl in islands:
         if deg[isl.id] != isl.target:
-            errors.append(f"Island {isl.id} at ({isl.r},{isl.c}) has {deg[isl.id]} bridges, needs {isl.target}")
-
-    for i in range(len(active_edges)):
-        for j in range(i + 1, len(active_edges)):
-            if edges_cross(islands, active_edges[i], active_edges[j]):
-                errors.append(f"Crossing bridges: {active_edges[i]} and {active_edges[j]}")
-
-    # Single connected component check
-    if islands:
-        adj: List[List[int]] = [[] for _ in range(len(islands))]
-        for u, v in active_edges:
-            adj[u].append(v)
-            adj[v].append(u)
-        vis = {0}
-        q = deque([0])
-        while q:
-            u = q.popleft()
-            for v in adj[u]:
-                if v not in vis:
-                    vis.add(v)
-                    q.append(v)
-        if len(vis) != len(islands):
-            errors.append(f"Graph disconnected: reached {len(vis)}/{len(islands)} islands")
-
-    return len(errors) == 0, errors
+            return False, f"Island {isl.id} has {deg[isl.id]} bridges, expected {isl.target}"
+    for i in range(len(active)):
+        for j in range(i + 1, len(active)):
+            if edges_cross(islands, active[i], active[j]):
+                return False, f"Bridges {active[i]} and {active[j]} cross!"
+    adj: Dict[int, List[int]] = {isl.id: [] for isl in islands}
+    for u, v in active:
+        adj[u].append(v)
+        adj[v].append(u)
+    seen = {islands[0].id}
+    stack = [islands[0].id]
+    while stack:
+        u = stack.pop()
+        for w in adj[u]:
+            if w not in seen:
+                seen.add(w)
+                stack.append(w)
+    if len(seen) != len(islands):
+        return False, f"Disconnected graph: reached {len(seen)}/{len(islands)} islands"
+    return True, "OK"
 
 
 def solve_hashi(islands: List[Island]) -> Optional[Dict[Tuple[int, int], int]]:
-    """Backtracking CSP solver with crossing pruning and remaining-capacity bounds."""
     edges = build_candidate_edges(islands)
-    n = len(islands)
     m = len(edges)
-    crosses = [[] for _ in range(m)]
+    cross_with = [set() for _ in range(m)]
     for i in range(m):
         for j in range(i + 1, m):
             if edges_cross(islands, edges[i], edges[j]):
-                crosses[i].append(j)
-                crosses[j].append(i)
+                cross_with[i].add(j)
+                cross_with[j].add(i)
 
-    inc = [[] for _ in range(n)]
-    for idx, (u, v) in enumerate(edges):
-        inc[u].append(idx)
-        inc[v].append(idx)
-
-    val = [-1] * m
+    id_to_idx = {isl.id: idx for idx, isl in enumerate(islands)}
+    n = len(islands)
     deg = [0] * n
-
-    def feasible() -> bool:
-        for i in range(n):
-            rem_cap = sum(2 for e_idx in inc[i] if val[e_idx] == -1)
-            if deg[i] > islands[i].target or deg[i] + rem_cap < islands[i].target:
-                return False
-        return True
+    rem_edges = [0] * n
+    for u, v in edges:
+        rem_edges[id_to_idx[u]] += 1
+        rem_edges[id_to_idx[v]] += 1
+    chosen = [0] * m
 
     def backtrack(pos: int) -> bool:
         if pos == m:
-            sol = {edges[i]: val[i] for i in range(m) if val[i] > 0}
-            ok, _ = validate_hashi(islands, sol)
+            if any(deg[i] != islands[i].target for i in range(n)):
+                return False
+            br = {edges[k]: chosen[k] for k in range(m) if chosen[k] > 0}
+            ok, _ = validate_hashi(islands, br)
             return ok
 
-        u, v = edges[pos]
-        has_cross = any(val[c] > 0 for c in crosses[pos])
-        choices = [0] if has_cross else [2, 1, 0]
-        for ch in choices:
-            if deg[u] + ch > islands[u].target or deg[v] + ch > islands[v].target:
+        u_id, v_id = edges[pos]
+        u, v = id_to_idx[u_id], id_to_idx[v_id]
+        rem_edges[u] -= 1
+        rem_edges[v] -= 1
+        blocked = any(chosen[j] > 0 for j in cross_with[pos] if j < pos)
+        max_k = 0 if blocked else min(2, islands[u].target - deg[u], islands[v].target - deg[v])
+
+        for k in range(max_k, -1, -1):
+            if deg[u] + k + 2 * rem_edges[u] < islands[u].target:
                 continue
-            val[pos] = ch
-            deg[u] += ch
-            deg[v] += ch
-            if feasible() and backtrack(pos + 1):
+            if deg[v] + k + 2 * rem_edges[v] < islands[v].target:
+                continue
+            chosen[pos] = k
+            deg[u] += k
+            deg[v] += k
+            if backtrack(pos + 1):
                 return True
-            deg[u] -= ch
-            deg[v] -= ch
-            val[pos] = -1
+            deg[u] -= k
+            deg[v] -= k
+        chosen[pos] = 0
+        rem_edges[u] += 1
+        rem_edges[v] += 1
         return False
 
     if backtrack(0):
-        return {edges[i]: val[i] for i in range(m) if val[i] > 0}
+        return {edges[k]: chosen[k] for k in range(m) if chosen[k] > 0}
     return None
-
-
-PUZZLES = {
-    "5x5_classic": [
-        Island(0, 0, 0, 3), Island(1, 0, 2, 4), Island(2, 0, 4, 2),
-        Island(3, 2, 0, 2), Island(4, 2, 2, 3), Island(5, 2, 4, 2),
-        Island(6, 4, 0, 1), Island(7, 4, 2, 3), Island(8, 4, 4, 2),
-    ],
-    "5x5_cross_trap": [
-        Island(0, 0, 0, 2), Island(1, 0, 4, 3),
-        Island(2, 2, 0, 3), Island(3, 2, 2, 2), Island(4, 2, 4, 3),
-        Island(5, 4, 0, 2), Island(6, 4, 2, 1), Island(7, 4, 4, 2),
-    ],
-}

@@ -1,142 +1,173 @@
-#!/usr/bin/env python3
-"""Benchmark AdaBoost, Exact GBDT, Histogram GBDT, and Bagged Trees across 4 regimes."""
+"""Run P02 V2 boosting benchmark: matched depth/capacity parity, 12 seeds, PR-AUC on imbalanced, 4-panel chart."""
+from __future__ import annotations
+import os
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
 
 import json
-import os
+import random
 import time
 from pathlib import Path
-
+import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 from boosting_algos import (
     AdaBoostClassifier,
-    BaggedTreesClassifier,
     ExactGBDTClassifier,
     HistogramGBDTClassifier,
-    generate_dataset,
-    log_loss_binary,
+    BaggedTreesClassifier,
+    generate_regime,
     roc_auc_score_binary,
+    pr_auc_score_binary,
+    log_loss_binary,
 )
 
 
-def run_all():
-    regimes = ["checkerboard_xor", "label_noise_15pct", "imbalanced_10to1", "sparse_highdim"]
-    rlabels = {
-        "checkerboard_xor": "XOR\nCheckerboard",
-        "label_noise_15pct": "15% Label\nNoise",
-        "imbalanced_10to1": "Imbalanced\n(~10:1)",
-        "sparse_highdim": "High-Dim\nSparse (24d)",
-    }
-    seeds = list(range(6))
-    models = {
-        "AdaBoost (Stumps)": lambda s: AdaBoostClassifier(n_estimators=50),
-        "Exact GBDT": lambda s: ExactGBDTClassifier(n_estimators=45, max_depth=2, lr=0.15),
-        "Histogram GBDT": lambda s: HistogramGBDTClassifier(n_estimators=45, max_depth=2, lr=0.15, n_bins=32),
-        "Bagged Trees": lambda s: BaggedTreesClassifier(n_estimators=30, max_depth=3, seed=1000 + s),
-    }
-
-    out = {"metadata": {"seeds": seeds, "n_train": 360, "n_test": 240, "omp_threads": os.environ.get("OMP_NUM_THREADS", "1")}, "regimes": {}}
-
-    # Warm-up
-    Xw, yw, _, _ = generate_dataset("checkerboard_xor", n_train=100, n_test=40, seed=99)
-    for fn in models.values():
-        fn(99).fit(Xw, yw)
-
-    for rname in regimes:
-        out["regimes"][rname] = {}
-        for mname, mfn in models.items():
-            aucs, losses, mss = [], [], []
-            for s in seeds:
-                Xtr, ytr, Xte, yte = generate_dataset(rname, n_train=360, n_test=240, seed=s)
-                clf = mfn(s)
-                t0 = time.perf_counter()
-                clf.fit(Xtr, ytr)
-                ms = (time.perf_counter() - t0) * 1000.0
-                probs = clf.predict_proba(Xte)
-                aucs.append(roc_auc_score_binary(yte, probs))
-                losses.append(log_loss_binary(yte, probs))
-                mss.append(ms)
-            out["regimes"][rname][mname] = {
-                "auc_median": round(float(np.median(aucs)), 4),
-                "auc_p25": round(float(np.percentile(aucs, 25)), 4),
-                "auc_p75": round(float(np.percentile(aucs, 75)), 4),
-                "logloss_median": round(float(np.median(losses)), 4),
-                "logloss_p25": round(float(np.percentile(losses, 25)), 4),
-                "logloss_p75": round(float(np.percentile(losses, 75)), 4),
-                "ms_median": round(float(np.median(mss)), 2),
-                "ms_p25": round(float(np.percentile(mss, 25)), 2),
-                "ms_p75": round(float(np.percentile(mss, 75)), 2),
-            }
-
+def main():
     out_dir = Path(__file__).resolve().parent.parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "boosting_metrics.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
-
-    plt.rcParams.update({"font.size": 9.3, "axes.edgecolor": "#333333", "axes.linewidth": 0.8})
-    colors = {
-        "AdaBoost (Stumps)": "#e11d48",
-        "Exact GBDT": "#10b981",
-        "Histogram GBDT": "#0ea5e9",
-        "Bagged Trees": "#f59e0b",
+    regimes = [
+        ("checkerboard_xor", "XOR Interaction"),
+        ("label_noise_15pct", "15% Label Noise"),
+        ("imbalanced_10to1", "Imbalanced (~10:1)"),
+        ("high_dim_sparse", "High-Dim Sparse (24d)"),
+    ]
+    seeds = list(range(101, 113))  # 12 seeds
+    # Equal n_estimators=45 and equal max_depth=2 for GBDT/HistGBDT/BaggedTrees (AdaBoost uses depth-1 stumps by definition)
+    model_names = ["AdaBoost (Stumps)", "Exact GBDT (d=2)", "Histogram GBDT (d=2)", "Bagged Trees (d=2)"]
+    models_spec = {
+        "AdaBoost (Stumps)": lambda s: AdaBoostClassifier(n_estimators=45),
+        "Exact GBDT (d=2)": lambda s: ExactGBDTClassifier(n_estimators=45, learning_rate=0.15, max_depth=2, lam=1.0),
+        "Histogram GBDT (d=2)": lambda s: HistogramGBDTClassifier(n_estimators=45, learning_rate=0.15, max_depth=2, n_bins=32, lam=1.0),
+        "Bagged Trees (d=2)": lambda s: BaggedTreesClassifier(n_estimators=45, max_depth=2, seed=s),
     }
-    markers = {"AdaBoost (Stumps)": "s", "Exact GBDT": "o", "Histogram GBDT": "D", "Bagged Trees": "^"}
-    mnames = list(models.keys())
-    offsets = [-0.21, -0.07, 0.07, 0.21]
-    x = np.arange(len(regimes))
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.8, 5.0), dpi=160)
-    fig.subplots_adjust(top=0.78, bottom=0.18, left=0.06, right=0.98, wspace=0.27)
+    summary = {
+        "metadata": {
+            "seeds": seeds,
+            "n_train": 480,
+            "n_test": 320,
+            "n_estimators": 45,
+            "tree_max_depth": 2,
+            "omp_threads": os.environ.get("OMP_NUM_THREADS", "1"),
+        },
+        "regimes": {},
+    }
 
-    # Panel A: ROC-AUC
-    ax = axes[0]
-    for i, m in enumerate(mnames):
-        med = [out["regimes"][r][m]["auc_median"] for r in regimes]
-        lo = [med[j] - out["regimes"][r][m]["auc_p25"] for j, r in enumerate(regimes)]
-        hi = [out["regimes"][r][m]["auc_p75"] - med[j] for j, r in enumerate(regimes)]
-        ax.errorbar(x + offsets[i], med, yerr=[lo, hi], fmt=markers[m], color=colors[m], label=m, markersize=6.5, capsize=3.0)
-    ax.set_title("A. Held-Out ROC-AUC (Median & IQR)", fontweight="bold", pad=10)
-    ax.set_xticks(x)
-    ax.set_xticklabels([rlabels[r] for r in regimes], fontsize=8.3)
-    ax.set_ylabel("ROC-AUC")
-    ax.set_ylim(0.55, 1.02)
-    ax.grid(True, axis="y", linestyle="--", alpha=0.32)
+    # Warm-up
+    Xw, yw, _, _ = generate_regime("checkerboard_xor", 99, 120, 40)
+    ExactGBDTClassifier(n_estimators=5, max_depth=2).fit(Xw, yw)
 
-    # Panel B: Log-Loss
-    ax = axes[1]
-    for i, m in enumerate(mnames):
-        med = [out["regimes"][r][m]["logloss_median"] for r in regimes]
-        lo = [med[j] - out["regimes"][r][m]["logloss_p25"] for j, r in enumerate(regimes)]
-        hi = [out["regimes"][r][m]["logloss_p75"] - med[j] for j, r in enumerate(regimes)]
-        ax.errorbar(x + offsets[i], med, yerr=[lo, hi], fmt=markers[m], color=colors[m], label=m, markersize=6.5, capsize=3.0)
-    ax.set_title("B. Calibration Log-Loss (Lower is Better)", fontweight="bold", pad=10)
-    ax.set_xticks(x)
-    ax.set_xticklabels([rlabels[r] for r in regimes], fontsize=8.3)
-    ax.set_ylabel("Binary Log-Loss")
-    ax.grid(True, axis="y", linestyle="--", alpha=0.32)
+    rng_ord = random.Random(2026)
+    for rkey, rlabel in regimes:
+        reg_res = {m: {"auc": [], "prauc": [], "logloss": [], "ms": []} for m in model_names}
+        for s in seeds:
+            Xtr, ytr, Xte, yte = generate_regime(rkey, s, n_train=480, n_test=320)
+            order = list(model_names)
+            rng_ord.shuffle(order)
+            for mname in order:
+                clf = models_spec[mname](s)
+                t0 = time.perf_counter()
+                clf.fit(Xtr, ytr)
+                dt = (time.perf_counter() - t0) * 1000.0
+                probs = clf.predict_proba(Xte)
+                reg_res[mname]["auc"].append(roc_auc_score_binary(yte, probs))
+                reg_res[mname]["prauc"].append(pr_auc_score_binary(yte, probs))
+                reg_res[mname]["logloss"].append(log_loss_binary(yte, probs))
+                reg_res[mname]["ms"].append(dt)
+        summary["regimes"][rkey] = {}
+        for mname, d in reg_res.items():
+            summary["regimes"][rkey][mname] = {
+                "auc_median": round(float(np.median(d["auc"])), 4),
+                "auc_p25": round(float(np.percentile(d["auc"], 25)), 4),
+                "auc_p75": round(float(np.percentile(d["auc"], 75)), 4),
+                "prauc_median": round(float(np.median(d["prauc"])), 4),
+                "prauc_p25": round(float(np.percentile(d["prauc"], 25)), 4),
+                "prauc_p75": round(float(np.percentile(d["prauc"], 75)), 4),
+                "logloss_median": round(float(np.median(d["logloss"])), 4),
+                "logloss_p25": round(float(np.percentile(d["logloss"], 25)), 4),
+                "logloss_p75": round(float(np.percentile(d["logloss"], 75)), 4),
+                "ms_median": round(float(np.median(d["ms"])), 2),
+                "ms_p25": round(float(np.percentile(d["ms"], 25)), 2),
+                "ms_p75": round(float(np.percentile(d["ms"], 75)), 2),
+            }
 
-    # Panel C: Training Time (ms)
-    ax = axes[2]
-    for i, m in enumerate(mnames):
-        med = [out["regimes"][r][m]["ms_median"] for r in regimes]
-        lo = [max(0.0, med[j] - out["regimes"][r][m]["ms_p25"]) for j, r in enumerate(regimes)]
-        hi = [max(0.0, out["regimes"][r][m]["ms_p75"] - med[j]) for j, r in enumerate(regimes)]
-        ax.errorbar(x + offsets[i], med, yerr=[lo, hi], fmt=markers[m], color=colors[m], label=m, markersize=6.5, capsize=3.0)
-    ax.set_title("C. Single-Thread Training Time (ms)", fontweight="bold", pad=10)
-    ax.set_xticks(x)
-    ax.set_xticklabels([rlabels[r] for r in regimes], fontsize=8.3)
-    ax.set_ylabel("Wall-Clock Time (ms)")
-    ax.grid(True, axis="y", linestyle="--", alpha=0.32)
+    (out_dir / "boosting_metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.suptitle("Gradient Boosting vs AdaBoost vs Bagging Benchmark (N_train=360, 6 Seeds)", fontsize=11.2, fontweight="bold", y=0.96)
-    fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.89), fontsize=9.2)
-    fig.savefig(out_dir / "boosting_benchmark.png", dpi=160)
+    # 4-panel V2 chart
+    colors = {
+        "AdaBoost (Stumps)": "#c0392b",
+        "Exact GBDT (d=2)": "#1f7a5c",
+        "Histogram GBDT (d=2)": "#2980b9",
+        "Bagged Trees (d=2)": "#8e44ad",
+    }
+    rkeys = [r[0] for r in regimes]
+    rlabels = [r[1] for r in regimes]
+    x = np.arange(len(rkeys))
+    offsets = [-0.24, -0.08, 0.08, 0.24]
+
+    fig, axes = plt.subplots(2, 2, figsize=(13.8, 9.2), dpi=160)
+    ax0, ax1, ax2, ax3 = axes.flatten()
+
+    for off, m in zip(offsets, model_names):
+        med = [summary["regimes"][rk][m]["auc_median"] for rk in rkeys]
+        lo = [summary["regimes"][rk][m]["auc_median"] - summary["regimes"][rk][m]["auc_p25"] for rk in rkeys]
+        hi = [summary["regimes"][rk][m]["auc_p75"] - summary["regimes"][rk][m]["auc_median"] for rk in rkeys]
+        ax0.errorbar(x + off, med, yerr=[lo, hi], fmt="o", color=colors[m], capsize=3, lw=1.8, ms=6.5, label=m)
+    ax0.axhline(0.50, color="#666666", linestyle=":", lw=1.2, label="Random (0.50)")
+    ax0.set_xticks(x); ax0.set_xticklabels(rlabels, fontsize=8.5, rotation=10)
+    ax0.set_ylim(0.45, 1.02)
+    ax0.set_title("A. Test ROC-AUC (Median & IQR, 12 Seeds)", fontsize=11, fontweight="bold")
+    ax0.set_ylabel("ROC-AUC")
+    ax0.grid(True, axis="y", alpha=0.25)
+    ax0.legend(fontsize=8, loc="lower right")
+
+    for off, m in zip(offsets, model_names):
+        med = [summary["regimes"][rk][m]["logloss_median"] for rk in rkeys]
+        lo = [summary["regimes"][rk][m]["logloss_median"] - summary["regimes"][rk][m]["logloss_p25"] for rk in rkeys]
+        hi = [summary["regimes"][rk][m]["logloss_p75"] - summary["regimes"][rk][m]["logloss_median"] for rk in rkeys]
+        ax1.errorbar(x + off, med, yerr=[lo, hi], fmt="s", color=colors[m], capsize=3, lw=1.8, ms=6.5, label=m)
+    ax1.axhline(0.6931, color="#666666", linestyle=":", lw=1.2, label="Random ln(2)=0.693")
+    ax1.set_xticks(x); ax1.set_xticklabels(rlabels, fontsize=8.5, rotation=10)
+    ax1.set_ylim(bottom=0.0)
+    ax1.set_title("B. Test Log-Loss (Median & IQR, Lower is Better)", fontsize=11, fontweight="bold")
+    ax1.set_ylabel("Binary Log-Loss")
+    ax1.grid(True, axis="y", alpha=0.25)
+    ax1.legend(fontsize=8, loc="upper right")
+
+    for off, m in zip(offsets, model_names):
+        med = [summary["regimes"][rk][m]["prauc_median"] for rk in rkeys]
+        lo = [summary["regimes"][rk][m]["prauc_median"] - summary["regimes"][rk][m]["prauc_p25"] for rk in rkeys]
+        hi = [summary["regimes"][rk][m]["prauc_p75"] - summary["regimes"][rk][m]["prauc_median"] for rk in rkeys]
+        ax2.errorbar(x + off, med, yerr=[lo, hi], fmt="D", color=colors[m], capsize=3, lw=1.8, ms=6.5, label=m)
+    ax2.set_xticks(x); ax2.set_xticklabels(rlabels, fontsize=8.5, rotation=10)
+    ax2.set_ylim(0.0, 1.05)
+    ax2.set_title("C. Test PR-AUC (Median & IQR, Imbalanced Focus)", fontsize=11, fontweight="bold")
+    ax2.set_ylabel("PR-AUC")
+    ax2.grid(True, axis="y", alpha=0.25)
+    ax2.legend(fontsize=8, loc="lower left")
+
+    for off, m in zip(offsets, model_names):
+        med = [summary["regimes"][rk][m]["ms_median"] for rk in rkeys]
+        lo = [summary["regimes"][rk][m]["ms_median"] - summary["regimes"][rk][m]["ms_p25"] for rk in rkeys]
+        hi = [summary["regimes"][rk][m]["ms_p75"] - summary["regimes"][rk][m]["ms_median"] for rk in rkeys]
+        ax3.errorbar(x + off, med, yerr=[lo, hi], fmt="^", color=colors[m], capsize=3, lw=1.8, ms=6.5, label=m)
+    ax3.set_xticks(x); ax3.set_xticklabels(rlabels, fontsize=8.5, rotation=10)
+    ax3.set_ylim(bottom=0.0)
+    ax3.set_title("D. Single-Thread Training Time (Median & IQR, Zero-Base)", fontsize=11, fontweight="bold")
+    ax3.set_ylabel("Train Time (ms)")
+    ax3.grid(True, axis="y", alpha=0.25)
+    ax3.legend(fontsize=8, loc="upper left")
+
+    fig.suptitle("Boosting & Ensembles Benchmark V2 (Matched Capacity: 45 Trees, d=2, 12 Seeds)", fontsize=13.5, fontweight="bold")
+    fig.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.savefig(out_dir / "boosting_benchmark.png")
     plt.close(fig)
-    print("P02 benchmark complete.")
+    print("P02 V2 benchmark complete.")
 
 
 if __name__ == "__main__":
-    run_all()
+    main()

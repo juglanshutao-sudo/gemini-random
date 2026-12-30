@@ -1,42 +1,78 @@
-import random
 import sys
 from pathlib import Path
+import random
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from scc_algos import build_directed_adj, canonical_partition, gabow_scc_adj, kosaraju_scc_adj, tarjan_scc_adj, verify_condensation_dag
+from scc_algos import (
+    build_directed_adj,
+    tarjan_scc_adj,
+    kosaraju_scc_adj,
+    gabow_scc_adj,
+    canonical_partition,
+    verify_condensation_dag,
+)
+
+
+def floyd_warshall_scc_oracle(n: int, adj):
+    reach = [[False] * n for _ in range(n)]
+    for u in range(n):
+        reach[u][u] = True
+        for v in adj[u]:
+            reach[u][v] = True
+    for k in range(n):
+        for i in range(n):
+            if reach[i][k]:
+                for j in range(n):
+                    if reach[k][j]:
+                        reach[i][j] = True
+    seen = [False] * n
+    comps = []
+    for u in range(n):
+        if not seen[u]:
+            c = [v for v in range(n) if reach[u][v] and reach[v][u]]
+            for v in c:
+                seen[v] = True
+            comps.append(c)
+    return canonical_partition(comps)
 
 
 class TestSccAlgos(unittest.TestCase):
-    def test_clrs_directed_graph(self):
-        edges = [(0, 1), (1, 2), (2, 0), (1, 3), (3, 4), (4, 5), (5, 3), (5, 6)]
-        adj = build_directed_adj(7, edges)
-        expected = [(0, 1, 2), (3, 4, 5), (6,)]
-        for fn in [tarjan_scc_adj, kosaraju_scc_adj, gabow_scc_adj]:
-            sccs = fn(7, adj)
-            self.assertEqual(canonical_partition(sccs), expected)
-            self.assertTrue(verify_condensation_dag(7, adj, sccs))
+    def test_exact_oracle_parity_on_random_graphs(self):
+        rng = random.Random(2026)
+        for _ in range(25):
+            n = 14
+            edges = [(rng.randrange(n), rng.randrange(n)) for _ in range(28)]
+            adj = build_directed_adj(n, edges)
+            expected = floyd_warshall_scc_oracle(n, adj)
+            for fn in (tarjan_scc_adj, kosaraju_scc_adj, gabow_scc_adj):
+                out = fn(n, adj)
+                self.assertEqual(canonical_partition(out), expected)
+                self.assertTrue(verify_condensation_dag(n, adj, out))
 
-    def test_long_chain_no_recursion_error(self):
-        n = 3000
+    def test_degenerate_graphs(self):
+        for n, edges, expected_cnt in [
+            (0, [], 0),
+            (1, [], 1),
+            (1, [(0, 0)], 1),
+            (5, [], 5),
+            (5, [(0, 1), (1, 2), (2, 3), (3, 4)], 5),
+            (4, [(i, j) for i in range(4) for j in range(4) if i != j], 1),
+        ]:
+            adj = build_directed_adj(n, edges)
+            for fn in (tarjan_scc_adj, kosaraju_scc_adj, gabow_scc_adj):
+                out = fn(n, adj)
+                self.assertEqual(len(out), expected_cnt)
+                self.assertTrue(verify_condensation_dag(n, adj, out))
+
+    def test_deep_cycle_iterative_no_recursion_error(self):
+        n = 3500
         edges = [(i, (i + 1) % n) for i in range(n)]
         adj = build_directed_adj(n, edges)
-        for fn in [tarjan_scc_adj, kosaraju_scc_adj, gabow_scc_adj]:
-            sccs = fn(n, adj)
-            self.assertEqual(len(sccs), 1)
-            self.assertEqual(len(sccs[0]), n)
-
-    def test_random_parity(self):
-        for seed in range(5):
-            rng = random.Random(seed)
-            n = 60
-            edges = [(rng.randrange(n), rng.randrange(n)) for _ in range(150)]
-            adj = build_directed_adj(n, edges)
-            p1 = canonical_partition(tarjan_scc_adj(n, adj))
-            p2 = canonical_partition(kosaraju_scc_adj(n, adj))
-            p3 = canonical_partition(gabow_scc_adj(n, adj))
-            self.assertEqual(p1, p2)
-            self.assertEqual(p2, p3)
+        for fn in (tarjan_scc_adj, kosaraju_scc_adj, gabow_scc_adj):
+            out = fn(n, adj)
+            self.assertEqual(len(out), 1)
+            self.assertEqual(len(out[0]), n)
 
 
 if __name__ == "__main__":
