@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>IFS Fractal Chaos Loom (ImageData Accelerated)</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #020617; color: #e2e8f0; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 16px; background: #0f172a; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #1e293b; }
+  select, button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  .hud { margin-left: auto; font-family: monospace; font-size: 13px; color: #34d399; }
+  canvas { flex: 1; display: block; }
+</style>
+</head>
+<body>
+<header>
+  <strong>IFS Fractal Chaos Loom</strong>
+  <select id="preset">
+    <option value="barnsley">Barnsley Fern</option>
+    <option value="sierpinski">Sierpinski Triangle (D≈1.585)</option>
+    <option value="dragon">Heighway Dragon (Theoretical D=2.00)</option>
+  </select>
+  <label>Points: <input id="pts" type="range" min="5000" max="120000" step="5000" value="50000" /><span id="ptsVal">50000</span></label>
+  <button id="reseedBtn">Reseed</button>
+  <div class="hud" id="hud">Box-Count D: --</div>
+</header>
+<canvas id="cv"></canvas>
+<script>
+const PRESETS = {
+  barnsley: [[0,0,0,0.16,0,0,0.01],[0.85,0.04,-0.04,0.85,0,1.6,0.85],[0.2,-0.26,0.23,0.22,0,1.6,0.07],[-0.15,0.28,0.26,0.24,0,0.44,0.07]],
+  sierpinski: [[0.5,0,0,0.5,0,0,1/3],[0.5,0,0,0.5,0.5,0,1/3],[0.5,0,0,0.5,0.25,0.4330127,1/3]],
+  dragon: [[0.5,-0.5,0.5,0.5,0,0,0.5],[-0.5,-0.5,0.5,-0.5,1,0,0.5]]
+};
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const presetEl = document.getElementById("preset"), ptsEl = document.getElementById("pts"), ptsVal = document.getElementById("ptsVal"), hud = document.getElementById("hud");
+let rafPending = false;
+
+function renderNow() {
+  rafPending = false;
+  const W = cv.width = cv.clientWidth || 900, H = cv.height = cv.clientHeight || 560;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) { data[i] = 2; data[i+1] = 6; data[i+2] = 23; data[i+3] = 255; }
+  const maps = PRESETS[presetEl.value], N = parseInt(ptsEl.value, 10);
+  ptsVal.textContent = N;
+  let x = 0, y = 0, xs = new Float64Array(N), ys = new Float64Array(N);
+  let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+  for (let i = -100; i < N; i++) {
+    let r = Math.random(), acc = 0, m = maps[maps.length - 1];
+    for (const row of maps) { acc += row[6]; if (r <= acc) { m = row; break; } }
+    const nx = m[0]*x + m[1]*y + m[4], ny = m[2]*x + m[3]*y + m[5];
+    x = nx; y = ny;
+    if (i >= 0) {
+      xs[i] = x; ys[i] = y;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    }
+  }
+  const spanX = Math.max(1e-9, maxX - minX), spanY = Math.max(1e-9, maxY - minY);
+  const scale = Math.min((W - 60) / spanX, (H - 60) / spanY);
+  const ox = (W - spanX * scale) * 0.5, oy = (H - spanY * scale) * 0.5;
+  const rgb = presetEl.value === "barnsley" ? [52, 211, 153] : (presetEl.value === "sierpinski" ? [56, 189, 248] : [245, 158, 11]);
+  for (let i = 0; i < N; i++) {
+    const px = Math.floor(ox + (xs[i] - minX) * scale);
+    const py = Math.floor(H - oy - (ys[i] - minY) * scale);
+    if (px >= 0 && px < W && py >= 0 && py < H) {
+      const idx = (py * W + px) * 4;
+      data[idx] = rgb[0]; data[idx+1] = rgb[1]; data[idx+2] = rgb[2];
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // Quick 2-scale box-counting dimension readout (32 vs 64)
+  const s32 = new Set(), s64 = new Set();
+  for (let i = 0; i < N; i++) {
+    const nx = (xs[i] - minX) / spanX, ny = (ys[i] - minY) / spanY;
+    s32.add((Math.min(31, (nx * 32) | 0) << 6) | Math.min(31, (ny * 32) | 0));
+    s64.add((Math.min(63, (nx * 64) | 0) << 6) | Math.min(63, (ny * 64) | 0));
+  }
+  const dEst = Math.log(s64.size / Math.max(1, s32.size)) / Math.LN2;
+  hud.textContent = `Est. Box-Count D ≈ ${dEst.toFixed(3)} (${N.toLocaleString()} pts)`;
+}
+function scheduleRender() { if (!rafPending) { rafPending = true; requestAnimationFrame(renderNow); } }
+presetEl.onchange = scheduleRender; ptsEl.oninput = scheduleRender;
+document.getElementById("reseedBtn").onclick = scheduleRender;
+window.addEventListener("resize", scheduleRender);
+renderNow();
+</script>
+</body>
+</html>

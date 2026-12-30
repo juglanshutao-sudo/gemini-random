@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g16v",
+  "slot": "P06",
+  "slug": "varnish-vcl-cache-poisoning-acl-security-auditor--g16v--p06",
+  "name": "Varnish VCL 缓存投毒、PURGE/BAN ACL 与认证缓存安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "针对 Varnish VCL 边缘缓存配置的离线静态审计工具，检测无 ACL 保护或含 /0 通配的 PURGE/BAN 接口、未清洗的缓存投毒头（X-Forwarded-Host/X-Original-URL/X-Forwarded-Proto 等）、X-Forwarded-For 伪造追加、剥离 Authorization/Cookie 导致的认证响应缓存泄露与指纹头暴露，支持 SARIF 2.1.0。",
+  "core_mechanism": "基于引号感知状态机词法器剥离 /* */、//、# 注释并保留 \"...\" 与 {\"...\"} 长字符串，采用花括号配对块提取分析 vcl_deliver 与 acl 块，并按每个缓存投毒头独立校验 unset/set/hash_data 清洗状态。",
+  "references": [
+    "https://varnish-cache.org/docs/trunk/users-guide/purging.html",
+    "https://varnish-cache.org/docs/7.0/users-guide/vcl-built-in-subs.html",
+    "https://varnish-cache.org/docs/8.0/users-guide/",
+    "https://vinyl-cache.org/docs/trunk/users-guide/vcl-example-acls.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "全部红队绕过与误报回归测试通过（2/2 OK），准确捕获正则 PURGE/BAN、/0 ACL、跨头抑制与 Cookie 剥离，且对嵌套 if 块的 vcl_deliver 零误报。",
+  "demand_evidence": [
+    "https://github.com/advisories/ghsa-m9gq-cmcj-p62x",
+    "https://github.com/advisories/GHSA-26pg-g54q-jv62",
+    "https://github.com/advisories/GHSA-ccgv-pvfh-c426",
+    "https://github.com/advisories/GHSA-c3wj-m54r-wfgq",
+    "https://github.com/varnishcache/varnish-cache/issues/3963"
+  ]
+}

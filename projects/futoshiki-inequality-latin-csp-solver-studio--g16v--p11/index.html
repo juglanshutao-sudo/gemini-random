@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Futoshiki Inequality CSP Studio</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 24px; }
+  .grid { display: grid; grid-template-columns: 44px 22px 44px 22px 44px 22px 44px 22px 44px; grid-auto-rows: auto; gap: 4px; align-items: center; justify-items: center; margin: 16px 0; }
+  .cell { width: 42px; height: 42px; text-align: center; font-size: 18px; font-weight: 700; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; box-sizing: border-box; }
+  .op { font-size: 16px; color: #f59e0b; font-weight: 700; user-select: none; line-height: 20px; }
+  .row-op { height: 22px; }
+  button { background: #2563eb; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; margin: 0 5px; }
+  #status { margin-top: 12px; font-family: monospace; color: #38bdf8; }
+</style>
+</head>
+<body>
+<h2>Futoshiki 5×5 Inequality Latin-Square CSP Studio</h2>
+<div class="grid" id="grid"></div>
+<div>
+  <button id="solveBtn">Solve (AC-3 + MRV)</button>
+  <button id="checkBtn">Validate</button>
+  <button id="resetBtn">Reset Givens</button>
+</div>
+<div id="status">Enter digits 1–5 or click Solve (AC-3 + MRV).</div>
+<script>
+const N = 5;
+const givens = { "0,0": 2, "2,2": 3, "4,4": 1 };
+const ineqs = [[[0,1],[0,2]], [[1,0],[2,0]], [[2,3],[2,4]], [[3,2],[4,2]], [[4,0],[4,1]]];
+const gridEl = document.getElementById("grid");
+const inputs = {};
+const opMap = {};
+for (const [a, b] of ineqs) {
+  if (a[0] === b[0]) opMap[`${a[0]*2},${a[1]*2+1}`] = a[1] < b[1] ? "<" : ">";
+  else opMap[`${a[0]*2+1},${a[1]*2}`] = a[0] < b[0] ? "∧" : "∨";
+}
+for (let r = 0; r < 2 * N - 1; r++) {
+  for (let c = 0; c < 2 * N - 1; c++) {
+    if (r % 2 === 0 && c % 2 === 0) {
+      const inp = document.createElement("input");
+      inp.className = "cell"; inp.maxLength = 1;
+      const key = `${r/2},${c/2}`;
+      if (givens[key]) { inp.value = givens[key]; inp.readOnly = true; inp.style.color = "#38bdf8"; }
+      inputs[key] = inp; gridEl.appendChild(inp);
+    } else {
+      const sp = document.createElement("span");
+      sp.className = r % 2 === 1 ? "op row-op" : "op";
+      sp.textContent = opMap[`${r},${c}`] || "";
+      gridEl.appendChild(sp);
+    }
+  }
+}
+
+function solveCSP() {
+  const dom = {};
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const v = parseInt(inputs[`${r},${c}`].value, 10);
+    dom[`${r},${c}`] = (v >= 1 && v <= N) ? [v] : [1, 2, 3, 4, 5];
+  }
+  function ac3(d) {
+    const q = Object.keys(d);
+    while (q.length) {
+      const k = q.shift();
+      if (!d[k].length) return false;
+      const [r, c] = k.split(",").map(Number);
+      if (d[k].length === 1) {
+        const val = d[k][0];
+        for (let i = 0; i < N; i++) {
+          for (const pk of [`${r},${i}`, `${i},${c}`]) {
+            if (pk !== k && d[pk].includes(val)) {
+              d[pk] = d[pk].filter((x) => x !== val);
+              if (!d[pk].length) return false;
+              q.push(pk);
+            }
+          }
+        }
+      }
+      for (const [a, b] of ineqs) {
+        const ka = `${a[0]},${a[1]}`, kb = `${b[0]},${b[1]}`;
+        const minA = Math.min(...d[ka]), maxB = Math.max(...d[kb]);
+        const nb = d[kb].filter((x) => x > minA);
+        if (nb.length !== d[kb].length) { d[kb] = nb; if (!nb.length) return false; q.push(kb); }
+        const na = d[ka].filter((x) => x < maxB);
+        if (na.length !== d[ka].length) { d[ka] = na; if (!na.length) return false; q.push(ka); }
+      }
+    }
+    return true;
+  }
+  function bt(d) {
+    if (!ac3(d)) return null;
+    const rem = Object.keys(d).filter((k) => d[k].length > 1);
+    if (!rem.length) return d;
+    rem.sort((x, y) => d[x].length - d[y].length);
+    const pick = rem[0];
+    for (const v of d[pick]) {
+      const cp = {};
+      for (const k of Object.keys(d)) cp[k] = d[k].slice();
+      cp[pick] = [v];
+      const res = bt(cp);
+      if (res) return res;
+    }
+    return null;
+  }
+  return bt(dom);
+}
+
+document.getElementById("solveBtn").onclick = () => {
+  const sol = solveCSP();
+  if (!sol) { document.getElementById("status").textContent = "Unsatisfiable configuration."; return; }
+  for (const k of Object.keys(sol)) inputs[k].value = sol[k][0];
+  document.getElementById("status").textContent = "Solved via AC-3 + MRV Backtracking!";
+};
+document.getElementById("checkBtn").onclick = () => {
+  const g = Array.from({ length: N }, (_, r) => Array.from({ length: N }, (_, c) => parseInt(inputs[`${r},${c}`].value, 10) || 0));
+  for (let i = 0; i < N; i++) {
+    if (new Set(g[i]).size !== N || g[i].includes(0)) { document.getElementById("status").textContent = `Row ${i+1} invalid.`; return; }
+    if (new Set(g.map((r) => r[i])).size !== N) { document.getElementById("status").textContent = `Col ${i+1} invalid.`; return; }
+  }
+  for (const [a, b] of ineqs) {
+    if (!(g[a[0]][a[1]] < g[b[0]][b[1]])) { document.getElementById("status").textContent = `Inequality violated at (${a}) < (${b}).`; return; }
+  }
+  document.getElementById("status").textContent = "Valid Futoshiki solution!";
+};
+document.getElementById("resetBtn").onclick = () => {
+  for (const k of Object.keys(inputs)) inputs[k].value = givens[k] || "";
+  document.getElementById("status").textContent = "Reset to initial givens.";
+};
+</script>
+</body>
+</html>
