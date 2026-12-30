@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "hyperloglog-vs-kmv-cardinality-lab--gem14a9--p12",
+  "batch_id": "20261230-gem-14a9",
+  "name": "Exploratory Lab: Streaming Distinct-Count Sketches at 256-Byte Budget (HyperLogLog vs KMV vs Linear Counting)",
+  "category": "E",
+  "category_name": "探索研发与对照实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "cardinality_lab.py",
+  "summary": "12-seed single-pass streaming distinct-count benchmark at equal 256-byte memory (N=500 & N=50,000). At N=50,000, HLL achieves 4.17% error (67.35% lower than KMV's 12.77%) and Linear Counting saturates 100% of seeds, though its finite clamp m·ln(m)=15,615 caps relative error at 68.77% (<80% H1 threshold); at N=500, Linear Counting wins at 1.15% vs HLL-Raw 5.21% & KMV 15.95% (H2 passed). Official verdict: 部分成立.",
+  "references": [
+    {
+      "title": "Flajolet, P. et al. (2007) HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm — DMTCS",
+      "url": "https://doi.org/10.46298/dmtcs.3545"
+    },
+    {
+      "title": "Bar-Yossef, Z. et al. (2002) Counting Distinct Elements in a Data Stream (KMV) — RANDOM",
+      "url": "https://doi.org/10.1007/3-540-45726-7_1"
+    },
+    {
+      "title": "Whang, K.-Y., Vander-Zanden, B. T. & Taylor, H. M. (1990) A Linear-Time Probabilistic Counting Algorithm for Database Applications — ACM TODS",
+      "url": "https://doi.org/10.1145/78922.78925"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 208 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-14a9 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable cardinality_lab.py prototype and passed initial syntax/unit tests and 12-seed exploratory benchmark."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 3 independent read-only subagent review(s) auditing logic, edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "Replaced offline np.unique with genuine single-pass streaming StreamingHLL (256-byte bytearray), StreamingKMV (k=32 max-heap), and StreamingLinearCounting (256-byte bitset), verified duplicate invariance, and logged 100.0% LC saturation rate alongside the 68.77% clamped error; 3/3 unanimous verdict: 部分成立."
+    }
+  ],
+  "official_verdict": "部分成立"
+}

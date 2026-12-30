@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nim &amp; Sprague-Grundy Nimber XOR Strategy Arena (P03)</title>
+<style>
+  :root { --bg:#0d111d; --panel:#161d31; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --border:#273459; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); padding:20px; max-width:980px; margin-inline:auto; }
+  h1 { font-size:1.3rem; margin:0 0 6px; }
+  .sub { color:var(--muted); font-size:.88rem; margin:0 0 18px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:var(--panel); border:1px solid var(--border); padding:12px 14px; border-radius:12px; margin-bottom:16px; }
+  select, button { background:#0c1324; color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:7px 12px; font-size:.85rem; cursor:pointer; }
+  button.primary { background:#2563eb; border-color:#3b82f6; font-weight:600; }
+  .grid { display:grid; grid-template-columns:1.3fr 1fr; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  .heap { display:flex; align-items:center; gap:10px; padding:10px; border-radius:8px; background:#0c1324; margin-bottom:10px; }
+  .heap-lbl { width:72px; font-size:.84rem; color:var(--muted); font-weight:600; }
+  .stones { display:flex; flex-wrap:wrap; gap:6px; flex:1; }
+  .stone { width:24px; height:24px; border-radius:50%; background:radial-gradient(circle at 35% 35%, #7dd3fc, #0284c7); border:none; cursor:pointer; transition:transform .12s; }
+  .stone:hover { transform:scale(1.15); background:radial-gradient(circle at 35% 35%, #fde047, #d97706); }
+  .bin { font-family:ui-monospace,monospace; font-size:.82rem; color:#93c5fd; width:64px; text-align:right; }
+  .status { padding:10px 12px; border-radius:8px; background:#0c1324; border-left:4px solid var(--accent); margin-bottom:12px; font-size:.9rem; }
+  pre { background:#080d1a; border:1px solid var(--border); border-radius:8px; padding:12px; font-size:.8rem; overflow:auto; line-height:1.5; margin:0; }
+</style>
+</head>
+<body>
+<h1>Impartial Game Theory: Nim &amp; Sprague-Grundy XOR Arena</h1>
+<p class="sub">Click any stone in a heap to remove that stone and all stones to its right. Switching between Normal Play and Misère Play starts a fresh match cleanly.</p>
+
+<div class="bar">
+  <label>Rule:
+    <select id="ruleMode">
+      <option value="normal">Normal Play (Last Move Wins)</option>
+      <option value="misere">Misère Play (Last Move Loses)</option>
+    </select>
+  </label>
+  <label>Preset Heaps:
+    <select id="preset">
+      <option value="3,5,7">Classic [3, 5, 7]</option>
+      <option value="1,3,5,7">Four-Heap [1, 3, 5, 7]</option>
+      <option value="4,6,9,11">Deep [4, 6, 9, 11]</option>
+      <option value="random">Random 4 Heaps</option>
+    </select>
+  </label>
+  <button id="newBtn" class="primary">New Match</button>
+  <button id="hintBtn">Toggle Winning Move Hint</button>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <div id="status" class="status"></div>
+    <div id="heaps"></div>
+  </div>
+  <div class="card">
+    <h3 style="margin:0 0 10px;font-size:.95rem">Sprague-Grundy Binary XOR Analysis</h3>
+    <pre id="analysis"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let heaps = [3, 5, 7];
+let turn = 'human';
+let showHint = false;
+let aiTimer = null;
+
+function nimSum(arr) {
+  return arr.reduce((a, b) => a ^ b, 0);
+}
+
+function findOptimalMove(arr, mode) {
+  const nonZero = arr.filter(x => x > 0);
+  if (!nonZero.length) return null;
+  const xorVal = nimSum(arr);
+
+  if (mode === 'misere') {
+    const gt1 = arr.filter(x => x > 1).length;
+    if (gt1 === 0) {
+      const idx = arr.findIndex(x => x === 1);
+      return { idx, take: 1, winning: (nonZero.length % 2 === 0), misereEndgame: true };
+    }
+    if (gt1 === 1) {
+      const idx = arr.findIndex(x => x > 1);
+      const ones = arr.filter(x => x === 1).length;
+      const target = (ones % 2 === 0) ? 1 : 0;
+      return { idx, take: arr[idx] - target, winning: true, misereEndgame: true };
+    }
+  }
+
+  if (xorVal !== 0) {
+    for (let i = 0; i < arr.length; i++) {
+      const target = arr[i] ^ xorVal;
+      if (target < arr[i]) {
+        return { idx: i, take: arr[i] - target, winning: true, misereEndgame: false };
+      }
+    }
+  }
+  let bestIdx = 0;
+  for (let i = 1; i < arr.length; i++) if (arr[i] > arr[bestIdx]) bestIdx = i;
+  return { idx: bestIdx, take: 1, winning: false, misereEndgame: false };
+}
+
+function isGameOver() {
+  return heaps.every(x => x === 0);
+}
+
+function winnerAfterMove(mover) {
+  const mode = $('ruleMode').value;
+  if (mode === 'normal') return mover;
+  return mover === 'human' ? 'ai' : 'human';
+}
+
+function render() {
+  const mode = $('ruleMode').value;
+  const xorVal = nimSum(heaps);
+  const opt = findOptimalMove(heaps, mode);
+
+  if (isGameOver()) {
+    const lastMover = turn === 'human' ? 'ai' : 'human';
+    const win = winnerAfterMove(lastMover);
+    $('status').textContent = win === 'human'
+      ? 'Game Over — You Win!'
+      : 'Game Over — Optimal Sprague-Grundy AI Wins!';
+  } else {
+    const posType = opt && opt.winning ? 'N-position (Next player wins with optimal play)' : 'P-position (Previous player wins with optimal play)';
+    $('status').textContent = `${turn === 'human' ? 'Your Turn' : 'AI Thinking...'} — ${posType}`;
+  }
+
+  const hDiv = $('heaps');
+  hDiv.innerHTML = '';
+  heaps.forEach((cnt, idx) => {
+    const row = document.createElement('div');
+    row.className = 'heap';
+    const lbl = document.createElement('div');
+    lbl.className = 'heap-lbl';
+    lbl.textContent = `Heap ${idx + 1} (${cnt})`;
+    const stWrap = document.createElement('div');
+    stWrap.className = 'stones';
+    for (let s = 0; s < cnt; s++) {
+      const btn = document.createElement('button');
+      btn.className = 'stone';
+      btn.title = `Leave ${s} (take ${cnt - s})`;
+      btn.onclick = () => humanMove(idx, cnt - s);
+      stWrap.appendChild(btn);
+    }
+    const bin = document.createElement('div');
+    bin.className = 'bin';
+    bin.textContent = cnt.toString(2).padStart(5, '0');
+    row.append(lbl, stWrap, bin);
+    hDiv.appendChild(row);
+  });
+
+  const lines = heaps.map((c, i) => `Heap ${i + 1}: ${String(c).padStart(2, ' ')}  =  ${c.toString(2).padStart(5, '0')}₂`);
+  lines.push('---------------------------');
+  lines.push(`Nim-Sum ⊕: ${String(xorVal).padStart(2, ' ')}  =  ${xorVal.toString(2).padStart(5, '0')}₂`);
+  lines.push(`Mode: ${mode === 'normal' ? 'Normal (G=0 is P-pos)' : 'Misère (Bouton endgame rule)'}`);
+  if (opt && opt.misereEndgame) {
+    lines.push('>>> MISÈRE ENDGAME ACTIVE (≤1 heap of size >1): parity rule overrides XOR! <<<');
+  }
+  if (showHint && opt && !isGameOver()) {
+    lines.push('');
+    lines.push(opt.winning
+      ? `Optimal Hint: Remove ${opt.take} from Heap ${opt.idx + 1} (leave ${heaps[opt.idx] - opt.take})`
+      : 'Hint: Current position is a P-position (no forced win against optimal opponent).');
+  }
+  $('analysis').textContent = lines.join('\n');
+}
+
+function humanMove(idx, take) {
+  if (turn !== 'human' || isGameOver() || take <= 0 || take > heaps[idx]) return;
+  heaps[idx] -= take;
+  turn = 'ai';
+  render();
+  if (!isGameOver()) {
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      const mv = findOptimalMove(heaps, $('ruleMode').value);
+      if (mv) heaps[mv.idx] -= mv.take;
+      turn = 'human';
+      render();
+    }, 360);
+  }
+}
+
+function newMatch() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  const val = $('preset').value;
+  if (val === 'random') {
+    heaps = Array.from({ length: 4 }, () => 2 + Math.floor(Math.random() * 9));
+  } else {
+    heaps = val.split(',').map(Number);
+  }
+  turn = 'human';
+  render();
+}
+
+$('newBtn').onclick = newMatch;
+$('preset').onchange = newMatch;
+$('ruleMode').onchange = newMatch; // V3: restart match cleanly on rule switch
+$('hintBtn').onclick = () => { showHint = !showHint; render(); };
+newMatch();
+</script>
+</body>
+</html>

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nikoli Slitherlink Single-Loop Constraint Puzzle Lab (P04)</title>
+<style>
+  :root { --bg:#0c111f; --panel:#151d33; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#f43f5e; --border:#273459; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--ink); display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { color:var(--muted); font-size:.86rem; margin:0 0 16px; text-align:center; max-width:680px; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  select, button { background:var(--panel); color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:7px 12px; font-size:.85rem; cursor:pointer; }
+  button.primary { background:#2563eb; border-color:#3b82f6; font-weight:600; }
+  .board-wrap { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:20px; }
+  svg { display:block; user-select:none; }
+  .status { margin-top:14px; padding:10px 14px; background:var(--panel); border:1px solid var(--border); border-radius:10px; font-size:.86rem; max-width:620px; text-align:center; }
+</style>
+</head>
+<body>
+<h1>Nikoli Slitherlink Single-Loop Puzzle Lab</h1>
+<p class="sub">Click edges between dots to draw a single closed, non-intersecting loop. Each numbered cell must be surrounded by exactly that many loop edges. Right-click an edge to mark X (forbidden).</p>
+
+<div class="bar">
+  <select id="level">
+    <option value="0">Level 1 — 4×4 Warmup</option>
+    <option value="1">Level 2 — 5×5 Classic</option>
+    <option value="2">Level 3 — 5×5 Serpent</option>
+  </select>
+  <button id="resetBtn">Reset Board</button>
+  <button id="solveBtn" class="primary">Show Verified Solution</button>
+</div>
+
+<div class="board-wrap"><svg id="svg" width="380" height="380"></svg></div>
+<div class="status" id="status"></div>
+
+<script>
+// V3: Every level's `inside` polyomino is simply-connected (1 component, 0 holes -> guaranteed single closed loop)
+// and clues are computed directly from the boundary edges at selected clueMask cells (zero clue drift!).
+const RAW_LEVELS = [
+  {
+    N: 4,
+    inside: [
+      [0,1,1,0],
+      [1,1,1,0],
+      [0,1,1,1],
+      [0,0,1,0],
+    ],
+    clueMask: [
+      [0,1,1,0],
+      [1,1,0,1],
+      [0,1,1,1],
+      [0,0,1,0],
+    ],
+  },
+  {
+    N: 5,
+    // Simply-connected C-hook polyomino (every 0-cell reaches outside border; 1 single closed loop)
+    inside: [
+      [1,1,1,1,0],
+      [1,0,0,0,0],
+      [1,0,1,1,1],
+      [1,0,0,0,1],
+      [1,1,1,1,1],
+    ],
+    clueMask: [
+      [1,1,1,0,1],
+      [1,1,0,1,0],
+      [1,0,1,0,1],
+      [0,1,1,1,1],
+      [1,0,1,0,1],
+    ],
+  },
+  {
+    N: 5,
+    // Simply-connected S-serpent polyomino
+    inside: [
+      [1,1,1,1,0],
+      [0,0,0,1,0],
+      [0,1,1,1,0],
+      [0,1,0,0,0],
+      [0,1,1,1,1],
+    ],
+    clueMask: [
+      [1,0,1,1,0],
+      [1,1,0,1,1],
+      [0,1,1,0,1],
+      [1,1,0,1,0],
+      [0,1,1,0,1],
+    ],
+  },
+];
+
+function deriveSolutionEdges(lvl) {
+  const N = lvl.N;
+  const h = Array.from({ length: N + 1 }, () => Array(N).fill(0));
+  const v = Array.from({ length: N }, () => Array(N + 1).fill(0));
+  const inside = (r, c) => (r >= 0 && r < N && c >= 0 && c < N) ? lvl.inside[r][c] : 0;
+  for (let r = 0; r <= N; r++)
+    for (let c = 0; c < N; c++)
+      h[r][c] = inside(r - 1, c) !== inside(r, c) ? 1 : 0;
+  for (let r = 0; r < N; r++)
+    for (let c = 0; c <= N; c++)
+      v[r][c] = inside(r, c - 1) !== inside(r, c) ? 1 : 0;
+  return { h, v };
+}
+
+const LEVELS = RAW_LEVELS.map(raw => {
+  const sol = deriveSolutionEdges(raw);
+  const N = raw.N;
+  const clues = Array.from({ length: N }, (_, r) =>
+    Array.from({ length: N }, (_, c) => {
+      if (!raw.clueMask[r][c]) return null;
+      return sol.h[r][c] + sol.h[r + 1][c] + sol.v[r][c] + sol.v[r][c + 1];
+    })
+  );
+  return { N, inside: raw.inside, clues, sol };
+});
+
+let curIdx = 0;
+let hState = [], vState = [];
+
+function loadLevel(idx) {
+  curIdx = idx;
+  const N = LEVELS[idx].N;
+  hState = Array.from({ length: N + 1 }, () => Array(N).fill(0));
+  vState = Array.from({ length: N }, () => Array(N + 1).fill(0));
+  render();
+}
+
+function evaluate() {
+  const lvl = LEVELS[curIdx];
+  const N = lvl.N;
+  let clueMismatch = 0;
+  let clueViolations = 0;
+  const cellCounts = Array.from({ length: N }, () => Array(N).fill(0));
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const cnt = (hState[r][c] === 1 ? 1 : 0) + (hState[r + 1][c] === 1 ? 1 : 0)
+                + (vState[r][c] === 1 ? 1 : 0) + (vState[r][c + 1] === 1 ? 1 : 0);
+      cellCounts[r][c] = cnt;
+      const clue = lvl.clues[r][c];
+      if (clue !== null) {
+        if (cnt > clue) clueViolations++;
+        if (cnt !== clue) clueMismatch++;
+      }
+    }
+  }
+  const adj = new Map();
+  const key = (r, c) => `${r},${c}`;
+  let edgeCount = 0;
+  const addEdge = (a, b) => {
+    if (!adj.has(a)) adj.set(a, []);
+    if (!adj.has(b)) adj.set(b, []);
+    adj.get(a).push(b);
+    adj.get(b).push(a);
+    edgeCount++;
+  };
+  for (let r = 0; r <= N; r++)
+    for (let c = 0; c < N; c++)
+      if (hState[r][c] === 1) addEdge(key(r, c), key(r, c + 1));
+  for (let r = 0; r < N; r++)
+    for (let c = 0; c <= N; c++)
+      if (vState[r][c] === 1) addEdge(key(r, c), key(r + 1, c));
+
+  let branchVertices = 0;
+  let allDeg2 = edgeCount > 0;
+  for (const [, nbrs] of adj) {
+    if (nbrs.length > 2) branchVertices++;
+    if (nbrs.length !== 2) allDeg2 = false;
+  }
+  let singleComponent = false;
+  if (allDeg2 && adj.size > 0) {
+    const start = adj.keys().next().value;
+    const vis = new Set([start]);
+    const q = [start];
+    let head = 0;
+    while (head < q.length) {
+      const u = q[head++];
+      for (const nb of adj.get(u)) if (!vis.has(nb)) { vis.add(nb); q.push(nb); }
+    }
+    singleComponent = vis.size === adj.size;
+  }
+  const solved = clueMismatch === 0 && allDeg2 && singleComponent;
+  return { cellCounts, clueMismatch, clueViolations, branchVertices, edgeCount, allDeg2, singleComponent, solved };
+}
+
+function render() {
+  const lvl = LEVELS[curIdx];
+  const N = lvl.N;
+  const step = 64;
+  const pad = 34;
+  const size = pad * 2 + N * step;
+  const svg = document.getElementById('svg');
+  svg.setAttribute('width', size);
+  svg.setAttribute('height', size);
+  svg.innerHTML = '';
+  const ns = 'http://www.w3.org/2000/svg';
+  const ev = evaluate();
+
+  const mk = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    return el;
+  };
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const clue = lvl.clues[r][c];
+      if (clue === null) continue;
+      const cnt = ev.cellCounts[r][c];
+      const fill = cnt > clue ? '#f43f5e' : (cnt === clue ? '#22c55e' : '#e2e8f0');
+      const txt = mk('text', {
+        x: pad + c * step + step / 2,
+        y: pad + r * step + step / 2 + 8,
+        'text-anchor': 'middle',
+        'font-size': '24',
+        'font-weight': '700',
+        fill,
+      });
+      txt.textContent = clue;
+      svg.appendChild(txt);
+    }
+  }
+
+  function drawEdge(x1, y1, x2, y2, state, onToggle) {
+    const stroke = state === 1 ? '#38bdf8' : '#1e293b';
+    const sw = state === 1 ? 5 : 2;
+    svg.appendChild(mk('line', { x1, y1, x2, y2, stroke, 'stroke-width': sw, 'stroke-linecap': 'round' }));
+    if (state === 2) {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      svg.appendChild(mk('text', { x: mx, y: my + 5, 'text-anchor': 'middle', 'font-size': '14', fill: '#f43f5e' })).textContent = '×';
+    }
+    const hit = mk('line', { x1, y1, x2, y2, stroke: 'transparent', 'stroke-width': 18, style: 'cursor:pointer' });
+    hit.addEventListener('click', () => onToggle(false));
+    hit.addEventListener('contextmenu', e => { e.preventDefault(); onToggle(true); });
+    svg.appendChild(hit);
+  }
+
+  for (let r = 0; r <= N; r++) {
+    for (let c = 0; c < N; c++) {
+      drawEdge(pad + c * step, pad + r * step, pad + (c + 1) * step, pad + r * step, hState[r][c], right => {
+        hState[r][c] = right ? (hState[r][c] === 2 ? 0 : 2) : (hState[r][c] === 1 ? 0 : 1);
+        render();
+      });
+    }
+  }
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c <= N; c++) {
+      drawEdge(pad + c * step, pad + r * step, pad + c * step, pad + (r + 1) * step, vState[r][c], right => {
+        vState[r][c] = right ? (vState[r][c] === 2 ? 0 : 2) : (vState[r][c] === 1 ? 0 : 1);
+        render();
+      });
+    }
+  }
+
+  for (let r = 0; r <= N; r++)
+    for (let c = 0; c <= N; c++)
+      svg.appendChild(mk('circle', { cx: pad + c * step, cy: pad + r * step, r: 4.2, fill: '#94a3b8' }));
+
+  const st = document.getElementById('status');
+  if (ev.solved) {
+    st.innerHTML = `<b style="color:#22c55e">SOLVED!</b> Valid single closed loop (${ev.edgeCount} edges) satisfying all cell clues.`;
+  } else {
+    st.innerHTML = `Edges: <b>${ev.edgeCount}</b> | Unsatisfied Clues: <b>${ev.clueMismatch}</b> | Branching Vertices (>2): <b style="color:${ev.branchVertices ? '#f43f5e' : '#94a3b8'}">${ev.branchVertices}</b> | Single Closed Loop: <b>${ev.allDeg2 && ev.singleComponent ? 'YES' : 'NO'}</b>`;
+  }
+}
+
+document.getElementById('level').onchange = e => loadLevel(parseInt(e.target.value, 10));
+document.getElementById('resetBtn').onclick = () => loadLevel(curIdx);
+document.getElementById('solveBtn').onclick = () => {
+  const sol = LEVELS[curIdx].sol;
+  hState = sol.h.map(r => r.slice());
+  vState = sol.v.map(r => r.slice());
+  render();
+};
+loadLevel(0);
+</script>
+</body>
+</html>
