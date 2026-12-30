@@ -1,44 +1,59 @@
 import math
 
-class GCRALimiter:
-    def __init__(self, rate_per_sec, burst):
-        if not (math.isfinite(rate_per_sec) and math.isfinite(burst)) or rate_per_sec <= 0 or burst < 1:
-            raise ValueError("rate_per_sec must be > 0 and burst >= 1")
-        self.emission_interval = 1.0 / float(rate_per_sec)
-        self.delay_variation_tolerance = self.emission_interval * float(burst)
-        self.tat = {}
 
-    def allow(self, key, now_s, cost=1):
-        if not math.isfinite(now_s) or cost <= 0 or not math.isfinite(cost):
-            raise ValueError("now_s and cost must be finite (cost > 0)")
-        inc = self.emission_interval * float(cost)
-        prev_tat = self.tat.get(key, now_s)
-        base = max(prev_tat, now_s)
+def _check_num(v, name, positive=True):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise ValueError(f"{name} must be a finite number, not bool")
+    if positive and v <= 0.0:
+        raise ValueError(f"{name} must be > 0")
+    return float(v)
+
+
+class GCRALimiter:
+    def __init__(self, rate_per_sec: float, burst: float):
+        rate_per_sec = _check_num(rate_per_sec, "rate_per_sec", True)
+        burst = _check_num(burst, "burst", True)
+        self.burst = burst
+        self.emission_interval = 1.0 / rate_per_sec
+        self.delay_variation_tolerance = self.emission_interval * burst
+        self._tat = {}
+        self._last_now = {}
+
+    def allow(self, key: str, now_s: float, cost: float = 1.0):
+        now_s = _check_num(now_s, "now_s", False)
+        cost = _check_num(cost, "cost", True)
+        if key in self._last_now and now_s < self._last_now[key]:
+            raise ValueError("Non-monotonic clock detected: now_s < previous timestamp")
+        self._last_now[key] = now_s
+        if cost > self.burst:
+            return False, float("inf")
+        tat = self._tat.get(key, now_s)
+        inc = self.emission_interval * cost
+        base = max(tat, now_s)
         allow_at = (base + inc) - self.delay_variation_tolerance
-        if now_s < allow_at:
-            return False, allow_at - now_s
-        new_tat = base + inc
-        self.tat[key] = new_tat
+        if now_s < allow_at - 1e-12:
+            return False, float(allow_at - now_s)
+        self._tat[key] = base + inc
         return True, 0.0
 
-class TokenBucketLimiter:
-    def __init__(self, rate_per_sec, capacity):
-        if not (math.isfinite(rate_per_sec) and math.isfinite(capacity)) or rate_per_sec <= 0 or capacity < 1:
-            raise ValueError("rate_per_sec must be > 0 and capacity >= 1")
-        self.rate = float(rate_per_sec)
-        self.capacity = float(capacity)
-        self.state = {}
 
-    def allow(self, key, now_s, cost=1.0):
-        if not math.isfinite(now_s) or not math.isfinite(cost) or cost <= 0:
-            raise ValueError("Invalid now_s or cost")
-        tokens, last = self.state.get(key, (self.capacity, now_s))
-        if now_s > last:
-            tokens = min(self.capacity, tokens + (now_s - last) * self.rate)
-            last = now_s
+class TokenBucketLimiter:
+    def __init__(self, rate_per_sec: float, capacity: float):
+        self.rate = _check_num(rate_per_sec, "rate_per_sec", True)
+        self.capacity = _check_num(capacity, "capacity", True)
+        self._state = {}
+
+    def allow(self, key: str, now_s: float, cost: float = 1.0):
+        now_s = _check_num(now_s, "now_s", False)
+        cost = _check_num(cost, "cost", True)
+        if cost > self.capacity:
+            return False, float("inf")
+        tokens, last = self._state.get(key, (self.capacity, now_s))
+        if now_s < last:
+            raise ValueError("Non-monotonic clock detected: now_s < previous timestamp")
+        tokens = min(self.capacity, tokens + (now_s - last) * self.rate)
         if tokens + 1e-12 >= cost:
-            self.state[key] = (tokens - cost, last)
+            self._state[key] = (max(0.0, tokens - cost), now_s)
             return True, 0.0
-        retry = (cost - tokens) / self.rate
-        self.state[key] = (tokens, last)
-        return False, retry
+        self._state[key] = (tokens, now_s)
+        return False, float((cost - tokens) / self.rate)
