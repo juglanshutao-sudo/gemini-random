@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IPv4 CIDR Longest-Prefix-Match (LPM) Route Table Debugger (P08)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#4ade80; --warn:#facc15; --err:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); padding:20px; max-width:960px; margin:auto; }
+  h1 { margin:0 0 6px; font-size:20px; color:var(--accent); }
+  p.sub { margin:0 0 16px; font-size:13px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px; }
+  textarea, input { width:100%; background:#020617; color:var(--text); border:1px solid #334155; border-radius:6px; padding:9px; font-family:ui-monospace,monospace; font-size:13px; }
+  textarea { min-height:200px; resize:vertical; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:5px; }
+  table { width:100%; border-collapse:collapse; font-family:ui-monospace,monospace; font-size:12px; margin-top:10px; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid #1e293b; }
+  .win { color:var(--ok); font-weight:700; }
+  .warn { color:var(--warn); }
+  .err { color:var(--err); }
+</style>
+</head>
+<body>
+<h1>IPv4 CIDR Longest-Prefix-Match (LPM) Route Debugger</h1>
+<p class="sub">Offline RFC 4632 IPv4 routing table analyzer: resolves exact LPM winning route, detects duplicate/overlapping prefixes, and flags non-canonical host bits.</p>
+<div class="grid">
+  <div class="card">
+    <label>Routing Table (one per line: CIDR next-hop [metric])</label>
+    <textarea id="routes">0.0.0.0/0 192.0.2.1 100
+10.0.0.0/8 10.255.0.1 20
+10.10.0.0/16 10.10.0.1 10
+10.10.42.0/24 10.10.42.254 5
+10.10.42.128/25 10.10.42.129 5
+192.168.1.5/24 192.168.1.1 10</textarea>
+  </div>
+  <div class="card">
+    <label>Destination IPv4 Address to Lookup</label>
+    <input id="destIp" value="10.10.42.200">
+    <div id="result" style="margin-top:12px; font-size:13px; line-height:1.55;"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+
+function escHtml(v) {
+  return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function parseIpv4(str) {
+  const parts = str.trim().split('.');
+  if (parts.length !== 4) return null;
+  let val = 0;
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const n = Number(p);
+    if (n < 0 || n > 255) return null;
+    val = ((val << 8) | n) >>> 0;
+  }
+  return val;
+}
+
+function ipToStr(u) {
+  return [(u >>> 24) & 255, (u >>> 16) & 255, (u >>> 8) & 255, u & 255].join('.');
+}
+
+function parseRoutes(text) {
+  const routes = [], warnings = [];
+  const seen = new Map();
+  text.split(/\r?\n/).forEach((raw, idx) => {
+    const line = raw.split('#')[0].trim();
+    if (!line) return;
+    const toks = line.split(/\s+/);
+    const [ipStr, pfxStr] = (toks[0] || '').split('/');
+    const ip = parseIpv4(ipStr || '');
+    const pfx = /^\d+$/.test(pfxStr || '') ? Number(pfxStr) : -1;
+    if (ip === null || pfx < 0 || pfx > 32) {
+      warnings.push(`Line ${idx + 1}: Invalid CIDR '${toks[0]}'`);
+      return;
+    }
+    const mask = pfx === 0 ? 0 : (0xFFFFFFFF << (32 - pfx)) >>> 0;
+    const net = (ip & mask) >>> 0;
+    if (net !== ip) {
+      warnings.push(`Line ${idx + 1}: Non-canonical host bits in '${toks[0]}' (network is ${ipToStr(net)}/${pfx})`);
+    }
+    const key = `${net}/${pfx}`;
+    let metric = 0;
+    if (toks[2] !== undefined) {
+      if (/^\d+$/.test(toks[2])) metric = Number(toks[2]);
+      else warnings.push(`Line ${idx + 1}: Invalid non-numeric metric '${toks[2]}', defaulting to 0`);
+    }
+    if (seen.has(key)) {
+      warnings.push(`Line ${idx + 1}: Duplicate prefix ${ipToStr(net)}/${pfx} (conflicts with line ${seen.get(key)})`);
+    } else {
+      seen.set(key, idx + 1);
+    }
+    routes.push({ line: idx + 1, cidr: `${ipToStr(net)}/${pfx}`, net, mask, pfx, nexthop: toks[1] || 'direct', metric });
+  });
+  for (let i = 0; i < routes.length; i++) {
+    for (let j = i + 1; j < routes.length; j++) {
+      const a = routes[i], b = routes[j];
+      if (a.pfx === b.pfx) continue;
+      const shallow = a.pfx < b.pfx ? a : b;
+      const deep = a.pfx < b.pfx ? b : a;
+      if (((deep.net & shallow.mask) >>> 0) === shallow.net) {
+        warnings.push(`Overlap: ${deep.cidr} (line ${deep.line}) is a more-specific subnet of ${shallow.cidr} (line ${shallow.line})`);
+      }
+    }
+  }
+  return { routes, warnings };
+}
+
+function lookupLpm(routes, ipVal) {
+  const matches = routes.filter(r => ((ipVal & r.mask) >>> 0) === r.net);
+  matches.sort((a, b) => (b.pfx - a.pfx) || (a.metric - b.metric) || (a.line - b.line));
+  return matches;
+}
+
+function evaluate() {
+  const { routes, warnings } = parseRoutes($('routes').value);
+  const ipVal = parseIpv4($('destIp').value);
+  if (ipVal === null) {
+    $('result').innerHTML = `<div class="err">Invalid destination IPv4 address.</div>`;
+    return;
+  }
+  const matches = lookupLpm(routes, ipVal);
+  const win = matches[0];
+  let html = win
+    ? `<div class="win">LPM Winner: ${escHtml(win.cidr)} → ${escHtml(win.nexthop)} (/${win.pfx}, metric ${win.metric})</div>`
+    : `<div class="err">No matching route (destination unreachable).</div>`;
+  if (matches.length) {
+    html += `<table><thead><tr><th>CIDR</th><th>Next Hop</th><th>Prefix</th><th>Metric</th></tr></thead><tbody>`;
+    matches.forEach((m, i) => {
+      html += `<tr class="${i === 0 ? 'win' : ''}"><td>${escHtml(m.cidr)}</td><td>${escHtml(m.nexthop)}</td><td>/${m.pfx}</td><td>${m.metric}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+  if (warnings.length) {
+    html += `<div style="margin-top:10px" class="warn"><b>Lint Warnings (${warnings.length}):</b><ul>${warnings.map(w => `<li>${escHtml(w)}</li>`).join('')}</ul></div>`;
+  }
+  $('result').innerHTML = html;
+}
+
+$('routes').addEventListener('input', evaluate);
+$('destIp').addEventListener('input', evaluate);
+evaluate();
+</script>
+</body>
+</html>

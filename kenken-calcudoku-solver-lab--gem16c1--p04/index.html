@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KenKen (Calcudoku) Arithmetic Cage CSP Solver Lab (P04)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:300px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; }
+  h1 { margin:0; font-size:17px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:8px; font-size:13px; cursor:pointer; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  table { border-collapse:collapse; background:#0f172a; }
+  td { width:84px; height:84px; position:relative; border:1px solid #334155; text-align:center; }
+  td .clue { position:absolute; top:4px; left:6px; font-size:11px; font-weight:700; color:#38bdf8; font-family:ui-monospace,monospace; }
+  td input { width:100%; height:100%; background:transparent; border:none; color:#f8fafc; font-size:26px; font-weight:700; text-align:center; outline:none; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>KenKen CSP Solver Lab</h1>
+  <p class="sub">Latin-square + arithmetic cage constraint puzzle (+, −, ×, ÷) with backtracking CSP solver and real-time cage validation.</p>
+  <select id="puzzleSel"></select>
+  <button id="solveBtn">Solve via CSP Backtracking</button>
+  <button id="clearBtn">Clear Board</button>
+  <div class="stat" id="status"></div>
+</aside>
+<main><table id="grid"></table></main>
+<script>
+const $ = id => document.getElementById(id);
+
+const PUZZLES = [
+  {
+    name: '4×4 Classic Arithmetic',
+    N: 4,
+    cages: [
+      { target: 6, op: '×', cells: [[0,0],[1,0]] },
+      { target: 1, op: '-', cells: [[0,1],[0,2]] },
+      { target: 2, op: '÷', cells: [[0,3],[1,3]] },
+      { target: 7, op: '+', cells: [[1,1],[1,2],[2,1]] },
+      { target: 3, op: '-', cells: [[2,0],[3,0]] },
+      { target: 12, op: '×', cells: [[2,2],[2,3],[3,3]] },
+      { target: 5, op: '+', cells: [[3,1],[3,2]] },
+    ],
+  },
+  {
+    name: '4×4 Division & Product',
+    N: 4,
+    cages: [
+      { target: 8, op: '×', cells: [[0,0],[1,0],[2,0]] },
+      { target: 2, op: '÷', cells: [[0,1],[0,2]] },
+      { target: 6, op: '×', cells: [[0,3],[1,3]] },
+      { target: 3, op: '÷', cells: [[1,1],[1,2]] },
+      { target: 12, op: '×', cells: [[2,1],[2,2]] },
+      { target: 4, op: '÷', cells: [[2,3],[3,3]] },
+      { target: 3, op: '÷', cells: [[3,0],[3,1]] },
+      { target: 2, op: '', cells: [[3,2]] },
+    ],
+  },
+];
+
+function checkCage(cage, board) {
+  const vals = cage.cells.map(([r, c]) => board[r][c]);
+  if (vals.some(v => v === 0)) return null; // incomplete
+  const { target, op } = cage;
+  if (op === '+') return vals.reduce((a, b) => a + b, 0) === target;
+  if (op === '×') return vals.reduce((a, b) => a * b, 1) === target;
+  if (op === '-') return vals.length === 2 && Math.abs(vals[0] - vals[1]) === target;
+  if (op === '÷') {
+    const hi = Math.max(vals[0], vals[1]), lo = Math.min(vals[0], vals[1]);
+    return vals.length === 2 && lo > 0 && hi % lo === 0 && (hi / lo) === target;
+  }
+  return vals[0] === target;
+}
+
+function solveKenKen(puzzle) {
+  const N = puzzle.N;
+  const board = Array.from({length: N}, () => Array(N).fill(0));
+  const cellToCage = Array.from({length: N}, () => Array(N).fill(null));
+  puzzle.cages.forEach(cg => cg.cells.forEach(([r, c]) => { cellToCage[r][c] = cg; }));
+
+  function bt(idx) {
+    if (idx === N * N) return true;
+    const r = Math.floor(idx / N), c = idx % N;
+    for (let v = 1; v <= N; v++) {
+      let ok = true;
+      for (let k = 0; k < N; k++) if (board[r][k] === v || board[k][c] === v) { ok = false; break; }
+      if (!ok) continue;
+      board[r][c] = v;
+      const cgOk = checkCage(cellToCage[r][c], board);
+      if (cgOk !== false && bt(idx + 1)) return true;
+      board[r][c] = 0;
+    }
+    return false;
+  }
+  return bt(0) ? board : null;
+}
+
+let curIdx = 0, board = [];
+
+function render() {
+  const pz = PUZZLES[curIdx], N = pz.N;
+  const cageId = Array.from({length: N}, () => Array(N).fill(-1));
+  const clueMap = new Map();
+  pz.cages.forEach((cg, idx) => {
+    cg.cells.forEach(([r, c]) => { cageId[r][c] = idx; });
+    const [r0, c0] = cg.cells[0];
+    clueMap.set(`${r0},${c0}`, `${cg.target}${cg.op}`);
+  });
+
+  const tbl = $('grid');
+  tbl.innerHTML = '';
+  for (let r = 0; r < N; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < N; c++) {
+      const td = document.createElement('td');
+      const cid = cageId[r][c];
+      if (r === 0 || cageId[r - 1][c] !== cid) td.style.borderTop = '3px solid #f8fafc';
+      if (r === N - 1 || cageId[r + 1][c] !== cid) td.style.borderBottom = '3px solid #f8fafc';
+      if (c === 0 || cageId[r][c - 1] !== cid) td.style.borderLeft = '3px solid #f8fafc';
+      if (c === N - 1 || cageId[r][c + 1] !== cid) td.style.borderRight = '3px solid #f8fafc';
+      const cl = clueMap.get(`${r},${c}`);
+      if (cl) {
+        const sp = document.createElement('span'); sp.className = 'clue'; sp.textContent = cl; td.appendChild(sp);
+      }
+      const inp = document.createElement('input');
+      inp.maxLength = 1;
+      inp.value = board[r][c] ? String(board[r][c]) : '';
+      inp.addEventListener('input', () => {
+        const v = parseInt(inp.value, 10);
+        board[r][c] = (v >= 1 && v <= N) ? v : 0;
+        updateStatus();
+      });
+      td.appendChild(inp);
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+  updateStatus();
+}
+
+function updateStatus() {
+  const pz = PUZZLES[curIdx], N = pz.N;
+  const cagesOk = pz.cages.filter(cg => checkCage(cg, board) === true).length;
+  let latinOk = true;
+  for (let i = 0; i < N; i++) {
+    const rs = new Set(board[i].filter(Boolean)), cs = new Set(board.map(r => r[i]).filter(Boolean));
+    if (rs.size !== N || cs.size !== N) latinOk = false;
+  }
+  const solved = latinOk && cagesOk === pz.cages.length;
+  $('status').innerHTML = `<div>Cages Satisfied: <b>${cagesOk} / ${pz.cages.length}</b></div><div>Latin Square: <b>${latinOk ? 'Valid' : 'Incomplete'}</b></div><div>${solved ? '<b style="color:#4ade80">SOLVED!</b>' : 'Enter digits 1..' + N}</div>`;
+}
+
+function load(idx) {
+  curIdx = idx;
+  const N = PUZZLES[idx].N;
+  board = Array.from({length: N}, () => Array(N).fill(0));
+  render();
+}
+
+PUZZLES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; $('puzzleSel').appendChild(o); });
+$('puzzleSel').addEventListener('change', e => load(parseInt(e.target.value, 10)));
+$('solveBtn').addEventListener('click', () => { const s = solveKenKen(PUZZLES[curIdx]); if (s) { board = s; render(); } else { $('status').textContent = 'No valid solution exists for this puzzle.'; } });
+$('clearBtn').addEventListener('click', () => load(curIdx));
+load(0);
+</script>
+</body>
+</html>

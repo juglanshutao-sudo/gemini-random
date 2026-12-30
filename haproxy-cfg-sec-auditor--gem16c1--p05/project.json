@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "haproxy-cfg-sec-auditor--gem16c1--p05",
+  "batch_id": "20261230-gem-16c1",
+  "name": "HAProxy 配置安全基线审计器",
+  "category": "C",
+  "category_name": "工程效率与开发者工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "haproxy_sec_audit.py",
+  "summary": "零依赖 Python CLI，面向 haproxy.cfg 检测 7 项安全加固规则（弱 TLS、无鉴权 stats、缺失 chroot/user、明文 HTTP、缺失超时、verify none、宽松 socket 权限）。",
+  "references": [
+    {
+      "title": "HAProxy 3.0 Configuration Manual",
+      "url": "https://docs.haproxy.org/3.0/configuration.html"
+    },
+    {
+      "title": "Mozilla SSL Configuration Generator (HAProxy)",
+      "url": "https://ssl-config.mozilla.org/"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成选题查重（与历史 240 项目零重叠）、登记 lab/coordination 并锁定参照与实验协议。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现核心入口 `haproxy_sec_audit.py` 并完成初版自测 / 12 种子基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审：独立评审员 #2 指出 `#` 截断会破坏含 `#` 的 stats auth 密码、缺少 defaults 继承、漏报 default-server verify none 与 644/755 socket 权限（MAJOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并复验通过：实现引号/转义感知注释剥离、defaults 段继承、default-server 与宽松权限掩码检测，2/2 自测含回归用例通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "云原生网关与负载均衡运维中 HAProxy 配置常因缺少 ssl-min-ver、未鉴权 stats 页面或 verify none 导致安全审计不通过（参考 OWASP TLS Cheat Sheet 与 CIS 基准），需要零依赖离线 CLI 在 CI 阶段快速拦截 7 类高危配置。"
+}

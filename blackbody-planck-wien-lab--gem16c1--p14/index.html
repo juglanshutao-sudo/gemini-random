@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Blackbody Radiation Spectrum — Planck vs Rayleigh-Jeans &amp; Wien Lab (P14)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:320px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; overflow-y:auto; }
+  h1 { margin:0; font-size:17px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  select, input[type=range] { width:100%; margin-top:4px; }
+  select { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:7px 9px; font-size:13px; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.6; }
+  .stat b { color:var(--accent); }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:12px; max-width:100%; max-height:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Blackbody Planck Spectrum Lab</h1>
+  <p class="sub">Compares exact quantum Planck spectral radiance B(λ, T) against classical Rayleigh-Jeans (UV catastrophe), Wien displacement λ<sub>max</sub> = b/T, and Stefan-Boltzmann flux σT⁴.</p>
+  <div>
+    <label>Astrophysical / Thermal Preset</label>
+    <select id="preset">
+      <option value="5778" selected>Sun Photosphere (5,778 K)</option>
+      <option value="3000">Red Dwarf / Tungsten Bulb (3,000 K)</option>
+      <option value="9940">Sirius A (9,940 K)</option>
+      <option value="1800">Candle Flame (1,800 K)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Temperature T</span><span id="tVal">5,778 K</span></label>
+    <input id="tSlider" type="range" min="1500" max="12000" step="10" value="5778">
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="760" height="540"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+const H = 6.62607015e-34;
+const C = 2.99792458e8;
+const KB = 1.380649e-23;
+const SIGMA = 5.670374419e-8;
+const WIEN_B = 2.897771955e-3; // m·K
+
+function planckRadiance(lamM, T) {
+  const x = (H * C) / (lamM * KB * T);
+  if (x > 700) return 0;
+  return (2 * H * C * C) / (Math.pow(lamM, 5) * Math.expm1(x));
+}
+
+function rayleighJeans(lamM, T) {
+  return (2 * C * KB * T) / Math.pow(lamM, 4);
+}
+
+function render() {
+  const T = parseFloat($('tSlider').value);
+  $('tVal').textContent = `${T.toLocaleString()} K`;
+
+  const lamMinNm = 100, lamMaxNm = 2600;
+  const x0 = 64, x1 = 720, y0 = 40, y1 = 475;
+  const lamPeakM = WIEN_B / T;
+  const peakB = planckRadiance(lamPeakM, T);
+  const yMax = peakB * 1.25;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Visible spectrum band (380nm..750nm)
+  const visL = x0 + ((380 - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+  const visR = x0 + ((750 - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+  const grad = ctx.createLinearGradient(visL, 0, visR, 0);
+  grad.addColorStop(0, 'rgba(139,92,246,0.22)');
+  grad.addColorStop(0.25, 'rgba(59,130,246,0.22)');
+  grad.addColorStop(0.5, 'rgba(34,197,94,0.22)');
+  grad.addColorStop(0.75, 'rgba(234,179,8,0.22)');
+  grad.addColorStop(1, 'rgba(239,68,68,0.22)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(visL, y0, visR - visL, y1 - y0);
+
+  // Axes
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); ctx.lineTo(x1, y1); ctx.stroke();
+  for (let nm = 200; nm <= 2600; nm += 400) {
+    const px = x0 + ((nm - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '11px ui-monospace,monospace'; ctx.textAlign = 'center';
+    ctx.fillText(`${nm} nm`, px, y1 + 18);
+  }
+  ctx.fillStyle = '#94a3b8'; ctx.font = '12px system-ui';
+  ctx.fillText('Wavelength λ (nm) — Shaded Band: Visible Light (380–750 nm)', (x0 + x1) / 2, y1 + 40);
+
+  // Classical Rayleigh-Jeans curve (dashed red)
+  ctx.strokeStyle = '#f87171'; ctx.lineWidth = 1.8; ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  let pen = false;
+  for (let i = 0; i <= 300; i++) {
+    const nm = lamMinNm + ((lamMaxNm - lamMinNm) * i) / 300;
+    const val = rayleighJeans(nm * 1e-9, T);
+    if (val > yMax) { pen = false; continue; }
+    const px = x0 + ((nm - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+    const py = y1 - (val / yMax) * (y1 - y0);
+    if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Exact Planck curve (cyan)
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  for (let i = 0; i <= 300; i++) {
+    const nm = lamMinNm + ((lamMaxNm - lamMinNm) * i) / 300;
+    const val = planckRadiance(nm * 1e-9, T);
+    const px = x0 + ((nm - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+    const py = y1 - (val / yMax) * (y1 - y0);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Wien peak marker
+  const peakNm = lamPeakM * 1e9;
+  if (peakNm >= lamMinNm && peakNm <= lamMaxNm) {
+    const px = x0 + ((peakNm - lamMinNm) / (lamMaxNm - lamMinNm)) * (x1 - x0);
+    const py = y1 - (peakB / yMax) * (y1 - y0);
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillText(`λ_max = ${peakNm.toFixed(0)} nm`, px, py - 10);
+  }
+
+  const flux = SIGMA * Math.pow(T, 4);
+  $('stats').innerHTML = `
+    <div>Wien Peak λ<sub>max</sub>: <b>${peakNm.toFixed(1)} nm</b></div>
+    <div>Peak Radiance B(λ<sub>max</sub>): <b>${peakB.toExponential(3)} W/(sr·m³)</b></div>
+    <div>Stefan-Boltzmann Flux σT⁴: <b>${flux.toExponential(3)} W/m²</b></div>
+    <div>Legend: <span style="color:#38bdf8">Planck (Quantum)</span> vs <span style="color:#f87171">Rayleigh-Jeans (Classical)</span></div>
+  `;
+}
+
+$('preset').addEventListener('change', () => { $('tSlider').value = $('preset').value; render(); });
+$('tSlider').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

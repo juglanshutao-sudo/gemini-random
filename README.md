@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 240 / 240，探索 60，真实需求 75）
+## 作品总览（已完成 256 / 256，探索 64，真实需求 80）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -107,6 +107,22 @@
 | P14 | `Bragg X-Ray Crystal Diffraction & Debye-Scherrer Powder Ring Lab` | F (科学计算与物理实验) | 常规 | V3 | 已完成 | 1 | `bragg-xray-diffraction-lab--gem15b4--p14/` |
 | P15 | `Exploratory Lab: Two-Sample Hypothesis Testing (Student t vs Welch t vs Mann-Whitney U vs Permutation)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `mann-whitney-vs-welch-power-lab--gem15b4--p15/` |
 | P16 | `Zero-Dependency Aho-Corasick Multi-Pattern Automaton Engine` | G (算法引擎与数据结构) | 常规 | V3 | 已完成 | 1 | `aho-corasick-automaton-engine--gem15b4--p16/` |
+| P01 | `Ulam 素数螺旋与二次多项式工作室` | A (视觉与图形艺术) | 常规 | V3 | 已完成 | 1 | `ulam-prime-spiral-studio--gem16c1--p01/` |
+| P02 | `圆反演与 Möbius 变换复几何工作室` | A (视觉与图形艺术) | 常规 | V3 | 已完成 | 1 | `circle-inversion-mobius-studio--gem16c1--p02/` |
+| P03 | `Hex 六边形连通博弈与并查集竞技场` | B (经典机制游戏与谜题) | 常规 | V3 | 已完成 | 1 | `hex-board-connection-arena--gem16c1--p03/` |
+| P04 | `KenKen 笼子算术数独约束求解器` | B (经典机制游戏与谜题) | 常规 | V3 | 已完成 | 1 | `kenken-calcudoku-solver-lab--gem16c1--p04/` |
+| P05 | `HAProxy 配置安全基线审计器` | C (工程效率与开发者工具) | 需求 | V3 | 已完成 | 1 | `haproxy-cfg-sec-auditor--gem16c1--p05/` |
+| P06 | `Envoy Proxy 配置安全策略检查器` | C (工程效率与开发者工具) | 需求 | V3 | 已完成 | 1 | `envoy-proxy-sec-lint--gem16c1--p06/` |
+| P07 | `Caddyfile 安全与 TLS 策略检查器` | C (工程效率与开发者工具) | 需求 | V3 | 已完成 | 1 | `caddyfile-sec-policy-lint--gem16c1--p07/` |
+| P08 | `CIDR IPv4 路由表最长前缀匹配（LPM）调试器` | C (工程效率与开发者工具) | 需求 | V3 | 已完成 | 1 | `cidr-ip-route-lpm-debugger--gem16c1--p08/` |
+| P09 | `受驱 Duffing 非线性振子相空间与庞加莱截面实验室` | D (科学计算与物理仿真) | 常规 | V3 | 已完成 | 1 | `driven-duffing-oscillator-poincare--gem16c1--p09/` |
+| P10 | `Rust Cargo.toml / Cargo.lock 供应链安全检查器` | D (科学计算与物理仿真) | 需求 | V3 | 已完成 | 1 | `cargo-toml-lock-sec-lint--gem16c1--p10/` |
+| P11 | `探索研发：单模式字符串匹配 BMH vs KMP vs Rabin-Karp vs Naive 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `kmp-vs-boyer-moore-horspool-lab--gem16c1--p11/` |
+| P12 | `探索研发：单源最短路 Dijkstra vs Dial 桶 vs SPFA vs Bellman-Ford 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `dijkstra-vs-bellman-ford-spfa-lab--gem16c1--p12/` |
+| P13 | `探索研发：哈密顿开普勒轨道长时能量守恒 RK4 vs Verlet vs Yoshida-4 辛积分实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `rk4-vs-verlet-symplectic-drift-lab--gem16c1--p13/` |
+| P14 | `黑体辐射普朗克定律、维恩位移与斯特藩-玻尔兹曼实验室` | F (交互式科普与教学实验) | 常规 | V3 | 已完成 | 1 | `blackbody-planck-wien-lab--gem16c1--p14/` |
+| P15 | `探索研发：偏态小样本 95% 置信区间覆盖率 Bootstrap-t vs BCa vs Percentile vs Normal-t 实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `bootstrap-vs-normal-ci-skew-lab--gem16c1--p15/` |
+| P16 | `CHD 最小完美哈希函数（MPHF）零冲突引擎` | G (底层数据结构与系统内核) | 常规 | V3 | 已完成 | 1 | `bloomier-perfect-hash-mphf-engine--gem16c1--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

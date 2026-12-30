@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "envoy-proxy-sec-lint--gem16c1--p06",
+  "batch_id": "20261230-gem-16c1",
+  "name": "Envoy Proxy 配置安全策略检查器",
+  "category": "C",
+  "category_name": "工程效率与开发者工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "envoy_sec_lint.py",
+  "summary": "零依赖 YAML/JSON Envoy 配置静态审计器，按 listener/cluster/cors 作用域检测 admin 公网暴露、弱 TLS、明文 listener、宽泛 CORS、缺失 XFF 防护及无 CA 校验。",
+  "references": [
+    {
+      "title": "Envoy Proxy — Security Posture & Hardening",
+      "url": "https://www.envoyproxy.io/docs/envoy/latest/intro/arch_overview/security/secpos"
+    },
+    {
+      "title": "Envoy Proxy — Administration Interface Security",
+      "url": "https://www.envoyproxy.io/docs/envoy/latest/operations/admin"
+    },
+    {
+      "title": "Envoy Proxy — HTTP Connection Manager (use_remote_address & XFF)",
+      "url": "https://www.envoyproxy.io/docs/envoy/latest/configuration/http/http_conn_man/headers"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成选题查重（与历史 240 项目零重叠）、登记 lab/coordination 并锁定参照与实验协议。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现核心入口 `envoy_sec_lint.py` 并完成初版自测 / 12 种子基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审：独立评审员 #2 指出 in_admin 状态机脆弱、ENV-004 未限定 cors 上下文导致普通路由误报、ENV-005 忽略 xff_num_trusted_hops、ENV-003 非按 listener 粒度（MAJOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并复验通过：重构顶级缩进状态机与 JSON 安全解析，按 listener/cluster/cors 精确作用域并支持 xff_num_trusted_hops 与 http:// 域名前缀检测，2/2 自测通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Service Mesh 与边缘代理广泛采用 Envoy，但 admin 端口暴露 0.0.0.0、缺失 trusted_ca 或宽泛 CORS 是高发生产事故来源（参见 Envoy Security Posture 文档），CI 静态门禁需快速检出 6 类风险。"
+}

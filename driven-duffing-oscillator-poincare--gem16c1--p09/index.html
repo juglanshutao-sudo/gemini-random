@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Driven Duffing Oscillator Phase-Space &amp; Poincaré Chaos Lab (P09)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --poin:#facc15; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:310px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; overflow-y:auto; }
+  h1 { margin:0; font-size:17px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  select, input[type=range], button { width:100%; margin-top:4px; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:7px 9px; font-size:13px; cursor:pointer; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  .stat b { color:var(--accent); }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:12px; max-width:100%; max-height:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Driven Duffing Chaos Lab</h1>
+  <p class="sub">Double-well nonlinear oscillator x'' + δx' − x + x³ = γ·cos(ωt) integrated via RK4, showing phase trajectory (x, x') and stroboscopic Poincaré section (gold dots at ωt = 2πk).</p>
+  <div>
+    <label>Dynamical Regime Preset</label>
+    <select id="preset">
+      <option value="chaos">Strange Attractor (γ = 0.50, δ = 0.30, ω = 1.2)</option>
+      <option value="p1">Period-1 Limit Cycle (γ = 0.20, δ = 0.30, ω = 1.2)</option>
+      <option value="p2">Period-2 Doubling (γ = 0.28, δ = 0.30, ω = 1.2)</option>
+      <option value="p4">Period-4 Cascade (γ = 0.29, δ = 0.30, ω = 1.2)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Drive Amplitude γ</span><span id="gVal">0.50</span></label>
+    <input id="gSlider" type="range" min="0.10" max="0.80" step="0.01" value="0.50">
+  </div>
+  <div>
+    <label><span>Damping δ</span><span id="dVal">0.30</span></label>
+    <input id="dSlider" type="range" min="0.05" max="0.60" step="0.01" value="0.30">
+  </div>
+  <button id="recomputeBtn">Integrate 300 Drive Cycles</button>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="660" height="620"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const OMEGA = 1.2;
+
+function rk4Duffing(x, v, t, dt, delta, gamma, omega) {
+  const f = (xx, vv, tt) => [vv, -delta * vv + xx - xx * xx * xx + gamma * Math.cos(omega * tt)];
+  const [k1x, k1v] = f(x, v, t);
+  const [k2x, k2v] = f(x + 0.5 * dt * k1x, v + 0.5 * dt * k1v, t + 0.5 * dt);
+  const [k3x, k3v] = f(x + 0.5 * dt * k2x, v + 0.5 * dt * k2v, t + 0.5 * dt);
+  const [k4x, k4v] = f(x + dt * k3x, v + dt * k3v, t + dt);
+  return [
+    x + (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x),
+    v + (dt / 6) * (k1v + 2 * k2v + 2 * k3v + k4v),
+  ];
+}
+
+function integrateDuffing(delta, gamma, omega, cycles) {
+  const T = (2 * Math.PI) / omega;
+  const stepsPerCycle = 64;
+  const dt = T / stepsPerCycle;
+  let x = 1.0, v = 0.0, t = 0.0;
+  const traj = [], poincare = [];
+  const warmup = 40;
+  for (let c = 0; c < cycles + warmup; c++) {
+    for (let s = 0; s < stepsPerCycle; s++) {
+      [x, v] = rk4Duffing(x, v, t, dt, delta, gamma, omega);
+      t += dt;
+      if (c >= warmup && c < warmup + 35) traj.push([x, v]);
+    }
+    if (c >= warmup) poincare.push([x, v]);
+  }
+  return { traj, poincare };
+}
+
+function render() {
+  const gamma = parseFloat($('gSlider').value);
+  const delta = parseFloat($('dSlider').value);
+  $('gVal').textContent = gamma.toFixed(2);
+  $('dVal').textContent = delta.toFixed(2);
+
+  const { traj, poincare } = integrateDuffing(delta, gamma, OMEGA, 300);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  // Axes
+  const cx = cv.width / 2, cy = cv.height / 2, sx = 175, sy = 175;
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+
+  // Phase trajectory
+  ctx.strokeStyle = 'rgba(56,189,248,0.38)'; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  traj.forEach(([x, v], i) => {
+    const px = cx + x * sx, py = cy - v * sy;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Poincaré section points
+  ctx.fillStyle = '#facc15';
+  poincare.forEach(([x, v]) => {
+    ctx.beginPath(); ctx.arc(cx + x * sx, cy - v * sy, 2.3, 0, Math.PI * 2); ctx.fill();
+  });
+
+  // Estimate distinct Poincaré clusters (periodicity proxy)
+  const clusters = [];
+  for (const [x, v] of poincare.slice(-80)) {
+    if (!clusters.some(([cx0, cv0]) => Math.hypot(x - cx0, v - cv0) < 0.03)) clusters.push([x, v]);
+  }
+  const regimeLbl = clusters.length <= 6 ? `Periodic (≈ Period-${clusters.length})` : 'Chaotic Strange Attractor';
+  $('stats').innerHTML = `
+    <div>Drive Period T = 2π/ω: <b>${((2 * Math.PI) / OMEGA).toFixed(3)} s</b></div>
+    <div>Poincaré Samples: <b>${poincare.length}</b></div>
+    <div>Distinct Clusters (last 80): <b>${clusters.length}</b></div>
+    <div>Regime: <b>${regimeLbl}</b></div>
+  `;
+}
+
+$('preset').addEventListener('change', () => {
+  const m = { chaos: [0.50, 0.30], p1: [0.20, 0.30], p2: [0.28, 0.30], p4: [0.37, 0.30] }[$('preset').value];
+  $('gSlider').value = m[0]; $('dSlider').value = m[1];
+  render();
+});
+$('gSlider').addEventListener('input', render);
+$('dSlider').addEventListener('input', render);
+$('recomputeBtn').addEventListener('click', render);
+render();
+</script>
+</body>
+</html>
