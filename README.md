@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 192 / 192，探索 48，真实需求 60）
+## 作品总览（已完成 208 / 208，探索 52，真实需求 65）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -59,6 +59,22 @@
 | P14 | `Young's Double-Slit Interference & Far-Field Fraunhofer Diffraction Simulator` | F (物理与科学仿真) | 常规 | V3 | 已完成 | 1 | `double-slit-fresnel-diffraction--gem12e7--p14/` |
 | P15 | `Exploratory Lab: 1D Root-Finding Efficiency & Robustness (Bisection vs Newton vs Secant vs Brent)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `brent-vs-newton-rootfinding-lab--gem12e7--p15/` |
 | P16 | `Randomized Treap & Implicit Rope Engine (Lazy Range-Reverse + Range-Sum)` | G (数据结构与核心引擎) | 常规 | V3 | 已完成 | 1 | `treap-implicit-rope-engine--gem12e7--p16/` |
+| P01 | `Multi-Scale Truchet & Smith Quarter-Circle Tile Mosaic Studio` | A (算法艺术与可视化) | 常规 | V3 | 已完成 | 1 | `truchet-smith-tile-mosaic--gem13f2--p01/` |
+| P02 | `Clifford & Peter de Jong Strange Attractor Density Explorer` | A (算法艺术与可视化) | 常规 | V3 | 已完成 | 1 | `clifford-dejong-strange-attractor--gem13f2--p02/` |
+| P03 | `Mancala (Kalah) Alpha-Beta Minimax & Extra-Turn Strategy Arena` | B (博弈与解谜实验室) | 常规 | V3 | 已完成 | 1 | `mancala-kalah-minimax-arena--gem13f2--p03/` |
+| P04 | `Hitori Nikoli Constraint-Satisfaction Puzzle & Connectivity Lab` | B (博弈与解谜实验室) | 常规 | V3 | 已完成 | 1 | `hitori-constraint-puzzle-lab--gem13f2--p04/` |
+| P05 | `Zero-Dependency HTTP Security Headers & HSTS Policy Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `http-hsts-security-headers-lint--gem13f2--p05/` |
+| P06 | `Terraform .tfstate Cleartext Secret & Sensitive-Output Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `terraform-state-secret-audit--gem13f2--p06/` |
+| P07 | `OpenAPI REST Pagination, Rate-Limit & RFC 9457 Governance Linter` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `openapi-pagination-rate-lint--gem13f2--p07/` |
+| P08 | `Offline POSIX Cron ↔ systemd OnCalendar Translator & Simulator` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `cron-systemd-calendar-converter--gem13f2--p08/` |
+| P09 | `Rhodonea Rose Curve & Maurer Polygon Geometry Studio` | F (科学与物理仿真) | 常规 | V3 | 已完成 | 1 | `rose-curve-maurer-geom-studio--gem13f2--p09/` |
+| P10 | `GitHub/GitLab CODEOWNERS Syntax, Shadowing & Coverage Linter` | D (自动化与代码治理) | 需求 | V3 | 已完成 | 1 | `codeowners-coverage-lint--gem13f2--p10/` |
+| P11 | `Exploratory Lab: Derivative-Free vs Quasi-Newton Optimization (Nelder-Mead vs BFGS vs Armijo GD)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `nelder-mead-vs-bfgs-optim-lab--gem13f2--p11/` |
+| P12 | `Exploratory Lab: Streaming Heavy-Hitter Sketches (Count-Min vs CM-CU vs Space-Saving)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bloom-countmin-heavy-hitter-lab--gem13f2--p12/` |
+| P13 | `Exploratory Lab: Grid Pathfinding Efficiency (Dijkstra vs A* vs Bidirectional A* vs Weighted A*)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bidirectional-astar-grid-lab--gem13f2--p13/` |
+| P14 | `Relativistic/Acoustic Doppler Effect & Supersonic Mach Cone Simulator` | F (科学与物理仿真) | 常规 | V3 | 已完成 | 1 | `doppler-mach-cone-acoustics--gem13f2--p14/` |
+| P15 | `Exploratory Lab: Near-Duplicate Document Detection (MinHash 128 vs SimHash 64-bit vs Exact Jaccard)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `simhash-vs-minhash-dedup-lab--gem13f2--p15/` |
+| P16 | `van Emde Boas Tree O(log log U) Priority Queue & Predecessor Engine` | G (算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `van-emde-boas-priority-engine--gem13f2--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

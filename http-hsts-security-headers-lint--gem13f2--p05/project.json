@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "http-hsts-security-headers-lint--gem13f2--p05",
+  "batch_id": "20261230-gem-13f2",
+  "name": "Zero-Dependency HTTP Security Headers & HSTS Policy Auditor",
+  "category": "C",
+  "category_name": "工程审计与开发工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "headers_audit.py",
+  "summary": "Offline Python CLI auditing raw HTTP response headers or JSON maps against 8 OWASP Secure Headers & RFC 6797 rules (HSTS max-age=0/preload, nosniff, CSP frame-ancestors value check, Referrer-Policy last-token fallback, Permissions-Policy, COOP, stack leaks, and CORP/COEP).",
+  "references": [
+    {
+      "title": "RFC 6797 — HTTP Strict Transport Security (HSTS)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6797"
+    },
+    {
+      "title": "OWASP Secure Headers Project",
+      "url": "https://owasp.org/www-project-secure-headers/"
+    },
+    {
+      "title": "W3C Content Security Policy Level 3 — frame-ancestors",
+      "url": "https://www.w3.org/TR/CSP3/#directive-frame-ancestors"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 192 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-13f2 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable headers_audit.py prototype, passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "Audited all HSTS headers with word-boundary max-age (explicitly flagging max-age=0), parsed actual CSP frame-ancestors values to reject */http:/https:, applied browser last-recognized-token semantics to Referrer-Policy, added CORP/COEP rule HDR-008, and stripped JSON list values."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "DevSecOps and web-platform teams routinely gate CI/CD staging deployments on HTTP response header baselines (HSTS, CSP frame-ancestors, COOP/CORP) and need a deterministic offline CLI linter that works on captured response dumps without external scanners."
+}

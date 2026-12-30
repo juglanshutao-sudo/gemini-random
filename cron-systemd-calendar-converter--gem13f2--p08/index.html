@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Offline Cron ↔ systemd OnCalendar Bidirectional Converter</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111c33; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:22px; max-width:960px; margin-inline:auto; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:0.86rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .card { background:var(--panel); border:1px solid #1e293b; border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  label { font-size:0.82rem; font-weight:600; color:#cbd5e1; }
+  input, select { width:100%; background:#070d1a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:8px; font-family:ui-monospace,monospace; font-size:0.88rem; }
+  pre { margin:0; background:#070d1a; border:1px solid #1e293b; border-radius:6px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.55; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Offline Cron ↔ systemd OnCalendar Converter &amp; Fire Simulator</h1>
+<p class="sub">100% browser-local translator between standard 5-field POSIX Cron and systemd.time(7) OnCalendar expressions, with direction-aware AND/OR trigger simulation.</p>
+<div class="grid">
+  <div class="card">
+    <label>Direction</label>
+    <select id="dir">
+      <option value="cron2sys">Cron (5-field) → systemd OnCalendar</option>
+      <option value="sys2cron">systemd OnCalendar → Cron (5-field)</option>
+    </select>
+    <label>Input Schedule Expression</label>
+    <input id="expr" value="*/15 9-17 * * 1-5" />
+    <label>Quick Presets</label>
+    <select id="preset">
+      <option value="">-- Choose preset --</option>
+      <option value="cron2sys|*/15 9-17 * * 1-5">Every 15m business hours Mon-Fri (Cron)</option>
+      <option value="cron2sys|0 3 * * 0">Weekly Sunday 03:00 (Cron)</option>
+      <option value="cron2sys|30 2 1 * *">Monthly 1st at 02:30 (Cron)</option>
+      <option value="sys2cron|Mon..Fri *-*-* 09..17:00/15:00">Mon..Fri *-*-* 09..17:00/15:00 (systemd)</option>
+      <option value="sys2cron|*-*-01 02:30:00">*-*-01 02:30:00 (systemd)</option>
+      <option value="sys2cron|daily">daily (systemd shorthand)</option>
+    </select>
+  </div>
+  <div class="card">
+    <label>Translated Output &amp; Semantics</label>
+    <pre id="out">Computing...</pre>
+  </div>
+</div>
+<div class="card">
+  <label>Next 10 Simulated UTC Fire Timestamps (Input Semantics)</label>
+  <pre id="fires"></pre>
+</div>
+<script>
+const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOW_MAP = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const SYS_SHORTHANDS = {
+  minutely: '*-*-* *:*:00',
+  hourly: '*-*-* *:00:00',
+  daily: '*-*-* 00:00:00',
+  weekly: 'Mon *-*-* 00:00:00',
+  monthly: '*-*-01 00:00:00',
+  yearly: '*-01-01 00:00:00',
+};
+
+function expandField(field, min, max, isDow = false) {
+  const vals = new Set();
+  for (const part of field.split(',')) {
+    const pieces = part.split('/');
+    if (pieces.length > 2) throw new Error('Malformed step: ' + part);
+    const [rangePart, stepStr] = pieces;
+    const step = stepStr !== undefined ? Number(stepStr) : 1;
+    if (!Number.isInteger(step) || step <= 0) throw new Error('Invalid step: ' + part);
+    let lo = min, hi = max;
+    if (rangePart !== '*') {
+      if (rangePart.includes('-')) {
+        const [a, b] = rangePart.split('-').map(Number);
+        if (!Number.isInteger(a) || !Number.isInteger(b) || a > b) throw new Error('Invalid range: ' + part);
+        lo = a; hi = b;
+      } else {
+        const v = Number(rangePart);
+        if (!Number.isInteger(v)) throw new Error('Invalid number: ' + part);
+        lo = v; hi = stepStr !== undefined ? max : v;
+      }
+    }
+    for (let v = lo; v <= hi; v += step) {
+      const nv = isDow && v === 7 ? 0 : v;
+      if (nv < min || nv > max) throw new Error('Value out of bounds: ' + v);
+      vals.add(nv);
+    }
+  }
+  return vals;
+}
+
+function cronFieldToSys(f, minVal = 0) {
+  const start = minVal === 1 ? '01' : '00';
+  return f.split(',').map(tok =>
+    tok.replace(/-/g, '..').replace(/^\*\/(\d+)$/, `${start}/$1`)
+  ).join(',');
+}
+
+function cronToSystemd(expr) {
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) throw new Error('Cron expression must have exactly 5 whitespace-separated fields');
+  const [min, hour, dom, mon, dow] = parts;
+  const parsed = {
+    min: expandField(min, 0, 59),
+    hour: expandField(hour, 0, 23),
+    dom: expandField(dom, 1, 31),
+    mon: expandField(mon, 1, 12),
+    dow: expandField(dow, 0, 7, true),
+    domWild: dom === '*',
+    dowWild: dow === '*',
+  };
+  let dowPrefix = '';
+  if (dow !== '*') {
+    dowPrefix = dow.split(',').map(tok => {
+      if (tok.includes('-')) {
+        const [a, b] = tok.split('-').map(x => Number(x) % 7);
+        return `${DOW_NAMES[a]}..${DOW_NAMES[b]}`;
+      }
+      return DOW_NAMES[Number(tok) % 7];
+    }).join(',') + ' ';
+  }
+  const sysMon = cronFieldToSys(mon, 1);
+  const sysDom = cronFieldToSys(dom, 1);
+  const sysHour = cronFieldToSys(hour, 0);
+  const sysMin = cronFieldToSys(min, 0);
+  const onCal = `${dowPrefix}*-${sysMon}-${sysDom} ${sysHour}:${sysMin}:00`;
+  const note = (!parsed.domWild && !parsed.dowWild)
+    ? 'Warning: POSIX Cron ORs DOM and DOW when both are restricted; systemd OnCalendar ANDs them.'
+    : 'Exact semantic match.';
+  return { translated: onCal, parsed, combineMode: 'OR', note };
+}
+
+function sysPartToCron(p, minVal = 0) {
+  const startRe = minVal === 1 ? /^0?1\/(\d+)$/ : /^0?0\/(\d+)$/;
+  return p.split(',').map(tok =>
+    tok.replace(/\.\./g, '-').replace(startRe, '*/$1').replace(/^0(\d)$/, '$1')
+  ).join(',');
+}
+
+function systemdToCron(expr) {
+  let raw = expr.trim();
+  if (SYS_SHORTHANDS[raw.toLowerCase()]) raw = SYS_SHORTHANDS[raw.toLowerCase()];
+  const toks = raw.split(/\s+/);
+  let dowStr = '*', dateStr = '*-*-*', timeStr = '00:00:00';
+  if (toks.length === 3) { [dowStr, dateStr, timeStr] = toks; }
+  else if (toks.length === 2) { [dateStr, timeStr] = toks; }
+  else throw new Error('Expected "[DayOfWeek] YYYY-MM-DD HH:MM[:SS]" or shorthand (daily/hourly/weekly/monthly)');
+
+  const dParts = dateStr.split('-');
+  const tParts = timeStr.split(':');
+  if (dParts.length !== 3 || tParts.length < 2) throw new Error('Invalid systemd date or time format');
+  const mon = sysPartToCron(dParts[1], 1);
+  const dom = sysPartToCron(dParts[2], 1);
+  const hour = sysPartToCron(tParts[0], 0);
+  const min = sysPartToCron(tParts[1], 0);
+  let dow = '*';
+  if (dowStr !== '*') {
+    dow = dowStr.split(',').map(tok => {
+      if (tok.includes('..')) {
+        const [a, b] = tok.split('..').map(x => DOW_MAP[x.slice(0,3).toLowerCase()]);
+        if (a === undefined || b === undefined) throw new Error('Unknown weekday: ' + tok);
+        return `${a}-${b}`;
+      }
+      const v = DOW_MAP[tok.slice(0,3).toLowerCase()];
+      if (v === undefined) throw new Error('Unknown weekday: ' + tok);
+      return String(v);
+    }).join(',');
+  }
+  const cron = `${min} ${hour} ${dom} ${mon} ${dow}`;
+  const { parsed } = cronToSystemd(cron);
+  const warnings = [];
+  if (dParts[0] !== '*') warnings.push('Year constraint dropped (Cron has no year field).');
+  if (tParts.length >= 3 && tParts[2] !== '00' && tParts[2] !== '0') warnings.push(`Seconds field ':${tParts[2]}' dropped (Cron has 1-minute resolution).`);
+  if (!parsed.domWild && !parsed.dowWild) warnings.push('systemd ANDs DOM and DOW, whereas POSIX Cron ORs them.');
+  return {
+    translated: cron,
+    parsed,
+    combineMode: 'AND',
+    note: warnings.length ? 'Warning: ' + warnings.join(' ') : 'Exact semantic match.',
+  };
+}
+
+function nextFires(parsed, count = 10, combineMode = 'OR') {
+  const out = [];
+  const d = new Date();
+  d.setUTCSeconds(0, 0);
+  d.setUTCMinutes(d.getUTCMinutes() + 1);
+  let steps = 0;
+  const maxSteps = 527040; // 366 days (leap-year safe)
+  while (out.length < count && steps < maxSteps) {
+    steps++;
+    const mon = d.getUTCMonth() + 1;
+    const dom = d.getUTCDate();
+    const dow = d.getUTCDay();
+    const hr = d.getUTCHours();
+    const mn = d.getUTCMinutes();
+    let dayMatch;
+    if (parsed.domWild && parsed.dowWild) dayMatch = true;
+    else if (!parsed.domWild && !parsed.dowWild) {
+      dayMatch = combineMode === 'AND'
+        ? (parsed.dom.has(dom) && parsed.dow.has(dow))
+        : (parsed.dom.has(dom) || parsed.dow.has(dow));
+    } else {
+      dayMatch = parsed.domWild ? parsed.dow.has(dow) : parsed.dom.has(dom);
+    }
+    if (parsed.mon.has(mon) && dayMatch && parsed.hour.has(hr) && parsed.min.has(mn)) {
+      out.push(d.toISOString().replace(':00.000Z', 'Z'));
+    }
+    d.setUTCMinutes(d.getUTCMinutes() + 1);
+  }
+  return out;
+}
+
+function update() {
+  const dir = document.getElementById('dir').value;
+  const expr = document.getElementById('expr').value;
+  try {
+    const res = dir === 'cron2sys' ? cronToSystemd(expr) : systemdToCron(expr);
+    document.getElementById('out').textContent =
+      (dir === 'cron2sys' ? 'OnCalendar=' : 'Cron: ') + res.translated + '\n\n' + res.note;
+    const fires = nextFires(res.parsed, 10, res.combineMode);
+    document.getElementById('fires').textContent = fires.length ? fires.map((t, i) => `${String(i+1).padStart(2,' ')}. ${t}`).join('\n') : '(No trigger within next 366 days)';
+  } catch (err) {
+    document.getElementById('out').textContent = 'Parse Error: ' + err.message;
+    document.getElementById('fires').textContent = '';
+  }
+}
+
+document.getElementById('preset').addEventListener('change', e => {
+  if (!e.target.value) return;
+  const [d, ex] = e.target.value.split('|');
+  document.getElementById('dir').value = d;
+  document.getElementById('expr').value = ex;
+  update();
+});
+document.getElementById('dir').addEventListener('change', update);
+document.getElementById('expr').addEventListener('input', update);
+update();
+</script>
+</body>
+</html>

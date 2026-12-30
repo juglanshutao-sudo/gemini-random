@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Maurer Rose &amp; Rhodonea Polar Chord Geometry Studio</title>
+<style>
+  :root { --bg:#080c17; --panel:#12192c; --fg:#e2e8f0; --muted:#94a3b8; --accent:#c084fc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
+  p.sub { margin:0; font-size:0.82rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
+  select, input[type=range] { width:100%; background:#0b1120; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0b1120; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#050811; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Maurer Rose Geometry Studio</h1>
+  <p class="sub">Peter Maurer (1987) polygonal chord network connecting 360 points (r = sin(n·k·d°), θ = k·d°) overlaid with the continuous Rhodonea curve r = sin(n·θ).</p>
+  <label>Classic Presets
+    <select id="preset">
+      <option value="6,71">n = 6, d = 71° (12-Petal Starburst)</option>
+      <option value="2,39">n = 2, d = 39° (Crystal Web)</option>
+      <option value="5,97">n = 5, d = 97° (Pentagonal Lattice)</option>
+      <option value="7,19">n = 7, d = 19° (Spiral Mandala)</option>
+      <option value="3,47">n = 3, d = 47° (Trefoil Prism)</option>
+    </select>
+  </label>
+  <label>Petal Parameter n: <span id="nVal">6</span>
+    <input id="pn" type="range" min="1" max="12" value="6" />
+  </label>
+  <label>Chord Step d (degrees): <span id="dVal">71</span>°
+    <input id="pd" type="range" min="1" max="179" value="71" />
+  </label>
+  <label><input id="showRose" type="checkbox" checked /> Overlay continuous Rhodonea curve</label>
+  <div class="stats" id="stats">Ready</div>
+</aside>
+<main><canvas id="cv" width="660" height="660"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const CX = cv.width / 2, CY = cv.height / 2, R = cv.width * 0.44;
+
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+function render() {
+  const n = Number(document.getElementById('pn').value);
+  const d = Number(document.getElementById('pd').value);
+  const showRose = document.getElementById('showRose').checked;
+  document.getElementById('nVal').textContent = n;
+  document.getElementById('dVal').textContent = d;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // Subtle polar guide rings
+  ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+  ctx.lineWidth = 1;
+  for (const f of [0.33, 0.66, 1.0]) {
+    ctx.beginPath(); ctx.arc(CX, CY, R * f, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Maurer Rose polygonal chords
+  ctx.strokeStyle = 'rgba(192,132,252,0.78)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const k = (i * d) * (Math.PI / 180);
+    const r = Math.sin(n * k) * R;
+    const x = CX + r * Math.cos(k);
+    const y = CY - r * Math.sin(k);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  if (showRose) {
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    for (let deg = 0; deg <= 360; deg += 0.5) {
+      const th = deg * (Math.PI / 180);
+      const r = Math.sin(n * th) * R;
+      const x = CX + r * Math.cos(th);
+      const y = CY - r * Math.sin(th);
+      if (deg === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  const petals = n % 2 === 0 ? 2 * n : n;
+  const cycleSteps = 360 / gcd(360, d);
+  document.getElementById('stats').innerHTML =
+    `Parameters: <b>n = ${n}, d = ${d}°</b><br>` +
+    `Rhodonea petals: <b>${petals}</b><br>` +
+    `Unique vertices (360/gcd(360,d)): <b>${cycleSteps}</b><br>` +
+    `Total chords drawn: <b>360</b>`;
+}
+
+document.getElementById('preset').addEventListener('change', e => {
+  const [n, d] = e.target.value.split(',');
+  document.getElementById('pn').value = n;
+  document.getElementById('pd').value = d;
+  render();
+});
+['pn', 'pd', 'showRose'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
