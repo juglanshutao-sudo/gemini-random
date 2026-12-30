@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P03 — Kurotto 黑块面积谜题实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;max-width:520px;width:100%}
+  h1{margin:0 0 6px;font-size:1.2rem;color:#38bdf8}
+  .sub{font-size:.85rem;color:#94a3b8;margin-bottom:12px}
+  .bar{display:flex;gap:8px;margin-bottom:12px}
+  button{background:#334155;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:6px 12px;cursor:pointer}
+  button.active{background:#0284c7;border-color:#38bdf8}
+  .grid{display:grid;grid-template-columns:repeat(4,72px);gap:4px;justify-content:center;margin:14px 0}
+  .cell{width:72px;height:72px;border-radius:6px;border:2px solid #475569;background:#f8fafc;color:#0f172a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:1.2rem;cursor:pointer;user-select:none}
+  .cell.shaded{background:#1e293b;border-color:#38bdf8;color:#38bdf8}
+  .cell.clue{cursor:default;background:#e0f2fe}
+  .circle{width:46px;height:46px;border-radius:50%;border:2px solid #0284c7;display:flex;align-items:center;justify-content:center;background:#fff}
+  .status{padding:10px;border-radius:8px;background:#0f172a;border:1px solid #334155;font-size:.88rem}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Kurotto（黑块面积总和）逻辑谜题实验室</h1>
+  <div class="sub">规则：涂黑非圆圈格，使每个圆圈数字等于与其正交相邻的所有涂黑连通块的总格数（两关均经穷举证明唯一解）。</div>
+  <div class="bar">
+    <button id="b0" class="active">关卡 1 (4×4)</button>
+    <button id="b1">关卡 2 (4×4)</button>
+    <button id="bReset">清空</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">点击空格切换涂黑状态。</div>
+</div>
+<script>
+const PUZZLES = [
+  { clues: {"2,2":3,"0,1":2,"2,0":3,"1,2":1,"1,3":1} },
+  { clues: {"3,1":4,"1,1":5,"2,2":7,"2,1":2,"1,3":5} }
+];
+let cur = 0, state = Array.from({length:4}, () => Array(4).fill(0));
+const gridEl = document.getElementById("grid"), statusEl = document.getElementById("status");
+function check() {
+  const clues = PUZZLES[cur].clues;
+  const compId = {}, compSz = {}; let cid = 0;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const k = `${r},${c}`;
+    if (state[r][c] !== 1 || k in compId) continue;
+    const q = [[r, c]]; compId[k] = cid; let sz = 0;
+    while (q.length) {
+      const [cr, cc] = q.pop(); sz++;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = cr+dr, nc = cc+dc, nk = `${nr},${nc}`;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4 && state[nr][nc]===1 && !(nk in compId)) {
+          compId[nk] = cid; q.push([nr, nc]);
+        }
+      }
+    }
+    compSz[cid++] = sz;
+  }
+  const errs = [];
+  for (const [k, req] of Object.entries(clues)) {
+    const [r, c] = k.split(",").map(Number);
+    const adj = new Set();
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nk = `${r+dr},${c+dc}`;
+      if (nk in compId) adj.add(compId[nk]);
+    }
+    let sum = 0; for (const id of adj) sum += compSz[id];
+    if (sum !== req) errs.push(`(${r+1},${c+1}) 当前=${sum} ≠ ${req}`);
+  }
+  statusEl.textContent = errs.length === 0 ? "恭喜！已找到唯一正确解！" : `待满足提示：${errs.slice(0, 3).join("；")}`;
+}
+function render() {
+  gridEl.textContent = "";
+  const clues = PUZZLES[cur].clues;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const k = `${r},${c}`, div = document.createElement("div");
+    div.className = "cell" + (k in clues ? " clue" : (state[r][c] ? " shaded" : ""));
+    if (k in clues) {
+      const sp = document.createElement("div"); sp.className = "circle"; sp.textContent = String(clues[k]); div.appendChild(sp);
+    } else {
+      div.addEventListener("click", () => { state[r][c] ^= 1; render(); });
+    }
+    gridEl.appendChild(div);
+  }
+  check();
+}
+document.getElementById("b0").onclick = () => { cur = 0; state = Array.from({length:4}, () => Array(4).fill(0)); document.getElementById("b0").classList.add("active"); document.getElementById("b1").classList.remove("active"); render(); };
+document.getElementById("b1").onclick = () => { cur = 1; state = Array.from({length:4}, () => Array(4).fill(0)); document.getElementById("b1").classList.add("active"); document.getElementById("b0").classList.remove("active"); render(); };
+document.getElementById("bReset").onclick = () => { state = Array.from({length:4}, () => Array(4).fill(0)); render(); };
+render();
+</script>
+</body>
+</html>

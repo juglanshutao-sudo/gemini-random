@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P08 — SMTP TLS-RPT (RFC 8460) 策略安全调试器</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;padding:18px;display:flex;justify-content:center}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:18px;max-width:840px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#34d399}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:12px}
+  textarea{width:100%;height:76px;background:#020617;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:10px;font-family:monospace;font-size:.9rem;box-sizing:border-box}
+  .bar{display:flex;gap:8px;margin:10px 0 14px;flex-wrap:wrap}
+  button{background:#334155;color:#f8fafc;border:1px solid #475569;border-radius:6px;padding:6px 12px;cursor:pointer}
+  .item{padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:.88rem;border-left:4px solid #34d399;background:#0f172a}
+  .item.ERROR{border-left-color:#f87171}.item.WARN{border-left-color:#fbbf24}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>SMTP TLS-RPT (RFC 8460) TXT 记录解析与安全合规调试器</h1>
+  <div class="sub">严格校验 _smtp._tls.&lt;domain&gt; TXT 记录的 v=TLSRPTv1、rua= URI（mailto:/https://）、重复标签与 XSS 防护。</div>
+  <textarea id="inp"></textarea>
+  <div class="bar">
+    <button id="pGood">合规示例</button>
+    <button id="pBad">高危/畸形示例（含 XSS）</button>
+    <button id="pRun">立即审计</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+const PRESETS = {
+  good: "v=TLSRPTv1; rua=mailto:tlsrpt@example.com,https://reports.example.com/v1/tlsrpt",
+  bad: "v=TLSRPTv2; rua=http://insecure.example.com/rpt,mailto:bad,javascript:<script>alert(1)<\/script>; rua=mailto:dup@example.com"
+};
+const inp = document.getElementById("inp"), out = document.getElementById("out");
+function audit(raw) {
+  const findings = [];
+  const trimmed = raw.trim().replace(/"\s+"/g, "").replace(/^"|"$/g, "");
+  if (!trimmed) { findings.push({sev:"ERROR", code:"RPT-001", msg:"记录为空"}); return findings; }
+  const parts = trimmed.split(";").map(s => s.trim()).filter(Boolean);
+  const seen = new Set();
+  let hasV = false, hasRua = false;
+  parts.forEach((part, idx) => {
+    const eq = part.indexOf("=");
+    if (eq <= 0) { findings.push({sev:"ERROR", code:"RPT-002", msg:`语法错误：缺少 '=' 的片段 "${part}"`}); return; }
+    const k = part.slice(0, eq).trim().toLowerCase(), v = part.slice(eq + 1).trim();
+    if (seen.has(k)) findings.push({sev:"ERROR", code:"RPT-003", msg:`重复标签 "${k}"（RFC 8460 禁止重复）`});
+    seen.add(k);
+    if (k === "v") {
+      hasV = true;
+      if (idx !== 0) findings.push({sev:"ERROR", code:"RPT-004", msg:"v=TLSRPTv1 必须位于记录首个标签"});
+      if (v !== "TLSRPTv1") findings.push({sev:"ERROR", code:"RPT-005", msg:`非法版本值 "${v}"（必须严格为 TLSRPTv1）`});
+    } else if (k === "rua") {
+      hasRua = true;
+      const uris = v.split(",").map(s => s.trim()).filter(Boolean);
+      if (!uris.length) findings.push({sev:"ERROR", code:"RPT-006", msg:"rua= 未包含任何上报 URI"});
+      for (const u of uris) {
+        if (/^mailto:/i.test(u)) {
+          const addr = u.slice(7);
+          if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(addr))
+            findings.push({sev:"ERROR", code:"RPT-007", msg:`非法 mailto 地址 "${u}"`});
+        } else if (/^https:\/\//i.test(u)) {
+          if (!/^https:\/\/[a-z0-9.-]+\.(?:[a-z]{2,}|xn--[a-z0-9-]+)(:\d+)?(\/[^\s]*)?$/i.test(u))
+            findings.push({sev:"ERROR", code:"RPT-008", msg:`非法 https 上报端点 "${u}"`});
+        } else if (/^http:\/\//i.test(u)) {
+          findings.push({sev:"ERROR", code:"RPT-009", msg:`禁止明文 http:// 上报端点 "${u}"（RFC 8460 强制 HTTPS）`});
+        } else {
+          findings.push({sev:"ERROR", code:"RPT-010", msg:`不支持或危险的 URI 协议 "${u}"`});
+        }
+      }
+    } else {
+      findings.push({sev:"WARN", code:"RPT-011", msg:`未知扩展标签 "${k}"（RFC 8460 仅标准定义 v 与 rua）`});
+    }
+  });
+  if (!hasV) findings.push({sev:"ERROR", code:"RPT-012", msg:"缺少必填标签 v=TLSRPTv1"});
+  if (!hasRua) findings.push({sev:"ERROR", code:"RPT-013", msg:"缺少必填标签 rua="});
+  if (!findings.length) findings.push({sev:"OK", code:"RPT-PASS", msg:"记录完全符合 RFC 8460 规范（v=TLSRPTv1 且所有 rua URI 安全有效）。"});
+  return findings;
+}
+function run() {
+  out.textContent = "";
+  for (const f of audit(inp.value)) {
+    const d = document.createElement("div");
+    d.className = `item ${f.sev}`;
+    d.textContent = `[${f.sev}] ${f.code}: ${f.msg}`;
+    out.appendChild(d);
+  }
+}
+document.getElementById("pGood").onclick = () => { inp.value = PRESETS.good; run(); };
+document.getElementById("pBad").onclick = () => { inp.value = PRESETS.bad; run(); };
+document.getElementById("pRun").onclick = run;
+inp.value = PRESETS.good; run();
+</script>
+</body>
+</html>

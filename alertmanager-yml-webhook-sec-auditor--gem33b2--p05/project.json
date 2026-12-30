@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "alertmanager-yml-webhook-sec-auditor--gem33b2--p05",
+  "batch_id": "20261231-gem-33b2",
+  "name": "Prometheus Alertmanager (alertmanager.yml) Webhook 与密钥安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议合规工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "alertmanager_auditor.py",
+  "summary": "递归静态审计 Prometheus alertmanager.yml 配置，检测 insecure_skip_verify: true、SMTP/Receiver TLS 禁用、非回环明文 HTTP webhook、硬编码凭据（含 authorization.credentials）及关闭 send_resolved 审计告警。",
+  "references": [
+    {
+      "title": "Prometheus Alertmanager Official Configuration Documentation",
+      "url": "https://prometheus.io/docs/alerting/latest/configuration/"
+    },
+    {
+      "title": "Prometheus Security Model & TLS Configuration",
+      "url": "https://prometheus.io/docs/operating/security/"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成 P05（Prometheus Alertmanager (alertmanager.yml) Webhook 与密钥安全审计器）零重叠立项核查、真实参照调研与协调分支登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心实现（alertmanager_auditor.py）与自动化自测/数值验证（探索项目完成 12 种子基准实验与图表视觉检查）。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 #2 指出 _is_loopback 子串匹配可被 http://localhost.attacker.example 绕过，且 SECRET_KEYS 缺少 authorization.credentials 字段（MINOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 改用 urllib.parse.urlparse().hostname 精确判定回环地址并补充 credentials 密钥审计规则，复验 --self-test 2/2 PASSED（含伪造 localhost 与 authorization.credentials 用例）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "云原生 SRE 与 GitOps 仓库中，alertmanager.yml 常因内联 slack_api_url/bearer_token/authorization.credentials 或测试遗留 insecure_skip_verify: true 引发密钥泄露与告警通道劫持风险。"
+}
