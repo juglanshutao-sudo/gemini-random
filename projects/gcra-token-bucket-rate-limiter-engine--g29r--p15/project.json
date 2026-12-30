@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g29r",
+  "slot": "P15",
+  "slug": "gcra-token-bucket-rate-limiter-engine--g29r--p15",
+  "name": "GCRA (Generic Cell Rate Algorithm) & Token Bucket Rate Limiter Engine",
+  "title": "GCRA (Generic Cell Rate Algorithm) & Token Bucket Rate Limiter Engine",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/rate_limiter.py",
+  "summary": "Dual deterministic rate-limiting engine implementing both GCRA (virtual scheduling / TAT) and continuous Token Bucket with exact retry-after calculation, unsatisfiable-cost handling, and monotonic clock enforcement.",
+  "core_mechanism": "O(1) per-key TAT virtual scheduling (allow_at = base + inc - tau) and fractional token refill with float-tolerance clamping, (False, inf) unsatisfiable cost semantics, and monotonic clock guard.",
+  "references": [
+    "https://github.com/throttled/throttled",
+    "https://github.com/throttled/throttled/releases",
+    "https://github.com/andrewmcodes/awesome-stars/blob/main/README.md"
+  ],
+  "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "cli_library_unittest_passed",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Fixed V1 GCRA burst off-by-one, returned (False, inf) for unsatisfiable cost > burst/capacity, rejected non-monotonic clock regression & bool inputs, and clamped negative token balance."
+}

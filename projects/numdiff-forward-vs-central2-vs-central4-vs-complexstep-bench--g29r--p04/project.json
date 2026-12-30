@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g29r",
+  "slot": "P04",
+  "slug": "numdiff-forward-vs-central2-vs-central4-vs-complexstep-bench--g29r--p04",
+  "name": "Numerical Differentiation Stencils Benchmark (Forward vs Central-2 vs Central-4 vs Complex-Step)",
+  "title": "Numerical Differentiation Stencils Benchmark (Forward vs Central-2 vs Central-4 vs Complex-Step)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "Empirical study of truncation error vs IEEE-754 subtractive cancellation across 31 logarithmic step sizes (h=1e-16..1e-1, median over 5 x0 points) comparing Forward O(h), Central-2 O(h^2), Central-4 O(h^4), and Complex-Step O(h^2), plus noisy and large-|x|=1e6 caveats.",
+  "core_mechanism": "Exact 1st/2nd/4th-order real stencils and holomorphicity-checked Complex-Step derivative with empirical truncation slope fitting, per-call latency measurement, and explicit float64-exact (0.0) floor visualization.",
+  "references": [
+    "https://github.com/scipy/scipy/blob/master/scipy/optimize/_numdiff.py",
+    "https://github.com/scipy/scipy/issues/17059",
+    "https://github.com/scipy/scipy/blob/main/scipy/optimize/_optimize.py"
+  ],
+  "reviewers": "3 independent reviewers (R1 Fairness & Methodology, R2 Math & Correctness, R3 Visual & Statistical)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "verified_v1_and_v2_matplotlib_png",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Verified empirical truncation slopes (1.01, 2.00, 3.98, 2.00) and large-|x|=1e6 failure of unscaled Central-2 (err=0.937 vs Complex-Step 1.11e-16); enforced holomorphicity TypeError guard on abs(x) and moved legend outside above subplots."
+}
