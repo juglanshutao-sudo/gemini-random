@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g17w",
+  "slot": "P06",
+  "slug": "pgbouncer-ini-tls-auth-pool-security-auditor--g17w--p06",
+  "name": "PgBouncer pgbouncer.ini TLS、认证方式、连接池与密钥安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 PgBouncer INI 配置文件，检测弱 auth_type（trust/any/plain/md5）、TCP 监听未启用或未校验证书的客户端/服务端 TLS、弱 TLS 协议版本、IPv4/IPv6 通配监听（* / 0.0.0.0 / :: / [::]）、过权 admin_users、[databases] 明文密码及过宽 unix_socket_mode，支持 SARIF 2.1.0。",
+  "core_mechanism": "结合 ipaddress 解析 IPv4/IPv6 任意通配监听地址，区分纯 Unix Socket 部署与 TCP 监听消除误报，并对逗号分隔带引号管理员列表与 [databases] 连接串明文 password 做语义审计。",
+  "references": [
+    "https://www.pgbouncer.org/config.html",
+    "https://github.com/pgbouncer/pgbouncer/blob/master/SECURITY.md",
+    "https://github.com/pgbouncer/pgbouncer/blob/master/doc/security-self-assessment.md"
+  ],
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-vjv5-3g46-r9cv",
+    "https://github.com/advisories/GHSA-r44x-6j2h-47jr",
+    "https://github.com/advisories/GHSA-6mw5-fh9r-7pgv",
+    "https://access.redhat.com/security/cve/cve-2026-6668",
+    "https://github.com/pgbouncer/pgbouncer/issues/1186"
+  ],
+  "reviewers": "1 independent adversarial reviewer (Security CLI Red-Team)",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

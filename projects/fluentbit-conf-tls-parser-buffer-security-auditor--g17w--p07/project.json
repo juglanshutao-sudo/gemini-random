@@ -1,0 +1,28 @@
+{
+  "batch_id": "20261230-g17w",
+  "slot": "P07",
+  "slug": "fluentbit-conf-tls-parser-buffer-security-auditor--g17w--p07",
+  "name": "Fluent Bit fluent-bit.conf HTTP API、TLS、认证与路径遍历安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线审计 Fluent Bit 经典 INI 风格管线配置，覆盖 CVE-2024-4323 HTTP 监控端点暴露、CVE-2025-12969 in_forward 缺失 Shared_Key、CVE-2025-12972 out_file 路径遍历、TLS 未启用或关闭证书校验、缺失背压 Mem_Buf_Limit 以及硬编码凭据（含 ${VAR:-default} 默认值泄露），输出 SARIF 2.1.0。",
+  "core_mechanism": "按 [SERVICE]/[INPUT]/[OUTPUT] 节解析键值并对双引号/单引号包裹值统一规范化，结合 ipaddress 检测 IPv6 通配绑定，并识别环境变量回退语法 ${VAR:-secret} 中的硬编码密钥。",
+  "references": [
+    "https://docs.fluentbit.io/manual/administration/monitoring",
+    "https://docs.fluentbit.io/manual/administration/transport-security",
+    "https://docs.fluentbit.io/manual/administration/backpressure"
+  ],
+  "demand_evidence": [
+    "https://nvd.nist.gov/vuln/detail/cve-2024-4323",
+    "https://github.com/advisories/GHSA-68mr-468g-4wmg",
+    "https://github.com/advisories/GHSA-2949-r76x-4vc4",
+    "https://github.com/advisories/GHSA-mjmc-4hm9-g39m"
+  ],
+  "reviewers": "1 independent adversarial reviewer (Security CLI Red-Team)",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}
