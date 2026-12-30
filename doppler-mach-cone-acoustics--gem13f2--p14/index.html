@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Acoustic Doppler Shift &amp; Supersonic Mach Cone Wavefront Lab</title>
+<style>
+  :root { --bg:#070b14; --panel:#11182c; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:320px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
+  p.sub { margin:0; font-size:0.81rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
+  input[type=range], button { width:100%; background:#0b1120; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px; }
+  button { cursor:pointer; font-weight:600; }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0b1120; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.58; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#04070f; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Doppler &amp; Mach Cone Acoustics</h1>
+  <p class="sub">Acoustic wavefront simulation for moving emitters across subsonic (M &lt; 1), sonic barrier (M = 1), and supersonic Mach cone (sin μ = 1/M) regimes.</p>
+  <label>Mach Number M = v / c: <span id="mVal">1.50</span>
+    <input id="mach" type="range" min="0.0" max="2.5" step="0.05" value="1.50" />
+  </label>
+  <label>Source Frequency f₀: <span id="fVal">440</span> Hz
+    <input id="freq" type="range" min="200" max="1000" step="20" value="440" />
+  </label>
+  <button id="toggle">Pause / Resume</button>
+  <div class="stats" id="stats">Running...</div>
+</aside>
+<main><canvas id="cv" width="760" height="480"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+const C_PX = 90;
+let running = true;
+let t = 0;
+let srcX = 90;
+const srcY = H / 2;
+let waves = [];
+let emitAccum = 0;
+
+function resetSim() {
+  t = 0;
+  srcX = 90;
+  waves = [];
+  emitAccum = 0;
+}
+
+function updateStats(M, f0) {
+  const regime = M < 0.99 ? 'Subsonic (M < 1)' : (M <= 1.01 ? 'Transonic / Sonic Boom (M ≈ 1)' : 'Supersonic Mach Cone (M > 1)');
+  const fApproach = M < 0.99 ? `${(f0 / (1 - M)).toFixed(1)} Hz` : 'Shock envelope (no precursor)';
+  const fRecede = `${(f0 / (1 + M)).toFixed(1)} Hz`;
+  const machAngle = M > 1.01 ? `${(Math.asin(1 / M) * 180 / Math.PI).toFixed(2)}°` : 'N/A (M ≤ 1)';
+  document.getElementById('stats').innerHTML =
+    `Regime: <b>${regime}</b><br>` +
+    `Mach Half-Angle μ = arcsin(1/M): <b>${machAngle}</b><br>` +
+    `Approaching f_obs: <b>${fApproach}</b><br>` +
+    `Receding f_obs: <b>${fRecede}</b><br>` +
+    `Active wavefronts: <b>${waves.length}</b>`;
+}
+
+let lastTs = performance.now();
+function frame(ts) {
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  const M = Number(document.getElementById('mach').value);
+  const f0 = Number(document.getElementById('freq').value);
+  document.getElementById('mVal').textContent = M.toFixed(2);
+  document.getElementById('fVal').textContent = f0;
+
+  if (running) {
+    t += dt;
+    srcX += M * C_PX * dt;
+    if (srcX > W - 40) resetSim();
+    emitAccum += dt;
+    const emitPeriod = Math.max(0.08, 0.22 * (440 / f0));
+    if (emitAccum >= emitPeriod) {
+      emitAccum -= emitPeriod;
+      waves.push({ x: srcX, y: srcY, r: 0 });
+    }
+    for (const w of waves) w.r += C_PX * dt;
+    waves = waves.filter(w => w.r < W);
+  }
+
+  ctx.clearRect(0, 0, W, H);
+  for (const w of waves) {
+    const alpha = Math.max(0.06, 0.72 * (1 - w.r / (W * 0.7)));
+    ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (M > 1.01) {
+    const mu = Math.asin(1 / M);
+    const len = Math.max(220, srcX - 40);
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(srcX, srcY);
+    ctx.lineTo(srcX - len * Math.cos(mu), srcY - len * Math.sin(mu));
+    ctx.moveTo(srcX, srcY);
+    ctx.lineTo(srcX - len * Math.cos(mu), srcY + len * Math.sin(mu));
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath();
+  ctx.arc(srcX, srcY, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  updateStats(M, f0);
+  requestAnimationFrame(frame);
+}
+
+document.getElementById('mach').addEventListener('input', resetSim);
+document.getElementById('toggle').addEventListener('click', () => { running = !running; });
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

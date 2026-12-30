@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Kalah (Mancala) Alpha-Beta Minimax Arena</title>
+<style>
+  :root { --bg:#0d1117; --board:#1f2937; --pit:#111827; --fg:#f1f5f9; --muted:#94a3b8; --accent:#f59e0b; --ai:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:22px; max-width:920px; margin-inline:auto; }
+  h1 { margin:0 0 6px; font-size:1.35rem; color:var(--accent); }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:0.88rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
+  select, button { background:#111827; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:7px 12px; cursor:pointer; font-size:0.85rem; }
+  button:hover { border-color:var(--accent); }
+  .board { display:grid; grid-template-columns:100px repeat(6, 1fr) 100px; grid-template-rows:92px 92px; gap:10px; background:var(--board); padding:16px; border-radius:16px; border:2px solid #334155; }
+  .store { grid-row:1 / span 2; background:#0b1324; border:2px solid #475569; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:1.5rem; font-weight:700; }
+  .store small { font-size:0.72rem; color:var(--muted); font-weight:500; margin-bottom:4px; }
+  .pit { background:var(--pit); border:2px solid #334155; border-radius:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:1.35rem; font-weight:700; transition:0.15s; }
+  .pit.human { cursor:pointer; border-color:#78350f; }
+  .pit.human:hover { border-color:var(--accent); background:#1c1917; }
+  .pit.ai { border-color:#1e3a5f; color:var(--ai); }
+  .pit small { font-size:0.68rem; color:var(--muted); font-weight:400; }
+  .status { margin-top:14px; background:#111827; border:1px solid #1e293b; border-radius:10px; padding:12px; font-family:ui-monospace,monospace; font-size:0.83rem; line-height:1.55; }
+</style>
+</head>
+<body>
+<h1>Kalah (Mancala) Alpha-Beta Minimax Arena</h1>
+<p class="sub">Classic 6-pit, 4-seed Kalah rules (extra turn on own store, opposite-pit capture on empty landing). Play bottom pits (0–5) against an Alpha-Beta Minimax AI.</p>
+<div class="controls">
+  <label>AI Search Depth:
+    <select id="depth">
+      <option value="4">Depth 4 (Fast)</option>
+      <option value="6" selected>Depth 6 (Strong)</option>
+      <option value="8">Depth 8 (Deep)</option>
+    </select>
+  </label>
+  <button id="reset">New Game</button>
+</div>
+<div class="board" id="board"></div>
+<div class="status" id="status">Your turn — click any non-empty bottom pit (P0–P5).</div>
+<script>
+// Board indices: 0..5 = Human pits, 6 = Human store, 7..12 = AI pits, 13 = AI store
+let state = null;
+let turn = 0; // 0 = Human, 1 = AI
+let lastNodes = 0;
+let aiTimer = null;
+
+function cancelAiTimer() {
+  if (aiTimer !== null) { clearTimeout(aiTimer); aiTimer = null; }
+}
+
+function initBoard() {
+  cancelAiTimer();
+  state = [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
+  turn = 0;
+  lastNodes = 0;
+  render('Your turn — click any non-empty bottom pit (P0–P5).');
+}
+
+function isTerminal(b) {
+  const hEmpty = b.slice(0, 6).every(v => v === 0);
+  const aEmpty = b.slice(7, 13).every(v => v === 0);
+  return hEmpty || aEmpty;
+}
+
+function finalizeBoard(b) {
+  const nb = b.slice();
+  for (let i = 0; i < 6; i++) { nb[6] += nb[i]; nb[i] = 0; }
+  for (let i = 7; i < 13; i++) { nb[13] += nb[i]; nb[i] = 0; }
+  return nb;
+}
+
+function applyMove(b, pit, player) {
+  const nb = b.slice();
+  let seeds = nb[pit];
+  nb[pit] = 0;
+  let pos = pit;
+  const skipStore = player === 0 ? 13 : 6;
+  const ownStore = player === 0 ? 6 : 13;
+  while (seeds > 0) {
+    pos = (pos + 1) % 14;
+    if (pos === skipStore) continue;
+    nb[pos]++;
+    seeds--;
+  }
+  const extraTurn = (pos === ownStore);
+  const isOwnPit = player === 0 ? (pos >= 0 && pos <= 5) : (pos >= 7 && pos <= 12);
+  if (!extraTurn && isOwnPit && nb[pos] === 1) {
+    const opp = 12 - pos;
+    if (nb[opp] > 0) {
+      nb[ownStore] += nb[opp] + 1;
+      nb[pos] = 0;
+      nb[opp] = 0;
+    }
+  }
+  if (isTerminal(nb)) return { board: finalizeBoard(nb), nextPlayer: -1, extraTurn: false };
+  return { board: nb, nextPlayer: extraTurn ? player : 1 - player, extraTurn };
+}
+
+function evaluate(b) {
+  const storeDiff = (b[13] - b[6]) * 4;
+  let sideDiff = 0;
+  for (let i = 7; i < 13; i++) sideDiff += b[i];
+  for (let i = 0; i < 6; i++) sideDiff -= b[i];
+  return storeDiff + sideDiff;
+}
+
+function evaluateTerminal(b) {
+  return evaluate(finalizeBoard(b)) * 10;
+}
+
+function alphabeta(b, depth, alpha, beta, player) {
+  lastNodes++;
+  if (isTerminal(b)) return { score: evaluateTerminal(b), move: -1 };
+  if (depth === 0) return { score: evaluate(b), move: -1 };
+  const start = player === 1 ? 7 : 0;
+  const end = player === 1 ? 13 : 6;
+  let bestMove = -1;
+  if (player === 1) {
+    let best = -Infinity;
+    for (let i = end - 1; i >= start; i--) {
+      if (b[i] === 0) continue;
+      const { board: nb, nextPlayer } = applyMove(b, i, 1);
+      const val = nextPlayer === -1
+        ? evaluateTerminal(nb)
+        : alphabeta(nb, depth - 1, alpha, beta, nextPlayer).score;
+      if (val > best) { best = val; bestMove = i; }
+      alpha = Math.max(alpha, best);
+      if (beta <= alpha) break;
+    }
+    return { score: best, move: bestMove };
+  } else {
+    let best = Infinity;
+    for (let i = end - 1; i >= start; i--) {
+      if (b[i] === 0) continue;
+      const { board: nb, nextPlayer } = applyMove(b, i, 0);
+      const val = nextPlayer === -1
+        ? evaluateTerminal(nb)
+        : alphabeta(nb, depth - 1, alpha, beta, nextPlayer).score;
+      if (val < best) { best = val; bestMove = i; }
+      beta = Math.min(beta, best);
+      if (beta <= alpha) break;
+    }
+    return { score: best, move: bestMove };
+  }
+}
+
+function aiStep() {
+  aiTimer = null;
+  if (turn !== 1) return;
+  const depth = Number(document.getElementById('depth').value);
+  lastNodes = 0;
+  const { move, score } = alphabeta(state, depth, -Infinity, Infinity, 1);
+  if (move === -1) return;
+  const res = applyMove(state, move, 1);
+  state = res.board;
+  turn = res.nextPlayer;
+  if (turn === -1) {
+    render(gameOverText());
+  } else if (turn === 1) {
+    render(`AI played pit A${move - 7} (extra turn! eval=${score}, nodes=${lastNodes})`);
+    aiTimer = setTimeout(aiStep, 350);
+  } else {
+    render(`AI played pit A${move - 7} (eval=${score}, nodes=${lastNodes}). Your turn.`);
+  }
+}
+
+function gameOverText() {
+  if (state[6] > state[13]) return `Game Over — You win ${state[6]} to ${state[13]}!`;
+  if (state[13] > state[6]) return `Game Over — AI wins ${state[13]} to ${state[6]}!`;
+  return `Game Over — Draw ${state[6]} to ${state[13]}!`;
+}
+
+function humanPlay(pit) {
+  if (turn !== 0 || state[pit] === 0) return;
+  cancelAiTimer();
+  const res = applyMove(state, pit, 0);
+  state = res.board;
+  turn = res.nextPlayer;
+  if (turn === -1) {
+    render(gameOverText());
+  } else if (turn === 0) {
+    render(`You played P${pit} and landed in your store — Extra Turn!`);
+  } else {
+    render(`You played P${pit}. AI thinking...`);
+    aiTimer = setTimeout(aiStep, 220);
+  }
+}
+
+function render(msg) {
+  const bd = document.getElementById('board');
+  bd.innerHTML = '';
+  const aiStore = document.createElement('div');
+  aiStore.className = 'store';
+  aiStore.innerHTML = `<small>AI Store</small>${state[13]}`;
+  bd.appendChild(aiStore);
+
+  for (let i = 12; i >= 7; i--) {
+    const p = document.createElement('div');
+    p.className = 'pit ai';
+    p.innerHTML = `<small>A${i - 7}</small>${state[i]}`;
+    bd.appendChild(p);
+  }
+  const humStore = document.createElement('div');
+  humStore.className = 'store';
+  humStore.innerHTML = `<small>Your Store</small>${state[6]}`;
+  bd.appendChild(humStore);
+
+  for (let i = 0; i < 6; i++) {
+    const p = document.createElement('div');
+    p.className = 'pit human';
+    p.innerHTML = `${state[i]}<small>P${i}</small>`;
+    p.addEventListener('click', () => humanPlay(i));
+    bd.appendChild(p);
+  }
+  document.getElementById('status').textContent = msg;
+}
+
+document.getElementById('reset').addEventListener('click', initBoard);
+initBoard();
+</script>
+</body>
+</html>

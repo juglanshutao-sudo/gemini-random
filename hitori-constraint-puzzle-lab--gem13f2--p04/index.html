@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Hitori Constraint Puzzle &amp; Connectivity Solver Lab</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --fg:#e2e8f0; --muted:#94a3b8; --accent:#34d399; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:22px; max-width:860px; margin-inline:auto; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:0.86rem; line-height:1.45; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  select, button { background:#111827; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:inline-grid; gap:4px; background:#1e293b; padding:6px; border-radius:10px; }
+  .cell { width:56px; height:56px; display:flex; align-items:center; justify-content:center; font-size:1.25rem; font-weight:700; border-radius:6px; cursor:pointer; user-select:none; background:#f8fafc; color:#0f172a; transition:0.12s; }
+  .cell.shaded { background:#0f172a; color:#475569; border:1px solid #334155; }
+  .cell.conflict { box-shadow:inset 0 0 0 3px #ef4444; }
+  .status { margin-top:14px; background:var(--panel); border:1px solid #1e293b; border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.82rem; line-height:1.55; }
+</style>
+</head>
+<body>
+<h1>Hitori Logic Puzzle &amp; Backtracking Solver Lab</h1>
+<p class="sub">Shade cells (click) so that: (1) no unshaded number repeats in any row or column, (2) no two shaded cells touch orthogonally, and (3) all unshaded cells form one orthogonally connected region.</p>
+<div class="bar">
+  <select id="level">
+    <option value="0">Level 1 — 5×5 Classic</option>
+    <option value="1">Level 2 — 5×5 Diagonal Twist</option>
+    <option value="2">Level 3 — 6×6 Challenge</option>
+  </select>
+  <button id="hint">Solve / Reveal Solution</button>
+  <button id="clear">Clear Shades</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" class="status">Checking...</div>
+<script>
+const PUZZLES = [
+  [
+    [4, 2, 1, 5, 2],
+    [2, 5, 3, 1, 4],
+    [3, 1, 2, 4, 2],
+    [1, 4, 5, 2, 3],
+    [5, 3, 4, 3, 1]
+  ],
+  [
+    [1, 3, 2, 4, 1],
+    [4, 2, 5, 1, 3],
+    [2, 5, 1, 3, 4],
+    [3, 1, 4, 5, 2],
+    [5, 4, 3, 2, 5]
+  ],
+  [
+    [2, 5, 1, 4, 3, 2],
+    [4, 1, 3, 6, 2, 5],
+    [1, 3, 6, 2, 5, 4],
+    [5, 2, 4, 3, 1, 6],
+    [3, 6, 2, 5, 4, 1],
+    [6, 4, 5, 1, 6, 3]
+  ]
+];
+
+let board = PUZZLES[0];
+let shaded = [];
+
+function checkConnected(sh, N) {
+  let start = null, totalUnshaded = 0;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (!sh[r][c]) { totalUnshaded++; if (!start) start = [r, c]; }
+    }
+  }
+  if (!start) return false;
+  const vis = Array.from({ length: N }, () => Array(N).fill(false));
+  const q = [start];
+  let head = 0;
+  vis[start[0]][start[1]] = true;
+  while (head < q.length) {
+    const [r, c] = q[head++];
+    for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < N && nc >= 0 && nc < N && !vis[nr][nc] && !sh[nr][nc]) {
+        vis[nr][nc] = true;
+        q.push([nr, nc]);
+      }
+    }
+  }
+  return head === totalUnshaded;
+}
+
+function solveHitori(grid) {
+  const N = grid.length;
+  const sh = Array.from({ length: N }, () => Array(N).fill(false));
+  function hasDup(r, c) {
+    const v = grid[r][c];
+    for (let j = 0; j < c; j++) if (!sh[r][j] && grid[r][j] === v) return true;
+    for (let i = 0; i < r; i++) if (!sh[i][c] && grid[i][c] === v) return true;
+    return false;
+  }
+  function canShade(r, c) {
+    if (r > 0 && sh[r - 1][c]) return false;
+    if (c > 0 && sh[r][c - 1]) return false;
+    return true;
+  }
+  function dfs(idx) {
+    if (idx === N * N) return checkConnected(sh, N);
+    const r = Math.floor(idx / N), c = idx % N;
+    if (!hasDup(r, c)) {
+      if (dfs(idx + 1)) return true;
+    }
+    if (canShade(r, c)) {
+      sh[r][c] = true;
+      if (dfs(idx + 1)) return true;
+      sh[r][c] = false;
+    }
+    return false;
+  }
+  return dfs(0) ? sh : null;
+}
+
+function loadLevel(idx) {
+  board = PUZZLES[idx];
+  const N = board.length;
+  shaded = Array.from({ length: N }, () => Array(N).fill(false));
+  render();
+}
+
+function render() {
+  const N = board.length;
+  const gEl = document.getElementById('grid');
+  gEl.style.gridTemplateColumns = `repeat(${N}, 56px)`;
+  gEl.innerHTML = '';
+
+  let dupPairs = 0, adjPairs = 0;
+  const conflicts = Array.from({ length: N }, () => Array(N).fill(false));
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (shaded[r][c]) {
+        for (const [dr, dc] of [[1,0],[0,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < N && nc < N && shaded[nr][nc]) {
+            conflicts[r][c] = true; conflicts[nr][nc] = true; adjPairs++;
+          }
+        }
+      } else {
+        for (let j = c + 1; j < N; j++) if (!shaded[r][j] && board[r][j] === board[r][c]) { conflicts[r][c] = true; conflicts[r][j] = true; dupPairs++; }
+        for (let i = r + 1; i < N; i++) if (!shaded[i][c] && board[i][c] === board[r][c]) { conflicts[r][c] = true; conflicts[i][c] = true; dupPairs++; }
+      }
+    }
+  }
+  const connected = checkConnected(shaded, N);
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell' + (shaded[r][c] ? ' shaded' : '') + (conflicts[r][c] ? ' conflict' : '');
+      div.textContent = board[r][c];
+      div.addEventListener('click', () => { shaded[r][c] = !shaded[r][c]; render(); });
+      gEl.appendChild(div);
+    }
+  }
+  const solved = dupPairs === 0 && adjPairs === 0 && connected;
+  document.getElementById('status').innerHTML =
+    `Status: <b>${solved ? 'SOLVED! All 3 Hitori axioms satisfied' : 'In Progress'}</b><br>` +
+    `Rule 1 (No row/col duplicates): <b>${dupPairs === 0 ? 'OK' : dupPairs + ' conflict pair(s)'}</b><br>` +
+    `Rule 2 (No adjacent shaded cells): <b>${adjPairs === 0 ? 'OK' : adjPairs + ' adjacent pair(s)'}</b><br>` +
+    `Rule 3 (Unshaded orthogonally connected): <b>${connected ? 'OK' : 'DISCONNECTED'}</b>`;
+}
+
+document.getElementById('level').addEventListener('change', e => loadLevel(Number(e.target.value)));
+document.getElementById('clear').addEventListener('click', () => loadLevel(Number(document.getElementById('level').value)));
+document.getElementById('hint').addEventListener('click', () => {
+  const sol = solveHitori(board);
+  if (sol) { shaded = sol; render(); }
+});
+loadLevel(0);
+</script>
+</body>
+</html>

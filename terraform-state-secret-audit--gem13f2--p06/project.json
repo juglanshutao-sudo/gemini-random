@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "terraform-state-secret-audit--gem13f2--p06",
+  "batch_id": "20261230-gem-13f2",
+  "name": "Terraform .tfstate Cleartext Secret & Sensitive-Output Auditor",
+  "category": "C",
+  "category_name": "工程审计与开发工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "tfstate_audit.py",
+  "summary": "Offline Terraform state v4 JSON security auditor detecting cleartext AWS keys, PEM private keys, GitHub classic/fine-grained PATs, DB URIs with embedded passwords, Stripe/Slack/GCP secrets, nested root output leaks, and cleartext sensitive_attributes.",
+  "references": [
+    {
+      "title": "HashiCorp Terraform Documentation — Sensitive Data in State",
+      "url": "https://developer.hashicorp.com/terraform/language/state/sensitive-data"
+    },
+    {
+      "title": "CIS Amazon Web Services Foundations Benchmark — Secrets & State Hygiene",
+      "url": "https://www.cisecurity.org/benchmark/amazon_web_services"
+    },
+    {
+      "title": "OWASP Infrastructure as Code Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Infrastructure_as_Code_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "Verified 0% overlap against 192 historical projects; registered claim on lab/coordination and branched batch/20261230-gem-13f2 from main."
+    },
+    {
+      "stage": "V1",
+      "summary": "Built runnable tfstate_audit.py prototype, passed initial syntax/unit tests."
+    },
+    {
+      "stage": "V2",
+      "summary": "Completed 1 independent read-only subagent review(s) auditing logic, edge cases, and statistical fairness."
+    },
+    {
+      "stage": "V3",
+      "summary": "Recursively walked structured outputs.*.value dicts/lists, expanded SECRET_PATTERNS (GitHub fine-grained PAT, DB URIs with password, Stripe/Slack/GCP), suppressed TFS-002 false positives on public_key/kms_key_arn/key_id, guarded non-int versions, and added TFS-005 for cleartext sensitive_attributes."
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Platform and cloud-security teams repeatedly suffer credential leaks because Terraform stores marked sensitive attributes in cleartext inside terraform.tfstate; an offline pre-audit scanner flags exposed outputs and credentials before remote-state migrations or PR reviews."
+}

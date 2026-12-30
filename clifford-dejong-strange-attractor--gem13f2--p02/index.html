@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Clifford &amp; Peter de Jong Strange Attractor Density Studio</title>
+<style>
+  :root { --bg:#070a12; --panel:#101727; --fg:#e2e8f0; --muted:#94a3b8; --accent:#f472b6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:10px; }
+  h1 { margin:0; font-size:1.06rem; color:var(--accent); }
+  p.sub { margin:0; font-size:0.8rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:0.8rem; color:#cbd5e1; }
+  select, input[type=range] { width:100%; background:#0b1120; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0b1120; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#04060b; border:1px solid #1e293b; border-radius:10px; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Clifford &amp; de Jong Attractor Lab</h1>
+  <p class="sub">2D chaotic density-histogram renderer with log-tone mapping and Benettin maximal Lyapunov exponent estimation.</p>
+  <label>Map Family &amp; Preset
+    <select id="preset">
+      <option value="clifford,-1.4,1.6,1.0,0.7">Clifford: Silk Ribbon (-1.4, 1.6, 1.0, 0.7)</option>
+      <option value="clifford,-1.7,1.8,-0.9,-0.4">Clifford: Nebular Shell (-1.7, 1.8, -0.9, -0.4)</option>
+      <option value="dejong,1.4,-2.3,2.4,-2.1">de Jong: Feather Vortex (1.4, -2.3, 2.4, -2.1)</option>
+      <option value="dejong,-2.0,-2.0,-1.2,2.0">de Jong: Butterfly Filigree (-2.0, -2.0, -1.2, 2.0)</option>
+    </select>
+  </label>
+  <label>Parameter a: <span id="aVal">-1.40</span><input id="pa" type="range" min="-2.8" max="2.8" step="0.05" value="-1.4" /></label>
+  <label>Parameter b: <span id="bVal">1.60</span><input id="pb" type="range" min="-2.8" max="2.8" step="0.05" value="1.6" /></label>
+  <label>Parameter c: <span id="cVal">1.00</span><input id="pc" type="range" min="-2.8" max="2.8" step="0.05" value="1.0" /></label>
+  <label>Parameter d: <span id="dVal">0.70</span><input id="pd" type="range" min="-2.8" max="2.8" step="0.05" value="0.7" /></label>
+  <label>Sample Points: <span id="nVal">300k</span>
+    <input id="nPts" type="range" min="100000" max="800000" step="100000" value="300000" />
+  </label>
+  <div class="stats" id="stats">Computing...</div>
+</aside>
+<main><canvas id="cv" width="640" height="640"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const W = cv.width, H = cv.height;
+let family = 'clifford';
+
+function stepMap(x, y, a, b, c, d, fam) {
+  if (fam === 'dejong') {
+    return [Math.sin(a * y) - Math.cos(b * x), Math.sin(c * x) - Math.cos(d * y)];
+  }
+  return [Math.sin(a * y) + c * Math.cos(a * x), Math.sin(b * x) + d * Math.cos(b * y)];
+}
+
+function estimateLyapunov(a, b, c, d, fam) {
+  const eps = 1e-7;
+  let x = 0.1, y = 0.1;
+  for (let i = 0; i < 200; i++) [x, y] = stepMap(x, y, a, b, c, d, fam);
+  let x2 = x + eps * Math.SQRT1_2, y2 = y + eps * Math.SQRT1_2;
+  let sumLog = 0, stepsDone = 0;
+  const iters = 4000;
+  for (let i = 0; i < iters; i++) {
+    [x, y] = stepMap(x, y, a, b, c, d, fam);
+    [x2, y2] = stepMap(x2, y2, a, b, c, d, fam);
+    const dist = Math.hypot(x2 - x, y2 - y);
+    if (!Number.isFinite(dist) || dist < 1e-15) break;
+    sumLog += Math.log(dist / eps);
+    stepsDone++;
+    x2 = x + (x2 - x) * (eps / dist);
+    y2 = y + (y2 - y) * (eps / dist);
+  }
+  return stepsDone > 0 ? sumLog / stepsDone : -Infinity;
+}
+
+function render() {
+  const a = Number(document.getElementById('pa').value);
+  const b = Number(document.getElementById('pb').value);
+  const c = Number(document.getElementById('pc').value);
+  const d = Number(document.getElementById('pd').value);
+  const N = Number(document.getElementById('nPts').value);
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('bVal').textContent = b.toFixed(2);
+  document.getElementById('cVal').textContent = c.toFixed(2);
+  document.getElementById('dVal').textContent = d.toFixed(2);
+  document.getElementById('nVal').textContent = `${Math.round(N / 1000)}k`;
+
+  const hist = new Uint32Array(W * H);
+  let x = 0.1, y = 0.1;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < 200; i++) [x, y] = stepMap(x, y, a, b, c, d, family);
+  let bx = x, by = y;
+  for (let i = 0; i < 15000; i++) {
+    [bx, by] = stepMap(bx, by, a, b, c, d, family);
+    if (bx < minX) minX = bx; if (bx > maxX) maxX = bx;
+    if (by < minY) minY = by; if (by > maxY) maxY = by;
+  }
+  const spanX = Math.max(0.2, (maxX - minX) * 1.10);
+  const spanY = Math.max(0.2, (maxY - minY) * 1.10);
+  const cx = 0.5 * (minX + maxX), cy = 0.5 * (minY + maxY);
+  const scale = Math.min(W / spanX, H / spanY);
+
+  let maxHit = 1, activePx = 0;
+  for (let i = 0; i < N; i++) {
+    [x, y] = stepMap(x, y, a, b, c, d, family);
+    const px = Math.floor((x - cx) * scale + W * 0.5);
+    const py = Math.floor(H * 0.5 - (y - cy) * scale);
+    if (px >= 0 && px < W && py >= 0 && py < H) {
+      const idx = py * W + px;
+      const v = ++hist[idx];
+      if (v === 1) activePx++;
+      if (v > maxHit) maxHit = v;
+    }
+  }
+
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const invLog = 1 / Math.log1p(maxHit);
+  for (let i = 0; i < W * H; i++) {
+    const v = hist[i];
+    const p = i * 4;
+    if (v === 0) {
+      data[p] = 5; data[p + 1] = 8; data[p + 2] = 16; data[p + 3] = 255;
+    } else {
+      const t = Math.pow(Math.log1p(v) * invLog, 0.72);
+      data[p] = Math.min(255, Math.round(255 * Math.pow(t, 0.75)));
+      data[p + 1] = Math.min(255, Math.round(220 * Math.pow(t, 1.35)));
+      data[p + 2] = Math.min(255, Math.round(255 * (0.25 + 0.75 * Math.sin(t * Math.PI * 0.85))));
+      data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const lyap = estimateLyapunov(a, b, c, d, family);
+  const regime = lyap > 0.02 ? 'Chaotic (Strange Attractor)' : (lyap > -0.02 ? 'Quasi-Periodic' : 'Convergent / Limit Cycle');
+  document.getElementById('stats').innerHTML =
+    `Family: <b>${family === 'dejong' ? 'Peter de Jong' : 'Clifford'}</b><br>` +
+    `Maximal Lyapunov λ₁: <b>${Number.isFinite(lyap) ? lyap.toFixed(4) : '-∞'}</b><br>` +
+    `Regime: <b>${regime}</b><br>` +
+    `Peak pixel density: <b>${maxHit} hits</b><br>` +
+    `Active pixels: <b>${((activePx / (W * H)) * 100).toFixed(1)}%</b>`;
+}
+
+document.getElementById('preset').addEventListener('change', e => {
+  const [fam, a, b, c, d] = e.target.value.split(',');
+  family = fam;
+  document.getElementById('pa').value = a;
+  document.getElementById('pb').value = b;
+  document.getElementById('pc').value = c;
+  document.getElementById('pd').value = d;
+  render();
+});
+['pa', 'pb', 'pc', 'pd', 'nPts'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
