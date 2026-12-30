@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 512 / 512，探索 128，真实需求 160）
+## 作品总览（已完成 528 / 528，探索 132，真实需求 165）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -523,3 +523,19 @@
 | P14 | `Kepler Orbital Mechanics: Symplectic Velocity-Verlet vs Explicit Euler & RK4 Lab` | F () | 常规 | V0 | 已完成 | 1 | `orbital-nbody-symplectic--gem9c4f--p14/` |
 | P15 | `WAL Group Commit vs Sync-Per-Write vs Periodic Flush Durability Lab` | E () | 探索 | V0 | 已完成 | 3 | `write-coalescing-wal-lab--gem9c4f--p15/` |
 | P16 | `From-Scratch Augmented AVL Interval Tree & O(n log n) Line-Sweep Engine` | G () | 常规 | V0 | 已完成 | 1 | `interval-tree-sweep-engine--gem9c4f--p16/` |
+| P01 | `普罗克洛斯河马曲线（Hippopede of Proclus）四次代数曲线与解析面积工作室` | A (数学曲线、代数几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `hippopede-proclus-quartic-studio--gem33b2--p01/` |
+| P02 | `四叶玫瑰六次曲线（Quadrifolium Sextic Rose）曲率与精确面积工作室` | A (数学曲线、代数几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `quadrifolium-sextic-rose-studio--gem33b2--p02/` |
+| P03 | `Kurotto 圆圈连通黑格面积逻辑谜题与唯一解验证实验室` | B (逻辑谜题求解与唯一解验证) | 常规 | V3 | 已完成 | 1 | `kurotto-circle-area-puzzle-lab--gem33b2--p03/` |
+| P04 | `Yajisan-Kazusan 箭头真假提示逻辑谜题与唯一解验证实验室` | B (逻辑谜题求解与唯一解验证) | 常规 | V3 | 已完成 | 1 | `yajisan-kazusan-arrow-puzzle-lab--gem33b2--p04/` |
+| P05 | `Prometheus Alertmanager (alertmanager.yml) Webhook 与密钥安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `alertmanager-yml-webhook-sec-auditor--gem33b2--p05/` |
+| P06 | `Kong API Gateway 声明式配置 (kong.yml) 安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `kong-dbless-yaml-sec-auditor--gem33b2--p06/` |
+| P07 | `OpenLDAP slapd.conf 访问控制与 TLS 安全配置审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `openldap-slapd-conf-sec-auditor--gem33b2--p07/` |
+| P08 | `SMTP TLS-RPT (RFC 8460) TXT 记录解析与安全合规调试器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `tls-rpt-rfc8460-policy-debugger--gem33b2--p08/` |
+| P09 | `Coullet (1979) 三维立方 Jerk 混沌吸引子 RK4 与 Lyapunov 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `coullet-1979-chaos-attractor-lab--gem33b2--p09/` |
+| P10 | `Apache ZooKeeper (zoo.cfg) 认证、TLS 与四字命令安全审计器` | C (安全配置审计与协议合规工程工具) | 需求 | V3 | 已完成 | 1 | `zookeeper-zoo-cfg-sec-auditor--gem33b2--p10/` |
+| P11 | `异方差回归下共形预测区间（Split-Conformal vs CQR）适应性探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `split-conformal-cqr-interval-lab--gem33b2--p11/` |
+| P12 | `周期翻转对抗环境与平稳环境下多臂老虎机（UCB1/TS/EXP3/EXP3-IX）遗憾对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `adversarial-bandit-exp3-hedge-lab--gem33b2--p12/` |
+| P13 | `随机傅里叶特征（RFF）与 Nyström 核岭回归近似精度-耗时权衡探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `random-fourier-nystrom-kernel-lab--gem33b2--p13/` |
+| P14 | `Rabinovich–Fabrikant (1979) 耗散波调制混沌吸引子 RK4 实验室` | A (动力系统、混沌吸引子与数值仿真) | 常规 | V3 | 已完成 | 1 | `rabinovich-fabrikant-chaos-lab--gem33b2--p14/` |
+| P15 | `强非线性双峰状态估计中线性 KF、EKF、UKF 与粒子滤波（SIR）对照探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `ekf-ukf-particle-nonlinear-lab--gem33b2--p15/` |
+| P16 | `Burrows–Wheeler 变换（BWT）、LF 逆变换与检查点 FM-Index 反向搜索算法引擎` | E (数据结构、算法引擎与差分验证) | 常规 | V3 | 已完成 | 1 | `burrows-wheeler-fm-index-engine--gem33b2--p16/` |

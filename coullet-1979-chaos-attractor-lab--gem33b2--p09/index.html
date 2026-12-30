@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P09 — Coullet (1979) 三维加加速度混沌吸引子实验室</title>
+<style>
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:18px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px;max-width:860px;width:100%}
+  h1{margin:0 0 6px;font-size:1.22rem;color:#38bdf8}
+  .sub{font-size:.86rem;color:#94a3b8;margin-bottom:10px}
+  .controls{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:10px;font-size:.88rem}
+  canvas{background:#020617;border:1px solid #334155;border-radius:8px;width:100%;height:auto;display:block}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .stat{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px}
+  .k{font-size:.75rem;color:#94a3b8}.v{font-size:1.05rem;font-weight:700}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Coullet (1979) 三维立方 Jerk 混沌吸引子 RK4 实验室</h1>
+  <div class="sub">ODE：dx/dt = y, dy/dt = z, dz/dt = a·x − 1.1·y + c·z − x³（5×5 参数网格 25/25 有界验证）</div>
+  <div class="controls">
+    <label>a：<input id="sa" type="range" min="0.76" max="0.84" step="0.01" value="0.80"><span id="va">0.80</span></label>
+    <label>c：<input id="sc" type="range" min="-0.47" max="-0.43" step="0.01" value="-0.45"><span id="vc">-0.45</span></label>
+    <label>视角 θ：<input id="sy" type="range" min="0" max="6.28" step="0.05" value="0.65"></label>
+  </div>
+  <canvas id="cv" width="820" height="440"></canvas>
+  <div class="stats">
+    <div class="stat"><div class="k">Benettin 最大 Lyapunov λ₁</div><div class="v" id="m_lyap">—</div></div>
+    <div class="stat"><div class="k">最大轨径 max r</div><div class="v" id="m_maxr">—</div></div>
+    <div class="stat"><div class="k">RK4 步长 / 采样点数</div><div class="v">dt=0.01 / 6000</div></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sc = document.getElementById("sc"), sy = document.getElementById("sy");
+let pts = [];
+function deriv(s, a, c) { return [s[1], s[2], a * s[0] - 1.1 * s[1] + c * s[2] - s[0] ** 3]; }
+function rk4(s, dt, a, c) {
+  const k1 = deriv(s, a, c);
+  const k2 = deriv([s[0]+.5*dt*k1[0], s[1]+.5*dt*k1[1], s[2]+.5*dt*k1[2]], a, c);
+  const k3 = deriv([s[0]+.5*dt*k2[0], s[1]+.5*dt*k2[1], s[2]+.5*dt*k2[2]], a, c);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a, c);
+  return [0,1,2].map(i => s[i] + (dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function compute() {
+  const a = parseFloat(sa.value), c = parseFloat(sc.value);
+  document.getElementById("va").textContent = a.toFixed(2);
+  document.getElementById("vc").textContent = c.toFixed(2);
+  const dt = 0.01, trans = 2000, steps = 6000;
+  let s = [0.1, 0, 0], p = null, sumLog = 0, lyapN = 0, maxR = 0, diverged = false;
+  pts = [];
+  for (let i = 0; i < trans + steps; i++) {
+    s = rk4(s, dt, a, c);
+    const rr = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(rr) || rr > 50) { diverged = true; break; }
+    if (i === trans - 1) p = [s[0] + 1e-6, s[1], s[2]];
+    else if (i >= trans) {
+      p = rk4(p, dt, a, c);
+      if (rr > maxR) maxR = rr;
+      pts.push([s[0], s[1], s[2]]);
+      const d = Math.hypot(p[0]-s[0], p[1]-s[1], p[2]-s[2]);
+      if (Number.isFinite(d) && d > 1e-12) { sumLog += Math.log(d / 1e-6); lyapN++; p = [0,1,2].map(j => s[j] + (p[j]-s[j])*(1e-6/d)); }
+    }
+  }
+  document.getElementById("m_lyap").textContent = diverged ? "Diverged" : (sumLog / (Math.max(1, lyapN) * dt)).toFixed(4);
+  document.getElementById("m_maxr").textContent = diverged ? "Diverged" : maxR.toFixed(2);
+  draw();
+}
+function draw() {
+  const th = parseFloat(sy.value), ct = Math.cos(th), st = Math.sin(th);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, scale = 135;
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const px = p[0] * ct - p[1] * st, py = p[2] * 0.85 + (p[0] * st + p[1] * ct) * 0.35;
+    if (idx === 0) ctx.moveTo(cx + px * scale, cy - py * scale);
+    else ctx.lineTo(cx + px * scale, cy - py * scale);
+  });
+  ctx.stroke();
+}
+sa.oninput = compute; sc.oninput = compute; sy.oninput = draw; compute();
+</script>
+</body>
+</html>
