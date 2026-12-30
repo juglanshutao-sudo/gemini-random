@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 432 / 432，探索 108，真实需求 135）
+## 作品总览（已完成 448 / 448，探索 112，真实需求 140）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -299,6 +299,22 @@
 | P14 | `Wang-Sun 四翼混沌吸引子与散度数值实验室` | F (非线性动力学与混沌系统仿真) | 常规 | V3 | 已完成 | 1 | `wang-sun-fourwing-chaos-attractor-lab--gem27b4--p14/` |
 | P15 | `探索实验室：图社区发现算法对比（两阶段 Louvain vs LPA vs Girvan-Newman vs 谱二分）` | E (探索性多基线多种子对比实验研发) | 探索 | V3 | 已完成 | 3 | `community-louvain-lpa-girvan-newman-lab--gem27b4--p15/` |
 | P16 | `纯函数式 2-3 手指树（Finger Tree）持久化序列引擎` | D (高性能数据结构与算法工程实现) | 常规 | V3 | 已完成 | 1 | `finger-tree-persistent-sequence-engine--gem27b4--p16/` |
+| P01 | `帕斯卡蜗线（Limaçon of Pascal）四态分岔与内环解析面积工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `limacon-pascal-curve-bifurcation-studio--gem28c5--p01/` |
+| P02 | `阿涅西女巫线（Witch of Agnesi）几何构造与柯西分布联系工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `witch-agnesi-versiera-curve-studio--gem28c5--p02/` |
+| P03 | `阴阳（Yin-Yang / Shiromaru-Kuromaru）双色连通谜题与唯一解实验室` | B (经典组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `yinyang-connected-bicolor-puzzle-lab--gem28c5--p03/` |
+| P04 | `水族箱（Aquarium）连通水位约束谜题与唯一解验证实验室` | B (经典组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `aquarium-water-level-puzzle-lab--gem28c5--p04/` |
+| P05 | `Linux Crontab 计划任务提权与通配符注入离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `crontab-job-privesc-sec-auditor--gem28c5--p05/` |
+| P06 | `Linux /etc/hosts.allow 与 hosts.deny TCP Wrappers 离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `hosts-allow-deny-tcpwrapper-sec-auditor--gem28c5--p06/` |
+| P07 | `Linux /etc/pam.d 认证栈配置漏洞与空密码绕过离线审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `pam-d-auth-stack-sec-auditor--gem28c5--p07/` |
+| P08 | `RFC 8461 MTA-STS 与 RFC 8460 TLS-RPT 邮件传输加密策略离线调试器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `mtasts-tlsrpt-policy-sec-debugger--gem28c5--p08/` |
+| P09 | `Hadley 大气环流三维混沌吸引子与 Benettin Lyapunov 数值实验室` | F (非线性动力系统与混沌吸引子数值实验室) | 常规 | V3 | 已完成 | 1 | `hadley-circulation-chaos-attractor-lab--gem28c5--p09/` |
+| P10 | `Linux systemd-resolved DNSSEC 与 DNS-over-TLS 离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `systemd-resolved-dnssec-sec-auditor--gem28c5--p10/` |
+| P11 | `缺失值插补（Mean / Median / kNN / MICE-Ridge）MCAR 与 MAR 偏态 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `imputation-mean-median-knn-mice-lab--gem28c5--p11/` |
+| P12 | `特征缩放（Raw / MinMax / Z-Score / Robust-IQR）对 k-NN 分类抗离群点 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `feature-scale-minmax-zscore-robust-knn-lab--gem28c5--p12/` |
+| P13 | `离线变点检测（SlidingWindow / BinSeg / BottomUp / Exact-DP）12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `changepoint-window-binseg-bottomup-dp-lab--gem28c5--p13/` |
+| P14 | `Bouali 三维非线性混沌吸引子与 Lyapunov 指数数值实验室` | F (非线性动力系统与混沌吸引子数值实验室) | 常规 | V3 | 已完成 | 1 | `bouali-nonlinear-chaos-attractor-lab--gem28c5--p14/` |
+| P15 | `排序聚合与社会选择规则（Plurality / Borda / Copeland / Kemeny-Young）抗克隆操纵 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `rank-agg-plurality-borda-copeland-kemeny-lab--gem28c5--p15/` |
+| P16 | `小波树（Wavelet Tree）O(log σ) Rank / Select / 区间第 k 小与范围计数引擎` | D (高密度算法与数据结构交互式引擎) | 常规 | V3 | 已完成 | 1 | `wavelet-tree-rank-select-engine--gem28c5--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

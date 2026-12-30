@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yin-Yang（阴阳连通双色）逻辑益智与唯一解验证实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.board{display:grid;grid-template-columns:repeat(4,68px);gap:4px;background:#334155;padding:6px;border-radius:10px;margin:14px 0}
+.cell{width:68px;height:68px;background:#1e293b;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:6px;user-select:none}
+.dot{width:42px;height:42px;border-radius:50%;transition:transform .1s}
+.dot.w{background:#f8fafc;border:3px solid #94a3b8}
+.dot.b{background:#020617;border:3px solid #38bdf8}
+.cell.clue{box-shadow:inset 0 0 0 2px #f59e0b}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+button{padding:7px 14px;border-radius:7px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer}
+#msg{font-family:ui-monospace,monospace;font-size:13px;color:#34d399;margin-top:6px}
+</style>
+</head>
+<body>
+<h2>Yin-Yang（阴阳双色连通）逻辑益智实验室</h2>
+<p style="font-size:13px;color:#94a3b8;max-width:540px;text-align:center">规则：每格填白圆或黑圆；全部白圆正交连通、全部黑圆正交连通；不允许出现 2×2 纯白或纯黑方块。点击非线索格循环切换（空→白→黑）。</p>
+<div class="bar">
+  <button onclick="loadPuzzle(0)">谜题 1（唯一解）</button>
+  <button onclick="loadPuzzle(1)">谜题 2（唯一解）</button>
+  <button onclick="check()">验证解答</button>
+  <button onclick="reveal()">显示唯一解</button>
+</div>
+<div class="board" id="board"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  {
+    clues: {'0,0':0,'0,3':1,'1,2':1,'2,3':0},
+    sol: [[0,1,1,1],[0,0,1,0],[0,1,1,0],[0,0,0,0]]
+  },
+  {
+    clues: {'0,3':1,'1,1':1,'2,2':1,'2,3':1,'3,3':0},
+    sol: [[0,0,0,1],[0,1,0,1],[0,1,1,1],[0,0,0,0]]
+  }
+];
+let cur = 0, grid = [];
+
+function loadPuzzle(idx) {
+  cur = idx;
+  grid = Array.from({length:4}, (_, r) => Array.from({length:4}, (_, c) => {
+    const k = `${r},${c}`;
+    return k in PUZZLES[cur].clues ? PUZZLES[cur].clues[k] : -1;
+  }));
+  render();
+  document.getElementById('msg').textContent = `已加载谜题 ${idx+1}（经 verify_yinyang.py 穷举验证 SOLUTIONS=1）`;
+}
+
+function render() {
+  const b = document.getElementById('board');
+  b.innerHTML = '';
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const k = `${r},${c}`, isClue = k in PUZZLES[cur].clues;
+      const d = document.createElement('div');
+      d.className = 'cell' + (isClue ? ' clue' : '');
+      if (grid[r][c] === 0) d.innerHTML = '<div class="dot w"></div>';
+      else if (grid[r][c] === 1) d.innerHTML = '<div class="dot b"></div>';
+      if (!isClue) d.onclick = () => { grid[r][c] = grid[r][c] === -1 ? 0 : (grid[r][c] === 0 ? 1 : -1); render(); };
+      b.appendChild(d);
+    }
+  }
+}
+
+function connected(color) {
+  const cells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] === color) cells.push([r, c]);
+  if (!cells.length) return false;
+  const vis = new Set([cells[0].join(',')]), q = [cells[0]];
+  while (q.length) {
+    const [r, c] = q.shift();
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc, key = `${nr},${nc}`;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === color && !vis.has(key)) {
+        vis.add(key); q.push([nr, nc]);
+      }
+    }
+  }
+  return vis.size === cells.length;
+}
+
+function check() {
+  const msg = document.getElementById('msg');
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] === -1) { msg.textContent = '仍有空格未填。'; return; }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const s = grid[r][c] + grid[r][c+1] + grid[r+1][c] + grid[r+1][c+1];
+    if (s === 0 || s === 4) { msg.textContent = `违规：(${r+1},${c+1}) 处出现 2×2 同色方块。`; return; }
+  }
+  if (!connected(0) || !connected(1)) { msg.textContent = '违规：白圆或黑圆未形成单一正交连通块。'; return; }
+  msg.textContent = '恭喜！全部阴阳双色连通与无 2×2 同色约束均满足（唯一解达成）！';
+}
+
+function reveal() { grid = PUZZLES[cur].sol.map(r => r.slice()); render(); check(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>

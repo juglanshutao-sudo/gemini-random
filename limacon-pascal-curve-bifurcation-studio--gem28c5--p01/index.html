@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帕斯卡蜗线（Limaçon of Pascal）四态分岔与极坐标面积工作室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:300px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+button{padding:6px;border:1px solid #475569;border-radius:6px;background:#0f172a;color:#e2e8f0;cursor:pointer;font-size:12px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#38bdf8}
+</style>
+</head>
+<body>
+<h2>帕斯卡蜗线 r(θ) = b + a cos(θ) 四态形态分岔工作室</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>常数项 b: <span id="bVal">1.00</span><input id="bRng" type="range" min="0.2" max="3.0" step="0.05" value="1.00"></label>
+    <label>余弦幅值 a: <span id="aVal">1.60</span><input id="aRng" type="range" min="0.2" max="2.5" step="0.05" value="1.60"></label>
+    <div class="btns">
+      <button onclick="setPreset(0.8,1.8)">内环 b&lt;a</button>
+      <button onclick="setPreset(1.2,1.2)">心脏线 b=a</button>
+      <button onclick="setPreset(1.6,1.2)">凹陷 a&lt;b&lt;2a</button>
+      <button onclick="setPreset(2.4,1.0)">凸卵 b≥2a</button>
+    </div>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="620" height="500"></canvas>
+</div>
+<script>
+function setPreset(b, a) {
+  document.getElementById('bRng').value = b;
+  document.getElementById('aRng').value = a;
+  draw();
+}
+
+function classify(b, a) {
+  const ratio = b / a;
+  if (Math.abs(ratio - 1) < 1e-3) return '心脏线 (Cardioid, b = a)';
+  if (ratio < 1) return '带内环蜗线 (Looped Limaçon, b < a)';
+  if (ratio < 2) return '凹陷蜗线 (Dimpled Limaçon, a < b < 2a)';
+  return '凸卵形蜗线 (Convex Limaçon, b ≥ 2a)';
+}
+
+function draw() {
+  const b = Number(document.getElementById('bRng').value);
+  const a = Number(document.getElementById('aRng').value);
+  document.getElementById('bVal').textContent = b.toFixed(2);
+  document.getElementById('aVal').textContent = a.toFixed(2);
+
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const ox = cv.width * 0.42, oy = cv.height / 2, sc = 78;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(20, oy); ctx.lineTo(cv.width - 20, oy); ctx.moveTo(ox, 20); ctx.lineTo(ox, cv.height - 20); ctx.stroke();
+
+  // Draw generating circle r = a cos(theta)
+  ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(ox + (a / 2) * sc, oy, (a / 2) * sc, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  const N = 1200;
+  let numArea = 0, arcLen = 0;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const th = (2 * Math.PI * i) / N;
+    const r = b + a * Math.cos(th);
+    const x = r * Math.cos(th), y = r * Math.sin(th);
+    if (i === 0) ctx.moveTo(ox + x * sc, oy - y * sc);
+    else ctx.lineTo(ox + x * sc, oy - y * sc);
+    if (i < N) {
+      const th2 = (2 * Math.PI * (i + 1)) / N;
+      const r2 = b + a * Math.cos(th2);
+      const dth = (2 * Math.PI) / N;
+      numArea += 0.25 * (r * r + r2 * r2) * dth;
+      const dr = -a * Math.sin((th + th2) / 2);
+      const rm = 0.5 * (r + r2);
+      arcLen += Math.hypot(rm, dr) * dth;
+    }
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(56,189,248,0.16)'; ctx.fill();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.stroke();
+
+  // Exact polar integral (1/2) int_0^{2pi} (b + a cos t)^2 dt = pi * (b^2 + a^2/2)
+  // Note: when b < a, inner loop is swept twice; outer+inner sum equals pi*(b^2 + a^2/2)
+  const exactTotal = Math.PI * (b * b + 0.5 * a * a);
+  let innerArea = 0;
+  if (b < a) {
+    const t0 = Math.acos(-b / a);
+    innerArea = (b * b + 0.5 * a * a) * (Math.PI - t0) - 1.5 * b * Math.sqrt(a * a - b * b);
+  }
+  document.getElementById('stats').innerHTML =
+    `形态分类: ${classify(b, a)}<br>` +
+    `比值 b/a: ${(b / a).toFixed(3)}<br>` +
+    `极积分总面积 π(b²+a²/2): ${exactTotal.toFixed(6)}<br>` +
+    `数值梯形面积: ${numArea.toFixed(6)}<br>` +
+    `内环面积 (b&lt;a): ${innerArea.toFixed(6)}<br>` +
+    `数值全弧长: ${arcLen.toFixed(6)}`;
+}
+
+['bRng', 'aRng'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>

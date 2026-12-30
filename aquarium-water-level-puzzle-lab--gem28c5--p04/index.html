@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aquarium（水族箱液面均衡）逻辑益智与唯一解验证实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+table{border-collapse:collapse;margin:14px 0}
+td{width:62px;height:62px;text-align:center;font-family:ui-monospace,monospace;font-weight:bold}
+td.hdr{color:#38bdf8;font-size:18px}
+td.cell{background:#1e293b;cursor:pointer;border:1px solid #334155;transition:background .12s}
+td.cell.water{background:#0284c7}
+.bar{display:flex;gap:8px;margin-bottom:8px}
+button{padding:7px 14px;border-radius:7px;border:1px solid #475569;background:#1e293b;color:#e2e8f0;cursor:pointer}
+#msg{font-family:ui-monospace,monospace;font-size:13px;color:#34d399}
+</style>
+</head>
+<body>
+<h2>Aquarium（水族箱重力液面）逻辑益智实验室</h2>
+<p style="font-size:13px;color:#94a3b8;max-width:540px;text-align:center">规则：每个粗线围成的独立水箱中，同一水平行要么全有水要么全空，且水受重力沉底（下层未满时上层不能有水）；每行每列的水格数须与外侧数字一致。</p>
+<div class="bar">
+  <button onclick="loadPuzzle(0)">谜题 1（唯一解）</button>
+  <button onclick="loadPuzzle(1)">谜题 2（唯一解）</button>
+  <button onclick="check()">验证解答</button>
+  <button onclick="reveal()">显示唯一解</button>
+</div>
+<div id="grid"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  {
+    reg: [[0,0,1,1],[0,2,2,1],[0,2,3,3],[4,4,3,3]],
+    rowT: [0,1,3,2], colT: [2,0,2,2],
+    sol: [[0,0,0,0],[1,0,0,0],[1,0,1,1],[0,0,1,1]]
+  },
+  {
+    reg: [[0,1,1,2],[0,1,3,2],[4,3,3,2],[4,4,5,5]],
+    rowT: [0,3,3,0], colT: [1,2,2,1],
+    sol: [[0,0,0,0],[1,1,1,0],[0,1,1,1],[0,0,0,0]]
+  }
+];
+let cur = 0, st = [];
+
+function loadPuzzle(i) {
+  cur = i;
+  st = Array.from({length:4}, () => [0,0,0,0]);
+  render();
+  document.getElementById('msg').textContent = `已加载谜题 ${i+1}（经 verify_aquarium.py 验证 SOLUTIONS=1）`;
+}
+
+function render() {
+  const p = PUZZLES[cur];
+  let html = '<table><tr><td></td>';
+  for (let c = 0; c < 4; c++) html += `<td class="hdr">${p.colT[c]}</td>`;
+  html += '</tr>';
+  for (let r = 0; r < 4; r++) {
+    html += `<tr><td class="hdr">${p.rowT[r]}</td>`;
+    for (let c = 0; c < 4; c++) {
+      const id = p.reg[r][c];
+      const bt = (r === 0 || p.reg[r-1][c] !== id) ? '3px solid #f8fafc' : '1px solid #475569';
+      const bb = (r === 3 || p.reg[r+1][c] !== id) ? '3px solid #f8fafc' : '1px solid #475569';
+      const bl = (c === 0 || p.reg[r][c-1] !== id) ? '3px solid #f8fafc' : '1px solid #475569';
+      const br = (c === 3 || p.reg[r][c+1] !== id) ? '3px solid #f8fafc' : '1px solid #475569';
+      html += `<td class="cell ${st[r][c]?'water':''}" style="border-top:${bt};border-bottom:${bb};border-left:${bl};border-right:${br}" onclick="toggle(${r},${c})"></td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  document.getElementById('grid').innerHTML = html;
+}
+
+function toggle(r, c) { st[r][c] ^= 1; render(); }
+
+function check() {
+  const p = PUZZLES[cur], msg = document.getElementById('msg');
+  for (let r = 0; r < 4; r++) if (st[r].reduce((a,b)=>a+b,0) !== p.rowT[r]) { msg.textContent = `第 ${r+1} 行水格数不匹配。`; return; }
+  for (let c = 0; c < 4; c++) if ([0,1,2,3].reduce((a,r)=>a+st[r][c],0) !== p.colT[c]) { msg.textContent = `第 ${c+1} 列水格数不匹配。`; return; }
+  const regMap = {};
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const id = p.reg[r][c];
+    if (!regMap[id]) regMap[id] = {};
+    if (!regMap[id][r]) regMap[id][r] = [];
+    regMap[id][r].push(st[r][c]);
+  }
+  for (const id of Object.keys(regMap)) {
+    const rows = Object.keys(regMap[id]).map(Number).sort((a,b)=>b-a);
+    let seenEmpty = false;
+    for (const r of rows) {
+      const vals = regMap[id][r];
+      if (!vals.every(v => v === vals[0])) { msg.textContent = `水箱 #${id} 第 ${r+1} 行液面不平。`; return; }
+      if (vals[0] === 0) seenEmpty = true;
+      else if (seenEmpty) { msg.textContent = `水箱 #${id} 违反重力原则（悬空积水）。`; return; }
+    }
+  }
+  msg.textContent = '恭喜！全部水族箱液面与行列计数约束均满足（唯一解达成）！';
+}
+
+function reveal() { st = PUZZLES[cur].sol.map(r => r.slice()); render(); check(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>
