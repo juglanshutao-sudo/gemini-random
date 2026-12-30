@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 208
-- **探索研发项目数**: 52
-- **真实需求项目数**: 65
+- **收录项目总数**: 224
+- **探索研发项目数**: 56
+- **真实需求项目数**: 70
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -76,6 +76,22 @@
 | `20261230-g13s` | P14 | **CART 决策树与随机森林袋外误差 (OOB) 及置换重要性仿真器** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`decision-tree-cart-vs-random-forest-oob-sim--g13s--p14`](./projects/decision-tree-cart-vs-random-forest-oob-sim--g13s--p14/README.md) |
 | `20261230-g13s` | P15 | **跳表、Treap 与 AVL 平衡有序集合对比引擎** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`skip-graph-vs-treap-vs-avl-ordered-set-sim--g13s--p15`](./projects/skip-graph-vs-treap-vs-avl-ordered-set-sim--g13s--p15/README.md) |
 | `20261230-g13s` | P16 | **纯 Python SHA-256 / HMAC / HKDF (RFC 5869) 密码学原语验证套件** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/Systems) | [`sha256-hmac-hkdf-rfc5869-crypto-primitive-sim--g13s--p16`](./projects/sha256-hmac-hkdf-rfc5869-crypto-primitive-sim--g13s--p16/README.md) |
+| `20261230-g14t` | P01 | **一维非线性求根求解器对比实验室 (Bisection vs Secant vs Brent vs Newton vs Halley)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`rootfinding-newton-vs-halley-vs-brent-vs-secant-lab--g14t--p01`](./projects/rootfinding-newton-vs-halley-vs-brent-vs-secant-lab--g14t--p01/README.md) |
+| `20261230-g14t` | P02 | **流形学习与非线性降维对比实验室 (PCA vs Kernel PCA vs MDS vs Isomap)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`dimred-pca-vs-kpca-vs-mds-vs-isomap-manifold-lab--g14t--p02`](./projects/dimred-pca-vs-kpca-vs-mds-vs-isomap-manifold-lab--g14t--p02/README.md) |
+| `20261230-g14t` | P03 | **最大流 / 最小割算法跨拓扑扩展基准台 (Edmonds-Karp vs Dinic vs Push-Relabel)** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`maxflow-edmondskarp-vs-dinic-vs-pushrelabel-bench--g14t--p03`](./projects/maxflow-edmondskarp-vs-dinic-vs-pushrelabel-bench--g14t--p03/README.md) |
+| `20261230-g14t` | P04 | **低秩矩阵补全算法对比实验室 (ALS vs Biased SGD vs Soft-Impute CV vs SVP)** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 独立评审 (R&D Fairness / Math-Code / Stats-Charts) | [`matcomp-als-vs-sgd-vs-softimpute-vs-svp-lab--g14t--p04`](./projects/matcomp-als-vs-sgd-vs-softimpute-vs-svp-lab--g14t--p04/README.md) |
+| `20261230-g14t` | P05 | **OpenVPN 服务端配置与 TLS/加密套件安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`openvpn-server-conf-tls-cipher-security-auditor--g14t--p05`](./projects/openvpn-server-conf-tls-cipher-security-auditor--g14t--p05/README.md) |
+| `20261230-g14t` | P06 | **CoreDNS Corefile DNS 安全与区域传输审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`coredns-corefile-dns-security-auditor--g14t--p06`](./projects/coredns-corefile-dns-security-auditor--g14t--p06/README.md) |
+| `20261230-g14t` | P07 | **vsftpd FTP/FTPS 配置与 Chroot 安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`vsftpd-conf-ftp-tls-security-auditor--g14t--p07`](./projects/vsftpd-conf-ftp-tls-security-auditor--g14t--p07/README.md) |
+| `20261230-g14t` | P08 | **Samba smb.conf 协议与共享权限安全加固审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`smb-conf-samba-security-hardening-auditor--g14t--p08`](./projects/smb-conf-samba-security-hardening-auditor--g14t--p08/README.md) |
+| `20261230-g14t` | P09 | **NATS Server 配置文件 TLS / 认证与监控端点安全审计器** | C | 真实需求 | V3 | completed_local_pending_remote_push | 1 独立红队评审 (Security CLI) | [`nats-server-conf-tls-auth-security-auditor--g14t--p09`](./projects/nats-server-conf-tls-auth-security-auditor--g14t--p09/README.md) |
+| `20261230-g14t` | P10 | **Barnes-Hut 四叉树星系 N 体引力交互沙盒** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`nbody-barnes-hut-quadtree-galaxy-sandbox--g14t--p10`](./projects/nbody-barnes-hut-quadtree-galaxy-sandbox--g14t--p10/README.md) |
+| `20261230-g14t` | P11 | **Nurikabe 岛屿与溪流 CSP 逻辑解谜工作室** | A | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`nurikabe-island-stream-csp-solver-studio--g14t--p11`](./projects/nurikabe-island-stream-csp-solver-studio--g14t--p11/README.md) |
+| `20261230-g14t` | P12 | **奇异吸引子高密度对数直方图织机 (Clifford / de Jong / Gumowski-Mira)** | B | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`strange-attractor-clifford-dejong-density-loom--g14t--p12`](./projects/strange-attractor-clifford-dejong-density-loom--g14t--p12/README.md) |
+| `20261230-g14t` | P13 | **二维多边形耳切三角剖分与可见性多边形光追工作室** | D | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`polygon-earclip-visibility-raycast-studio--g14t--p13`](./projects/polygon-earclip-visibility-raycast-studio--g14t--p13/README.md) |
+| `20261230-g14t` | P14 | **生成式与判别式分类器决策边界及校准度模拟器 (NB vs Logistic vs LDA vs QDA)** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`bayes-naive-vs-logistic-vs-lda-qda-boundary-sim--g14t--p14`](./projects/bayes-naive-vs-logistic-vs-lda-qda-boundary-sim--g14t--p14/README.md) |
+| `20261230-g14t` | P15 | **区间数据结构对标模拟器 (Fenwick BIT vs Lazy Segment Tree vs Sparse Table)** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`fenwick-bit-vs-segment-tree-lazy-range-sim--g14t--p15`](./projects/fenwick-bit-vs-segment-tree-lazy-range-sim--g14t--p15/README.md) |
+| `20261230-g14t` | P16 | **校验和与非加密哈希抗碰撞/雪崩效应模拟器 (CRC-32 / CRC-32C / Adler-32 / FNV-1a / MurmurHash3)** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Visual/AI/Systems) | [`checksum-crc32-adler32-fnv1a-collision-sim--g14t--p16`](./projects/checksum-crc32-adler32-fnv1a-collision-sim--g14t--p16/README.md) |
 | `20261230-g1a4` | P01 | **Symplectic Pendulum Bench** | F 工程与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`symplectic-pendulum-bench--g1a4--p01`](./symplectic-pendulum-bench--g1a4--p01/README.md) |
 | `20261230-g1a4` | P02 | **LoRA Rank Spectral Probe** | E/F AI与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lora-rank-spectral-probe--g1a4--p02`](./lora-rank-spectral-probe--g1a4--p02/README.md) |
 | `20261230-g1a4` | P03 | **LSH vs HNSW Recall Lab** | G/F 基础系统与科研 | 探索研发 | V3 | completed_local_pending_remote_push | 待 3 名独立评审（问题文献 / 方法实现 / 复现反例） | [`lsh-vs-hnsw-recall-lab--g1a4--p03`](./lsh-vs-hnsw-recall-lab--g1a4--p03/README.md) |
