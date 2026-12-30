@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 560 / 560，探索 140，真实需求 175）
+## 作品总览（已完成 576 / 576，探索 144，真实需求 180）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -571,3 +571,19 @@
 | P14 | `Sprott Case H (1994) 极简混沌吸引子与 Lyapunov 指数实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-h-1994-chaos-attractor-lab--gem35d2--p14/` |
 | P15 | `非凸双月流形与各向异性高斯簇下的无监督聚类（K-Means++/GMM-EM/DBSCAN/Spectral-RBF）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `dbscan-kmeans-gmm-spectral-cluster-lab--gem35d2--p15/` |
 | P16 | `迭代式 Tarjan SCC 线性时间 2-SAT 求解器与冲突环证据引擎` | E (经典数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `two-sat-tarjan-implication-engine--gem35d2--p16/` |
+| P01 | `Cayley 六次曲线（Cayley's Sextic）解析积分与极坐标工作室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `cayley-sextic-curve-studio--gem36e3--p01/` |
+| P02 | `Ranunculoid 五瓣外摆线解析面积与弧长工作室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `ranunculoid-epicycloid-curve-studio--gem36e3--p02/` |
+| P03 | `Renban 4x4 区域连续数谜题实验室` | B (交互式约束逻辑谜题与求解器) | 常规 | V3 | 已完成 | 1 | `renban-region-latin-puzzle-lab--gem36e3--p03/` |
+| P04 | `Tasquare 4x4 方块连通谜题实验室` | B (交互式约束逻辑谜题与求解器) | 常规 | V3 | 已完成 | 1 | `tasquare-square-clue-puzzle-lab--gem36e3--p04/` |
+| P05 | `SonarQube sonar.properties 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `sonarqube-properties-sec-auditor--gem36e3--p05/` |
+| P06 | `Neo4j neo4j.conf 图数据库安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `neo4j-conf-graphdb-sec-auditor--gem36e3--p06/` |
+| P07 | `Grafana Loki loki.yaml 日志集群安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `loki-yaml-log-sec-auditor--gem36e3--p07/` |
+| P08 | `Clear-Site-Data 与 Referrer-Policy 响应头安全调试器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `clear-site-data-referrer-header-debugger--gem36e3--p08/` |
+| P09 | `Sprott I (1994) 极简三维混沌吸引子实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-i-1994-chaos-attractor-lab--gem36e3--p09/` |
+| P10 | `oauth2-proxy TOML/CFG 认证代理安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `oauth2-proxy-cfg-sec-auditor--gem36e3--p10/` |
+| P11 | `SPD 线性方程组求解器（Jacobi/GS/SOR/CG）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `jacobi-gs-sor-cg-linear-solver-lab--gem36e3--p11/` |
+| P12 | `20% 标签噪声下集成学习（Bagging/RF-Stump/AdaBoost/GBDT）探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `bagging-rf-adaboost-gbdt-ensemble-lab--gem36e3--p12/` |
+| P13 | `高斯与脉冲噪声下一维信号去噪（MovingAvg/EMA/Median/SavGol）实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `savgol-movingavg-ema-median-denoise-lab--gem36e3--p13/` |
+| P14 | `Sprott J (1994) 极简三维混沌吸引子实验室` | A (交互式几何曲线与混沌动力系统) | 常规 | V3 | 已完成 | 1 | `sprott-j-1994-chaos-attractor-lab--gem36e3--p14/` |
+| P15 | `平移与缩放漂移下概率校准（Uncalibrated/TempScale/Platt/HistBin）实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `platt-temp-histbin-calibration-lab--gem36e3--p15/` |
+| P16 | `迭代式 Tarjan 双连通分量、割点与桥算法引擎` | E (经典数据结构与图算法引擎) | 常规 | V3 | 已完成 | 1 | `biconnected-articulation-bridge-engine--gem36e3--p16/` |

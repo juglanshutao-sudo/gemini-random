@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sprott J (1994) 混沌吸引子实验室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#ffa657}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 290px;gap:14px;max-width:1100px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#090d12}
+  label{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .stat{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0;font-size:13px}
+  .stat span:last-child{font-family:ui-monospace,monospace;color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>Sprott J (1994) 极简三维混沌吸引子实验室</h1>
+<p class="sub">ẋ = az，ẏ = −2y + z，ż = −x + y + y²（经典参数 a = 2.0，滑块区间 [1.65, 2.30] 经 RK4 验证有界）。</p>
+<div class="grid">
+  <div class="card"><canvas id="cv" width="760" height="520"></canvas></div>
+  <div class="card">
+    <label>参数 a <span id="va">2.00</span></label>
+    <input id="sa" type="range" min="1.65" max="2.30" step="0.025" value="2.00">
+    <label>旋转角 θ <span id="vth">0.55</span></label>
+    <input id="sth" type="range" min="0" max="6.28" step="0.05" value="0.55">
+    <label>积分步数 <span id="vn">6000</span></label>
+    <input id="sn" type="range" min="2000" max="12000" step="500" value="6000">
+    <div style="margin-top:12px">
+      <div class="stat"><span>轨迹状态</span><span id="stB">—</span></div>
+      <div class="stat"><span>最大半径 max‖y‖</span><span id="stR">—</span></div>
+      <div class="stat"><span>散度 div(f) = −2</span><span>-2.000</span></div>
+      <div class="stat"><span>当前点 x</span><span id="stX">—</span></div>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const el = id => document.getElementById(id);
+  const sa = el('sa'), sth = el('sth'), sn = el('sn');
+
+  function f(y, a) { return [a * y[2], -2 * y[1] + y[2], -y[0] + y[1] + y[1] * y[1]]; }
+  function rk4(y, dt, a) {
+    const k1 = f(y, a);
+    const k2 = f([y[0]+0.5*dt*k1[0], y[1]+0.5*dt*k1[1], y[2]+0.5*dt*k1[2]], a);
+    const k3 = f([y[0]+0.5*dt*k2[0], y[1]+0.5*dt*k2[1], y[2]+0.5*dt*k2[2]], a);
+    const k4 = f([y[0]+dt*k3[0], y[1]+dt*k3[1], y[2]+dt*k3[2]], a);
+    return [y[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), y[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), y[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+  }
+
+  function draw() {
+    const a = +sa.value, th = +sth.value, N = +sn.value, dt = 0.02;
+    el('va').textContent = a.toFixed(3); el('vth').textContent = th.toFixed(2); el('vn').textContent = N;
+    let y = [0.1, 0.1, 0.1];
+    for (let i = 0; i < 600; i++) y = rk4(y, dt, a);
+    const pts = []; let maxR = 0, bounded = true;
+    for (let i = 0; i < N; i++) {
+      y = rk4(y, dt, a);
+      const r = Math.hypot(y[0], y[1], y[2]);
+      if (!Number.isFinite(r) || r > 500) { bounded = false; break; }
+      if (r > maxR) maxR = r;
+      pts.push(y);
+    }
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    const sc = Math.min(W, H) * 0.42 / Math.max(maxR, 1.0);
+    const cs = Math.cos(th), snT = Math.sin(th);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineWidth = 1.2;
+    for (let i = 1; i < pts.length; i++) {
+      const p0 = pts[i-1], p1 = pts[i];
+      const u0 = p0[0]*cs - p0[1]*snT, v0 = p0[2]*0.9 + (p0[0]*snT + p0[1]*cs)*0.25;
+      const u1 = p1[0]*cs - p1[1]*snT, v1 = p1[2]*0.9 + (p1[0]*snT + p1[1]*cs)*0.25;
+      const hue = 18 + (i / pts.length) * 120;
+      ctx.strokeStyle = `hsla(${hue},90%,62%,0.75)`;
+      ctx.beginPath(); ctx.moveTo(cx + u0 * sc, cy - v0 * sc); ctx.lineTo(cx + u1 * sc, cy - v1 * sc); ctx.stroke();
+    }
+    el('stB').textContent = bounded ? '有界' : '发散';
+    el('stR').textContent = maxR.toFixed(3);
+    el('stX').textContent = y[0].toFixed(3);
+  }
+  [sa, sth, sn].forEach(i => i.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>
