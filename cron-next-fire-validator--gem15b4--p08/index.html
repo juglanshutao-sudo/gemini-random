@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>POSIX Cron Expression Validator &amp; Next-10-Fires Workbench (P08)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#34d399; --err:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); padding:24px; max-width:920px; margin-inline:auto; }
+  h1 { margin:0 0 6px; font-size:21px; color:var(--accent); }
+  p.sub { margin:0 0 18px; font-size:13px; color:var(--muted); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  input, select { background:#111827; color:var(--text); border:1px solid #334155; border-radius:8px; padding:10px 12px; font-family:ui-monospace,monospace; font-size:15px; }
+  input { flex:1; min-width:240px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:14px; }
+  .err { color:var(--err); font-weight:600; }
+  .ok { color:var(--accent); font-weight:600; }
+  table { width:100%; border-collapse:collapse; font-family:ui-monospace,monospace; font-size:13px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); }
+</style>
+</head>
+<body>
+  <h1>POSIX 5-Field Cron Validator &amp; Schedule Simulator</h1>
+  <p class="sub">Strict 5-field POSIX cron parser (<code>min hour dom month dow</code>) with ranges, steps, lists, impossible-date detection, and 45-year leap-day horizon.</p>
+  <div class="row">
+    <input id="expr" value="*/15 9-17 * * 1-5" aria-label="Cron expression">
+    <select id="presets">
+      <option value="">Load preset...</option>
+      <option value="*/15 9-17 * * 1-5">Every 15m, 09–17 Mon–Fri</option>
+      <option value="0 2 1,15 * *">02:00 on 1st &amp; 15th</option>
+      <option value="30 23 * * 0">Sunday 23:30</option>
+      <option value="0 0 29 2 *">Leap Day Feb 29 00:00</option>
+    </select>
+  </div>
+  <div class="card" id="summary"></div>
+  <div class="card">
+    <div style="font-size:13px;color:var(--muted);margin-bottom:8px;">Next 10 Scheduled Fire Times (UTC)</div>
+    <table><thead><tr><th>#</th><th>UTC Timestamp</th><th>Weekday</th></tr></thead><tbody id="runs"></tbody></table>
+  </div>
+<script>
+const $ = id => document.getElementById(id);
+const DOW_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MAX_DOM_BY_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const INT_RE = /^\d+$/;
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function strictInt(str, ctx) {
+  if (!INT_RE.test(str)) throw new Error(`Invalid integer "${str}" in ${ctx}`);
+  return parseInt(str, 10);
+}
+
+function parseField(tok, min, max, isDow) {
+  const vals = new Set();
+  const parts = tok.split(',');
+  for (const part of parts) {
+    if (!part) throw new Error(`Empty list element in "${tok}"`);
+    const segs = part.split('/');
+    if (segs.length > 2) throw new Error(`Invalid step syntax "${part}"`);
+    const step = segs.length === 2 ? strictInt(segs[1], `"${part}"`) : 1;
+    if (step <= 0) throw new Error(`Step must be positive integer in "${part}"`);
+    let start = min, end = max;
+    if (segs[0] !== '*') {
+      if (segs[0].includes('-')) {
+        const bounds = segs[0].split('-');
+        if (bounds.length !== 2) throw new Error(`Invalid range "${segs[0]}"`);
+        start = strictInt(bounds[0], `"${part}"`);
+        end = strictInt(bounds[1], `"${part}"`);
+        if (start > end) throw new Error(`Range start > end in "${segs[0]}"`);
+      } else {
+        const v = strictInt(segs[0], `"${part}"`);
+        start = v; end = segs.length === 2 ? max : v;
+      }
+    }
+    const hiBound = isDow ? 7 : max;
+    if (start < min || end > hiBound) throw new Error(`Value out of bounds [${min}-${hiBound}] in "${part}"`);
+    for (let v = start; v <= end; v += step) vals.add(isDow && v === 7 ? 0 : v);
+  }
+  return vals;
+}
+
+function parseCron(expr) {
+  const fields = expr.trim().split(/\s+/);
+  if (fields.length !== 5) throw new Error(`Expected 5 whitespace-separated fields, got ${fields.length}`);
+  const parsed = {
+    min: parseField(fields[0], 0, 59, false),
+    hour: parseField(fields[1], 0, 23, false),
+    dom: parseField(fields[2], 1, 31, false),
+    mon: parseField(fields[3], 1, 12, false),
+    dow: parseField(fields[4], 0, 6, true),
+    domStar: fields[2] === '*',
+    dowStar: fields[4] === '*',
+  };
+  // Reject impossible calendar dates when DOW is wildcard (e.g., Feb 30/31 or Apr 31)
+  if (!parsed.domStar && parsed.dowStar) {
+    let anyValid = false;
+    for (const m of parsed.mon) {
+      for (const d of parsed.dom) {
+        if (d <= MAX_DOM_BY_MONTH[m]) { anyValid = true; break; }
+      }
+      if (anyValid) break;
+    }
+    if (!anyValid) throw new Error(`Impossible calendar date combination for month(s) and day-of-month.`);
+  }
+  return parsed;
+}
+
+function nextFires(parsed, startDate, count) {
+  const out = [];
+  const d = new Date(startDate.getTime());
+  d.setUTCSeconds(0, 0);
+  d.setUTCMinutes(d.getUTCMinutes() + 1);
+  // 45-year horizon guarantees 10 leap-day fires (Feb 29)
+  const limit = Date.UTC(d.getUTCFullYear() + 45, 11, 31);
+  while (out.length < count && d.getTime() <= limit) {
+    if (!parsed.mon.has(d.getUTCMonth() + 1)) {
+      d.setUTCMonth(d.getUTCMonth() + 1, 1); d.setUTCHours(0, 0, 0, 0); continue;
+    }
+    const domMatch = parsed.dom.has(d.getUTCDate());
+    const dowMatch = parsed.dow.has(d.getUTCDay());
+    const dayOk = (parsed.domStar && parsed.dowStar) ? true
+      : parsed.domStar ? dowMatch
+      : parsed.dowStar ? domMatch
+      : (domMatch || dowMatch);
+    if (!dayOk) {
+      d.setUTCDate(d.getUTCDate() + 1); d.setUTCHours(0, 0, 0, 0); continue;
+    }
+    if (!parsed.hour.has(d.getUTCHours())) {
+      d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0); continue;
+    }
+    if (!parsed.min.has(d.getUTCMinutes())) {
+      d.setUTCMinutes(d.getUTCMinutes() + 1, 0, 0); continue;
+    }
+    out.push(new Date(d.getTime()));
+    d.setUTCMinutes(d.getUTCMinutes() + 1, 0, 0);
+  }
+  return out;
+}
+
+function evaluate() {
+  const raw = $('expr').value;
+  try {
+    const p = parseCron(raw);
+    const fires = nextFires(p, new Date(), 10);
+    $('summary').innerHTML = `<span class="ok">Valid POSIX Cron</span> — <code>${escHtml(raw.trim())}</code> | Active values: min(${p.min.size}), hour(${p.hour.size}), dom(${p.dom.size}), mon(${p.mon.size}), dow(${p.dow.size})`;
+    $('runs').innerHTML = fires.map((dt, i) => `<tr><td>${i + 1}</td><td>${escHtml(dt.toISOString().replace('.000Z', 'Z'))}</td><td>${DOW_NAMES[dt.getUTCDay()]}</td></tr>`).join('')
+      || '<tr><td colspan="3">No fire times found within 45-year horizon.</td></tr>';
+  } catch (err) {
+    $('summary').innerHTML = `<span class="err">Parse Error:</span> ${escHtml(err.message)}`;
+    $('runs').innerHTML = '';
+  }
+}
+
+$('expr').addEventListener('input', evaluate);
+$('presets').addEventListener('change', e => { if (e.target.value) { $('expr').value = e.target.value; evaluate(); } });
+evaluate();
+</script>
+</body>
+</html>

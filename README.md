@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 224 / 224，探索 56，真实需求 70）
+## 作品总览（已完成 240 / 240，探索 60，真实需求 75）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -91,6 +91,22 @@
 | P14 | `Snell-Fresnel Chromatic Prism Dispersion & Polarization Optics Lab` | F (光学仿真与数值验证) | 常规 | V3 | 已完成 | 1 | `snell-fresnel-prism-optics--gem14a9--p14/` |
 | P15 | `Exploratory Lab: Binomial 95% CI Coverage Collapse (Wald vs Wilson Score vs Agresti-Coull vs Clopper-Pearson)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `wilson-vs-wald-ci-coverage-lab--gem14a9--p15/` |
 | P16 | `Zero-Dependency Self-Adjusting Top-Down Splay Tree Engine` | G (算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `splay-tree-self-adjust-engine--gem14a9--p16/` |
+| P01 | `Apollonian Gasket & Complex Descartes Circle Packing Studio` | A (生成艺术与视觉实验室) | 常规 | V3 | 已完成 | 1 | `apollonian-gasket-circle-studio--gem15b4--p01/` |
+| P02 | `Hilbert & Moore Space-Filling Curve Locality Studio` | A (生成艺术与视觉实验室) | 常规 | V3 | 已完成 | 1 | `hilbert-moore-spacefilling-studio--gem15b4--p02/` |
+| P03 | `Dots and Boxes Chain & Double-Cross Strategy Arena` | B (策略博弈与约束求解) | 常规 | V3 | 已完成 | 1 | `dots-and-boxes-chain-arena--gem15b4--p03/` |
+| P04 | `Nonogram (Picross) Constraint-Propagation Solver Lab` | B (策略博弈与约束求解) | 常规 | V3 | 已完成 | 1 | `nonogram-picross-solver-lab--gem15b4--p04/` |
+| P05 | `Zero-Dependency Ansible Playbook Security & Idempotency Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `ansible-playbook-sec-lint--gem15b4--p05/` |
+| P06 | `Zero-Dependency MongoDB mongod.conf Security Policy Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `mongodb-conf-sec-auditor--gem15b4--p06/` |
+| P07 | `Zero-Dependency Content-Security-Policy (CSP3) Header Policy Auditor` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `csp-header-policy-lint--gem15b4--p07/` |
+| P08 | `POSIX 5-Field Cron Expression Validator & Next-Fire Simulator` | C (工程审计与开发工具) | 需求 | V3 | 已完成 | 1 | `cron-next-fire-validator--gem15b4--p08/` |
+| P09 | `Coupled Pendulums & Normal Modes Beat Physics Simulator` | D (物理仿真与开发工作流) | 常规 | V3 | 已完成 | 1 | `coupled-pendulum-normal-modes--gem15b4--p09/` |
+| P10 | `Zero-Dependency npm package.json & package-lock.json Supply-Chain Auditor` | D (物理仿真与开发工作流) | 需求 | V3 | 已完成 | 1 | `npm-package-lock-sec-lint--gem15b4--p10/` |
+| P11 | `Exploratory Lab: Equal-Memory Streaming Heavy-Hitters (Count-Min vs CM-CU vs Count Sketch vs Space-Saving)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `count-min-vs-heavy-hitters-lab--gem15b4--p11/` |
+| P12 | `Exploratory Lab: Multi-Armed Bernoulli Bandit Regret (Thompson Sampling vs KL-UCB vs UCB1 vs ε-Greedy)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `thompson-vs-ucb1-bandit-lab--gem15b4--p12/` |
+| P13 | `Exploratory Lab: Lossless Entropy Coding Redundancy (Static Huffman vs Streaming rANS vs Shannon Bound)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `huffman-vs-ans-entropy-lab--gem15b4--p13/` |
+| P14 | `Bragg X-Ray Crystal Diffraction & Debye-Scherrer Powder Ring Lab` | F (科学计算与物理实验) | 常规 | V3 | 已完成 | 1 | `bragg-xray-diffraction-lab--gem15b4--p14/` |
+| P15 | `Exploratory Lab: Two-Sample Hypothesis Testing (Student t vs Welch t vs Mann-Whitney U vs Permutation)` | E (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `mann-whitney-vs-welch-power-lab--gem15b4--p15/` |
+| P16 | `Zero-Dependency Aho-Corasick Multi-Pattern Automaton Engine` | G (算法引擎与数据结构) | 常规 | V3 | 已完成 | 1 | `aho-corasick-automaton-engine--gem15b4--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |
