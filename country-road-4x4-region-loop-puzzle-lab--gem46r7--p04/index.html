@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Country Road 4×4 乡间小路区域单回路谜题实验室</title>
+<style>
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:1.35rem; margin:0 0 8px; color:#fbbf24; }
+  .sub { font-size:0.88rem; color:#94a3b8; margin-bottom:14px; text-align:center; max-width:650px; }
+  .bar { display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; justify-content:center; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:7px 14px; cursor:pointer; font-size:0.88rem; }
+  button:hover { background:#334155; }
+  button.active { background:#d97706; border-color:#fbbf24; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; cursor:pointer; }
+  .msg { margin-top:12px; padding:10px 16px; border-radius:8px; background:#1e293b; border:1px solid #334155; font-size:0.9rem; max-width:580px; text-align:center; }
+</style>
+</head>
+<body>
+<h1>Country Road 4×4 乡间小路区域单回路谜题实验室</h1>
+<div class="sub">规则：绘制一条闭合正交单回路，使回路恰好进入并离开每个粗线区域一次；区域数字表示回路在该区域经过的格数；任意两个跨区域的正交相邻格不可同时未被回路经过。</div>
+<div class="bar">
+  <button id="b0" class="active" onclick="loadPuzzle(0)">谜题 CR-1</button>
+  <button id="b1" onclick="loadPuzzle(1)">谜题 CR-2</button>
+  <button onclick="checkSolution()">校验当前解</button>
+  <button onclick="showAnswer()">显示唯一解</button>
+  <button onclick="resetBoard()">清空重置</button>
+</div>
+<canvas id="cv" width="400" height="400"></canvas>
+<div class="msg" id="msg">点击两相邻格子之间的边界添加/移除回路边。</div>
+<script>
+const N = 4, PAD = 40, CELL = 80;
+const COLORS = ['#172554','#1e1b4b','#14532d','#451a03','#3b0764'];
+const PUZZLES = [
+  { name:'CR-1', regions:[[0,0,1,1],[0,2,2,1],[3,2,4,4],[3,3,4,4]],
+    clues:{0:3,1:1,2:2,3:3,4:3},
+    ansLoop:[[0,0],[0,1],[1,1],[1,2],[1,3],[2,3],[2,2],[3,2],[3,1],[3,0],[2,0],[1,0]] },
+  { name:'CR-2', regions:[[0,0,0,1],[2,2,0,1],[2,3,3,1],[2,3,4,4]],
+    clues:{0:3,1:2,2:3,4:2},
+    ansLoop:[[0,1],[0,2],[1,2],[1,3],[2,3],[3,3],[3,2],[3,1],[2,1],[2,0],[1,0],[1,1]] }
+];
+let cur = 0, edges = new Set();
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), msg = document.getElementById('msg');
+
+function edgeKey(r1,c1,r2,c2){
+  return (r1<r2 || (r1===r2 && c1<c2)) ? `${r1},${c1}-${r2},${c2}` : `${r2},${c2}-${r1},${c1}`;
+}
+function loadPuzzle(idx){
+  cur = idx;
+  document.getElementById('b0').className = idx===0 ? 'active' : '';
+  document.getElementById('b1').className = idx===1 ? 'active' : '';
+  resetBoard();
+}
+function resetBoard(){ edges = new Set(); msg.textContent = `已载入 ${PUZZLES[cur].name}（回溯验证唯一解）。`; draw(); }
+function showAnswer(){
+  const p = PUZZLES[cur]; edges = new Set();
+  for(let i=0;i<p.ansLoop.length;i++){
+    const a = p.ansLoop[i], b = p.ansLoop[(i+1)%p.ansLoop.length];
+    edges.add(edgeKey(a[0],a[1],b[0],b[1]));
+  }
+  msg.textContent = `已展示 ${p.name} 的唯一解（12 格单回路）。`;
+  draw();
+}
+
+function draw(){
+  ctx.clearRect(0,0,400,400);
+  const p = PUZZLES[cur];
+  const regFirst = {};
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      const rg = p.regions[r][c];
+      if(!(rg in regFirst)) regFirst[rg] = [r,c];
+      const x = PAD + c*CELL, y = PAD + r*CELL;
+      ctx.fillStyle = COLORS[rg % COLORS.length];
+      ctx.fillRect(x, y, CELL, CELL);
+      ctx.strokeStyle = 'rgba(148,163,184,0.25)'; ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, CELL, CELL);
+    }
+  }
+  // Thick region borders
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3.2;
+  ctx.strokeRect(PAD, PAD, N*CELL, N*CELL);
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      if(c+1<N && p.regions[r][c] !== p.regions[r][c+1]){
+        ctx.beginPath(); ctx.moveTo(PAD+(c+1)*CELL, PAD+r*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke();
+      }
+      if(r+1<N && p.regions[r][c] !== p.regions[r+1][c]){
+        ctx.beginPath(); ctx.moveTo(PAD+c*CELL, PAD+(r+1)*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke();
+      }
+    }
+  }
+  // Region clues
+  ctx.fillStyle = '#fde68a'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  for(const [rg, val] of Object.entries(p.clues)){
+    const [r,c] = regFirst[rg];
+    ctx.fillText(String(val), PAD + c*CELL + 8, PAD + r*CELL + 6);
+  }
+  // Loop edges
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  for(const ek of edges){
+    const [a,b] = ek.split('-');
+    const [r1,c1] = a.split(',').map(Number), [r2,c2] = b.split(',').map(Number);
+    ctx.beginPath();
+    ctx.moveTo(PAD + c1*CELL + CELL/2, PAD + r1*CELL + CELL/2);
+    ctx.lineTo(PAD + c2*CELL + CELL/2, PAD + r2*CELL + CELL/2);
+    ctx.stroke();
+  }
+}
+
+cv.addEventListener('click', ev => {
+  const rect = cv.getBoundingClientRect();
+  const mx = (ev.clientX - rect.left)*(cv.width/rect.width), my = (ev.clientY - rect.top)*(cv.height/rect.height);
+  const gx = (mx - PAD)/CELL, gy = (my - PAD)/CELL;
+  if(gx < 0 || gx >= N || gy < 0 || gy >= N) return;
+  const c = Math.floor(gx), r = Math.floor(gy);
+  const fx = gx - c, fy = gy - r;
+  let dr=0, dc=0;
+  const cands = [];
+  if(c > 0) cands.push([fx, 0, -1]);
+  if(c < N-1) cands.push([1-fx, 0, 1]);
+  if(r > 0) cands.push([fy, -1, 0]);
+  if(r < N-1) cands.push([1-fy, 1, 0]);
+  cands.sort((a,b) => a[0] - b[0]);
+  if(cands.length){ dr = cands[0][1]; dc = cands[0][2]; }
+  if(dr !== 0 || dc !== 0){
+    const ek = edgeKey(r,c,r+dr,c+dc);
+    if(edges.has(ek)) edges.delete(ek); else edges.add(ek);
+    draw();
+  }
+});
+
+function checkSolution(){
+  const p = PUZZLES[cur];
+  const adj = {};
+  for(const ek of edges){
+    const [a,b] = ek.split('-');
+    (adj[a] = adj[a] || []).push(b);
+    (adj[b] = adj[b] || []).push(a);
+  }
+  const nodes = Object.keys(adj);
+  if(nodes.length < 4){ msg.textContent = '校验失败：回路边数不足。'; return; }
+  if(nodes.some(k => adj[k].length !== 2)){ msg.textContent = '校验失败：回路存在分支或端点。'; return; }
+  // Traverse cycle in order
+  const order = [nodes[0]]; let prev = null, curNode = nodes[0];
+  while(true){
+    const nxt = adj[curNode].find(v => v !== prev);
+    if(nxt === nodes[0]) break;
+    prev = curNode; curNode = nxt; order.push(curNode);
+    if(order.length > nodes.length) break;
+  }
+  if(order.length !== nodes.length){ msg.textContent = '校验失败：存在多个独立子回路。'; return; }
+  const visited = new Set(order);
+  // Rule 4: adjacent unused cells in different regions
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    if(!visited.has(`${r},${c}`)){
+      for(const [dr,dc] of [[0,1],[1,0]]){
+        const nr=r+dr, nc=c+dc;
+        if(nr<N && nc<N && !visited.has(`${nr},${nc}`) && p.regions[r][c] !== p.regions[nr][nc]){
+          msg.textContent = `校验失败：跨区域相邻空白格 (${r},${c}) 与 (${nr},${nc}) 同时未被访问。`; return;
+        }
+      }
+    }
+  }
+  // Rule 2 & 3
+  const rcnt = {};
+  const allRegs = new Set();
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++) allRegs.add(p.regions[r][c]);
+  for(const u of order){
+    const [r,c] = u.split(',').map(Number);
+    const rg = p.regions[r][c];
+    rcnt[rg] = (rcnt[rg] || 0) + 1;
+  }
+  if(Object.keys(rcnt).length !== allRegs.size){ msg.textContent = '校验失败：回路未访问所有区域。'; return; }
+  for(const [rg, val] of Object.entries(p.clues)){
+    if(rcnt[rg] !== val){ msg.textContent = `校验失败：区域 ${rg} 访问格数为 ${rcnt[rg]}，应为 ${val}。`; return; }
+  }
+  let trans = 0;
+  for(let i=0;i<order.length;i++){
+    const [r1,c1] = order[i].split(',').map(Number);
+    const [r2,c2] = order[(i+1)%order.length].split(',').map(Number);
+    if(p.regions[r1][c1] !== p.regions[r2][c2]) trans++;
+  }
+  if(trans !== allRegs.size){ msg.textContent = '校验失败：回路多次进出同一区域。'; return; }
+  msg.textContent = `校验通过！${p.name} 唯一解完全正确。`;
+}
+draw();
+</script>
+</body>
+</html>

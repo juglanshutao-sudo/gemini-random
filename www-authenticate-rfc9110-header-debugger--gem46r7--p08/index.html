@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>WWW-Authenticate（RFC 9110）HTTP 认证响应头安全调试器</title>
+<style>
+  body { margin:0; font-family:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:22px; }
+  h1 { font-size:1.35rem; margin:0 0 6px; color:#38bdf8; }
+  .sub { font-size:0.88rem; color:#94a3b8; margin-bottom:14px; text-align:center; max-width:760px; }
+  .box { max-width:860px; width:100%; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:16px; display:flex; flex-direction:column; gap:12px; }
+  textarea { width:100%; box-sizing:border-box; min-height:76px; background:#020617; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:10px; font-family:monospace; font-size:0.9rem; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 14px; cursor:pointer; font-size:0.86rem; }
+  button.sec { background:#334155; }
+  label { font-size:0.88rem; display:flex; align-items:center; gap:6px; }
+  .card { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:12px; font-size:0.86rem; }
+  .sev-CRITICAL { color:#f43f5e; font-weight:700; }
+  .sev-HIGH { color:#fb923c; font-weight:700; }
+  .sev-MEDIUM { color:#fbbf24; font-weight:700; }
+  .ok { color:#34d399; font-weight:700; }
+  code { background:#1e293b; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<h1>WWW-Authenticate（RFC 9110 / 7616 / 6750）认证响应头安全调试器</h1>
+<div class="sub">离线解析多 Challenge 的 HTTP <code>WWW-Authenticate</code> 响应头（支持引号转义、Basic/Digest/Bearer/NTLM），检测明文降级、MD5 弱哈希、缺失 qop、重复参数冲突与错误信息泄露。</div>
+<div class="box">
+  <textarea id="hdr">Digest realm="api@example.com", qop="auth", algorithm=MD5, nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093", Bearer realm="api", error="invalid_token", error_description="JWT secret=mykey expired at stack trace", NTLM</textarea>
+  <div class="bar">
+    <label><input type="checkbox" id="isHttps"> 当前为 HTTPS 传输</label>
+    <button onclick="runAudit()">解析并审计</button>
+    <button class="sec" onclick="loadPreset('hardened')">载入加固示例</button>
+    <button class="sec" onclick="loadPreset('basic')">载入明文 Basic 示例</button>
+  </div>
+  <div class="card" id="parsed"></div>
+  <div class="card" id="findings"></div>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function parseWwwAuthenticate(header) {
+  const s = (header || '').trim();
+  const challenges = [];
+  let i = 0;
+  const n = s.length;
+  const skipWs = () => { while (i < n && (s[i] === ' ' || s[i] === '\t' || s[i] === ',')) i++; };
+  const readToken = () => {
+    const start = i;
+    while (i < n && /[A-Za-z0-9!#$%&'*+.^_`|~-]/.test(s[i])) i++;
+    return s.slice(start, i);
+  };
+  const readValue = () => {
+    while (i < n && (s[i] === ' ' || s[i] === '\t')) i++;
+    if (i < n && s[i] === '"') {
+      i++;
+      let out = '';
+      while (i < n) {
+        if (s[i] === '\\' && i + 1 < n) { out += s[i + 1]; i += 2; continue; }
+        if (s[i] === '"') { i++; return { val: out, unclosed: false }; }
+        out += s[i++];
+      }
+      return { val: out, unclosed: true };
+    }
+    const start = i;
+    while (i < n && s[i] !== ',' && s[i] !== ' ' && s[i] !== '\t') i++;
+    return { val: s.slice(start, i), unclosed: false };
+  };
+
+  while (i < n) {
+    skipWs();
+    if (i >= n) break;
+    const scheme = readToken();
+    if (!scheme) break;
+    const params = new Map();
+    const duplicates = [];
+    let token68 = null, unclosedQuote = false;
+    let firstItem = true;
+    while (i < n) {
+      while (i < n && (s[i] === ' ' || s[i] === '\t')) i++;
+      if (i >= n) break;
+      let sawComma = false;
+      if (s[i] === ',') {
+        sawComma = true; i++;
+        while (i < n && (s[i] === ' ' || s[i] === '\t')) i++;
+      }
+      const save = i;
+      const tok = readToken();
+      while (i < n && (s[i] === ' ' || s[i] === '\t')) i++;
+      if (i < n && s[i] === '=') {
+        // Distinguish token68 ending with '=' (e.g. Base64 padding followed by ',' or end) from auth-param
+        if (firstItem && !sawComma && (i + 1 >= n || s[i+1] === ',' || s[i+1] === '=' || s[i+1] === ' ')) {
+          while (i < n && s[i] === '=') i++;
+          token68 = s.slice(save, i);
+          firstItem = false;
+          break;
+        }
+        i++;
+        const rv = readValue();
+        if (rv.unclosed) unclosedQuote = true;
+        const k = tok.toLowerCase();
+        if (params.has(k)) duplicates.push(k);
+        params.set(k, rv.val);
+        firstItem = false;
+      } else if (firstItem && !sawComma && tok && /^[A-Za-z0-9._~+/-]+$/.test(tok) && (i >= n || s[i] === ',')) {
+        token68 = tok;
+        firstItem = false;
+        break;
+      } else {
+        i = save;
+        break;
+      }
+    }
+    challenges.push({ scheme, schemeLower: scheme.toLowerCase(), params, duplicates, token68, unclosedQuote });
+  }
+  return challenges;
+}
+
+function auditHeader(header, isHttps) {
+  const challenges = parseWwwAuthenticate(header);
+  const issues = [];
+  if (!challenges.length) {
+    issues.push({ id:'WA-000', severity:'HIGH', msg:'无法解析任何有效的认证 Challenge（语法为空或非法）。' });
+    return { challenges, issues };
+  }
+  for (const ch of challenges) {
+    const p = ch.params;
+    if (ch.unclosedQuote) {
+      issues.push({ id:'WA-009', severity:'HIGH', msg:`[${ch.scheme}] 存在未闭合的双引号字符串（RFC 9110 语法错误）。` });
+    }
+    if (ch.duplicates.length) {
+      issues.push({ id:'WA-006', severity:'HIGH', msg:`[${ch.scheme}] 存在重复参数冲突：${[...new Set(ch.duplicates)].join(', ')}。` });
+    }
+    if (ch.schemeLower === 'basic') {
+      if (!isHttps) issues.push({ id:'WA-001', severity:'CRITICAL', msg:'[Basic] 在非 HTTPS 明文连接下使用 Basic 认证将直接暴露 Base64 凭据。' });
+      if ((p.get('charset') || '').toUpperCase() !== 'UTF-8') {
+        issues.push({ id:'WA-005', severity:'MEDIUM', msg:'[Basic] 建议显式声明 charset="UTF-8"（RFC 7617）以避免非 ASCII 密码编码歧义。' });
+      }
+      if (!p.get('realm')) issues.push({ id:'WA-005', severity:'MEDIUM', msg:'[Basic] 缺少非空 realm 参数。' });
+    }
+    if (ch.schemeLower === 'digest') {
+      const alg = (p.get('algorithm') || 'MD5').toUpperCase();
+      if (alg === 'MD5' || alg === 'MD5-SESS') {
+        issues.push({ id:'WA-002', severity:'HIGH', msg:`[Digest] 使用弱哈希算法 ${alg}，应升级至 SHA-256（RFC 7616）。` });
+      }
+      const qop = (p.get('qop') || '').toLowerCase();
+      if (!qop || !qop.split(/[\s,]+/).includes('auth')) {
+        issues.push({ id:'WA-003', severity:'HIGH', msg:'[Digest] 缺少 qop="auth"（RFC 7616），易受重放与降级攻击。' });
+      }
+      if (!p.get('realm')) issues.push({ id:'WA-005', severity:'MEDIUM', msg:'[Digest] 缺少非空 realm 参数。' });
+      if (!p.get('nonce')) issues.push({ id:'WA-008', severity:'HIGH', msg:'[Digest] 缺少必需的 nonce 参数（RFC 7616）。' });
+    }
+    if (ch.schemeLower === 'bearer') {
+      if (!isHttps) issues.push({ id:'WA-001', severity:'CRITICAL', msg:'[Bearer] 在非 HTTPS 下传输 Bearer Token 违反 RFC 6750 TLS 强制要求。' });
+      const desc = p.get('error_description') || '';
+      if (/secret|stack|trace|sql|exception|eyJ/i.test(desc)) {
+        issues.push({ id:'WA-004', severity:'HIGH', msg:'[Bearer] error_description 疑似泄露内部异常、堆栈或密钥信息。' });
+      }
+    }
+    if (ch.schemeLower === 'ntlm') {
+      issues.push({ id:'WA-007', severity:'CRITICAL', msg:'[NTLM] 暴露老旧 NTLM 认证方案，存在 NTLMv1/Relay 降级风险。' });
+    }
+  }
+  return { challenges, issues };
+}
+
+function loadPreset(kind) {
+  if (kind === 'hardened') {
+    document.getElementById('hdr').value = 'Bearer realm="api.example.com", error="invalid_token", error_description="The access token expired"';
+    document.getElementById('isHttps').checked = true;
+  } else {
+    document.getElementById('hdr').value = 'Basic realm="internal"';
+    document.getElementById('isHttps').checked = false;
+  }
+  runAudit();
+}
+
+function runAudit() {
+  const hdr = document.getElementById('hdr').value;
+  const isHttps = document.getElementById('isHttps').checked;
+  const { challenges, issues } = auditHeader(hdr, isHttps);
+  document.getElementById('parsed').innerHTML = '<b>解析结果（' + challenges.length + ' 个 Challenge）：</b><br>' +
+    challenges.map(c => {
+      const kvs = [...c.params.entries()].map(([k,v]) => `<code>${escapeHtml(k)}=${escapeHtml(v)}</code>`).join(' ');
+      return `• <b>${escapeHtml(c.scheme)}</b> ${kvs || '(无参数)'}`;
+    }).join('<br>');
+  document.getElementById('findings').innerHTML = issues.length
+    ? '<b>安全审计发现（' + issues.length + ' 项）：</b><br>' + issues.map(x => `• <span class="sev-${escapeHtml(x.severity)}">[${escapeHtml(x.id)} ${escapeHtml(x.severity)}]</span> ${escapeHtml(x.msg)}`).join('<br>')
+    : '<span class="ok">审计通过：未发现高危认证响应头安全配置问题。</span>';
+}
+runAudit();
+</script>
+</body>
+</html>
