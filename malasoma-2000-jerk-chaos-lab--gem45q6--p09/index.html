@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Malasoma (2000) 奇偶对称三阶混沌急动动力学实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#090d16; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:16px; }
+  h1 { font-size:1.2rem; margin:0 0 8px; }
+  .ctrl { display:flex; gap:14px; margin-bottom:10px; font-size:0.9rem; }
+  canvas { background:#10182b; border:1px solid #293859; border-radius:10px; max-width:100%; }
+  .meta { margin-top:8px; font-size:0.85rem; color:#94a3b8; }
+</style>
+</head>
+<body>
+  <h1>Malasoma (2000) 最小三阶混沌急动流：ẋ=y, ẏ=z, ż=−αz+xy²−x</h1>
+  <div class="ctrl">
+    <label>α = <span id="va">2.05</span> <input id="sa" type="range" min="2.035" max="2.08" step="0.005" value="2.05"></label>
+    <label>旋转角 <input id="srot" type="range" min="0" max="6.28" step="0.05" value="0.7"></label>
+  </div>
+  <canvas id="cv" width="660" height="440"></canvas>
+  <div id="info" class="meta"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), srot = document.getElementById('srot');
+const va = document.getElementById('va'), info = document.getElementById('info');
+
+function deriv(v, a) { return [v[1], v[2], -a*v[2] + v[0]*v[1]*v[1] - v[0]]; }
+function rk4(v, a, dt) {
+  const k1 = deriv(v, a);
+  const k2 = deriv([v[0]+0.5*dt*k1[0], v[1]+0.5*dt*k1[1], v[2]+0.5*dt*k1[2]], a);
+  const k3 = deriv([v[0]+0.5*dt*k2[0], v[1]+0.5*dt*k2[1], v[2]+0.5*dt*k2[2]], a);
+  const k4 = deriv([v[0]+dt*k3[0], v[1]+dt*k3[1], v[2]+dt*k3[2]], a);
+  return [v[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, v[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, v[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+
+function draw() {
+  const a = parseFloat(sa.value), ang = parseFloat(srot.value);
+  va.textContent = a.toFixed(3);
+  let v = [0.1, 0.5, -0.2];
+  for (let i = 0; i < 2000; i++) v = rk4(v, a, 0.01);
+  const pts = [];
+  let maxR = 1;
+  for (let i = 0; i < 6500; i++) {
+    v = rk4(v, a, 0.01);
+    const px = v[0]*Math.cos(ang) - v[2]*Math.sin(ang);
+    const py = v[1];
+    pts.push([px, py]);
+    maxR = Math.max(maxR, Math.abs(px), Math.abs(py));
+  }
+  const W = cv.width, H = cv.height, sc = Math.min(W, H) * 0.42 / maxR;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  pts.forEach(([px, py], i) => {
+    const sx = W/2 + px*sc, sy = H/2 - py*sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  });
+  ctx.stroke();
+  info.textContent = `RK4 步长 dt=0.01 | 轨迹点数: ${pts.length} | 经典参数 α=2.05 最大 Lyapunov 指数 λ₁≈0.0591`;
+}
+sa.addEventListener('input', draw);
+srot.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

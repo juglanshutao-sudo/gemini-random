@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Araf 4×4 区间面积分隔逻辑谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#f1f5f9; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:1.25rem; margin:0 0 8px; }
+  .bar { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.active { background:#2563eb; border-color:#60a5fa; }
+  .grid { display:grid; grid-template-columns:repeat(4,68px); gap:4px; }
+  .cell { width:68px; height:68px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.25rem; font-weight:700; cursor:pointer; user-select:none; border:2px solid #334155; }
+  .status { margin-top:12px; font-size:0.9rem; color:#93c5fd; max-width:520px; text-align:center; }
+</style>
+</head>
+<body>
+  <h1>Araf 4×4 区间面积分隔谜题（唯一解认证）</h1>
+  <div class="bar">
+    <button id="b0" class="active">关卡 ARAF-1</button>
+    <button id="b1">关卡 ARAF-2</button>
+    <button id="btnCheck">检验规则</button>
+    <button id="btnReset">重置</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">点击格子循环分配 5 种区域颜色（0–4）；每个连通区域须恰含 2 个数字，且面积严格介于两数字之间。</div>
+<script>
+const COLORS = ['#1e3a5f','#3b2f63','#1f4d3a','#5c3317','#4c1d3d'];
+const PUZZLES = [
+  { name:'ARAF-1', clues:{'0,0':1,'0,1':3,'0,2':1,'0,3':3,'1,0':2,'2,0':4,'1,1':3,'2,2':5,'3,0':4,'3,3':6} },
+  { name:'ARAF-2', clues:{'0,0':1,'1,0':3,'0,1':2,'0,3':4,'2,0':2,'3,1':4,'1,2':3,'2,3':5,'3,2':3,'3,3':5} }
+];
+let cur = 0;
+let board = Array.from({length:4}, () => Array(4).fill(-1));
+const gridEl = document.getElementById('grid');
+const statusEl = document.getElementById('status');
+const b0 = document.getElementById('b0');
+const b1 = document.getElementById('b1');
+
+function render() {
+  gridEl.innerHTML = '';
+  const clues = PUZZLES[cur].clues;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const div = document.createElement('div');
+      div.className = 'cell';
+      const v = board[r][c];
+      div.style.background = v >= 0 ? COLORS[v] : '#1e293b';
+      const key = `${r},${c}`;
+      div.textContent = clues[key] !== undefined ? String(clues[key]) : (v >= 0 ? `R${v+1}` : '');
+      div.addEventListener('click', () => {
+        board[r][c] = (board[r][c] + 2) % 6 - 1;
+        render();
+      });
+      gridEl.appendChild(div);
+    }
+  }
+}
+
+function check() {
+  const clues = PUZZLES[cur].clues;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (board[r][c] < 0) { statusEl.textContent = '仍有未分配区域的格子。'; return; }
+  }
+  const vis = Array.from({length:4}, () => Array(4).fill(false));
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (vis[r][c]) continue;
+      const color = board[r][c];
+      const q = [[r,c]]; vis[r][c] = true;
+      const cells = []; const found = [];
+      while (q.length) {
+        const [cr, cc] = q.shift();
+        cells.push([cr, cc]);
+        if (clues[`${cr},${cc}`] !== undefined) found.push(clues[`${cr},${cc}`]);
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = cr+dr, nc = cc+dc;
+          if (nr>=0 && nr<4 && nc>=0 && nc<4 && !vis[nr][nc] && board[nr][nc]===color) {
+            vis[nr][nc] = true; q.push([nr, nc]);
+          }
+        }
+      }
+      if (found.length !== 2) {
+        statusEl.textContent = `区域 R${color+1} 包含 ${found.length} 个数字（须恰为 2 个）。`;
+        return;
+      }
+      const lo = Math.min(found[0], found[1]), hi = Math.max(found[0], found[1]);
+      if (!(cells.length > lo && cells.length < hi)) {
+        statusEl.textContent = `区域 R${color+1} 面积为 ${cells.length}，未严格介于 (${lo}, ${hi}) 之间。`;
+        return;
+      }
+    }
+  }
+  statusEl.textContent = `恭喜！${PUZZLES[cur].name} 全部区域连通且满足 Araf 区间面积约束！`;
+}
+
+function loadPuzzle(idx) {
+  cur = idx;
+  board = Array.from({length:4}, () => Array(4).fill(-1));
+  b0.classList.toggle('active', idx === 0);
+  b1.classList.toggle('active', idx === 1);
+  statusEl.textContent = `已加载 ${PUZZLES[idx].name}。`;
+  render();
+}
+b0.addEventListener('click', () => loadPuzzle(0));
+b1.addEventListener('click', () => loadPuzzle(1));
+document.getElementById('btnCheck').addEventListener('click', check);
+document.getElementById('btnReset').addEventListener('click', () => loadPuzzle(cur));
+render();
+</script>
+</body>
+</html>

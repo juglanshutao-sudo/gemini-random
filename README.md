@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 704 / 704，探索 176，真实需求 220）
+## 作品总览（已完成 720 / 720，探索 180，真实需求 225）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -715,3 +715,19 @@
 | P14 | `Pikovsky-Rabinovich（1981）非线性电子振荡器混沌实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `pikovsky-rabinovich-1981-chaos-lab--gem44p5--p14/` |
 | P15 | `Golub-Kahan 双对角化 vs Randomized SVD、子空间迭代与幂迭代（16 次矩阵向量乘）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `golub-kahan-bidiag-vs-power-svd-lab--gem44p5--p15/` |
 | P16 | `Karatsuba 分治多项式乘法引擎与朴素卷积性能基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `karatsuba-toom-poly-mult-engine--gem44p5--p16/` |
+| P01 | `Atriphtaloid 六次代数曲线交互几何工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `atriphtaloid-sextic-curve-studio--gem45q6--p01/` |
+| P02 | `Ophiuride 蛇尾三次代数曲线工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `ophiuride-cubic-curve-studio--gem45q6--p02/` |
+| P03 | `Araf 4×4 区间面积分隔逻辑谜题实验室` | B (唯一解组合逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `araf-4x4-between-region-puzzle-lab--gem45q6--p03/` |
+| P04 | `Double Back 4×4 双访区域单回路谜题实验室` | B (唯一解组合逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `double-back-4x4-region-loop-puzzle-lab--gem45q6--p04/` |
+| P05 | `Uptime Kuma 自托管监控平台 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `uptime-kuma-env-monitoring-sec-auditor--gem45q6--p05/` |
+| P06 | `Plausible Analytics 隐私分析平台 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `plausible-env-analytics-sec-auditor--gem45q6--p06/` |
+| P07 | `Umami 开源网站统计平台 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `umami-env-analytics-sec-auditor--gem45q6--p07/` |
+| P08 | `Cache-Control（RFC 9111）HTTP 缓存与私有泄露安全调试器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `cache-control-rfc9111-header-debugger--gem45q6--p08/` |
+| P09 | `Malasoma（2000）奇偶对称最小三阶混沌急动动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `malasoma-2000-jerk-chaos-lab--gem45q6--p09/` |
+| P10 | `Rocket.Chat 自托管团队协作平台 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `rocketchat-env-teamchat-sec-auditor--gem45q6--p10/` |
+| P11 | `PCHIP 单调三次 Hermite 插值 vs Akima 与自然样条（15 节点）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `pchip-vs-akima-cubic-spline-interp-lab--gem45q6--p11/` |
+| P12 | `Strang 二阶算子分裂 vs Lie-Trotter、显式 RK2 与 Crank-Nicolson（20 步）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `strang-vs-lie-trotter-splitting-ode-lab--gem45q6--p12/` |
+| P13 | `Barzilai-Borwein（BB1）谱梯度 vs Nesterov AGD、PR 共轭梯度与最速下降探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `barzilai-borwein-vs-nesterov-quad-lab--gem45q6--p13/` |
+| P14 | `Ma-Chen（2001）宏观金融三维混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `ma-chen-2001-finance-chaos-lab--gem45q6--p14/` |
+| P15 | `Halley 三阶求根法 vs Newton-Raphson、Muller 与割线法（6 次标量评估）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `halley-vs-newton-muller-root-lab--gem45q6--p15/` |
+| P16 | `Gusfield Z-Algorithm 线性时间模式匹配引擎与基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `z-algorithm-linear-pattern-engine--gem45q6--p16/` |

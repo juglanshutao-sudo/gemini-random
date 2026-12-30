@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ophiuride 蛇尾三次代数曲线工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0d1117; color:#e6edf3; display:flex; flex-direction:column; align-items:center; padding:16px; }
+  h1 { font-size:1.25rem; margin:0 0 8px; }
+  .ctrl { display:flex; gap:16px; flex-wrap:wrap; margin-bottom:10px; font-size:0.9rem; }
+  canvas { background:#161b22; border:1px solid #30363d; border-radius:10px; max-width:100%; }
+  .meta { margin-top:8px; font-size:0.85rem; color:#8b949e; }
+</style>
+</head>
+<body>
+  <h1>Ophiuride 蛇尾三次曲线：x(x²+y²) = y(ay−bx)</h1>
+  <div class="ctrl">
+    <label>a = <span id="va">1.50</span> <input id="sa" type="range" min="0.5" max="3.0" step="0.05" value="1.50"></label>
+    <label>b = <span id="vb">1.00</span> <input id="sb" type="range" min="0.2" max="2.5" step="0.05" value="1.00"></label>
+  </div>
+  <canvas id="cv" width="680" height="460"></canvas>
+  <div id="info" class="meta"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), info = document.getElementById('info');
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const yCap = Math.min(4.5 * a, 2.8 * Math.max(b, 0.85));
+  const xCap = Math.max(a * 1.25, b * 0.9, 1.2);
+  const pts = [];
+  let maxRes = 0;
+  const N = 1800;
+  for (let i = 0; i <= N; i++) {
+    const t = -8.0 + 16.0 * (i / N);
+    const d = 1 + t * t;
+    const x = (t * (a * t - b)) / d;
+    const y = (t * t * (a * t - b)) / d;
+    const res = Math.abs(x * (x * x + y * y) - y * (a * y - b * x));
+    if (res > maxRes) maxRes = res;
+    if (Math.abs(y) <= yCap) pts.push([x, y]);
+  }
+  const scale = Math.min((W * 0.42) / xCap, (H * 0.43) / yCap);
+  const cx = W * 0.45, cy = H * 0.5;
+  const toX = x => cx + x * scale;
+  const toY = y => cy - y * scale;
+
+  ctx.strokeStyle = '#30363d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Asymptote x = a
+  ctx.setLineDash([6, 4]); ctx.strokeStyle = '#f97316';
+  ctx.beginPath(); ctx.moveTo(toX(a), 0); ctx.lineTo(toX(a), H); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#fdba74'; ctx.font = '11px monospace';
+  ctx.fillText(`x=${a.toFixed(2)}`, toX(a) + 5, 16);
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  pts.forEach(([x, y], idx) => {
+    const px = toX(x), py = toY(y);
+    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Origin double point (0,0)
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillText('(0,0) 结点', cx + 7, cy - 7);
+
+  info.textContent = `渐近线 x = ${a.toFixed(2)} | 采样点: ${pts.length} | 等比缩放: ${scale.toFixed(1)} px/u | 最大三次隐式残差: ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw);
+sb.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
