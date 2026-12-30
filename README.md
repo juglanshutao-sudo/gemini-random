@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 320
-- **探索研发项目数**: 80
-- **真实需求项目数**: 100
+- **收录项目总数**: 336
+- **探索研发项目数**: 84
+- **真实需求项目数**: 105
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -204,6 +204,22 @@
 | `20261230-g20z` | P14 | **马尔可夫决策过程 (MDP) 值迭代、Gauss-Seidel VI 与 Howard 策略迭代收缩仿真器** | E | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`mdp-value-vs-policy-iteration-contraction-sim--g20z--p14`](./projects/mdp-value-vs-policy-iteration-contraction-sim--g20z--p14/README.md) |
 | `20261230-g20z` | P15 | **文本编辑器核心缓冲区数据结构引擎 (Gap Buffer vs Coalescing Piece Table vs AVL Rope)** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`editor-buffer-piece-table-vs-rope-vs-gap-sim--g20z--p15`](./projects/editor-buffer-piece-table-vs-rope-vs-gap-sim--g20z--p15/README.md) |
 | `20261230-g20z` | P16 | **RFC 8439 ChaCha20-Poly1305 认证加密 (AEAD) 纯 Python 参考实现与向量核验器** | G | 原创体验 | V3 | completed_local_pending_remote_push | 1 独立评审 (Interactive/Systems) | [`chacha20-poly1305-rfc8439-aead-sim--g20z--p16`](./projects/chacha20-poly1305-rfc8439-aead-sim--g20z--p16/README.md) |
+| `20261230-g21a` | P01 | **欧氏 TSP 求解器精度与规模扩展基准台 (Held-Karp vs MST-2x vs 2-opt vs 2-opt+Or-opt vs SA)** | F | 探索研发 | V3 |  |  | [`tsp-2opt-vs-3opt-vs-sa-vs-held-karp-bench--g21a--p01`](./projects/tsp-2opt-vs-3opt-vs-sa-vs-held-karp-bench--g21a--p01/README.md) |
+| `20261230-g21a` | P02 | **主题模型对比实验室 (Collapsed Gibbs LDA vs KL-NMF vs Sign-Aligned TF-IDF LSA)** | E | 探索研发 | V3 |  |  | [`topic-model-lda-gibbs-vs-nmf-vs-lsa-coherence-lab--g21a--p02`](./projects/topic-model-lda-gibbs-vs-nmf-vs-lsa-coherence-lab--g21a--p02/README.md) |
+| `20261230-g21a` | P03 | **0-1 背包精确与近似算法基准台 (Exact DP vs Branch-and-Bound vs MITM vs FPTAS)** | G | 探索研发 | V3 |  |  | [`knapsack-01-dp-vs-bnb-vs-mitm-vs-fptas-bench--g21a--p03`](./projects/knapsack-01-dp-vs-bnb-vs-mitm-vs-fptas-bench--g21a--p03/README.md) |
+| `20261230-g21a` | P04 | **凸盒约束二次规划求解器病态性基准台 (Primal-Dual IPM vs OSQP-ADMM vs Restart-FISTA vs L-BFGS-B)** | F | 探索研发 | V3 |  |  | [`convex-qp-active-set-vs-ipm-vs-admm-vs-osqp-bench--g21a--p04`](./projects/convex-qp-active-set-vs-ipm-vs-admm-vs-osqp-bench--g21a--p04/README.md) |
+| `20261230-g21a` | P05 | **Mattermost config.json 离线安全配置审计器** | C | 真实需求 | V3 |  |  | [`mattermost-config-json-auth-ssrf-tls-security-auditor--g21a--p05`](./projects/mattermost-config-json-auth-ssrf-tls-security-auditor--g21a--p05/README.md) |
+| `20261230-g21a` | P06 | **GitLab Omnibus gitlab.rb 离线安全配置审计器** | C | 真实需求 | V3 |  |  | [`gitlab-rb-auth-tls-ssrf-runner-security-auditor--g21a--p06`](./projects/gitlab-rb-auth-tls-ssrf-runner-security-auditor--g21a--p06/README.md) |
+| `20261230-g21a` | P07 | **n8n .env / config.json 离线安全配置审计器** | C | 真实需求 | V3 |  |  | [`n8n-env-auth-webhook-sandbox-security-auditor--g21a--p07`](./projects/n8n-env-auth-webhook-sandbox-security-auditor--g21a--p07/README.md) |
+| `20261230-g21a` | P08 | **Matrix Synapse homeserver.yaml 离线安全配置审计器** | C | 真实需求 | V3 |  |  | [`matrix-synapse-homeserver-yaml-tls-reg-ssrf-security-auditor--g21a--p08`](./projects/matrix-synapse-homeserver-yaml-tls-reg-ssrf-security-auditor--g21a--p08/README.md) |
+| `20261230-g21a` | P09 | **Jellyfin network.xml 离线安全配置审计器** | C | 真实需求 | V3 |  |  | [`jellyfin-network-xml-https-proxy-auth-security-auditor--g21a--p09`](./projects/jellyfin-network-xml-https-proxy-auth-security-auditor--g21a--p09/README.md) |
+| `20261230-g21a` | P10 | **Lorenz / Rössler / Chen 三维奇异吸引子 RK4 沙盒** | A | 原创体验 | V3 |  |  | [`lorenz-rossler-chen-strange-attractor-rk4-sandbox--g21a--p10`](./projects/lorenz-rossler-chen-strange-attractor-rk4-sandbox--g21a--p10/README.md) |
+| `20261230-g21a` | P11 | **Hidato / Numbrix 哈密顿路径 CSP 求解器工作室** | A | 原创体验 | V3 |  |  | [`hidato-number-path-csp-solver-studio--g21a--p11`](./projects/hidato-number-path-csp-solver-studio--g21a--p11/README.md) |
+| `20261230-g21a` | P12 | **Brusselator Hopf-Turing 反应扩散织机** | B | 原创体验 | V3 |  |  | [`brusselator-hopf-turing-oscillator-pattern-loom--g21a--p12`](./projects/brusselator-hopf-turing-oscillator-pattern-loom--g21a--p12/README.md) |
+| `20261230-g21a` | P13 | **Loop 三角网格细分曲面检查器** | D | 原创体验 | V3 |  |  | [`loop-subdivision-triangle-mesh-inspector--g21a--p13`](./projects/loop-subdivision-triangle-mesh-inspector--g21a--p13/README.md) |
+| `20261230-g21a` | P14 | **TD(0) 与 TD(λ) 资格迹预测仿真器** | E | 原创体验 | V3 |  |  | [`td0-vs-tdlambda-eligibility-traces-prediction-sim--g21a--p14`](./projects/td0-vs-tdlambda-eligibility-traces-prediction-sim--g21a--p14/README.md) |
+| `20261230-g21a` | P15 | **B+ 树分裂删除与范围扫描存储引擎** | G | 原创体验 | V3 |  |  | [`bplus-tree-range-scan-split-merge-engine--g21a--p15`](./projects/bplus-tree-range-scan-split-merge-engine--g21a--p15/README.md) |
+| `20261230-g21a` | P16 | **RFC 7693 BLAKE2s 哈希与密钥 MAC 仿真器** | G | 原创体验 | V3 |  |  | [`blake2s-rfc7693-keyed-mac-hash-sim--g21a--p16`](./projects/blake2s-rfc7693-keyed-mac-hash-sim--g21a--p16/README.md) |
 | `20261230-g2b7` | P01 | **Bearings-Only Maneuvering Target Tracking Benchmark (EKF vs UKF vs Bootstrap PF)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`kalman-vs-particle-tracking-bench--g2b7--p01`](./projects/kalman-vs-particle-tracking-bench--g2b7--p01/README.md) |
 | `20261230-g2b7` | P02 | **Pure-Python BPE vs Unigram LM (EM + Viterbi) Subword Tokenizer Lab** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`bpe-vs-unigram-tokenizer-lab--g2b7--p02`](./projects/bpe-vs-unigram-tokenizer-lab--g2b7--p02/README.md) |
 | `20261230-g2b7` | P03 | **LSM-Tree Compaction Policy & Monkey Optimal Bloom-Filter Simulator** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`lockfree-ring-vs-lsm-compaction-sim--g2b7--p03`](./projects/lockfree-ring-vs-lsm-compaction-sim--g2b7--p03/README.md) |
