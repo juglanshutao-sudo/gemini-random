@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Yajilin 4×4 箭头单环逻辑谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; text-align:center; max-width:560px; }
+  .bar { display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #475569; padding:6px 12px; border-radius:8px; cursor:pointer; }
+  button.active { background:#2563eb; border-color:#60a5fa; }
+  .grid { display:grid; grid-template-columns:repeat(4,74px); gap:4px; background:#334155; padding:6px; border-radius:10px; }
+  .cell { width:74px; height:74px; background:#020617; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:1.25rem; font-weight:700; cursor:pointer; user-select:none; }
+  .clue { background:#1e293b; color:#38bdf8; cursor:default; border:1px solid #475569; }
+  .black { background:#0f172a; border:2px solid #f43f5e; color:#f43f5e; }
+  .loop { background:#064e3b; border:2px solid #10b981; color:#a7f3d0; }
+  .msg { margin-top:12px; font-size:0.9rem; padding:6px 14px; border-radius:999px; background:#1e293b; }
+</style>
+</head>
+<body>
+<h1>Yajilin（箭环）4×4 逻辑谜题实验室</h1>
+<div class="sub">规则：点击空格标记为黑格（■）；黑格不可正交相邻，箭头线索标示该方向黑格总数，所有剩余非线索白格必须构成唯一闭合哈密顿单环。</div>
+<div class="bar">
+  <button id="b0" class="active">谜题 YJ-1 (唯一解)</button>
+  <button id="b1">谜题 YJ-2 (唯一解)</button>
+  <button id="btnReset">清空</button>
+  <button id="btnSolve">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="msg" class="msg">点击空格切换黑格/环格</div>
+<script>
+const ARROWS = { '1,0':'↓', '-1,0':'↑', '0,1':'→', '0,-1':'←' };
+const PUZZLES = [
+  { name:'YJ-1', clues: {'0,1':[1,0,0], '0,3':[1,0,0], '2,1':[-1,0,0]}, solBlacks: ['0,0','0,2','2,2'] },
+  { name:'YJ-2', clues: {'0,1':[1,0,1], '0,2':[1,0,0], '2,2':[-1,0,0]}, solBlacks: ['0,0','0,3','2,1'] }
+];
+let cur = 0, blacks = new Set();
+const gridEl = document.getElementById('grid'), msgEl = document.getElementById('msg');
+
+function isSingleLoop(cells) {
+  if (cells.length < 4 || cells.length % 2 === 1) return false;
+  const set = new Set(cells);
+  const adj = {};
+  for (const k of cells) {
+    const [r, c] = k.split(',').map(Number);
+    adj[k] = [];
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nk = `${r+dr},${c+dc}`;
+      if (set.has(nk)) adj[k].push(nk);
+    }
+    if (adj[k].length < 2) return false;
+  }
+  const start = cells[0], vis = new Set([start]);
+  function dfs(u, depth) {
+    if (depth === cells.length) return adj[u].includes(start);
+    for (const v of adj[u]) {
+      if (!vis.has(v)) {
+        vis.add(v);
+        if (dfs(v, depth + 1)) return true;
+        vis.delete(v);
+      }
+    }
+    return false;
+  }
+  return dfs(start, 1);
+}
+function check() {
+  const P = PUZZLES[cur];
+  for (const bk of blacks) {
+    const [r, c] = bk.split(',').map(Number);
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      if (blacks.has(`${r+dr},${c+dc}`)) { msgEl.textContent = `冲突：黑格 (${r+1},${c+1}) 与相邻黑格正交接触`; return; }
+    }
+  }
+  for (const [ck, [dr, dc, cnt]] of Object.entries(P.clues)) {
+    const [r, c] = ck.split(',').map(Number);
+    let got = 0, nr = r + dr, nc = c + dc;
+    while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+      if (blacks.has(`${nr},${nc}`)) got++;
+      nr += dr; nc += dc;
+    }
+    if (got !== cnt) { msgEl.textContent = `线索 (${r+1},${c+1}) 要求 ${cnt} 个黑格，当前 ${got} 个`; return; }
+  }
+  const loopCells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const k = `${r},${c}`;
+    if (!P.clues[k] && !blacks.has(k)) loopCells.push(k);
+  }
+  if (!isSingleLoop(loopCells)) { msgEl.textContent = `剩余 ${loopCells.length} 个白格无法构成单一闭合环`; return; }
+  msgEl.textContent = `恭喜！${P.name} 黑格约束与 ${loopCells.length} 格单环校验全部通过！`;
+}
+function render() {
+  const P = PUZZLES[cur];
+  gridEl.innerHTML = '';
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const k = `${r},${c}`, div = document.createElement('div');
+    if (P.clues[k]) {
+      const [dr, dc, cnt] = P.clues[k];
+      div.className = 'cell clue';
+      div.textContent = `${cnt}${ARROWS[`${dr},${dc}`]}`;
+    } else if (blacks.has(k)) {
+      div.className = 'cell black';
+      div.textContent = '■';
+      div.onclick = () => { blacks.delete(k); render(); };
+    } else {
+      div.className = 'cell loop';
+      div.textContent = '○';
+      div.onclick = () => { blacks.add(k); render(); };
+    }
+    gridEl.appendChild(div);
+  }
+  check();
+}
+document.getElementById('b0').onclick = () => { cur = 0; blacks = new Set(); b0.classList.add('active'); b1.classList.remove('active'); render(); };
+document.getElementById('b1').onclick = () => { cur = 1; blacks = new Set(); b1.classList.add('active'); b0.classList.remove('active'); render(); };
+document.getElementById('btnReset').onclick = () => { blacks = new Set(); render(); };
+document.getElementById('btnSolve').onclick = () => { blacks = new Set(PUZZLES[cur].solBlacks); render(); };
+render();
+</script>
+</body>
+</html>

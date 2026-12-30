@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 688 / 688，探索 172，真实需求 215）
+## 作品总览（已完成 704 / 704，探索 176，真实需求 220）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -699,3 +699,19 @@
 | P14 | `Hindmarsh-Rose（1984）神经元簇发放混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `hindmarsh-rose-1984-bursting-chaos-lab--gem43n4--p14/` |
 | P15 | `Arnoldi Krylov 矩阵指数作用 exp(tA)v vs 缩放泰勒与 RK4 探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `arnoldi-krylov-expm-action-lab--gem43n4--p15/` |
 | P16 | `Gale-Shapley 延迟接受稳定匹配引擎与阻塞对验证器` | E (经典算法与离散优化交互引擎) | 常规 | V3 | 已完成 | 1 | `gale-shapley-stable-matching-engine--gem43n4--p16/` |
+| P01 | `连字符四次曲线（Ampersand Curve）隐式代数几何工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `ampersand-quartic-curve-studio--gem44p5--p01/` |
+| P02 | `Cundy-Rollett 豆形四次曲线（Bean Curve, 1968）几何工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `bean-curve-1968-quartic-studio--gem44p5--p02/` |
+| P03 | `Four Winds（四风射线）4×4 正交延伸逻辑谜题实验室` | B (唯一解组合逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `four-winds-4x4-ray-puzzle-lab--gem44p5--p03/` |
+| P04 | `Yajilin（矢印林）4×4 箭头计数与单回路谜题实验室` | B (唯一解组合逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `yajilin-4x4-arrow-loop-puzzle-lab--gem44p5--p04/` |
+| P05 | `Miniflux 自托管 RSS 阅读器 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `miniflux-env-rss-reader-sec-auditor--gem44p5--p05/` |
+| P06 | `BookStack 团队文档库 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `bookstack-env-wiki-docs-sec-auditor--gem44p5--p06/` |
+| P07 | `Cal.com 开源日程预约平台 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `calcom-env-scheduling-sec-auditor--gem44p5--p07/` |
+| P08 | `Alt-Svc（RFC 7838 / HTTP/3 QUIC）响应头安全解析与调试器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `alt-svc-http3-quic-header-debugger--gem44p5--p08/` |
+| P09 | `Vallis（1986）厄尔尼诺-南方涛动（ENSO）混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `vallis-1986-elnino-chaos-lab--gem44p5--p09/` |
+| P10 | `Ghost CMS config.production.json 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `ghost-config-json-cms-sec-auditor--gem44p5--p10/` |
+| P11 | `Chebyshev 谱配点法 vs Numerov 四阶差分与 P1 有限元（15 内部自由度 BVP）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `chebyshev-collocation-vs-fd-bvp-lab--gem44p5--p11/` |
+| P12 | `Wynn ε（Shanks）非线性级数加速 vs Levin u 变换与迭代 Aitken（11 项同预算）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `wynn-epsilon-shanks-series-accel-lab--gem44p5--p12/` |
+| P13 | `Neumaier 改进补偿求和 vs Kahan、两两求和与朴素求和（float32）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `kahan-neumaier-compensated-sum-lab--gem44p5--p13/` |
+| P14 | `Pikovsky-Rabinovich（1981）非线性电子振荡器混沌实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `pikovsky-rabinovich-1981-chaos-lab--gem44p5--p14/` |
+| P15 | `Golub-Kahan 双对角化 vs Randomized SVD、子空间迭代与幂迭代（16 次矩阵向量乘）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `golub-kahan-bidiag-vs-power-svd-lab--gem44p5--p15/` |
+| P16 | `Karatsuba 分治多项式乘法引擎与朴素卷积性能基准器` | E (经典算法引擎与零依赖命令行工具) | 常规 | V3 | 已完成 | 1 | `karatsuba-toom-poly-mult-engine--gem44p5--p16/` |

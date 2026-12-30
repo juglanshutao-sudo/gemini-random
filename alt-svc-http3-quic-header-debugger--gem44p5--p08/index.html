@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Alt-Svc / HSTS / HTTP3 Header Security Debugger</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; padding:18px; max-width:880px; margin-inline:auto; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  textarea { width:100%; height:130px; background:#020617; color:#38bdf8; border:1px solid #334155; border-radius:8px; padding:10px; font-family:monospace; font-size:0.88rem; box-sizing:border-box; }
+  .bar { display:flex; gap:10px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #475569; padding:6px 12px; border-radius:8px; cursor:pointer; }
+  .item { padding:10px 12px; border-radius:8px; margin-bottom:8px; background:#1e293b; border-left:4px solid #ef4444; font-size:0.88rem; }
+  .ok { border-left-color:#10b981; }
+  .med { border-left-color:#f59e0b; }
+</style>
+</head>
+<body>
+<h1>Alt-Svc / HTTP/3 QUIC 与传输安全响应头调试器</h1>
+<div class="sub">依据 RFC 7838（Alt-Svc）、RFC 9114（HTTP/3）与 RFC 6797（HSTS）离线解析并审计响应头配置风险（已启用严格 HTML 转义、IPv6 与多行头合并）。</div>
+<textarea id="inp"></textarea>
+<div class="bar">
+  <button id="btnVuln">载入高危样例</button>
+  <button id="btnHard">载入加固样例</button>
+  <button id="btnRun">立即审计</button>
+</div>
+<div id="out"></div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function splitOutsideQuotes(s) {
+  const parts = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"') inQ = !inQ;
+    if (ch === ',' && !inQ) { if (cur.trim()) parts.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
+function parseAuthority(auth) {
+  let host = '', portStr = '';
+  if (auth.startsWith('[')) {
+    const close = auth.indexOf(']');
+    if (close < 0 || auth[close + 1] !== ':') return { ok: false };
+    host = auth.slice(1, close);
+    portStr = auth.slice(close + 2);
+    if (!/^[0-9a-f:.]+$/i.test(host)) return { ok: false };
+  } else {
+    const idx = auth.lastIndexOf(':');
+    if (idx < 0) return { ok: false };
+    host = auth.slice(0, idx);
+    portStr = auth.slice(idx + 1);
+    if (host && !/^[a-z0-9.-]+$/i.test(host)) return { ok: false };
+  }
+  if (!/^\d+$/.test(portStr)) return { ok: false };
+  const port = parseInt(portStr, 10);
+  if (port < 1 || port > 65535) return { ok: false };
+  return { ok: true, host, port };
+}
+function auditHeaders(raw) {
+  const headers = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    headers[k] = headers[k] ? headers[k] + ', ' + v : v;
+  }
+  const findings = [];
+  const add = (rule, sev, msg) => findings.push({ rule, sev, msg });
+
+  const alt = headers['alt-svc'];
+  if (!alt) {
+    add('ALT-000', 'INFO', '未提供 Alt-Svc 响应头。');
+  } else if (alt.toLowerCase() !== 'clear') {
+    const entries = splitOutsideQuotes(alt);
+    for (const ent of entries) {
+      if (ent.toLowerCase() === 'clear') continue;
+      const m = ent.match(/^([a-z0-9._-]+)="([^"]*)"(.*)$/i);
+      if (!m) { add('ALT-001', 'HIGH', `Alt-Svc 条目语法畸形：${ent}`); continue; }
+      const [, proto, authority, params] = m;
+      if (/^h3-(29|27|Q\d+)$/i.test(proto)) {
+        add('ALT-002', 'MEDIUM', `使用了已废弃的 HTTP/3 草案协议标识 ${proto}，建议升级为标准 h3。`);
+      }
+      if (/^http:/i.test(authority)) {
+        add('ALT-003', 'CRITICAL', `Alt-Svc 包含明文协议前缀：${authority}`);
+      } else {
+        const parsed = parseAuthority(authority);
+        if (!parsed.ok) {
+          add('ALT-004', 'HIGH', `Alt-Svc 权威主机或端口非法（需满足 [IPv6]/主机:1-65535）：${authority}`);
+        } else if (parsed.port === 80) {
+          add('ALT-003', 'CRITICAL', `Alt-Svc 指向明文端口 80：${authority}`);
+        }
+      }
+      const maMatch = params.match(/;\s*ma=(\d+)/i);
+      if (maMatch && parseInt(maMatch[1], 10) > 31536000) {
+        add('ALT-005', 'MEDIUM', `Alt-Svc max-age (${maMatch[1]}s) 超过 1 年，可能导致陈旧路由长期缓存。`);
+      }
+    }
+  }
+
+  const hsts = headers['strict-transport-security'];
+  if (!hsts) {
+    add('HSTS-001', 'HIGH', '缺少 Strict-Transport-Security 响应头，存在协议降级风险。');
+  } else {
+    const mm = hsts.match(/max-age=(\d+)/i);
+    if (!mm || parseInt(mm[1], 10) < 31536000) add('HSTS-002', 'MEDIUM', 'HSTS max-age 低于 31536000（1 年）。');
+    if (!/includesubdomains/i.test(hsts)) add('HSTS-003', 'MEDIUM', 'HSTS 未启用 includeSubDomains。');
+  }
+
+  const oac = headers['origin-agent-cluster'];
+  if (oac && oac.trim() !== '?1') add('OAC-001', 'MEDIUM', `Origin-Agent-Cluster 应为结构化布尔值 ?1，当前为 ${oac}。`);
+  return findings;
+}
+
+const VULN_SAMPLE = `Alt-Svc: h3-29=":80"; ma=99999999, malformed-entry
+Strict-Transport-Security: max-age=3600
+Origin-Agent-Cluster: true`;
+const HARD_SAMPLE = `Alt-Svc: h3="[::1]:8080"; ma=86400
+Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+Origin-Agent-Cluster: ?1`;
+
+if (typeof document !== 'undefined') {
+  const inp = document.getElementById('inp'), out = document.getElementById('out');
+  function run() {
+    const res = auditHeaders(inp.value);
+    out.innerHTML = res.length === 0
+      ? '<div class="item ok"><strong>PASS</strong> — 未发现安全风险（0 项告警）。</div>'
+      : res.map(r => `<div class="item ${r.sev==='MEDIUM'?'med':''}"><strong>[${escapeHtml(r.sev)}] ${escapeHtml(r.rule)}</strong>: ${escapeHtml(r.msg)}</div>`).join('');
+  }
+  document.getElementById('btnVuln').onclick = () => { inp.value = VULN_SAMPLE; run(); };
+  document.getElementById('btnHard').onclick = () => { inp.value = HARD_SAMPLE; run(); };
+  document.getElementById('btnRun').onclick = run;
+  inp.value = VULN_SAMPLE; run();
+}
+</script>
+</body>
+</html>
