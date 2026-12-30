@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cassini 卵形线与 Bernoulli 双纽线代数轨迹实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.35rem; margin: 0 0 8px; color: #f472b6; }
+  .panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #1e293b; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; font-size: 0.9rem; }
+  label { display: flex; align-items: center; gap: 6px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; max-width: 100%; }
+  .stats { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Cassini 卵形线与 Bernoulli 双纽线代数轨迹实验室 (|PF₁|·|PF₂| = b²)</h1>
+<div class="panel">
+  <label>半焦距 a: <input id="pa" type="range" min="60" max="150" step="5" value="110"><span id="va">110</span></label>
+  <label>比值 e = b/a: <input id="pe" type="range" min="0.50" max="1.65" step="0.01" value="1.00"><span id="ve">1.00</span></label>
+  <label>测试点角度 θ (°): <input id="pt" type="range" min="0" max="360" step="2" value="30"><span id="vt">30°</span></label>
+  <label><input id="showFamily" type="checkbox" checked> 显示同焦族等值线</label>
+</div>
+<canvas id="cv" width="760" height="540"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const CX = cv.width / 2, CY = cv.height / 2;
+
+function drawCassini(a, b, color, lineWidth) {
+  // Polar equation: r^4 - 2 a^2 r^2 cos(2 theta) + a^4 - b^4 = 0
+  // r^2 = a^2 cos(2t) +/- sqrt(b^4 - a^4 sin^2(2t))
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lineWidth;
+  const N = 720;
+  for (const sign of [1, -1]) {
+    ctx.beginPath();
+    let penDown = false;
+    for (let i = 0; i <= N; i++) {
+      const th = (i / N) * 2 * Math.PI;
+      const c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
+      const disc = b * b * b * b - a * a * a * a * s2 * s2;
+      if (disc < 0) { penDown = false; continue; }
+      const r2 = a * a * c2 + sign * Math.sqrt(disc);
+      if (r2 < 0) { penDown = false; continue; }
+      const r = Math.sqrt(r2);
+      const px = CX + r * Math.cos(th);
+      const py = CY - r * Math.sin(th);
+      if (!penDown) { ctx.moveTo(px, py); penDown = true; }
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+}
+
+function render() {
+  const a = parseFloat(document.getElementById('pa').value);
+  const e = parseFloat(document.getElementById('pe').value);
+  const b = a * e;
+  const deg = parseFloat(document.getElementById('pt').value);
+  const showFamily = document.getElementById('showFamily').checked;
+  document.getElementById('va').textContent = a.toFixed(0);
+  document.getElementById('ve').textContent = e.toFixed(2);
+  document.getElementById('vt').textContent = deg.toFixed(0) + '°';
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // Axes
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, CY); ctx.lineTo(cv.width, CY); ctx.moveTo(CX, 0); ctx.lineTo(CX, cv.height); ctx.stroke();
+
+  if (showFamily) {
+    for (const ratio of [0.7, 0.9, 1.0, 1.15, 1.4142, 1.6]) {
+      drawCassini(a, a * ratio, 'rgba(148,163,184,0.22)', 1);
+    }
+  }
+  drawCassini(a, b, '#f472b6', 2.6);
+
+  // Foci F1(-a,0), F2(+a,0)
+  for (const fx of [CX - a, CX + a]) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(fx, CY, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Sample point on upper branch (clamped to valid angle when e < 1)
+  let th = deg * Math.PI / 180;
+  let c2 = Math.cos(2 * th), s2 = Math.sin(2 * th);
+  let disc = b * b * b * b - a * a * a * a * s2 * s2;
+  let r2 = disc >= 0 ? a * a * c2 + Math.sqrt(disc) : -1;
+  let regime = '';
+  if (Math.abs(e - 1.0) < 0.015) regime = 'Bernoulli 双纽线 (b = a，原点自交)';
+  else if (e < 1.0) regime = '双分离卵形分支 (b < a)';
+  else if (e < Math.SQRT2) regime = '花生形内凹单闭曲线 (a < b < √2 a)';
+  else regime = '严格凸卵形单闭曲线 (b ≥ √2 a)';
+
+  let ptText = '当前角度无实交点';
+  if (r2 >= 0) {
+    const r = Math.sqrt(r2);
+    const x = r * Math.cos(th), y = r * Math.sin(th);
+    const px = CX + x, py = CY - y;
+    const d1 = Math.hypot(x + a, y);
+    const d2 = Math.hypot(x - a, y);
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(CX - a, CY); ctx.lineTo(px, py); ctx.lineTo(CX + a, CY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    ptText = `|PF₁|·|PF₂| = ${(d1 * d2).toFixed(1)} vs b² = ${(b * b).toFixed(1)} (误差 ${Math.abs(d1 * d2 - b * b).toExponential(2)})`;
+  }
+  document.getElementById('stats').textContent = `拓扑形态: ${regime} | ${ptText}`;
+}
+
+['pa', 'pe', 'pt', 'showFamily'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "ssti-jinja2-template-sec-debugger--gem21b8--p08",
+  "batch_id": "20261230-gem-21b8",
+  "name": "Jinja2 服务端模板注入 (SSTI) 离线检测与安全沙箱调试器",
+  "category": "C",
+  "category_name": "安全审计与配置治理",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "交互式离线 Jinja2 SSTI 载荷静态检测与修复对照调试器，涵盖 MRO/魔术属性链、危险内置对象（config/lipsum/cycler/namespace）、字符串拼接绕过、算术探针与沙箱安全渲染建议。",
+  "references": [
+    {
+      "title": "PortSwigger Web Security Academy — Server-Side Template Injection",
+      "url": "https://portswigger.net/web-security/server-side-template-injection"
+    },
+    {
+      "title": "Jinja2 Official Documentation — SandboxedEnvironment",
+      "url": "https://jinja.palletsprojects.com/en/stable/sandbox/"
+    },
+    {
+      "title": "OWASP — Testing for Server-Side Template Injection (WSTG-INPV-18)",
+      "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-Side_Template_Injection"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 320 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-21b8。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #1 发现 MAJOR 漏报：未识别裸 {{ config }} 或 config['SECRET_KEY'] 访问、遗漏 {{ 7+7 }} 与 {{ 7*'7' }} 经典算术/乘法探针、未检测用 ~ 或 + 拼接双下划线魔术属性的绕过载荷。"
+    },
+    {
+      "stage": "V3",
+      "summary": "扩展 SSTI-005（覆盖裸 config 及下标访问）、SSTI-006（检测 ~/+ 字符串拼接魔术属性绕过）与 SSTI-007（覆盖 + 与 7*'7' 探针），Node.js 语法校验 PASS。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "服务端模板注入（SSTI）在 Python/Flask/Jinja2 Web 应用中常导致直接远程代码执行（RCE）或密钥配置泄露，离线载荷审计与安全参数化对照工具可辅助研发与安全评审快速识别高危模板模式。"
+}

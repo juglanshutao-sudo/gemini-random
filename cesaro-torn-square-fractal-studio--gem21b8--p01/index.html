@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cesàro 分形撕裂正方形 L-System 工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.35rem; margin: 0 0 8px; color: #38bdf8; }
+  .panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; background: #1e293b; padding: 10px 16px; border-radius: 10px; margin-bottom: 12px; font-size: 0.9rem; }
+  label { display: flex; align-items: center; gap: 6px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; max-width: 100%; }
+  button, select { background: #38bdf8; color: #0f172a; border: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+  select { background: #334155; color: #f8fafc; }
+  .stats { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; color: #94a3b8; }
+</style>
+</head>
+<body>
+<h1>Cesàro 分形撕裂正方形 (Torn Square) 角度扫描工作室</h1>
+<div class="panel">
+  <label>阶数 n: <input id="order" type="range" min="0" max="6" value="4"><span id="orderVal">4</span></label>
+  <label>折角 α (°): <input id="angle" type="range" min="60" max="88" step="1" value="85"><span id="angleVal">85°</span></label>
+  <label>模式:
+    <select id="mode">
+      <option value="square">封闭撕裂正方形 (4 边)</option>
+      <option value="curve">开放 Cesàro 曲线 (1 边)</option>
+    </select>
+  </label>
+  <label>绘制进度: <input id="prog" type="range" min="5" max="100" value="100"><span id="progVal">100%</span></label>
+  <button id="exportBtn">导出 PNG</button>
+</div>
+<canvas id="cv" width="760" height="580"></canvas>
+<div class="stats" id="stats"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+function buildCesaro(order, angleDeg, mode) {
+  // Generator replaces segment AB with 4 equal segments of ratio r = 1 / (2 * (1 + cos(alpha)))
+  // Turns: +alpha, -2*alpha, +alpha
+  const rad = angleDeg * Math.PI / 180;
+  const r = 1 / (2 * (1 + Math.cos(rad)));
+  let pts = [];
+  let x = 0, y = 0, dir = 0;
+  pts.push([x, y]);
+
+  function recurse(depth, len) {
+    if (depth === 0) {
+      x += len * Math.cos(dir);
+      y += len * Math.sin(dir);
+      pts.push([x, y]);
+      return;
+    }
+    const nl = len * r;
+    recurse(depth - 1, nl);
+    dir += rad;
+    recurse(depth - 1, nl);
+    dir -= 2 * rad;
+    recurse(depth - 1, nl);
+    dir += rad;
+    recurse(depth - 1, nl);
+  }
+
+  if (mode === 'square') {
+    for (let s = 0; s < 4; s++) {
+      recurse(order, 1.0);
+      dir -= Math.PI / 2;
+    }
+  } else {
+    recurse(order, 1.0);
+  }
+  return { pts, r };
+}
+
+function render() {
+  const order = parseInt(document.getElementById('order').value, 10);
+  const angleDeg = parseInt(document.getElementById('angle').value, 10);
+  const mode = document.getElementById('mode').value;
+  const prog = parseInt(document.getElementById('prog').value, 10);
+  document.getElementById('orderVal').textContent = order;
+  document.getElementById('angleVal').textContent = angleDeg + '°';
+  document.getElementById('progVal').textContent = prog + '%';
+
+  const { pts, r } = buildCesaro(order, angleDeg, mode);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [px, py] of pts) {
+    if (px < minX) minX = px;
+    if (px > maxX) maxX = px;
+    if (py < minY) minY = py;
+    if (py > maxY) maxY = py;
+  }
+  const pad = 34;
+  const scale = Math.min((cv.width - 2 * pad) / Math.max(maxX - minX, 1e-6), (cv.height - 2 * pad) / Math.max(maxY - minY, 1e-6));
+  const ox = (cv.width - (maxX - minX) * scale) / 2 - minX * scale;
+  const oy = (cv.height - (maxY - minY) * scale) / 2 - minY * scale;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const totalSegs = pts.length - 1;
+  const drawSegs = Math.max(1, Math.floor(totalSegs * prog / 100));
+  const batch = Math.max(1, Math.floor(drawSegs / 240));
+  ctx.lineWidth = order >= 5 ? 1.0 : 1.6;
+
+  for (let i = 0; i < drawSegs; i += batch) {
+    const end = Math.min(drawSegs, i + batch);
+    const hue = 190 + (i / totalSegs) * 140;
+    ctx.strokeStyle = `hsl(${hue.toFixed(1)}, 85%, 62%)`;
+    ctx.beginPath();
+    ctx.moveTo(pts[i][0] * scale + ox, cv.height - (pts[i][1] * scale + oy));
+    for (let j = i + 1; j <= end; j++) {
+      ctx.lineTo(pts[j][0] * scale + ox, cv.height - (pts[j][1] * scale + oy));
+    }
+    ctx.stroke();
+  }
+
+  const dimH = Math.log(4) / Math.log(1 / r);
+  const relLen = Math.pow(4 * r, order);
+  document.getElementById('stats').textContent =
+    `段数: ${totalSegs.toLocaleString()} | 缩放比 r = ${r.toFixed(4)} | Hausdorff 维数 D = ln(4)/ln(1/r) = ${dimH.toFixed(4)} | 相对长度 = ${relLen.toFixed(2)}×`;
+}
+
+['order', 'angle', 'mode', 'prog'].forEach(id => document.getElementById(id).addEventListener('input', render));
+document.getElementById('exportBtn').addEventListener('click', () => {
+  const order = document.getElementById('order').value;
+  const angle = document.getElementById('angle').value;
+  const mode = document.getElementById('mode').value;
+  const a = document.createElement('a');
+  a.download = `cesaro-${mode}-n${order}-a${angle}.png`;
+  a.href = cv.toDataURL('image/png');
+  a.click();
+});
+render();
+</script>
+</body>
+</html>

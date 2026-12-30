@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Dominosa 多米诺骨牌唯一铺砌逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { font-size: 1.35rem; color: #34d399; margin: 0 0 8px; }
+  .bar { display: flex; gap: 10px; margin-bottom: 14px; align-items: center; }
+  button, select { background: #334155; color: #f8fafc; border: 1px solid #475569; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  .board { display: grid; grid-template-columns: repeat(5, 64px); grid-template-rows: repeat(4, 64px); gap: 4px; background: #1e293b; padding: 10px; border-radius: 10px; }
+  .cell { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 700; background: #0f172a; border: 2px solid #475569; border-radius: 8px; cursor: pointer; user-select: none; }
+  .cell.selected { border-color: #fbbf24; background: #1e293b; }
+  .cell.paired { background: #064e3b; border-color: #34d399; }
+  .cell.dup { background: #7f1d1d; border-color: #ef4444; }
+  .legend { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; color: #94a3b8; }
+  .status { margin-top: 8px; font-size: 0.92rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Dominosa 4×5（将 0–3 全套 10 张多米诺骨牌无重复铺满棋盘）</h1>
+<div class="bar">
+  <select id="puzSel">
+    <option value="0">关卡 1（4×5 唯一解已穷举认证）</option>
+    <option value="1">关卡 2（4×5 唯一解已穷举认证）</option>
+  </select>
+  <button id="solveBtn">显示唯一解</button>
+  <button id="resetBtn">重置棋盘</button>
+</div>
+<div class="board" id="board"></div>
+<div class="legend" id="legend"></div>
+<div class="status" id="status">依次点击两个相邻格子配对为一张多米诺骨牌；点击已配对格子可拆解。</div>
+<script>
+const PUZZLES = [
+  {
+    grid: [
+      [1, 3, 0, 2, 3],
+      [2, 1, 2, 0, 0],
+      [3, 1, 2, 3, 0],
+      [3, 1, 0, 1, 2]
+    ],
+    solution: [
+      [[0,0],[1,0]], [[0,1],[0,2]], [[0,3],[0,4]], [[1,1],[2,1]], [[1,2],[2,2]],
+      [[1,3],[1,4]], [[2,0],[3,0]], [[2,3],[3,3]], [[2,4],[3,4]], [[3,1],[3,2]]
+    ]
+  },
+  {
+    grid: [
+      [1, 3, 3, 1, 1],
+      [2, 2, 0, 0, 3],
+      [0, 0, 3, 1, 3],
+      [2, 1, 2, 0, 2]
+    ],
+    solution: [
+      [[0,0],[0,1]], [[0,2],[1,2]], [[0,3],[0,4]], [[1,0],[1,1]], [[1,3],[2,3]],
+      [[1,4],[2,4]], [[2,0],[2,1]], [[2,2],[3,2]], [[3,0],[3,1]], [[3,3],[3,4]]
+    ]
+  }
+];
+
+let curIdx = 0;
+let pairs = [];
+let selected = null;
+
+function domKey(a, b) { return a <= b ? `${a}-${b}` : `${b}-${a}`; }
+
+function initPuzzle(idx) {
+  curIdx = idx;
+  pairs = [];
+  selected = null;
+  render();
+}
+
+function findPairOf(r, c) {
+  return pairs.findIndex(([[r1, c1], [r2, c2]]) => (r1 === r && c1 === c) || (r2 === r && c2 === c));
+}
+
+function handleCellClick(r, c) {
+  const existing = findPairOf(r, c);
+  if (existing !== -1) {
+    pairs.splice(existing, 1);
+    selected = null;
+    render();
+    return;
+  }
+  if (!selected) {
+    selected = [r, c];
+    render();
+    return;
+  }
+  const [sr, sc] = selected;
+  if (sr === r && sc === c) {
+    selected = null;
+  } else if (Math.abs(sr - r) + Math.abs(sc - c) === 1) {
+    pairs.push([[sr, sc], [r, c]]);
+    selected = null;
+  } else {
+    selected = [r, c];
+  }
+  render();
+}
+
+function render() {
+  const { grid } = PUZZLES[curIdx];
+  const R = grid.length, C = grid[0].length;
+  const counts = {};
+  for (const [[r1, c1], [r2, c2]] of pairs) {
+    const k = domKey(grid[r1][c1], grid[r2][c2]);
+    counts[k] = (counts[k] || 0) + 1;
+  }
+
+  const boardEl = document.getElementById('board');
+  boardEl.textContent = '';
+  for (let r = 0; r < R; r++) {
+    for (let c = 0; c < C; c++) {
+      const cell = document.createElement('div');
+      let cls = 'cell';
+      const pi = findPairOf(r, c);
+      if (pi !== -1) {
+        const [[r1, c1], [r2, c2]] = pairs[pi];
+        const k = domKey(grid[r1][c1], grid[r2][c2]);
+        cls += counts[k] > 1 ? ' dup' : ' paired';
+      } else if (selected && selected[0] === r && selected[1] === c) {
+        cls += ' selected';
+      }
+      cell.className = cls;
+      cell.textContent = grid[r][c];
+      cell.addEventListener('click', () => handleCellClick(r, c));
+      boardEl.appendChild(cell);
+    }
+  }
+
+  const allKeys = [];
+  for (let i = 0; i <= 3; i++) for (let j = i; j <= 3; j++) allKeys.push(`${i}-${j}`);
+  const dupKeys = allKeys.filter(k => (counts[k] || 0) > 1);
+  const usedCount = allKeys.filter(k => (counts[k] || 0) === 1).length;
+  document.getElementById('legend').textContent = '已用骨牌: ' + allKeys.map(k => (counts[k] ? `[${k}×${counts[k]}]` : k)).join(' ');
+  const st = document.getElementById('status');
+  if (pairs.length === 10 && usedCount === 10 && dupKeys.length === 0) {
+    st.textContent = '恭喜！全部 10 张 0–3 多米诺骨牌无重复铺满棋盘（唯一解达成）。';
+  } else if (dupKeys.length > 0) {
+    st.textContent = `存在重复骨牌: ${dupKeys.join(', ')}，请点击红色骨牌拆解重试。`;
+  } else {
+    st.textContent = `已配对 ${pairs.length}/10 张骨牌。依次点击两个相邻格子配对，点击已配对格子可拆解。`;
+  }
+}
+
+document.getElementById('puzSel').addEventListener('change', e => initPuzzle(parseInt(e.target.value, 10)));
+document.getElementById('resetBtn').addEventListener('click', () => initPuzzle(curIdx));
+document.getElementById('solveBtn').addEventListener('click', () => {
+  pairs = PUZZLES[curIdx].solution.map(p => [[p[0][0], p[0][1]], [p[1][0], p[1][1]]]);
+  selected = null;
+  render();
+});
+initPuzzle(0);
+</script>
+</body>
+</html>
