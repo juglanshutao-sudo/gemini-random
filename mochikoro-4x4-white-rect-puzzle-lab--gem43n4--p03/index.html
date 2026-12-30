@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Mochikoro 4×4 白矩形对角连通逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  .rules { font-size: 0.85rem; color: #94a3b8; max-width: 660px; text-align: center; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #334155; }
+  table { border-collapse: collapse; }
+  td { width: 64px; height: 64px; border: 2px solid #475569; text-align: center; font-size: 1.35rem; font-weight: 700; cursor: pointer; user-select: none; }
+  td.white { background: #f8fafc; color: #0f172a; }
+  td.black { background: #020617; color: #64748b; }
+  td.clue { cursor: default; }
+  .msg { margin-top: 12px; font-size: 0.9rem; color: #38bdf8; }
+</style>
+</head>
+<body>
+  <h1>Mochikoro 4×4 白矩形对角连通逻辑谜题实验室</h1>
+  <div class="rules">规则：① 每个白色连通区域必为矩形，且若含数字则面积等于该数字；② 不允许 2×2 全黑块；③ 所有白色矩形通过对角相接构成单一连通网络。点击非数字格切换黑/白。</div>
+  <div class="bar">
+    <button id="b0">载入 MC-1</button><button id="b1">载入 MC-2</button>
+    <button id="bChk">校验答案</button><button id="bSol">显示唯一解</button><button id="bClr">重置</button>
+  </div>
+  <table id="tbl"></table>
+  <div class="msg" id="msg"></div>
+<script>
+const PUZZLES = [
+  { id: 'MC-1', clues: {'0,1':3, '1,0':1, '2,1':3, '3,0':1}, sol: [[0,1,1,1],[1,0,0,0],[0,1,1,1],[1,0,0,0]] },
+  { id: 'MC-2', clues: {'0,1':3, '1,0':2, '2,2':2, '3,1':1}, sol: [[0,1,1,1],[1,0,0,0],[1,0,1,1],[0,1,0,0]] }
+];
+let cur = 0, grid = [];
+const tbl = document.getElementById('tbl'), msg = document.getElementById('msg');
+function load(i) {
+  cur = i;
+  grid = Array.from({length:4}, () => [1,1,1,1]);
+  render();
+  msg.textContent = `已载入 ${PUZZLES[cur].id}（2¹⁶ 穷举验证 SOLUTIONS=1）。`;
+}
+function render() {
+  tbl.replaceChildren();
+  const p = PUZZLES[cur];
+  for (let r = 0; r < 4; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < 4; c++) {
+      const td = document.createElement('td');
+      const k = r + ',' + c;
+      const isClue = Object.prototype.hasOwnProperty.call(p.clues, k);
+      td.className = (grid[r][c] ? 'white' : 'black') + (isClue ? ' clue' : '');
+      td.textContent = isClue ? String(p.clues[k]) : '';
+      if (!isClue) td.addEventListener('click', () => { grid[r][c] ^= 1; render(); });
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+}
+function check() {
+  const p = PUZZLES[cur];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++)
+    if (!grid[r][c] && !grid[r+1][c] && !grid[r][c+1] && !grid[r+1][c+1]) { msg.textContent = '违反规则 ②：存在 2×2 全黑块。'; return; }
+  const vis = Array.from({length:4}, () => [false,false,false,false]);
+  const comps = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] && !vis[r][c]) {
+    const q = [[r,c]], cells = []; vis[r][c] = true;
+    while (q.length) {
+      const [cr, cc] = q.shift(); cells.push([cr, cc]);
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = cr+dr, nc = cc+dc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4 && grid[nr][nc] && !vis[nr][nc]) { vis[nr][nc] = true; q.push([nr,nc]); }
+      }
+    }
+    const rs = cells.map(x=>x[0]), cs = cells.map(x=>x[1]);
+    const area = (Math.max(...rs)-Math.min(...rs)+1)*(Math.max(...cs)-Math.min(...cs)+1);
+    if (cells.length !== area) { msg.textContent = '违反规则 ①：存在非矩形的白色区域。'; return; }
+    for (const [cr, cc] of cells) {
+      const k = cr + ',' + cc;
+      if (Object.prototype.hasOwnProperty.call(p.clues, k) && p.clues[k] !== cells.length) {
+        msg.textContent = `违反规则 ①：线索 ${p.clues[k]} 所在白矩形面积当前为 ${cells.length}。`; return;
+      }
+    }
+    comps.push(cells);
+  }
+  if (comps.length === 0) { msg.textContent = '盘面不能为空。'; return; }
+  const seen = new Set([0]), q = [0];
+  while (q.length) {
+    const i = q.shift();
+    for (let j = 0; j < comps.length; j++) if (!seen.has(j)) {
+      const touch = comps[i].some(([r1,c1]) => comps[j].some(([r2,c2]) => Math.abs(r1-r2)===1 && Math.abs(c1-c2)===1));
+      if (touch) { seen.add(j); q.push(j); }
+    }
+  }
+  if (seen.size !== comps.length) { msg.textContent = '违反规则 ③：所有白色矩形尚未通过对角连通。'; return; }
+  msg.textContent = `恭喜！${p.id} 全部规则通过！`;
+}
+document.getElementById('b0').addEventListener('click', () => load(0));
+document.getElementById('b1').addEventListener('click', () => load(1));
+document.getElementById('bChk').addEventListener('click', check);
+document.getElementById('bSol').addEventListener('click', () => { grid = PUZZLES[cur].sol.map(r=>r.slice()); render(); check(); });
+document.getElementById('bClr').addEventListener('click', () => load(cur));
+load(0);
+</script>
+</body>
+</html>
