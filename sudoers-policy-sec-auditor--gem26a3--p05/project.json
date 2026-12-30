@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "sudoers-policy-sec-auditor--gem26a3--p05",
+  "batch_id": "20261230-gem-26a3",
+  "name": "Linux sudoers 权限提升与 GTFOBins 安全策略审计器",
+  "category": "C",
+  "category_name": "真实运维安全与配置合规审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "sudoers_auditor.py",
+  "summary": "离线审计 /etc/sudoers 配置中的 8 类高危提权风险（!env_reset、LD_PRELOAD env_keep、!authenticate、NOPASSWD: ALL、通配符注入、GTFOBins 无 NOEXEC、不安全 #includedir 与相对路径），支持续行拼接、Cmnd_Alias 展开与逐段 NOEXEC 追踪。",
+  "references": [
+    {
+      "title": "sudoers(5) Manual — Sudo Project",
+      "url": "https://www.sudo.ws/docs/man/sudoers.man/"
+    },
+    {
+      "title": "GTFOBins — Curated list of Unix binaries for privilege escalation",
+      "url": "https://gtfobins.github.io/"
+    },
+    {
+      "title": "CIS Linux Distribution Independent Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/distribution_independent_linux"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "零重叠立项查重与 lab/coordination 协调登记"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心算法/交互页面/自测脚本与 12 种子基准实验及图表视觉检查"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立子智能体只读代码与方法学审计"
+    },
+    {
+      "stage": "V3",
+      "note": "独立评审 #2 发现 2 个 MAJOR（env_keep -= 误报与反斜杠续行漏报）及 2 个 MINOR（逐段 NOEXEC 与 Cmnd_Alias 展开）；V3 已全部修复并新增回归自测，--self-test 100% PASS。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "真实运维安全高频痛点：企业 Linux 主机配置 sudoers 时误放行 NOPASSWD: ALL、通配符或 vim/less/awk 等 GTFOBins 可直接导致本地提权（CVE/红队常见入口），CI/CD 急需零依赖静态审计。"
+}

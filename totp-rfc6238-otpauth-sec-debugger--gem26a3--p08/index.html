@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>TOTP (RFC 6238) 与 otpauth:// URI 安全调试器</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; padding:24px; max-width:860px; margin-inline:auto; }
+  h1 { font-size:20px; color:#38bdf8; margin-top:0; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+  label { font-size:13px; color:#94a3b8; display:block; margin-bottom:4px; }
+  input, select { width:100%; box-sizing:border-box; padding:8px 10px; background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:6px; font-family:ui-monospace,monospace; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; margin-bottom:14px; }
+  .code { font-size:32px; font-weight:700; letter-spacing:4px; color:#34d399; font-family:ui-monospace,monospace; }
+  .finding { padding:8px 10px; border-radius:6px; margin-top:8px; font-size:13px; }
+  .HIGH { background:#450a0a; border-left:4px solid #ef4444; }
+  .MEDIUM { background:#451a03; border-left:4px solid #f59e0b; }
+  .OK { background:#064e3b; border-left:4px solid #10b981; }
+</style>
+</head>
+<body>
+<h1>TOTP (RFC 6238 / RFC 4226) 与 otpauth:// 安全审计调试台</h1>
+<div class="card">
+  <label>otpauth:// URI（支持解析并审计密钥熵、算法、位数与周期）</label>
+  <input id="uri" value="otpauth://totp/Example:alice@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Example&algorithm=SHA1&digits=8&period=30">
+</div>
+<div class="grid">
+  <div>
+    <label>Unix 时间戳 T（默认 59 对应 RFC 6238 官方测试向量）</label>
+    <input id="ts" type="number" value="59">
+  </div>
+  <div>
+    <label>当前生成 TOTP 验证码</label>
+    <div id="otpOut" class="code">--------</div>
+  </div>
+</div>
+<div class="card">
+  <strong>安全审计发现</strong>
+  <div id="auditOut"></div>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+function base32Decode(str) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = str.toUpperCase().replace(/=+$/, '').replace(/\s+/g, '');
+  let bits = 0, val = 0;
+  const out = [];
+  for (const ch of clean) {
+    const idx = alpha.indexOf(ch);
+    if (idx === -1) throw new Error('Invalid Base32 char: ' + ch);
+    val = (val << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((val >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
+}
+
+function sha1(bytes) {
+  const ml = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(paddedLen - 8, Math.floor(ml / 0x100000000), false);
+  dv.setUint32(paddedLen - 4, ml >>> 0, false);
+
+  let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+  const w = new Uint32Array(80);
+  const rotl = (x, n) => ((x << n) | (x >>> (32 - n))) >>> 0;
+
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 80; i++) w[i] = rotl(w[i-3] ^ w[i-8] ^ w[i-14] ^ w[i-16], 1);
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let i = 0; i < 80; i++) {
+      let f, k;
+      if (i < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+      else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const temp = (rotl(a, 5) + f + e + k + w[i]) >>> 0;
+      e = d; d = c; c = rotl(b, 30); b = a; a = temp;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = new Uint8Array(20);
+  const odv = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4].forEach((h, i) => odv.setUint32(i * 4, h, false));
+  return out;
+}
+
+function sha256(bytes) {
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  const ml = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes); buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(paddedLen - 8, Math.floor(ml / 0x100000000), false);
+  dv.setUint32(paddedLen - 4, ml >>> 0, false);
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i-15], 7) ^ rotr(w[i-15], 18) ^ (w[i-15] >>> 3);
+      const s1 = rotr(w[i-2], 17) ^ rotr(w[i-2], 19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ ((~e) & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+    H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+  }
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  H.forEach((v, i) => odv.setUint32(i * 4, v, false));
+  return out;
+}
+
+function hmac(hashFn, keyBytes, msgBytes) {
+  let key = keyBytes.length > 64 ? hashFn(keyBytes) : keyBytes;
+  const ipad = new Uint8Array(64 + msgBytes.length);
+  const opad = new Uint8Array(64 + (hashFn === sha1 ? 20 : 32));
+  for (let i = 0; i < 64; i++) {
+    const kb = i < key.length ? key[i] : 0;
+    ipad[i] = kb ^ 0x36;
+    opad[i] = kb ^ 0x5c;
+  }
+  ipad.set(msgBytes, 64);
+  const inner = hashFn(ipad);
+  opad.set(inner, 64);
+  return hashFn(opad);
+}
+
+function generateTOTP(secretBytes, timestampSec, period, digits, algo) {
+  if (algo !== 'SHA1' && algo !== 'SHA256') throw new Error(`不支持的 HMAC 算法: ${algo}`);
+  if (!Number.isInteger(period) || period <= 0) throw new Error(`非法 period: ${period}`);
+  if (!Number.isInteger(digits) || digits < 6 || digits > 8) throw new Error(`非法 digits: ${digits}`);
+  const counter = Math.floor(timestampSec / period);
+  const msg = new Uint8Array(8);
+  const dv = new DataView(msg.buffer);
+  dv.setUint32(0, Math.floor(counter / 0x100000000), false);
+  dv.setUint32(4, counter >>> 0, false);
+  const digest = hmac(algo === 'SHA256' ? sha256 : sha1, secretBytes, msg);
+  const off = digest[digest.length - 1] & 0x0f;
+  const bin = ((digest[off] & 0x7f) << 24) | (digest[off+1] << 16) | (digest[off+2] << 8) | digest[off+3];
+  return String(bin % Math.pow(10, digits)).padStart(digits, '0');
+}
+
+function runAudit() {
+  const raw = document.getElementById('uri').value.trim();
+  const ts = Number(document.getElementById('ts').value) || 0;
+  const findings = [];
+  try {
+    if (!raw.startsWith('otpauth://')) throw new Error('URI 必须以 otpauth:// 开头');
+    const url = new URL(raw);
+    const secretB32 = url.searchParams.get('secret') || '';
+    const algo = (url.searchParams.get('algorithm') || 'SHA1').toUpperCase();
+    const digitsRaw = url.searchParams.get('digits') ?? '6';
+    const periodRaw = url.searchParams.get('period') ?? '30';
+    const digits = /^\d+$/.test(digitsRaw) ? Number(digitsRaw) : NaN;
+    const period = /^-?\d+$/.test(periodRaw) ? Number(periodRaw) : NaN;
+    const issuer = url.searchParams.get('issuer') || '';
+
+    const keyBytes = base32Decode(secretB32);
+    const entropyBits = keyBytes.length * 8;
+    if (entropyBits < 128) findings.push({sev:'HIGH', msg:`密钥熵不足（${entropyBits} bits < RFC 4226 建议的 128 bits），建议升级至 >=160 bits。`});
+    if (algo === 'SHA1') findings.push({sev:'MEDIUM', msg:'使用传统 HMAC-SHA1（虽然多数客户端默认兼容，但高敏场景建议支持 SHA256）。'});
+    else if (algo === 'SHA512') findings.push({sev:'MEDIUM', msg:'SHA512 符合 RFC 6238，但本离线纯 JS 调试器仅计算 SHA1/SHA256，已拒绝静默回退。'});
+    else if (algo !== 'SHA256') findings.push({sev:'HIGH', msg:`非法或不安全算法 "${algo}"（RFC 6238 仅允许 SHA1/SHA256/SHA512），已拒绝计算。`});
+    if (!Number.isInteger(digits) || digits < 6 || digits > 8) findings.push({sev:'HIGH', msg:`非法 digits="${digitsRaw}"（RFC 6238 要求 6~8 位整数）。`});
+    if (!Number.isInteger(period) || period <= 0) findings.push({sev:'HIGH', msg:`非法 period="${periodRaw}"（必须为正整数秒）。`});
+    else if (period < 15 || period > 60) findings.push({sev:'MEDIUM', msg:`period=${period}s 偏离标准 30s 窗口，可能放大重放面或导致时钟漂移失败。`});
+    if (!issuer) findings.push({sev:'MEDIUM', msg:'缺少 issuer 参数，易在认证器客户端引发账号混淆与钓鱼风险。'});
+
+    if ((algo === 'SHA1' || algo === 'SHA256') && Number.isInteger(digits) && digits >= 6 && digits <= 8 && Number.isInteger(period) && period > 0) {
+      const otp = generateTOTP(keyBytes, ts, period, digits, algo);
+      document.getElementById('otpOut').textContent = otp;
+    } else {
+      document.getElementById('otpOut').textContent = 'UNSUPPORTED / INVALID';
+    }
+    if (findings.length === 0) findings.push({sev:'OK', msg:`所有参数安全（密钥熵 ${entropyBits} bits，${algo}，${digits} 位，${period}s）。`});
+  } catch (e) {
+    document.getElementById('otpOut').textContent = 'ERROR';
+    findings.push({sev:'HIGH', msg:'解析失败: ' + e.message});
+  }
+  document.getElementById('auditOut').innerHTML = findings.map(f =>
+    `<div class="finding ${escapeHtml(f.sev)}"><strong>[${escapeHtml(f.sev)}]</strong> ${escapeHtml(f.msg)}</div>`
+  ).join('');
+}
+document.getElementById('uri').addEventListener('input', runAudit);
+document.getElementById('ts').addEventListener('input', runAudit);
+runAudit();
+</script>
+</body>
+</html>

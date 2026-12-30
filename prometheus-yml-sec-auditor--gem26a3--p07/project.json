@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "prometheus-yml-sec-auditor--gem26a3--p07",
+  "batch_id": "20261230-gem-26a3",
+  "name": "Prometheus prometheus.yml 凭据泄露与 TLS 安全审计器",
+  "category": "C",
+  "category_name": "真实运维安全与配置合规审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "prometheus_auditor.py",
+  "summary": "离线审计 prometheus.yml 中的 7 类安全与可靠性隐患（insecure_skip_verify、内联 bearer_token/password/authorization.credentials、明文 HTTP 传凭据、http:// remote_write/read、过大 scrape_timeout 支持 ms/s/m/h）。",
+  "references": [
+    {
+      "title": "Prometheus Configuration Documentation",
+      "url": "https://prometheus.io/docs/prometheus/latest/configuration/configuration/"
+    },
+    {
+      "title": "Prometheus Security Model",
+      "url": "https://prometheus.io/docs/operating/security/"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "零重叠立项查重与 lab/coordination 协调登记"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心算法/交互页面/自测脚本与 12 种子基准实验及图表视觉检查"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立子智能体只读代码与方法学审计"
+    },
+    {
+      "stage": "V3",
+      "note": "独立评审 #2 发现 1 个 CRITICAL（https:// remote_write 配 password_file 误报 PROM-004）、1 个 MAJOR（遗漏 authorization.credentials）及 2 个 MINOR；V3 已修复块级 scheme 追踪与新规则 PROM-007，--self-test PASS。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "真实可观测性安全需求：Prometheus 配置文件常在 GitOps 仓库中误提交内联 bearer_token/authorization.credentials 或关闭 TLS 校验，导致监控凭据泄露。"
+}

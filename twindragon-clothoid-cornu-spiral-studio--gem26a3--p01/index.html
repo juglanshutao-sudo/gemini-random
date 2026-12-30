@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Twindragon 分形与欧拉回旋线（Cornu Spiral）工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; min-height:100vh; }
+  aside { width:320px; padding:18px; background:#1e293b; border-right:1px solid #334155; display:flex; flex-direction:column; gap:12px; }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; }
+  h1 { font-size:17px; margin:0; color:#38bdf8; }
+  label { font-size:13px; display:flex; justify-content:space-between; color:#cbd5e1; }
+  input[type=range], select { width:100%; margin-top:4px; }
+  .card { background:#0f172a; border:1px solid #334155; border-radius:8px; padding:10px 12px; font-size:12.5px; line-height:1.55; }
+  .val { color:#fbbf24; font-weight:600; font-family:ui-monospace,monospace; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Twindragon &amp; Cornu Spiral</h1>
+  <div>
+    <label>可视化模式</label>
+    <select id="mode">
+      <option value="twindragon">Davis-Knuth 双龙分形 (Twindragon)</option>
+      <option value="clothoid">欧拉回旋线 / 科尔尼螺线 (Clothoid)</option>
+    </select>
+  </div>
+  <div id="ctrlTwin">
+    <label>迭代深度 n <span id="vDepth" class="val">11</span></label>
+    <input id="depth" type="range" min="4" max="14" step="1" value="11">
+  </div>
+  <div id="ctrlCloth" style="display:none">
+    <label>参数上限 t_max <span id="vTmax" class="val">4.5</span></label>
+    <input id="tmax" type="range" min="1.0" max="6.0" step="0.1" value="4.5">
+  </div>
+  <div class="card" id="metrics"></div>
+</aside>
+<main>
+  <canvas id="cv" width="720" height="620"></canvas>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const modeEl = document.getElementById('mode');
+const depthEl = document.getElementById('depth');
+const tmaxEl = document.getElementById('tmax');
+const metricsEl = document.getElementById('metrics');
+
+function dragonTurns(n) {
+  let seq = [];
+  for (let i = 0; i < n; i++) {
+    const rev = [];
+    for (let j = seq.length - 1; j >= 0; j--) rev.push(-seq[j]);
+    seq = seq.concat([1], rev);
+  }
+  return seq;
+}
+
+function buildDragonPoints(n, flip) {
+  const turns = dragonTurns(n);
+  const step = Math.pow(Math.SQRT1_2, n);
+  let x = flip ? 1 : 0, y = 0;
+  let ang = flip ? Math.PI - n * Math.PI / 4 : -n * Math.PI / 4;
+  const pts = [[x, y]];
+  for (let i = 0; i <= turns.length; i++) {
+    x += step * Math.cos(ang);
+    y += step * Math.sin(ang);
+    pts.push([x, y]);
+    if (i < turns.length) ang += turns[i] * Math.PI / 2;
+  }
+  return pts;
+}
+
+function drawTwindragon(n) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const p1 = buildDragonPoints(n, false);
+  const p2 = buildDragonPoints(n, true);
+  const scale = 320, cx = cv.width * 0.36, cy = cv.height * 0.52;
+  function strokePath(pts, color) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const sx = cx + pts[i][0] * scale;
+      const sy = cy - pts[i][1] * scale;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = n > 11 ? 1.0 : 1.6;
+    ctx.stroke();
+  }
+  strokePath(p1, '#38bdf8');
+  strokePath(p2, '#f59e0b');
+  const segs = 2 * Math.pow(2, n);
+  const dim = 1.523627086;
+  metricsEl.innerHTML =
+    '<div><strong>Davis-Knuth 双龙分形</strong></div>' +
+    '<div>基数复平面表示: b = -1 + i</div>' +
+    '<div>总线段数: <span class="val">' + segs + '</span></div>' +
+    '<div>精确覆盖面积: <span class="val">1.0000</span> (可无缝铺满平面)</div>' +
+    '<div>边界豪斯多夫维数: <span class="val">' + dim.toFixed(6) + '</span></div>';
+}
+
+function fresnelPair(t) {
+  const N = Math.max(200, Math.ceil(24 * t * t) * 2);
+  const h = t / N;
+  let cSum = 0, sSum = 0;
+  for (let i = 0; i <= N; i++) {
+    const u = i * h;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    const arg = 0.5 * Math.PI * u * u;
+    cSum += w * Math.cos(arg);
+    sSum += w * Math.sin(arg);
+  }
+  return [cSum * h / 3, sSum * h / 3];
+}
+
+function drawClothoid(tmax) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 360;
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+
+  const samples = 600;
+  ctx.beginPath();
+  for (let i = -samples; i <= samples; i++) {
+    const t = (i / samples) * tmax;
+    const [x, y] = fresnelPair(t);
+    const sx = cx + x * sc, sy = cy - y * sc;
+    if (i === -samples) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  for (const sgn of [-1, 1]) {
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(cx + sgn * 0.5 * sc, cy - sgn * 0.5 * sc, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const [cEnd, sEnd] = fresnelPair(tmax);
+  const kappa = Math.PI * tmax;
+  metricsEl.innerHTML =
+    '<div><strong>欧拉回旋线 (Cornu Spiral)</strong></div>' +
+    '<div>末端 C(t_max): <span class="val">' + cEnd.toFixed(5) + '</span></div>' +
+    '<div>末端 S(t_max): <span class="val">' + sEnd.toFixed(5) + '</span></div>' +
+    '<div>渐近焦点: <span class="val">±(0.50000, 0.50000)</span></div>' +
+    '<div>末端线性曲率 κ = πt: <span class="val">' + kappa.toFixed(3) + '</span></div>';
+}
+
+function render() {
+  const m = modeEl.value;
+  document.getElementById('ctrlTwin').style.display = m === 'twindragon' ? 'block' : 'none';
+  document.getElementById('ctrlCloth').style.display = m === 'clothoid' ? 'block' : 'none';
+  document.getElementById('vDepth').textContent = depthEl.value;
+  document.getElementById('vTmax').textContent = Number(tmaxEl.value).toFixed(1);
+  if (m === 'twindragon') drawTwindragon(Number(depthEl.value));
+  else drawClothoid(Number(tmaxEl.value));
+}
+modeEl.addEventListener('change', render);
+depthEl.addEventListener('input', render);
+tmaxEl.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>
