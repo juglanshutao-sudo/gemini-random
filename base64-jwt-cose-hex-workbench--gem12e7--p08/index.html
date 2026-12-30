@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Offline Binary, Hexdump, Base64URL &amp; Checksum Workbench</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111c33; --fg:#e2e8f0; --muted:#94a3b8; --accent:#22d3ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; max-width:1040px; margin-inline:auto; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:0.88rem; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
+  .card { background:var(--panel); border:1px solid #1e293b; border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  label { font-size:0.82rem; color:#cbd5e1; font-weight:600; }
+  textarea, select { width:100%; background:#070d1a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:8px; font-family:ui-monospace,monospace; font-size:0.82rem; }
+  textarea { min-height:110px; resize:vertical; }
+  pre { margin:0; background:#070d1a; border:1px solid #1e293b; border-radius:6px; padding:10px; font-family:ui-monospace,monospace; font-size:0.78rem; overflow-x:auto; line-height:1.45; }
+  .kv { font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.65; word-break:break-all; }
+</style>
+</head>
+<body>
+<h1>Offline Binary Encoding, Hexdump &amp; Checksum Workbench</h1>
+<p class="sub">100% browser-local decoding/encoding across UTF-8, Base64, Base64URL, and Hex — with strict RFC 4648 validation, canonical 16-byte hexdump, CRC-32, and WebCrypto SHA-256.</p>
+<div class="row">
+  <div class="card">
+    <label>Input Format</label>
+    <select id="inFmt">
+      <option value="utf8">UTF-8 Text</option>
+      <option value="b64">Base64 / Base64URL</option>
+      <option value="hex">Hexadecimal</option>
+    </select>
+    <label>Input Payload</label>
+    <textarea id="inp">Hello, Gemini Random Lab! 🚀</textarea>
+  </div>
+  <div class="card">
+    <label>Encoded Representations &amp; Digests</label>
+    <div class="kv" id="outputs">Computing...</div>
+  </div>
+</div>
+<div class="card">
+  <label>Canonical 16-Byte Hexdump (Offset | Hex Bytes | ASCII)</label>
+  <pre id="hexdump"></pre>
+</div>
+<script>
+const CRC_TABLE = new Uint32Array(256);
+for (let i = 0; i < 256; i++) {
+  let c = i;
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+  CRC_TABLE[i] = c >>> 0;
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xFF] ^ (c >>> 8);
+  return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0');
+}
+
+function parseInput(text, fmt) {
+  if (fmt === 'utf8') return new TextEncoder().encode(text);
+  if (fmt === 'hex') {
+    const stripped = text.trim().replace(/^0x/i, '').replace(/[\s:_-]+/g, '');
+    if (stripped.length > 0 && !/^[0-9a-fA-F]+$/.test(stripped)) {
+      throw new Error('Invalid non-hexadecimal character in Hex input');
+    }
+    if (stripped.length % 2 !== 0) throw new Error('Odd number of hex digits');
+    const out = new Uint8Array(stripped.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(stripped.slice(i*2, i*2+2), 16);
+    return out;
+  }
+  // Strict Base64 or Base64URL (RFC 4648): disallow mixed alphabets & len % 4 === 1
+  const raw = text.replace(/\s+/g, '');
+  if (!raw.length) return new Uint8Array(0);
+  const hasStd = /[+/]/.test(raw);
+  const hasUrl = /[-_]/.test(raw);
+  if (hasStd && hasUrl) {
+    throw new Error('Mixed standard Base64 (+/) and Base64URL (-_) alphabets');
+  }
+  if (!/^[A-Za-z0-9+/=_-]+$/.test(raw)) {
+    throw new Error('Invalid character in Base64 / Base64URL input');
+  }
+  if (/=[^=]/.test(raw) || /={3,}/.test(raw)) {
+    throw new Error('Malformed Base64 padding');
+  }
+  const unpadded = raw.replace(/=+$/, '');
+  if (unpadded.length % 4 === 1) {
+    throw new Error('Invalid Base64 length (len mod 4 == 1)');
+  }
+  let s = raw.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function toBase64(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function formatHexdump(bytes) {
+  const lines = [];
+  for (let off = 0; off < bytes.length; off += 16) {
+    const slice = bytes.slice(off, off + 16);
+    const hexLeft = Array.from(slice.slice(0, 8), b => b.toString(16).padStart(2, '0')).join(' ').padEnd(23, ' ');
+    const hexRight = Array.from(slice.slice(8, 16), b => b.toString(16).padStart(2, '0')).join(' ').padEnd(23, ' ');
+    const ascii = Array.from(slice, b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.').join('');
+    lines.push(`${off.toString(16).padStart(8, '0')}  ${hexLeft}  ${hexRight}  |${ascii}|`);
+  }
+  return lines.join('\n') || '(0 bytes)';
+}
+
+async function update() {
+  const text = document.getElementById('inp').value;
+  const fmt = document.getElementById('inFmt').value;
+  try {
+    const bytes = parseInput(text, fmt);
+    const b64 = toBase64(bytes);
+    const b64u = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const hex = toHex(bytes);
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    let sha = '(WebCrypto unavailable in insecure context)';
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      sha = toHex(new Uint8Array(digest));
+    }
+    document.getElementById('outputs').innerHTML =
+      `<b>Length:</b> ${bytes.length} bytes<br>` +
+      `<b>UTF-8:</b> ${escapeHtml(utf8)}<br>` +
+      `<b>Base64:</b> ${escapeHtml(b64)}<br>` +
+      `<b>Base64URL:</b> ${escapeHtml(b64u)}<br>` +
+      `<b>Hex:</b> ${escapeHtml(hex)}<br>` +
+      `<b>CRC-32:</b> ${escapeHtml(crc32(bytes))}<br>` +
+      `<b>SHA-256:</b> ${escapeHtml(sha)}`;
+    document.getElementById('hexdump').textContent = formatHexdump(bytes);
+  } catch (err) {
+    document.getElementById('outputs').textContent = 'Parse error: ' + err.message;
+    document.getElementById('hexdump').textContent = '';
+  }
+}
+
+document.getElementById('inp').addEventListener('input', update);
+document.getElementById('inFmt').addEventListener('change', update);
+update();
+</script>
+</body>
+</html>

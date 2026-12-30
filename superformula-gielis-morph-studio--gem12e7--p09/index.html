@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Gielis Superformula 2D Parametric Bio-Shape &amp; SVG Studio</title>
+<style>
+  :root { --bg:#0b101d; --panel:#131c31; --fg:#e2e8f0; --muted:#94a3b8; --accent:#34d399; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:10px; }
+  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
+  p.sub { margin:0; font-size:0.8rem; color:var(--muted); line-height:1.4; }
+  label { display:flex; flex-direction:column; gap:3px; font-size:0.8rem; color:#cbd5e1; }
+  select, input[type=range], button { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
+  button { cursor:pointer; padding:7px; }
+  button:hover { border-color:var(--accent); }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#060a14; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Gielis Superformula Studio</h1>
+  <p class="sub">Parametric polar curve $r(\phi) = (|\cos(m\phi/4)/a|^{n_2} + |\sin(m\phi/4)/b|^{n_3})^{-1/n_1}$ with numerical area/perimeter &amp; clean SVG export.</p>
+  <label>Bio-Shape Preset
+    <select id="preset">
+      <option value="5,0.3,0.3,0.3">Starfish (m=5, n1=n2=n3=0.3)</option>
+      <option value="6,1,7,8">Botanical Lotus (m=6, n1=1, n2=7, n3=8)</option>
+      <option value="8,0.5,0.5,8">Octagonal Gear (m=8, n1=0.5, n2=0.5, n3=8)</option>
+      <option value="4,2,2,2">Euclidean Circle (m=4, n1=n2=n3=2)</option>
+      <option value="3,4.5,10,10">Rounded Triangle (m=3, n1=4.5, n2=10, n3=10)</option>
+    </select>
+  </label>
+  <label>Symmetry m: <span id="mVal">5</span><input id="m" type="range" min="1" max="16" step="1" value="5" /></label>
+  <label>Exponent n₁: <span id="n1Val">0.3</span><input id="n1" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
+  <label>Exponent n₂: <span id="n2Val">0.3</span><input id="n2" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
+  <label>Exponent n₃: <span id="n3Val">0.3</span><input id="n3" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
+  <button id="exportSvg">Download SVG</button>
+  <div class="stats" id="stats">Ready</div>
+</aside>
+<main><canvas id="cv" width="640" height="640"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+
+function superRadius(phi, m, n1, n2, n3, a = 1, b = 1) {
+  const t1 = Math.pow(Math.abs(Math.cos(m * phi / 4) / a), n2);
+  const t2 = Math.pow(Math.abs(Math.sin(m * phi / 4) / b), n3);
+  const sum = t1 + t2;
+  if (sum === 0) return 0;
+  return Math.pow(sum, -1 / n1);
+}
+
+function sampleCurve(m, n1, n2, n3, steps = 720) {
+  const pts = [];
+  let maxR = 1e-9;
+  for (let i = 0; i <= steps; i++) {
+    const phi = (2 * Math.PI * i) / steps;
+    const r = superRadius(phi, m, n1, n2, n3);
+    if (r > maxR) maxR = r;
+    pts.push({ phi, r, x: r * Math.cos(phi), y: r * Math.sin(phi) });
+  }
+  return { pts, maxR };
+}
+
+function computeMetrics(pts) {
+  let area = 0, perim = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i], q = pts[i + 1];
+    area += 0.5 * (p.x * q.y - q.x * p.y);
+    perim += Math.hypot(q.x - p.x, q.y - p.y);
+  }
+  const absArea = Math.abs(area);
+  const isoperimetric = (4 * Math.PI * absArea) / (perim * perim || 1);
+  return { area: absArea, perim, isoperimetric };
+}
+
+function buildSvgString(pts, maxR) {
+  const scale = 220 / maxR;
+  const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${(250 + p.x * scale).toFixed(2)} ${(250 - p.y * scale).toFixed(2)}`).join(' ') + ' Z';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="#060a14"/><path d="${d}" fill="rgba(52,211,153,0.22)" stroke="#34d399" stroke-width="2.5"/></svg>`;
+}
+
+let lastData = null;
+
+function render() {
+  const m = Number(document.getElementById('m').value);
+  const n1 = Number(document.getElementById('n1').value);
+  const n2 = Number(document.getElementById('n2').value);
+  const n3 = Number(document.getElementById('n3').value);
+  document.getElementById('mVal').textContent = m;
+  document.getElementById('n1Val').textContent = n1.toFixed(1);
+  document.getElementById('n2Val').textContent = n2.toFixed(1);
+  document.getElementById('n3Val').textContent = n3.toFixed(1);
+
+  const { pts, maxR } = sampleCurve(m, n1, n2, n3);
+  lastData = { pts, maxR };
+  const scale = (cv.width * 0.42) / maxR;
+  const cx = cv.width / 2, cy = cv.height / 2;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = 'rgba(148,163,184,0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, cv.width * 0.42, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const px = cx + p.x * scale, py = cy - p.y * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+  ctx.fill();
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  const met = computeMetrics(pts);
+  document.getElementById('stats').innerHTML =
+    `Max radius r_max: <b>${maxR.toFixed(4)}</b><br>` +
+    `Area (unit scale): <b>${met.area.toFixed(4)}</b><br>` +
+    `Perimeter: <b>${met.perim.toFixed(4)}</b><br>` +
+    `Circularity 4πA/P²: <b>${met.isoperimetric.toFixed(4)}</b>`;
+}
+
+document.getElementById('preset').addEventListener('change', e => {
+  const [m, n1, n2, n3] = e.target.value.split(',');
+  document.getElementById('m').value = m;
+  document.getElementById('n1').value = n1;
+  document.getElementById('n2').value = n2;
+  document.getElementById('n3').value = n3;
+  render();
+});
+['m','n1','n2','n3'].forEach(id => document.getElementById(id).addEventListener('input', render));
+document.getElementById('exportSvg').addEventListener('click', () => {
+  if (!lastData) return;
+  const blob = new Blob([buildSvgString(lastData.pts, lastData.maxR)], { type: 'image/svg+xml' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'superformula.svg';
+  a.click();
+});
+render();
+</script>
+</body>
+</html>

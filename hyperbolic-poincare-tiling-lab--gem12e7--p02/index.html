@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Poincaré Disk Hyperbolic {p,q} Tessellation Lab</title>
+<style>
+  :root { --bg:#090d16; --panel:#12192b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#a78bfa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:1.08rem; margin:0; color:var(--accent); }
+  p.sub { margin:0; font-size:0.82rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
+  select, input[type=range], button { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#050811; border:1px solid #1e293b; border-radius:50%; cursor:grab; max-width:100%; max-height:92vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Poincaré Disk {p, q} Lab</h1>
+  <p class="sub">Hyperbolic tessellation satisfying (p − 2)(q − 2) &gt; 4. Drag inside the disk to compose an exact Möbius isometry Tₐ(z) = (z − a) / (1 − ā·z).</p>
+  <label>Schläfli Symbol {p, q}
+    <select id="tiling">
+      <option value="7,3">{7, 3} Heptagonal (order-3)</option>
+      <option value="5,4">{5, 4} Pentagonal (order-4)</option>
+      <option value="6,4">{6, 4} Hexagonal (order-4)</option>
+      <option value="8,3">{8, 3} Octagonal (order-3)</option>
+      <option value="4,5">{4, 5} Square (order-5)</option>
+    </select>
+  </label>
+  <label>Reflection Layers: <span id="dVal">3</span>
+    <input id="depth" type="range" min="1" max="4" value="3" />
+  </label>
+  <button id="reset">Reset Möbius Origin</button>
+  <div class="stats" id="stats">Ready</div>
+</aside>
+<main><canvas id="cv" width="660" height="660"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const R = cv.width * 0.47, CX = cv.width / 2, CY = cv.height / 2;
+
+const cAdd = (a,b) => [a[0]+b[0], a[1]+b[1]];
+const cSub = (a,b) => [a[0]-b[0], a[1]-b[1]];
+const cMul = (a,b) => [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
+const cDiv = (a,b) => { const d=b[0]*b[0]+b[1]*b[1]; return [(a[0]*b[0]+a[1]*b[1])/d, (a[1]*b[0]-a[0]*b[1])/d]; };
+const cConj = (a) => [a[0], -a[1]];
+const cAbs2 = (a) => a[0]*a[0]+a[1]*a[1];
+
+function mobius(z, a) {
+  return cDiv(cSub(z, a), cSub([1,0], cMul(cConj(a), z)));
+}
+
+// Compute geodesic circle orthogonal to unit disk passing through p1, p2
+function geodesicCircle(p1, p2) {
+  const cross = p1[0]*p2[1] - p1[1]*p2[0];
+  if (Math.abs(cross) < 1e-7) return null; // diameter line
+  const a1 = p1[0], b1 = p1[1], c1 = (cAbs2(p1) + 1) / 2;
+  const a2 = p2[0], b2 = p2[1], c2 = (cAbs2(p2) + 1) / 2;
+  const det = a1*b2 - a2*b1;
+  const cx = (c1*b2 - c2*b1) / det;
+  const cy = (a1*c2 - a2*c1) / det;
+  const r = Math.sqrt(Math.max(0, cx*cx + cy*cy - 1));
+  return { cx, cy, r };
+}
+
+function reflectPoint(z, p1, p2) {
+  const g = geodesicCircle(p1, p2);
+  if (!g) {
+    const len2 = cAbs2(p1) || 1;
+    const dot = (z[0]*p1[0] + z[1]*p1[1]) / len2;
+    return [2*dot*p1[0] - z[0], 2*dot*p1[1] - z[1]];
+  }
+  const dx = z[0] - g.cx, dy = z[1] - g.cy;
+  const d2 = dx*dx + dy*dy || 1e-12;
+  const f = (g.r * g.r) / d2;
+  return [g.cx + dx*f, g.cy + dy*f];
+}
+
+function centralPolygon(p, q) {
+  // Hyperbolic circumradius r_h of regular {p,q} polygon:
+  // cosh(r_h) = cot(pi/p)*cot(pi/q) -> Euclidean radius r_e = tanh(r_h/2)
+  const cosP = Math.cos(Math.PI / p), sinP = Math.sin(Math.PI / p);
+  const cosQ = Math.cos(Math.PI / q), sinQ = Math.sin(Math.PI / q);
+  const coshR = (cosP / sinP) * (cosQ / sinQ);
+  const rE = Math.sqrt((coshR - 1) / (coshR + 1));
+  const verts = [];
+  for (let i = 0; i < p; i++) {
+    const ang = (2 * Math.PI * i) / p + Math.PI / p;
+    verts.push([rE * Math.cos(ang), rE * Math.sin(ang)]);
+  }
+  return verts;
+}
+
+function generateTiling(p, q, maxDepth) {
+  const root = centralPolygon(p, q);
+  const polys = [{ verts: root, layer: 0 }];
+  const seen = new Set(['0:0']);
+  const queue = [{ verts: root, layer: 0 }];
+  const keyOf = (verts) => {
+    let sx = 0, sy = 0;
+    for (const v of verts) { sx += v[0]; sy += v[1]; }
+    return `${Math.round((sx/verts.length)*250)}:${Math.round((sy/verts.length)*250)}`;
+  };
+  seen.add(keyOf(root));
+
+  while (queue.length && polys.length < 750) {
+    const cur = queue.shift();
+    if (cur.layer >= maxDepth) continue;
+    for (let i = 0; i < cur.verts.length; i++) {
+      const a = cur.verts[i], b = cur.verts[(i + 1) % cur.verts.length];
+      const ref = cur.verts.map(v => reflectPoint(v, a, b));
+      const k = keyOf(ref);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const item = { verts: ref, layer: cur.layer + 1 };
+      polys.push(item);
+      queue.push(item);
+    }
+  }
+  return polys;
+}
+
+let offset = [0, 0];
+let cachedPolys = [];
+let curP = 7, curQ = 3;
+
+function rebuild() {
+  const [p, q] = document.getElementById('tiling').value.split(',').map(Number);
+  const depth = Number(document.getElementById('depth').value);
+  document.getElementById('dVal').textContent = depth;
+  curP = p; curQ = q;
+  cachedPolys = generateTiling(p, q, depth);
+  draw();
+}
+
+function drawGeodesicEdge(p1, p2) {
+  const g = geodesicCircle(p1, p2);
+  if (!g || g.r > 200) {
+    ctx.lineTo(CX + p2[0]*R, CY - p2[1]*R);
+    return;
+  }
+  const a1 = Math.atan2(-(p1[1] - g.cy), p1[0] - g.cx);
+  const a2 = Math.atan2(-(p2[1] - g.cy), p2[0] - g.cx);
+  let diff = a2 - a1;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  ctx.arc(CX + g.cx*R, CY - g.cy*R, g.r*R, a1, a2, diff < 0);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = '#070b17';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  for (const poly of cachedPolys) {
+    const tv = poly.verts.map(v => mobius(v, offset));
+    ctx.beginPath();
+    ctx.moveTo(CX + tv[0][0]*R, CY - tv[0][1]*R);
+    for (let i = 0; i < tv.length; i++) {
+      drawGeodesicEdge(tv[i], tv[(i + 1) % tv.length]);
+    }
+    ctx.closePath();
+    const hue = (250 + poly.layer * 28) % 360;
+    ctx.fillStyle = `hsla(${hue}, 68%, ${36 - poly.layer * 4}%, 0.72)`;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226,232,240,0.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R, 0, Math.PI * 2);
+  ctx.strokeStyle = '#a78bfa';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const deficit = Math.PI * (curP - 2 - (2 * curP) / curQ);
+  document.getElementById('stats').innerHTML =
+    `Tiling: <b>{${curP}, ${curQ}}</b><br>` +
+    `Tiles generated: <b>${cachedPolys.length}</b><br>` +
+    `Gaussian tile area: <b>${deficit.toFixed(4)} sr</b><br>` +
+    `Möbius shift a: <b>(${offset[0].toFixed(2)}, ${offset[1].toFixed(2)})</b>`;
+}
+
+let dragging = false, lastPt = null;
+cv.addEventListener('pointerdown', e => { dragging = true; lastPt = [e.offsetX, e.offsetY]; });
+window.addEventListener('pointerup', () => { dragging = false; });
+cv.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const dx = Math.max(-0.4, Math.min(0.4, (e.offsetX - lastPt[0]) / R * 0.75));
+  const dy = Math.max(-0.4, Math.min(0.4, -(e.offsetY - lastPt[1]) / R * 0.75));
+  lastPt = [e.offsetX, e.offsetY];
+  // Exact hyperbolic Möbius composition instead of Euclidean additive offset
+  const next = mobius(offset, [dx, dy]);
+  if (Math.hypot(next[0], next[1]) < 0.92) { offset = next; draw(); }
+});
+document.getElementById('reset').addEventListener('click', () => { offset = [0, 0]; draw(); });
+['tiling','depth'].forEach(id => document.getElementById(id).addEventListener('input', rebuild));
+rebuild();
+</script>
+</body>
+</html>

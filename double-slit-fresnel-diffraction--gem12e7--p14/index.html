@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Young's Double-Slit Interference &amp; Far-Field Fraunhofer Diffraction</title>
+<style>
+  :root { --bg:#080c17; --panel:#11182c; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
+  aside { width:320px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
+  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
+  p.sub { margin:0; font-size:0.81rem; color:var(--muted); line-height:1.45; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
+  input[type=range] { width:100%; }
+  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0b1222; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.58; }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
+  canvas { background:#04070f; border:1px solid #1e293b; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Far-Field Fraunhofer Double-Slit Lab</h1>
+  <p class="sub">Exact far-field Fraunhofer optical intensity: I(θ) = I₀ · cos²(πd·sinθ / λ) · sinc²(πa·sinθ / λ), with missing-order detection when d/a is an integer ≥ 2.</p>
+  <label>Wavelength λ: <span id="lamVal">532</span> nm
+    <input id="lam" type="range" min="380" max="700" value="532" />
+  </label>
+  <label>Slit Separation d: <span id="dVal">120</span> μm
+    <input id="d" type="range" min="40" max="300" value="120" />
+  </label>
+  <label>Slit Width a: <span id="aVal">30</span> μm
+    <input id="a" type="range" min="10" max="100" value="30" />
+  </label>
+  <label>Screen Distance L: <span id="LVal">1.5</span> m
+    <input id="L" type="range" min="0.5" max="3.0" step="0.1" value="1.5" />
+  </label>
+  <div class="stats" id="stats">Computing...</div>
+</aside>
+<main>
+  <canvas id="screen" width="720" height="120"></canvas>
+  <canvas id="plot" width="720" height="360"></canvas>
+</main>
+<script>
+const sc = document.getElementById('screen'), sctx = sc.getContext('2d');
+const pl = document.getElementById('plot'), pctx = pl.getContext('2d');
+
+function wavelengthToRGB(nm) {
+  let r=0, g=0, b=0;
+  if (nm < 440) { r = -(nm-440)/(440-380); b = 1; }
+  else if (nm < 490) { g = (nm-440)/(490-440); b = 1; }
+  else if (nm < 510) { g = 1; b = -(nm-510)/(510-490); }
+  else if (nm < 580) { r = (nm-510)/(580-510); g = 1; }
+  else if (nm < 645) { r = 1; g = -(nm-645)/(645-580); }
+  else { r = 1; }
+  return [Math.round(r*255), Math.round(g*255), Math.round(b*255)];
+}
+
+function sinc(x) { return Math.abs(x) < 1e-9 ? 1.0 : Math.sin(x) / x; }
+
+function intensity(yMeters, L, dMeters, aMeters, lamMeters) {
+  const sinT = yMeters / Math.hypot(yMeters, L);
+  const beta = (Math.PI * aMeters * sinT) / lamMeters;
+  const delta = (Math.PI * dMeters * sinT) / lamMeters;
+  const env = sinc(beta) ** 2;
+  const interf = Math.cos(delta) ** 2;
+  return { total: env * interf, env };
+}
+
+function render() {
+  const lamNm = Number(document.getElementById('lam').value);
+  const dUm = Number(document.getElementById('d').value);
+  const aEl = document.getElementById('a');
+  let aUm = Number(aEl.value);
+  if (aUm > dUm) {
+    aUm = dUm;
+    aEl.value = String(dUm);
+  }
+  const L = Number(document.getElementById('L').value);
+  document.getElementById('lamVal').textContent = lamNm;
+  document.getElementById('dVal').textContent = dUm;
+  document.getElementById('aVal').textContent = aUm;
+  document.getElementById('LVal').textContent = L.toFixed(1);
+
+  const lam = lamNm * 1e-9, d = dUm * 1e-6, a = aUm * 1e-6;
+  const [R, G, B] = wavelengthToRGB(lamNm);
+  const yMax = 0.04; // +/- 4 cm screen window
+
+  sctx.clearRect(0, 0, sc.width, sc.height);
+  pctx.clearRect(0, 0, pl.width, pl.height);
+  pctx.strokeStyle = 'rgba(148,163,184,0.22)';
+  pctx.beginPath(); pctx.moveTo(0, pl.height - 26); pctx.lineTo(pl.width, pl.height - 26); pctx.stroke();
+
+  const envPts = [], totPts = [];
+  for (let px = 0; px < sc.width; px++) {
+    const y = ((px / (sc.width - 1)) * 2 - 1) * yMax;
+    const { total, env } = intensity(y, L, d, a, lam);
+    const bright = Math.pow(total, 0.55); // gamma lift for optical visibility
+    sctx.fillStyle = `rgb(${Math.round(R*bright)},${Math.round(G*bright)},${Math.round(B*bright)})`;
+    sctx.fillRect(px, 0, 1, sc.height);
+    envPts.push([px, pl.height - 26 - env * (pl.height - 52)]);
+    totPts.push([px, pl.height - 26 - total * (pl.height - 52)]);
+  }
+
+  pctx.strokeStyle = 'rgba(148,163,184,0.65)';
+  pctx.setLineDash([5, 4]);
+  pctx.lineWidth = 1.6;
+  pctx.beginPath();
+  envPts.forEach(([x, y], i) => i === 0 ? pctx.moveTo(x, y) : pctx.lineTo(x, y));
+  pctx.stroke();
+  pctx.setLineDash([]);
+
+  pctx.strokeStyle = `rgb(${R},${G},${B})`;
+  pctx.lineWidth = 2.1;
+  pctx.beginPath();
+  totPts.forEach(([x, y], i) => i === 0 ? pctx.moveTo(x, y) : pctx.lineTo(x, y));
+  pctx.stroke();
+
+  const fringeMm = (lam * L / d) * 1000;
+  const centralWidthMm = (2 * lam * L / a) * 1000;
+  const ratio = dUm / aUm;
+  let missing;
+  if (Math.abs(ratio - 1) < 0.05) {
+    missing = 'Degenerate single-slit limit (d = a)';
+  } else if (Math.abs(ratio - Math.round(ratio)) < 0.05) {
+    const m = Math.round(ratio);
+    missing = `m = ±${m}, ±${2 * m}, ...`;
+  } else {
+    missing = 'None (d/a non-integer)';
+  }
+  document.getElementById('stats').innerHTML =
+    `Regime: <b>Far-Field Fraunhofer (F = a²/λL ≪ 1)</b><br>` +
+    `Fringe spacing Δy = λL/d: <b>${fringeMm.toFixed(2)} mm</b><br>` +
+    `Central envelope width 2λL/a: <b>${centralWidthMm.toFixed(2)} mm</b><br>` +
+    `Ratio d/a: <b>${ratio.toFixed(2)}</b><br>` +
+    `Missing interference orders: <b>${missing}</b>`;
+}
+
+['lam','d','a','L'].forEach(id => document.getElementById(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
