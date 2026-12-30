@@ -1,0 +1,48 @@
+{
+  "slot": "P10",
+  "project_id": "lighttpd-conf-sec-auditor--gem23d0--p10",
+  "batch_id": "20261230-gem-23d0",
+  "name": "Lighttpd lighttpd.conf Web 服务器安全离线审计 CLI",
+  "category": "C",
+  "category_name": "离线安全配置审计 CLI",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "lighttpd_auditor.py",
+  "summary": "离线审计 lighttpd.conf，支持块感知 TLS 检测（含 $SERVER[\"socket\"]）、多块 MinProtocol 弱协议扫描（SSLv2–TLSv1.1）、目录列表、root 运行、server.tag 泄露、安全响应头缺失与 mod_status 暴露。",
+  "references": [
+    {
+      "title": "Lighttpd Official Documentation — Mod_openssl & TLS Hardening",
+      "url": "https://redmine.lighttpd.net/projects/lighttpd/wiki/Docs_SSL"
+    },
+    {
+      "title": "OWASP HTTP Security Response Headers Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html"
+    },
+    {
+      "title": "Mozilla SSL Configuration Generator (Lighttpd)",
+      "url": "https://ssl-config.mozilla.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 352 项目零重叠查重、登记 lab/coordination 并从 main 切出独立分支 batch/20261230-gem-23d0。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则或 12 种子探索实验实现，运行自测、数值/穷举验证与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 发现 2 项 MAJOR（全局正则将 $SERVER[\"socket\"]==\":443\" 启用 TLS 误报为 LGT-001；MinProtocol 仅检查首次匹配）及 MINOR（SSLv2 与无斜杠 lighttpd 标签漏检）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 改为块感知 TLS 启用判断、使用 re.finditer 扫描全部 MinProtocol 块并补齐 SSLv2 与 lighttpd 标签检测，对抗自测全通过。"
+    }
+  ],
+  "official_verdict": null
+}

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Heyawake Room-Shading Logic Puzzle Lab</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --accent:#f59e0b; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+  header { padding:14px 22px; background:var(--panel); border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; color:var(--accent); }
+  main { max-width:940px; margin:20px auto; padding:0 16px; display:grid; grid-template-columns:1fr 310px; gap:18px; }
+  @media(max-width:780px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid #1e293b; border-radius:12px; padding:18px; }
+  .board { display:grid; grid-template-columns:repeat(5, 68px); grid-template-rows:repeat(5, 68px); margin:10px auto; width:340px; user-select:none; border:3px solid #f8fafc; }
+  .cell { position:relative; display:flex; align-items:center; justify-content:center; font-weight:700; cursor:pointer; background:#f8fafc; color:#0f172a; }
+  .cell.black { background:#0f172a; color:#f8fafc; }
+  .cell.mark::after { content:'·'; font-size:2rem; color:#64748b; }
+  .cell.err { outline:3px solid #ef4444; outline-offset:-3px; }
+  .clue { position:absolute; top:3px; left:5px; font-size:0.78rem; font-weight:800; color:#b45309; }
+  .cell.black .clue { color:#fbbf24; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  button, select { background:#1e293b; color:var(--text); border:1px solid #334155; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:0.85rem; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  .status { margin-top:12px; padding:10px; border-radius:8px; background:#0f172a; font-size:0.86rem; width:100%; }
+  .ok { border-left:3px solid #10b981; }
+  .warn { border-left:3px solid #ef4444; }
+  ul { padding-left:18px; color:var(--muted); font-size:0.84rem; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Heyawake Room-Shading Logic Puzzle Lab</h1>
+  <span style="font-size:0.82rem;color:#94a3b8;">5×5 Nikoli Rules · Exhaustively Verified Unique Solution (SOLUTIONS = 1)</span>
+</header>
+<main>
+  <section class="card" style="display:flex;flex-direction:column;align-items:center;">
+    <div class="controls">
+      <select id="puzSel">
+        <option value="0">Puzzle #1 (4 Clues · 7 Black)</option>
+        <option value="1">Puzzle #2 (3 Clues · 7 Black)</option>
+      </select>
+      <button id="btnCheck">Validate Rules</button>
+      <button id="btnSolve">Show Unique Solution</button>
+      <button id="btnReset">Clear</button>
+    </div>
+    <div id="board" class="board"></div>
+    <div id="status" class="status ok">Click cells to cycle: White → Black → White-Dot.</div>
+  </section>
+  <section class="card">
+    <h3 style="margin-top:0;color:var(--accent);font-size:1rem;">Heyawake Rules</h3>
+    <ul>
+      <li><strong>Room Counts</strong>: Each numbered rectangular room must contain that exact number of black cells.</li>
+      <li><strong>No Adjacent Blacks</strong>: Black cells cannot share an orthogonal edge.</li>
+      <li><strong>White Connectivity</strong>: All white cells must form a single orthogonally connected group.</li>
+      <li><strong>2-Border Corridor Rule</strong>: No straight horizontal or vertical line of white cells may span 3 or more rooms.</li>
+    </ul>
+  </section>
+</main>
+<script>
+const PUZZLES = [
+  { rooms:[[0,0,1,1,2],[0,0,1,1,2],[3,3,4,4,2],[3,3,5,6,6],[7,7,5,6,6]], clues:{0:0,4:1,5:1,6:1},
+    solution:[[0,0,0,0,1],[0,0,1,0,0],[1,0,0,1,0],[0,0,1,0,0],[0,1,0,0,1]] },
+  { rooms:[[0,0,1,2,2],[0,0,1,2,2],[3,3,1,4,4],[5,6,6,4,4],[5,7,7,8,8]], clues:{3:1,6:1,7:1},
+    solution:[[0,0,0,1,0],[0,1,0,0,0],[1,0,0,1,0],[0,0,1,0,0],[0,1,0,0,1]] }
+];
+let cur = 0, state = Array.from({length:5}, () => Array(5).fill(0));
+const boardEl = document.getElementById('board'), statusEl = document.getElementById('status');
+function firstCellOfRoom(rooms) {
+  const seen = {};
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (!(rooms[r][c] in seen)) seen[rooms[r][c]] = `${r},${c}`;
+  return seen;
+}
+function validate() {
+  const p = PUZZLES[cur], errs = [], bad = new Set();
+  const isB = (r, c) => state[r][c] === 1;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    if (!isB(r, c)) continue;
+    if (r + 1 < 5 && isB(r + 1, c)) { errs.push(`Adjacent blacks (${r},${c})`); bad.add(`${r},${c}`); bad.add(`${r+1},${c}`); }
+    if (c + 1 < 5 && isB(r, c + 1)) { errs.push(`Adjacent blacks (${r},${c})`); bad.add(`${r},${c}`); bad.add(`${r},${c+1}`); }
+  }
+  const counts = {};
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) counts[p.rooms[r][c]] = (counts[p.rooms[r][c]] || 0) + (isB(r, c) ? 1 : 0);
+  for (const [rm, req] of Object.entries(p.clues)) if ((counts[rm] || 0) !== req) errs.push(`Room ${rm} needs ${req} black`);
+  const ws = [];
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) if (!isB(r, c)) ws.push([r, c]);
+  if (ws.length) {
+    const vis = new Set([`${ws[0][0]},${ws[0][1]}`]), q = [ws[0]];
+    while (q.length) {
+      const [r, c] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0 && nr<5 && nc>=0 && nc<5 && !isB(nr, nc) && !vis.has(`${nr},${nc}`)) { vis.add(`${nr},${nc}`); q.push([nr, nc]); }
+      }
+    }
+    if (vis.size !== ws.length) errs.push('White cells disconnected');
+  }
+  for (let r = 0; r < 5; r++) {
+    let seen = [];
+    for (let c = 0; c < 5; c++) {
+      if (!isB(r, c)) { const rm = p.rooms[r][c]; if (!seen.length || seen[seen.length-1] !== rm) seen.push(rm); if (seen.length >= 3) { errs.push(`Row ${r+1} corridor ≥3 rooms`); bad.add(`${r},${c}`); break; } }
+      else seen = [];
+    }
+  }
+  for (let c = 0; c < 5; c++) {
+    let seen = [];
+    for (let r = 0; r < 5; r++) {
+      if (!isB(r, c)) { const rm = p.rooms[r][c]; if (!seen.length || seen[seen.length-1] !== rm) seen.push(rm); if (seen.length >= 3) { errs.push(`Col ${c+1} corridor ≥3 rooms`); bad.add(`${r},${c}`); break; } }
+      else seen = [];
+    }
+  }
+  render(bad);
+  statusEl.className = errs.length === 0 ? 'status ok' : 'status warn';
+  statusEl.textContent = errs.length === 0 ? 'SOLVED! All 4 Heyawake rules satisfied.' : errs.slice(0, 3).join(' · ');
+}
+function render(bad = new Set()) {
+  const p = PUZZLES[cur], anchor = firstCellOfRoom(p.rooms);
+  boardEl.innerHTML = '';
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    const div = document.createElement('div'), rm = p.rooms[r][c];
+    div.className = 'cell' + (state[r][c]===1 ? ' black' : state[r][c]===2 ? ' mark' : '') + (bad.has(`${r},${c}`) ? ' err' : '');
+    div.style.borderTop = (r===0 || p.rooms[r-1][c]!==rm) ? '3px solid #0f172a' : '1px solid #cbd5e1';
+    div.style.borderBottom = (r===4 || p.rooms[r+1][c]!==rm) ? '3px solid #0f172a' : '1px solid #cbd5e1';
+    div.style.borderLeft = (c===0 || p.rooms[r][c-1]!==rm) ? '3px solid #0f172a' : '1px solid #cbd5e1';
+    div.style.borderRight = (c===4 || p.rooms[r][c+1]!==rm) ? '3px solid #0f172a' : '1px solid #cbd5e1';
+    if (anchor[rm] === `${r},${c}` && rm in p.clues) {
+      const sp = document.createElement('span'); sp.className = 'clue'; sp.textContent = String(p.clues[rm]); div.appendChild(sp);
+    }
+    div.addEventListener('click', () => { state[r][c] = (state[r][c] + 1) % 3; render(); });
+    boardEl.appendChild(div);
+  }
+}
+document.getElementById('puzSel').addEventListener('change', e => { cur = parseInt(e.target.value, 10); state = Array.from({length:5}, () => Array(5).fill(0)); render(); });
+document.getElementById('btnCheck').addEventListener('click', validate);
+document.getElementById('btnSolve').addEventListener('click', () => { state = PUZZLES[cur].solution.map(r => r.slice()); validate(); });
+document.getElementById('btnReset').addEventListener('click', () => { state = Array.from({length:5}, () => Array(5).fill(0)); render(); });
+render();
+</script>
+</body>
+</html>

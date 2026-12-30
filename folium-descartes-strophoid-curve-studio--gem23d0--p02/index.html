@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Folium of Descartes & Strophoid Algebraic Curve Studio</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --accent:#a78bfa; --accent2:#34d399; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+  header { padding:14px 22px; background:var(--panel); border-bottom:1px solid #1e293b; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; color:var(--accent); }
+  main { display:grid; grid-template-columns:330px 1fr; gap:16px; padding:16px; }
+  @media(max-width:860px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid #1e293b; border-radius:12px; padding:16px; }
+  label { display:block; font-size:0.85rem; color:var(--muted); margin:10px 0 4px; }
+  input[type=range], select { width:100%; accent-color:var(--accent); }
+  select { background:#0f172a; color:var(--text); border:1px solid #334155; padding:7px; border-radius:6px; }
+  canvas { width:100%; height:560px; background:#070b16; border-radius:10px; border:1px solid #1e293b; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .stat { background:#0f172a; border:1px solid #1e293b; border-radius:8px; padding:9px; }
+  .stat .k { font-size:0.72rem; color:var(--muted); }
+  .stat .v { font-size:0.9rem; font-weight:600; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .eq { background:#0f172a; border-left:3px solid var(--accent); padding:9px 11px; border-radius:6px; font-family:ui-monospace,monospace; font-size:0.82rem; margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Folium of Descartes, Right Strophoid &amp; Witch of Agnesi Studio</h1>
+  <span style="font-size:0.82rem;color:#94a3b8;">Classical Rational Cubic Curves · Asymptote, Tangent, Curvature &amp; Loop Area</span>
+</header>
+<main>
+  <section class="card">
+    <label for="curve">Classical Algebraic Curve</label>
+    <select id="curve">
+      <option value="folium">Folium of Descartes (x³ + y³ = 3axy)</option>
+      <option value="strophoid">Right Strophoid (y² = x²(a+x)/(a-x))</option>
+      <option value="agnesi">Witch of Agnesi (y = 8a³/(x²+4a²))</option>
+    </select>
+    <label for="paramA">Scale Parameter a: <strong id="aVal">1.50</strong></label>
+    <input id="paramA" type="range" min="0.5" max="3.0" step="0.05" value="1.5" />
+    <label for="paramT">Marker Parameter t: <strong id="tVal">1.00</strong></label>
+    <input id="paramT" type="range" min="-2.5" max="3.5" step="0.02" value="1.0" />
+    <label><input id="showAsym" type="checkbox" checked /> Show Asymptote</label>
+    <label><input id="showTan" type="checkbox" checked /> Show Tangent &amp; Normal at t</label>
+    <div class="eq" id="eqBox"></div>
+    <div class="stats" id="stats"></div>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="900" height="560"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const curveEl = document.getElementById('curve');
+const aEl = document.getElementById('paramA');
+const tEl = document.getElementById('paramT');
+const showAsymEl = document.getElementById('showAsym');
+const showTanEl = document.getElementById('showTan');
+const eqBox = document.getElementById('eqBox');
+const statsEl = document.getElementById('stats');
+
+function evalCurve(type, a, t) {
+  if (type === 'folium') {
+    const d = 1 + t * t * t;
+    if (Math.abs(d) < 1e-4) return null;
+    return [(3 * a * t) / d, (3 * a * t * t) / d];
+  } else if (type === 'strophoid') {
+    const d = 1 + t * t;
+    const x = a * (t * t - 1) / d;
+    return [x, t * x];
+  } else {
+    return [2 * a * t, (2 * a) / (1 + t * t)];
+  }
+}
+function numericalDeriv(type, a, t) {
+  const h = 1e-4;
+  const p1 = evalCurve(type, a, t + h), m1 = evalCurve(type, a, t - h), p0 = evalCurve(type, a, t);
+  if (!p1 || !m1 || !p0) return null;
+  const dx = (p1[0] - m1[0]) / (2 * h), dy = (p1[1] - m1[1]) / (2 * h);
+  const ddx = (p1[0] - 2 * p0[0] + m1[0]) / (h * h), ddy = (p1[1] - 2 * p0[1] + m1[1]) / (h * h);
+  const speed = Math.hypot(dx, dy);
+  const kappa = speed > 1e-9 ? Math.abs(dx * ddy - dy * ddx) / Math.pow(speed, 3) : 0;
+  return { dx, dy, speed, kappa };
+}
+function computeNumericalArea(type, a) {
+  const N = 4000;
+  if (type === 'agnesi') {
+    // Exact compactified substitution t = tan(theta), theta in (-pi/2, pi/2): dx = 2a sec^2(theta) dtheta, y = 2a cos^2(theta)
+    const eps = 1e-5;
+    const th0 = -Math.PI / 2 + eps, th1 = Math.PI / 2 - eps;
+    const dth = (th1 - th0) / N;
+    let area = 0;
+    for (let i = 0; i < N; i++) {
+      const th = th0 + (i + 0.5) * dth;
+      const t = Math.tan(th);
+      const pt = evalCurve('agnesi', a, t);
+      const dxdth = 2 * a / (Math.cos(th) * Math.cos(th));
+      area += pt[1] * dxdth * dth;
+    }
+    return Math.abs(area);
+  }
+  let t0, t1;
+  if (type === 'folium') { t0 = 0; t1 = 120; }
+  else { t0 = -1; t1 = 1; }
+  let area = 0;
+  for (let i = 0; i < N; i++) {
+    const s0 = t0 + (t1 - t0) * (i / N), s1 = t0 + (t1 - t0) * ((i + 1) / N);
+    const p0 = evalCurve(type, a, s0), p1 = evalCurve(type, a, s1);
+    if (p0 && p1) area += 0.5 * (p0[0] * p1[1] - p1[0] * p0[1]);
+  }
+  return Math.abs(area);
+}
+function toScreen(x, y, scale) { return [cv.width / 2 + x * scale, cv.height / 2 - y * scale]; }
+function render() {
+  const type = curveEl.value, a = parseFloat(aEl.value);
+  let t = parseFloat(tEl.value);
+  if (type === 'folium' && Math.abs(t + 1) < 0.08) t = -0.92;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('tVal').textContent = t.toFixed(2);
+  const scale = 70;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let gx = -8; gx <= 8; gx++) { const [sx] = toScreen(gx, 0, scale); ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, cv.height); ctx.stroke(); }
+  for (let gy = -5; gy <= 5; gy++) { const [, sy] = toScreen(0, gy, scale); ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(cv.width, sy); ctx.stroke(); }
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(0, cv.height / 2); ctx.lineTo(cv.width, cv.height / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cv.width / 2, 0); ctx.lineTo(cv.width / 2, cv.height); ctx.stroke();
+  if (showAsymEl.checked) {
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4; ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    if (type === 'folium') { const p1 = toScreen(-8, 8 - a, scale), p2 = toScreen(8, -8 - a, scale); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); }
+    else if (type === 'strophoid') { const p1 = toScreen(a, -6, scale), p2 = toScreen(a, 6, scale); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); }
+    else { const p1 = toScreen(-8, 0, scale), p2 = toScreen(8, 0, scale); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4;
+  const ranges = type === 'folium' ? [[-40, -1.03], [-0.97, 40]] : [[-20, 20]];
+  for (const [r0, r1] of ranges) {
+    ctx.beginPath(); let started = false;
+    for (let i = 0; i <= 1600; i++) {
+      const s = r0 + (r1 - r0) * (i / 1600);
+      const pt = evalCurve(type, a, s);
+      if (!pt || Math.abs(pt[0]) > 14 || Math.abs(pt[1]) > 10) { started = false; continue; }
+      const [sx, sy] = toScreen(pt[0], pt[1], scale);
+      if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+  const pt = evalCurve(type, a, t), d = numericalDeriv(type, a, t);
+  if (pt && d) {
+    const [sx, sy] = toScreen(pt[0], pt[1], scale);
+    if (showTanEl.checked && d.speed > 1e-6) {
+      const ux = d.dx / d.speed, uy = d.dy / d.speed;
+      const t1 = toScreen(pt[0] - ux * 1.6, pt[1] - uy * 1.6, scale), t2 = toScreen(pt[0] + ux * 1.6, pt[1] + uy * 1.6, scale);
+      ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(t1[0], t1[1]); ctx.lineTo(t2[0], t2[1]); ctx.stroke();
+      const n1 = toScreen(pt[0] + uy, pt[1] - ux, scale), n2 = toScreen(pt[0] - uy, pt[1] + ux, scale);
+      ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(n1[0], n1[1]); ctx.lineTo(n2[0], n2[1]); ctx.stroke();
+    }
+    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fill();
+  }
+  let exactArea, eqText, asymText;
+  if (type === 'folium') { exactArea = 1.5 * a * a; eqText = 'x³ + y³ = 3axy | x(t)=3at/(1+t³), y(t)=3at²/(1+t³)'; asymText = 'x + y + a = 0'; }
+  else if (type === 'strophoid') { exactArea = (2 - Math.PI / 2) * a * a; eqText = 'y² = x²(a+x)/(a-x) | x(t)=a(t²-1)/(1+t²), y(t)=tx(t)'; asymText = 'x = a'; }
+  else { exactArea = 4 * Math.PI * a * a; eqText = 'y = 8a³/(x²+4a²) | x(t)=2at, y(t)=2a/(1+t²)'; asymText = 'y = 0'; }
+  const numArea = computeNumericalArea(type, a);
+  eqBox.textContent = eqText;
+  const rows = [
+    ['Asymptote', asymText],
+    ['Point (x, y)', pt ? `(${pt[0].toFixed(3)}, ${pt[1].toFixed(3)})` : 'Asymptote'],
+    ['Curvature κ(t)', d ? d.kappa.toFixed(4) : '—'],
+    ['Exact Area', exactArea.toFixed(4)],
+    ['Numerical Area', numArea.toFixed(4)],
+    ['Area Rel Error', (Math.abs(numArea - exactArea) / exactArea).toExponential(2)]
+  ];
+  statsEl.innerHTML = rows.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+}
+[curveEl, aEl, tEl, showAsymEl, showTanEl].forEach(el => el.addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
