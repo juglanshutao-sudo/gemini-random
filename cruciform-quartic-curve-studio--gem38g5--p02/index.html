@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cruciform 十字四次曲线工作室</title>
+<style>
+  body{margin:0;background:#0d1117;color:#e6edf3;font:14px/1.5 system-ui,sans-serif;padding:18px;max-width:960px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:#8b949e;margin:0 0 12px;font-size:13px}
+  .row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  canvas{background:#090d12;border:1px solid #30363d;border-radius:10px}
+  .panel{flex:1;min-width:250px;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:14px}
+  label{display:block;margin:8px 0 4px;font-size:13px;color:#c9d1d9}
+  input[type=range]{width:100%}
+  .stat{background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:8px 10px;margin-top:8px;font-family:ui-monospace,monospace;font-size:12px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Cruciform 十字四次曲线（x²y² − a²x² − b²y² = 0）工作室</h1>
+<p class="sub">参数方程 x(t)=b·sec(t), y(t)=a·csc(t)，等价于 b²/x² + a²/y² = 1，渐近线 x=±b 与 y=±a 围成中心禁区矩形（面积 4ab）。</p>
+<div class="row">
+  <canvas id="cv" width="540" height="440"></canvas>
+  <div class="panel">
+    <label>水平渐近线半高 a: <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.40" max="2.20" step="0.05" value="1.00">
+    <label>垂直渐近线半宽 b: <span id="vb">1.20</span></label>
+    <input id="sb" type="range" min="0.40" max="2.20" step="0.05" value="1.20">
+    <div class="stat" id="info"></div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+  const va = document.getElementById('va'), vb = document.getElementById('vb'), info = document.getElementById('info');
+  function draw() {
+    const a = +sa.value, b = +sb.value;
+    va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+    const W = cv.width, H = cv.height, cx = W/2, cy = H/2, sc = 48;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    // Asymptotes x = +-b, y = +-a
+    ctx.save(); ctx.setLineDash([5, 5]); ctx.strokeStyle = '#f85149';
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(cx + s*b*sc, 0); ctx.lineTo(cx + s*b*sc, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, cy - s*a*sc); ctx.lineTo(W, cy - s*a*sc); ctx.stroke();
+    }
+    ctx.restore();
+    // 4 branches via (b sec t, a csc t)
+    ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 2;
+    const eps = 0.04;
+    const segs = [[eps, Math.PI/2 - eps], [Math.PI/2 + eps, Math.PI - eps], [Math.PI + eps, 1.5*Math.PI - eps], [1.5*Math.PI + eps, 2*Math.PI - eps]];
+    let maxErr = 0;
+    for (const [t0, t1] of segs) {
+      ctx.beginPath(); let started = false;
+      for (let i = 0; i <= 240; i++) {
+        const t = t0 + (t1 - t0)*(i/240);
+        const x = b / Math.cos(t), y = a / Math.sin(t);
+        const err = Math.abs((b*b)/(x*x) + (a*a)/(y*y) - 1);
+        if (err > maxErr) maxErr = err;
+        const px = cx + x*sc, py = cy - y*sc;
+        if (px < -100 || px > W + 100 || py < -100 || py > H + 100) { started = false; continue; }
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+    // Nearest point to origin on first quadrant: x = sqrt(b*(a+b)), y = sqrt(a*(a+b)), r_min = a + b
+    const rMin = a + b;
+    info.textContent =
+      `隐式方程: x²y² − a²x² − b²y² = 0
+` +
+      `渐近线: x = ±${b.toFixed(2)}, y = ±${a.toFixed(2)}
+` +
+      `中心渐近矩形面积: 4ab = ${(4*a*b).toFixed(4)}
+` +
+      `分支距原点最近距离 r_min = a + b: ${rMin.toFixed(4)}
+` +
+      `参数校验最大残差 |b²/x²+a²/y²−1|: ${maxErr.toExponential(2)}`;
+  }
+  [sa, sb].forEach(el => el.addEventListener('input', draw));
+  draw();
+})();
+</script>
+</body>
+</html>

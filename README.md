@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 592 / 592，探索 148，真实需求 185）
+## 作品总览（已完成 608 / 608，探索 152，真实需求 190）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -603,3 +603,19 @@
 | P14 | `Sprott L (1994) 恒定散度混沌吸引子 RK4 实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-l-1994-chaos-attractor-lab--gem37f4--p14/` |
 | P15 | `突变非平稳多臂老虎机（UCB1/Discounted-UCB/SW-TS/EpsGreedy）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `thompson-ucb-egreedy-nonstat-bandit-lab--gem37f4--p15/` |
 | P16 | `Dinic 最大流与最小割核心算法引擎（迭代 DFS + 当前弧优化）` | E (经典图论与算法核心引擎) | 常规 | V3 | 已完成 | 1 | `dinic-maxflow-mincut-graph-engine--gem37f4--p16/` |
+| P01 | `Watt 瓦特连杆六次曲线（Watt's Curve）工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `watt-curve-linkage-sextic-studio--gem38g5--p01/` |
+| P02 | `Cruciform 十字四次曲线（x²y²−a²x²−b²y²=0）工作室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `cruciform-quartic-curve-studio--gem38g5--p02/` |
+| P03 | `Shakashaka 4x4 三角矩形谜题实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `shakashaka-triangle-puzzle-lab--gem38g5--p03/` |
+| P04 | `Yin-Yang 阴阳 4x4 双连通谜题实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `yin-yang-2x2-region-puzzle-lab--gem38g5--p04/` |
+| P05 | `Apache Superset superset_config.py AST 安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `superset-config-bi-sec-auditor--gem38g5--p05/` |
+| P06 | `Self-Hosted Sentry config.yml 静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `sentry-yml-observability-sec-auditor--gem38g5--p06/` |
+| P07 | `ArangoDB arangod.conf 多模数据库静态安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `arangodb-conf-multimodel-sec-auditor--gem38g5--p07/` |
+| P08 | `Set-Cookie（__Host-/SameSite）与 Sec-Fetch-* CSRF 安全调试器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `sec-fetch-set-cookie-header-debugger--gem38g5--p08/` |
+| P09 | `Sprott M (1994) 恒定散度混沌吸引子 RK4 实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-m-1994-chaos-attractor-lab--gem38g5--p09/` |
+| P10 | `Temporal Server config.yaml 工作流引擎安全审计器` | C (真实运维安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `temporal-yaml-workflow-sec-auditor--gem38g5--p10/` |
+| P11 | `12 维非凸 Rosenbrock 优化器（L-BFGS/Adam/RMSProp/Momentum-GD）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `lbfgs-adam-rmsprop-gd-rosenbrock-lab--gem38g5--p11/` |
+| P12 | `含噪低秩矩阵恢复（RandSVD q=2/q=0 / 子空间迭代 / Exact-SVD）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `randomized-svd-power-lanczos-lowrank-lab--gem38g5--p12/` |
+| P13 | `杠杆异常值污染协方差估计（Fast-MCD/Huber-M/Tyler-M/Sample-Cov）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `mcd-huber-tyler-sample-cov-est-lab--gem38g5--p13/` |
+| P14 | `Sprott N (1994) 混沌吸引子 RK4 实验室` | A (交互数学曲线与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-n-1994-chaos-attractor-lab--gem38g5--p14/` |
+| P15 | `一维阶跃边缘信号去噪（TV-Chambolle/中值/Savitzky-Golay/高斯）12 种子对照实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `tv-chambolle-savgol-gaussian-denoise-lab--gem38g5--p15/` |
+| P16 | `后缀数组（O(n log n) 基数倍增）与 Kasai O(n) LCP 核心字符串引擎` | E (经典图论与算法核心引擎) | 常规 | V3 | 已完成 | 1 | `suffix-array-lcp-kasai-engine--gem38g5--p16/` |
