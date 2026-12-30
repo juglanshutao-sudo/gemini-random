@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Forwarded &amp; X-Forwarded-* Proxy Header Spoofing Debugger</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --fg:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#d29922; --med:#58a6ff; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:24px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.45rem; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
+  textarea { width:100%; min-height:130px; background:#090d12; color:#c9d1d9; border:1px solid var(--bd); border-radius:6px; padding:10px; font-family:ui-monospace,monospace; font-size:.86rem; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  button { background:#21262d; color:var(--fg); border:1px solid var(--bd); border-radius:6px; padding:7px 12px; cursor:pointer; }
+  button.pri { background:#1f6feb; border-color:#388bfd; }
+  .score { font-size:1.2rem; font-weight:700; margin-bottom:10px; }
+  .item { border-left:4px solid var(--med); background:#0d1117; padding:10px 12px; margin:8px 0; border-radius:4px; }
+  .item.CRITICAL { border-color:var(--crit); }
+  .item.HIGH { border-color:var(--high); }
+  .item.MEDIUM { border-color:var(--med); }
+  .item.OK { border-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Forwarded &amp; X-Forwarded-* Proxy Header Spoofing Debugger</h1>
+  <p class="sub">Offline RFC 7239 <code>Forwarded</code> and <code>X-Forwarded-For / Host / Proto</code> cache-poisoning, host-injection, and client-IP spoofing auditor.</p>
+  <div class="card">
+    <textarea id="hdr" spellcheck="false"></textarea>
+    <div class="bar">
+      <button class="pri" id="btnAudit">Audit Headers</button>
+      <button id="btnVuln">Load Spoofed / Poisoned Sample</button>
+      <button id="btnHard">Load Hardened Sample</button>
+    </div>
+  </div>
+  <div class="card">
+    <div id="summary" class="score">Ready</div>
+    <div id="results"></div>
+  </div>
+</div>
+<script>
+const PRESETS = {
+  vuln: [
+    'Host: app.corp.example.com',
+    'X-Forwarded-Host: evil.attacker.tld, app.corp.example.com',
+    'X-Forwarded-Proto: http',
+    'X-Forwarded-For: 127.0.0.1, 203.0.113.9, 10.0.0.4',
+    'Forwarded: for=198.51.100.2;host=phish.example;proto=http'
+  ].join('\n'),
+  hard: [
+    'Host: app.corp.example.com',
+    'Forwarded: for=203.0.113.45;host=app.corp.example.com;proto=https'
+  ].join('\n')
+};
+
+function auditProxyHeaders(raw) {
+  const findings = [];
+  const add = (rule, sev, msg, fix) => findings.push({ rule, sev, msg, fix });
+  const map = Object.create(null);
+  const dupHeaders = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t) continue;
+    const idx = t.indexOf(':');
+    if (idx <= 0) continue;
+    const k = t.slice(0, idx).trim().toLowerCase();
+    const v = t.slice(idx + 1).trim();
+    if (Object.prototype.hasOwnProperty.call(map, k)) dupHeaders.push(k);
+    map[k] = map[k] ? map[k] + ', ' + v : v;
+  }
+
+  for (const d of dupHeaders) {
+    add('XF-006', 'HIGH', 'Duplicate proxy header "' + d + '" enables desync between edge proxy and origin.', 'Strip incoming duplicate forwarding headers at the edge proxy.');
+  }
+
+  const host = (map['host'] || '').toLowerCase();
+  const xfh = (map['x-forwarded-host'] || '').toLowerCase();
+  if (xfh) {
+    if (xfh.includes(',')) {
+      add('XF-001', 'CRITICAL', 'Multi-value X-Forwarded-Host ("' + xfh + '") is a classic cache-poisoning vector.', 'Reject or overwrite client-supplied X-Forwarded-Host at the trusted edge.');
+    } else if (host && xfh !== host) {
+      add('XF-001', 'CRITICAL', 'X-Forwarded-Host ("' + xfh + '") mismatches Host ("' + host + '"), risking password-reset / redirect poisoning.', 'Allowlist canonical Host and ignore untrusted X-Forwarded-Host.');
+    }
+  }
+
+  const xfp = (map['x-forwarded-proto'] || '').toLowerCase();
+  if (xfp && xfp !== 'https') {
+    add('XF-002', 'HIGH', 'X-Forwarded-Proto is "' + xfp + '" (not https); downgrade may disable Secure cookies or HSTS redirects.', 'Terminate TLS at the edge and overwrite X-Forwarded-Proto to https.');
+  }
+
+  const xff = map['x-forwarded-for'] || '';
+  if (xff) {
+    const hops = xff.split(',').map(s => s.trim()).filter(Boolean);
+    if (hops.length >= 2 && /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|::ffff:127\.|localhost)/i.test(hops[0])) {
+      add('XF-003', 'CRITICAL', 'Leftmost X-Forwarded-For hop is loopback ("' + hops[0] + '") while multiple hops exist — likely client-spoofed IP to bypass allowlists.', 'Read client IP from rightmost untrusted hop based on trusted proxy hop count.');
+    }
+  }
+
+  const fwd = map['forwarded'] || '';
+  if (fwd) {
+    if (xfh || xfp || xff) {
+      add('XF-004', 'HIGH', 'Both RFC 7239 Forwarded and legacy X-Forwarded-* headers are present; parser precedence mismatch risks spoofing.', 'Standardize on one header family and strip the other at the edge.');
+    }
+    for (const hm of fwd.matchAll(/host=(?:"([^"]+)"|([^;,\s"]+))/gi)) {
+      const fh = (hm[1] || hm[2] || '').trim().toLowerCase();
+      if (fh && host && fh !== host) {
+        add('XF-001', 'CRITICAL', 'RFC 7239 Forwarded host="' + fh + '" mismatches Host "' + host + '".', 'Enforce canonical host validation.');
+        break;
+      }
+    }
+    for (const pm of fwd.matchAll(/proto=(?:"([^"]+)"|([^;,\s"]+))/gi)) {
+      const fp = (pm[1] || pm[2] || '').trim().toLowerCase();
+      if (fp && fp !== 'https') {
+        add('XF-002', 'HIGH', 'RFC 7239 Forwarded proto="' + fp + '" is not https.', 'Require HTTPS at ingress.');
+        break;
+      }
+    }
+  }
+
+  const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0 };
+  for (const f of findings) counts[f.sev] = (counts[f.sev] || 0) + 1;
+  const score = Math.max(0, 100 - counts.CRITICAL * 25 - counts.HIGH * 15 - counts.MEDIUM * 8);
+  return { score, counts, findings };
+}
+
+function render(res) {
+  const sum = document.getElementById('summary');
+  const box = document.getElementById('results');
+  sum.textContent = 'Score: ' + res.score + '/100 | CRITICAL: ' + res.counts.CRITICAL + ' | HIGH: ' + res.counts.HIGH;
+  box.textContent = '';
+  if (res.findings.length === 0) {
+    const ok = document.createElement('div');
+    ok.className = 'item OK';
+    ok.textContent = 'All Forwarded / X-Forwarded-* proxy header checks passed.';
+    box.appendChild(ok);
+    return;
+  }
+  for (const f of res.findings) {
+    const div = document.createElement('div');
+    div.className = 'item ' + f.sev;
+    div.textContent = '[' + f.sev + ' ' + f.rule + '] ' + f.msg + ' — Fix: ' + f.fix;
+    box.appendChild(div);
+  }
+}
+
+if (typeof document !== 'undefined') {
+  const ta = document.getElementById('hdr');
+  ta.value = PRESETS.vuln;
+  document.getElementById('btnAudit').addEventListener('click', () => render(auditProxyHeaders(ta.value)));
+  document.getElementById('btnVuln').addEventListener('click', () => { ta.value = PRESETS.vuln; render(auditProxyHeaders(ta.value)); });
+  document.getElementById('btnHard').addEventListener('click', () => { ta.value = PRESETS.hard; render(auditProxyHeaders(ta.value)); });
+  render(auditProxyHeaders(ta.value));
+}
+</script>
+</body>
+</html>

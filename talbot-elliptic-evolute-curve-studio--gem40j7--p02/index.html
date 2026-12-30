@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Talbot's Curve 椭圆负垂足曲线工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0d1117; color:#e6edf3; display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:760px; width:100%; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  p { margin:0 0 12px; color:#8b949e; font-size:.9rem; }
+  canvas { width:100%; max-width:600px; height:auto; display:block; margin:10px auto; background:#090d12; border:1px solid #30363d; border-radius:8px; }
+  .ctrls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:center; margin-top:10px; }
+  label { font-size:.88rem; }
+  .stats { margin-top:10px; text-align:center; font-family:ui-monospace,monospace; font-size:.84rem; color:#79c0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Talbot's Curve 椭圆负垂足曲线工作室</h1>
+  <p>椭圆 <code>x²/a² + y²/b² = 1</code> 关于中心的负垂足曲线：<code>x = (a² + f²sin²t)cos(t)/a</code>，<code>y = (a² − 2f² + f²sin²t)sin(t)/b</code>（<code>f² = a² − b²</code>），当 <code>e &gt; 1/√2</code> 时出现 4 个尖点与自交。</p>
+  <canvas id="cv" width="560" height="440"></canvas>
+  <div class="ctrls">
+    <label>半长轴 a: <input id="sa" type="range" min="1.20" max="2.50" step="0.05" value="2.00"> <span id="va">2.00</span></label>
+    <label>半短轴 b: <input id="sb" type="range" min="0.50" max="1.90" step="0.05" value="1.05"> <span id="vb">1.05</span></label>
+  </div>
+  <div id="info" class="stats"></div>
+</div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa');
+const sb = document.getElementById('sb');
+
+function draw() {
+  const a = parseFloat(sa.value);
+  let b = parseFloat(sb.value);
+  if (b >= a - 0.05) b = Math.max(0.5, a - 0.05);
+  document.getElementById('va').textContent = a.toFixed(2);
+  document.getElementById('vb').textContent = b.toFixed(2);
+  const f2 = a * a - b * b;
+  const ecc = Math.sqrt(f2) / a;
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+
+  const N = 1000;
+  const pts = [];
+  let maxCoord = Math.max(a, b);
+  for (let i = 0; i <= N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    const s = Math.sin(t), c = Math.cos(t);
+    const x = ((a * a + f2 * s * s) * c) / a;
+    const y = ((a * a - 2 * f2 + f2 * s * s) * s) / b;
+    pts.push([x, y]);
+    maxCoord = Math.max(maxCoord, Math.abs(x), Math.abs(y));
+  }
+  const sc = (Math.min(W, H) * 0.42) / Math.max(maxCoord, 0.5);
+
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, cy); ctx.lineTo(W, cy);
+  ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+  ctx.stroke();
+
+  // Base ellipse (dashed orange)
+  ctx.strokeStyle = '#d29922';
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, a * sc, b * sc, 0, 0, 2 * Math.PI);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Talbot's curve
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const sx = cx + pts[i][0] * sc, sy = cy - pts[i][1] * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+
+  const regime = ecc > Math.SQRT1_2 ? '含 4 尖点与自交 (e > 1/√2)' : '光滑无尖点 (e ≤ 1/√2)';
+  document.getElementById('info').textContent =
+    '离心率 e = ' + ecc.toFixed(4) + ' | f² = ' + f2.toFixed(3) + ' | 形态: ' + regime;
+}
+sa.addEventListener('input', draw);
+sb.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

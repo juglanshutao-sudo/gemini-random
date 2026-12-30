@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Nuribou 4×4 条纹区域逻辑谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0d1117; color:#e6edf3; display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:560px; width:100%; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:18px; text-align:center; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  p { margin:0 0 12px; color:#8b949e; font-size:.86rem; }
+  table { margin:12px auto; border-collapse:collapse; }
+  td { width:58px; height:58px; text-align:center; vertical-align:middle; font-weight:700; font-size:1.1rem; border:1px solid #30363d; background:#21262d; cursor:pointer; user-select:none; }
+  td.on { background:#1f6feb; }
+  td.clue { background:#161b22; color:#79c0ff; cursor:default; }
+  .bar { display:flex; gap:8px; justify-content:center; margin-top:12px; }
+  button { background:#21262d; color:#e6edf3; border:1px solid #30363d; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  #msg { margin-top:10px; font-size:.9rem; min-height:22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nuribou 4×4 条纹区域逻辑谜题</h1>
+  <p>涂黑格必须组成直条（1×k 或 k×1），等长直条不可对角相接；每个留白连通区恰含 1 个数字且面积等于该数字。</p>
+  <div id="board"></div>
+  <div class="bar">
+    <button id="b1">关卡 1 (NB-1)</button>
+    <button id="b2">关卡 2 (NB-2)</button>
+    <button id="bChk">验证答案</button>
+    <button id="bSol">显示唯一解</button>
+  </div>
+  <div id="msg"></div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: 'NB-1',
+    clues: {'0,0': 11, '3,2': 2},
+    sol: [[0,0,0,0],[0,0,0,0],[0,0,1,1],[0,1,0,0]]
+  },
+  {
+    name: 'NB-2',
+    clues: {'0,1': 1, '0,3': 6, '1,0': 2, '3,1': 1},
+    sol: [[1,0,1,0],[0,1,0,0],[0,1,0,0],[1,0,1,0]]
+  }
+];
+let cur = 0;
+let state = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+
+function load(idx) {
+  cur = idx;
+  state = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+  document.getElementById('msg').textContent = '已载入 ' + PUZZLES[cur].name;
+  render();
+}
+
+function validate() {
+  const P = PUZZLES[cur];
+  const visB = Array.from({length:4}, () => Array(4).fill(false));
+  const stripes = [];
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (state[r][c] === 1 && !visB[r][c]) {
+        const q = [[r,c]]; visB[r][c] = true; const cells = [];
+        while (q.length) {
+          const [cr, cc] = q.shift(); cells.push([cr, cc]);
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = cr+dr, nc = cc+dc;
+            if (nr>=0 && nr<4 && nc>=0 && nc<4 && state[nr][nc]===1 && !visB[nr][nc]) {
+              visB[nr][nc] = true; q.push([nr, nc]);
+            }
+          }
+        }
+        const rs = new Set(cells.map(x => x[0])), cs = new Set(cells.map(x => x[1]));
+        if (rs.size > 1 && cs.size > 1) return '存在非直条（弯折或 2×2）黑块';
+        stripes.push(cells);
+      }
+    }
+  }
+  for (let i = 0; i < stripes.length; i++) {
+    for (let j = i+1; j < stripes.length; j++) {
+      if (stripes[i].length === stripes[j].length) {
+        for (const [r1,c1] of stripes[i]) for (const [r2,c2] of stripes[j]) {
+          if (Math.abs(r1-r2) === 1 && Math.abs(c1-c2) === 1) return '等长黑条存在对角相接';
+        }
+      }
+    }
+  }
+  const visW = Array.from({length:4}, () => Array(4).fill(false));
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (state[r][c] === 0 && !visW[r][c]) {
+        const q = [[r,c]]; visW[r][c] = true; const cells = []; const cl = [];
+        while (q.length) {
+          const [cr, cc] = q.shift(); cells.push([cr, cc]);
+          const key = cr + ',' + cc;
+          if (Object.prototype.hasOwnProperty.call(P.clues, key)) cl.push(P.clues[key]);
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = cr+dr, nc = cc+dc;
+            if (nr>=0 && nr<4 && nc>=0 && nc<4 && state[nr][nc]===0 && !visW[nr][nc]) {
+              visW[nr][nc] = true; q.push([nr, nc]);
+            }
+          }
+        }
+        if (cl.length !== 1 || cells.length !== cl[0]) return '留白连通区面积或数字数量不符';
+      }
+    }
+  }
+  return 'OK';
+}
+
+function render() {
+  const P = PUZZLES[cur];
+  const host = document.getElementById('board');
+  host.textContent = '';
+  const tb = document.createElement('table');
+  for (let r = 0; r < 4; r++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < 4; c++) {
+      const td = document.createElement('td');
+      const key = r + ',' + c;
+      if (Object.prototype.hasOwnProperty.call(P.clues, key)) {
+        td.className = 'clue';
+        td.textContent = String(P.clues[key]);
+      } else {
+        td.className = state[r][c] ? 'on' : '';
+        td.addEventListener('click', () => { state[r][c] = state[r][c] ? 0 : 1; render(); });
+      }
+      tr.appendChild(td);
+    }
+    tb.appendChild(tr);
+  }
+  host.appendChild(tb);
+}
+
+document.getElementById('b1').addEventListener('click', () => load(0));
+document.getElementById('b2').addEventListener('click', () => load(1));
+document.getElementById('bChk').addEventListener('click', () => {
+  const r = validate();
+  document.getElementById('msg').textContent = r === 'OK' ? '✓ 恭喜！唯一解验证通过。' : '✗ ' + r;
+});
+document.getElementById('bSol').addEventListener('click', () => {
+  state = PUZZLES[cur].sol.map(row => row.slice());
+  render();
+  document.getElementById('msg').textContent = '已填充唯一解。';
+});
+load(0);
+</script>
+</body>
+</html>

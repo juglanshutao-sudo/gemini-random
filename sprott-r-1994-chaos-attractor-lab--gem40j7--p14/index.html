@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sprott Case R (1994) 混沌吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0d1117; color:#e6edf3; display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:740px; width:100%; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  p { margin:0 0 12px; color:#8b949e; font-size:.88rem; }
+  canvas { width:100%; max-width:580px; height:auto; display:block; margin:10px auto; background:#090d12; border:1px solid #30363d; border-radius:8px; }
+  .ctrls { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; margin-top:10px; }
+  .stats { margin-top:10px; text-align:center; font-family:ui-monospace,monospace; font-size:.84rem; color:#79c0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sprott Case R (1994) 混沌吸引子实验室</h1>
+  <p><code>ẋ = a − y</code>，<code>ẏ = 0.4 + z</code>，<code>ż = x·y − z</code>（恒定散度 <code>∇·F = −1.0</code>，全有界滑块 <code>a ∈ [0.75, 0.91]</code>，经典 <code>a=0.90</code> 下 <code>λ₁ ≈ 0.0675</code>）。</p>
+  <canvas id="cv" width="560" height="420"></canvas>
+  <div class="ctrls">
+    <label>参数 a: <input id="sa" type="range" min="0.75" max="0.91" step="0.01" value="0.90"> <span id="va">0.90</span></label>
+    <label>旋转角 φ: <input id="sp" type="range" min="0" max="6.28" step="0.05" value="0.65"> <span id="vp">0.65</span></label>
+  </div>
+  <div id="info" class="stats"></div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sp = document.getElementById('sp');
+function f(s, a) { return [a - s[1], 0.4 + s[2], s[0]*s[1] - s[2]]; }
+function rk4(s, dt, a) {
+  const k1 = f(s, a);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function draw() {
+  const a = parseFloat(sa.value), phi = parseFloat(sp.value);
+  document.getElementById('va').textContent = a.toFixed(2);
+  document.getElementById('vp').textContent = phi.toFixed(2);
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 1800; i++) s = rk4(s, 0.02, a);
+  const N = 4500, pts = [];
+  const cp = Math.cos(phi), sn = Math.sin(phi);
+  let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+  for (let i = 0; i < N; i++) {
+    s = rk4(s, 0.02, a);
+    const u = s[0]*cp - s[1]*sn, v = s[2] + 0.35*(s[0]*sn + s[1]*cp);
+    pts.push([u, v]);
+    if (u < u0) u0 = u; if (u > u1) u1 = u;
+    if (v < v0) v0 = v; if (v > v1) v1 = v;
+  }
+  const W = cv.width, H = cv.height, pad = 26;
+  const sc = Math.min((W - 2*pad)/Math.max(u1-u0, 1e-6), (H - 2*pad)/Math.max(v1-v0, 1e-6));
+  const mu = 0.5*(u0+u1), mv = 0.5*(v0+v1);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const x = W/2 + (pts[i][0] - mu)*sc, y = H/2 - (pts[i][1] - mv)*sc;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  document.getElementById('info').textContent = 'a = ' + a.toFixed(2) + ' | 解析散度 ∇·F = -1.00 | 轨线采样 N = ' + N;
+}
+sa.addEventListener('input', draw); sp.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
