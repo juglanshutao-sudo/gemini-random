@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261230-g17w",
+  "slot": "P09",
+  "slug": "openldap-slapd-tls-acl-security-auditor--g17w--p09",
+  "name": "OpenLDAP slapd.conf TLS、ACL 访问控制、匿名绑定与口令哈希审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线审计 OpenLDAP slapd.conf 配置文件，检测明文或非强白名单 rootpw 哈希、弱 TLSProtocolMin（<3.3/TLSv1.2）、缺失传输加密要求（security tls=1 / ssf>=128）、宽泛匿名/通配 ACL（含 manage/write/read）及未精确禁用匿名绑定（CVE-2026-44551），支持 SARIF 2.1.0。",
+  "core_mechanism": "遵循 slapd.conf(5) 缩进续行规范先展开逻辑指令行，以强哈希白名单（ARGON2/SSHA256/SSHA512/PBKDF2/SSHA）取代弱黑名单，精确区分 disallow bind_anon 与 bind_anon_dn。",
+  "references": [
+    "https://www.openldap.org/doc/admin26/security.html",
+    "https://www.openldap.org/doc/admin26/tls.html",
+    "https://www.openldap.org/doc/admin26/access-control.html"
+  ],
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-26fx-c7cw-5jh4",
+    "https://github.com/advisories/GHSA-gcc9-wqf3-69qj",
+    "https://github.com/advisories/GHSA-2r4p-jpmg-48f4"
+  ],
+  "reviewers": "1 independent adversarial reviewer (Security CLI Red-Team)",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

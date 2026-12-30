@@ -1,0 +1,28 @@
+{
+  "batch_id": "20261230-g17w",
+  "slot": "P08",
+  "slug": "vector-toml-observability-tls-sink-security-auditor--g17w--p08",
+  "name": "Vector vector.toml 可观测性管线 API、TLS、模板路径遍历与密钥审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "基于 Python 3.11+ 标准库 tomllib 离线解析 Vector TOML 配置，检测暴露的 GraphQL/API 监听端口、关闭 TLS 证书或主机名校验、明文 HTTP 上报端点、file sink 模板路径遍历（CVE-2026-77621）与硬编码凭据，支持 Text/JSON/SARIF 2.1.0。",
+  "core_mechanism": "采用 urllib.parse.urlparse 精确解析主机名防御 http://127.0.0.1.evil.com 子串伪装，使用 ipaddress 检测 0.0.0.0 / [::0] / :: 通配地址，并扫描 file sink 路径中的 {{ ... }} 模板注入风险。",
+  "references": [
+    "https://vector.dev/docs/reference/configuration/api/",
+    "https://vector.dev/docs/reference/configuration/tls/",
+    "https://vector.dev/docs/reference/configuration/secrets/"
+  ],
+  "demand_evidence": [
+    "https://github.com/vectordotdev/vector/security/advisories/GHSA-rrfg-9487-mhp6",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-77621",
+    "https://osv.dev/vulnerability/CVE-2026-77620",
+    "https://github.com/vectordotdev/vector/issues/20152"
+  ],
+  "reviewers": "1 independent adversarial reviewer (Security CLI Red-Team)",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}
