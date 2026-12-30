@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2D Cantor Dust &amp; Sierpiński Carpet Fractal Studio</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--accent2:#a78bfa;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:12px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  select,input[type=range],button{width:100%;accent-color:var(--accent)}
+  select,button{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px 10px;cursor:pointer;font-size:0.9rem}
+  button:hover{border-color:var(--accent)}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.75rem;color:var(--muted)}
+  .metric .v{font-size:1rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  .canvas-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center}
+  canvas{width:100%;max-width:640px;aspect-ratio:1/1;background:#020617;border:1px solid var(--border);border-radius:10px}
+  .note{font-size:0.8rem;color:var(--muted);margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<header>
+  <h1>2D 康托尔尘埃 &amp; 谢尔宾斯基地毯分形工作室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">Hausdorff Dimension &amp; Box-Counting Lab</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>分形模式 (IFS Mode)</span></label>
+      <select id="mode">
+        <option value="dust">2D Cantor Dust (4-Corner Keep, N=4^n)</option>
+        <option value="carpet">Sierpiński Carpet (Center Remove, N=8^n)</option>
+        <option value="vicsek">Vicsek Cross Fractal (5-Cross Keep, N=5^n)</option>
+      </select>
+    </div>
+    <div class="row">
+      <label><span>迭代深度 n</span><strong id="depthVal">4</strong></label>
+      <input id="depth" type="range" min="0" max="5" step="1" value="4">
+    </div>
+    <div class="row">
+      <label><span>实测盒计维数 log N(n) / log(3ⁿ)</span><strong id="boxDimVal">-</strong></label>
+    </div>
+    <div class="row">
+      <label><span>着色方案</span></label>
+      <select id="palette">
+        <option value="cyan">Deep Cyan</option>
+        <option value="violet">Violet Plasma</option>
+        <option value="amber">Amber Gold</option>
+      </select>
+    </div>
+    <div class="row" style="display:flex;gap:8px">
+      <button id="stepBtn">步进迭代 +1</button>
+      <button id="resetBtn">重置 n=0</button>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="k">保留子方格数 N(n)</div><div class="v" id="mCells">-</div></div>
+      <div class="metric"><div class="k">剩余面积占比 A(n)</div><div class="v" id="mArea">-</div></div>
+      <div class="metric"><div class="k">理论豪斯多夫维数 D</div><div class="v" id="mDim">-</div></div>
+      <div class="metric"><div class="k">最小单元边长 ε = 3⁻ⁿ</div><div class="v" id="mEps">-</div></div>
+    </div>
+    <p class="note" id="formulaNote"></p>
+  </section>
+  <section class="card canvas-wrap">
+    <canvas id="cv" width="729" height="729"></canvas>
+    <p class="note">提示：画布分辨率为 729×729 (3<sup>6</sup>)，确保 n ≤ 5 时每个保留单元严格对齐整数像素边界，无亚像素混叠失真。</p>
+  </section>
+</main>
+<script>
+const MODES = {
+  dust:   { name: '2D Cantor Dust', k: 4, keep: (i, j) => (i !== 1 && j !== 1), formula: '每级保留 3×3 的 4 个角格：N(n)=4^n，A(n)=(4/9)^n，D = ln(4)/ln(3) ≈ 1.261860。' },
+  carpet: { name: 'Sierpiński Carpet', k: 8, keep: (i, j) => !(i === 1 && j === 1), formula: '每级挖去 3×3 中心格并保留 8 格：N(n)=8^n，A(n)=(8/9)^n，D = ln(8)/ln(3) ≈ 1.892789。' },
+  vicsek: { name: 'Vicsek Cross', k: 5, keep: (i, j) => (i === 1 || j === 1), formula: '每级保留 3×3 十字 5 格：N(n)=5^n，A(n)=(5/9)^n，D = ln(5)/ln(3) ≈ 1.464974。' }
+};
+const PALETTES = {
+  cyan:   ['#0ea5e9', '#38bdf8', '#7dd3fc'],
+  violet: ['#7c3aed', '#a78bfa', '#c4b5fd'],
+  amber:  ['#d97706', '#f59e0b', '#fcd34d']
+};
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const modeEl = document.getElementById('mode');
+const depthEl = document.getElementById('depth');
+const palEl = document.getElementById('palette');
+
+function draw() {
+  const mode = MODES[modeEl.value];
+  const n = parseInt(depthEl.value, 10);
+  const pal = PALETTES[palEl.value];
+  document.getElementById('depthVal').textContent = String(n);
+
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  function recurse(x, y, size, level) {
+    if (level === 0) {
+      const idx = Math.floor(((x + y) / (2 * cv.width)) * pal.length) % pal.length;
+      ctx.fillStyle = pal[idx];
+      ctx.fillRect(x, y, size, size);
+      return;
+    }
+    const sub = size / 3;
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        if (mode.keep(i, j)) {
+          recurse(x + i * sub, y + j * sub, sub, level - 1);
+        }
+      }
+    }
+  }
+  recurse(0, 0, cv.width, n);
+
+  const cells = Math.pow(mode.k, n);
+  const area = Math.pow(mode.k / 9, n);
+  const dim = Math.log(mode.k) / Math.log(3);
+  const eps = Math.pow(3, -n);
+  document.getElementById('mCells').textContent = cells.toLocaleString('en-US');
+  document.getElementById('mArea').textContent = (area * 100).toFixed(4) + '%';
+  document.getElementById('mDim').textContent = dim.toFixed(6);
+  document.getElementById('mEps').textContent = '1/' + Math.pow(3, n) + ' (' + eps.toFixed(5) + ')';
+  document.getElementById('formulaNote').textContent = mode.formula;
+  document.getElementById('boxDimVal').textContent = n === 0 ? 'N/A (n=0)' : (Math.log(cells) / Math.log(Math.pow(3, n))).toFixed(6);
+}
+
+modeEl.addEventListener('change', draw);
+depthEl.addEventListener('input', draw);
+palEl.addEventListener('change', draw);
+document.getElementById('stepBtn').addEventListener('click', () => {
+  const cur = parseInt(depthEl.value, 10);
+  depthEl.value = String((cur + 1) % 6);
+  draw();
+});
+document.getElementById('resetBtn').addEventListener('click', () => {
+  depthEl.value = '0';
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 368 / 368，探索 92，真实需求 115）
+## 作品总览（已完成 384 / 384，探索 96，真实需求 120）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -235,6 +235,22 @@
 | P14 | `Chen-Lee 刚体反馈混沌吸引子 3D 实验室` | F (非线性动力学与混沌模拟) | 常规 | V3 | 已完成 | 1 | `chen-lee-rigid-body-chaos-attractor-lab--gem23d0--p14/` |
 | P15 | `模糊字符串匹配：Levenshtein vs Damerau-OSA vs Jaro-Winkler vs Bigram 实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `string-distance-jaro-winkler-vs-levenshtein-ngram-lab--gem23d0--p15/` |
 | P16 | `Radix Tree（Patricia Trie）压缩前缀映射引擎` | D (核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `radix-tree-patricia-trie-engine--gem23d0--p16/` |
+| P01 | `2D 康托尔尘埃与谢尔宾斯基地毯分形工作室` | A (互动几何与分形艺术工作室) | 常规 | V3 | 已完成 | 1 | `cantor-dust-sierpinski-carpet-fractal-studio--gem24e1--p01/` |
+| P02 | `狄奥克勒斯蔓叶线与尼科米德斯蚌线几何实验室` | A (互动几何与分形艺术工作室) | 常规 | V3 | 已完成 | 1 | `cissoid-diocles-conchoid-nicomedes-studio--gem24e1--p02/` |
+| P03 | `波纹效应 (Ripple Effect / Hakyuu) 5×5 逻辑谜题实验室` | B (逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `ripple-effect-hakyuu-puzzle-lab--gem24e1--p03/` |
+| P04 | `黑格视野 (Kuromasu / Kurodoko) 5×5 逻辑谜题实验室` | B (逻辑谜题与约束求解工作室) | 常规 | V3 | 已完成 | 1 | `kurodoko-kuromasu-visibility-puzzle-lab--gem24e1--p04/` |
+| P05 | `stunnel.conf TLS 隧道安全加固离线审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `stunnel-conf-sec-auditor--gem24e1--p05/` |
+| P06 | `chrony.conf NTP/NTS 时间同步安全审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `chrony-ntp-conf-sec-auditor--gem24e1--p06/` |
+| P07 | `snmpd.conf Net-SNMP 协议与凭据安全审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `snmpd-conf-sec-auditor--gem24e1--p07/` |
+| P08 | `GraphQL 查询深度与别名 DoS 安全调试器` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `graphql-query-dos-sec-debugger--gem24e1--p08/` |
+| P09 | `Sprott Case F 极简混沌吸引子相空间实验室` | F (动力学与混沌数值物理实验室) | 常规 | V3 | 已完成 | 1 | `sprott-f-minimal-chaos-attractor-lab--gem24e1--p09/` |
+| P10 | `keepalived.conf VRRP 与脚本权限安全审计 CLI` | C (离线安全配置审计 CLI) | 需求 | V3 | 已完成 | 1 | `keepalived-conf-sec-auditor--gem24e1--p10/` |
+| P11 | `欧氏 TSP：最近邻 vs 2-Opt vs 模拟退火 12 种子对比实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `tsp-2opt-vs-sim-annealing-nearest-lab--gem24e1--p11/` |
+| P12 | `图着色启发式：DSATUR vs Welsh-Powell vs 贪心 12 种子实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `graph-coloring-dsatur-vs-welsh-powell-greedy-lab--gem24e1--p12/` |
+| P13 | `FFT 窗函数泄漏与主瓣分辨率权衡 12 种子实证实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `fft-window-hann-blackman-vs-rect-leakage-lab--gem24e1--p13/` |
+| P14 | `Lü (2002) 桥接混沌吸引子相空间实验室` | F (动力学与混沌数值物理实验室) | 常规 | V3 | 已完成 | 1 | `lu-chen-unified-chaos-attractor-lab--gem24e1--p14/` |
+| P15 | `二维范围查询：空间哈希网格 vs 四叉树 vs KD-Tree 12 种子实验室` | E (探索研发与算法实证实验) | 探索 | V3 | 已完成 | 3 | `kd-quadtree-vs-spatial-hash-grid-2d-lab--gem24e1--p15/` |
+| P16 | `严格 O(1) LFU 频次桶淘汰缓存引擎` | D (高可靠算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `lfu-o1-eviction-cache-engine--gem24e1--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

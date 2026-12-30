@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "stunnel-conf-sec-auditor--gem24e1--p05",
+  "batch_id": "20261230-gem-24e1",
+  "name": "stunnel.conf TLS 隧道安全加固离线审计 CLI",
+  "category": "C",
+  "category_name": "离线安全配置审计 CLI",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "stunnel_auditor.py",
+  "summary": "针对生产 TLS 代理 stunnel.conf 的离线静态审计工具（支持 --json / --self-test），分节检查 root 降权（setuid/setgid）、chroot、TLS 最低版本、弱密码套件/ciphersuites、客户端 verifyChain/checkHost 与危险 OpenSSL options。",
+  "references": [
+    {
+      "title": "stunnel Official Manual Page (stunnel.conf)",
+      "url": "https://www.stunnel.org/static/stunnel.html"
+    },
+    {
+      "title": "Mozilla SSL Configuration Generator & TLS Guidelines",
+      "url": "https://wiki.mozilla.org/Security/Server_Side_TLS"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成立项查重（与历史 368 项 0 重叠）、架构设计与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心源码、单元测试/穷举验证器或 12 种子实证基准与可视化图表。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读评审员审计并记录结构化缺陷。"
+    },
+    {
+      "stage": "V3",
+      "note": "修复 CRITICAL 大小写不匹配导致 -NO_SSLv3/-NO_TLSv1/-NO_TLSv1.1 漏报的缺陷；补齐 setgid=root/0、ciphersuites、ALL/DEFAULT/@SECLEVEL=0 检测及转义引号注释剥离。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "运维与安全团队常将 stunnel 作为遗留明文服务（Redis/SMTP/内部 RPC）的 TLS 封装层，但默认配置易遗漏客户端 verifyChain/checkHost 导致 MITM 或误配 -NO_SSLv3/-NO_TLSv1 降级选项。"
+}

@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "chrony-ntp-conf-sec-auditor--gem24e1--p06",
+  "batch_id": "20261230-gem-24e1",
+  "name": "chrony.conf NTP/NTS 时间同步安全审计 CLI",
+  "category": "C",
+  "category_name": "离线安全配置审计 CLI",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "chrony_auditor.py",
+  "summary": "针对 Linux 时间同步守护进程 chrony.conf 的离线安全审计工具（支持 --json / --self-test），逐源审计 NTS/key 认证覆盖、开放 allow/cmdallow 放大风险、UDP cmdport 暴露、minsources、无限 makestep 与 root 权限运行。",
+  "references": [
+    {
+      "title": "Chrony Official Documentation — chrony.conf(5)",
+      "url": "https://chrony-project.org/doc/4.5/chrony.conf.html"
+    },
+    {
+      "title": "RFC 8915 — Network Time Security (NTS) for NTP",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8915"
+    },
+    {
+      "title": "CISA Alert — NTP Amplification Attacks",
+      "url": "https://www.cisa.gov/news-events/alerts/2014/01/13/ntp-amplification-attacks-using-cve-2013-5211"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成立项查重（与历史 368 项 0 重叠）、架构设计与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心源码、单元测试/穷举验证器或 12 种子实证基准与可视化图表。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读评审员审计并记录结构化缺陷。"
+    },
+    {
+      "stage": "V3",
+      "note": "修复单源认证抑制全量 CHR-008 漏报问题（改为逐源审计）；补齐大小写不敏感的 ALL/0/0 ACL 检查、cmdport 后值覆盖语义，并放行 localhost cmdallow。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "未加固的 NTP/Chrony 节点频繁暴露于公网导致 UDP 放大攻击或未认证时钟投毒（破坏 TLS 证书校验与分布式日志时序），需要离线 CI 门禁审计 chrony.conf。"
+}

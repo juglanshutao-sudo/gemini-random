@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lü (2002) Chaos Attractor Phase-Space Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#131c31;--border:#24324d;--fg:#e2e8f0;--muted:#94a3b8;--accent:#fbbf24;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;min-height:100vh}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  h1{margin:0;font-size:1.15rem;color:var(--accent)}
+  main{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:16px;flex:1}
+  @media(max-width:860px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+  .row{margin-bottom:11px}
+  label{display:flex;justify-content:space-between;font-size:0.86rem;color:var(--muted);margin-bottom:4px}
+  input[type=range],select,button{width:100%;accent-color:var(--accent)}
+  select,button{background:#1e293b;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:8px;cursor:pointer}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .metric{background:#0f172a;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .metric .k{font-size:0.74rem;color:var(--muted)}
+  .metric .v{font-size:0.95rem;font-weight:700;color:var(--accent);font-family:ui-monospace,monospace}
+  canvas{width:100%;max-width:720px;aspect-ratio:4/3;background:#020617;border:1px solid var(--border);border-radius:10px;display:block;margin:0 auto}
+  .note{font-size:0.8rem;color:var(--muted);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Lü (2002) 桥接混沌吸引子相空间实验室</h1>
+  <span style="font-size:0.82rem;color:var(--muted)">dx=a(y-x), dy=-xz+cy, dz=xy-bz (RK4)</span>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label><span>参数 a (默认 36)</span><strong id="aVal">36.0</strong></label>
+      <input id="pA" type="range" min="32" max="40" step="0.5" value="36">
+    </div>
+    <div class="row">
+      <label><span>参数 b (默认 3.0)</span><strong id="bVal">3.0</strong></label>
+      <input id="pB" type="range" min="2.0" max="4.5" step="0.1" value="3.0">
+    </div>
+    <div class="row">
+      <label><span>参数 c (典型范围 [14, 28])</span><strong id="cVal">20.0</strong></label>
+      <input id="pC" type="range" min="14" max="28" step="0.5" value="20">
+    </div>
+    <div class="row">
+      <label><span>方位角 Yaw (deg)</span><strong id="yawVal">40°</strong></label>
+      <input id="yaw" type="range" min="0" max="360" step="1" value="40">
+    </div>
+    <div class="row">
+      <label><span>投影平面</span></label>
+      <select id="proj">
+        <option value="3d">3D 旋转投影</option>
+        <option value="xz">X-Z 双翼平面</option>
+        <option value="xy">X-Y 相平面</option>
+        <option value="yz">Y-Z 相平面</option>
+      </select>
+    </div>
+    <div class="row"><button id="toggleRot">暂停/继续自动旋转</button></div>
+    <div class="metrics">
+      <div class="metric"><div class="k">散度 ∇·f = -a+c-b</div><div class="v" id="mDiv">-</div></div>
+      <div class="metric"><div class="k">最大半径 R_max</div><div class="v" id="mRmax">-</div></div>
+      <div class="metric"><div class="k">最大李雅普诺夫 λ₁</div><div class="v" id="mLyap">-</div></div>
+      <div class="metric"><div class="k">非零不动点 C± (0,0,0 略)</div><div class="v" id="mEq">-</div></div>
+    </div>
+    <p class="note">Lü &amp; Chen (2002) 提出的临界桥接混沌系统（介于 Lorenz 系统与 Chen 系统之间，a₁₂a₂₁ = 0）：固定步长 RK4（dt=0.002）积分并实时估算双轨最大李雅普诺夫指数 λ₁。</p>
+  </section>
+  <section class="card">
+    <canvas id="cv" width="760" height="570"></canvas>
+  </section>
+</main>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const aEl = document.getElementById('pA');
+const bEl = document.getElementById('pB');
+const cEl = document.getElementById('pC');
+const yawEl = document.getElementById('yaw');
+const projEl = document.getElementById('proj');
+let autoRot = true;
+let pts = [];
+
+function rk4(x, y, z, a, b, c, dt) {
+  const f = (u, v, w) => [a*(v - u), -u*w + c*v, u*v - b*w];
+  const k1 = f(x, y, z);
+  const k2 = f(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2]);
+  const k3 = f(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2]);
+  const k4 = f(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2]);
+  return [
+    x + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    y + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    z + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+function integrate() {
+  const a = parseFloat(aEl.value), b = parseFloat(bEl.value), c = parseFloat(cEl.value);
+  document.getElementById('aVal').textContent = a.toFixed(1);
+  document.getElementById('bVal').textContent = b.toFixed(1);
+  document.getElementById('cVal').textContent = c.toFixed(1);
+  const dt = 0.002;
+  let s = [0.1, 0.3, -0.6];
+  for (let i = 0; i < 4000; i++) s = rk4(s[0], s[1], s[2], a, b, c, dt);
+  const eps = 1e-6;
+  let p = [s[0] + eps, s[1], s[2]];
+  let lyapSum = 0, rMax = 0;
+  const N = 12000;
+  pts = [];
+  for (let i = 0; i < N; i++) {
+    s = rk4(s[0], s[1], s[2], a, b, c, dt);
+    p = rk4(p[0], p[1], p[2], a, b, c, dt);
+    const dx = p[0]-s[0], dy = p[1]-s[1], dz = p[2]-s[2];
+    const d = Math.hypot(dx, dy, dz) || eps;
+    if ((i + 1) % 10 === 0) {
+      lyapSum += Math.log(d / eps);
+      const sc = eps / d;
+      p = [s[0] + dx*sc, s[1] + dy*sc, s[2] + dz*sc];
+    }
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > rMax) rMax = r;
+    if (i % 2 === 0) pts.push(s);
+  }
+  const lyap = lyapSum / (N * dt);
+  document.getElementById('mDiv').textContent = (-a + c - b).toFixed(2);
+  document.getElementById('mRmax').textContent = rMax.toFixed(2);
+  document.getElementById('mLyap').textContent = lyap.toFixed(3);
+  const eq = Math.sqrt(b * c).toFixed(2);
+  document.getElementById('mEq').textContent = '(±' + eq + ', ±' + eq + ', ' + c.toFixed(1) + ')';
+}
+
+function render() {
+  const yaw = parseFloat(yawEl.value) * Math.PI / 180;
+  document.getElementById('yawVal').textContent = Math.round(parseFloat(yawEl.value)) + '°';
+  const mode = projEl.value;
+  ctx.fillStyle = '#020617';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const scale = 8.5, cx = cv.width / 2, cy0 = cv.height / 2 + 15;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, y1, z1] = pts[i - 1], [x2, y2, z2] = pts[i];
+    let u1, v1, u2, v2;
+    if (mode === 'xz') { u1 = x1; v1 = z1 - 22; u2 = x2; v2 = z2 - 22; }
+    else if (mode === 'xy') { u1 = x1; v1 = y1; u2 = x2; v2 = y2; }
+    else if (mode === 'yz') { u1 = y1; v1 = z1 - 22; u2 = y2; v2 = z2 - 22; }
+    else {
+      u1 = x1*cy - y1*sy; v1 = z1 - 22;
+      u2 = x2*cy - y2*sy; v2 = z2 - 22;
+    }
+    const hue = 25 + (z2 / 55) * 45;
+    ctx.strokeStyle = `hsla(${hue}, 90%, 60%, 0.65)`;
+    ctx.beginPath();
+    ctx.moveTo(cx + u1 * scale, cy0 - v1 * scale);
+    ctx.lineTo(cx + u2 * scale, cy0 - v2 * scale);
+    ctx.stroke();
+  }
+}
+
+for (const el of [aEl, bEl, cEl]) el.addEventListener('input', () => { integrate(); render(); });
+yawEl.addEventListener('input', render);
+projEl.addEventListener('change', render);
+document.getElementById('toggleRot').addEventListener('click', () => { autoRot = !autoRot; });
+integrate();
+function tick() {
+  if (autoRot && projEl.value === '3d') { yawEl.value = String((parseFloat(yawEl.value) + 0.4) % 360); render(); }
+  requestAnimationFrame(tick);
+}
+tick();
+</script>
+</body>
+</html>
