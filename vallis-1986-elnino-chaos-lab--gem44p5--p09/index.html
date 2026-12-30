@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Vallis (1986) El Niño Chaos Lab</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  .panel { display:flex; gap:12px; flex-wrap:wrap; align-items:center; background:#1e293b; padding:10px 14px; border-radius:10px; margin-bottom:12px; font-size:0.86rem; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+</style>
+</head>
+<body>
+<h1>Vallis（1986）厄尔尼诺-南方涛动（ENSO）混沌动力学实验室</h1>
+<div class="sub">ẋ = B·y − C·(x + p), &nbsp; ẏ = x·z − y, &nbsp; ż = −x·y − z + 1 &nbsp;（经典参数 B=102, C=3, p=0, λ₁≈0.657）</div>
+<div class="panel">
+  <label>B: <input id="bSl" type="range" min="90" max="125" step="1" value="102" /> <span id="bV">102</span></label>
+  <label>C: <input id="cSl" type="range" min="2.5" max="3.5" step="0.1" value="3.0" /> <span id="cV">3.0</span></label>
+  <label>视角 θ: <input id="aSl" type="range" min="0" max="6.28" step="0.05" value="0.7" /> <span id="aV">0.70</span></label>
+</div>
+<canvas id="cv" width="660" height="480"></canvas>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const bSl = document.getElementById('bSl'), cSl = document.getElementById('cSl'), aSl = document.getElementById('aSl');
+function f(s, B, C) { return [B*s[1] - C*s[0], s[0]*s[2] - s[1], -s[0]*s[1] - s[2] + 1]; }
+function rk4(s, dt, B, C) {
+  const k1 = f(s, B, C);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], B, C);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], B, C);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], B, C);
+  return [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function draw() {
+  const B = parseFloat(bSl.value), C = parseFloat(cSl.value), ang = parseFloat(aSl.value);
+  document.getElementById('bV').textContent = B; document.getElementById('cV').textContent = C.toFixed(1); document.getElementById('aV').textContent = ang.toFixed(2);
+  let s = [0.5, 0.5, 0.5];
+  for (let i = 0; i < 1500; i++) s = rk4(s, 0.002, B, C);
+  const pts = [];
+  for (let i = 0; i < 7000; i++) { s = rk4(s, 0.002, B, C); pts.push(s); }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const px = cv.width/2 + (p[0]*ca - p[1]*10*sa) * 14;
+    const py = cv.height*0.65 - (p[2]*180 + p[1]*10*ca*0.25);
+    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+}
+bSl.oninput = cSl.oninput = aSl.oninput = draw;
+draw();
+</script>
+</body>
+</html>

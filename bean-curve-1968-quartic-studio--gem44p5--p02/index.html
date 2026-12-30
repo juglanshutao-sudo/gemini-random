@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Bean Curve (1968) Quartic Studio</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { color:#94a3b8; font-size:0.88rem; margin-bottom:12px; }
+  .panel { display:flex; gap:14px; flex-wrap:wrap; align-items:center; background:#1e293b; padding:10px 16px; border-radius:10px; margin-bottom:12px; font-size:0.88rem; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
+  .badge { background:#0f766e; color:#f0fdfa; padding:2px 8px; border-radius:999px; font-family:monospace; font-size:0.82rem; }
+</style>
+</head>
+<body>
+<h1>豆形四次代数曲线工作室（Bean Curve, Cundy &amp; Rollett 1968）</h1>
+<div class="sub">隐式方程：x⁴ + x²y² + y⁴ = a·x(x² + y²) &nbsp;|&nbsp; 极坐标：r(θ) = a·cos(θ) / (cos⁴θ + cos²θ·sin²θ + sin⁴θ)</div>
+<div class="panel">
+  <label>尺度参数 a: <input id="aSlider" type="range" min="0.5" max="2.5" step="0.05" value="1.5" /> <span id="aVal">1.50</span></label>
+  <span id="resBadge" class="badge">残差检查中...</span>
+</div>
+<canvas id="cv" width="640" height="480"></canvas>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const aSlider = document.getElementById('aSlider'), aVal = document.getElementById('aVal'), resBadge = document.getElementById('resBadge');
+
+function draw() {
+  const a = parseFloat(aSlider.value);
+  aVal.textContent = a.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  // Dynamic equal-aspect scale preventing vertical/horizontal clipping up to a=2.5
+  const scale = Math.min((W * 0.68) / a, (H * 0.42) / (0.67 * a));
+  const ox = W * 0.18, oy = H * 0.5;
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+  const N = 1200;
+  let maxRes = 0, area = 0;
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  let prevR = 0;
+  const dth = Math.PI / N;
+  for (let i = 0; i <= N; i++) {
+    const th = -Math.PI/2 + i * dth;
+    const c = Math.cos(th), s = Math.sin(th);
+    const denom = c*c*c*c + c*c*s*s + s*s*s*s;
+    const r = a * c / denom;
+    const x = r * c, y = r * s;
+    const res = Math.abs(x**4 + x*x*y*y + y**4 - a*x*(x*x + y*y));
+    if (res > maxRes) maxRes = res;
+    if (i > 0) area += 0.25 * (prevR*prevR + r*r) * dth;
+    prevR = r;
+    const px = ox + x * scale, py = oy - y * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  resBadge.textContent = `max|F| = ${maxRes.toExponential(2)} | 数值面积 ≈ ${area.toFixed(4)} (理论 1.0580·a² = ${(1.058049*a*a).toFixed(4)})`;
+}
+aSlider.oninput = draw;
+draw();
+</script>
+</body>
+</html>

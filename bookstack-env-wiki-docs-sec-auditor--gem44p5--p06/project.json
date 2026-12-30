@@ -1,0 +1,53 @@
+{
+  "slot": "P06",
+  "project_id": "bookstack-env-wiki-docs-sec-auditor--gem44p5--p06",
+  "batch_id": "20261231-gem-44p5",
+  "name": "BookStack 团队文档库 .env 生产安全配置审计器",
+  "category": "C",
+  "category_name": "安全审计与协议诊断工程工具（含真实需求证据）",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_bookstack.py",
+  "summary": "针对 BookStack Laravel .env 的离线安全审计工具，检测 APP_DEBUG=true、弱/非法 base64 32 字节 APP_KEY、明文 APP_URL、通配 ALLOWED_IFRAME_HOSTS、不安全会话 Cookie 与明文邮件/SSRF 风险。",
+  "references": [
+    {
+      "title": "BookStack Official Docs: Security & Configuration",
+      "url": "https://www.bookstackapp.com/docs/admin/security/"
+    },
+    {
+      "title": "BookStack Official Docs: Full Configuration Reference",
+      "url": "https://www.bookstackapp.com/docs/admin/other-config/"
+    },
+    {
+      "title": "OWASP Cryptographic Storage Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "notes": "零重叠去重核验、lab/coordination 协调登记与目标规范冻结"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "notes": "完整实现核心功能、自测/数值校验与实验图表生成"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "notes": "完成 1 份独立子智能体代码与科学评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "notes": "V3 按评审 #2 意见升级行内注释/配对引号解析与 urlparse IPv6 环回判断，新增 ALLOWED_IFRAME_HOSTS 空白分词通配符 '*' 精确检测，以及 base64.b64decode(validate=True) 严格 32 字节 APP_KEY 校验（--self-test PASS: vuln=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "BookStack 企业与团队知识库在升级或 Docker 迁移时高频出现 APP_DEBUG 遗留开启、ALLOWED_IFRAME_HOSTS 设为 '*' 放开任意内嵌、或 APP_KEY 长度/编码不合规等高危配置缺陷（参见 BookStack 官方安全加固手册）。"
+}
