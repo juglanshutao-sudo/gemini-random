@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Acoustics Doppler & Mach Cone Sandbox</title>
+<style>
+  body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 16px; background: #1e293b; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; }
+  label { display: flex; align-items: center; gap: 6px; }
+  canvas { flex: 1; width: 100%; display: block; cursor: crosshair; }
+  .badge { padding: 3px 8px; border-radius: 4px; background: #334155; font-family: monospace; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Doppler &amp; Mach Cone Sandbox</strong>
+  <label>Mach M: <input id="mach" type="range" min="0" max="2.5" step="0.05" value="1.35"><span id="mVal" class="badge">1.35</span></label>
+  <label>Emit Hz: <input id="hz" type="range" min="2" max="14" step="1" value="7"><span id="hzVal" class="badge">7</span></label>
+  <button id="reset">Reset</button>
+  <span id="info" class="badge">Click canvas to place observer</span>
+</header>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const machEl = document.getElementById("mach");
+const hzEl = document.getElementById("hz");
+const mVal = document.getElementById("mVal");
+const hzVal = document.getElementById("hzVal");
+const info = document.getElementById("info");
+
+let W = 800, H = 500;
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.floor(W * dpr));
+  canvas.height = Math.max(1, Math.floor(H * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize); resize();
+
+const cSound = 120; // px/s
+let src = { x: 80, y: H * 0.5 };
+let obs = { x: W * 0.65, y: H * 0.35 };
+let waves = [];
+let t = 0, nextEmit = 0;
+
+canvas.addEventListener("click", e => {
+  const rect = canvas.getBoundingClientRect();
+  obs.x = e.clientX - rect.left; obs.y = e.clientY - rect.top;
+});
+document.getElementById("reset").onclick = () => { src = { x: 80, y: H * 0.5 }; waves = []; t = 0; nextEmit = 0; };
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const M = Number(machEl.value);
+  const fEmit = Number(hzEl.value);
+  mVal.textContent = M.toFixed(2);
+  hzVal.textContent = fEmit;
+  const vx = M * cSound;
+  t += dt;
+  src.x += vx * dt;
+  if (src.x > W + 120) { src.x = 60; waves = []; t = 0; nextEmit = 0; }
+  if (t >= nextEmit) { waves.push({ x: src.x, y: src.y, r: 0 }); nextEmit = t + 1 / fEmit; }
+  for (const w of waves) w.r += cSound * dt;
+  waves = waves.filter(w => w.r < Math.max(W, H) * 1.4);
+
+  ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, W, H);
+  // Draw wavefront circles
+  for (const w of waves) {
+    const alpha = Math.max(0.05, 1 - w.r / (Math.max(W, H) * 1.1));
+    ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Draw theoretical Mach cone tangent rays when M > 1
+  if (M > 1.0) {
+    const th = Math.asin(1 / M);
+    ctx.strokeStyle = "#f97316"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(src.x, src.y);
+      ctx.lineTo(src.x - 420 * Math.cos(th), src.y + sgn * 420 * Math.sin(th));
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  // Source & Observer markers
+  ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(src.x, src.y, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#22c55e"; ctx.beginPath(); ctx.arc(obs.x, obs.y, 6, 0, Math.PI * 2); ctx.fill();
+
+  const dx = obs.x - src.x, dy = obs.y - src.y, dist = Math.hypot(dx, dy) || 1;
+  const vRad = vx * (dx / dist);
+  const fObs = (cSound - vRad > 1e-3) ? (fEmit * cSound / (cSound - vRad)).toFixed(2) + " Hz" : "SHOCK";
+  const cone = M > 1 ? ` | Mach angle: ${(Math.asin(1/M)*180/Math.PI).toFixed(1)}°` : " | Subsonic";
+  info.textContent = `f_obs: ${fObs}${cone}`;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

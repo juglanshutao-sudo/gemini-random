@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Futoshiki Inequality CSP Studio</title>
+<style>
+  body { margin: 0; background: #111827; color: #f3f4f6; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(9, 34px); gap: 4px; align-items: center; justify-items: center; margin: 16px 0; }
+  .cell { width: 42px; height: 42px; background: #1f2937; border: 1px solid #4b5563; border-radius: 6px; color: #fff; font-size: 20px; text-align: center; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .cell.given { background: #374151; font-weight: 700; color: #93c5fd; cursor: default; }
+  .ineq { color: #f59e0b; font-weight: 700; font-size: 18px; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; margin: 0 5px; }
+  #status { margin-top: 10px; font-family: monospace; color: #a7f3d0; }
+</style>
+</head>
+<body>
+<h2>Futoshiki 5×5 Inequality Latin-Square Studio</h2>
+<div><button id="check">Validate</button><button id="clear">Clear</button></div>
+<div id="board" class="grid"></div>
+<div id="status">Click empty cells to cycle 1..5</div>
+<script>
+const N = 5;
+const givens = { "0,0": 2, "1,3": 4, "3,1": 5, "4,4": 1 };
+// Each [r1,c1,r2,c2] means (r1,c1) < (r2,c2)
+const ineqs = [[0,1,0,2],[0,3,0,4],[1,0,2,0],[2,2,2,3],[3,3,4,3],[4,1,4,2]];
+const vals = Array.from({length: N}, (_, r) => Array.from({length: N}, (_, c) => givens[`${r},${c}`] || 0));
+
+function render() {
+  const b = document.getElementById("board");
+  b.innerHTML = "";
+  for (let r = 0; r < 2*N - 1; r++) {
+    for (let c = 0; c < 2*N - 1; c++) {
+      const el = document.createElement("div");
+      if (r % 2 === 0 && c % 2 === 0) {
+        const rr = r / 2, cc = c / 2;
+        el.className = "cell" + (givens[`${rr},${cc}`] ? " given" : "");
+        el.textContent = vals[rr][cc] || "";
+        if (!givens[`${rr},${cc}`]) {
+          el.onclick = () => { vals[rr][cc] = (vals[rr][cc] + 1) % (N + 1); render(); };
+        }
+      } else if (r % 2 === 0 && c % 2 === 1) {
+        const rr = r / 2, c1 = (c - 1) / 2, c2 = (c + 1) / 2;
+        el.className = "ineq";
+        if (ineqs.some(q => q[0]===rr && q[1]===c1 && q[2]===rr && q[3]===c2)) el.textContent = "<";
+        if (ineqs.some(q => q[0]===rr && q[1]===c2 && q[2]===rr && q[3]===c1)) el.textContent = ">";
+      } else if (r % 2 === 1 && c % 2 === 0) {
+        const r1 = (r - 1) / 2, r2 = (r + 1) / 2, cc = c / 2;
+        el.className = "ineq";
+        if (ineqs.some(q => q[0]===r1 && q[1]===cc && q[2]===r2 && q[3]===cc)) el.textContent = "∧";
+        if (ineqs.some(q => q[0]===r2 && q[1]===cc && q[2]===r1 && q[3]===cc)) el.textContent = "∨";
+      }
+      b.appendChild(el);
+    }
+  }
+}
+document.getElementById("check").onclick = () => {
+  const st = document.getElementById("status");
+  for (let r = 0; r < N; r++) if (new Set(vals[r]).size !== N || vals[r].includes(0)) { st.textContent = `Row ${r+1} incomplete or duplicate.`; return; }
+  for (let c = 0; c < N; c++) if (new Set(vals.map(row => row[c])).size !== N) { st.textContent = `Col ${c+1} has duplicate.`; return; }
+  for (const [r1,c1,r2,c2] of ineqs) if (!(vals[r1][c1] < vals[r2][c2])) { st.textContent = `Inequality (${r1+1},${c1+1}) < (${r2+1},${c2+1}) violated.`; return; }
+  st.textContent = "SOLVED! All Latin-square and inequality constraints satisfied.";
+};
+document.getElementById("clear").onclick = () => {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!givens[`${r},${c}`]) vals[r][c] = 0;
+  render();
+};
+render();
+</script>
+</body>
+</html>
