@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g30t",
+  "slot": "P08",
+  "slug": "navidrome-env-compose-coverart-dos-auth-security-auditor--g30t--p08",
+  "name": "Navidrome Offline Compose/.env Security & CVE-2026-25579 Auditor (SARIF 2.1.0)",
+  "title": "Navidrome Offline Compose/.env Security & CVE-2026-25579 Auditor (SARIF 2.1.0)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "Offline static security auditor for Navidrome Docker Compose and .env deployments detecting CVE-2026-25579 (< 0.60.0 /rest/getCoverArt & /share/img DoS), unbounded `ND_IMAGECACHESIZE` (e.g. `999GB`), reverse-proxy auth trust CIDRs (`0.0.0.0/1`), and public exposure.",
+  "core_mechanism": "Byte-unit parser for `ND_IMAGECACHESIZE` (`MB`/`GB`/`TB`), IP/CIDR prefix-length audit for `ND_REVERSEPROXYWHITELIST`, semver/digest CVE-2026-25579 check, and SARIF 2.1.0 output.",
+  "references": [
+    "https://github.com/advisories/GHSA-hrr4-3wgr-68x3",
+    "https://github.com/navidrome/navidrome",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent security red-team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Added `ipaddress.ip_network` prefix-width check catching `0.0.0.0/1` and broad CIDRs, added byte-unit parser catching `999GB` `ND_IMAGECACHESIZE`, fixed digest/pre-release semver parsing, exact loopback checks, `user: root` audit, and SARIF 2.1.0 rules metadata."
+}
