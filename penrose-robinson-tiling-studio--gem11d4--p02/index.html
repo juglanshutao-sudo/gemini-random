@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Penrose P3 Rhomb Aperiodic Tiling Studio</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --ink:#f1f5f9; --muted:#94a3b8; --accent:#fbbf24; --border:#253352; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:18px; }
+  .wrap { max-width:1040px; margin:0 auto; display:grid; grid-template-columns:1fr 310px; gap:18px; }
+  @media(max-width:820px){ .wrap{grid-template-columns:1fr;} }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { margin:0 0 6px; font-size:1.28rem; }
+  .sub { color:var(--muted); font-size:.86rem; margin:0 0 12px; }
+  canvas { width:100%; max-width:560px; aspect-ratio:1/1; display:block; margin:0 auto; background:#070a14; border-radius:8px; border:1px solid var(--border); }
+  label { display:block; font-size:.84rem; color:var(--muted); margin:12px 0 4px; }
+  input[type=range], select { width:100%; background:#0b1224; color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:6px; }
+  .kpi { background:#0b1224; border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:10px; }
+  .kpi .v { font-size:1.12rem; font-weight:700; color:var(--accent); }
+  .kpi .l { font-size:.75rem; color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Penrose P3 Rhomb Aperiodic Tiling Studio</h1>
+    <p class="sub">Robinson triangle deflation/subdivision generating 5-fold rotationally symmetric aperiodic Penrose P3 tilings whose Thick:Thin rhomb ratio converges to the Golden Ratio &phi; = (1+&radic;5)/2.</p>
+    <canvas id="cv" width="560" height="560"></canvas>
+  </div>
+  <div class="card">
+    <label>Deflation Generations: <b id="genVal">4</b></label>
+    <input id="gen" type="range" min="0" max="6" step="1" value="4" />
+    <label>Color Palette</label>
+    <select id="pal">
+      <option value="gold">Cobalt & Golden Ratio</option>
+      <option value="jade">Obsidian & Jade</option>
+      <option value="sunset">Crimson & Amber</option>
+    </select>
+    <label><input id="arcs" type="checkbox" checked /> Show Matching Bars (Gen ≤ 5)</label>
+    <div class="kpi"><div class="v" id="kThick">—</div><div class="l">Thick Rhomb Halves (Acute 36°)</div></div>
+    <div class="kpi"><div class="v" id="kThin">—</div><div class="l">Thin Rhomb Halves (Obtuse 108°)</div></div>
+    <div class="kpi"><div class="v" id="kRatio">—</div><div class="l">Thick / Thin Ratio (Target &phi; = 1.618034)</div></div>
+    <div class="kpi"><div class="v" id="kErr">—</div><div class="l">Relative Error vs &phi;</div></div>
+  </div>
+</div>
+<script>
+const PHI = (1 + Math.sqrt(5)) / 2;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const genEl = document.getElementById('gen'), genVal = document.getElementById('genVal');
+const palEl = document.getElementById('pal'), arcsEl = document.getElementById('arcs');
+
+// Complex arithmetic helpers: [re, im]
+const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const mulS = (a, s) => [a[0] * s, a[1] * s];
+
+function initialWheel(radius) {
+  const tris = [];
+  for (let i = 0; i < 10; i++) {
+    const a1 = (2 * i - 1) * Math.PI / 10;
+    const a2 = (2 * i + 1) * Math.PI / 10;
+    let B = [radius * Math.cos(a1), radius * Math.sin(a1)];
+    let C = [radius * Math.cos(a2), radius * Math.sin(a2)];
+    if (i % 2 === 0) [B, C] = [C, B];
+    // type 0 = Acute Robinson triangle (half Thick rhomb)
+    tris.push({ t: 0, A: [0, 0], B, C });
+  }
+  return tris;
+}
+
+function subdivide(tris) {
+  // Exact Penrose P3 Rhomb deflation: Thick(t=0) -> 2 Thick + 1 Thin; Thin(t=1) -> 1 Thick + 1 Thin => Thick/Thin -> PHI = 1.618034
+  const out = [];
+  for (const { t, A, B, C } of tris) {
+    if (t === 0) {
+      // Thick half-rhomb (36-36-108 at apex A, base B-C)
+      const P = add(A, mulS(sub(B, A), 1 / PHI));
+      const Q = add(B, mulS(sub(C, B), 1 / PHI));
+      out.push({ t: 0, A: Q, B: C, C: A });
+      out.push({ t: 0, A: P, B: Q, C: B });
+      out.push({ t: 1, A: Q, B: P, C: A });
+    } else {
+      // Thin half-rhomb (72-72-36)
+      const P = add(C, mulS(sub(A, C), 1 / PHI));
+      out.push({ t: 1, A: B, B: P, C: A });
+      out.push({ t: 0, A: P, B: C, C: B });
+    }
+  }
+  return out;
+}
+
+const PALETTES = {
+  gold:   { thick: '#1d4ed8', thin: '#f59e0b', stroke: '#0f172a', arc1: '#fde68a', arc2: '#38bdf8' },
+  jade:   { thick: '#0f766e', thin: '#34d399', stroke: '#061518', arc1: '#fef08a', arc2: '#f472b6' },
+  sunset: { thick: '#be123c', thin: '#fb923c', stroke: '#1a0b12', arc1: '#fde047', arc2: '#a78bfa' },
+};
+
+function render() {
+  const g = parseInt(genEl.value, 10);
+  genVal.textContent = String(g);
+  let tris = initialWheel(255);
+  for (let i = 0; i < g; i++) tris = subdivide(tris);
+
+  let nThick = 0, nThin = 0;
+  for (const tr of tris) { if (tr.t === 0) nThick++; else nThin++; }
+  const ratio = nThin > 0 ? nThick / nThin : Infinity;
+  const errPct = Number.isFinite(ratio) ? Math.abs(ratio - PHI) / PHI * 100 : 0;
+
+  document.getElementById('kThick').textContent = nThick.toLocaleString();
+  document.getElementById('kThin').textContent = nThin.toLocaleString();
+  document.getElementById('kRatio').textContent = Number.isFinite(ratio) ? ratio.toFixed(6) : '∞ (gen 0)';
+  document.getElementById('kErr').textContent = Number.isFinite(ratio) ? `${errPct.toFixed(3)}%` : '—';
+
+  const pal = PALETTES[palEl.value];
+  const cx = cv.width / 2, cy = cv.height / 2;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  for (const { t, A, B, C } of tris) {
+    ctx.beginPath();
+    ctx.moveTo(cx + A[0], cy + A[1]);
+    ctx.lineTo(cx + B[0], cy + B[1]);
+    ctx.lineTo(cx + C[0], cy + C[1]);
+    ctx.closePath();
+    ctx.fillStyle = t === 0 ? pal.thick : pal.thin;
+    ctx.fill();
+    // Draw only outer rhomb edges (A-B and A-C; skip shared diagonal B-C)
+    ctx.strokeStyle = pal.stroke;
+    ctx.lineWidth = Math.max(0.5, 1.4 - g * 0.15);
+    ctx.beginPath();
+    ctx.moveTo(cx + B[0], cy + B[1]);
+    ctx.lineTo(cx + A[0], cy + A[1]);
+    ctx.lineTo(cx + C[0], cy + C[1]);
+    ctx.stroke();
+
+    if (arcsEl.checked && g <= 5) {
+      const mAB = add(A, mulS(sub(B, A), 0.35));
+      const mAC = add(A, mulS(sub(C, A), 0.35));
+      ctx.strokeStyle = t === 0 ? pal.arc1 : pal.arc2;
+      ctx.lineWidth = Math.max(0.5, 1.1 - g * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(cx + mAB[0], cy + mAB[1]);
+      ctx.lineTo(cx + mAC[0], cy + mAC[1]);
+      ctx.stroke();
+    }
+  }
+}
+
+genEl.addEventListener('input', render);
+palEl.addEventListener('change', render);
+arcsEl.addEventListener('change', render);
+render();
+</script>
+</body>
+</html>

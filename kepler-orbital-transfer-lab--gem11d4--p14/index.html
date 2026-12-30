@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Hohmann vs Bi-Elliptic Orbital Transfer Simulator</title>
+<style>
+  :root { --bg:#060a14; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --border:#1f2937; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:18px; }
+  .wrap { max-width:1060px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:16px; }
+  @media(max-width:840px){ .wrap{grid-template-columns:1fr;} }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  h1 { margin:0 0 6px; font-size:1.25rem; }
+  .sub { color:var(--muted); font-size:.85rem; margin:0 0 12px; }
+  canvas { width:100%; max-width:560px; aspect-ratio:1/1; display:block; margin:0 auto; background:#03060d; border-radius:8px; border:1px solid var(--border); }
+  label { display:block; font-size:.83rem; color:var(--muted); margin:11px 0 4px; }
+  input[type=range] { width:100%; }
+  .kpi { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:10px; font-size:.84rem; line-height:1.58; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Hohmann vs Bi-Elliptic Orbital Transfer Lab</h1>
+    <p class="sub">Vis-Viva &Delta;v comparison for circular-to-circular orbital transfers. Above <b>r₂/r₁ &gt; 11.9388</b>, a 3-burn Bi-Elliptic transfer can beat the classic 2-burn Hohmann transfer!</p>
+    <canvas id="cv" width="560" height="560"></canvas>
+  </div>
+  <div class="card">
+    <label>Target Radius Ratio r₂ / r₁: <b id="r2Val">15.0</b></label>
+    <input id="r2" type="range" min="2" max="24" step="0.5" value="15.0" />
+    <label>Bi-Elliptic Intermediate Apogee r<sub>b</sub> / r₁: <b id="rbVal">30.0</b></label>
+    <input id="rb" type="range" min="4" max="60" step="1" value="30" />
+    <div class="kpi" id="stats">Computing...</div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const r2El = document.getElementById('r2'), rbEl = document.getElementById('rb');
+const r2Val = document.getElementById('r2Val'), rbVal = document.getElementById('rbVal');
+
+function computeDeltaV(r1, r2, rb) {
+  // Normalized units mu = 1
+  const v1 = Math.sqrt(1 / r1), v2 = Math.sqrt(1 / r2);
+  // 2-burn Hohmann
+  const aH = (r1 + r2) / 2;
+  const dvH1 = Math.sqrt(2 / r1 - 1 / aH) - v1;
+  const dvH2 = v2 - Math.sqrt(2 / r2 - 1 / aH);
+  const dvH = Math.abs(dvH1) + Math.abs(dvH2);
+  const tH = Math.PI * Math.sqrt(aH * aH * aH);
+  // 3-burn Bi-Elliptic (via rb >= r2)
+  const rbi = Math.max(rb, r2);
+  const aB1 = (r1 + rbi) / 2, aB2 = (r2 + rbi) / 2;
+  const dvB1 = Math.abs(Math.sqrt(2 / r1 - 1 / aB1) - v1);
+  const dvB2 = Math.abs(Math.sqrt(2 / rbi - 1 / aB2) - Math.sqrt(2 / rbi - 1 / aB1));
+  const dvB3 = Math.abs(v2 - Math.sqrt(2 / r2 - 1 / aB2));
+  const dvB = dvB1 + dvB2 + dvB3;
+  const tB = Math.PI * (Math.sqrt(aB1 * aB1 * aB1) + Math.sqrt(aB2 * aB2 * aB2));
+  return { dvH, dvB, tH, tB, aH, aB1, aB2, rbi };
+}
+
+function drawEllipse(cx, cy, a, e, scale, color, dash, halfSign) {
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash);
+  ctx.beginPath();
+  const steps = 120;
+  for (let i = 0; i <= steps; i++) {
+    const nu = (i / steps) * Math.PI * halfSign;
+    const r = (a * (1 - e * e)) / (1 + e * Math.cos(nu));
+    const x = cx + r * Math.cos(nu) * scale;
+    const y = cy - r * Math.sin(nu) * scale;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+function render() {
+  const r1 = 1.0, r2 = parseFloat(r2El.value), rb = Math.max(r2, parseFloat(rbEl.value));
+  r2Val.textContent = r2.toFixed(1);
+  rbVal.textContent = rb.toFixed(1);
+  const m = computeDeltaV(r1, r2, rb);
+  const winner = m.dvB < m.dvH ? 'Bi-Elliptic saves Δv!' : 'Hohmann saves Δv';
+  const diffPct = ((m.dvH - m.dvB) / m.dvH) * 100;
+
+  document.getElementById('stats').innerHTML =
+    `<b>Hohmann (2-burn, blue):</b><br>&Delta;v = <b>${m.dvH.toFixed(5)}</b> v₁ | TOF = <b>${m.tH.toFixed(1)}</b><br>` +
+    `<b>Bi-Elliptic (3-burn, amber):</b><br>&Delta;v = <b>${m.dvB.toFixed(5)}</b> v₁ | TOF = <b>${m.tB.toFixed(1)}</b><br>` +
+    `<b>Verdict:</b> <span style="color:${m.dvB < m.dvH ? '#22c55e' : '#38bdf8'}">${winner}</span> (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}% vs Hohmann)<br>` +
+    `<span style="color:#94a3b8">Exact theoretical crossover: r₂/r₁ &gt; 11.9388 (for r<sub>b</sub> &rarr; &infin;), guaranteed for all r<sub>b</sub> &gt; r₂ above r₂/r₁ &gt; 15.5815.</span>`;
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width * 0.56, cy = cv.height * 0.5;
+  const scale = (cv.width * 0.42) / Math.max(rb, r2);
+
+  // Sun / central body
+  ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+  // Circular orbits r1, r2
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, r1 * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.arc(cx, cy, r2 * scale, 0, Math.PI * 2); ctx.stroke();
+
+  // Hohmann half-ellipse (top)
+  const eH = (r2 - r1) / (r2 + r1);
+  drawEllipse(cx, cy, m.aH, eH, scale, '#38bdf8', [], 1);
+  // Bi-elliptic leg 1 (bottom) and leg 2 (top return)
+  const eB1 = (rb - r1) / (rb + r1);
+  drawEllipse(cx, cy, m.aB1, eB1, scale, '#f59e0b', [6, 4], -1);
+  const eB2 = (rb - r2) / (rb + r2);
+  drawEllipse(cx, cy, m.aB2, eB2, scale, '#fb923c', [3, 3], 1);
+}
+
+r2El.addEventListener('input', render);
+rbEl.addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

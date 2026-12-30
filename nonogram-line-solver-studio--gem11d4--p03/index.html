@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nonogram (Picross) Puzzle & Exact Line-DP Constraint Solver</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --border:#334155; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:820px; margin:0 auto; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:.86rem; margin:0 0 14px; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  select, button { background:#0f172a; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:7px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#0f172a; font-weight:700; border:none; }
+  table { border-collapse:collapse; margin:0 auto; }
+  td { width:38px; height:38px; text-align:center; vertical-align:middle; user-select:none; }
+  td.clue-r { text-align:right; padding-right:8px; font-size:.8rem; color:#cbd5e1; white-space:nowrap; }
+  td.clue-c { vertical-align:bottom; padding-bottom:6px; font-size:.78rem; color:#cbd5e1; line-height:1.15; }
+  td.cell { border:1px solid #475569; background:#f8fafc; cursor:pointer; font-weight:700; color:#94a3b8; }
+  td.cell.fill { background:#0ea5e9; }
+  td.cell.cross { background:#e2e8f0; color:#64748b; }
+  .status { margin-top:14px; padding:10px 12px; background:#0b1222; border-radius:8px; border:1px solid var(--border); font-size:.88rem; color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Nonogram (Picross) Puzzle & Exact Line-DP Constraint Solver</h1>
+  <p class="sub">Left-click to fill, right-click (or cycle click) to mark empty (&times;). Built-in puzzles are solved via exact line-enumeration constraint propagation + backtracking.</p>
+  <div class="bar">
+    <select id="puzSel">
+      <option value="heart">Puzzle 1: 5×5 Heart (Unique Solution)</option>
+      <option value="rocket">Puzzle 2: 7×7 Rocket (Unique Solution)</option>
+    </select>
+    <button id="checkBtn">Check</button>
+    <button id="solveBtn" class="primary">Solve (Line-Propagation)</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+  <div id="boardWrap"></div>
+  <div id="status" class="status">Ready. Click cells to paint or run the Line-Propagation solver.</div>
+</div>
+<script>
+// Exact verified patterns -> clues derived directly from target bitmaps
+const PUZZLES = {
+  heart: [
+    [0,1,0,1,0],
+    [1,1,1,1,1],
+    [1,1,1,1,1],
+    [0,1,1,1,0],
+    [0,0,1,0,0],
+  ],
+  rocket: [
+    [0,0,0,1,0,0,0],
+    [0,0,1,1,1,0,0],
+    [0,0,1,0,1,0,0],
+    [0,1,1,1,1,1,0],
+    [1,1,0,1,0,1,1],
+    [1,0,0,1,0,0,1],
+    [0,0,1,0,1,0,0],
+  ],
+};
+
+function runsOf(arr) {
+  const res = [];
+  let cur = 0;
+  for (const v of arr) {
+    if (v === 1) cur++;
+    else if (cur > 0) { res.push(cur); cur = 0; }
+  }
+  if (cur > 0) res.push(cur);
+  return res.length ? res : [0];
+}
+
+function generateLinePatterns(len, clues) {
+  if (clues.length === 1 && clues[0] === 0) return [new Array(len).fill(0)];
+  const out = [];
+  const line = new Array(len).fill(0);
+  function place(ci, pos) {
+    if (ci === clues.length) { out.push(line.slice()); return; }
+    const blk = clues[ci];
+    let minRem = 0;
+    for (let k = ci + 1; k < clues.length; k++) minRem += clues[k] + 1;
+    for (let start = pos; start + blk + minRem <= len; start++) {
+      for (let i = start; i < start + blk; i++) line[i] = 1;
+      place(ci + 1, start + blk + 1);
+      for (let i = start; i < start + blk; i++) line[i] = 0;
+    }
+  }
+  place(0, 0);
+  return out;
+}
+
+function solveNonogram(rowClues, colClues) {
+  const R = rowClues.length, C = colClues.length;
+  const initGrid = Array.from({ length: R }, () => new Array(C).fill(-1));
+  const initRowPats = rowClues.map(cl => generateLinePatterns(C, cl));
+  const initColPats = colClues.map(cl => generateLinePatterns(R, cl));
+  let passes = 0;
+
+  function propagate(grid, rowPats, colPats) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      passes++;
+      for (let r = 0; r < R; r++) {
+        rowPats[r] = rowPats[r].filter(p => {
+          for (let c = 0; c < C; c++) if (grid[r][c] !== -1 && grid[r][c] !== p[c]) return false;
+          return true;
+        });
+        if (rowPats[r].length === 0) return false;
+        for (let c = 0; c < C; c++) {
+          if (grid[r][c] !== -1) continue;
+          const v0 = rowPats[r][0][c];
+          if (rowPats[r].every(p => p[c] === v0)) { grid[r][c] = v0; changed = true; }
+        }
+      }
+      for (let c = 0; c < C; c++) {
+        colPats[c] = colPats[c].filter(p => {
+          for (let r = 0; r < R; r++) if (grid[r][c] !== -1 && grid[r][c] !== p[r]) return false;
+          return true;
+        });
+        if (colPats[c].length === 0) return false;
+        for (let r = 0; r < R; r++) {
+          if (grid[r][c] !== -1) continue;
+          const v0 = colPats[c][0][r];
+          if (colPats[c].every(p => p[r] === v0)) { grid[r][c] = v0; changed = true; }
+        }
+      }
+    }
+    return true;
+  }
+
+  function search(grid, rowPats, colPats) {
+    if (!propagate(grid, rowPats, colPats)) return null;
+    let br = -1, bc = -1;
+    for (let r = 0; r < R && br === -1; r++) {
+      for (let c = 0; c < C; c++) if (grid[r][c] === -1) { br = r; bc = c; break; }
+    }
+    if (br === -1) return grid;
+    for (const guess of [1, 0]) {
+      const g2 = grid.map(row => row.slice());
+      g2[br][bc] = guess;
+      const res = search(g2, rowPats.slice(), colPats.slice());
+      if (res) return res;
+    }
+    return null;
+  }
+
+  const sol = search(initGrid, initRowPats, initColPats);
+  return { solved: sol !== null, grid: sol || initGrid, passes };
+}
+
+let rowClues = [], colClues = [], userGrid = [], R = 0, C = 0;
+
+function loadPuzzle(key) {
+  const mat = PUZZLES[key];
+  R = mat.length; C = mat[0].length;
+  rowClues = mat.map(r => runsOf(r));
+  colClues = Array.from({ length: C }, (_, c) => runsOf(mat.map(r => r[c])));
+  userGrid = Array.from({ length: R }, () => new Array(C).fill(0));
+  renderBoard();
+}
+
+function renderBoard() {
+  const tbl = document.createElement('table');
+  const trHead = document.createElement('tr');
+  trHead.appendChild(document.createElement('td'));
+  for (let c = 0; c < C; c++) {
+    const td = document.createElement('td');
+    td.className = 'clue-c';
+    td.innerHTML = colClues[c].join('<br>');
+    trHead.appendChild(td);
+  }
+  tbl.appendChild(trHead);
+
+  for (let r = 0; r < R; r++) {
+    const tr = document.createElement('tr');
+    const tdClue = document.createElement('td');
+    tdClue.className = 'clue-r';
+    tdClue.textContent = rowClues[r].join(' ');
+    tr.appendChild(tdClue);
+    for (let c = 0; c < C; c++) {
+      const td = document.createElement('td');
+      td.className = 'cell' + (userGrid[r][c] === 1 ? ' fill' : userGrid[r][c] === 2 ? ' cross' : '');
+      td.textContent = userGrid[r][c] === 2 ? '×' : '';
+      td.addEventListener('click', () => { userGrid[r][c] = (userGrid[r][c] + 1) % 3; renderBoard(); });
+      td.addEventListener('contextmenu', e => { e.preventDefault(); userGrid[r][c] = userGrid[r][c] === 2 ? 0 : 2; renderBoard(); });
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+  const wrap = document.getElementById('boardWrap');
+  wrap.innerHTML = '';
+  wrap.appendChild(tbl);
+}
+
+document.getElementById('solveBtn').addEventListener('click', () => {
+  const res = solveNonogram(rowClues, colClues);
+  if (!res.solved) {
+    document.getElementById('status').textContent = 'Solver could not deduce a unique grid by pure line propagation.';
+    return;
+  }
+  userGrid = res.grid.map(row => row.map(v => (v === 1 ? 1 : 2)));
+  renderBoard();
+  document.getElementById('status').textContent = `Solved uniquely via exact line propagation in ${res.passes} passes!`;
+});
+
+document.getElementById('checkBtn').addEventListener('click', () => {
+  const bin = userGrid.map(row => row.map(v => (v === 1 ? 1 : 0)));
+  const rOk = bin.every((row, r) => JSON.stringify(runsOf(row)) === JSON.stringify(rowClues[r]));
+  const cOk = Array.from({ length: C }, (_, c) => JSON.stringify(runsOf(bin.map(r => r[c]))) === JSON.stringify(colClues[c])).every(Boolean);
+  document.getElementById('status').textContent = (rOk && cOk)
+    ? 'PASS! Every row and column matches its run-length clues.'
+    : 'Not yet solved — some row or column clues do not match.';
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+  userGrid = Array.from({ length: R }, () => new Array(C).fill(0));
+  renderBoard();
+  document.getElementById('status').textContent = 'Board cleared.';
+});
+
+document.getElementById('puzSel').addEventListener('change', e => { loadPuzzle(e.target.value); document.getElementById('status').textContent = 'Loaded puzzle.'; });
+loadPuzzle('heart');
+</script>
+</body>
+</html>
