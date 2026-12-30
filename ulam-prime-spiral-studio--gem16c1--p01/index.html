@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ulam &amp; Sacks Prime Spiral &amp; Euler Polynomial Studio (P01)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --gold:#facc15; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:310px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; overflow-y:auto; }
+  h1 { margin:0; font-size:17px; color:var(--accent); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; }
+  select, input[type=range] { width:100%; margin-top:4px; }
+  select { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:7px 9px; font-size:13px; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  .stat b { color:var(--accent); }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:12px; max-width:100%; max-height:100%; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Ulam &amp; Sacks Prime Spiral</h1>
+  <p class="sub">Visualizes prime-rich diagonals in Ulam's square spiral and Sacks' Archimedean √n spiral, highlighting Euler's prime-generating quadratic n² + n + 41.</p>
+  <div>
+    <label>Spiral Geometry</label>
+    <select id="mode">
+      <option value="ulam">Ulam Square Spiral (Integer Grid)</option>
+      <option value="sacks">Sacks Spiral (r = √n, θ = 2π√n)</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Max Integer N</span><span id="nVal">12,100</span></label>
+    <input id="nSlider" type="range" min="1600" max="40000" step="400" value="12100">
+  </div>
+  <div>
+    <label><span>Highlight Polynomial</span></label>
+    <select id="poly">
+      <option value="euler">Euler: n² + n + 41 (gold)</option>
+      <option value="diag4">4n² − 2n + 41 (gold)</option>
+      <option value="none">None (primes only)</option>
+    </select>
+  </div>
+  <div class="stat" id="stats"></div>
+</aside>
+<main><canvas id="cv" width="660" height="660"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function sievePrimes(limit) {
+  const isP = new Uint8Array(limit + 1);
+  isP.fill(1);
+  isP[0] = isP[1] = 0;
+  for (let i = 2; i * i <= limit; i++) {
+    if (isP[i]) {
+      for (let j = i * i; j <= limit; j += i) isP[j] = 0;
+    }
+  }
+  return isP;
+}
+
+function buildPolySet(polyType, limit) {
+  const s = new Set();
+  if (polyType === 'none') return s;
+  for (let n = 0; ; n++) {
+    const v = polyType === 'euler' ? (n * n + n + 41) : (4 * n * n - 2 * n + 41);
+    if (v > limit) break;
+    if (v >= 2) s.add(v);
+  }
+  return s;
+}
+
+function ulamCoords(N) {
+  const pts = new Int32Array((N + 1) * 2);
+  let x = 0, y = 0, step = 1, n = 1;
+  const dirs = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+  let d = 0;
+  pts[2] = 0; pts[3] = 0;
+  while (n < N) {
+    for (let rep = 0; rep < 2 && n < N; rep++) {
+      const [dx, dy] = dirs[d % 4];
+      for (let k = 0; k < step && n < N; k++) {
+        x += dx; y += dy; n++;
+        pts[n * 2] = x; pts[n * 2 + 1] = y;
+      }
+      d++;
+    }
+    step++;
+  }
+  return pts;
+}
+
+function render() {
+  const mode = $('mode').value;
+  const N = parseInt($('nSlider').value, 10);
+  const poly = $('poly').value;
+  $('nVal').textContent = N.toLocaleString();
+
+  const isP = sievePrimes(N);
+  const polySet = buildPolySet(poly, N);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  let primeCount = 0, polyTotal = polySet.size, polyPrimes = 0;
+  const cx = cv.width / 2, cy = cv.height / 2;
+
+  if (mode === 'ulam') {
+    const pts = ulamCoords(N);
+    let maxCoord = 1;
+    for (let n = 1; n <= N; n++) {
+      const ax = Math.abs(pts[n * 2]), ay = Math.abs(pts[n * 2 + 1]);
+      if (ax > maxCoord) maxCoord = ax;
+      if (ay > maxCoord) maxCoord = ay;
+    }
+    const cell = (cv.width - 24) / (2 * maxCoord + 1);
+    for (let n = 2; n <= N; n++) {
+      const isPrime = isP[n] === 1;
+      const isPoly = polySet.has(n);
+      if (isPrime) primeCount++;
+      if (!isPrime && !isPoly) continue;
+      if (isPoly && isPrime) polyPrimes++;
+      const gx = pts[n * 2], gy = pts[n * 2 + 1];
+      const px = cx + gx * cell, py = cy + gy * cell;
+      ctx.fillStyle = isPoly ? (isPrime ? '#facc15' : '#991b1b') : '#38bdf8';
+      const sz = Math.max(1.4, cell * (isPoly ? 0.95 : 0.72));
+      ctx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+    }
+  } else {
+    const maxR = Math.sqrt(N);
+    const scale = (cv.width / 2 - 16) / maxR;
+    for (let n = 2; n <= N; n++) {
+      if (!isP[n]) continue;
+      primeCount++;
+      const r = Math.sqrt(n);
+      const th = 2 * Math.PI * r;
+      const px = cx + r * scale * Math.cos(th);
+      const py = cy - r * scale * Math.sin(th);
+      const isPoly = polySet.has(n);
+      if (isPoly) polyPrimes++;
+      ctx.fillStyle = isPoly ? '#facc15' : '#38bdf8';
+      const rad = isPoly ? 2.6 : 1.5;
+      ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  const pntEst = N / Math.log(N);
+  const polyRate = polyTotal ? ((polyPrimes / polyTotal) * 100).toFixed(1) + '%' : '—';
+  $('stats').innerHTML = `
+    <div>Primes π(N): <b>${primeCount.toLocaleString()}</b></div>
+    <div>PNT N / ln(N): <b>${Math.round(pntEst).toLocaleString()}</b></div>
+    <div>Prime Density: <b>${((primeCount / N) * 100).toFixed(2)}%</b></div>
+    <div>Highlighted Poly Primes: <b>${polyPrimes} / ${polyTotal} (${polyRate})</b></div>
+  `;
+}
+
+['mode', 'nSlider', 'poly'].forEach(id => $(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>

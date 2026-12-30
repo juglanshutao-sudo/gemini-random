@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "cargo-toml-lock-sec-lint--gem16c1--p10",
+  "batch_id": "20261230-gem-16c1",
+  "name": "Rust Cargo.toml / Cargo.lock 供应链安全检查器",
+  "category": "D",
+  "category_name": "科学计算与物理仿真",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "cargo_sec_lint.py",
+  "summary": "基于 Python 标准库 tomllib 的 Rust Cargo.toml 与 Cargo.lock 离线供应链审计器，覆盖通配版本、未锁定 git、明文源、缺失校验和、build.rs/proc-macro 与 patch 覆盖。",
+  "references": [
+    {
+      "title": "The Cargo Book — Specifying Dependencies & Cargo.lock",
+      "url": "https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html"
+    },
+    {
+      "title": "RustSec Advisory Database & cargo-audit",
+      "url": "https://rustsec.org/"
+    },
+    {
+      "title": "OpenSSF Scorecard — Pinned Dependencies",
+      "url": "https://github.com/ossf/scorecard/blob/main/docs/checks.md#pinned-dependencies"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成选题查重（与历史 240 项目零重叠）、登记 lab/coordination 并锁定参照与实验协议。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现核心入口 `cargo_sec_lint.py` 并完成初版自测 / 12 种子基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审：独立评审员 #2 指出漏扫 workspace.dependencies 与 target.<cfg>.dependencies、CRG-002 对可变 tag 未区分等级、漏报 git+git:// / sparse+http:// 与 proc-macro（MAJOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并复验通过：递归扫描 workspace 与 target 依赖表，区分 tag（MEDIUM）与无锁定（HIGH），补齐 git+git://、sparse+http://、0.* 通配与 proc-macro 检测，2/2 自测通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Rust 项目供应链安全实践中，未锁定 commit rev 的 git 依赖、通配版本、明文 http/git 源、缺失 Cargo.lock 校验和及未审计 build.rs/proc-macro 是核心风险面（参考 RustSec 与 Cargo 安全指南）。"
+}

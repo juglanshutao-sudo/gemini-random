@@ -1,0 +1,48 @@
+{
+  "slot": "P16",
+  "project_id": "bloomier-perfect-hash-mphf-engine--gem16c1--p16",
+  "batch_id": "20261230-gem-16c1",
+  "name": "CHD 最小完美哈希函数（MPHF）零冲突引擎",
+  "category": "G",
+  "category_name": "底层数据结构与系统内核",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": false,
+  "independent_review_count": 1,
+  "entrypoint": "mphf_engine.py",
+  "summary": "实现 Belazzougui-Botelho-Dietzfelbinger (2009) Compress-Hash-Displace (CHD) 最小完美哈希引擎，将 N 个静态键 O(1) 无冲突双射到 {0..N-1} 并估算 Elias-Gamma 位宽。",
+  "references": [
+    {
+      "title": "Belazzougui, Botelho & Dietzfelbinger (2009) — Hash, Displace, and Compress (ESA 2009)",
+      "url": "https://link.springer.com/chapter/10.1007/978-3-642-04128-0_61"
+    },
+    {
+      "title": "Peter Elias (1975) — Universal Codeword Sets and Representations of the Integers (IEEE TIT)",
+      "url": "https://ieeexplore.ieee.org/document/1055349"
+    },
+    {
+      "title": "CMPH — C Minimal Perfect Hashing Library",
+      "url": "https://cmph.sourceforge.net/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成选题查重（与历史 240 项目零重叠）、登记 lab/coordination 并锁定参照与实验协议。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现核心入口 `mphf_engine.py` 并完成初版自测 / 12 种子基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审：独立评审员 #2 指出空键集 CHDMphf([]).lookup('a') 触发 ZeroDivisionError、Elias-Gamma 误对 d=0 编码且未计元数据开销、缺少 d_max 换种保护（MAJOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并复验通过：空集 lookup 改为显式抛 KeyError，改用有效 Elias-Gamma(d+1) 并同步报告含表头/块索引的总位宽（2.857 bits/key），加入 d_max 与自动换 seed0 回退，N=2000 双射自测通过。"
+    }
+  ],
+  "official_verdict": null
+}

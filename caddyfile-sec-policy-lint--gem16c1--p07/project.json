@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "caddyfile-sec-policy-lint--gem16c1--p07",
+  "batch_id": "20261230-gem-16c1",
+  "name": "Caddyfile 安全与 TLS 策略检查器",
+  "category": "C",
+  "category_name": "工程效率与开发者工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "caddyfile_sec_lint.py",
+  "summary": "支持花括号块级作用域的 Caddyfile 离线安全检查器，覆盖 auto_https、admin 暴露、tls_insecure_skip_verify、明文 http:// 重定向、file_server browse、有效 HSTS 与 debug 模式。",
+  "references": [
+    {
+      "title": "Caddy Documentation — Caddyfile Concepts & Global Options",
+      "url": "https://caddyserver.com/docs/caddyfile/concepts"
+    },
+    {
+      "title": "Caddy Documentation — Automatic HTTPS",
+      "url": "https://caddyserver.com/docs/automatic-https"
+    },
+    {
+      "title": "MDN Web Docs — Strict-Transport-Security (HSTS)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成选题查重（与历史 240 项目零重叠）、登记 lab/coordination 并锁定参照与实验协议。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现核心入口 `caddyfile_sec_lint.py` 并完成初版自测 / 12 种子基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审：独立评审员 #2 指出多行 http:// 站点块内含 redir 仍被误报 CAD-004、HSTS max-age=0 被放行、单行块内 tls_insecure_skip_verify 漏报（MAJOR）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并复验通过：新增引号感知注释剥离与花括号深度栈，正确识别多行 redir、要求 HSTS max-age > 0 并放宽行内 tls_insecure_skip_verify 检测，2/2 自测通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Caddy 以自动 HTTPS 著称，但在自托管与反向代理配置中误关 auto_https、暴露 2019 管理接口或开启 tls_insecure_skip_verify 频发，需要面向 Caddyfile 块语法的离线策略检查工具。"
+}

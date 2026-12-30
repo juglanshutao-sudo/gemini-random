@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hex Board Connection Arena — Union-Find &amp; Dijkstra AI (P03)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1e293b; --text:#e2e8f0; --muted:#94a3b8; --p1:#ef4444; --p2:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; overflow:hidden; }
+  aside { width:300px; background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:11px; }
+  h1 { margin:0; font-size:17px; color:var(--p2); }
+  p.sub { margin:0; font-size:12px; color:var(--muted); line-height:1.4; }
+  select, button { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:6px; padding:8px; font-size:13px; cursor:pointer; }
+  .stat { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:12px; line-height:1.55; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#020617; border:1px solid var(--border); border-radius:12px; cursor:pointer; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Hex Connection Arena</h1>
+  <p class="sub">Red (Human) connects Top ↔ Bottom. Blue (AI) connects Left ↔ Right. Uses Disjoint-Set Union-Find for exact win detection and Dijkstra two-distance resistance AI.</p>
+  <select id="sizeSel">
+    <option value="7" selected>7 × 7 Board</option>
+    <option value="9">9 × 9 Board</option>
+    <option value="11">11 × 11 Championship</option>
+  </select>
+  <button id="swapBtn" disabled>Invoke Pie (Swap) Rule</button>
+  <button id="resetBtn">New Match</button>
+  <div class="stat" id="status"></div>
+</aside>
+<main><canvas id="cv" width="700" height="520"></canvas></main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const DIRS = [[-1,0],[1,0],[0,-1],[0,1],[-1,1],[1,-1]];
+
+let N = 7, board = [], turn = 1, moves = 0, winner = 0, aiTimer = null;
+
+class DSU {
+  constructor(n) { this.p = Array.from({length: n}, (_, i) => i); }
+  find(x) { while (this.p[x] !== x) { this.p[x] = this.p[this.p[x]]; x = this.p[x]; } return x; }
+  union(a, b) { a = this.find(a); b = this.find(b); if (a !== b) this.p[a] = b; }
+}
+
+function checkWinner(b, size) {
+  const top = size * size, bot = size * size + 1;
+  const left = size * size + 2, right = size * size + 3;
+  const dsu1 = new DSU(size * size + 4);
+  const dsu2 = new DSU(size * size + 4);
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const v = b[r][c];
+      if (!v) continue;
+      const id = r * size + c;
+      if (v === 1) {
+        if (r === 0) dsu1.union(id, top);
+        if (r === size - 1) dsu1.union(id, bot);
+      } else {
+        if (c === 0) dsu2.union(id, left);
+        if (c === size - 1) dsu2.union(id, right);
+      }
+      for (const [dr, dc] of DIRS) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size && b[nr][nc] === v) {
+          (v === 1 ? dsu1 : dsu2).union(id, nr * size + nc);
+        }
+      }
+    }
+  }
+  if (dsu1.find(top) === dsu1.find(bot)) return 1;
+  if (dsu2.find(left) === dsu2.find(right)) return 2;
+  return 0;
+}
+
+function shortestDist(b, size, player) {
+  // 0-1 BFS / Dijkstra: own cell cost 0, empty cell cost 1, opponent cell impassable
+  const INF = 1e9;
+  const dist = Array.from({length: size}, () => Array(size).fill(INF));
+  const pq = [];
+  for (let i = 0; i < size; i++) {
+    const r = player === 1 ? 0 : i, c = player === 1 ? i : 0;
+    if (b[r][c] === 3 - player) continue;
+    dist[r][c] = b[r][c] === player ? 0 : 1;
+    pq.push([dist[r][c], r, c]);
+  }
+  while (pq.length) {
+    pq.sort((x, y) => x[0] - y[0]);
+    const [d, r, c] = pq.shift();
+    if (d > dist[r][c]) continue;
+    if ((player === 1 && r === size - 1) || (player === 2 && c === size - 1)) return d;
+    for (const [dr, dc] of DIRS) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= size || nc < 0 || nc >= size) continue;
+      if (b[nr][nc] === 3 - player) continue;
+      const nd = d + (b[nr][nc] === player ? 0 : 1);
+      if (nd < dist[nr][nc]) { dist[nr][nc] = nd; pq.push([nd, nr, nc]); }
+    }
+  }
+  return INF;
+}
+
+function bestAiMove() {
+  let best = null, bestScore = -1e9;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (board[r][c] !== 0) continue;
+      board[r][c] = 2;
+      const dAI = shortestDist(board, N, 2);
+      if (dAI === 0) { board[r][c] = 0; return [r, c]; }
+      const dHu = shortestDist(board, N, 1);
+      board[r][c] = 0;
+      const blockUrgency = dHu === 1 ? -40 : 0;
+      const centerBonus = -0.05 * (Math.abs(r - (N - 1) / 2) + Math.abs(c - (N - 1) / 2));
+      const score = dHu * 1.15 - dAI * 1.25 + blockUrgency + centerBonus;
+      if (score > bestScore) { bestScore = score; best = [r, c]; }
+    }
+  }
+  return best;
+}
+
+function cellCenter(r, c) {
+  const rad = Math.min(24, 210 / N);
+  const dx = rad * Math.sqrt(3);
+  const dy = rad * 1.5;
+  const x0 = 110 + r * (dx / 2);
+  const y0 = 75;
+  return { x: x0 + c * dx, y: y0 + r * dy, rad };
+}
+
+function render() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const { x, y, rad } = cellCenter(r, c);
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 180) * (60 * i - 30);
+        const px = x + (rad - 1.5) * Math.cos(a), py = y + (rad - 1.5) * Math.sin(a);
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = board[r][c] === 1 ? '#ef4444' : (board[r][c] === 2 ? '#38bdf8' : '#1e293b');
+      ctx.fill();
+      ctx.strokeStyle = (r === 0 || r === N - 1) ? '#ef444488' : ((c === 0 || c === N - 1) ? '#38bdf888' : '#475569');
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+  const msg = winner ? (winner === 1 ? 'Red (Human) Connected Top ↔ Bottom!' : 'Blue (AI) Connected Left ↔ Right!') : (turn === 1 ? 'Your turn (Red)' : 'Blue AI thinking...');
+  $('status').innerHTML = `<div><b>${msg}</b></div><div>Moves: ${moves} | Board: ${N}×${N}</div>`;
+  $('swapBtn').disabled = !(moves === 1 && !winner);
+}
+
+function initGame() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  N = parseInt($('sizeSel').value, 10);
+  board = Array.from({length: N}, () => Array(N).fill(0));
+  turn = 1; moves = 0; winner = 0;
+  render();
+}
+
+cv.addEventListener('click', e => {
+  if (winner || turn !== 1) return;
+  const rect = cv.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+  const my = (e.clientY - rect.top) * (cv.height / rect.height);
+  let best = null, bestD = 1e9;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const { x, y, rad } = cellCenter(r, c);
+    const d = Math.hypot(mx - x, my - y);
+    if (d < rad * 0.9 && d < bestD) { bestD = d; best = [r, c]; }
+  }
+  if (!best || board[best[0]][best[1]] !== 0) return;
+  board[best[0]][best[1]] = 1;
+  moves++;
+  winner = checkWinner(board, N);
+  if (!winner) {
+    turn = 2; render();
+    aiTimer = setTimeout(() => {
+      aiTimer = null;
+      const mv = bestAiMove();
+      if (mv) { board[mv[0]][mv[1]] = 2; moves++; winner = checkWinner(board, N); }
+      turn = 1; render();
+    }, 180);
+  } else { render(); }
+});
+
+$('swapBtn').addEventListener('click', () => {
+  if (moves !== 1 || winner) return;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    if (board[r][c] === 1) { board[r][c] = 0; board[c][r] = 2; }
+  }
+  turn = 1; render();
+});
+$('sizeSel').addEventListener('change', initGame);
+$('resetBtn').addEventListener('click', initGame);
+initGame();
+</script>
+</body>
+</html>
