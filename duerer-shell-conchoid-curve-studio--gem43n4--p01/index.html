@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>丢勒贝壳线（Dürer's Shell Curve, 1525）四次曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  .sub { font-size: 0.88rem; color: #8b949e; margin-bottom: 12px; }
+  .ctrl { display: flex; flex-wrap: wrap; gap: 14px; background: #161b22; padding: 10px 16px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 12px; }
+  label { font-size: 0.88rem; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #010409; border: 1px solid #30363d; border-radius: 8px; }
+  .st { margin-top: 10px; font-size: 0.85rem; color: #58a6ff; }
+</style>
+</head>
+<body>
+  <h1>丢勒贝壳线（Dürer's Shell Curve, 1525）四次曲线工作室</h1>
+  <div class="sub">隐式方程: (b² − y² + xy)² = (b² − y²)(x + y − a)² | 机械连杆: Q=(q,0), R=(0,a−q), |PQ|=b</div>
+  <div class="ctrl">
+    <label>截距和 a: <input id="a" type="range" min="0.5" max="4.0" step="0.1" value="2.0"><span id="va">2.0</span></label>
+    <label>连杆长 b: <input id="b" type="range" min="0.8" max="4.0" step="0.1" value="2.5"><span id="vb">2.5</span></label>
+    <label>显示渐近线 y=±b: <input id="asy" type="checkbox" checked></label>
+  </div>
+  <canvas id="cv" width="760" height="480"></canvas>
+  <div class="st" id="st"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const slA = document.getElementById('a'), slB = document.getElementById('b'), chkA = document.getElementById('asy');
+const vA = document.getElementById('va'), vB = document.getElementById('vb'), st = document.getElementById('st');
+function draw() {
+  const a = parseFloat(slA.value), b = parseFloat(slB.value);
+  vA.textContent = a.toFixed(1); vB.textContent = b.toFixed(1);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 56;
+  ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  if (chkA.checked) {
+    ctx.setLineDash([5, 5]); ctx.strokeStyle = '#f85149';
+    for (const yv of [-b, b]) {
+      ctx.beginPath(); ctx.moveTo(0, cy - yv * sc); ctx.lineTo(cv.width, cy - yv * sc); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+  let maxErr = 0;
+  const colors = ['#58a6ff', '#3fb950'];
+  [-1, 1].forEach((sgn, bi) => {
+    ctx.strokeStyle = colors[bi]; ctx.lineWidth = 2.1; ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 1600; i++) {
+      const q = -10 + (20 * i) / 1600;
+      const r = a - q, d = Math.hypot(q, r);
+      if (d < 1e-4) { started = false; continue; }
+      const x = q + sgn * b * (-q) / d;
+      const y = sgn * b * r / d;
+      const res = Math.abs((b*b - y*y + x*y)**2 - (b*b - y*y)*(x + y - a)**2);
+      if (res > maxErr) maxErr = res;
+      const px = cx + x * sc, py = cy - y * sc;
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  });
+  const regime = b > a ? '双支交叉环（b > a）' : (Math.abs(b - a) < 1e-6 ? '尖点退化（b = a）' : '光滑开支（b < a）');
+  st.textContent = `形态分类: ${regime} | 水平渐近线 y = ±${b.toFixed(1)} | 四次隐式方程最大残差: ${maxErr.toExponential(2)}`;
+}
+[slA, slB, chkA].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>圣甲虫六次曲线（Scarabeus Curve, 1892）极坐标工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { font-size: 1.3rem; margin: 0 0 6px; }
+  .sub { font-size: 0.88rem; color: #8b949e; margin-bottom: 12px; }
+  .ctrl { display: flex; flex-wrap: wrap; gap: 14px; background: #161b22; padding: 10px 16px; border-radius: 8px; border: 1px solid #30363d; margin-bottom: 12px; }
+  label { font-size: 0.88rem; display: flex; align-items: center; gap: 6px; }
+  canvas { background: #010409; border: 1px solid #30363d; border-radius: 8px; }
+  .st { margin-top: 10px; font-size: 0.85rem; color: #d2a8ff; }
+</style>
+</head>
+<body>
+  <h1>圣甲虫六次曲线（Scarabeus Curve, 1892）极坐标工作室</h1>
+  <div class="sub">极坐标: r(θ) = b·cos(2θ) − a·cos(θ) | 隐式六次方程: (x²+y²)(x²+y²+ax)² = b²(x²−y²)²</div>
+  <div class="ctrl">
+    <label>参数 a: <input id="a" type="range" min="0.0" max="3.0" step="0.1" value="1.2"><span id="va">1.2</span></label>
+    <label>参数 b: <input id="b" type="range" min="0.5" max="3.5" step="0.1" value="2.2"><span id="vb">2.2</span></label>
+  </div>
+  <canvas id="cv" width="760" height="480"></canvas>
+  <div class="st" id="st"></div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const slA = document.getElementById('a'), slB = document.getElementById('b');
+const vA = document.getElementById('va'), vB = document.getElementById('vb'), st = document.getElementById('st');
+function draw() {
+  const a = parseFloat(slA.value), b = parseFloat(slB.value);
+  vA.textContent = a.toFixed(1); vB.textContent = b.toFixed(1);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height / 2, sc = 56;
+  ctx.strokeStyle = '#21262d'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+  let maxErr = 0, arcLen = 0, px0 = null, py0 = null;
+  const N = 2000;
+  ctx.strokeStyle = '#d2a8ff'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const t = (2 * Math.PI * i) / N;
+    const r = b * Math.cos(2 * t) - a * Math.cos(t);
+    const x = r * Math.cos(t), y = r * Math.sin(t);
+    if (i > 0) arcLen += Math.hypot(x - px0, y - py0);
+    px0 = x; py0 = y;
+    const r2 = x*x + y*y;
+    const res = Math.abs(r2 * (r2 + a*x)**2 - (b*b) * (x*x - y*y)**2);
+    if (res > maxErr) maxErr = res;
+    const sx = cx + x * sc, sy = cy - y * sc;
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+  const area = 0.5 * Math.PI * (b*b + a*a);
+  st.textContent = `总弧长 ≈ ${arcLen.toFixed(3)} | 解析扫掠面积 ½π(a²+b²) = ${area.toFixed(3)} | 六次隐式最大残差: ${maxErr.toExponential(2)}`;
+}
+[slA, slB].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 672 / 672，探索 168，真实需求 210）
+## 作品总览（已完成 688 / 688，探索 172，真实需求 215）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -683,3 +683,19 @@
 | P14 | `3D 四翼混沌吸引子（Wang–Yu–Wang 4-Wing）相空间实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `yu-wang-2010-four-wing-chaos-lab--gem42m9--p14/` |
 | P15 | `Anderson 加速 (m=5) vs Picard / 阻尼 Picard / Steffensen 真实刚性不动点 12 种子实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `anderson-accel-picard-fixedpoint-lab--gem42m9--p15/` |
 | P16 | `Hierholzer O(V+E) 欧拉回路/通路求解与验证引擎` | E (经典算法引擎与严格自测套件) | 常规 | V3 | 已完成 | 1 | `hierholzer-eulerian-circuit-path-engine--gem42m9--p16/` |
+| P01 | `丢勒贝壳线（Dürer's Shell Curve）四次代数曲线工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `duerer-shell-conchoid-curve-studio--gem43n4--p01/` |
+| P02 | `圣甲虫曲线（Scarabeus, 1892）六次极坐标几何工作室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `scarabeus-1892-sextic-curve-studio--gem43n4--p02/` |
+| P03 | `Mochikoro（麻糬方格）4×4 白色矩形逻辑谜题实验室` | B (经典逻辑谜题可验证实验室) | 常规 | V3 | 已完成 | 1 | `mochikoro-4x4-white-rect-puzzle-lab--gem43n4--p03/` |
+| P04 | `Magnets（磁铁极性）4×4 多米诺约束谜题实验室` | B (经典逻辑谜题可验证实验室) | 常规 | V3 | 已完成 | 1 | `magnets-4x4-polarity-puzzle-lab--gem43n4--p04/` |
+| P05 | `Jellyfin network.xml 媒体服务器网络配置安全审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `jellyfin-network-xml-sec-auditor--gem43n4--p05/` |
+| P06 | `Outline 团队知识库 .env 生产安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `outline-env-wiki-kb-sec-auditor--gem43n4--p06/` |
+| P07 | `NocoDB 无代码数据库平台 .env 安全配置审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `nocodb-env-spreadsheet-db-sec-auditor--gem43n4--p07/` |
+| P08 | `Reporting-Endpoints 与 NEL 浏览器遥测响应头安全调试器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `reporting-endpoints-nel-header-debugger--gem43n4--p08/` |
+| P09 | `WINDMI（1999）地球磁层亚暴混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `windmi-1999-magnetosphere-chaos-lab--gem43n4--p09/` |
+| P10 | `Paperless-ngx 文档管理系统 .env 安全审计器` | C (安全审计与协议诊断工程工具（含真实需求证据）) | 需求 | V3 | 已完成 | 1 | `paperless-ngx-env-dms-sec-auditor--gem43n4--p10/` |
+| P11 | `Padé [4/4] 有理逼近 vs 多项式与样条（9 自由度）探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `pade-rational-vs-taylor-approx-lab--gem43n4--p11/` |
+| P12 | `Levenberg-Marquardt vs Gauss-Newton 非线性最小二乘探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `levmar-gauss-newton-nonlinear-lsq-lab--gem43n4--p12/` |
+| P13 | `Tanh-Sinh 双指数积分 vs 经典开型求积规则探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `tanh-sinh-double-exp-quad-lab--gem43n4--p13/` |
+| P14 | `Hindmarsh-Rose（1984）神经元簇发放混沌动力学实验室` | A (交互式数学/几何/混沌可视化工作室) | 常规 | V3 | 已完成 | 1 | `hindmarsh-rose-1984-bursting-chaos-lab--gem43n4--p14/` |
+| P15 | `Arnoldi Krylov 矩阵指数作用 exp(tA)v vs 缩放泰勒与 RK4 探索实验` | D (探索性数值算法对比研发（多基线+12种子+配对t检验）) | 探索 | V3 | 已完成 | 3 | `arnoldi-krylov-expm-action-lab--gem43n4--p15/` |
+| P16 | `Gale-Shapley 延迟接受稳定匹配引擎与阻塞对验证器` | E (经典算法与离散优化交互引擎) | 常规 | V3 | 已完成 | 1 | `gale-shapley-stable-matching-engine--gem43n4--p16/` |

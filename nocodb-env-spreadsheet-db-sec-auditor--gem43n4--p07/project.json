@@ -1,0 +1,53 @@
+{
+  "slot": "P07",
+  "project_id": "nocodb-env-spreadsheet-db-sec-auditor--gem43n4--p07",
+  "batch_id": "20261231-gem-43n4",
+  "name": "NocoDB 无代码数据库平台 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "安全审计与协议诊断工程工具（含真实需求证据）",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "auditor.py",
+  "summary": "面向自托管 NocoDB 的 .env 离线安全审计器，严格解析 NC_AUTH_JWT_SECRET、NC_DB 连接串凭据、NC_REDIS_URL 鉴权、NC_PUBLIC_URL 明文协议及 file:// 危险 URI。",
+  "references": [
+    {
+      "title": "NocoDB Official Docs: Environment Variables",
+      "url": "https://docs.nocodb.com/getting-started/self-hosted/environment-variables/"
+    },
+    {
+      "title": "Redis Security Documentation: ACL & AUTH",
+      "url": "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"
+    },
+    {
+      "title": "OWASP JSON Web Token Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "notes": "零重叠去重核验、lab/coordination 协调登记与目标规范冻结"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "notes": "完整实现核心功能、自测/数值校验与实验图表生成"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "notes": "完成 1 份独立子智能体代码与科学评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "notes": "V3 按评审 #2 发现改用 urllib.parse.urlparse 精准识别 redis://:@host 空密码，用精确正则 (?:^|[?&])p=([^&]+) 与 URI 密码检测加固 NC_DB，并支持 file:// 与 export 前缀，--self-test 通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "NocoDB 自托管部署中 NC_DB 与 NC_REDIS_URL 支持多种分隔/URI 语法，空密码 Redis（redis://:@host）或弱 JWT 密钥是生产暴露的主要故障点。"
+}
