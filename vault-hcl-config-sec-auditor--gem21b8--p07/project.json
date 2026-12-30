@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "vault-hcl-config-sec-auditor--gem21b8--p07",
+  "batch_id": "20261230-gem-21b8",
+  "name": "HashiCorp Vault HCL 配置文件离线安全基线审计工具",
+  "category": "C",
+  "category_name": "安全审计与配置治理",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "vault_sec_audit.py",
+  "summary": "离线审计 HashiCorp Vault server.hcl 的密钥管理安全基线 CLI，覆盖 tls_disable、明文 mlock 关闭、公网监听地址、UI 暴露、TLS 最低版本与证书/私钥缺失（VLT-007）及缺失 listener 块（VLT-008）。",
+  "references": [
+    {
+      "title": "HashiCorp Vault Docs — Production Hardening Guide",
+      "url": "https://developer.hashicorp.com/vault/tutorials/operations/production-hardening"
+    },
+    {
+      "title": "HashiCorp Vault Docs — TCP Listener Configuration",
+      "url": "https://developer.hashicorp.com/vault/docs/configuration/listener/tcp"
+    },
+    {
+      "title": "CIS Benchmarks — Secrets Management & TLS Hardening",
+      "url": "https://www.cisecurity.org/cis-benchmarks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 320 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-21b8。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 发现 2 个 MAJOR 缺陷：启用 TLS 时未核验 listener 块内是否实际声明 tls_cert_file 与 tls_key_file；以及空配置或完全缺失 listener 块时静默返回 0 告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "新增 VLT-007（逐 listener 校验 tls_cert_file/tls_key_file 完整性）与 VLT-008（检测缺失 listener 块），扩展边界自测全量 PASS（bad=6, good=0, edge_cases=PASS）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "HashiCorp Vault 集中保管企业级密钥与根凭证，生产加固中禁用 TLS、关闭 disable_mlock 或遗漏证书路径将直接破坏密钥机密性，离线 HCL 审计可在部署前拦截高危配置回退。"
+}

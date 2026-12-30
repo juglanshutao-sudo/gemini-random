@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "nats-server-conf-sec-auditor--gem21b8--p06",
+  "batch_id": "20261230-gem-21b8",
+  "name": "NATS Server 配置文件离线安全基线审计工具",
+  "category": "C",
+  "category_name": "安全审计与配置治理",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "nats_sec_audit.py",
+  "summary": "离线审计 nats-server.conf 的消息总线安全基线 CLI，采用括号深度平衡解析器提取嵌套 tls/authorization 块，检查公网绑定、明文端口、弱共享 token、监控端口暴露及 JetStream 存储上限。",
+  "references": [
+    {
+      "title": "NATS Official Docs — Securing NATS Server",
+      "url": "https://docs.nats.io/running-a-nats-service/configuration/securing_nats"
+    },
+    {
+      "title": "NATS Official Docs — Configuration File Syntax",
+      "url": "https://docs.nats.io/running-a-nats-service/configuration"
+    },
+    {
+      "title": "CNCF — Cloud Native Security Whitepaper",
+      "url": "https://github.com/cncf/tag-security/blob/main/security-whitepaper/v2/cloud-native-security-whitepaper.md"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 320 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-21b8。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 发现 1 个 CRITICAL 缺陷（非贪婪正则提取 tls { ... } 遇嵌套花括号截断导致误报/漏报）及 2 个 MAJOR 缺陷（弱 token 正则漏检含特殊字符弱密钥、仅声明 port: 4222 未写 listen 时未按通配符暴露告警、https_port: 0 误报）。"
+    },
+    {
+      "stage": "V3",
+      "summary": "实现括号深度平衡块提取器与引号安全注释剥离器，修复含特殊字符弱 token 检测、裸 port 通配符暴露检测与 https_port: 0 豁免，--self-test 全量 PASS（bad=5, good=0, nested_tls_and_quotes=PASS）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "NATS 作为云原生微服务与边缘集群的核心消息总线，其配置文件支持多层嵌套块与多种鉴权机制，误配通配符监听或弱静态 token 会直接暴露内部主题流量，亟需离线静态安全审计。"
+}

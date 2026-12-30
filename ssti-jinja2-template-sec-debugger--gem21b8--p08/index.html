@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Jinja2 / Twig 服务端模板注入 (SSTI) 沙箱逃逸检测调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; max-width: 920px; margin-inline: auto; }
+  h1 { font-size: 1.35rem; color: #fb923c; margin: 0 0 10px; }
+  textarea { width: 100%; height: 96px; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.92rem; box-sizing: border-box; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { background: #334155; color: #f8fafc; border: 1px solid #475569; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; }
+  button:hover { background: #475569; }
+  .box { background: #1e293b; border-radius: 10px; padding: 14px; margin-top: 12px; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.8rem; margin: 2px; background: #0f172a; border: 1px solid #334155; }
+  .finding { padding: 8px 10px; border-radius: 6px; margin: 6px 0; font-size: 0.88rem; }
+  .crit { background: rgba(239,68,68,0.18); border-left: 4px solid #ef4444; }
+  .high { background: rgba(245,158,11,0.18); border-left: 4px solid #f59e0b; }
+  .ok { background: rgba(16,185,129,0.18); border-left: 4px solid #10b981; }
+  code { font-family: ui-monospace, monospace; color: #38bdf8; }
+</style>
+</head>
+<body>
+<h1>Jinja2 / Twig 服务端模板注入 (SSTI) 沙箱逃逸检测调试器</h1>
+<p style="color:#94a3b8;font-size:0.9rem;">纯本地词法与模式审计（零外网请求、纯 <code>textContent</code> 安全渲染），检测 Python MRO 链遍历、Dunder 属性逃逸、高危过滤器与命令执行原语。</p>
+<textarea id="tplInput">{{ ''.__class__.__mro__[1].__subclasses__()[40]('/etc/passwd').read() }}</textarea>
+<div class="btns">
+  <button data-sample="{{ ''.__class__.__mro__[1].__subclasses__()[40]('/etc/passwd').read() }}">Jinja2 MRO 沙箱逃逸</button>
+  <button data-sample="{{ cycler.__init__.__globals__.os.popen('id').read() }}">Jinja2 Globals RCE</button>
+  <button data-sample="{{ ['id']|filter('system') }}">Twig Filter RCE</button>
+  <button data-sample="{{ 7*7 }} / {{ config.items() }}">探测与配置泄露</button>
+  <button data-sample="Hello, {{ user.display_name | e }}!">安全静态模板示例</button>
+</div>
+<div class="box">
+  <strong>提取的模板表达式块：</strong>
+  <div id="blocks" style="margin-top:6px;"></div>
+</div>
+<div class="box">
+  <strong>安全审计结果：</strong>
+  <div id="findings" style="margin-top:6px;"></div>
+</div>
+<div class="box">
+  <strong>安全修复建议（防 SSTI 黄金法则）：</strong>
+  <ul style="font-size:0.88rem;color:#cbd5e1;margin:6px 0 0 18px;">
+    <li>绝不将用户输入拼接进模板源码字符串（如 <code>render_template_string(user_input)</code>），改用静态模板文件 + 上下文变量传参 <code>render_template("hello.html", name=user_input)</code>。</li>
+    <li>若业务必须支持用户自定义模板，启用 <code>jinja2.sandbox.SandboxedEnvironment</code> 并禁用危险过滤器/全局对象，或切换至无逻辑模板引擎（如 Mustache）。</li>
+  </ul>
+</div>
+<script>
+const RULES = [
+  { id: 'SSTI-001', sev: 'crit', re: /__(class|mro|base|bases|subclasses|globals|builtins|init|import)__/i, msg: '检测到 Python Dunder / MRO 反射链属性，属于典型 Jinja2 沙箱逃逸载荷。' },
+  { id: 'SSTI-002', sev: 'crit', re: /\b(popen|system|exec|eval|spawn|subprocess|passthru|shell_exec)\b/i, msg: '检测到系统命令或代码执行原语（popen/system/exec/eval/subprocess）。' },
+  { id: 'SSTI-003', sev: 'high', re: /\|\s*(attr|filter|map|reduce|sort)\s*\(/i, msg: '检测到高危过滤器调用（attr/filter/map/sort），常用于绕过点号/下划线黑名单或触发 Twig RCE。' },
+  { id: 'SSTI-004', sev: 'high', re: /\b(cycler|joiner|namespace|lipsum|request\.application|self\._TemplateReference__context)\b/i, msg: '检测到 Jinja2 内置全局对象/上下文探测，常用于定位 __globals__。' },
+  { id: 'SSTI-005', sev: 'high', re: /\b(config|settings|env)(\.(items|keys|__dict__|from_object)|\[['\"][^'\"]+['\"]\]|\s*$)/i, msg: '检测到框架配置对象敏感信息泄露（可能暴露 SECRET_KEY 或数据库凭据）。' },
+  { id: 'SSTI-006', sev: 'high', re: /\\x[0-9a-f]{2}|\\u[0-9a-f]{4}|chr\s*\(\s*\d+\s*\)|['\"][^'\"]*['\"]\s*[~+]\s*['\"][^'\"]*['\"]/i, msg: '检测到十六进制/Unicode/chr() 字符编码混淆，疑似绕过 WAF 关键字检测。' },
+  { id: 'SSTI-007', sev: 'high', re: /^\s*\d+\s*[\*\/\+]\s*(\d+|['\"]\d+['\"])\s*$/, msg: '检测到纯算术探测载荷（如 {{ 7*7 }}），常用于自动化 SSTI 漏洞指纹识别。' }
+];
+
+function extractTemplateBlocks(src) {
+  const blocks = [];
+  const re = /(\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\})/g;
+  let m;
+  while ((m = re.exec(src)) !== null) {
+    const raw = m[1];
+    const inner = raw.slice(2, -2).trim();
+    blocks.push({ raw, inner, kind: raw.startsWith('{{') ? 'EXPR' : 'STMT' });
+  }
+  return blocks;
+}
+
+function analyze() {
+  const src = document.getElementById('tplInput').value;
+  const blocks = extractTemplateBlocks(src);
+  const bEl = document.getElementById('blocks');
+  const fEl = document.getElementById('findings');
+  bEl.textContent = '';
+  fEl.textContent = '';
+
+  if (blocks.length === 0) {
+    const s = document.createElement('span');
+    s.className = 'tag';
+    s.textContent = '(未检测到 {{ ... }} 或 {% ... %} 模板定界符)';
+    bEl.appendChild(s);
+  } else {
+    for (const b of blocks) {
+      const s = document.createElement('span');
+      s.className = 'tag';
+      s.textContent = `[${b.kind}] ${b.inner}`;
+      bEl.appendChild(s);
+    }
+  }
+
+  const hits = [];
+  const seen = new Set();
+  for (const b of blocks) {
+    for (const rule of RULES) {
+      if (!seen.has(rule.id) && rule.re.test(b.inner)) {
+        seen.add(rule.id);
+        hits.push(rule);
+      }
+    }
+  }
+
+  if (hits.length === 0) {
+    const d = document.createElement('div');
+    d.className = 'finding ok';
+    d.textContent = '[SAFE] 未发现已知 SSTI 沙箱逃逸、高危过滤器或敏感配置读取模式。';
+    fEl.appendChild(d);
+  } else {
+    for (const h of hits) {
+      const d = document.createElement('div');
+      d.className = 'finding ' + h.sev;
+      d.textContent = `[${h.id}] (${h.sev.toUpperCase()}) ${h.msg}`;
+      fEl.appendChild(d);
+    }
+  }
+}
+
+document.getElementById('tplInput').addEventListener('input', analyze);
+document.querySelectorAll('button[data-sample]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('tplInput').value = btn.getAttribute('data-sample');
+    analyze();
+  });
+});
+analyze();
+</script>
+</body>
+</html>

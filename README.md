@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 320 / 320，探索 80，真实需求 100）
+## 作品总览（已完成 336 / 336，探索 84，真实需求 105）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -187,6 +187,22 @@
 | P14 | `Nosé-Hoover 恒温振子混沌海与 KAM 环面三维 RK4 实验室` | F (数值物理与动力系统) | 常规 | V3 | 已完成 | 1 | `nose-hoover-thermostat-chaos-lab--gem20a7--p14/` |
 | P15 | `探索研发：二分图最大匹配 Hopcroft-Karp vs 标准 Kuhn DFS vs 贪心热启动 Kuhn 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `bipartite-match-hopcroft-karp-vs-kuhn-lab--gem20a7--p15/` |
 | P16 | `左偏树 (Leftist Tree) O(log n) 可合并优先队列引擎` | D (数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `leftist-tree-meldable-heap-engine--gem20a7--p16/` |
+| P01 | `Cesàro 撕裂正方形分形曲线与可调角交互工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `cesaro-torn-square-fractal-studio--gem21b8--p01/` |
+| P02 | `Cassini 卵形线族与 Bernoulli 双纽线几何拓扑工作室` | A (分形几何与交互可视化) | 常规 | V3 | 已完成 | 1 | `cassini-ovals-lemniscate-studio--gem21b8--p02/` |
+| P03 | `Star Battle（星战）区域与行列双约束逻辑谜题实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `star-battle-region-puzzle-lab--gem21b8--p03/` |
+| P04 | `Dominosa（多米诺骨牌重构）唯一解逻辑谜题实验室` | B (逻辑谜题与约束求解) | 常规 | V3 | 已完成 | 1 | `dominosa-domino-tiling-puzzle-lab--gem21b8--p04/` |
+| P05 | `Eclipse Mosquitto MQTT 配置文件离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `mosquitto-mqtt-conf-sec-auditor--gem21b8--p05/` |
+| P06 | `NATS Server 配置文件离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `nats-server-conf-sec-auditor--gem21b8--p06/` |
+| P07 | `HashiCorp Vault HCL 配置文件离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `vault-hcl-config-sec-auditor--gem21b8--p07/` |
+| P08 | `Jinja2 服务端模板注入 (SSTI) 离线检测与安全沙箱调试器` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `ssti-jinja2-template-sec-debugger--gem21b8--p08/` |
+| P09 | `Sprott Case C 极简五项三维混沌吸引子 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `sprott-c-minimal-chaos-attractor-lab--gem21b8--p09/` |
+| P10 | `ISC BIND 9 named.conf DNS 服务器离线安全基线审计工具` | C (安全审计与配置治理) | 需求 | V3 | 已完成 | 1 | `bind9-named-conf-sec-auditor--gem21b8--p10/` |
+| P11 | `探索研发：病态根邻域多项式求值 Naive vs Horner vs 补偿 Horner (EFT) 精度与开销基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `poly-eval-horner-vs-compensated-lab--gem21b8--p11/` |
+| P12 | `探索研发：第 k 小选择算法 Lomuto vs 三数取中 Quickselect vs BFPRT vs 堆选择跨分布基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `select-quickselect-vs-bfprt-heap-lab--gem21b8--p12/` |
+| P13 | `探索研发：随机 3-SAT 相变区 (α=4.26) 朴素回溯 vs DPLL 单元传播 vs WalkSAT 完备性基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `threesat-dpll-vs-walksat-phase-lab--gem21b8--p13/` |
+| P14 | `Rucklidge 双对流磁流体混沌吸引子三维 RK4 实验室` | F (混沌动力系统与科学计算) | 常规 | V3 | 已完成 | 1 | `rucklidge-convection-chaos-lab--gem21b8--p14/` |
+| P15 | `探索研发：稠密对称正定 (SPD) 线性系统 Cholesky vs 主元 LU vs Bunch-Kaufman LDLᵀ 基准实验室` | E (探索性算法与基准研究) | 探索 | V3 | 已完成 | 3 | `matrix-cholesky-vs-lu-ldlt-spd-lab--gem21b8--p15/` |
+| P16 | `二项堆 (Binomial Heap) O(log n) 可合并优先队列引擎` | D (算法数据结构与工程引擎) | 常规 | V3 | 已完成 | 1 | `binomial-heap-meldable-pq-engine--gem21b8--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

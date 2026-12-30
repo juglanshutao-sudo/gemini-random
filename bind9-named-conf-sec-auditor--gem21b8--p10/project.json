@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "bind9-named-conf-sec-auditor--gem21b8--p10",
+  "batch_id": "20261230-gem-21b8",
+  "name": "ISC BIND 9 named.conf DNS 服务器离线安全基线审计工具",
+  "category": "C",
+  "category_name": "安全审计与配置治理",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "bind9_sec_audit.py",
+  "summary": "离线审计 ISC BIND 9 named.conf 的 DNS 安全基线 CLI，采用单遍词法扫描安全剥离 //、# 与 /* */ 注释，检查开放递归、区传送（allow-transfer）、版本指纹隐藏、DNSSEC 校验及 RRL 限速配置。",
+  "references": [
+    {
+      "title": "ISC BIND 9 Administrator Reference Manual — Security Considerations",
+      "url": "https://bind9.readthedocs.io/en/latest/security.html"
+    },
+    {
+      "title": "CIS Benchmark for ISC BIND DNS Server",
+      "url": "https://www.cisecurity.org/benchmark/bind"
+    },
+    {
+      "title": "CISA / US-CERT — DNS Amplification Attacks (TA13-088A)",
+      "url": "https://www.cisa.gov/news-events/alerts/2013/03/29/dns-amplification-attacks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 320 项目程序化零重叠查重、登记 lab/coordination 并从 main 切出独立工作分支 batch/20261230-gem-21b8。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心算法/交互界面/安全规则与 12 种子基准脚本实现并通过首轮自测与图表渲染。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 #2 发现 2 个 MAJOR 缺陷：权威-only 服务器显式设置 recursion no; 时仍误报未限制 allow-recursion；多正则顺序剥离注释在 // /* 组合下破坏后续有效配置；另建议检测 allow-transfer { 0.0.0.0/0; } 与 responses-per-second 0。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重构为单遍词法扫描注释剥离器，准确豁免 recursion no; 权威服务器并补齐 allow-transfer 0.0.0.0/0 与 responses-per-second 0 检测，--self-test 全量 PASS（bad=6, good=0, comment_and_auth_only=PASS）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "公网开放递归 DNS 解析器与未受限 AXFR 区传送长期是 DNS 放大 DDoS 攻击与内网拓扑泄露的主要入口，在发布前离线审计 named.conf 安全基线是基础设施安全运维的标准环节。"
+}
