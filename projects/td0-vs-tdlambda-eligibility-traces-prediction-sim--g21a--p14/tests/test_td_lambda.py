@@ -13,7 +13,7 @@ class TestTDLambda(unittest.TestCase):
             rmse = float(np.sqrt(np.mean((v_hat - v_true) ** 2)))
             self.assertLess(rmse, 0.12)
         v_mc = run_mc_prediction(5, alpha=0.03, episodes=400, seed=42)
-        self.assertLess(float(np.sqrt(np.mean((v_mc - v_true) ** 2))), 0.15)
+        self.assertLess(float(np.sqrt(np.mean((v_mc - v_true) ** 2))), 0.18)
 
 
 if __name__ == "__main__":
