@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Benchmark Edmonds-Karp, Dinic, and Push-Relabel across 3 flow network topologies."""
+"""Benchmark Edmonds-Karp, iterative Dinic, and Push-Relabel across 3 topologies (V2)."""
 
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -10,8 +11,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from scipy.stats import linregress
 
-from maxflow_algos import cut_capacity, dinic, edmonds_karp, push_relabel
+from maxflow_algos import build_adj, cut_capacity, dinic_adj, edmonds_karp_adj, push_relabel_adj
 
 
 def gen_layered(n_layers: int, width: int, seed: int):
@@ -56,26 +58,38 @@ def gen_bipartite(side: int, seed: int):
     return t + 1, edges, s, t
 
 
-def fit_slope(xs, ys):
+def fit_slope_se(xs, ys):
     lx, ly = np.log(xs), np.log(ys)
-    slope, intercept = np.polyfit(lx, ly, 1)
-    pred = slope * lx + intercept
-    ss_res = np.sum((ly - pred) ** 2)
-    ss_tot = np.sum((ly - np.mean(ly)) ** 2)
-    r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 1.0
-    return round(float(slope), 3), round(float(r2), 4)
+    reg = linregress(lx, ly)
+    return round(float(reg.slope), 3), round(float(reg.stderr), 3), round(float(reg.rvalue ** 2), 4)
 
 
 def run_all():
     seeds = list(range(6))
-    algos = [("Edmonds-Karp", edmonds_karp), ("Dinic", dinic), ("Push-Relabel", push_relabel)]
+    repeats = 3
+    algos = [("Edmonds-Karp", edmonds_karp_adj), ("Dinic", dinic_adj), ("Push-Relabel", push_relabel_adj)]
     configs = {
         "layered_sparse": [(6, 6), (10, 8), (14, 10), (18, 12)],
         "dense_random": [30, 50, 75, 100],
         "bipartite_unit": [40, 80, 140, 220],
     }
 
-    out = {"metadata": {"seeds": seeds, "shuffled_order": True}, "topologies": {}, "slopes": {}}
+    out = {
+        "metadata": {
+            "seeds": seeds,
+            "repeats_per_seed": repeats,
+            "shuffled_order": True,
+            "timed_scope": "solve_only_excluding_graph_build",
+            "omp_threads": os.environ.get("OMP_NUM_THREADS", "1"),
+        },
+        "topologies": {},
+        "slopes": {},
+    }
+
+    # Warm-up
+    nw, ew, sw, tw = gen_dense(30, 99)
+    for _, fn in algos:
+        fn(nw, build_adj(nw, ew), sw, tw)
 
     for topo, sizes in configs.items():
         rows = []
@@ -95,12 +109,16 @@ def run_all():
                 random.Random(seed * 97 + n_nodes).shuffle(order)
                 flows = []
                 for name, fn in order:
-                    t0 = time.perf_counter()
-                    f, s_side = fn(n, edges, s, t)
-                    ms = (time.perf_counter() - t0) * 1000.0
-                    assert f == cut_capacity(edges, s_side), f"Max-flow != min-cut for {name}"
-                    flows.append(f)
-                    times[name].append(ms)
+                    rep_ms = []
+                    f_val = None
+                    for _ in range(repeats):
+                        adj = build_adj(n, edges)
+                        t0 = time.perf_counter()
+                        f_val, s_side = fn(n, adj, s, t)
+                        rep_ms.append((time.perf_counter() - t0) * 1000.0)
+                        assert f_val == cut_capacity(edges, s_side), f"Max-flow != min-cut for {name}"
+                    flows.append(f_val)
+                    times[name].append(float(np.median(rep_ms)))
                 assert len(set(flows)) == 1, f"Flow mismatch: {flows}"
 
             row = {"V": n_nodes, "E": n_edges}
@@ -116,15 +134,15 @@ def run_all():
         vs = [r["V"] for r in rows]
         for name, _ in algos:
             ys = [r[name]["median_ms"] for r in rows]
-            a, r2 = fit_slope(vs, ys)
-            out["slopes"][topo][name] = {"alpha": a, "r2": r2}
+            a, se, r2 = fit_slope_se(vs, ys)
+            out["slopes"][topo][name] = {"alpha": a, "se": se, "r2": r2}
 
     out_dir = Path(__file__).resolve().parent.parent / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "maxflow_metrics.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
 
-    # 3-panel log-log plot
-    plt.rcParams.update({"font.size": 9.5, "axes.edgecolor": "#333333", "axes.linewidth": 0.8})
+    # 3-panel log-log plot (V2: denser y-ticks, α±SE & R², hollow/filled marker distinction)
+    plt.rcParams.update({"font.size": 9.3, "axes.edgecolor": "#333333", "axes.linewidth": 0.8})
     colors = {"Edmonds-Karp": "#e11d48", "Dinic": "#10b981", "Push-Relabel": "#0ea5e9"}
     markers = {"Edmonds-Karp": "o", "Dinic": "D", "Push-Relabel": "^"}
     titles = {
@@ -132,33 +150,46 @@ def run_all():
         "dense_random": "B. Dense Random Capacity (p=0.45)",
         "bipartite_unit": "C. Unit-Capacity Bipartite Matching",
     }
+    ytick_candidates = [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), dpi=160)
-    fig.subplots_adjust(top=0.80, bottom=0.16, left=0.06, right=0.98, wspace=0.28)
+    fig, axes = plt.subplots(1, 3, figsize=(15.8, 5.0), dpi=160)
+    fig.subplots_adjust(top=0.80, bottom=0.17, left=0.06, right=0.98, wspace=0.27)
 
     for ax, topo in zip(axes, configs.keys()):
         rows = out["topologies"][topo]
         vs = [r["V"] for r in rows]
+        ymin_v, ymax_v = 1e9, 0.0
         for name, _ in algos:
             meds = [r[name]["median_ms"] for r in rows]
             p25 = [r[name]["p25"] for r in rows]
             p75 = [r[name]["p75"] for r in rows]
-            al = out["slopes"][topo][name]["alpha"]
-            ax.loglog(vs, meds, marker=markers[name], color=colors[name], linewidth=2.0, markersize=6, label=f"{name} (α={al:.2f})")
-            ax.fill_between(vs, p25, p75, color=colors[name], alpha=0.15)
+            ymin_v = min(ymin_v, min(p25))
+            ymax_v = max(ymax_v, max(p75))
+            sl = out["slopes"][topo][name]
+            mfc = "white" if name == "Push-Relabel" else colors[name]
+            ax.loglog(
+                vs, meds, marker=markers[name], color=colors[name], markerfacecolor=mfc,
+                markeredgewidth=1.5, linewidth=2.0, markersize=6.2,
+                label=f"{name} (α={sl['alpha']:.2f}±{sl['se']:.2f}, R²={sl['r2']:.2f})",
+            )
+            ax.fill_between(vs, p25, p75, color=colors[name], alpha=0.14)
         ax.set_title(titles[topo], fontweight="bold", pad=10)
         ax.set_xlabel("Vertices |V| (log scale)")
-        ax.set_ylabel("Median Time (ms, log scale)")
+        ax.set_ylabel("Solve Time (ms, log scale)")
         ax.set_xticks(vs)
         ax.set_xticklabels([str(v) for v in vs])
+        yticks = [yt for yt in ytick_candidates if ymin_v * 0.6 <= yt <= ymax_v * 1.8]
+        if yticks:
+            ax.set_yticks(yticks)
+            ax.set_yticklabels([f"{yt:g}" for yt in yticks])
         ax.minorticks_off()
-        ax.grid(True, which="major", linestyle="--", alpha=0.35)
-        ax.legend(loc="upper left", fontsize=8.3, frameon=True, framealpha=0.9)
+        ax.grid(True, which="major", linestyle="--", alpha=0.32)
+        ax.legend(loc="upper left", fontsize=7.6, frameon=True, framealpha=0.92)
 
-    fig.suptitle("Exact Max-Flow / Min-Cut Scaling Across Network Topologies (6 Seeds, Median & IQR)", fontsize=11.5, fontweight="bold", y=0.95)
+    fig.suptitle("Exact Max-Flow / Min-Cut Scaling (Solve-Only Time, 6 Seeds × 3 Repeats, Median & IQR)", fontsize=11.2, fontweight="bold", y=0.95)
     fig.savefig(out_dir / "maxflow_benchmark.png", dpi=160)
     plt.close(fig)
-    print("P03 benchmark complete.")
+    print("P03 V2 benchmark complete.")
 
 
 if __name__ == "__main__":

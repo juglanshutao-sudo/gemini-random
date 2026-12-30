@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Pure-Python CRC-32 (IEEE), CRC-32C (Castagnoli), Adler-32 (RFC 1950), FNV-1a, and MurmurHash3."""
+"""Pure-Python CRC-32 (IEEE), CRC-32C (Castagnoli), Adler-32 (RFC 1950), FNV-1a, and MurmurHash3 (V2 streaming)."""
 
 import json
 import struct
-from typing import Dict
 
 
 def _make_crc_table(poly_rev: int):
@@ -20,39 +19,40 @@ _CRC32_IEEE_TBL = _make_crc_table(0xEDB88320)
 _CRC32C_CASTAGNOLI_TBL = _make_crc_table(0x82F63B78)
 
 
-def crc32_ieee(data: bytes) -> int:
-    c = 0xFFFFFFFF
+def crc32_ieee(data: bytes, init: int = 0) -> int:
+    c = (init & 0xFFFFFFFF) ^ 0xFFFFFFFF
     for b in data:
         c = _CRC32_IEEE_TBL[(c ^ b) & 0xFF] ^ (c >> 8)
     return c ^ 0xFFFFFFFF
 
 
-def crc32c_castagnoli(data: bytes) -> int:
-    c = 0xFFFFFFFF
+def crc32c_castagnoli(data: bytes, init: int = 0) -> int:
+    c = (init & 0xFFFFFFFF) ^ 0xFFFFFFFF
     for b in data:
         c = _CRC32C_CASTAGNOLI_TBL[(c ^ b) & 0xFF] ^ (c >> 8)
     return c ^ 0xFFFFFFFF
 
 
-def adler32_rfc1950(data: bytes) -> int:
+def adler32_rfc1950(data: bytes, init: int = 1) -> int:
     MOD = 65521
-    s1, s2 = 1, 0
+    s1 = init & 0xFFFF
+    s2 = (init >> 16) & 0xFFFF
     for b in data:
         s1 = (s1 + b) % MOD
         s2 = (s2 + s1) % MOD
     return (s2 << 16) | s1
 
 
-def fnv1a_32(data: bytes) -> int:
-    h = 0x811C9DC5
+def fnv1a_32(data: bytes, init: int = 0x811C9DC5) -> int:
+    h = init & 0xFFFFFFFF
     for b in data:
         h ^= b
         h = (h * 0x01000193) & 0xFFFFFFFF
     return h
 
 
-def fnv1a_64(data: bytes) -> int:
-    h = 0xCBF29CE484222325
+def fnv1a_64(data: bytes, init: int = 0xCBF29CE484222325) -> int:
+    h = init & 0xFFFFFFFFFFFFFFFF
     for b in data:
         h ^= b
         h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
@@ -95,8 +95,8 @@ def murmurhash3_x86_32(data: bytes, seed: int = 0) -> int:
     return h1
 
 
-def avalanche_score(hash_fn, payload: bytes = b"gemini-random-checksum-avalanche-test") -> float:
-    """Average fraction of 32 output bits flipped per 1-bit input flip (ideal = 0.50)."""
+def avalanche_score(hash_fn, payload: bytes = b"gemini-random-checksum-avalanche-test", out_bits: int = 32) -> float:
+    """Average fraction of out_bits output bits flipped per 1-bit input flip (ideal = 0.50)."""
     base = hash_fn(payload)
     total_bits = len(payload) * 8
     flipped = 0
@@ -107,7 +107,7 @@ def avalanche_score(hash_fn, payload: bytes = b"gemini-random-checksum-avalanche
             h2 = hash_fn(bytes(ba))
             ba[byte_i] ^= 1 << bit_i
             flipped += (base ^ h2).bit_count()
-    return flipped / (total_bits * 32.0)
+    return flipped / (total_bits * float(out_bits))
 
 
 def demo():
@@ -122,10 +122,12 @@ def demo():
             "murmurhash3_32": hex(murmurhash3_x86_32(check, 0)),
         },
         "avalanche_ratio": {
-            "crc32_ieee": round(avalanche_score(crc32_ieee), 4),
-            "adler32": round(avalanche_score(adler32_rfc1950), 4),
-            "fnv1a_32": round(avalanche_score(fnv1a_32), 4),
-            "murmurhash3_32": round(avalanche_score(murmurhash3_x86_32), 4),
+            "crc32_ieee": round(avalanche_score(crc32_ieee, out_bits=32), 4),
+            "crc32c_castagnoli": round(avalanche_score(crc32c_castagnoli, out_bits=32), 4),
+            "adler32": round(avalanche_score(adler32_rfc1950, out_bits=32), 4),
+            "fnv1a_32": round(avalanche_score(fnv1a_32, out_bits=32), 4),
+            "fnv1a_64": round(avalanche_score(fnv1a_64, out_bits=64), 4),
+            "murmurhash3_32": round(avalanche_score(murmurhash3_x86_32, out_bits=32), 4),
         },
     }
     print(json.dumps(out, indent=2))

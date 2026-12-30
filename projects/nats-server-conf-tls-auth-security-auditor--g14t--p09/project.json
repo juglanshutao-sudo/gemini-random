@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g14t",
+  "slot": "P09",
+  "slug": "nats-server-conf-tls-auth-security-auditor--g14t--p09",
+  "name": "NATS Server 配置文件 TLS / 认证与监控端点安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "面向 NATS Server 配置文件的离线静态安全审计 CLI，识别顶层无 TLS、明文硬编码密码/令牌、`no_auth_user` 匿名降级、`allow_non_tls: true`、公网明文监控端口 `http_port`/`http`、JetStream 未加密落盘以及集群/叶子节点明文通信。",
+  "core_mechanism": "采用花括号深度平衡的顶层块解析器，严格区分顶层客户端 `tls {}` 与 `cluster {}`/`leafnodes {}` 内部 TLS、正确解析嵌套 `jetstream {}` 块、放行仅绑定回环地址的 `http: \"127.0.0.1:8222\"`，并精准区分真实 bcrypt 哈希（`$2a$`/`$2b$`/`$2y$`）与 `$` 开头的明文密码（如 `$upersecret`）。",
+  "references": [
+    "https://docs.nats.io/learn/security/encryption",
+    "https://docs.nats.io/concepts/security",
+    "https://docs.nats.io/learn/monitoring/monitoring-endpoints"
+  ],
+  "reviewers": "1 independent red-team reviewer (Security CLI)",
+  "review_summary": "1 独立红队评审 (Security CLI)",
+  "visual_verification": "not_applicable_cli",
+  "tests_passed": true,
+  "demand_evidence": [
+    "https://github.com/nats-io/nats-server/issues/5124",
+    "https://github.com/nats-io/nats-server/issues/6407",
+    "https://github.com/nats-io/nats-server/issues/6928",
+    "https://github.com/nats-io/nats-server/issues/7650",
+    "https://github.com/nats-io/nats-server/issues/7927",
+    "https://github.com/nats-io/nats-server/issues/9032"
+  ]
+}

@@ -8,23 +8,26 @@ from auditor import audit_smb_conf, run_cli
 
 
 class TestSmbAuditor(unittest.TestCase):
-    def test_insecure_smb_conf(self):
+    def test_insecure_smb_conf_and_global_inheritance(self):
         cfg = """
         [global]
-        server min protocol = NT1
-        server signing = disabled
+        server min protocol = NT1 # legacy comment
+        server signing = auto
         smb encrypt = off
-        ntlm auth = yes
-        map to guest = Bad User
+        ntlm auth = all
+        null passwords = 1
+        encrypt passwords = 0
+        unix extensions = no
+        guest ok = on
 
-        [public]
-        path = /srv/public
-        guest ok = yes
-        writable = yes
+        [public] ; share comment
+        path = /
+        writable = 1
         wide links = yes
+        force user = root
         """
         ids = {f["rule_id"] for f in audit_smb_conf(cfg)}
-        for expected in ("SMB-PROTO-001", "SMB-SIGN-001", "SMB-ENC-001", "SMB-AUTH-001", "SMB-GUEST-001", "SMB-SHARE-001", "SMB-LINK-001"):
+        for expected in ("SMB-PROTO-001", "SMB-SIGN-002", "SMB-ENC-001", "SMB-AUTH-001", "SMB-AUTH-002", "SMB-AUTH-003", "SMB-SHARE-001", "SMB-LINK-001", "SMB-PATH-001", "SMB-PRIV-001"):
             self.assertIn(expected, ids)
 
     def test_hardened_smb_conf(self):

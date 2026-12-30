@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenVPN server.conf / .ovpn TLS & cipher security auditor."""
+"""OpenVPN server.conf / .ovpn TLS & cipher security auditor (V2 hardened)."""
 
 import argparse
 import json
@@ -13,6 +13,29 @@ WEAK_AUTHS = {"NONE", "MD5", "SHA1"}
 
 SEV_ORDER = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 SARIF_LEVEL = {"LOW": "note", "MEDIUM": "warning", "HIGH": "error", "CRITICAL": "error"}
+
+
+def _strip_inline_comment(line: str, markers=("#",)) -> str:
+    in_q = None
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_q:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_q:
+                in_q = None
+        else:
+            if ch in ("'", '"'):
+                in_q = ch
+            else:
+                for m in markers:
+                    if line.startswith(m, i):
+                        return line[:i].strip()
+        i += 1
+    return line.strip()
 
 
 def to_sarif(tool_name: str, findings: list, filepath: str) -> dict:
@@ -41,7 +64,7 @@ def to_sarif(tool_name: str, findings: list, filepath: str) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
@@ -81,68 +104,104 @@ def run_cli(tool_name: str, audit_fn, argv=None) -> int:
     return 0
 
 
-def audit_openvpn(text: str) -> List[Dict]:
-    findings: List[Dict] = []
-    directives: Dict[str, List[tuple]] = {}
-    in_inline = False
 
-    for lineno, raw in enumerate(text.splitlines(), 1):
-        s = raw.strip()
-        if not s or s.startswith("#") or s.startswith(";"):
-            continue
-        if s.startswith("</"):
-            in_inline = False
-            continue
-        if s.startswith("<") and s.endswith(">"):
-            tag = s[1:-1].strip().lower()
-            directives.setdefault(f"inline_{tag}", []).append((lineno, []))
-            in_inline = True
-            continue
-        if in_inline:
-            continue
-        try:
-            parts = shlex.split(s, comments=True)
-        except ValueError:
-            parts = s.split()
-        if not parts:
-            continue
-        key = parts[0].lower()
-        directives.setdefault(key, []).append((lineno, parts[1:]))
+def _norm_key(tok: str) -> str:
+    k = tok.lower()
+    return k[2:] if k.startswith("--") else k
 
+
+def _audit_directive_map(directives: Dict[str, List[tuple]], findings: List[Dict], prefix: str = ""):
     for ln, args in directives.get("cipher", []):
         c = args[0].upper() if args else ""
         if c in WEAK_CIPHERS or "CBC" in c or c == "NONE":
             sev = "CRITICAL" if c in ("NONE", "BF-CBC", "DES-CBC") else "HIGH"
-            findings.append({"rule_id": "OVPN-CIPHER-001", "severity": sev, "line": ln, "message": f"Weak or legacy cipher '{c}' configured; migrate to AEAD data-ciphers (AES-256-GCM:CHACHA20-POLY1305)."})
+            findings.append({"rule_id": "OVPN-CIPHER-001", "severity": sev, "line": ln, "message": f"{prefix}Weak or legacy cipher '{c}' configured; migrate to AEAD data-ciphers (AES-256-GCM:CHACHA20-POLY1305)."})
 
-    for ln, args in directives.get("data-ciphers", []):
-        ciphers = [c.strip().upper() for c in ":".join(args).split(":") if c.strip()]
-        bad = [c for c in ciphers if c in WEAK_CIPHERS or "CBC" in c or c == "NONE"]
-        if bad:
-            findings.append({"rule_id": "OVPN-CIPHER-002", "severity": "HIGH", "line": ln, "message": f"data-ciphers includes weak/CBC cipher(s): {', '.join(bad)}."})
+    for k in ("data-ciphers", "ncp-ciphers"):
+        for ln, args in directives.get(k, []):
+            ciphers = [c.strip().upper() for c in ":".join(args).split(":") if c.strip()]
+            bad = [c for c in ciphers if c in WEAK_CIPHERS or "CBC" in c or c == "NONE"]
+            if bad:
+                findings.append({"rule_id": "OVPN-CIPHER-002", "severity": "HIGH", "line": ln, "message": f"{prefix}{k} includes weak/CBC cipher(s): {', '.join(bad)}."})
 
     for ln, args in directives.get("data-ciphers-fallback", []):
         c = args[0].upper() if args else ""
         if c in WEAK_CIPHERS or "CBC" in c:
-            findings.append({"rule_id": "OVPN-CIPHER-003", "severity": "MEDIUM", "line": ln, "message": f"Weak data-ciphers-fallback '{c}' permits downgrade to legacy CBC/Sweet32 ciphers."})
+            findings.append({"rule_id": "OVPN-CIPHER-003", "severity": "MEDIUM", "line": ln, "message": f"{prefix}Weak data-ciphers-fallback '{c}' permits downgrade to legacy CBC/Sweet32 ciphers."})
+
+    for ln, _ in directives.get("ncp-disable", []):
+        findings.append({"rule_id": "OVPN-CIPHER-004", "severity": "HIGH", "line": ln, "message": f"{prefix}ncp-disable disables AEAD cipher negotiation and forces legacy static cipher."})
 
     for k in ("comp-lzo", "compress"):
         for ln, args in directives.get(k, []):
             val = args[0].lower() if args else ""
             if k == "comp-lzo" and val == "no":
                 continue
-            if k == "compress" and val in ("", "stub-v2", "migrate"):
+            if k == "compress" and val == "stub-v2":
                 continue
-            findings.append({"rule_id": "OVPN-COMP-001", "severity": "HIGH", "line": ln, "message": f"VPN compression '{k} {val}' enabled; vulnerable to VORACLE plaintext recovery attacks."})
+            findings.append({"rule_id": "OVPN-COMP-001", "severity": "HIGH", "line": ln, "message": f"{prefix}VPN compression '{k} {val}'.strip() enabled; vulnerable to VORACLE plaintext recovery attacks."})
 
     for ln, args in directives.get("auth", []):
         a = args[0].upper() if args else ""
         if a in WEAK_AUTHS:
-            findings.append({"rule_id": "OVPN-AUTH-001", "severity": "CRITICAL" if a == "NONE" else "HIGH", "line": ln, "message": f"Weak HMAC digest 'auth {a}'; use SHA256 or SHA512."})
+            findings.append({"rule_id": "OVPN-AUTH-001", "severity": "CRITICAL" if a == "NONE" else "HIGH", "line": ln, "message": f"{prefix}Weak HMAC digest 'auth {a}'; use SHA256 or SHA512."})
 
-    has_tls_hardening = any(k in directives for k in ("tls-crypt", "tls-crypt-v2", "tls-auth", "inline_tls-crypt", "inline_tls-crypt-v2", "inline_tls-auth"))
-    if not has_tls_hardening:
+
+def audit_openvpn(text: str) -> List[Dict]:
+    findings: List[Dict] = []
+    directives: Dict[str, List[tuple]] = {}
+    pushed: Dict[str, List[tuple]] = {}
+    open_tag = None
+
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        s_raw = raw.strip()
+        if not s_raw:
+            continue
+        if open_tag is not None:
+            if s_raw.lower() == f"</{open_tag}>":
+                open_tag = None
+            continue
+        if s_raw.startswith("<") and s_raw.endswith(">") and not s_raw.startswith("</"):
+            tag = s_raw[1:-1].strip().lower()
+            directives.setdefault(f"inline_{tag}", []).append((lineno, []))
+            open_tag = tag
+            continue
+
+        s = _strip_inline_comment(s_raw, markers=("#", ";"))
+        if not s:
+            continue
+        try:
+            parts = shlex.split(s)
+        except ValueError:
+            parts = s.split()
+        if not parts:
+            continue
+        key = _norm_key(parts[0])
+        args = parts[1:]
+        directives.setdefault(key, []).append((lineno, args))
+
+        if key == "push" and args:
+            try:
+                p_parts = shlex.split(args[0])
+            except ValueError:
+                p_parts = args[0].split()
+            if p_parts:
+                pushed.setdefault(_norm_key(p_parts[0]), []).append((lineno, p_parts[1:]))
+
+    if open_tag is not None:
+        findings.append({"rule_id": "OVPN-PARSE-001", "severity": "MEDIUM", "line": 1, "message": f"Unclosed inline block <{open_tag}> reached EOF; subsequent directives may have been ignored."})
+
+    _audit_directive_map(directives, findings)
+    if pushed:
+        _audit_directive_map(pushed, findings, prefix="[pushed] ")
+
+    has_tls_crypt = any(k in directives for k in ("tls-crypt", "tls-crypt-v2", "inline_tls-crypt", "inline_tls-crypt-v2"))
+    has_tls_auth = any(k in directives for k in ("tls-auth", "inline_tls-auth"))
+    if not has_tls_crypt and not has_tls_auth:
         findings.append({"rule_id": "OVPN-TLS-001", "severity": "HIGH", "line": 1, "message": "Missing tls-crypt/tls-crypt-v2/tls-auth control-channel protection against DoS and port scanning."})
+    elif has_tls_auth and not has_tls_crypt:
+        ln = directives.get("tls-auth", directives.get("inline_tls-auth", [(1, [])]))[0][0]
+        findings.append({"rule_id": "OVPN-TLS-004", "severity": "LOW", "line": ln, "message": "tls-auth authenticates but does not encrypt control-channel metadata; consider migrating to tls-crypt or tls-crypt-v2."})
 
     tls_min = directives.get("tls-version-min", [])
     if not tls_min:
@@ -167,9 +226,12 @@ def audit_openvpn(text: str) -> List[Dict]:
     for ln, _ in directives.get("client-to-client", []):
         findings.append({"rule_id": "OVPN-NET-001", "severity": "MEDIUM", "line": ln, "message": "client-to-client enables lateral movement between VPN clients bypassing host firewall rules."})
 
-    is_server = "server" in directives or "mode" in directives
+    is_server = "server" in directives or any(a and a[0].lower() == "server" for _, a in directives.get("mode", []))
+    is_client = "client" in directives or "remote" in directives
     if is_server and ("user" not in directives or "group" not in directives):
         findings.append({"rule_id": "OVPN-PRIV-001", "severity": "MEDIUM", "line": 1, "message": "OpenVPN server lacks 'user'/'group' privilege drop after initialization."})
+    if is_client and not is_server and not any(k in directives for k in ("remote-cert-tls", "verify-x509-name")):
+        findings.append({"rule_id": "OVPN-MITM-001", "severity": "HIGH", "line": 1, "message": "Client profile missing 'remote-cert-tls server' or 'verify-x509-name' (vulnerable to client-cert MITM)."})
 
     return findings
 

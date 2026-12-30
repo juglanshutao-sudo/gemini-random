@@ -1,16 +1,17 @@
-"""Exact Maximum Flow / Minimum Cut algorithms: Edmonds-Karp, Dinic, and Push-Relabel."""
+"""Exact Maximum Flow / Minimum Cut algorithms: Edmonds-Karp, iterative Dinic, and Push-Relabel (V2)."""
 
 from collections import deque
-from typing import Dict, List, Set, Tuple
-
+from typing import List, Set, Tuple
 
 EdgeList = List[Tuple[int, int, int]]
 
 
-def _build_adj(n: int, edges: EdgeList):
+def build_adj(n: int, edges: EdgeList):
     adj = [[] for _ in range(n)]
     for u, v, cap in edges:
-        if cap <= 0 or u == v:
+        if cap < 0:
+            raise ValueError(f"Negative edge capacity not allowed: ({u}, {v}, {cap})")
+        if cap == 0 or u == v:
             continue
         fwd = [v, cap, len(adj[v])]
         rev = [u, 0, len(adj[u])]
@@ -31,10 +32,9 @@ def min_cut_from_residual(adj, s: int) -> Set[int]:
     return vis
 
 
-def edmonds_karp(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
+def edmonds_karp_adj(n: int, adj, s: int, t: int) -> Tuple[int, Set[int]]:
     if n == 0 or s == t:
         return 0, {s} if n > 0 else set()
-    adj = _build_adj(n, edges)
     flow = 0
     while True:
         parent = [None] * n
@@ -50,11 +50,12 @@ def edmonds_karp(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]
                         break
         if parent[t] is None:
             break
-        bottleneck = 10**18
+        bottleneck = None
         cur = t
         while cur != s:
             u, idx = parent[cur]
-            bottleneck = min(bottleneck, adj[u][idx][1])
+            c = adj[u][idx][1]
+            bottleneck = c if bottleneck is None or c < bottleneck else bottleneck
             cur = u
         cur = t
         while cur != s:
@@ -67,13 +68,17 @@ def edmonds_karp(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]
     return flow, min_cut_from_residual(adj, s)
 
 
-def dinic(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
+def edmonds_karp(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
     if n == 0 or s == t:
         return 0, {s} if n > 0 else set()
-    adj = _build_adj(n, edges)
-    flow = 0
-    INF = 10**18
+    return edmonds_karp_adj(n, build_adj(n, edges), s, t)
 
+
+def dinic_adj(n: int, adj, s: int, t: int) -> Tuple[int, Set[int]]:
+    """Iterative Dinic blocking-flow solver (immune to Python recursion limits on long paths)."""
+    if n == 0 or s == t:
+        return 0, {s} if n > 0 else set()
+    flow = 0
     while True:
         level = [-1] * n
         level[s] = 0
@@ -88,37 +93,53 @@ def dinic(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
             break
 
         it = [0] * n
-
-        def dfs(u: int, pushed: int) -> int:
-            if u == t or pushed == 0:
-                return pushed
-            adj_u = adj[u]
-            while it[u] < len(adj_u):
-                e = adj_u[it[u]]
-                v, cap, rev = e[0], e[1], e[2]
-                if cap > 0 and level[v] == level[u] + 1:
-                    tr = dfs(v, pushed if pushed < cap else cap)
-                    if tr > 0:
-                        e[1] -= tr
-                        adj[v][rev][1] += tr
-                        return tr
-                it[u] += 1
-            return 0
-
+        # Iterative DFS maintaining path of (node, edge_index)
         while True:
-            pushed = dfs(s, INF)
-            if pushed == 0:
+            path = []  # entries: (u, edge_idx)
+            u = s
+            while u != t:
+                adj_u = adj[u]
+                advanced = False
+                while it[u] < len(adj_u):
+                    idx = it[u]
+                    v, cap, _ = adj_u[idx]
+                    if cap > 0 and level[v] == level[u] + 1:
+                        path.append((u, idx))
+                        u = v
+                        advanced = True
+                        break
+                    it[u] += 1
+                if not advanced:
+                    level[u] = -1  # dead end in current level graph
+                    if not path:
+                        break
+                    u, prev_idx = path.pop()
+                    it[u] = prev_idx + 1
+            if u != t:
                 break
-            flow += pushed
+            bottleneck = None
+            for pu, pidx in path:
+                c = adj[pu][pidx][1]
+                bottleneck = c if bottleneck is None or c < bottleneck else bottleneck
+            for pu, pidx in path:
+                e = adj[pu][pidx]
+                e[1] -= bottleneck
+                adj[e[0]][e[2]][1] += bottleneck
+            flow += bottleneck
 
     return flow, min_cut_from_residual(adj, s)
 
 
-def push_relabel(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
-    """FIFO Push-Relabel with gap relabeling heuristic."""
+def dinic(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
     if n == 0 or s == t:
         return 0, {s} if n > 0 else set()
-    adj = _build_adj(n, edges)
+    return dinic_adj(n, build_adj(n, edges), s, t)
+
+
+def push_relabel_adj(n: int, adj, s: int, t: int) -> Tuple[int, Set[int]]:
+    """FIFO Push-Relabel with gap relabeling heuristic and current-arc pointer reset."""
+    if n == 0 or s == t:
+        return 0, {s} if n > 0 else set()
     height = [0] * n
     height[s] = n
     excess = [0] * n
@@ -150,6 +171,7 @@ def push_relabel(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]
                 count[height[v]] -= 1
                 height[v] = n + 1
                 count[height[v]] += 1
+                ptr[v] = 0
 
     def relabel(u: int):
         h_old = height[u]
@@ -185,6 +207,12 @@ def push_relabel(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]
                 ptr[u] = 0
 
     return excess[t], min_cut_from_residual(adj, s)
+
+
+def push_relabel(n: int, edges: EdgeList, s: int, t: int) -> Tuple[int, Set[int]]:
+    if n == 0 or s == t:
+        return 0, {s} if n > 0 else set()
+    return push_relabel_adj(n, build_adj(n, edges), s, t)
 
 
 def cut_capacity(edges: EdgeList, s_side: Set[int]) -> int:

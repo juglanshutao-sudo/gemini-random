@@ -1,4 +1,4 @@
-"""2D Barnes-Hut Quadtree O(N log N) gravitational N-body engine & direct O(N^2) oracle."""
+"""2D Barnes-Hut Quadtree O(N log N) gravitational N-body engine & direct O(N^2) oracle (V2)."""
 
 from dataclasses import dataclass
 import math
@@ -15,7 +15,7 @@ class Body:
 
 
 class QuadNode:
-    __slots__ = ("cx", "cy", "size", "mass", "com_x", "com_y", "body", "children")
+    __slots__ = ("cx", "cy", "size", "mass", "com_x", "com_y", "bodies", "children")
 
     def __init__(self, cx: float, cy: float, size: float):
         self.cx = cx
@@ -24,7 +24,7 @@ class QuadNode:
         self.mass = 0.0
         self.com_x = 0.0
         self.com_y = 0.0
-        self.body: Optional[Body] = None
+        self.bodies: List[Body] = []
         self.children: Optional[List[Optional["QuadNode"]]] = None
 
     def _quad_index(self, x: float, y: float) -> int:
@@ -37,40 +37,40 @@ class QuadNode:
         ny = self.cy + (q if (idx & 2) else -q)
         return QuadNode(nx, ny, half)
 
+    def _accumulate(self, b: Body):
+        tot = self.mass + b.mass
+        if tot > 0.0:
+            self.com_x = (self.com_x * self.mass + b.x * b.mass) / tot
+            self.com_y = (self.com_y * self.mass + b.y * b.mass) / tot
+        self.mass = tot
+
     def insert(self, b: Body, depth: int = 0):
-        if self.mass == 0.0 and self.children is None:
-            self.body = b
-            self.mass = b.mass
-            self.com_x = b.x
-            self.com_y = b.y
+        if self.children is None and not self.bodies:
+            self.bodies.append(b)
+            self._accumulate(b)
             return
 
         if depth >= 28:
-            # Coincident bodies safeguard
-            tot = self.mass + b.mass
-            self.com_x = (self.com_x * self.mass + b.x * b.mass) / tot
-            self.com_y = (self.com_y * self.mass + b.y * b.mass) / tot
-            self.mass = tot
+            # Saturated leaf holds a list of near-coincident bodies for exact exclusion
+            self.bodies.append(b)
+            self._accumulate(b)
             return
 
         if self.children is None:
             self.children = [None, None, None, None]
-            old = self.body
-            self.body = None
-            if old is not None:
+            old_list = self.bodies
+            self.bodies = []
+            for old in old_list:
                 oi = self._quad_index(old.x, old.y)
-                self.children[oi] = self._make_child(oi)
+                if self.children[oi] is None:
+                    self.children[oi] = self._make_child(oi)
                 self.children[oi].insert(old, depth + 1)
 
         idx = self._quad_index(b.x, b.y)
         if self.children[idx] is None:
             self.children[idx] = self._make_child(idx)
         self.children[idx].insert(b, depth + 1)
-
-        tot = self.mass + b.mass
-        self.com_x = (self.com_x * self.mass + b.x * b.mass) / tot
-        self.com_y = (self.com_y * self.mass + b.y * b.mass) / tot
-        self.mass = tot
+        self._accumulate(b)
 
 
 def build_quadtree(bodies: List[Body]) -> QuadNode:
@@ -92,15 +92,27 @@ def build_quadtree(bodies: List[Body]) -> QuadNode:
 def _force_from_node(node: QuadNode, target: Body, theta: float, G: float, eps2: float) -> Tuple[float, float]:
     if node.mass == 0.0:
         return 0.0, 0.0
-    if node.children is None and node.body is target:
-        return 0.0, 0.0
+    if node.children is None:
+        ax = ay = 0.0
+        for b in node.bodies:
+            if b is target:
+                continue
+            dx = b.x - target.x
+            dy = b.y - target.y
+            d2 = dx * dx + dy * dy + eps2
+            inv_r3 = G * b.mass / (d2 * math.sqrt(d2))
+            ax += dx * inv_r3
+            ay += dy * inv_r3
+        return ax, ay
+
     dx = node.com_x - target.x
     dy = node.com_y - target.y
     dist2 = dx * dx + dy * dy + eps2
     dist = math.sqrt(dist2)
-    if node.children is None or (node.size / dist) < theta:
+    if (node.size / dist) < theta:
         inv_r3 = G * node.mass / (dist2 * dist)
         return dx * inv_r3, dy * inv_r3
+
     ax = ay = 0.0
     for ch in node.children:
         if ch is not None:
@@ -111,6 +123,8 @@ def _force_from_node(node: QuadNode, target: Body, theta: float, G: float, eps2:
 
 
 def accelerations_barnes_hut(bodies: List[Body], theta: float = 0.5, G: float = 1.0, softening: float = 0.1) -> List[Tuple[float, float]]:
+    if not bodies:
+        return []
     root = build_quadtree(bodies)
     eps2 = softening * softening
     return [_force_from_node(root, b, theta, G, eps2) for b in bodies]
@@ -148,6 +162,10 @@ def total_energy(bodies: List[Body], G: float = 1.0, softening: float = 0.1) -> 
             dy = bodies[j].y - bodies[i].y
             pe -= G * bodies[i].mass * bodies[j].mass / math.sqrt(dx * dx + dy * dy + eps2)
     return ke + pe
+
+
+def total_momentum(bodies: List[Body]) -> Tuple[float, float]:
+    return (sum(b.mass * b.vx for b in bodies), sum(b.mass * b.vy for b in bodies))
 
 
 def leapfrog_step(bodies: List[Body], dt: float = 0.02, theta: float = 0.5, G: float = 1.0, softening: float = 0.1):

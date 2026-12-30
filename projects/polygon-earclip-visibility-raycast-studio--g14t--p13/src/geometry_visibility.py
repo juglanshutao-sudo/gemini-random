@@ -1,4 +1,4 @@
-"""2D Ear-Clipping Polygon Triangulation, Point-in-Polygon, and 2D Visibility Polygon Raycasting."""
+"""2D Ear-Clipping Polygon Triangulation, Point-in-Polygon, and 2D Visibility Polygon Raycasting (V2)."""
 
 import math
 from typing import List, Optional, Tuple
@@ -25,15 +25,29 @@ def _cross(o: Point, a: Point, b: Point) -> float:
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
+def _strip_collinear(pts: List[Point]) -> List[Point]:
+    out = list(pts)
+    changed = True
+    while changed and len(out) >= 3:
+        changed = False
+        m = len(out)
+        for i in range(m):
+            if abs(_cross(out[(i - 1) % m], out[i], out[(i + 1) % m])) <= 1e-12:
+                out.pop(i)
+                changed = True
+                break
+    return out
+
+
 def _point_in_tri(p: Point, a: Point, b: Point, c: Point) -> bool:
     c1 = _cross(a, b, p)
     c2 = _cross(b, c, p)
     c3 = _cross(c, a, p)
-    return (c1 >= -1e-12 and c2 >= -1e-12 and c3 >= -1e-12)
+    return c1 >= -1e-12 and c2 >= -1e-12 and c3 >= -1e-12
 
 
 def ear_clip_triangulate(poly: List[Point]) -> List[Tuple[Point, Point, Point]]:
-    pts = ensure_ccw(poly)
+    pts = _strip_collinear(ensure_ccw(poly))
     if len(pts) < 3:
         return []
     verts = list(pts)
@@ -62,7 +76,7 @@ def ear_clip_triangulate(poly: List[Point]) -> List[Tuple[Point, Point, Point]]:
                 ear_found = True
                 break
         if not ear_found:
-            break
+            raise ValueError("Polygon could not be triangulated (possibly self-intersecting).")
     if len(verts) == 3:
         tris.append((verts[0], verts[1], verts[2]))
     return tris
@@ -94,13 +108,18 @@ def _ray_segment_intersect(origin: Point, dx: float, dy: float, seg: Segment) ->
     return None
 
 
+def _wrap_angle(a: float) -> float:
+    return math.atan2(math.sin(a), math.cos(a))
+
+
 def visibility_polygon(origin: Point, segments: List[Segment]) -> List[Point]:
-    """Compute 2D visibility polygon from origin against blocking line segments."""
+    if not segments:
+        return []
     angles = []
     for p1, p2 in segments:
         for px, py in (p1, p2):
             ang = math.atan2(py - origin[1], px - origin[0])
-            angles.extend([ang - 1e-5, ang, ang + 1e-5])
+            angles.extend([_wrap_angle(ang - 1e-5), _wrap_angle(ang), _wrap_angle(ang + 1e-5)])
 
     hits = []
     for ang in angles:

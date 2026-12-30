@@ -1,9 +1,7 @@
-"""Nurikabe (Nikoli island-and-sea) CSP solver, validator, and hint engine."""
+"""Nurikabe (Nikoli island-and-sea) CSP solver, validator, and state-aware hint engine (V2)."""
 
 from collections import deque
 from typing import Dict, List, Optional, Set, Tuple
-
-# State: 0 = unknown, 1 = white (island), 2 = black (sea)
 
 
 def neighbors(r: int, c: int, rows: int, cols: int):
@@ -14,6 +12,8 @@ def neighbors(r: int, c: int, rows: int, cols: int):
 
 
 def has_2x2_black_pool(grid: List[List[int]]) -> bool:
+    if not grid or not grid[0]:
+        return False
     rows, cols = len(grid), len(grid[0])
     for r in range(rows - 1):
         for c in range(cols - 1):
@@ -23,18 +23,18 @@ def has_2x2_black_pool(grid: List[List[int]]) -> bool:
 
 
 def is_valid_solution(clues: Dict[Tuple[int, int], int], grid: List[List[int]]) -> Tuple[bool, str]:
+    if not grid or not grid[0]:
+        return False, "Empty grid."
     rows, cols = len(grid), len(grid[0])
     if any(grid[r][c] not in (1, 2) for r in range(rows) for c in range(cols)):
         return False, "Unassigned cells remain."
     if has_2x2_black_pool(grid):
         return False, "Contains forbidden 2x2 black sea pool."
 
-    # Check all clues are white
     for (r, c) in clues:
         if grid[r][c] != 1:
             return False, f"Clue at ({r},{c}) is not white."
 
-    # Check sea connectivity
     blacks = [(r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 2]
     if blacks:
         vis = {blacks[0]}
@@ -48,7 +48,6 @@ def is_valid_solution(clues: Dict[Tuple[int, int], int], grid: List[List[int]]) 
         if len(vis) != len(blacks):
             return False, "Black sea cells are not orthogonally connected."
 
-    # Check every white connected component has exactly 1 clue matching its size
     vis_w = set()
     for r in range(rows):
         for c in range(cols):
@@ -75,7 +74,6 @@ def _partial_consistent(rows: int, cols: int, clues: Dict[Tuple[int, int], int],
     if has_2x2_black_pool(grid):
         return False
 
-    # Check sea reachability through non-white cells (0 or 2)
     blacks = [(r, c) for r in range(rows) for c in range(cols) if grid[r][c] == 2]
     if blacks:
         vis = {blacks[0]}
@@ -89,7 +87,6 @@ def _partial_consistent(rows: int, cols: int, clues: Dict[Tuple[int, int], int],
         if any(b not in vis for b in blacks):
             return False
 
-    # Check white components don't merge 2 clues or exceed clue size
     vis_w = set()
     for r in range(rows):
         for c in range(cols):
@@ -111,9 +108,7 @@ def _partial_consistent(rows: int, cols: int, clues: Dict[Tuple[int, int], int],
                     target = clues[comp_clues[0]]
                     if len(comp) > target:
                         return False
-                    # Check if island can still grow to target via unknowns
                     if len(comp) < target:
-                        # BFS over cells that are white in comp or unknown not adjacent to another clue's island
                         can_reach = set(comp)
                         rq = deque(comp)
                         while rq and len(can_reach) < target:
@@ -127,29 +122,31 @@ def _partial_consistent(rows: int, cols: int, clues: Dict[Tuple[int, int], int],
     return True
 
 
-def solve_nurikabe(rows: int, cols: int, clues: Dict[Tuple[int, int], int], limit: int = 2) -> List[List[List[int]]]:
-    grid = [[0] * cols for _ in range(rows)]
+def solve_nurikabe(
+    rows: int,
+    cols: int,
+    clues: Dict[Tuple[int, int], int],
+    limit: int = 2,
+    initial_grid: Optional[List[List[int]]] = None,
+) -> List[List[List[int]]]:
+    grid = [row[:] for row in initial_grid] if initial_grid is not None else [[0] * cols for _ in range(rows)]
     for (r, c), val in clues.items():
+        if grid[r][c] == 2:
+            return []
         grid[r][c] = 1
         if val == 1:
             for nr, nc in neighbors(r, c, rows, cols):
-                if (nr, nc) in clues:
+                if (nr, nc) in clues or grid[nr][nc] == 1:
                     return []
                 grid[nr][nc] = 2
 
-    # Cells adjacent to two distinct clues must be black
     for r in range(rows):
         for c in range(cols):
             if grid[r][c] == 0:
                 adj_clues = [(nr, nc) for nr, nc in neighbors(r, c, rows, cols) if (nr, nc) in clues]
                 if len(adj_clues) >= 2:
                     grid[r][c] = 2
-
-    # Unreachable cells (Manhattan distance > clue-1 from all clues) must be black
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == 0:
-                if all(abs(r - cr) + abs(c - cc) >= val for (cr, cc), val in clues.items()):
+                elif all(abs(r - cr) + abs(c - cc) >= val for (cr, cc), val in clues.items()):
                     grid[r][c] = 2
 
     solutions = []
@@ -159,7 +156,6 @@ def solve_nurikabe(rows: int, cols: int, clues: Dict[Tuple[int, int], int], limi
             return
         if not _partial_consistent(rows, cols, clues, grid):
             return
-        # Pick unknown cell adjacent to a clue/white or black cell first
         pick = None
         for r in range(rows):
             for c in range(cols):
@@ -190,13 +186,24 @@ def solve_nurikabe(rows: int, cols: int, clues: Dict[Tuple[int, int], int], limi
 
 
 def get_hint(rows: int, cols: int, clues: Dict[Tuple[int, int], int], current_grid: List[List[int]]) -> Optional[Tuple[int, int, int, str]]:
-    sols = solve_nurikabe(rows, cols, clues, limit=1)
-    if not sols:
+    """State-aware hint: respects valid user progress first, reports contradiction otherwise."""
+    sols = solve_nurikabe(rows, cols, clues, limit=1, initial_grid=current_grid)
+    if sols:
+        sol = sols[0]
+        for r in range(rows):
+            for c in range(cols):
+                if current_grid[r][c] == 0:
+                    label = "Island (White)" if sol[r][c] == 1 else "Sea (Black)"
+                    return (r, c, sol[r][c], f"Cell ({r+1},{c+1}) can be {label}.")
         return None
-    sol = sols[0]
+    # Contradiction in current_grid: guide user to a conflicting cell
+    base_sols = solve_nurikabe(rows, cols, clues, limit=1)
+    if not base_sols:
+        return None
+    sol = base_sols[0]
     for r in range(rows):
         for c in range(cols):
-            if current_grid[r][c] != sol[r][c]:
+            if current_grid[r][c] != 0 and current_grid[r][c] != sol[r][c]:
                 label = "Island (White)" if sol[r][c] == 1 else "Sea (Black)"
-                return (r, c, sol[r][c], f"Cell ({r+1},{c+1}) should be {label}.")
+                return (r, c, sol[r][c], f"Contradiction detected: switch ({r+1},{c+1}) to {label}.")
     return None

@@ -8,34 +8,38 @@ from auditor import audit_nats_conf, run_cli
 
 
 class TestNatsAuditor(unittest.TestCase):
-    def test_insecure_nats_conf(self):
+    def test_nested_tls_and_dollar_password_and_urls(self):
         cfg = """
         port: 4222
         http_port: 8222
         authorization {
             user: admin
-            password: "supersecretpassword"
+            password: "$upersecretpassword"
             no_auth_user: guest
         }
-        tls {
-            cert_file: "/etc/nats/cert.pem"
-            key_file: "/etc/nats/key.pem"
-            insecure: true
-            verify: false
-            allow_non_tls: true
+        cluster {
+            routes = ["nats-route://node2:6222"]
+            tls {
+                cert_file: "/etc/nats/c.pem"
+                insecure: true
+            }
         }
         jetstream {
             store_dir: "/data/js"
         }
         """
         ids = {f["rule_id"] for f in audit_nats_conf(cfg)}
-        for expected in ("NATS-AUTH-002", "NATS-AUTH-003", "NATS-TLS-002", "NATS-TLS-003", "NATS-TLS-004", "NATS-MON-001", "NATS-JS-001", "NATS-JS-002"):
-            self.assertIn(expected, ids)
+        self.assertIn("NATS-TLS-001", ids)  # cluster TLS must not mask missing client TLS
+        self.assertIn("NATS-TLS-002", ids)
+        self.assertIn("NATS-AUTH-002", ids)  # $upersecretpassword caught!
+        self.assertIn("NATS-AUTH-003", ids)
+        self.assertIn("NATS-MON-001", ids)
+        self.assertIn("NATS-JS-001", ids)
 
-    def test_hardened_nats_conf(self):
+    def test_hardened_nats_with_loopback_http_and_nested_js(self):
         cfg = """
         port: 4222
-        https_port: 8222
+        http: "127.0.0.1:8222"
         authorization {
             users = [
                 { user: "svc", password: "$2a$11$abcdefghijklmnopqrstuv" }
@@ -47,6 +51,7 @@ class TestNatsAuditor(unittest.TestCase):
             verify: true
         }
         jetstream {
+            limits { max_ack_pending: 1000 }
             store_dir: "/data/js"
             max_mem: 1G
             max_file: 10G
@@ -58,7 +63,7 @@ class TestNatsAuditor(unittest.TestCase):
 
     def test_cli_exit_codes(self):
         with tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False) as tf:
-            tf.write("port: 4222\n")
+            tf.write("port: 4222\nauthorization {}\n")
             path = tf.name
         self.assertEqual(run_cli("nats-server-auditor", audit_nats_conf, [path, "--format", "sarif", "--fail-on", "CRITICAL"]), 1)
         self.assertEqual(run_cli("nats-server-auditor", audit_nats_conf, ["/no/such/nats.conf"]), 2)

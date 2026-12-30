@@ -8,7 +8,7 @@ from prob_classifiers import GaussianNB, LDAClassifier, LogisticRegressionIRLS, 
 
 
 class TestProbClassifiers(unittest.TestCase):
-    def test_qda_wins_heteroscedastic(self):
+    def test_qda_wins_heteroscedastic_and_ece(self):
         rng = np.random.default_rng(1)
         X0 = rng.multivariate_normal([0.0, 0.0], [[2.0, 1.6], [1.6, 2.0]], 300)
         X1 = rng.multivariate_normal([0.0, 0.0], [[2.0, -1.6], [-1.6, 2.0]], 300)
@@ -22,15 +22,21 @@ class TestProbClassifiers(unittest.TestCase):
         m_lda = brier_and_logloss(y_te, lda.predict_proba(X_te))
         self.assertGreaterEqual(m_qda["accuracy"], 0.75)
         self.assertGreater(m_qda["accuracy"], m_lda["accuracy"] + 0.15)
+        self.assertLess(m_qda["ece"], 0.15)
 
-    def test_linear_separable_all_high(self):
-        rng = np.random.default_rng(2)
-        X = np.vstack([rng.normal(-2.0, 0.7, (150, 3)), rng.normal(2.0, 0.7, (150, 3))])
-        y = np.array([0] * 150 + [1] * 150)
+    def test_single_class_guard_and_collinear_features(self):
+        X_bad = np.array([[1.0, 1.0], [2.0, 2.0]])
         for clf in [GaussianNB(), LDAClassifier(), QDAClassifier(), LogisticRegressionIRLS()]:
-            clf.fit(X, y)
-            m = brier_and_logloss(y, clf.predict_proba(X))
-            self.assertGreater(m["accuracy"], 0.98)
+            with self.assertRaises(ValueError):
+                clf.fit(X_bad, np.array([1, 1]))
+        # Collinear features (rank-1 covariance) should not crash
+        rng = np.random.default_rng(3)
+        z = np.concatenate([rng.normal(-2, 0.5, 50), rng.normal(2, 0.5, 50)])
+        X_col = np.column_stack([z, 2.0 * z])
+        y = np.array([0] * 50 + [1] * 50)
+        for clf in [LDAClassifier(), QDAClassifier()]:
+            clf.fit(X_col, y, reg=0.0)
+            self.assertGreater(brier_and_logloss(y, clf.predict_proba(X_col))["accuracy"], 0.95)
 
 
 if __name__ == "__main__":

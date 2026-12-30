@@ -23,6 +23,33 @@ class TestRootSolvers(unittest.TestCase):
             self.assertTrue(res.converged)
             self.assertAlmostEqual(res.root, exact, places=10)
 
+    def test_triple_root_accurate_not_premature(self):
+        f = lambda x: (x - 1.0) ** 3
+        df = lambda x: 3.0 * (x - 1.0) ** 2
+        d2f = lambda x: 6.0 * (x - 1.0)
+        for res in [
+            bisection(f, 0.0, 2.5, tol=1e-12),
+            brent(f, 0.0, 2.5, tol=1e-12),
+            newton(f, df, 1.7, tol=1e-12),
+            halley(f, df, d2f, 1.7, tol=1e-12),
+        ]:
+            self.assertTrue(res.converged)
+            self.assertAlmostEqual(res.root, 1.0, places=9)
+
+    def test_large_root_ulp_scaling(self):
+        target = 1e7
+        f = lambda x: x - target
+        df = lambda x: 1.0
+        d2f = lambda x: 0.0
+        for res in [
+            bisection(f, 0.0, 2e7, tol=1e-12),
+            brent(f, 0.0, 2e7, tol=1e-12),
+            newton(f, df, 5e6, tol=1e-12),
+            halley(f, df, d2f, 5e6, tol=1e-12),
+        ]:
+            self.assertTrue(res.converged)
+            self.assertLess(abs(res.root - target), 1e-6)
+
     def test_halley_beats_newton_iterations_smooth(self):
         f = lambda x: x ** 3 - 2.0
         df = lambda x: 3.0 * x * x
