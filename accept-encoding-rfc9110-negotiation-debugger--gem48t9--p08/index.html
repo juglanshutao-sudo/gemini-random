@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Accept-Encoding (RFC 9110 §12.5.3) HTTP 内容压缩协商调试器</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --text: #f1f5f9; --muted: #94a3b8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+  .wrap { max-width: 1020px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 12px; padding: 18px; border: 1px solid #334155; }
+  h1 { margin: 0 0 6px; font-size: 1.24rem; color: var(--accent); }
+  p.sub { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); }
+  label { display: block; font-size: 0.84rem; color: #cbd5e1; margin-top: 10px; font-weight: 600; }
+  input { width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid #475569; background: #0b1120; color: var(--text); font-family: ui-monospace, monospace; font-size: 0.86rem; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 8px; padding: 7px 12px; cursor: pointer; font-size: 0.82rem; font-weight: 600; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-family: ui-monospace, monospace; font-size: 0.92rem; margin-bottom: 10px; }
+  .b-ok { background: rgba(34,197,94,0.2); color: var(--ok); }
+  .b-warn { background: rgba(245,158,11,0.2); color: var(--warn); }
+  .b-err { background: rgba(239,68,68,0.2); color: var(--err); }
+  .log { background: #0b1120; padding: 12px; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; line-height: 1.6; white-space: pre-wrap; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Accept-Encoding (RFC 9110 §12.5.3) 压缩协商调试器</h1>
+    <p class="sub">按 RFC 9110 §12.4.2 与 §12.5.3 解析 q 值权重、通配符 *、显式禁用 q=0、identity 回退及 406 Not Acceptable 边界。</p>
+    <div class="presets">
+      <button onclick="loadPreset('modern')">现代浏览器 (zstd/br/gzip)</button>
+      <button onclick="loadPreset('q_priority')">q 值优先级覆盖</button>
+      <button onclick="loadPreset('star_reject_id')">禁用 identity 触发 406</button>
+      <button onclick="loadPreset('empty_hdr')">空请求头回退 identity</button>
+      <button onclick="loadPreset('bad_q')">非法 q 值语法报错</button>
+    </div>
+    <label>请求头 Accept-Encoding</label>
+    <input id="aeHeader" value="gzip, deflate, br;q=0.9, zstd;q=1.0" oninput="runUI()">
+    <label>服务端支持的编码列表（按服务端偏好排序，逗号分隔）</label>
+    <input id="serverEncs" value="zstd, br, gzip, identity" oninput="runUI()">
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:1.05rem;">RFC 9110 协商结果</h2>
+    <div id="badge" class="badge b-ok">200 OK</div>
+    <div id="trace" class="log"></div>
+  </div>
+</div>
+<script>
+const Q_RE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
+const TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function parseAcceptEncoding(header) {
+  const raw = (header || "").trim();
+  if (!raw) return { empty: true, entries: [], error: null };
+  const entries = [];
+  for (const part of raw.split(",")) {
+    const seg = part.trim();
+    if (!seg) continue;
+    const pieces = seg.split(";").map(s => s.trim());
+    const coding = pieces[0].toLowerCase();
+    if (coding !== "*" && !TOKEN_RE.test(coding)) {
+      return { empty: false, entries: [], error: `非法编码 token: '${pieces[0]}'` };
+    }
+    let q = 1.0, seenQ = false;
+    for (let i = 1; i < pieces.length; i++) {
+      const m = /^q=(.+)$/i.exec(pieces[i]);
+      if (!m || !Q_RE.test(m[1])) {
+        return { empty: false, entries: [], error: `非法权重参数 '${pieces[i]}'（RFC 9110 §12.4.2 要求 0..1 最多三位小数）` };
+      }
+      if (seenQ) {
+        return { empty: false, entries: [], error: `同一编码项存在重复 q 参数: '${seg}'` };
+      }
+      seenQ = true;
+      q = parseFloat(m[1]);
+    }
+    entries.push({ coding, q });
+  }
+  return { empty: entries.length === 0, entries, error: null };
+}
+
+function negotiateEncoding(header, serverSupported) {
+  const parsed = parseAcceptEncoding(header);
+  const trace = [];
+  if (parsed.error) {
+    return { status: 400, selected: null, label: "400 Bad Request", cls: "b-err", trace: [`解析失败: ${parsed.error}`] };
+  }
+  const srv = serverSupported.map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (parsed.empty) {
+    const sel = srv.includes("identity") ? "identity" : (srv[0] || "identity");
+    trace.push("Accept-Encoding 缺失或为空 -> RFC 9110 §12.5.3 允许返回 identity 无压缩表示。");
+    return { status: 200, selected: sel, label: `200 OK (Content-Encoding: ${sel})`, cls: "b-ok", trace };
+  }
+
+  const explicit = new Map();
+  let wildcardQ = null;
+  for (const e of parsed.entries) {
+    if (e.coding === "*") wildcardQ = e.q;
+    else {
+      if (explicit.has(e.coding)) trace.push(`警告: 编码 ${e.coding} 重复声明，按后出现项 q=${e.q.toFixed(3)} 覆盖`);
+      explicit.set(e.coding, e.q);
+    }
+    trace.push(`解析项: ${e.coding} ; q=${e.q.toFixed(3)}`);
+  }
+
+  function effectiveQ(enc) {
+    if (explicit.has(enc)) return explicit.get(enc);
+    if (wildcardQ !== null) return wildcardQ;
+    // RFC 9110 §12.5.3: identity is acceptable unless explicitly q=0 or *;q=0
+    if (enc === "identity") return 0.0001;
+    return 0.0;
+  }
+
+  const scored = srv.map((enc, idx) => ({ enc, q: effectiveQ(enc), implicit: (!explicit.has(enc) && wildcardQ === null && enc === "identity"), idx }));
+  scored.sort((a, b) => (b.q - a.q) || (a.idx - b.idx));
+  trace.push("候选评分排序: " + scored.map(s => s.implicit ? `${s.enc}(implicit fallback)` : `${s.enc}(q=${s.q})`).join(" > "));
+
+  const best = scored[0];
+  if (!best || best.q <= 0) {
+    trace.push("所有服务端支持编码（含 identity）均被显式或 *;q=0 拒绝 -> 返回 406 Not Acceptable。");
+    return { status: 406, selected: null, label: "406 Not Acceptable", cls: "b-err", trace };
+  }
+  const varyNote = "建议响应附加 Vary: Accept-Encoding 以防共享缓存投毒/错配。";
+  trace.push(`命中最佳编码: ${best.enc} (q=${best.q})。${varyNote}`);
+  return { status: 200, selected: best.enc, label: `200 OK (Selected: ${best.enc})`, cls: "b-ok", trace };
+}
+
+function loadPreset(name) {
+  const map = {
+    modern: { ae: "gzip, deflate, br;q=0.9, zstd;q=1.0", srv: "zstd, br, gzip, identity" },
+    q_priority: { ae: "gzip;q=0.4, br;q=0.8, zstd;q=0.6", srv: "zstd, gzip, br, identity" },
+    star_reject_id: { ae: "deflate, *;q=0", srv: "br, gzip, identity" },
+    empty_hdr: { ae: "", srv: "br, gzip, identity" },
+    bad_q: { ae: "gzip;q=1.5, br;q=0.8", srv: "br, gzip, identity" }
+  };
+  document.getElementById("aeHeader").value = map[name].ae;
+  document.getElementById("serverEncs").value = map[name].srv;
+  runUI();
+}
+
+function runUI() {
+  const res = negotiateEncoding(
+    document.getElementById("aeHeader").value,
+    document.getElementById("serverEncs").value.split(",")
+  );
+  const b = document.getElementById("badge");
+  b.textContent = res.label;
+  b.className = `badge ${res.cls}`;
+  document.getElementById("trace").textContent = res.trace.join("\n");
+}
+
+if (typeof document !== "undefined") loadPreset("modern");
+if (typeof module !== "undefined") module.exports = { parseAcceptEncoding, negotiateEncoding };
+</script>
+</body>
+</html>
