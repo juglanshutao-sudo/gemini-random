@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 336
-- **探索研发项目数**: 84
-- **真实需求项目数**: 105
+- **收录项目总数**: 352
+- **探索研发项目数**: 88
+- **真实需求项目数**: 110
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -220,6 +220,22 @@
 | `20261230-g21a` | P14 | **TD(0) 与 TD(λ) 资格迹预测仿真器** | E | 原创体验 | V3 |  |  | [`td0-vs-tdlambda-eligibility-traces-prediction-sim--g21a--p14`](./projects/td0-vs-tdlambda-eligibility-traces-prediction-sim--g21a--p14/README.md) |
 | `20261230-g21a` | P15 | **B+ 树分裂删除与范围扫描存储引擎** | G | 原创体验 | V3 |  |  | [`bplus-tree-range-scan-split-merge-engine--g21a--p15`](./projects/bplus-tree-range-scan-split-merge-engine--g21a--p15/README.md) |
 | `20261230-g21a` | P16 | **RFC 7693 BLAKE2s 哈希与密钥 MAC 仿真器** | G | 原创体验 | V3 |  |  | [`blake2s-rfc7693-keyed-mac-hash-sim--g21a--p16`](./projects/blake2s-rfc7693-keyed-mac-hash-sim--g21a--p16/README.md) |
+| `20261230-g22b` | P01 | **Max-Cut: GW-SDP vs Greedy vs 1-Flip Local Search Bench** |  | 探索研发 |  | V3 |  | [`max-cut-goemans-williamson-sdp-vs-greedy-vs-local-search-bench--g22b--p01`](./projects/max-cut-goemans-williamson-sdp-vs-greedy-vs-local-search-bench--g22b--p01/README.md) |
+| `20261230-g22b` | P02 | **Semi-Supervised Learning: Label Prop vs Spreading vs LapSVM vs RBF Self-Training** |  | 探索研发 |  | V3 |  | [`semi-supervised-label-propagation-vs-self-training-vs-laplacian-svm-lab--g22b--p02`](./projects/semi-supervised-label-propagation-vs-self-training-vs-laplacian-svm-lab--g22b--p02/README.md) |
+| `20261230-g22b` | P03 | **Edit Distance: Wagner-Fischer vs Myers Bit-Parallel vs Hirschberg vs Ukkonen** |  | 探索研发 |  | V3 |  | [`edit-distance-wagner-fischer-vs-myers-vs-hirschberg-vs-ukkonen-bench--g22b--p03`](./projects/edit-distance-wagner-fischer-vs-myers-vs-hirschberg-vs-ukkonen-bench--g22b--p03/README.md) |
+| `20261230-g22b` | P04 | **Derivative-Free Optimization: Nelder-Mead vs Powell vs COBYLA vs Differential Evolution** |  | 探索研发 |  | V3 |  | [`derivative-free-nelder-mead-vs-powell-vs-cobyla-vs-de-bench--g22b--p04`](./projects/derivative-free-nelder-mead-vs-powell-vs-cobyla-vs-de-bench--g22b--p04/README.md) |
+| `20261230-g22b` | P05 | **Portainer docker-compose.yml / .env Security Auditor** |  | 真实需求 |  | V3 |  | [`portainer-compose-env-socket-tls-auth-security-auditor--g22b--p05`](./projects/portainer-compose-env-socket-tls-auth-security-auditor--g22b--p05/README.md) |
+| `20261230-g22b` | P06 | **Authentik .env Security Auditor** |  | 真实需求 |  | V3 |  | [`authentik-env-secret-cookie-ldap-tls-security-auditor--g22b--p06`](./projects/authentik-env-secret-cookie-ldap-tls-security-auditor--g22b--p06/README.md) |
+| `20261230-g22b` | P07 | **Metabase .env / .properties Security Auditor** |  | 真实需求 |  | V3 |  | [`metabase-env-secret-jdbc-tls-embed-security-auditor--g22b--p07`](./projects/metabase-env-secret-jdbc-tls-embed-security-auditor--g22b--p07/README.md) |
+| `20261230-g22b` | P08 | **Ollama .env / systemd override Security Auditor** |  | 真实需求 |  | V3 |  | [`ollama-env-host-origins-auth-tls-security-auditor--g22b--p08`](./projects/ollama-env-host-origins-auth-tls-security-auditor--g22b--p08/README.md) |
+| `20261230-g22b` | P09 | **Home Assistant configuration.yaml Security Auditor** |  | 真实需求 |  | V3 |  | [`home-assistant-configuration-yaml-http-proxy-auth-security-auditor--g22b--p09`](./projects/home-assistant-configuration-yaml-http-proxy-auth-security-auditor--g22b--p09/README.md) |
+| `20261230-g22b` | P10 | **Coupled Kuramoto Phase Oscillator Sync Sandbox** |  | 原创体验 |  | V3 |  | [`coupled-kuramoto-phase-oscillator-sync-sandbox--g22b--p10`](./projects/coupled-kuramoto-phase-oscillator-sync-sandbox--g22b--p10/README.md) |
+| `20261230-g22b` | P11 | **Tents & Trees Bipartite CSP Solver Studio** |  | 原创体验 |  | V3 |  | [`tents-and-trees-bipartite-csp-solver-studio--g22b--p11`](./projects/tents-and-trees-bipartite-csp-solver-studio--g22b--p11/README.md) |
+| `20261230-g22b` | P12 | **Langton's Ant & 2D Turmite Multi-Rule Emergent Loom** |  | 原创体验 |  | V3 |  | [`langton-ant-turmite-multi-rule-emergent-loom--g22b--p12`](./projects/langton-ant-turmite-multi-rule-emergent-loom--g22b--p12/README.md) |
+| `20261230-g22b` | P13 | **Simple Polygon Ear-Clipping Triangulation Inspector** |  | 原创体验 |  | V3 |  | [`ear-clipping-polygon-triangulation-inspector--g22b--p13`](./projects/ear-clipping-polygon-triangulation-inspector--g22b--p13/README.md) |
+| `20261230-g22b` | P14 | **Naive Bayes: Multinomial vs Bernoulli vs Complement NB Sim** |  | 原创体验 |  | V3 |  | [`naive-bayes-multinomial-vs-bernoulli-laplace-sim--g22b--p14`](./projects/naive-bayes-multinomial-vs-bernoulli-laplace-sim--g22b--p14/README.md) |
+| `20261230-g22b` | P15 | **O(1) LFU Doubly-Linked List Cache Engine** |  | 原创体验 |  | V3 |  | [`lfu-o1-doubly-linked-list-cache-engine--g22b--p15`](./projects/lfu-o1-doubly-linked-list-cache-engine--g22b--p15/README.md) |
+| `20261230-g22b` | P16 | **NIST FIPS 202 SHA-3 (Keccak-f[1600]) & SHAKE128/256 XOF Sim** |  | 原创体验 |  | V3 |  | [`sha3-keccak-fips202-shake-xof-sim--g22b--p16`](./projects/sha3-keccak-fips202-shake-xof-sim--g22b--p16/README.md) |
 | `20261230-g2b7` | P01 | **Bearings-Only Maneuvering Target Tracking Benchmark (EKF vs UKF vs Bootstrap PF)** | F | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`kalman-vs-particle-tracking-bench--g2b7--p01`](./projects/kalman-vs-particle-tracking-bench--g2b7--p01/README.md) |
 | `20261230-g2b7` | P02 | **Pure-Python BPE vs Unigram LM (EM + Viterbi) Subword Tokenizer Lab** | E | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`bpe-vs-unigram-tokenizer-lab--g2b7--p02`](./projects/bpe-vs-unigram-tokenizer-lab--g2b7--p02/README.md) |
 | `20261230-g2b7` | P03 | **LSM-Tree Compaction Policy & Monkey Optimal Bloom-Filter Simulator** | G | 探索研发 | V3 | completed_local_pending_remote_push | 3 independent reviewers (Problem/Fairness, Math/Code, Stats/Counterexamples) | [`lockfree-ring-vs-lsm-compaction-sim--g2b7--p03`](./projects/lockfree-ring-vs-lsm-compaction-sim--g2b7--p03/README.md) |
