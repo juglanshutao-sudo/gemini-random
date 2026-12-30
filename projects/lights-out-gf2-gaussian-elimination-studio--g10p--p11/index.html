@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lights Out GF(2) Solver Studio</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  .grid { display: grid; gap: 6px; margin: 14px 0; }
+  .cell { width: 52px; height: 52px; border-radius: 8px; border: 2px solid #334155; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+  .on { background: #facc15; color: #0f172a; }
+  .off { background: #1e293b; color: #94a3b8; }
+  .hint { outline: 3px solid #38bdf8; }
+  .bar { display: flex; gap: 10px; align-items: center; }
+  button { padding: 7px 14px; border-radius: 8px; border: none; background: #38bdf8; color: #0f172a; font-weight: 600; cursor: pointer; }
+  #info { font-family: ui-monospace, monospace; font-size: 0.9rem; color: #a5f3fc; }
+</style>
+</head>
+<body>
+  <h1>Lights Out GF(2) Linear Algebra Studio (5x5)</h1>
+  <div class="bar">
+    <button id="allOn">All On</button>
+    <button id="solve">Solve GF(2)</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div id="grid" class="grid" style="grid-template-columns: repeat(5, 52px);"></div>
+  <div id="info">Rank / Nullity ready.</div>
+<script type="module">
+  import { solveLightsOutGF2, applyMoves } from "./src/lights_out_gf2.js";
+  const R = 5, C = 5;
+  let board = new Uint8Array(R * C).fill(1);
+  let sol = null;
+  function render() {
+    const g = document.getElementById("grid");
+    g.innerHTML = "";
+    for (let i = 0; i < R * C; i++) {
+      const d = document.createElement("div");
+      d.className = `cell ${board[i] ? "on" : "off"} ${sol && sol[i] ? "hint" : ""}`;
+      d.textContent = sol && sol[i] ? "●" : "";
+      d.onclick = () => {
+        const mv = new Uint8Array(R * C); mv[i] = 1;
+        board = applyMoves(R, C, board, mv);
+        sol = null; render();
+      };
+      g.appendChild(d);
+    }
+  }
+  document.getElementById("allOn").onclick = () => { board = new Uint8Array(R * C).fill(1); sol = null; render(); };
+  document.getElementById("clear").onclick = () => { board = new Uint8Array(R * C); sol = null; render(); };
+  document.getElementById("solve").onclick = () => {
+    const res = solveLightsOutGF2(R, C, board);
+    sol = res.solution;
+    document.getElementById("info").textContent = res.solvable
+      ? `Solvable! Rank=${res.rank}, Nullity=${res.nullity} (quiet patterns), Min Moves=${res.minWeight}`
+      : `Unsolvable! Rank=${res.rank}, Nullity=${res.nullity}`;
+    render();
+  };
+  render();
+</script>
+</body>
+</html>
