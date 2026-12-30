@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2D Convex Hull Algorithm Studio</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#f8fafc; display:flex; min-height:100vh; }
+  aside { width:280px; background:#1e293b; padding:20px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:18px; margin:0; color:#38bdf8; }
+  button, select { padding:8px 10px; border-radius:6px; border:1px solid #334155; background:#0f172a; color:#f8fafc; cursor:pointer; }
+  button.primary { background:#38bdf8; color:#0f172a; font-weight:700; border:none; }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:8px; cursor:crosshair; }
+  #info { font-family:ui-monospace,monospace; font-size:12px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Convex Hull Studio</h1>
+  <select id="dist">
+    <option value="uniform">Uniform Random (50 pts)</option>
+    <option value="circle">Circle Boundary (40 pts)</option>
+    <option value="grid">Lattice Grid (6x6)</option>
+  </select>
+  <button id="gen" class="primary">Generate Points</button>
+  <button id="clear">Clear Canvas</button>
+  <p style="font-size:12px;color:#94a3b8;">Click anywhere on the canvas to add points and watch Andrew's Monotone Chain update the convex hull live.</p>
+</aside>
+<main>
+  <canvas id="cv" width="680" height="520"></canvas>
+  <div id="info">Points: 0 | Hull Vertices: 0 | Orientation Tests: 0</div>
+</main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let pts = [];
+function cross(o,a,b){ return (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]); }
+function computeHull(points) {
+  let ops = 0;
+  const s = [...points].sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+  if (s.length <= 2) return {hull:s, ops};
+  const lower=[], upper=[];
+  for (const p of s) { while (lower.length>=2 && (++ops, cross(lower[lower.length-2], lower[lower.length-1], p)<=0)) lower.pop(); lower.push(p); }
+  for (let i=s.length-1; i>=0; i--) { const p=s[i]; while (upper.length>=2 && (++ops, cross(upper[upper.length-2], upper[upper.length-1], p)<=0)) upper.pop(); upper.push(p); }
+  lower.pop(); upper.pop();
+  return {hull: lower.concat(upper), ops};
+}
+function render() {
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const {hull, ops} = computeHull(pts);
+  if (hull.length >= 2) {
+    ctx.beginPath(); ctx.moveTo(hull[0][0], hull[0][1]);
+    for (let i=1; i<hull.length; i++) ctx.lineTo(hull[i][0], hull[i][1]);
+    ctx.closePath(); ctx.fillStyle='rgba(56,189,248,0.14)'; ctx.fill();
+    ctx.strokeStyle='#38bdf8'; ctx.lineWidth=2; ctx.stroke();
+  }
+  for (const p of pts) { ctx.beginPath(); ctx.arc(p[0], p[1], 3.5, 0, Math.PI*2); ctx.fillStyle='#cbd5e1'; ctx.fill(); }
+  for (const p of hull) { ctx.beginPath(); ctx.arc(p[0], p[1], 5.5, 0, Math.PI*2); ctx.fillStyle='#f59e0b'; ctx.fill(); }
+  document.getElementById('info').textContent = `Points: ${pts.length} | Hull Vertices: ${hull.length} | Orientation Tests: ${ops}`;
+}
+function generate() {
+  const mode = document.getElementById('dist').value; pts = [];
+  if (mode === 'uniform') for (let i=0; i<50; i++) pts.push([80+Math.random()*520, 60+Math.random()*400]);
+  else if (mode === 'circle') for (let i=0; i<40; i++) { const a=i*Math.PI*2/40; pts.push([340+190*Math.cos(a), 260+190*Math.sin(a)]); }
+  else for (let x=0; x<6; x++) for (let y=0; y<6; y++) pts.push([140+x*80, 90+y*68]);
+  render();
+}
+cv.onclick = e => { const r = cv.getBoundingClientRect(); pts.push([e.clientX-r.left, e.clientY-r.top]); render(); };
+document.getElementById('gen').onclick = generate;
+document.getElementById('clear').onclick = () => { pts=[]; render(); };
+generate();
+</script>
+</body>
+</html>

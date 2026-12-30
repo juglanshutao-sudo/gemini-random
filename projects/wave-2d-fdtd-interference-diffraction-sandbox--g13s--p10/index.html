@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2D FDTD Wave Interference &amp; Diffraction Sandbox</title>
+<style>
+  :root { --bg:#0b101b; --panel:#131b2e; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#1e293b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--ink); font-family:system-ui,-apple-system,sans-serif; display:flex; min-height:100vh; }
+  aside { width:300px; background:var(--panel); border-right:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:14px; }
+  h1 { font-size:18px; color:var(--accent); }
+  .sub { font-size:12px; color:var(--muted); line-height:1.4; }
+  label { font-size:12px; color:var(--muted); display:flex; justify-content:space-between; margin-bottom:4px; }
+  input[type=range], select { width:100%; accent-color:var(--accent); }
+  select, button { background:#0f172a; color:var(--ink); border:1px solid var(--border); padding:8px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
+  button.primary { background:var(--accent); color:#0b101b; font-weight:600; border:none; }
+  .row { display:flex; gap:8px; }
+  .row button { flex:1; }
+  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; gap:12px; }
+  canvas { border:1px solid var(--border); border-radius:8px; cursor:crosshair; image-rendering:pixelated; width:min(76vh, 640px); height:min(76vh, 640px); }
+  .stats { font-family:ui-monospace,monospace; font-size:12px; color:var(--muted); display:flex; gap:16px; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>2D FDTD Wave Lab</h1>
+  <p class="sub">Real-time 2D finite-difference time-domain wave solver with Mur 1st-order absorbing boundaries. Drag on canvas to paint/erase barriers.</p>
+  <div>
+    <label>Preset Experiment</label>
+    <select id="preset">
+      <option value="double_slit">Double-Slit Diffraction</option>
+      <option value="single_slit">Single-Slit Diffraction</option>
+      <option value="dual_source">Dual-Source Interference</option>
+      <option value="parabolic">Parabolic Reflector Focus</option>
+    </select>
+  </div>
+  <div>
+    <label><span>Frequency</span><span id="freqVal">0.12</span></label>
+    <input id="freq" type="range" min="0.04" max="0.24" step="0.01" value="0.12">
+  </div>
+  <div>
+    <label><span>Damping</span><span id="dampVal">0.002</span></label>
+    <input id="damp" type="range" min="0" max="0.02" step="0.001" value="0.002">
+  </div>
+  <div class="row">
+    <button id="toggle" class="primary">Pause</button>
+    <button id="reset">Reset</button>
+  </div>
+  <div class="row">
+    <button id="modeWall">Draw Wall</button>
+    <button id="modeErase">Erase</button>
+  </div>
+</aside>
+<main>
+  <canvas id="cv" width="160" height="160"></canvas>
+  <div class="stats"><span id="stStep">Step: 0</span><span id="stCfl">CFL: 0.50 (&lt;= 0.707)</span><span id="stEnergy">Energy: 0.00</span></div>
+</main>
+<script>
+const N = 160, cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const img = ctx.createImageData(N, N);
+let uPrev = new Float32Array(N*N), uCurr = new Float32Array(N*N), uNext = new Float32Array(N*N);
+let wall = new Uint8Array(N*N);
+let running = true, stepCount = 0, drawMode = 1, drawing = false, sources = [];
+const cfl = 0.5, cfl2 = cfl * cfl, murK = (cfl - 1) / (cfl + 1);
+
+function loadPreset(name) {
+  uPrev.fill(0); uCurr.fill(0); uNext.fill(0); wall.fill(0); stepCount = 0; sources = [];
+  if (name === 'double_slit') {
+    sources.push({x:25, y:N/2, phase:0});
+    for (let y=0; y<N; y++) if (Math.abs(y - (N/2 - 14)) > 4 && Math.abs(y - (N/2 + 14)) > 4) { wall[y*N+65]=1; wall[y*N+66]=1; }
+  } else if (name === 'single_slit') {
+    sources.push({x:25, y:N/2, phase:0});
+    for (let y=0; y<N; y++) if (Math.abs(y - N/2) > 6) { wall[y*N+65]=1; wall[y*N+66]=1; }
+  } else if (name === 'dual_source') {
+    sources.push({x:N/2, y:N/2-18, phase:0}, {x:N/2, y:N/2+18, phase:0});
+  } else if (name === 'parabolic') {
+    sources.push({x:48, y:N/2, phase:0});
+    for (let y=20; y<N-20; y++) {
+      const dy = y - N/2, x = Math.round(24 + (dy*dy)/96);
+      if (x >= 2 && x < N-2) { wall[y*N+x]=1; wall[y*N+x+1]=1; }
+    }
+  }
+}
+
+function stepSim() {
+  const freq = parseFloat(document.getElementById('freq').value);
+  const damp = parseFloat(document.getElementById('damp').value);
+  const decay = 1 - damp;
+  for (let y=1; y<N-1; y++) {
+    const row = y*N;
+    for (let x=1; x<N-1; x++) {
+      const i = row + x;
+      if (wall[i]) { uNext[i] = 0; continue; }
+      const lap = uCurr[i+1] + uCurr[i-1] + uCurr[i+N] + uCurr[i-N] - 4*uCurr[i];
+      uNext[i] = (2*uCurr[i] - uPrev[i] + cfl2*lap) * decay;
+    }
+  }
+  for (let i=0; i<N; i++) {
+    uNext[i] = uCurr[N+i] + murK*(uNext[N+i] - uCurr[i]);
+    uNext[(N-1)*N+i] = uCurr[(N-2)*N+i] + murK*(uNext[(N-2)*N+i] - uCurr[(N-1)*N+i]);
+    uNext[i*N] = uCurr[i*N+1] + murK*(uNext[i*N+1] - uCurr[i*N]);
+    uNext[i*N+N-1] = uCurr[i*N+N-2] + murK*(uNext[i*N+N-2] - uCurr[i*N+N-1]);
+  }
+  for (const s of sources) uNext[s.y*N + s.x] = Math.sin(2*Math.PI*freq*stepCount + s.phase);
+  [uPrev, uCurr, uNext] = [uCurr, uNext, uPrev];
+  stepCount++;
+}
+
+function render() {
+  let energy = 0;
+  for (let i=0; i<N*N; i++) {
+    const p = i*4;
+    if (wall[i]) { img.data[p]=226; img.data[p+1]=232; img.data[p+2]=240; img.data[p+3]=255; continue; }
+    const v = uCurr[i]; energy += v*v;
+    const c = Math.max(-1, Math.min(1, v * 2.4));
+    img.data[p]   = c > 0 ? Math.round(15 + 240*c) : 11;
+    img.data[p+1] = Math.round(16 + 180*Math.abs(c));
+    img.data[p+2] = c < 0 ? Math.round(27 + 228*(-c)) : 27;
+    img.data[p+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  document.getElementById('stStep').textContent = `Step: ${stepCount}`;
+  document.getElementById('stEnergy').textContent = `Energy: ${energy.toFixed(2)}`;
+}
+
+function paintAt(e) {
+  const r = cv.getBoundingClientRect();
+  const gx = Math.floor((e.clientX - r.left) * N / r.width);
+  const gy = Math.floor((e.clientY - r.top) * N / r.height);
+  for (let dy=-1; dy<=1; dy++) for (let dx=-1; dx<=1; dx++) {
+    const x = gx+dx, y = gy+dy;
+    if (x>1 && x<N-2 && y>1 && y<N-2) wall[y*N+x] = drawMode;
+  }
+}
+
+cv.addEventListener('pointerdown', e => { drawing = true; paintAt(e); });
+cv.addEventListener('pointermove', e => { if (drawing) paintAt(e); });
+window.addEventListener('pointerup', () => drawing = false);
+document.getElementById('preset').onchange = e => loadPreset(e.target.value);
+document.getElementById('freq').oninput = e => document.getElementById('freqVal').textContent = e.target.value;
+document.getElementById('damp').oninput = e => document.getElementById('dampVal').textContent = e.target.value;
+document.getElementById('toggle').onclick = e => { running = !running; e.target.textContent = running ? 'Pause' : 'Resume'; };
+document.getElementById('reset').onclick = () => loadPreset(document.getElementById('preset').value);
+document.getElementById('modeWall').onclick = () => drawMode = 1;
+document.getElementById('modeErase').onclick = () => drawMode = 0;
+
+loadPreset('double_slit');
+(function loop() { if (running) { stepSim(); stepSim(); } render(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

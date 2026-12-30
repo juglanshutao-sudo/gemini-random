@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Harmonograph Damped Lissajous Pendulum Loom</title>
+<style>
+  :root { --bg:#faf8f5; --panel:#f1ede6; --ink:#1c1917; --accent:#b45309; --border:#d6d3d1; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:Georgia,serif; display:flex; min-height:100vh; }
+  aside { width:300px; background:var(--panel); border-right:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:12px; }
+  h1 { font-size:20px; margin:0; color:var(--accent); }
+  label { font-size:12px; display:flex; justify-content:space-between; }
+  input, select, button { width:100%; }
+  button { padding:8px; border-radius:6px; border:1px solid var(--border); background:#fff; cursor:pointer; font-family:system-ui,sans-serif; font-weight:600; }
+  button.primary { background:var(--accent); color:#fff; border:none; }
+  main { flex:1; display:flex; align-items:center; justify-content:center; padding:20px; }
+  canvas { background:#fffdf9; border:1px solid var(--border); box-shadow:0 8px 24px rgba(0,0,0,0.06); max-width:90vh; max-height:90vh; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Harmonograph Loom</h1>
+  <label>Harmonic Ratio Preset</label>
+  <select id="preset">
+    <option value="fifth">Perfect Fifth (3:2)</option>
+    <option value="fourth">Perfect Fourth (4:3)</option>
+    <option value="third">Major Third (5:4)</option>
+    <option value="octave">Octave Detuned (2:1)</option>
+  </select>
+  <label><span>Freq X1</span><span id="vF1">2.00</span></label><input id="f1" type="range" min="1" max="6" step="0.01" value="2.00">
+  <label><span>Freq Y1</span><span id="vF3">3.00</span></label><input id="f3" type="range" min="1" max="6" step="0.01" value="3.00">
+  <label><span>Detune</span><span id="vDet">0.015</span></label><input id="det" type="range" min="0" max="0.08" step="0.002" value="0.015">
+  <label><span>Damping</span><span id="vDamp">0.014</span></label><input id="damp" type="range" min="0.004" max="0.05" step="0.002" value="0.014">
+  <button id="exportSvg" class="primary">Download SVG</button>
+</aside>
+<main><canvas id="cv" width="760" height="760"></canvas></main>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let lastPts = [];
+function draw() {
+  const f1 = parseFloat(document.getElementById('f1').value);
+  const f3 = parseFloat(document.getElementById('f3').value);
+  const det = parseFloat(document.getElementById('det').value);
+  const d = parseFloat(document.getElementById('damp').value);
+  document.getElementById('vF1').textContent = f1.toFixed(2);
+  document.getElementById('vF3').textContent = f3.toFixed(2);
+  document.getElementById('vDet').textContent = det.toFixed(3);
+  document.getElementById('vDamp').textContent = d.toFixed(3);
+  ctx.fillStyle = '#fffdf9'; ctx.fillRect(0,0,760,760);
+  ctx.strokeStyle = 'rgba(28, 25, 23, 0.55)'; ctx.lineWidth = 0.85;
+  ctx.beginPath();
+  lastPts = [];
+  const steps = 6500, dt = 65 / steps, cx = 380, cy = 380, sc = 165;
+  for (let i=0; i<=steps; i++) {
+    const t = i*dt, e = Math.exp(-d*t);
+    const x = e*(Math.sin(f1*t) + 0.8*Math.sin((f3+det)*t + Math.PI/2));
+    const y = e*(Math.sin((f1+det)*t + Math.PI/4) + 0.8*Math.sin(f3*t));
+    const px = cx + x*sc, py = cy + y*sc;
+    lastPts.push([px, py]);
+    if (i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+}
+document.getElementById('preset').onchange = e => {
+  const map = {fifth:[2,3], fourth:[3,4], third:[4,5], octave:[2,4]};
+  const [a,b] = map[e.target.value];
+  document.getElementById('f1').value = a; document.getElementById('f3').value = b; draw();
+};
+['f1','f3','det','damp'].forEach(id => document.getElementById(id).oninput = draw);
+document.getElementById('exportSvg').onclick = () => {
+  const path = lastPts.map((p,i) => (i?'L':'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 760"><rect width="100%" height="100%" fill="#fffdf9"/><path d="${path}" fill="none" stroke="#1c1917" stroke-width="0.7"/></svg>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], {type:'image/svg+xml'})); a.download = 'harmonograph.svg'; a.click();
+};
+draw();
+</script>
+</body>
+</html>
