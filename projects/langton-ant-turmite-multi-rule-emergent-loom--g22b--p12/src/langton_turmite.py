@@ -1,28 +1,34 @@
-"""Generalized multi-color Langton's Ant & 2D Turmite simulator."""
+"""Multi-color Langton's Ant & 2D Turmite Emergent Loom V2."""
 
-from __future__ import annotations
-
-DIRS = [(0, -1), (1, 0), (0, 1), (-1, 0)]  # N, E, S, W
-
-
-def simulate_langton(rule: str = "RL", steps: int = 11000) -> dict:
-    if not rule or any(c not in ("L", "R") for c in rule):
-        raise ValueError("rule must be non-empty string of 'L' and 'R'")
-    k = len(rule)
-    grid: dict[tuple[int, int], int] = {}
+def simulate_langton(rule: str = "RL", steps: int = 500) -> dict:
+    if not rule or any(c not in "LR" for c in rule):
+        raise ValueError("Rule must be non-empty string of L/R")
+    if steps < 0:
+        raise ValueError("steps must be >= 0")
+    dirs = [(0, -1), (1, 0), (0, 1), (-1, 0)]
     x = y = d = 0
+    grid: dict[tuple[int, int], int] = {}
+    k = len(rule)
     for _ in range(steps):
         c = grid.get((x, y), 0)
-        d = (d + (1 if rule[c] == "R" else -1)) % 4
+        turn = 1 if rule[c] == "R" else -1
+        d = (d + turn) % 4
         grid[(x, y)] = (c + 1) % k
-        dx, dy = DIRS[d]
-        x += dx
-        y += dy
-    xs = [p[0] for p in grid] or [0]
-    ys = [p[1] for p in grid] or [0]
-    return {
-        "final_pos": (x, y),
-        "visited_cells": len(grid),
-        "bbox": (min(xs), max(xs), min(ys), max(ys)),
-        "grid": grid,
-    }
+        x += dirs[d][0]; y += dirs[d][1]
+    return {"pos": (x, y), "dir": d, "nonzero_cells": sum(1 for v in grid.values() if v != 0), "steps": steps}
+
+def simulate_turmite(table: dict, steps: int = 500) -> dict:
+    """General 2D Turmite: table[(state, color)] = (write_color, turn_delta, next_state)."""
+    if steps < 0:
+        raise ValueError("steps must be >= 0")
+    dirs = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+    x = y = d = state = 0
+    grid: dict[tuple[int, int], int] = {}
+    for _ in range(steps):
+        c = grid.get((x, y), 0)
+        wc, turn, nstate = table[(state, c)]
+        grid[(x, y)] = wc
+        d = (d + turn) % 4
+        state = nstate
+        x += dirs[d][0]; y += dirs[d][1]
+    return {"pos": (x, y), "state": state, "nonzero_cells": sum(1 for v in grid.values() if v != 0), "steps": steps}

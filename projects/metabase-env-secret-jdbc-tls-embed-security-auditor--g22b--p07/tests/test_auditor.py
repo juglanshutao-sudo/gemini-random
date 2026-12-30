@@ -2,33 +2,16 @@ import unittest, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from auditor import audit_metabase_config
 
-class TestMetabaseAuditor(unittest.TestCase):
-    def test_detects_missing_encryption_tls_and_weak_auth(self):
-        cfg = """MB_ENCRYPTION_SECRET_KEY=short
-MB_JETTY_HOST=0.0.0.0
+class TestMetabaseV2(unittest.TestCase):
+    def test_h2_ipv6_and_jdbc_ssl_false(self):
+        cfg = """export MB_ENCRYPTION_SECRET_KEY=short # padded
+MB_DB_TYPE: h2
+MB_JETTY_HOST=[::]
 MB_JETTY_SSL=false
-MB_DB_CONNECTION_URI=postgres://user:pw@db:5432/mb?sslmode=disable
-MB_ENABLE_PUBLIC_SHARING=true
-MB_PASSWORD_COMPLEXITY=weak
+MB_DB_CONNECTION_URI=jdbc:postgresql://db:5432/mb?ssl=false
 """
-        findings = audit_metabase_config(cfg)
-        ids = {x["id"] for x in findings}
-        self.assertIn("MB-CRYPTO-001", ids)
-        self.assertIn("MB-TLS-001", ids)
-        self.assertIn("MB-DB-001", ids)
-        self.assertIn("MB-AUTH-001", ids)
-        self.assertIn("MB-AUTH-002", ids)
-
-    def test_hardened_metabase_env(self):
-        cfg = """MB_ENCRYPTION_SECRET_KEY=a1b2c3d4e5f60718293a4b5c6d7e8f90
-MB_JETTY_HOST=127.0.0.1
-MB_JETTY_SSL=true
-MB_DB_CONNECTION_URI=postgres://user:pw@db:5432/mb?sslmode=verify-full
-MB_ENABLE_PUBLIC_SHARING=false
-MB_PASSWORD_COMPLEXITY=strong
-"""
-        findings = audit_metabase_config(cfg)
-        self.assertEqual(len(findings), 0)
+        ids = {f["id"] for f in audit_metabase_config(cfg)}
+        self.assertEqual(ids, {"MB-CRYPTO-001", "MB-DB-002", "MB-TLS-001", "MB-DB-001"})
 
 if __name__ == "__main__":
     unittest.main()

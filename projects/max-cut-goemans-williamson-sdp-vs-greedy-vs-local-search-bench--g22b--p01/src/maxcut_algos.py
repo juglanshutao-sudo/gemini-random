@@ -1,138 +1,147 @@
-"""Max-Cut exact & approximation solvers: Exact, Goemans-Williamson SDP (Burer-Monteiro), Greedy, 1-Flip LS."""
-
-from __future__ import annotations
-
+"""Max-Cut V2: Exact, Greedy, 1-Flip Local Search (diag-safe), and GW-SDP (Riemannian backtracking)."""
+import math
 import numpy as np
 
-
-def generate_graph(n: int, regime: str = "er", seed: int = 0) -> np.ndarray:
+def generate_graph(n: int, mode: str, seed: int) -> np.ndarray:
     rng = np.random.default_rng(seed)
-    W = np.zeros((n, n), dtype=np.float64)
-    if regime == "er":
-        p = 0.35
-        mask = rng.random((n, n)) < p
-        mask = np.triu(mask, 1)
-        W[mask] = 1.0
-        W = W + W.T
-    elif regime == "weighted_er":
-        p = 0.4
-        mask = np.triu(rng.random((n, n)) < p, 1)
-        W[mask] = rng.uniform(0.5, 5.0, size=int(mask.sum()))
-        W = W + W.T
-    elif regime == "bipartite_noisy":
-        # Planted bipartite + 15% intra-part noise edges
-        mid = n // 2
-        for i in range(mid):
-            for j in range(mid, n):
-                if rng.random() < 0.65:
-                    W[i, j] = W[j, i] = 1.0
+    W = np.zeros((n, n), dtype=float)
+    if mode == "er":
         for i in range(n):
             for j in range(i + 1, n):
-                if (i < mid) == (j < mid) and rng.random() < 0.12:
+                if rng.random() < 0.35:
                     W[i, j] = W[j, i] = 1.0
+    elif mode == "weighted_er":
+        for i in range(n):
+            for j in range(i + 1, n):
+                if rng.random() < 0.40:
+                    w = float(rng.uniform(0.5, 5.0))
+                    W[i, j] = W[j, i] = w
+    elif mode == "bipartite_noisy":
+        # 12% intra-part noise edges
+        for i in range(n):
+            for j in range(i + 1, n):
+                same = (i < n // 2) == (j < n // 2)
+                p = 0.12 if same else 0.70
+                if rng.random() < p:
+                    W[i, j] = W[j, i] = 1.0
+    elif mode == "spin_glass":
+        # Sparse signed J_ij in {-1, +1} (harder for 1-flip LS)
+        for i in range(n):
+            for j in range(i + 1, n):
+                if rng.random() < 0.35:
+                    W[i, j] = W[j, i] = -1.0 if rng.random() < 0.5 else 1.0
     else:
-        raise ValueError(f"Unknown regime: {regime}")
+        raise ValueError(f"Unknown mode: {mode}")
     return W
 
-
 def cut_value(W: np.ndarray, x: np.ndarray) -> float:
-    """Cut weight for spin vector x in {-1, +1}^n: 0.25 * sum W_ij (1 - x_i x_j)."""
-    x = np.asarray(x, dtype=np.float64)
-    return float(0.25 * (np.sum(W) - x @ (W @ x)))
-
+    return 0.25 * float(np.sum(W) - x @ (W @ x))
 
 def maxcut_exact(W: np.ndarray) -> tuple[float, np.ndarray]:
     n = W.shape[0]
-    if n > 20:
-        raise ValueError("Exact Max-Cut limited to n <= 20")
     if n <= 1:
-        return 0.0, np.ones(n, dtype=np.int8)
-    best_val = -1.0
-    best_x = np.ones(n, dtype=np.int8)
+        return 0.0, np.ones(n, dtype=float)
+    best_val = -1e18
+    best_x = np.ones(n, dtype=float)
     # Fix x[0] = +1 by symmetry
     for mask in range(1 << (n - 1)):
-        x = np.ones(n, dtype=np.int8)
-        for i in range(n - 1):
-            if (mask >> i) & 1:
-                x[i + 1] = -1
+        x = np.ones(n, dtype=float)
+        for i in range(1, n):
+            if (mask >> (i - 1)) & 1:
+                x[i] = -1.0
         val = cut_value(W, x)
         if val > best_val:
             best_val = val
             best_x = x
     return best_val, best_x
 
-
-def maxcut_greedy(W: np.ndarray) -> tuple[float, np.ndarray]:
-    """Sahni-Gonzalez deterministic 0.5-approximation greedy Max-Cut."""
+def maxcut_greedy(W: np.ndarray, seed: int | None = None) -> tuple[float, np.ndarray]:
     n = W.shape[0]
-    x = np.zeros(n, dtype=np.int8)
-    for i in range(n):
-        w_pos = float(np.sum(W[i, :i][x[:i] == 1]))
-        w_neg = float(np.sum(W[i, :i][x[:i] == -1]))
-        x[i] = -1 if w_pos >= w_neg else 1
+    if n <= 1:
+        return 0.0, np.ones(n, dtype=float)
+    order = np.arange(n)
+    if seed is not None:
+        np.random.default_rng(seed).shuffle(order)
+    x = np.zeros(n, dtype=float)
+    for i in order:
+        score = float(W[i] @ x)
+        x[i] = -1.0 if score > 0 else 1.0
     return cut_value(W, x), x
 
-
-def maxcut_local_search(W: np.ndarray, seed: int = 0, restarts: int = 1) -> tuple[float, np.ndarray]:
-    """1-flip local search (0.5-approx worst-case, strong in practice)."""
-    rng = np.random.default_rng(seed)
+def maxcut_local_search(W: np.ndarray, restarts: int = 1, seed: int = 0) -> tuple[float, np.ndarray]:
     n = W.shape[0]
-    best_val = -1.0
-    best_x = np.ones(n, dtype=np.int8)
+    if n <= 1:
+        return 0.0, np.ones(n, dtype=float)
+    rng = np.random.default_rng(seed)
+    diag = np.diag(W)
+    best_val = -1e18
+    best_x = np.ones(n, dtype=float)
     for _ in range(restarts):
-        x = rng.choice(np.array([-1, 1], dtype=np.int8), size=n)
-        improved = True
-        while improved:
-            improved = False
-            # Gain of flipping x[i] is x[i] * (W[i] @ x)
-            wx = W @ x
-            gains = x * wx
+        x = rng.choice([-1.0, 1.0], size=n)
+        for _step in range(5 * n):
+            # True flip gain handling potential non-zero diag(W): x_i * (W_i @ x) - W_ii
+            gains = x * (W @ x) - diag
             idx = int(np.argmax(gains))
-            if gains[idx] > 1e-12:
-                x[idx] = -x[idx]
-                improved = True
+            if gains[idx] <= 1e-12:
+                break
+            x[idx] = -x[idx]
         val = cut_value(W, x)
         if val > best_val:
             best_val = val
             best_x = x.copy()
     return best_val, best_x
 
-
-def maxcut_gw_sdp(
-    W: np.ndarray,
-    rank: int | None = None,
-    iters: int = 180,
-    n_rounds: int = 32,
-    seed: int = 0,
-) -> tuple[float, np.ndarray]:
-    """Goemans-Williamson SDP solved via Burer-Monteiro manifold gradient ascent + hyperplane rounding."""
-    rng = np.random.default_rng(seed)
+def maxcut_gw_sdp(W: np.ndarray, rank: int = 8, iters: int = 180, n_rounds: int = 32, seed: int = 0) -> dict:
+    """Burer-Monteiro oblique-manifold GW-SDP with exact Euclidean grad -0.5*W@V and backtracking."""
     n = W.shape[0]
     if n <= 1:
-        return 0.0, np.ones(n, dtype=np.int8)
-    r = rank if rank is not None else min(n, max(4, int(np.ceil(np.sqrt(2 * n))) + 2))
-    V = rng.normal(size=(n, r))
+        return {"best_val": 0.0, "best_x": np.ones(n), "sdp_val": 0.0, "single_round_val": 0.0}
+    rng = np.random.default_rng(seed)
+    V = rng.normal(size=(n, rank))
     V /= np.maximum(np.linalg.norm(V, axis=1, keepdims=True), 1e-12)
+    sumW = float(np.sum(W))
 
-    # Objective: maximize -0.25 * trace(V^T W V) subject to ||V_i||_2 = 1
-    # Projected gradient ascent on oblique manifold with Barzilai-Borwein-like step
+    def sdp_obj(mat: np.ndarray) -> float:
+        return 0.25 * (sumW - float(np.sum(mat * (W @ mat))))
+
     row_max = float(np.max(np.sum(np.abs(W), axis=1)))
-    lr = 1.0 / max(row_max, 1.0)
-    for _ in range(iters):
-        grad = -(W @ V)
-        # Project onto tangent space of unit spheres
-        dots = np.sum(grad * V, axis=1, keepdims=True)
-        tgrad = grad - dots * V
-        V = V + lr * tgrad
-        V /= np.maximum(np.linalg.norm(V, axis=1, keepdims=True), 1e-12)
+    lr = 2.0 / max(row_max, 1.0)
+    cur_obj = sdp_obj(V)
 
-    best_val = -1.0
-    best_x = np.ones(n, dtype=np.int8)
-    for _ in range(n_rounds):
-        g = rng.normal(size=r)
-        x = np.where((V @ g) >= 0.0, 1, -1).astype(np.int8)
+    for _ in range(iters):
+        # Exact Euclidean gradient of sdp_obj w.r.t. V is -0.5 * W @ V
+        grad = -0.5 * (W @ V)
+        # Riemannian tangent projection onto oblique manifold
+        rgrad = grad - np.sum(grad * V, axis=1, keepdims=True) * V
+        gnorm = float(np.linalg.norm(rgrad))
+        if gnorm < 1e-6:
+            break
+        step = lr
+        accepted = False
+        for _bt in range(8):
+            V_new = V + step * rgrad
+            V_new /= np.maximum(np.linalg.norm(V_new, axis=1, keepdims=True), 1e-12)
+            new_obj = sdp_obj(V_new)
+            if new_obj >= cur_obj - 1e-12:
+                V = V_new
+                cur_obj = new_obj
+                lr = min(step * 1.25, 4.0 / max(row_max, 1.0))
+                accepted = True
+                break
+            step *= 0.5
+        if not accepted:
+            break
+
+    best_val = -1e18
+    best_x = np.ones(n, dtype=float)
+    first_val = 0.0
+    for r in range(n_rounds):
+        g = rng.normal(size=rank)
+        x = np.where(V @ g >= 0.0, 1.0, -1.0)
         val = cut_value(W, x)
+        if r == 0:
+            first_val = val
         if val > best_val:
             best_val = val
             best_x = x
-    return best_val, best_x
+    return {"best_val": best_val, "best_x": best_x, "sdp_val": cur_obj, "single_round_val": first_val}

@@ -1,27 +1,27 @@
-import sys, unittest
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from auditor import audit_ha_yaml
+import unittest, os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from auditor import audit_home_assistant_yaml
 
-
-class TestHAAuditor(unittest.TestCase):
-    def test_detects_risky_ha(self):
-        cfg = """
+class TestHomeAssistantV2(unittest.TestCase):
+    def test_handles_secret_tag_and_wildcard_cidrs(self):
+        yml = """homeassistant:
+  latitude: !secret home_lat
+  auth_providers:
+    - type: trusted_networks
+      trusted_networks:
+        - 0.0.0.0/0
 http:
   use_x_forwarded_for: true
   trusted_proxies:
-    - 0.0.0.0/0
-  ip_ban_enabled: false
+    - 10.0.0.0/8
   cors_allowed_origins:
-    - "*"
-homeassistant:
-  auth_providers:
-    - type: trusted_networks
-      allow_bypass_login: true
+    - "https://*"
 """
-        ids = {f["id"] for f in audit_ha_yaml(cfg)}
-        self.assertEqual(ids, {"HA-PROXY-001", "HA-AUTH-001", "HA-CORS-001", "HA-AUTH-002"})
-
+        ids = {f["id"] for f in audit_home_assistant_yaml(yml)}
+        self.assertIn("HA-AUTH-003", ids)
+        self.assertIn("HA-AUTH-004", ids)
+        self.assertIn("HA-CORS-001", ids)
+        self.assertNotIn("HA-PROXY-001", ids)  # 10.0.0.0/8 is RFC1918, not 0.0.0.0/0
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,66 +1,80 @@
-#!/usr/bin/env python3
-"""Offline defensive Home Assistant configuration.yaml security auditor."""
+"""Offline Home Assistant configuration.yaml Security Auditor V2 (custom tags SafeLoader, SARIF 2.1.0)."""
+import argparse, ipaddress, json, sys, yaml
 
-from __future__ import annotations
+class _HALoader(yaml.SafeLoader):
+    pass
 
-import argparse
-import ipaddress
-import json
-import sys
-from pathlib import Path
-import yaml
+for _tag in ("!secret", "!include", "!include_dir_named", "!include_dir_merge_named", "!include_dir_list", "!env_var"):
+    _HALoader.add_constructor(_tag, lambda loader, node: f"<ha_tag:{node.tag}>")
 
-RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-
-
-def _is_broad_cidr(entry: str) -> bool:
+def _is_wildcard_cidr(cidr: str) -> bool:
     try:
-        net = ipaddress.ip_network(str(entry).strip(), strict=False)
-        return net.prefixlen <= 8 or net.is_unspecified
+        net = ipaddress.ip_network(cidr, strict=False)
+        return net.prefixlen == 0
     except ValueError:
         return False
 
-
-def audit_ha_yaml(text: str) -> list[dict]:
-    data = yaml.safe_load(text) or {}
-    if not isinstance(data, dict):
-        return []
-    findings: list[dict] = []
+def audit_home_assistant_yaml(text: str) -> list[dict]:
+    data = yaml.load(text, Loader=_HALoader) or {}
+    findings = []
     http = data.get("http") or {}
     if isinstance(http, dict):
-        for tp in http.get("trusted_proxies") or []:
-            if _is_broad_cidr(str(tp)):
-                findings.append({"id": "HA-PROXY-001", "severity": "CRITICAL", "line": 1, "message": f"http.trusted_proxies trusts overly broad range: {tp}."})
-        if http.get("ip_ban_enabled") is False:
-            findings.append({"id": "HA-AUTH-001", "severity": "MEDIUM", "line": 1, "message": "http.ip_ban_enabled is disabled."})
+        use_xff = http.get("use_x_forwarded_for") is True
+        proxies = http.get("trusted_proxies") or []
+        if use_xff and not proxies:
+            findings.append({"id": "HA-PROXY-002", "severity": "HIGH", "line": 1, "message": "use_x_forwarded_for is true with empty trusted_proxies."})
+        for p in proxies:
+            ps = str(p)
+            if _is_wildcard_cidr(ps):
+                findings.append({"id": "HA-PROXY-001", "severity": "CRITICAL", "line": 1, "message": f"trusted_proxies contains wildcard CIDR ({ps})."})
         cors = http.get("cors_allowed_origins") or []
-        if "*" in [str(c).strip() for c in cors]:
-            findings.append({"id": "HA-CORS-001", "severity": "HIGH", "line": 1, "message": "http.cors_allowed_origins permits wildcard '*'."})
+        if isinstance(cors, str):
+            cors = [cors]
+        if any("*" in str(c) for c in cors):
+            findings.append({"id": "HA-CORS-001", "severity": "HIGH", "line": 1, "message": "cors_allowed_origins contains wildcard '*'."})
+        if http.get("ip_ban_enabled") is False:
+            findings.append({"id": "HA-AUTH-002", "severity": "MEDIUM", "line": 1, "message": "http.ip_ban_enabled is explicitly disabled."})
     ha = data.get("homeassistant") or {}
-    if isinstance(ha, dict):
-        for prov in ha.get("auth_providers") or []:
-            if isinstance(prov, dict) and prov.get("type") == "trusted_networks" and prov.get("allow_bypass_login") is True:
-                findings.append({"id": "HA-AUTH-002", "severity": "CRITICAL", "line": 1, "message": "auth_providers trusted_networks enables allow_bypass_login."})
+    auth_providers = ha.get("auth_providers") or []
+    has_ha_fallback = any(isinstance(ap, dict) and ap.get("type") == "homeassistant" for ap in auth_providers)
+    for ap in auth_providers:
+        if isinstance(ap, dict) and ap.get("type") == "trusted_networks":
+            if ap.get("allow_bypass_login") is True:
+                findings.append({"id": "HA-AUTH-001", "severity": "CRITICAL", "line": 1, "message": "trusted_networks enables allow_bypass_login: true."})
+            for net_s in (ap.get("trusted_networks") or []):
+                if _is_wildcard_cidr(str(net_s)):
+                    findings.append({"id": "HA-AUTH-003", "severity": "CRITICAL", "line": 1, "message": f"trusted_networks includes wildcard CIDR ({net_s})."})
+            if not has_ha_fallback:
+                findings.append({"id": "HA-AUTH-004", "severity": "MEDIUM", "line": 1, "message": "trusted_networks configured without type: homeassistant fallback."})
     return findings
 
+def to_sarif(findings: list[dict], uri: str = "config") -> dict:
+    sev_map = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
+    rules = {}
+    results = []
+    for f in findings:
+        rid = f["id"]
+        if rid not in rules:
+            rules[rid] = {"id": rid, "shortDescription": {"text": f["message"]}}
+        results.append({
+            "ruleId": rid,
+            "level": sev_map.get(f["severity"], "warning"),
+            "message": {"text": f["message"]},
+            "locations": [{"physicalLocation": {"artifactLocation": {"uri": uri}, "region": {"startLine": max(1, int(f.get("line", 1)))}}}]
+        })
+    return {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "home-assistant-auditor", "version": "2.0.0", "rules": list(rules.values())}}, "results": results}]}
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Offline Home Assistant configuration.yaml security auditor")
-    ap.add_argument("config")
-    ap.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    ap.add_argument("--fail-on", choices=("LOW", "MEDIUM", "HIGH", "CRITICAL"), default=None)
+    ap = argparse.ArgumentParser()
+    ap.add_argument("path")
+    ap.add_argument("--format", choices=["json", "sarif"], default="json")
     args = ap.parse_args()
-    findings = audit_ha_yaml(Path(args.config).read_text(encoding="utf-8"))
-    if args.format == "json":
-        print(json.dumps({"findings": findings}, indent=2))
-    elif args.format == "sarif":
-        print(json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "home-assistant-auditor"}}, "results": [{"ruleId": f["id"], "message": {"text": f["message"]}} for f in findings]}]}, indent=2))
-    else:
-        for f in findings:
-            print(f"[{f['severity']}] {f['id']}: {f['message']}")
-    if args.fail_on and any(RANK[f["severity"]] >= RANK[args.fail_on] for f in findings):
-        sys.exit(1)
-
+    try:
+        findings = audit_home_assistant_yaml(open(args.path, encoding="utf-8").read())
+    except (OSError, yaml.YAMLError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(2)
+    print(json.dumps(to_sarif(findings, args.path) if args.format == "sarif" else findings, indent=2))
 
 if __name__ == "__main__":
     main()

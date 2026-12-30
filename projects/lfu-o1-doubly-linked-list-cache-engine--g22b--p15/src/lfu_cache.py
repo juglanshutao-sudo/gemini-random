@@ -1,28 +1,25 @@
-"""O(1) LFU Cache using frequency-bucket doubly-linked lists (Shah-Mitra-Matani 2010)."""
+"""O(1) LFU Cache V2 (Shah, Mitra & Matani 2010) with pointer hygiene, stats, and sentinel misses."""
 
-from __future__ import annotations
-
+_MISS = object()
 
 class _Node:
     __slots__ = ("key", "val", "freq", "prev", "next")
-
-    def __init__(self, key=None, val=None, freq: int = 1):
+    def __init__(self, key, val):
         self.key = key
         self.val = val
-        self.freq = freq
-        self.prev: _Node | None = None
-        self.next: _Node | None = None
-
+        self.freq = 1
+        self.prev = None
+        self.next = None
 
 class _DList:
-    def __init__(self) -> None:
-        self.head = _Node()
-        self.tail = _Node()
+    def __init__(self):
+        self.head = _Node(None, None)
+        self.tail = _Node(None, None)
         self.head.next = self.tail
         self.tail.prev = self.head
         self.size = 0
 
-    def add_front(self, node: _Node) -> None:
+    def push_front(self, node: _Node) -> None:
         nxt = self.head.next
         node.prev = self.head
         node.next = nxt
@@ -31,37 +28,55 @@ class _DList:
         self.size += 1
 
     def remove(self, node: _Node) -> None:
+        if node.prev is None or node.next is None:
+            return
         node.prev.next = node.next
         node.next.prev = node.prev
+        node.prev = None
+        node.next = None
         self.size -= 1
 
-    def pop_back(self) -> _Node:
+    def pop_back(self):
+        if self.size == 0:
+            return None
         node = self.tail.prev
         self.remove(node)
         return node
 
-
 class LFUCache:
-    def __init__(self, capacity: int) -> None:
+    def __init__(self, capacity: int):
         self.capacity = max(0, capacity)
         self.nodes: dict = {}
         self.buckets: dict[int, _DList] = {}
         self.min_freq = 0
+        self.hits = 0
+        self.misses = 0
+
+    def __len__(self) -> int:
+        return len(self.nodes)
+
+    def __contains__(self, key) -> bool:
+        return key in self.nodes
 
     def _touch(self, node: _Node) -> None:
         f = node.freq
-        self.buckets[f].remove(node)
-        if self.buckets[f].size == 0:
+        bl = self.buckets[f]
+        bl.remove(node)
+        if bl.size == 0:
             del self.buckets[f]
             if self.min_freq == f:
                 self.min_freq += 1
-        node.freq = f + 1
-        self.buckets.setdefault(node.freq, _DList()).add_front(node)
+        node.freq += 1
+        if node.freq not in self.buckets:
+            self.buckets[node.freq] = _DList()
+        self.buckets[node.freq].push_front(node)
 
-    def get(self, key):
-        node = self.nodes.get(key)
-        if node is None:
-            return None
+    def get(self, key, default=None):
+        if key not in self.nodes:
+            self.misses += 1
+            return default
+        self.hits += 1
+        node = self.nodes[key]
         self._touch(node)
         return node.val
 
@@ -74,11 +89,15 @@ class LFUCache:
             self._touch(node)
             return
         if len(self.nodes) >= self.capacity:
-            evict = self.buckets[self.min_freq].pop_back()
-            del self.nodes[evict.key]
-            if self.buckets[self.min_freq].size == 0:
+            bl = self.buckets[self.min_freq]
+            evict = bl.pop_back()
+            if evict is not None:
+                del self.nodes[evict.key]
+            if bl.size == 0:
                 del self.buckets[self.min_freq]
-        node = _Node(key, val, freq=1)
+        node = _Node(key, val)
         self.nodes[key] = node
-        self.buckets.setdefault(1, _DList()).add_front(node)
         self.min_freq = 1
+        if 1 not in self.buckets:
+            self.buckets[1] = _DList()
+        self.buckets[1].push_front(node)

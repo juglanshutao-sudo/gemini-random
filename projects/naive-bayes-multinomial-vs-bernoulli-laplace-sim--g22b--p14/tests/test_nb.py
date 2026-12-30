@@ -1,22 +1,18 @@
-import sys, unittest
-from pathlib import Path
+import unittest, os, sys
 import numpy as np
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from naive_bayes import BernoulliNB, MultinomialNB
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from naive_bayes import MultinomialNB, BernoulliNB, ComplementNB
 
-
-class TestNaiveBayes(unittest.TestCase):
-    def test_multinomial_and_bernoulli_accuracy(self):
-        rng = np.random.default_rng(7)
-        p0 = np.array([0.4, 0.3, 0.2, 0.05, 0.03, 0.02])
-        p1 = np.array([0.02, 0.03, 0.05, 0.2, 0.3, 0.4])
-        X = np.vstack([rng.multinomial(20, p0, size=60), rng.multinomial(20, p1, size=60)])
-        y = np.array([0] * 60 + [1] * 60)
-        mnb = MultinomialNB(alpha=1.0).fit(X, y)
-        bnb = BernoulliNB(alpha=1.0).fit(X, y)
-        self.assertGreater(float(np.mean(mnb.predict(X) == y)), 0.95)
-        self.assertGreater(float(np.mean(bnb.predict(X) == y)), 0.90)
-
+class TestNaiveBayesV2(unittest.TestCase):
+    def test_all_three_models_generalize_and_alpha_guard(self):
+        X_tr = np.array([[3, 2, 0, 0], [2, 3, 1, 0], [0, 0, 3, 2], [0, 1, 2, 3]], dtype=float)
+        y_tr = np.array([0, 0, 1, 1])
+        X_te = np.array([[4, 1, 0, 0], [0, 0, 4, 1]], dtype=float)
+        for cls in (MultinomialNB, BernoulliNB, ComplementNB):
+            m = cls(alpha=1.0).fit(X_tr, y_tr)
+            self.assertEqual(m.predict(X_te).tolist(), [0, 1])
+            with self.assertRaises(ValueError):
+                cls(alpha=0.0)
 
 if __name__ == "__main__":
     unittest.main()

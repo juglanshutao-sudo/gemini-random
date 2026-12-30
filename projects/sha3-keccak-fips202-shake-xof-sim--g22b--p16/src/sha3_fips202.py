@@ -74,9 +74,22 @@ def sha3_512(data: bytes) -> bytes:
     return _sponge(data, rate_bytes=72, domain_sep=0x06, out_len=64)
 
 
+def _chk_len(n):
+    if n < 0: raise ValueError('out_len must be >= 0')
+
 def shake_128(data: bytes, out_len: int) -> bytes:
+    if out_len < 0:
+        raise ValueError('out_len must be >= 0')
     return _sponge(data, rate_bytes=168, domain_sep=0x1F, out_len=out_len)
 
 
 def shake_256(data: bytes, out_len: int) -> bytes:
+    if out_len < 0:
+        raise ValueError('out_len must be >= 0')
     return _sponge(data, rate_bytes=136, domain_sep=0x1F, out_len=out_len)
+
+def sha3_224(msg: bytes) -> bytes:
+    return _sponge(msg, 144, 0x06, 28)
+
+def sha3_384(msg: bytes) -> bytes:
+    return _sponge(msg, 104, 0x06, 48)

@@ -1,118 +1,137 @@
-#!/usr/bin/env python3
-"""Benchmark runner for Max-Cut solvers (P01)."""
-
-from __future__ import annotations
-
-import json
-import sys
-import time
-from pathlib import Path
-
+"""Run P01 Max-Cut V2 benchmark and generate publication-grade figure."""
+import json, os, time
+import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
+from maxcut_algos import generate_graph, maxcut_exact, maxcut_greedy, maxcut_local_search, maxcut_gw_sdp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from maxcut_algos import generate_graph, maxcut_exact, maxcut_greedy, maxcut_gw_sdp, maxcut_local_search
+def qstats(vals):
+    a = np.asarray(vals, dtype=float)
+    return {
+        "med": float(np.median(a)),
+        "p25": float(np.percentile(a, 25)),
+        "p75": float(np.percentile(a, 75)),
+        "min": float(np.min(a)),
+        "opt_hit_pct": float(100.0 * np.mean(a >= 1.0 - 1e-9)),
+    }
 
+def main():
+    os.makedirs("results", exist_ok=True)
+    regimes = [("er", "ER (p=0.35)"), ("weighted_er", "Weighted ER"), ("spin_glass", "Spin Glass (±1)")]
+    n_exact = 16
+    seeds = list(range(12))
+    algos = ["Greedy", "1-Flip LS (1x)", "1-Flip LS (8x)", "GW-SDP (1-round)", "GW-SDP (best-32)"]
 
-def stats(vals):
-    a = np.asarray(vals, dtype=np.float64)
-    return {"med": float(np.median(a)), "p25": float(np.percentile(a, 25)), "p75": float(np.percentile(a, 75))}
+    ratios = {rk: {a: [] for a in algos} for rk, _ in regimes}
+    for rk, _ in regimes:
+        for s in seeds:
+            W = generate_graph(n_exact, rk, seed=100 + s)
+            opt, _ = maxcut_exact(W)
+            opt = max(opt, 1e-9)
+            ratios[rk]["Greedy"].append(maxcut_greedy(W, seed=1000 + s)[0] / opt)
+            ratios[rk]["1-Flip LS (1x)"].append(maxcut_local_search(W, 1, seed=2000 + s)[0] / opt)
+            ratios[rk]["1-Flip LS (8x)"].append(maxcut_local_search(W, 8, seed=3000 + s)[0] / opt)
+            gw = maxcut_gw_sdp(W, rank=8, iters=180, n_rounds=32, seed=4000 + s)
+            ratios[rk]["GW-SDP (1-round)"].append(gw["single_round_val"] / opt)
+            ratios[rk]["GW-SDP (best-32)"].append(gw["best_val"] / opt)
 
+    ratios_summary = {rk: {a: qstats(ratios[rk][a]) for a in algos} for rk, _ in regimes}
 
-def main() -> None:
-    out_dir = Path(__file__).resolve().parents[1] / "results"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    algos = [
-        ("Greedy (0.5x)", lambda W, s: maxcut_greedy(W)),
-        ("1-Flip LS (1x)", lambda W, s: maxcut_local_search(W, seed=s, restarts=1)),
-        ("1-Flip LS (8x)", lambda W, s: maxcut_local_search(W, seed=s, restarts=8)),
-        ("GW-SDP (BM)", lambda W, s: maxcut_gw_sdp(W, seed=s)),
-    ]
-
-    regimes = ["er", "weighted_er", "bipartite_noisy"]
-    ratios = {r: {} for r in regimes}
-    for r in regimes:
-        for name, fn in algos:
-            rs = []
-            for s in range(12):
-                W = generate_graph(16, r, seed=s)
-                opt, _ = maxcut_exact(W)
-                val, _ = fn(W, s)
-                rs.append(val / max(opt, 1e-12))
-            ratios[r][name] = stats(rs)
-
+    # Scaling on unweighted ER (p=0.35), 10 seeds, iso-time LS (24x) added
     ns = [20, 40, 60, 80]
-    scale_ms = {name: {"med": [], "p25": [], "p75": []} for name, _ in algos}
-    scale_cut = {name: {"med": [], "p25": [], "p75": []} for name, _ in algos}
+    s_algos = ["Greedy", "1-Flip LS (8x)", "1-Flip LS (24x)", "GW-SDP (best-32)"]
+    scale_ms = {a: {"med": [], "p25": [], "p75": []} for a in s_algos}
+    scale_rel_greedy = {a: {"med": [], "p25": [], "p75": []} for a in s_algos}
     for n in ns:
-        for name, fn in algos:
-            ts, cs = [], []
-            for s in range(10):
-                W = generate_graph(n, "er", seed=100 + s + n)
+        tm = {a: [] for a in s_algos}
+        rl = {a: [] for a in s_algos}
+        for s in range(10):
+            W = generate_graph(n, "er", seed=500 + n + s)
+            t0 = time.perf_counter()
+            gv, _ = maxcut_greedy(W, seed=600 + s)
+            tm["Greedy"].append((time.perf_counter() - t0) * 1e3)
+            rl["Greedy"].append(0.0)
+            for name, fn in [
+                ("1-Flip LS (8x)", lambda: maxcut_local_search(W, 8, seed=700 + s)[0]),
+                ("1-Flip LS (24x)", lambda: maxcut_local_search(W, 24, seed=800 + s)[0]),
+                ("GW-SDP (best-32)", lambda: maxcut_gw_sdp(W, rank=8, iters=180, n_rounds=32, seed=900 + s)["best_val"]),
+            ]:
                 t0 = time.perf_counter()
-                val, _ = fn(W, s)
-                ts.append((time.perf_counter() - t0) * 1000.0)
-                cs.append(val)
-            st_t, st_c = stats(ts), stats(cs)
+                v = fn()
+                tm[name].append((time.perf_counter() - t0) * 1e3)
+                rl[name].append(100.0 * (v - gv) / max(gv, 1e-9))
+        for a in s_algos:
+            qs, qr = qstats(tm[a]), qstats(rl[a])
             for k in ("med", "p25", "p75"):
-                scale_ms[name][k].append(st_t[k])
-                scale_cut[name][k].append(st_c[k])
+                scale_ms[a][k].append(qs[k])
+                scale_rel_greedy[a][k].append(qr[k])
 
-    (out_dir / "maxcut_metrics.json").write_text(json.dumps({
-        "n_exact": 16, "ratios": ratios, "ns": ns, "scale_ms": scale_ms, "scale_cut": scale_cut
-    }, indent=2))
+    metrics = {"n_exact": n_exact, "seeds": len(seeds), "ratios": ratios_summary, "ns": ns, "scale_ms": scale_ms, "scale_rel_greedy_pct": scale_rel_greedy}
+    with open("results/maxcut_metrics.json", "w") as f:
+        json.dump(metrics, f, indent=2)
 
-    colors = {"Greedy (0.5x)": "#64748b", "1-Flip LS (1x)": "#2563eb", "1-Flip LS (8x)": "#16a34a", "GW-SDP (BM)": "#ea580c"}
-    fig, axes = plt.subplots(1, 3, figsize=(16.5, 4.8))
-    fig.suptitle("Max-Cut Approximation: Goemans-Williamson SDP (BM) vs Greedy vs 1-Flip Local Search (g22b P01)", fontsize=12, fontweight="bold", y=0.98)
+    colors = {"Greedy": "#64748b", "1-Flip LS (1x)": "#2563eb", "1-Flip LS (8x)": "#16a34a", "1-Flip LS (24x)": "#0d9488", "GW-SDP (1-round)": "#f59e0b", "GW-SDP (best-32)": "#ea580c"}
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.6), dpi=160)
+    fig.suptitle("Max-Cut V2: GW-SDP (Riemannian Backtracking) vs Greedy vs 1-Flip Local Search (g22b P01)", fontsize=12, fontweight="bold")
 
+    # Panel A: Dot + IQR plot (no truncated bars!)
     ax = axes[0]
-    x = np.arange(len(regimes))
-    w = 0.19
-    for i, (name, _) in enumerate(algos):
-        meds = [ratios[r][name]["med"] for r in regimes]
-        lo = [ratios[r][name]["med"] - ratios[r][name]["p25"] for r in regimes]
-        hi = [ratios[r][name]["p75"] - ratios[r][name]["med"] for r in regimes]
-        ax.bar(x + (i - 1.5) * w, meds, width=w, color=colors[name], label=name, zorder=3)
-        ax.errorbar(x + (i - 1.5) * w, meds, yerr=[lo, hi], fmt="none", ecolor="#0f172a", capsize=2.5, lw=1.0, zorder=4)
-    ax.axhline(0.87856, ls="--", color="#dc2626", lw=1.2, label="GW 0.87856 Guarantee")
-    ax.set_xticks(x)
-    ax.set_xticklabels(["ER (p=0.35)", "Weighted ER", "Noisy Bipartite"])
-    ax.set_ylim(0.75, 1.02)
-    ax.set_ylabel("Cut / Exact OPT (N=16, IQR)")
-    ax.set_title("A. Approximation Ratio vs Exact (12 seeds)", fontweight="bold")
-    ax.grid(axis="y", alpha=0.25)
-
-    ax = axes[1]
-    for name, _ in algos:
-        ax.plot(ns, scale_cut[name]["med"], "o-", color=colors[name], lw=2.0, label=name)
-        ax.fill_between(ns, scale_cut[name]["p25"], scale_cut[name]["p75"], color=colors[name], alpha=0.14)
-    ax.set_xlabel("Vertices N")
-    ax.set_ylabel("Median Cut Weight (IQR)")
-    ax.set_title("B. Cut Quality Scaling (ER, 10 seeds)", fontweight="bold")
+    ax.axhline(0.87856, color="#dc2626", ls="--", lw=1.2, label="GW Expected Bound (0.87856)")
+    offsets = np.linspace(-0.28, 0.28, len(algos))
+    for i, a in enumerate(algos):
+        xs = np.arange(len(regimes)) + offsets[i]
+        meds = [ratios_summary[rk][a]["med"] for rk, _ in regimes]
+        lo = [meds[j] - ratios_summary[regimes[j][0]][a]["p25"] for j in range(len(regimes))]
+        hi = [ratios_summary[regimes[j][0]][a]["p75"] - meds[j] for j in range(len(regimes))]
+        ax.errorbar(xs, meds, yerr=[lo, hi], fmt="o", ms=6, capsize=3, color=colors[a], label=a)
+    ax.set_xticks(range(len(regimes)))
+    ax.set_xticklabels([r[1] for r in regimes], fontsize=8.5)
+    ax.set_ylabel("Cut / Exact OPT (N=16, Median + IQR)")
+    ax.set_ylim(0.55, 1.03)
+    ax.set_title("A. Ratio vs Exact OPT (12 seeds, decoupled RNG)", fontsize=10, fontweight="bold")
     ax.grid(alpha=0.25)
 
+    # Panel B: Relative % gain over Greedy (eliminates overlap!)
+    ax = axes[1]
+    for a in s_algos:
+        m = scale_rel_greedy[a]["med"]
+        p25, p75 = scale_rel_greedy[a]["p25"], scale_rel_greedy[a]["p75"]
+        ax.plot(ns, m, "-o", lw=2, ms=5, color=colors[a], label=a)
+        ax.fill_between(ns, p25, p75, color=colors[a], alpha=0.14)
+    ax.set_xticks(ns)
+    ax.set_xlabel("Vertices N (ER, p=0.35, 10 seeds)")
+    ax.set_ylabel("Cut Improvement vs Greedy (%)")
+    ax.set_title("B. Normalized Cut Quality Gain (IQR)", fontsize=10, fontweight="bold")
+    ax.grid(alpha=0.25)
+
+    # Panel C: Runtime scaling with readable ticks
     ax = axes[2]
-    for name, _ in algos:
-        ax.plot(ns, scale_ms[name]["med"], "s-", color=colors[name], lw=2.0, label=name)
-        ax.fill_between(ns, scale_ms[name]["p25"], scale_ms[name]["p75"], color=colors[name], alpha=0.14)
+    for a in s_algos:
+        m = scale_ms[a]["med"]
+        p25, p75 = scale_ms[a]["p25"], scale_ms[a]["p75"]
+        ax.plot(ns, m, "-s", lw=2, ms=5, color=colors[a], label=a)
+        ax.fill_between(ns, p25, p75, color=colors[a], alpha=0.14)
     ax.set_yscale("log")
-    ax.set_xlabel("Vertices N")
-    ax.set_ylabel("Median Runtime (ms, Log, IQR)")
-    ax.set_title("C. Single-Thread Runtime Scaling", fontweight="bold")
-    ax.grid(True, which="both", alpha=0.2)
+    ax.set_xticks(ns)
+    ax.set_yticks([0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10])
+    ax.get_yaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax.set_xlabel("Vertices N (ER, p=0.35, 10 seeds)")
+    ax.set_ylabel("Single-Thread Runtime (ms, Log)")
+    ax.set_title("C. Runtime Scaling (Iso-Time LS 24x)", fontsize=10, fontweight="bold")
+    ax.grid(alpha=0.25, which="both")
 
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=5, bbox_to_anchor=(0.5, 0.01), fontsize=8.8, frameon=True)
-    fig.tight_layout(rect=[0, 0.08, 1, 0.93])
-    fig.savefig(out_dir / "maxcut_benchmark.png", dpi=150)
-    plt.close(fig)
-    print("P01 V1 complete")
-
+    handles, labels = [], []
+    seen = set()
+    for ax_i in axes:
+        for h, l in zip(*ax_i.get_legend_handles_labels()):
+            if l not in seen:
+                seen.add(l)
+                handles.append(h); labels.append(l)
+    fig.legend(handles, labels, loc="lower center", ncol=4, fontsize=8, frameon=True, bbox_to_anchor=(0.5, -0.04))
+    plt.tight_layout(rect=[0, 0.08, 1, 0.94])
+    plt.savefig("results/maxcut_benchmark.png", dpi=160, bbox_inches="tight")
+    print("P01 V2 benchmark done.")
 
 if __name__ == "__main__":
     main()
