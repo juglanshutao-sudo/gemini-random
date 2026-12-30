@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>欧多克索斯弯曲线（Kampyle of Eudoxus）四次曲线与倍立方工作室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:280px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#38bdf8}
+</style>
+</head>
+<body>
+<h2>欧多克索斯弯曲线（Kampyle of Eudoxus）：x⁴ = a²(x² + y²)</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>顶点尺度 a: <span id="aVal">1.50</span><input id="aRng" type="range" min="0.50" max="2.50" step="0.10" value="1.50"></label>
+    <label>极角探针 θ (°): <span id="tVal">35</span><input id="tRng" type="range" min="-68" max="68" step="1" value="35"></label>
+    <label><input id="showAux" type="checkbox" checked> 显示辅助圆 x²+y²=a² 与顶点切线</label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="640" height="480"></canvas>
+</div>
+<script>
+function draw() {
+  const a = Number(document.getElementById('aRng').value);
+  const deg = Number(document.getElementById('tRng').value);
+  const th = deg * Math.PI / 180;
+  const showAux = document.getElementById('showAux').checked;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('tVal').textContent = deg;
+
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const ox = cv.width / 2, oy = cv.height / 2, scale = 54;
+
+  // Axes
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(cv.width, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, cv.height); ctx.stroke();
+
+  if (showAux) {
+    ctx.strokeStyle = '#475569'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.arc(ox, oy, a * scale, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(ox + a * scale, 0); ctx.lineTo(ox + a * scale, cv.height);
+    ctx.moveTo(ox - a * scale, 0); ctx.lineTo(ox - a * scale, cv.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Two symmetric branches: x = +- a sec(t), y = a sec(t) tan(t)
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  for (const sgn of [1, -1]) {
+    ctx.beginPath();
+    let started = false;
+    for (let t = -1.25; t <= 1.25; t += 0.01) {
+      const sec = 1 / Math.cos(t);
+      const x = sgn * a * sec;
+      const y = a * sec * Math.tan(t);
+      const px = ox + x * scale, py = oy - y * scale;
+      if (px >= -20 && px <= cv.width + 20 && py >= -20 && py <= cv.height + 20) {
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      } else {
+        started = false;
+      }
+    }
+    ctx.stroke();
+  }
+
+  // Probe point on right branch: r = a / cos^2(th)
+  const sec = 1 / Math.cos(th);
+  const r = a * sec * sec;
+  const x = a * sec;
+  const y = a * sec * Math.tan(th);
+  // Exact Cartesian residual: x^4 - a^2*(x^2 + y^2)
+  const residual = Math.abs(Math.pow(x, 4) - a * a * (x * x + y * y));
+  // Exact curvature at vertex (a, 0): kappa = 1 / a
+  const kVertex = 1 / a;
+  // Exact slope dy/dx = (sec^3 + sec*tan^2) / (sec*tan) = (1 + sin^2(th)) / (sin(th) cos(th)) = csc(th)sec(th) + tan(th)
+  const dx = a * sec * Math.tan(th);
+  const dy = a * sec * (sec * sec + Math.tan(th) * Math.tan(th));
+  const speed = Math.hypot(dx, dy);
+
+  const px = ox + x * scale, py = oy - y * scale;
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(px, py); ctx.stroke();
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+
+  document.getElementById('stats').innerHTML =
+    `极坐标方程: r = a·sec²(θ)<br>` +
+    `探针坐标: (${x.toFixed(3)}, ${y.toFixed(3)})<br>` +
+    `极径 r(θ): ${r.toFixed(3)}<br>` +
+    `隐式方程残差: ${residual.toExponential(2)}<br>` +
+    `顶点曲率 κ(±a,0): ${kVertex.toFixed(3)}<br>` +
+    `弧长速度 |d(x,y)/dθ|: ${speed.toFixed(3)}`;
+}
+['aRng','tRng','showAux'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>
