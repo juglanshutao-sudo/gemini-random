@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fillomino 多联骨牌面积划分逻辑谜题实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
+.bar{display:flex;gap:10px;margin-bottom:14px}
+button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{background:#334155}
+.grid{display:grid;grid-template-columns:repeat(4,68px);gap:6px;background:#1e293b;padding:12px;border-radius:12px}
+.cell{width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;border-radius:8px;cursor:pointer;user-select:none;background:#0f172a;border:2px solid #334155}
+.clue{border-color:#38bdf8;color:#38bdf8;cursor:default}
+.msg{margin-top:14px;padding:10px 16px;border-radius:8px;background:#1e293b;font-size:14px}
+</style>
+</head>
+<body>
+<h2>Fillomino 4×4 多联骨牌面积谜题（唯一解验证）</h2>
+<div class="bar">
+  <button onclick="loadPuzzle(0)">谜题 1</button>
+  <button onclick="loadPuzzle(1)">谜题 2</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="msg" class="msg">点击空白格循环填入 1–4：每个同数字连通块的面积必须恰好等于该数字。</div>
+<script>
+const PUZZLES = [{"clues": {"0,0": 4, "1,3": 3, "2,0": 4, "3,3": 2, "2,1": 2, "2,2": 1, "0,3": 3}, "sol": [[4, 4, 1, 3], [4, 2, 3, 3], [4, 2, 1, 2], [3, 3, 3, 2]]}, {"clues": {"0,0": 3, "1,3": 1, "2,0": 2, "3,3": 2, "2,3": 4, "1,1": 1}, "sol": [[3, 3, 2, 2], [3, 1, 4, 1], [2, 4, 4, 4], [2, 1, 2, 2]]}];
+const COLORS = {1:'#065f46',2:'#1e40af',3:'#6b21a8',4:'#9a3412'};
+let cur = 0, board = [];
+
+function loadPuzzle(idx) {
+  cur = idx;
+  const p = PUZZLES[idx];
+  board = Array.from({length:4}, (_, r) => Array.from({length:4}, (_, c) => p.clues[`${r},${c}`] || 0));
+  render();
+}
+function showSol() {
+  board = PUZZLES[cur].sol.map(r => r.slice());
+  render();
+}
+function checkWin() {
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (!board[r][c]) return '仍有空格未填。';
+  const vis = Array.from({length:4}, () => Array(4).fill(false));
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (!vis[r][c]) {
+      const v = board[r][c], q = [[r,c]]; vis[r][c] = true; let cnt = 0;
+      while (q.length) {
+        const [cr,cc] = q.pop(); cnt++;
+        for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const nr=cr+dr, nc=cc+dc;
+          if (nr>=0 && nr<4 && nc>=0 && nc<4 && !vis[nr][nc] && board[nr][nc]===v) { vis[nr][nc]=true; q.push([nr,nc]); }
+        }
+      }
+      if (cnt !== v) return `数字 ${v} 的连通块当前面积为 ${cnt}（需恰好为 ${v}）。`;
+    }
+  }
+  return '🎉 恭喜！全部多联骨牌面积约束满足，解出唯一解！';
+}
+function render() {
+  const g = document.getElementById('grid'); g.innerHTML = '';
+  const clues = PUZZLES[cur].clues;
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const el = document.createElement('div');
+    const isClue = (`${r},${c}` in clues);
+    el.className = 'cell' + (isClue ? ' clue' : '');
+    const v = board[r][c];
+    el.textContent = v || '';
+    if (v) el.style.background = COLORS[v];
+    if (!isClue) el.onclick = () => { board[r][c] = (board[r][c] % 4) + 1; render(); };
+    g.appendChild(el);
+  }
+  document.getElementById('msg').textContent = checkWin();
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>

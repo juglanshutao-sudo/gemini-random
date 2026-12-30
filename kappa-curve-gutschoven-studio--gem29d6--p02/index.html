@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>古茨霍芬卡帕曲线（Kappa Curve）极坐标与切线几何工作室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:280px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#a78bfa}
+</style>
+</head>
+<body>
+<h2>卡帕曲线（Kappa Curve）：y²(x² + y²) = a²x²</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>渐近线高度 a: <span id="aVal">1.80</span><input id="aRng" type="range" min="0.80" max="3.00" step="0.10" value="1.80"></label>
+    <label>参数角 θ (°): <span id="tVal">42</span><input id="tRng" type="range" min="16" max="85" step="1" value="42"></label>
+    <label><input id="showAsym" type="checkbox" checked> 显示水平渐近线 y = ±a 与切线</label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="640" height="480"></canvas>
+</div>
+<script>
+function draw() {
+  const a = Number(document.getElementById('aRng').value);
+  const deg = Number(document.getElementById('tRng').value);
+  const th = deg * Math.PI / 180;
+  const showAsym = document.getElementById('showAsym').checked;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('tVal').textContent = deg;
+
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const ox = cv.width / 2, oy = cv.height / 2, scale = 58;
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(cv.width, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, cv.height); ctx.stroke();
+
+  if (showAsym) {
+    ctx.strokeStyle = '#475569'; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, oy - a * scale); ctx.lineTo(cv.width, oy - a * scale);
+    ctx.moveTo(0, oy + a * scale); ctx.lineTo(cv.width, oy + a * scale);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Parametric: x = a cos^2(t) / sin(t) = a cot(t) cos(t), y = a cos(t)
+  // Upper & lower branches via t in (0.14, pi - 0.14) and (-pi + 0.14, -0.14)
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+  for (const [t0, t1] of [[0.14, Math.PI - 0.14], [-Math.PI + 0.14, -0.14]]) {
+    ctx.beginPath();
+    let started = false;
+    for (let t = t0; t <= t1; t += 0.01) {
+      const r = a * Math.cos(t) / Math.sin(t);
+      const x = r * Math.cos(t);
+      const y = r * Math.sin(t);
+      const px = ox + x * scale, py = oy - y * scale;
+      if (px >= -20 && px <= cv.width + 20) {
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      } else {
+        started = false;
+      }
+    }
+    ctx.stroke();
+  }
+
+  const r = a * Math.cos(th) / Math.sin(th);
+  const x = r * Math.cos(th);
+  const y = a * Math.cos(th);
+  const residual = Math.abs(y * y * (x * x + y * y) - a * a * x * x);
+  // Barrow's famous exact tangent slope: dy/dx = sin^3(th) / (1 + sin^2(th)) ... wait:
+  // dx/dt = -a*(1 + sin^2(t))*cos(t)/sin^2(t)? Let's compute exactly:
+  // x = a cos^2(t)/sin(t) => dx/dt = a*(-2 sin^2(t) cos(t) - cos^3(t))/sin^2(t) = -a cos(t)(1 + sin^2(t))/sin^2(t)
+  // y = a cos(t) => dy/dt = -a sin(t)
+  // Therefore dy/dx = sin^3(t) / (cos(t) * (1 + sin^2(t)))
+  const s = Math.sin(th), c = Math.cos(th);
+  const slope = (s * s * s) / (c * (1 + s * s));
+
+  const px = ox + x * scale, py = oy - y * scale;
+  if (showAsym) {
+    ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.6;
+    const dxL = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(ox + (x - dxL) * scale, oy - (y - slope * dxL) * scale);
+    ctx.lineTo(ox + (x + dxL) * scale, oy - (y + slope * dxL) * scale);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#34d399';
+  ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+
+  document.getElementById('stats').innerHTML =
+    `极坐标方程: r = a·cot(θ)<br>` +
+    `参数坐标: (${x.toFixed(3)}, ${y.toFixed(3)})<br>` +
+    `极径 r(θ): ${r.toFixed(3)}<br>` +
+    `Barrow 精确斜率 dy/dx: ${slope.toFixed(4)}<br>` +
+    `隐式方程残差: ${residual.toExponential(2)}<br>` +
+    `水平渐近线: y = ±${a.toFixed(2)}`;
+}
+['aRng','tRng','showAsym'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>

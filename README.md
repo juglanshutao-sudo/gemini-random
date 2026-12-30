@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 448 / 448，探索 112，真实需求 140）
+## 作品总览（已完成 464 / 464，探索 116，真实需求 145）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -315,6 +315,22 @@
 | P14 | `Bouali 三维非线性混沌吸引子与 Lyapunov 指数数值实验室` | F (非线性动力系统与混沌吸引子数值实验室) | 常规 | V3 | 已完成 | 1 | `bouali-nonlinear-chaos-attractor-lab--gem28c5--p14/` |
 | P15 | `排序聚合与社会选择规则（Plurality / Borda / Copeland / Kemeny-Young）抗克隆操纵 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `rank-agg-plurality-borda-copeland-kemeny-lab--gem28c5--p15/` |
 | P16 | `小波树（Wavelet Tree）O(log σ) Rank / Select / 区间第 k 小与范围计数引擎` | D (高密度算法与数据结构交互式引擎) | 常规 | V3 | 已完成 | 1 | `wavelet-tree-rank-select-engine--gem28c5--p16/` |
+| P01 | `欧多克索斯弯曲线（Kampyle of Eudoxus）四次曲线与极坐标曲率工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `kampyle-eudoxus-quartic-curve-studio--gem29d6--p01/` |
+| P02 | `古茨霍芬卡帕曲线（Kappa Curve）极坐标与 Barrow 切线几何工作室` | A (交互式数学几何与计算美学可视化) | 常规 | V3 | 已完成 | 1 | `kappa-curve-gutschoven-studio--gem29d6--p02/` |
+| P03 | `Fillomino 多联骨牌面积划分逻辑谜题与唯一解验证实验室` | B (经典组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `fillomino-polyomino-size-puzzle-lab--gem29d6--p03/` |
+| P04 | `Tapa 连续黑墙环视线索逻辑谜题与唯一解验证实验室` | B (经典组合逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `tapa-clue-wall-puzzle-lab--gem29d6--p04/` |
+| P05 | `Linux systemd-journald.conf 日志持久化与防篡改离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `journald-conf-audit-sec-auditor--gem29d6--p05/` |
+| P06 | `Linux limits.conf 与 coredump.conf 核心转储及资源耗尽离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `coredump-limits-conf-sec-auditor--gem29d6--p06/` |
+| P07 | `Linux /etc/fstab 分区挂载选项（nodev/nosuid/noexec）离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `fstab-mount-hardening-sec-auditor--gem29d6--p07/` |
+| P08 | `BIMI (default._bimi) 与 VMC 邮件品牌徽标安全策略离线调试器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `bimi-vmc-email-brand-sec-debugger--gem29d6--p08/` |
+| P09 | `Qi 三维非线性混沌吸引子与 Benettin Lyapunov 数值实验室` | F (非线性动力系统与混沌吸引子数值实验室) | 常规 | V3 | 已完成 | 1 | `qi-chen-four-wing-chaos-lab--gem29d6--p09/` |
+| P10 | `Linux /etc/login.defs 密码生命周期与 UMASK 离线安全审计器` | C (真实需求驱动的离线安全与配置审计工具) | 需求 | V3 | 已完成 | 1 | `login-defs-password-policy-auditor--gem29d6--p10/` |
+| P11 | `协变量漂移检测（KS / PSI / JS / RBF-MMD）均值与双峰形态 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `covariate-shift-ks-psi-js-mmd-lab--gem29d6--p11/` |
+| P12 | `单变量多步时序预测（Naive / SES / Holt / Ridge-AR4）趋势与平稳 AR 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `forecast-naive-ses-holt-ar2-lab--gem29d6--p12/` |
+| P13 | `协同过滤矩阵补全（GlobalMean / ItemKNN / TruncSVD / ALS）稠密与冷启动 12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `recommender-pop-itemknn-svd-als-lab--gem29d6--p13/` |
+| P14 | `Newton-Leipnik 双共存奇异混沌吸引子与 Lyapunov 数值实验室` | F (非线性动力系统与混沌吸引子数值实验室) | 常规 | V3 | 已完成 | 1 | `newton-leipnik-chaos-attractor-lab--gem29d6--p14/` |
+| P15 | `右删失生存分析（Kaplan-Meier / Exp-MLE / Weibull-AFT / Cox-PH）12 种子实证研究` | E (探索性多基线 12 种子科学实验研究) | 探索 | V3 | 已完成 | 3 | `survival-km-exp-weibull-cox-lab--gem29d6--p15/` |
+| P16 | `重链剖分（Heavy-Light Decomposition）与迭代线段树路径查询引擎` | D (高密度算法与数据结构交互式引擎) | 常规 | V3 | 已完成 | 1 | `heavy-light-decomp-path-engine--gem29d6--p16/` |
 | P01 | `Lloyd's Algorithm Centroidal Voronoi Relaxation & Energy Decay Lab` | A () | 常规 | V0 | 已完成 | 1 | `voronoi-lloyd-relaxation--gem2a4c--p01/` |
 | P02 | `Spirograph Hypotrochoid & Epitrochoid Gear-Ratio LCM Atelier` | A () | 常规 | V0 | 已完成 | 1 | `spirograph-hypotrochoid-atelier--gem2a4c--p02/` |
 | P03 | `Knight's Tour & Warnsdorff's Heuristic + Backtracking Lab` | B () | 常规 | V0 | 已完成 | 1 | `knights-tour-warnsdorff-lab--gem2a4c--p03/` |

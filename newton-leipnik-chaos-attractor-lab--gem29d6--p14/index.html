@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Newton-Leipnik 双奇异混沌吸引子与 Lyapunov 数值实验室</title>
+<style>
+body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+.wrap{max-width:960px;width:100%;display:grid;grid-template-columns:280px 1fr;gap:16px}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:16px}
+canvas{background:#020617;border:1px solid #334155;border-radius:12px;width:100%;height:auto}
+label{display:block;font-size:13px;color:#94a3b8;margin-top:10px}
+input[type=range]{width:100%;margin-top:4px}
+.stat{margin-top:12px;background:#0f172a;padding:10px;border-radius:8px;font-family:ui-monospace,monospace;font-size:12.5px;line-height:1.65;color:#fb7185}
+</style>
+</head>
+<body>
+<h2>Newton-Leipnik 双共存奇异混沌吸引子（RK4 与 Benettin Lyapunov）</h2>
+<div class="wrap">
+  <div class="panel">
+    <label>耗散参数 a: <span id="aVal">0.40</span><input id="aRng" type="range" min="0.38" max="0.42" step="0.01" value="0.40"></label>
+    <label>激励参数 b: <span id="bVal">0.175</span><input id="bRng" type="range" min="0.165" max="0.185" step="0.005" value="0.175"></label>
+    <label>观测视角 Yaw (°): <span id="yVal">35</span><input id="yRng" type="range" min="0" max="360" step="5" value="35"></label>
+    <div class="stat" id="stats"></div>
+  </div>
+  <canvas id="cv" width="640" height="480"></canvas>
+</div>
+<script>
+function f(x, y, z, a, b) { return [-a*x + y + 10*y*z, -x - 0.4*y + 5*x*z, b*z - 5*x*y]; }
+function rk4(s, a, b, dt) {
+  const k1 = f(s[0], s[1], s[2], a, b);
+  const k2 = f(s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2], a, b);
+  const k3 = f(s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2], a, b);
+  const k4 = f(s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2], a, b);
+  return [
+    s[0] + dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    s[1] + dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    s[2] + dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+function draw() {
+  const a = Number(document.getElementById('aRng').value);
+  const b = Number(document.getElementById('bRng').value);
+  const yaw = Number(document.getElementById('yRng').value) * Math.PI / 180;
+  document.getElementById('aVal').textContent = a.toFixed(2);
+  document.getElementById('bVal').textContent = b.toFixed(3);
+  document.getElementById('yVal').textContent = Math.round(yaw*180/Math.PI);
+
+  const dt = 0.01, N = 8000, trans = 2000;
+  let s = [0.349, 0.0, -0.16], s2 = [0.349 + 1e-7, 0.0, -0.16], rmax = 0, lyap = 0, pts = [];
+  for (let i = 0; i < N; i++) {
+    s = rk4(s, a, b, dt); s2 = rk4(s2, a, b, dt);
+    const d = Math.hypot(s2[0]-s[0], s2[1]-s[1], s2[2]-s[2]);
+    if (d > 0) {
+      if (i >= trans) {
+        pts.push(s);
+        const r = Math.hypot(s[0], s[1], s[2]);
+        if (r > rmax) rmax = r;
+        lyap += Math.log(d / 1e-7);
+      }
+      const sc = 1e-7 / d;
+      s2 = [s[0]+(s2[0]-s[0])*sc, s[1]+(s2[1]-s[1])*sc, s[2]+(s2[2]-s[2])*sc];
+    }
+  }
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), ox = cv.width/2, oy = cv.height/2, scale = 420;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    const px = ox + (x*cy - y*sy)*scale;
+    const py = oy - (z*0.9 + (x*sy + y*cy)*0.3)*scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 1.1; ctx.stroke();
+  const l1 = lyap / ((N - trans) * dt);
+  document.getElementById('stats').innerHTML =
+    `常散度 ∇·F = -a - 0.4 + b = ${(-a-0.4+b).toFixed(3)}<br>` +
+    `参数: a=${a.toFixed(2)}, b=${b.toFixed(3)}<br>` +
+    `最大半径 R_max: ${rmax.toFixed(4)}<br>` +
+    `最大 Lyapunov λ₁: ${l1.toFixed(4)}<br>` +
+    `积分步数: ${N} (dt=${dt})`;
+}
+['aRng','bRng','yRng'].forEach(id => document.getElementById(id).oninput = draw);
+draw();
+</script>
+</body>
+</html>
