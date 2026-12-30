@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g13s",
+  "slot": "P07",
+  "slug": "clickhouse-config-xml-security-auditor--g13s--p07",
+  "name": "ClickHouse config.xml / users.xml 安全配置审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "针对 ClickHouse 服务端 `config.xml` 与 `users.xml` 的安全合规审计 CLI，识别公网通配监听（`0.0.0.0`/`::`）、明文端口与 TLS 混用、`default` 用户无密码或空哈希、`access_management` 提权以及高危读写配置，同时防御恶意 XML 实体注入。",
+  "core_mechanism": "解析 XML 配置前强制拦截 `<!DOCTYPE`/`<!ENTITY` 防范 XXE/Billion-Laughs 攻击；联合核查 `http_port`/`https_port`、`tcp_port`/`tcp_port_secure`、`<password_sha256_hex/>` 空标签与 `<readonly>0</readonly>` 权限暴露，输出文本、JSON 与 SARIF 2.1.0。",
+  "references": [
+    "https://clickhouse.com/docs/concepts/features/security/access-rights",
+    "https://clickhouse.com/docs/concepts/features/security/tls/configuring-tls",
+    "https://clickhouse.com/docs/concepts/features/configuration/settings/settings-users",
+    "https://clickhouse.com/docs/concepts/features/configuration/server-config/configuration-files"
+  ],
+  "reviewers": "1 independent red-team reviewer (Security CLI)",
+  "review_summary": "1 独立红队评审 (Security CLI)",
+  "visual_verification": "not_applicable_cli",
+  "tests_passed": true,
+  "demand_evidence": [
+    "https://github.com/ClickHouse/ClickHouse/issues/84208",
+    "https://github.com/ClickHouse/ClickHouse/issues/69836",
+    "https://github.com/ClickHouse/ClickHouse/issues/56482",
+    "https://github.com/ClickHouse/ClickHouse/issues/54111"
+  ]
+}
