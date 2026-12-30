@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clear-Site-Data &amp; Referrer-Policy 调试器</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px;max-width:900px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:14px}
+  textarea{width:100%;height:110px;background:#090d12;color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:7px 14px;cursor:pointer;font-size:13px;margin:8px 8px 0 0}
+  button:hover{border-color:var(--acc)}
+  .row{padding:8px 10px;border-left:3px solid var(--bd);margin:6px 0;background:#0d1117;border-radius:4px}
+  .ok{border-color:var(--ok)} .warn{border-color:var(--warn)} .err{border-color:var(--err)}
+</style>
+</head>
+<body>
+<h1>Clear-Site-Data &amp; Referrer-Policy 响应头安全调试器</h1>
+<p class="sub">依据 W3C Clear-Site-Data 与 Referrer Policy 规范解析响应头，识别非法指令、引号缺失及跨站隐私泄露风险（纯本地 DOM <code>textContent</code> 安全渲染）。</p>
+<div class="card">
+  <textarea id="inp">Clear-Site-Data: "cache", "cookies", "storage"
+Referrer-Policy: strict-origin-when-cross-origin</textarea>
+  <div>
+    <button id="bRun">解析审计</button>
+    <button id="bBad">载入高风险示例</button>
+    <button id="bGood">载入推荐示例</button>
+  </div>
+</div>
+<div class="card" id="out"></div>
+<script>
+(() => {
+  const VALID_CSD = new Set(['cache', 'cookies', 'storage', 'executionContexts', '*']);
+  const GOOD_REF = new Set(['no-referrer', 'same-origin', 'strict-origin', 'strict-origin-when-cross-origin']);
+  const WEAK_REF = new Set(['unsafe-url', 'no-referrer-when-downgrade', 'origin-when-cross-origin', 'origin']);
+  const inp = document.getElementById('inp'), out = document.getElementById('out');
+
+  function addRow(cls, text) {
+    const d = document.createElement('div');
+    d.className = 'row ' + cls;
+    d.textContent = text;
+    out.appendChild(d);
+  }
+
+  function analyze() {
+    out.innerHTML = '';
+    const lines = inp.value.split(/\r?\n/);
+    let sawCSD = false, sawRef = false;
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || !line.includes(':')) continue;
+      const idx = line.indexOf(':');
+      const name = line.slice(0, idx).trim().toLowerCase();
+      const val = line.slice(idx + 1).trim();
+      if (name === 'clear-site-data') {
+        sawCSD = true;
+        const tokens = val.split(',').map(s => s.trim()).filter(Boolean);
+        if (!tokens.length) { addRow('err', '[CSD-EMPTY] Clear-Site-Data 头值为空'); continue; }
+        for (const t of tokens) {
+          if (!/^".*"$/.test(t)) {
+            addRow('err', `[CSD-QUOTE] 指令 ${t} 未按 W3C 规范使用双引号包裹`);
+            continue;
+          }
+          const inner = t.slice(1, -1);
+          if (!VALID_CSD.has(inner)) {
+            addRow('err', `[CSD-UNKNOWN] 未知 Clear-Site-Data 指令: "${inner}"`);
+          } else if (inner === '*') {
+            addRow('warn', '[CSD-WILDCARD] "*" 会清空当前源全部存储与执行上下文，登出场景请确认影响范围');
+          } else {
+            addRow('ok', `[CSD-OK] 合法指令 "${inner}"`);
+          }
+        }
+      } else if (name === 'referrer-policy') {
+        sawRef = true;
+        const tokens = val.split(',').map(s => s.split(';')[0].trim().toLowerCase()).filter(Boolean);
+        if (!tokens.length) { addRow('err', '[REF-EMPTY] Referrer-Policy 为空'); continue; }
+        const recognized = tokens.filter(t => GOOD_REF.has(t) || WEAK_REF.has(t));
+        const effective = recognized.length ? recognized[recognized.length - 1] : tokens[tokens.length - 1];
+        if (GOOD_REF.has(effective)) {
+          addRow('ok', `[REF-OK] 生效策略为推荐安全值: ${effective}`);
+        } else if (WEAK_REF.has(effective)) {
+          addRow('err', `[REF-LEAK] 生效策略 ${effective} 可能向跨站第三方泄露完整路径或敏感查询参数`);
+        } else {
+          addRow('warn', `[REF-UNKNOWN] 未识别或弱兼容策略值: ${effective}`);
+        }
+      }
+    }
+    if (!sawCSD) addRow('warn', '[INFO] 未检测到 Clear-Site-Data 响应头（登出端点建议配置）');
+    if (!sawRef) addRow('err', '[REF-MISS] 缺失 Referrer-Policy 响应头，浏览器默认行为可能随版本变化');
+  }
+
+  document.getElementById('bRun').onclick = analyze;
+  document.getElementById('bBad').onclick = () => {
+    inp.value = 'Clear-Site-Data: cache, "badtoken"\nReferrer-Policy: unsafe-url';
+    analyze();
+  };
+  document.getElementById('bGood').onclick = () => {
+    inp.value = 'Clear-Site-Data: "cache", "cookies", "storage"\nReferrer-Policy: strict-origin-when-cross-origin';
+    analyze();
+  };
+  analyze();
+})();
+</script>
+</body>
+</html>

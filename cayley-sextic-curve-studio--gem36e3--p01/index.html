@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cayley Sextic 曲线工作室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#58a6ff;--hi:#f78166}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:14px;max-width:1100px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#090d12}
+  label{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .stat{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0;font-size:13px}
+  .stat span:last-child{font-family:ui-monospace,monospace;color:var(--acc)}
+  .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>Cayley 六次曲线（Cayley's Sextic）解析积分与极坐标工作室</h1>
+<p class="sub">r(θ) = 4a cos³(θ/3)，θ ∈ [0, 3π]，外环与内环严格分界，实时对照解析面积 (15/2)πa² 与弧长 6πa ≈ 18.8496a（Simpson 数值积分）。</p>
+<div class="grid">
+  <div class="card"><canvas id="cv" width="760" height="520"></canvas></div>
+  <div class="card">
+    <label>尺度参数 a <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.4" max="2.2" step="0.05" value="1.0">
+    <label>扫描角度 θ/π <span id="vt">3.00</span></label>
+    <input id="st" type="range" min="0.2" max="3.0" step="0.02" value="3.0">
+    <label>采样分段 N <span id="vn">1200</span></label>
+    <input id="sn" type="range" min="200" max="3000" step="100" value="1200">
+    <div style="margin-top:12px">
+      <div class="stat"><span>解析面积 (15/2)πa²</span><span id="areaExact">—</span></div>
+      <div class="stat"><span>数值面积 ∫½r²dθ</span><span id="areaNum">—</span></div>
+      <div class="stat"><span>面积相对误差</span><span id="areaErr">—</span></div>
+      <div class="stat"><span>数值弧长 ∫√(r²+r'²)dθ</span><span id="arcNum">—</span></div>
+      <div class="stat"><span>当前点 (x, y)</span><span id="ptCur">—</span></div>
+      <div class="stat"><span>瞬时曲率 κ</span><span id="kapCur">—</span></div>
+    </div>
+    <div class="btns">
+      <button id="bAnim">播放扫描</button>
+      <button id="bReset">重置参数</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const sa = document.getElementById('sa'), st = document.getElementById('st'), sn = document.getElementById('sn');
+  const el = id => document.getElementById(id);
+  let timer = null;
+
+  function rOf(th, a) { const c = Math.cos(th / 3); return 4 * a * c * c * c; }
+  function drOf(th, a) { const c = Math.cos(th / 3), s = Math.sin(th / 3); return -4 * a * c * c * s; }
+  function d2rOf(th, a) {
+    const c = Math.cos(th / 3), s = Math.sin(th / 3);
+    return (-4 * a / 3) * (c * c * c - 2 * c * s * s);
+  }
+  function kappaOf(th, a) {
+    const r = rOf(th, a), dr = drOf(th, a), d2r = d2rOf(th, a);
+    const den = Math.pow(r * r + dr * dr, 1.5);
+    return den < 1e-9 ? 0 : Math.abs(r * r + 2 * dr * dr - r * d2r) / den;
+  }
+  function simpson(fn, lo, hi, n) {
+    if (n % 2 === 1) n++;
+    const h = (hi - lo) / n;
+    let s = fn(lo) + fn(hi);
+    for (let i = 1; i < n; i++) s += (i % 2 ? 4 : 2) * fn(lo + i * h);
+    return s * h / 3;
+  }
+
+  function draw() {
+    const a = +sa.value, thMax = +st.value * Math.PI, N = +sn.value;
+    el('va').textContent = a.toFixed(2);
+    el('vt').textContent = (+st.value).toFixed(2);
+    el('vn').textContent = N;
+
+    const W = cv.width, H = cv.height, cx = W * 0.34, cy = H * 0.5;
+    const px = 88 / Math.max(0.8, a * 0.55);
+    ctx.clearRect(0, 0, W, H);
+
+    // Axes
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+    // Full ghost curve
+    ctx.strokeStyle = 'rgba(139,148,158,0.28)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i <= 600; i++) {
+      const th = 3 * Math.PI * i / 600, r = rOf(th, a);
+      const x = cx + r * Math.cos(th) * px, y = cy - r * Math.sin(th) * px;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+
+    // Active traced curve
+    const grad = ctx.createLinearGradient(cx - 2 * a * px, cy, cx + 4 * a * px, cy);
+    grad.addColorStop(0, '#f78166'); grad.addColorStop(0.5, '#58a6ff'); grad.addColorStop(1, '#3fb950');
+    ctx.strokeStyle = grad; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    for (let i = 0; i <= N; i++) {
+      const th = thMax * i / N, r = rOf(th, a);
+      const x = cx + r * Math.cos(th) * px, y = cy - r * Math.sin(th) * px;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+
+    // Inner loop [pi, 2*pi] highlight
+    ctx.strokeStyle = 'rgba(247,129,102,0.85)'; ctx.lineWidth = 2.0; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let i = 0; i <= 200; i++) {
+      const th = Math.PI + Math.PI * i / 200, r = rOf(th, a);
+      const x = cx + r * Math.cos(th) * px, y = cy - r * Math.sin(th) * px;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+
+    // Current marker
+    const rC = rOf(thMax, a), xC = rC * Math.cos(thMax), yC = rC * Math.sin(thMax);
+    const sx = cx + xC * px, sy = cy - yC * px;
+    ctx.strokeStyle = 'rgba(247,129,102,0.5)'; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx, sy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#f78166'; ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Analytical vs numerical integrals over [0, 3*pi]
+    const areaExact = 7.5 * Math.PI * a * a;
+    const areaNumFull = simpson(th => 0.5 * rOf(th, a) * rOf(th, a), 0, 3 * Math.PI, N);
+    const arcNum = simpson(th => { const r = rOf(th, a), dr = drOf(th, a); return Math.hypot(r, dr); }, 0, thMax, N);
+    const err = Math.abs(areaNumFull - areaExact) / areaExact;
+
+    el('areaExact').textContent = areaExact.toFixed(6);
+    el('areaNum').textContent = areaNumFull.toFixed(6);
+    el('areaErr').textContent = err.toExponential(2);
+    el('arcNum').textContent = arcNum.toFixed(4);
+    el('ptCur').textContent = `(${xC.toFixed(2)}, ${yC.toFixed(2)})`;
+    el('kapCur').textContent = kappaOf(thMax, a).toFixed(4);
+  }
+
+  [sa, st, sn].forEach(i => i.addEventListener('input', draw));
+  el('bAnim').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; el('bAnim').textContent = '播放扫描'; return; }
+    st.value = 0.2; el('bAnim').textContent = '暂停扫描';
+    timer = setInterval(() => {
+      let v = +st.value + 0.03;
+      if (v >= 3.0) { v = 3.0; clearInterval(timer); timer = null; el('bAnim').textContent = '播放扫描'; }
+      st.value = v.toFixed(2); draw();
+    }, 30);
+  });
+  el('bReset').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; el('bAnim').textContent = '播放扫描'; }
+    sa.value = 1.0; st.value = 3.0; sn.value = 1200; draw();
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

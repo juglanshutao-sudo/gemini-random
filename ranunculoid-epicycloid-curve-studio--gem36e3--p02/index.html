@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ranunculoid 五瓣外摆线工作室</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--bd:#30363d;--fg:#e6edf3;--mut:#8b949e;--acc:#d2a8ff;--hi:#3fb950}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:18px}
+  h1{margin:0 0 6px;font-size:20px} .sub{color:var(--mut);margin:0 0 14px;font-size:13px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:14px;max-width:1100px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px}
+  canvas{width:100%;height:auto;display:block;border-radius:8px;background:#090d12}
+  label{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin:10px 0 4px}
+  input[type=range]{width:100%;accent-color:var(--acc)}
+  .stat{display:flex;justify-content:space-between;border-bottom:1px solid var(--bd);padding:6px 0;font-size:13px}
+  .stat span:last-child{font-family:ui-monospace,monospace;color:var(--acc)}
+  .btns{display:flex;gap:8px;margin-top:12px}
+  button{background:#21262d;color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--acc)}
+</style>
+</head>
+<body>
+<h1>Ranunculoid（5-瓣外摆线）解析面积与弧长工作室</h1>
+<p class="sub">x(t) = a((k+1)cos t − cos((k+1)t))，y(t) = a((k+1)sin t − sin((k+1)t))，经典 Ranunculoid 为 k=5（面积 42πa²，弧长 48a）。</p>
+<div class="grid">
+  <div class="card"><canvas id="cv" width="760" height="520"></canvas></div>
+  <div class="card">
+    <label>滚动半径比 k = R/r <span id="vk">5</span></label>
+    <input id="sk" type="range" min="1" max="8" step="1" value="5">
+    <label>小圆半径 a <span id="va">1.00</span></label>
+    <input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0">
+    <label>参数 t/π <span id="vt">2.00</span></label>
+    <input id="st" type="range" min="0.1" max="2.0" step="0.02" value="2.0">
+    <div style="margin-top:12px">
+      <div class="stat"><span>解析面积 π(k+1)(k+2)a²</span><span id="areaEx">—</span></div>
+      <div class="stat"><span>格林积分面积</span><span id="areaNum">—</span></div>
+      <div class="stat"><span>解析弧长 8(k+1)a</span><span id="arcEx">—</span></div>
+      <div class="stat"><span>数值弧长 (N=4000)</span><span id="arcNum">—</span></div>
+      <div class="stat"><span>弧长相对误差</span><span id="arcErr">—</span></div>
+    </div>
+    <div class="btns">
+      <button id="bPlay">滚圆动画</button>
+      <button id="bReset">重置 k=5</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const el = id => document.getElementById(id);
+  const sk = el('sk'), sa = el('sa'), st = el('st');
+  let timer = null;
+
+  function pt(t, k, a) {
+    const m = k + 1;
+    return [a * (m * Math.cos(t) - Math.cos(m * t)), a * (m * Math.sin(t) - Math.sin(m * t))];
+  }
+  function dpt(t, k, a) {
+    const m = k + 1;
+    return [a * (-m * Math.sin(t) + m * Math.sin(m * t)), a * (m * Math.cos(t) - m * Math.cos(m * t))];
+  }
+
+  function draw() {
+    const k = +sk.value, a = +sa.value, tMax = +st.value * Math.PI;
+    el('vk').textContent = k; el('va').textContent = a.toFixed(2); el('vt').textContent = (+st.value).toFixed(2);
+
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+    const px = Math.min(W, H) * 0.42 / ((k + 2) * a);
+    ctx.clearRect(0, 0, W, H);
+
+    // Base fixed circle R = k*a
+    ctx.strokeStyle = 'rgba(139,148,158,0.35)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(cx, cy, k * a * px, 0, Math.PI * 2); ctx.stroke();
+
+    // Rolling circle at tMax
+    const rcX = cx + (k + 1) * a * Math.cos(tMax) * px, rcY = cy - (k + 1) * a * Math.sin(tMax) * px;
+    ctx.strokeStyle = 'rgba(63,185,80,0.6)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(rcX, rcY, a * px, 0, Math.PI * 2); ctx.stroke();
+
+    // Ghost full curve
+    ctx.strokeStyle = 'rgba(210,168,255,0.22)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i <= 800; i++) {
+      const [x, y] = pt(2 * Math.PI * i / 800, k, a);
+      i ? ctx.lineTo(cx + x * px, cy - y * px) : ctx.moveTo(cx + x * px, cy - y * px);
+    }
+    ctx.stroke();
+
+    // Active curve
+    ctx.strokeStyle = '#d2a8ff'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    const steps = 800;
+    for (let i = 0; i <= steps; i++) {
+      const [x, y] = pt(tMax * i / steps, k, a);
+      i ? ctx.lineTo(cx + x * px, cy - y * px) : ctx.moveTo(cx + x * px, cy - y * px);
+    }
+    ctx.stroke();
+
+    const [xC, yC] = pt(tMax, k, a);
+    ctx.strokeStyle = '#3fb950'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(rcX, rcY); ctx.lineTo(cx + xC * px, cy - yC * px); ctx.stroke();
+    ctx.fillStyle = '#f78166'; ctx.beginPath(); ctx.arc(cx + xC * px, cy - yC * px, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Exact vs numerical over full [0, 2*pi]
+    const areaEx = Math.PI * (k + 1) * (k + 2) * a * a;
+    const arcEx = 8 * (k + 1) * a;
+    const N = 4000, dt = 2 * Math.PI / N;
+    let areaN = 0, arcN = 0;
+    for (let i = 0; i < N; i++) {
+      const t = (i + 0.5) * dt;
+      const [x, y] = pt(t, k, a);
+      const [dx, dy] = dpt(t, k, a);
+      areaN += 0.5 * (x * dy - y * dx) * dt;
+      arcN += Math.hypot(dx, dy) * dt;
+    }
+    el('areaEx').textContent = areaEx.toFixed(6);
+    el('areaNum').textContent = areaN.toFixed(6);
+    el('arcEx').textContent = arcEx.toFixed(4);
+    el('arcNum').textContent = arcN.toFixed(4);
+    el('arcErr').textContent = (Math.abs(arcN - arcEx) / arcEx).toExponential(2);
+  }
+
+  [sk, sa, st].forEach(i => i.addEventListener('input', draw));
+  el('bPlay').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; el('bPlay').textContent = '滚圆动画'; return; }
+    st.value = 0.05; el('bPlay').textContent = '暂停';
+    timer = setInterval(() => {
+      let v = +st.value + 0.02;
+      if (v >= 2.0) { v = 2.0; clearInterval(timer); timer = null; el('bPlay').textContent = '滚圆动画'; }
+      st.value = v.toFixed(2); draw();
+    }, 28);
+  });
+  el('bReset').addEventListener('click', () => {
+    if (timer) { clearInterval(timer); timer = null; el('bPlay').textContent = '滚圆动画'; }
+    sk.value = 5; sa.value = 1.0; st.value = 2.0; draw();
+  });
+  draw();
+})();
+</script>
+</body>
+</html>
