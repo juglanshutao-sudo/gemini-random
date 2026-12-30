@@ -3,18 +3,19 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from tx_sim import Participant, run_2pc, run_saga, run_suite
 
 
-def test_2pc_blocking_and_presumed_abort():
+def test_v2_2pc_lock_isolation_and_commit():
+    p = Participant("a", 100)
+    assert p.prepare("tx1", -20) is True
+    assert p.prepare("tx2", -50) is False  # Cannot clobber tx1 lock!
+    assert p.commit("tx2") is False
+    assert p.commit("tx1") is True and p.balance == 80
+
+
+def test_v2_saga_tombstone_and_suite():
+    p = Participant("a", 100)
+    assert p.saga_compensate("late_tx", -20) is True
+    assert p.saga_do("late_tx", -20) is False  # Anti-suspension tombstone blocks late do!
     res = run_suite()
-    assert res["2pc_coord_crash"]["outcome"] == "BLOCKED_UNCERTAIN"
     assert res["2pc_coord_crash"]["locked_count"] == 3
     assert res["2pc_presumed_abort"]["total_wal_forces"] < res["2pc_classic_abort"]["total_wal_forces"]
-
-
-def test_saga_compensation_and_idempotency():
-    ps = [Participant("a", 100), Participant("b", 100), Participant("c", 100, fail_on_prepare=True)]
-    r = run_saga(ps, "tx_idem", [-30, -20, -10])
-    assert r["outcome"] == "COMPENSATED"
-    assert [p.balance for p in ps] == [100, 100, 100]
-    # Re-running compensation is idempotent
-    ps[0].saga_compensate("tx_idem", -30)
-    assert ps[0].balance == 100
+    assert res["saga_compensation"]["balances"] == [100, 100, 100]

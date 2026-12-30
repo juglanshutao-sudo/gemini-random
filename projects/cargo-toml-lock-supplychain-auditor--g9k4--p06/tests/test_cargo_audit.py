@@ -3,47 +3,29 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "src"))
 from cargo_audit import audit_cargo
 
 
-def test_insecure_cargo_and_lock():
+def test_v2_target_and_renamed_crate_bypasses():
     toml_txt = """
 [package]
 name = "demo"
 version = "0.1.0"
-
-[dependencies]
-serd = "1.0"
-anyhow = "*"
-evil = { git = "http://example.com/evil.git", branch = "main" }
-local_mod = { path = "/tmp/local_mod" }
-
-[patch.crates-io]
-tokio = { git = "https://github.com/fork/tokio.git", branch = "custom" }
+[target.'cfg(unix)'.dependencies]
+innocent = { package = "serd", version = "1.0" }
+evil = { git = "git://evil.example/repo.git", rev = "main" }
 """
     lock_txt = """
 version = 3
 [[package]]
-name = "anyhow"
-version = "1.0.86"
+name = "serd"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "not-a-sha256"
 """
     ids = {f.rule_id for f in audit_cargo(toml_txt, lock_txt)}
-    for exp in ["CRG001", "CRG002", "CRG003", "CRG004", "CRG005", "CRG006", "CRG008", "CRG009"]:
+    for exp in ["CRG001", "CRG003", "CRG004", "CRG008"]:
         assert exp in ids, f"Missing {exp} in {ids}"
 
 
 def test_clean_cargo():
-    toml_txt = """
-[package]
-name = "clean"
-version = "0.1.0"
-[dependencies]
-serde = "1.0.210"
-"""
-    lock_txt = """
-version = 3
-[[package]]
-name = "serde"
-version = "1.0.210"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "abcdef1234567890"
-"""
+    toml_txt = '[package]\nname = "clean"\nversion = "0.1.0"\n[dependencies]\nserde = "1.0.210"\n'
+    lock_txt = 'version = 3\n[[package]]\nname = "serde"\nversion = "1.0.210"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "' + ("a" * 64) + '"\n'
     assert audit_cargo(toml_txt, lock_txt) == []

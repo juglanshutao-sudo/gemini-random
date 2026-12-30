@@ -1,4 +1,8 @@
-// Isometric Voxel Boolean CSG (union, subtract, intersect) + painter's-order SVG exporter
+// Isometric Voxel Boolean CSG + auto-fitted painter's-order SVG exporter (V2)
+
+function sanitizeColor(c) {
+  return String(c ?? "#3b82f6").replace(/[^#a-zA-Z0-9(),.% -]/g, "") || "#3b82f6";
+}
 
 export class VoxelGrid {
   constructor(voxels = []) {
@@ -7,11 +11,17 @@ export class VoxelGrid {
   }
   static key(x, y, z) { return `${x},${y},${z}`; }
   set(x, y, z, color = "#3b82f6") {
-    this.map.set(VoxelGrid.key(x, y, z), { x, y, z, color });
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z)) {
+      throw new Error("Voxel coordinates must be integers");
+    }
+    this.map.set(VoxelGrid.key(x, y, z), { x, y, z, color: sanitizeColor(color) });
   }
   has(x, y, z) { return this.map.has(VoxelGrid.key(x, y, z)); }
   size() { return this.map.size; }
   static box(x0, y0, z0, w, h, d, color = "#3b82f6") {
+    if (![x0, y0, z0, w, h, d].every(Number.isInteger) || w < 0 || h < 0 || d < 0) {
+      throw new Error("Box origin/dimensions must be integers with non-negative w, h, d");
+    }
     const g = new VoxelGrid();
     for (let x = x0; x < x0 + w; x++)
       for (let y = y0; y < y0 + h; y++)
@@ -36,33 +46,34 @@ export class VoxelGrid {
   }
 }
 
-export function isoProject(x, y, z, tile = 20, ox = 200, oy = 180) {
-  const sx = ox + (x - z) * tile * 0.8660254;
-  const sy = oy + (x + z) * tile * 0.5 - y * tile;
-  return [sx, sy];
+export function isoProject(x, y, z, tile = 20) {
+  return [(x - z) * tile * 0.8660254, (x + z) * tile * 0.5 - y * tile];
 }
 
-export function exportIsometricSVG(grid, { tile = 20, width = 420, height = 340 } = {}) {
-  const ox = width / 2, oy = height * 0.58;
-  // Back-to-front painter's order: ascending (x + z + y)
+export function exportIsometricSVG(grid, { tile = 20, padding = 16 } = {}) {
   const voxels = [...grid.map.values()].sort((a, b) => (a.x + a.z + a.y) - (b.x + b.z + b.y) || a.y - b.y);
-  const polys = [];
-  const pStr = pts => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-
+  const faces = [];
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const track = pts => {
+    for (const [px, py] of pts) {
+      if (px < minX) minX = px; if (px > maxX) maxX = px;
+      if (py < minY) minY = py; if (py > maxY) maxY = py;
+    }
+    return pts;
+  };
   for (const { x, y, z, color } of voxels) {
-    // Hidden-face culling for the 3 visible isometric faces (+y top, +z left, +x right)
-    if (!grid.has(x, y + 1, z)) {
-      const top = [isoProject(x, y + 1, z, tile, ox, oy), isoProject(x + 1, y + 1, z, tile, ox, oy), isoProject(x + 1, y + 1, z + 1, tile, ox, oy), isoProject(x, y + 1, z + 1, tile, ox, oy)];
-      polys.push(`<polygon points="${pStr(top)}" fill="${color}" fill-opacity="1.0" stroke="#0f172a" stroke-width="0.8"/>`);
-    }
-    if (!grid.has(x, y, z + 1)) {
-      const left = [isoProject(x, y, z + 1, tile, ox, oy), isoProject(x + 1, y, z + 1, tile, ox, oy), isoProject(x + 1, y + 1, z + 1, tile, ox, oy), isoProject(x, y + 1, z + 1, tile, ox, oy)];
-      polys.push(`<polygon points="${pStr(left)}" fill="${color}" fill-opacity="0.72" stroke="#0f172a" stroke-width="0.8"/>`);
-    }
-    if (!grid.has(x + 1, y, z)) {
-      const right = [isoProject(x + 1, y, z, tile, ox, oy), isoProject(x + 1, y, z + 1, tile, ox, oy), isoProject(x + 1, y + 1, z + 1, tile, ox, oy), isoProject(x + 1, y + 1, z, tile, ox, oy)];
-      polys.push(`<polygon points="${pStr(right)}" fill="${color}" fill-opacity="0.52" stroke="#0f172a" stroke-width="0.8"/>`);
-    }
+    if (!grid.has(x, y + 1, z))
+      faces.push([track([isoProject(x, y+1, z, tile), isoProject(x+1, y+1, z, tile), isoProject(x+1, y+1, z+1, tile), isoProject(x, y+1, z+1, tile)]), color, "1.0"]);
+    if (!grid.has(x, y, z + 1))
+      faces.push([track([isoProject(x, y, z+1, tile), isoProject(x+1, y, z+1, tile), isoProject(x+1, y+1, z+1, tile), isoProject(x, y+1, z+1, tile)]), color, "0.72"]);
+    if (!grid.has(x + 1, y, z))
+      faces.push([track([isoProject(x+1, y, z, tile), isoProject(x+1, y, z+1, tile), isoProject(x+1, y+1, z+1, tile), isoProject(x+1, y+1, z, tile)]), color, "0.52"]);
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#0f172a"/>${polys.join("")}</svg>`;
+  if (!faces.length) return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100"></svg>`;
+  const vx = (minX - padding).toFixed(1), vy = (minY - padding).toFixed(1);
+  const vw = (maxX - minX + 2 * padding).toFixed(1), vh = (maxY - minY + 2 * padding).toFixed(1);
+  const polys = faces.map(([pts, color, op]) =>
+    `<polygon points="${pts.map(([px, py]) => `${px.toFixed(1)},${py.toFixed(1)}`).join(" ")}" fill="${color}" fill-opacity="${op}" stroke="#0f172a" stroke-width="0.8"/>`
+  ).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${vw} ${vh}" width="${vw}" height="${vh}"><rect x="${vx}" y="${vy}" width="${vw}" height="${vh}" fill="#0f172a"/>${polys}</svg>`;
 }

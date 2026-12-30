@@ -1,4 +1,4 @@
-"""Regex bytecode VM comparing Recursive Backtracking vs Thompson NFA vs PikeVM (submatch capture)."""
+"""Regex bytecode VM comparing Backtracking vs iterative Thompson NFA vs iterative PikeVM (V2)."""
 from __future__ import annotations
 import json, pathlib
 from dataclasses import dataclass
@@ -13,9 +13,8 @@ class Inst:
 
 
 def compile_pathological_an(n: int) -> list[Inst]:
-    """Compile (a?){n}a{n} with outer capture group 0 -> classic Russ Cox benchmark."""
-    if n < 1:
-        raise ValueError("n must be >= 1")
+    if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+        raise ValueError("n must be a positive integer")
     prog: list[Inst] = [Inst("SAVE", x=0)]
     for _ in range(n):
         idx = len(prog)
@@ -29,14 +28,17 @@ def compile_pathological_an(n: int) -> list[Inst]:
 
 
 def run_backtrack(prog: list[Inst], text: str, max_steps: int = 50000) -> dict:
+    if not prog:
+        raise ValueError("Empty bytecode program")
     steps = 0
     n_text = len(text)
     stack: list[tuple[int, int]] = [(0, 0)]
+    eps_visited: set[tuple[int, int]] = set()
     while stack:
         pc, sp = stack.pop()
-        steps += 1
-        if steps > max_steps:
+        if steps >= max_steps:
             return {"matched": None, "steps": steps, "aborted_redos": True}
+        steps += 1
         inst = prog[pc]
         if inst.op == "CHAR":
             if sp < n_text and text[sp] == inst.ch:
@@ -45,9 +47,10 @@ def run_backtrack(prog: list[Inst], text: str, max_steps: int = 50000) -> dict:
             if sp < n_text:
                 stack.append((pc + 1, sp + 1))
         elif inst.op == "JMP":
-            stack.append((inst.x, sp))
+            if (pc, sp) not in eps_visited:
+                eps_visited.add((pc, sp))
+                stack.append((inst.x, sp))
         elif inst.op == "SPLIT":
-            # Push y first so x is explored first (leftmost-first)
             stack.append((inst.y, sp))
             stack.append((inst.x, sp))
         elif inst.op == "SAVE":
@@ -59,23 +62,27 @@ def run_backtrack(prog: list[Inst], text: str, max_steps: int = 50000) -> dict:
 
 
 def run_thompson(prog: list[Inst], text: str) -> dict:
+    if not prog:
+        raise ValueError("Empty bytecode program")
     steps = 0
-    def add_thread(tlist: list[int], seen: set[int], pc: int):
+    def add_thread(tlist: list[int], seen: set[int], start_pc: int):
         nonlocal steps
-        if pc in seen:
-            return
-        seen.add(pc)
-        steps += 1
-        inst = prog[pc]
-        if inst.op == "JMP":
-            add_thread(tlist, seen, inst.x)
-        elif inst.op == "SPLIT":
-            add_thread(tlist, seen, inst.x)
-            add_thread(tlist, seen, inst.y)
-        elif inst.op == "SAVE":
-            add_thread(tlist, seen, pc + 1)
-        else:
-            tlist.append(pc)
+        work = [start_pc]
+        while work:
+            pc = work.pop()
+            if pc in seen:
+                continue
+            seen.add(pc)
+            steps += 1
+            inst = prog[pc]
+            if inst.op == "JMP":
+                work.append(inst.x)
+            elif inst.op == "SPLIT":
+                work.append(inst.y); work.append(inst.x)
+            elif inst.op == "SAVE":
+                work.append(pc + 1)
+            else:
+                tlist.append(pc)
 
     clist: list[int] = []
     add_thread(clist, set(), 0)
@@ -88,31 +95,34 @@ def run_thompson(prog: list[Inst], text: str) -> dict:
             if (inst.op == "CHAR" and inst.ch == ch) or inst.op == "ANY":
                 add_thread(nlist, nseen, pc + 1)
         clist = nlist
-    matched = any(prog[pc].op == "MATCH" for pc in clist)
-    return {"matched": matched, "steps": steps}
+    return {"matched": any(prog[pc].op == "MATCH" for pc in clist), "steps": steps}
 
 
 def run_pikevm(prog: list[Inst], text: str, n_saves: int = 2) -> dict:
-    """PikeVM with leftmost-first submatch capture slots."""
+    if not prog:
+        raise ValueError("Empty bytecode program")
     steps = 0
-    def add_thread(tlist: list[tuple[int, tuple[int, ...]]], seen: set[int], pc: int, sp: int, saved: tuple[int, ...]):
+    def add_thread(tlist: list[tuple[int, tuple[int, ...]]], seen: set[int], start_pc: int, sp: int, init_saved: tuple[int, ...]):
         nonlocal steps
-        if pc in seen:
-            return
-        seen.add(pc)
-        steps += 1
-        inst = prog[pc]
-        if inst.op == "JMP":
-            add_thread(tlist, seen, inst.x, sp, saved)
-        elif inst.op == "SPLIT":
-            add_thread(tlist, seen, inst.x, sp, saved)
-            add_thread(tlist, seen, inst.y, sp, saved)
-        elif inst.op == "SAVE":
-            ns = list(saved)
-            ns[inst.x] = sp
-            add_thread(tlist, seen, pc + 1, sp, tuple(ns))
-        else:
-            tlist.append((pc, saved))
+        work = [(start_pc, init_saved)]
+        while work:
+            pc, saved = work.pop()
+            if pc in seen:
+                continue
+            seen.add(pc)
+            steps += 1
+            inst = prog[pc]
+            if inst.op == "JMP":
+                work.append((inst.x, saved))
+            elif inst.op == "SPLIT":
+                work.append((inst.y, saved)); work.append((inst.x, saved))
+            elif inst.op == "SAVE":
+                if not (0 <= inst.x < n_saves):
+                    raise ValueError(f"SAVE slot {inst.x} out of range [0, {n_saves})")
+                ns = list(saved); ns[inst.x] = sp
+                work.append((pc + 1, tuple(ns)))
+            else:
+                tlist.append((pc, saved))
 
     clist: list[tuple[int, tuple[int, ...]]] = []
     add_thread(clist, set(), 0, 0, tuple([-1] * n_saves))
@@ -136,10 +146,7 @@ def run_benchmark() -> list[dict]:
     for n in [6, 10, 14, 18]:
         prog = compile_pathological_an(n)
         s = "a" * n
-        bt = run_backtrack(prog, s, max_steps=50000)
-        th = run_thompson(prog, s)
-        pk = run_pikevm(prog, s)
-        rows.append({"n": n, "backtrack": bt, "thompson": th, "pikevm": pk})
+        rows.append({"n": n, "backtrack": run_backtrack(prog, s, 50000), "thompson": run_thompson(prog, s), "pikevm": run_pikevm(prog, s)})
     return rows
 
 
