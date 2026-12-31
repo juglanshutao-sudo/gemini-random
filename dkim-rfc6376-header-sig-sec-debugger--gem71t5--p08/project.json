@@ -1,0 +1,48 @@
+{
+  "slot": "P08",
+  "project_id": "dkim-rfc6376-header-sig-sec-debugger--gem71t5--p08",
+  "batch_id": "20261231-gem-71t5",
+  "name": "DKIM (RFC 6376) 邮件签名头与 DNS 公钥策略离线审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯本地零外联 DKIM-Signature 头部与 DNS TXT 公钥策略审计器，检测 RFC 8301 弃用的 rsa-sha1、重复标签覆盖绕过、非数字/截断风险 l=、未覆盖 From/Subject/Date、过期 x=、Ed25519 密钥长度异常、算法与公钥类型双向失配、空吊销公钥与测试标志 t=y。",
+  "references": [
+    {
+      "title": "IETF RFC 6376 — DomainKeys Identified Mail (DKIM) Signatures",
+      "url": "https://datatracker.ietf.org/doc/html/rfc6376"
+    },
+    {
+      "title": "IETF RFC 8301 — Cryptographic Algorithm and Key Usage Update to DKIM",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8301"
+    },
+    {
+      "title": "IETF RFC 8463 — A New Cryptographic Signature Method for DKIM (Ed25519-SHA256)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8463"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,120 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出 DNS TXT 解析未检查重复标签 dups（存在重复 p= 绕过吊销检测风险）、缺少 Ed25519 公钥长度校验、缺少 rsa-* 对非 rsa 公钥的反向失配检查及 l= 非数字/畸形分段告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 DNS TXT 解析中启用 dups 与 malformed 检查，新增 Ed25519 32B 长度校验、rsa-* 与 k= 反向失配检测及 l= 纯数字校验；Node VM 边界回归测试全通过。"
+    }
+  ],
+  "official_verdict": null
+}

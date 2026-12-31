@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Talbot's Curve 塔尔博特负垂足曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Talbot's Curve 塔尔博特负垂足曲线交互工作室</h1>
+<div class="sub">椭圆负垂足曲线：x(t)=(a²+f²sin²t)cos t/a，y(t)=(a²−2f²+f²sin²t)sin t/b，f²=a²−b²（e&gt;1/√2 时出现 4 个尖点与自交）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 1.5)">无尖点 e=0.66</button>
+      <button onclick="setPreset(2.0, 1.0)">经典 4 尖点 e=0.87</button>
+      <button onclick="setPreset(2.0, 0.7)">强自交 e=0.94</button>
+    </div>
+    <div><label>半长轴 a <span id="va">2.00</span></label><input id="sa" type="range" min="1.2" max="2.6" step="0.05" value="2.0"></div>
+    <div><label>半短轴 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.6" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>参数角 t (deg) <span id="vt">40</span></label><input id="st" type="range" min="0" max="360" step="1" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function talbotPt(t, a, b) {
+  const f2 = a * a - b * b;
+  const st = Math.sin(t), ct = Math.cos(t), s2 = st * st;
+  const x = (a * a + f2 * s2) * ct / a;
+  const y = (a * a - 2 * f2 + f2 * s2) * st / b;
+  const dx = (-(a * a + f2 * s2) * st + 2 * f2 * st * ct * ct) / a;
+  const dy = ((a * a - 2 * f2 + f2 * s2) * ct + 2 * f2 * s2 * ct) / b;
+  const ddx = (-(a * a + f2 * s2) * ct - 6 * f2 * st * st * ct + 2 * f2 * ct * ct * ct) / a;
+  const ddy = (-(a * a - 2 * f2 + f2 * s2) * st + 6 * f2 * st * ct * ct - 2 * f2 * st * st * st) / b;
+  const speed2 = dx * dx + dy * dy;
+  const kappa = speed2 > 1e-12 ? Math.abs(dx * ddy - dy * ddx) / Math.pow(speed2, 1.5) : Infinity;
+  return { x, y, dx, dy, kappa };
+}
+
+function exactSignedArea(a, b) {
+  const f2 = a * a - b * b;
+  return (Math.PI / (8 * a * b)) * (8 * a * a * b * b - f2 * f2);
+}
+
+function greenAreaNumeric(a, b, N = 2400) {
+  const dt = (2 * Math.PI) / N;
+  let s = 0;
+  for (let i = 0; i < N; i++) {
+    const p = talbotPt(i * dt, a, b);
+    s += p.x * p.dy - p.y * p.dx;
+  }
+  return 0.5 * s * dt;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b) { sa.value = a; sb.value = b; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = Math.min(parseFloat(sb.value), a - 0.05);
+  sb.value = b.toFixed(2);
+  const tDeg = parseFloat(st.value), t0 = (tDeg * Math.PI) / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = tDeg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  const pts = [];
+  let maxAbsX = a, maxAbsY = b;
+  for (let i = 0; i <= 720; i++) {
+    const p = talbotPt((2 * Math.PI * i) / 720, a, b);
+    pts.push(p);
+    maxAbsX = Math.max(maxAbsX, Math.abs(p.x));
+    maxAbsY = Math.max(maxAbsY, Math.abs(p.y));
+  }
+  const sc = Math.min((W * 0.44) / Math.max(maxAbsX, 1e-6), (H * 0.44) / Math.max(maxAbsY, 1e-6), 88);
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Reference base ellipse
+  ctx.strokeStyle = '#475569'; ctx.setLineDash([4, 4]); ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const th = (2 * Math.PI * i) / 360;
+    const [px, py] = toPx(a * Math.cos(th), b * Math.sin(th));
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+
+  // Talbot curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py] = toPx(pts[i].x, pts[i].y);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const p0 = talbotPt(t0, a, b);
+  const [px0, py0] = toPx(p0.x, p0.y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const e = Math.sqrt(Math.max(0, 1 - (b * b) / (a * a)));
+  const aEx = exactSignedArea(a, b), aNum = greenAreaNumeric(a, b);
+  const relErr = Math.abs(aEx - aNum) / Math.max(1e-12, Math.abs(aEx));
+  met.textContent =
+    `离心率 e = ${e.toFixed(4)} (${e > Math.SQRT1_2 ? '4 尖点自交区' : '光滑无尖点区'})
+` +
+    `探针点: (${p0.x.toFixed(4)}, ${p0.y.toFixed(4)})
+` +
+    `解析曲率 κ = ${Number.isFinite(p0.kappa) ? p0.kappa.toFixed(4) : '∞ (尖点)'}
+` +
+    `精确有向面积(含负定向自交环): ${aEx.toFixed(6)}
+` +
+    `Green 积分面积: ${aNum.toFixed(6)}
+` +
+    `相对误差: ${relErr.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
