@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 9530 Content-Digest &amp; Repr-Digest Integrity Debugger</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --tx:#e6edf3; --mut:#8b949e; --ok:#3fb950; --warn:#d29922; --err:#f85149; --acc:#58a6ff; }
+  body { margin:0; font-family:ui-sans-serif,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--tx); padding:20px; line-height:1.5; }
+  .wrap { max-width:980px; margin:0 auto; }
+  h1 { font-size:1.45rem; margin:0 0 6px; }
+  p.sub { color:var(--mut); margin:0 0 18px; font-size:0.92rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:780px){ .grid{ grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-weight:600; font-size:0.86rem; margin-bottom:6px; color:#c9d1d9; }
+  textarea, input, select { width:100%; box-sizing:border-box; background:#0d1117; color:var(--tx); border:1px solid var(--bd); border-radius:6px; padding:9px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.84rem; }
+  textarea { min-height:84px; resize:vertical; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  button { background:#21262d; color:var(--tx); border:1px solid var(--bd); border-radius:6px; padding:7px 12px; cursor:pointer; font-size:0.84rem; }
+  button.primary { background:#1f6feb; border-color:#388bfd; }
+  button:hover { filter:brightness(1.12); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700; margin-right:6px; }
+  .ok { background:rgba(63,185,80,.18); color:var(--ok); }
+  .warn { background:rgba(210,153,34,.18); color:var(--warn); }
+  .err { background:rgba(248,81,73,.18); color:var(--err); }
+  table { width:100%; border-collapse:collapse; font-size:0.84rem; margin-top:8px; }
+  th, td { text-align:left; border-bottom:1px solid var(--bd); padding:8px 6px; vertical-align:top; word-break:break-all; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; background:#0d1117; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RFC 9530 Content-Digest &amp; Repr-Digest Integrity Debugger</h1>
+  <p class="sub">Parses RFC 8941 Structured Fields Dictionary syntax for <code>Content-Digest</code>, <code>Repr-Digest</code>, and <code>Want-Content-Digest</code>, verifies pure-JS SHA-256 digests against payload bytes, and flags deprecated algorithms.</p>
+
+  <div class="grid">
+    <div class="card">
+      <label for="headerInput">Content-Digest / Repr-Digest Header Value</label>
+      <textarea id="headerInput">sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:</textarea>
+      <label for="wantInput" style="margin-top:10px;">Want-Content-Digest / Want-Repr-Digest (Optional)</label>
+      <input id="wantInput" value="sha-256=10, sha-512=5, md5=0" />
+    </div>
+    <div class="card">
+      <label for="payloadInput">HTTP Representation / Content Payload (UTF-8)</label>
+      <textarea id="payloadInput">{"hello": "world"}</textarea>
+      <div class="btns">
+        <button class="primary" id="btnVerify">Verify &amp; Audit</button>
+        <button id="btnGen">Generate SHA-256 Header</button>
+        <button id="btnPresetRfc">RFC 9530 Example</button>
+        <button id="btnPresetWeak">Deprecated MD5/SHA-1</button>
+        <button id="btnPresetBad">Malformed Syntax</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="summary"></div>
+    <div id="results"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+// Pure-JS SHA-256 (FIPS 180-4) operating on UTF-8 bytes
+function utf8Bytes(str) {
+  const out = [];
+  for (let i = 0; i < str.length; i++) {
+    let cp = str.charCodeAt(i);
+    if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < str.length) {
+      const lo = str.charCodeAt(++i);
+      cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+    }
+    if (cp < 0x80) out.push(cp);
+    else if (cp < 0x800) out.push(0xC0 | (cp >> 6), 0x80 | (cp & 0x3F));
+    else if (cp < 0x10000) out.push(0xE0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F));
+    else out.push(0xF0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3F), 0x80 | ((cp >> 6) & 0x3F), 0x80 | (cp & 0x3F));
+  }
+  return new Uint8Array(out);
+}
+
+const K256 = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+]);
+
+function sha256Bytes(bytes) {
+  const l = bytes.length;
+  const bitLenHi = Math.floor((l * 8) / 0x100000000);
+  const bitLenLo = (l * 8) >>> 0;
+  const padLen = ((l + 9 + 63) & ~63);
+  const buf = new Uint8Array(padLen);
+  buf.set(bytes);
+  buf[l] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(padLen - 8, bitLenHi, false);
+  dv.setUint32(padLen - 4, bitLenLo, false);
+
+  let h0=0x6a09e667, h1=0xbb67ae85, h2=0x3c6ef372, h3=0xa54ff53a;
+  let h4=0x510e527f, h5=0x9b05688c, h6=0x1f83d9ab, h7=0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < padLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i-15] >>> 7) | (w[i-15] << 25)) ^ ((w[i-15] >>> 18) | (w[i-15] << 14)) ^ (w[i-15] >>> 3);
+      const s1 = ((w[i-2] >>> 17) | (w[i-2] << 15)) ^ ((w[i-2] >>> 19) | (w[i-2] << 13)) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let a=h0, b=h1, c=h2, d=h3, e=h4, f=h5, g=h6, h=h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K256[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0=(h0+a)>>>0; h1=(h1+b)>>>0; h2=(h2+c)>>>0; h3=(h3+d)>>>0;
+    h4=(h4+e)>>>0; h5=(h5+f)>>>0; h6=(h6+g)>>>0; h7=(h7+h)>>>0;
+  }
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  [h0,h1,h2,h3,h4,h5,h6,h7].forEach((v, i) => odv.setUint32(i * 4, v, false));
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let res = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i], b = i+1 < bytes.length ? bytes[i+1] : 0, c = i+2 < bytes.length ? bytes[i+2] : 0;
+    const tri = (a << 16) | (b << 8) | c;
+    res += chars[(tri >> 18) & 63] + chars[(tri >> 12) & 63] +
+           (i+1 < bytes.length ? chars[(tri >> 6) & 63] : "=") +
+           (i+2 < bytes.length ? chars[tri & 63] : "=");
+  }
+  return res;
+}
+
+const ALGO_STATUS = {
+  "sha-256": { status: "ACTIVE", bytes: 32, note: "Recommended cryptographic hash (RFC 9530)." },
+  "sha-512": { status: "ACTIVE", bytes: 64, note: "Recommended cryptographic hash (RFC 9530)." },
+  "blake2b-256": { status: "ACTIVE", bytes: 32, note: "Active cryptographic hash (IANA)." },
+  "blake2b-512": { status: "ACTIVE", bytes: 64, note: "Active cryptographic hash (IANA)." },
+  "md5": { status: "DEPRECATED", bytes: 16, note: "Cryptographically broken (collision attacks); do not use for security." },
+  "sha": { status: "DEPRECATED", bytes: 20, note: "SHA-1 is cryptographically broken; migrate to sha-256 or sha-512." },
+  "adler32": { status: "NON_CRYPTO", bytes: 4, note: "Non-cryptographic checksum only; no tamper resistance." },
+  "crc32c": { status: "NON_CRYPTO", bytes: 4, note: "Non-cryptographic checksum only; no tamper resistance." },
+  "unixsum": { status: "DEPRECATED", bytes: null, note: "Legacy non-cryptographic checksum." },
+  "unixcksum": { status: "DEPRECATED", bytes: null, note: "Legacy non-cryptographic checksum." }
+};
+
+function parseDigestDictionary(raw) {
+  const entries = [];
+  const errors = [];
+  const trimmed = raw.trim();
+  if (!trimmed) return { entries, errors: ["Empty header value."] };
+  const parts = trimmed.split(",");
+  const seen = new Set();
+  for (const part of parts) {
+    const item = part.trim();
+    if (!item) { errors.push("Trailing or empty comma-separated member."); continue; }
+    const m = item.match(/^([a-z*][a-z0-9_.*-]*)=:([A-Za-z0-9+/=]*):(?:;[^,]*)?$/);
+    if (!m) {
+      errors.push(`Invalid RFC 8941 Byte Sequence dictionary member: ${item}`);
+      continue;
+    }
+    const algo = m[1], b64 = m[2];
+    if (seen.has(algo)) errors.push(`Duplicate algorithm key '${algo}' (RFC 8941 last-wins, ambiguous in practice).`);
+    seen.add(algo);
+    if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(b64)) {
+      errors.push(`Malformed base64 padding for '${algo}'.`);
+      continue;
+    }
+    const pad = b64.endsWith("==") ? 2 : (b64.endsWith("=") ? 1 : 0);
+    const byteLen = Math.floor((b64.length * 3) / 4) - pad;
+    entries.push({ algo, b64, byteLen });
+  }
+  return { entries, errors };
+}
+
+function parseWantHeader(raw) {
+  const prefs = [];
+  const errors = [];
+  if (!raw.trim()) return { prefs, errors };
+  for (const part of raw.split(",")) {
+    const item = part.trim();
+    if (!item) continue;
+    const m = item.match(/^([a-z*][a-z0-9_.*-]*)=(\d+)(?:;[^,]*)?$/);
+    if (!m) { errors.push(`Invalid Want-*-Digest member: ${item}`); continue; }
+    const pref = parseInt(m[2], 10);
+    if (pref < 0 || pref > 10) errors.push(`Preference for '${m[1]}' must be integer 0..10 (got ${pref}).`);
+    prefs.push({ algo: m[1], pref });
+  }
+  return { prefs, errors };
+}
+
+function auditDigest(headerRaw, payloadStr, wantRaw) {
+  const parsed = parseDigestDictionary(headerRaw);
+  const want = parseWantHeader(wantRaw || "");
+  const expectedSha256 = bytesToBase64(sha256Bytes(utf8Bytes(payloadStr)));
+  const rows = [];
+  let hasError = parsed.errors.length > 0 || want.errors.length > 0;
+  let hasWarn = false;
+
+  for (const e of parsed.entries) {
+    const meta = ALGO_STATUS[e.algo] || { status: "UNKNOWN", bytes: null, note: "Unregistered or custom algorithm." };
+    let match = "N/A";
+    let sev = "ok";
+    if (meta.bytes && e.byteLen !== meta.bytes) {
+      match = `LENGTH MISMATCH (${e.byteLen}B != ${meta.bytes}B)`;
+      sev = "err"; hasError = true;
+    } else if (e.algo === "sha-256") {
+      if (e.b64 === expectedSha256) { match = "VERIFIED MATCH"; }
+      else { match = `MISMATCH (expected :${expectedSha256}:)`; sev = "err"; hasError = true; }
+    }
+    if (meta.status === "DEPRECATED" || meta.status === "NON_CRYPTO" || meta.status === "UNKNOWN") {
+      if (sev === "ok") sev = "warn";
+      hasWarn = true;
+    }
+    rows.push({ algo: e.algo, status: meta.status, byteLen: e.byteLen, match, sev, note: meta.note });
+  }
+  const sentAlgos = new Set(parsed.entries.map(e => e.algo));
+  for (const w of want.prefs) {
+    if (w.pref === 0 && sentAlgos.has(w.algo)) {
+      want.errors.push(`Algorithm '${w.algo}' was sent despite Want-*-Digest preference 0 (disallowed).`);
+      hasError = true;
+    }
+  }
+  const desired = want.prefs.filter(w => w.pref > 0);
+  if (desired.length > 0 && parsed.entries.length > 0 && !desired.some(w => sentAlgos.has(w.algo))) {
+    want.errors.push(`None of the requested Want-*-Digest algorithms (${desired.map(d => d.algo).join(", ")}) were provided.`);
+    hasWarn = true;
+  }
+  return { parsed, want, expectedSha256, rows, hasError, hasWarn };
+}
+
+if (typeof document !== "undefined") {
+  const hIn = document.getElementById("headerInput");
+  const wIn = document.getElementById("wantInput");
+  const pIn = document.getElementById("payloadInput");
+  const sumEl = document.getElementById("summary");
+  const resEl = document.getElementById("results");
+
+  function render() {
+    const out = auditDigest(hIn.value, pIn.value, wIn.value);
+    const badge = out.hasError ? '<span class="badge err">FAIL</span>' :
+                  (out.hasWarn ? '<span class="badge warn">WARN</span>' : '<span class="badge ok">PASS</span>');
+    sumEl.innerHTML = `${badge} Computed <code>sha-256=:${escHtml(out.expectedSha256)}:</code>`;
+    let html = "";
+    const allErrs = out.parsed.errors.concat(out.want.errors);
+    if (allErrs.length) {
+      html += "<ul>" + allErrs.map(e => `<li style="color:var(--err)">${escHtml(e)}</li>`).join("") + "</ul>";
+    }
+    if (out.rows.length) {
+      html += "<table><thead><tr><th>Algorithm</th><th>Registry Status</th><th>Bytes</th><th>Verification</th><th>Notes</th></tr></thead><tbody>";
+      for (const r of out.rows) {
+        html += `<tr><td><code>${escHtml(r.algo)}</code></td><td><span class="badge ${r.sev}">${escHtml(r.status)}</span></td><td>${r.byteLen}</td><td>${escHtml(r.match)}</td><td>${escHtml(r.note)}</td></tr>`;
+      }
+      html += "</tbody></table>";
+    }
+    resEl.innerHTML = html;
+  }
+
+  document.getElementById("btnVerify").addEventListener("click", render);
+  document.getElementById("btnGen").addEventListener("click", () => {
+    const b64 = bytesToBase64(sha256Bytes(utf8Bytes(pIn.value)));
+    hIn.value = `sha-256=:${b64}:`;
+    render();
+  });
+  document.getElementById("btnPresetRfc").addEventListener("click", () => {
+    pIn.value = '{"hello": "world"}';
+    hIn.value = 'sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:';
+    wIn.value = 'sha-256=10, sha-512=5';
+    render();
+  });
+  document.getElementById("btnPresetWeak").addEventListener("click", () => {
+    pIn.value = '{"hello": "world"}';
+    hIn.value = 'md5=:1B2M2Y8AsgTpgAmY7PhCfg==:, sha=:2jmj7l5rSw0yVb/vlWAYkK/YBwk=:';
+    wIn.value = 'md5=10, sha=5';
+    render();
+  });
+  document.getElementById("btnPresetBad").addEventListener("click", () => {
+    hIn.value = 'sha-256=not_a_byte_sequence, SHA-256=:abc:';
+    wIn.value = 'sha-256=99';
+    render();
+  });
+  render();
+}
+</script>
+</body>
+</html>

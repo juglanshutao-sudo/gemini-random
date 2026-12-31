@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Yajisan-Kazusan 4×4 — 箭头涂黑谎言谜题实验室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#3fb950;--warn:#f85149;--border:#30363d;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px;gap:12px}
+  h1{margin:0;font-size:20px;color:var(--accent)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);padding:7px 12px;border-radius:6px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:repeat(4,86px);gap:4px;background:#090c10;padding:8px;border:1px solid var(--border);border-radius:10px}
+  .cell{width:86px;height:86px;background:#1f2630;border:1px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;font:bold 20px ui-monospace,monospace;cursor:pointer;user-select:none}
+  .cell.shaded{background:#090c10;color:#484f58;border-color:#58a6ff}
+  .status{background:var(--panel);border:1px solid var(--border);padding:10px 16px;border-radius:8px;min-width:350px;text-align:center}
+  .ok{color:var(--accent);font-weight:600}
+  .err{color:var(--warn)}
+  .rules{max-width:520px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+  <h1>Yajisan-Kazusan 4×4 箭头涂黑谜题</h1>
+  <div class="bar">
+    <button id="b1">关卡 YK-1 (含 2 谎言格)</button>
+    <button id="b2">关卡 YK-2 (含 2 谎言格)</button>
+    <button id="bClear">清空涂黑</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="status" id="st">点击格子切换涂黑/留白。</div>
+  <div class="rules">规则：涂黑格不可相邻，所有白格必须四连通；保留为白色的箭头数字必须精确等于箭头所指方向的涂黑格数量，被涂黑的箭头线索则自动失效（可说谎）。</div>
+<script>
+const ARROWS = { U:"↑", D:"↓", L:"←", R:"→" };
+const PUZZLES = {
+  "YK-1": {
+    name: "YK-1: Two Lying Clues (4x4)",
+    clues: {
+      "0,0": ["R", 1], "0,1": ["D", 0], "0,3": ["D", 1],
+      "1,0": ["R", 2], "1,1": ["D", 0], "1,2": ["D", 1],
+      "2,0": ["D", 1], "2,2": ["L", 2], "2,3": ["L", 1],
+      "3,1": ["R", 1], "3,2": ["U", 2]
+    },
+    solution: [2, 4, 10, 12, 15]
+  },
+  "YK-2": {
+    name: "YK-2: Corner Connectivity Trap (4x4)",
+    clues: {
+      "0,0": ["R", 1], "0,1": ["D", 2], "0,2": ["D", 0], "0,3": ["L", 1],
+      "1,0": ["D", 1], "1,1": ["R", 1], "1,2": ["D", 0],
+      "2,0": ["R", 1], "2,1": ["R", 2], "2,2": ["D", 0], "2,3": ["L", 1],
+      "3,1": ["R", 1], "3,2": ["U", 0]
+    },
+    solution: [1, 7, 9, 12, 15]
+  }
+};
+let cur = "YK-1", shaded = new Set();
+const gridEl = document.getElementById("grid"), st = document.getElementById("st");
+
+function countDir(r, c, d) {
+  const [dr, dc] = {U:[-1,0],D:[1,0],L:[0,-1],R:[0,1]}[d];
+  let cnt = 0, nr = r+dr, nc = c+dc;
+  while (nr>=0 && nr<4 && nc>=0 && nc<4) {
+    if (shaded.has(`${nr},${nc}`)) cnt++;
+    nr += dr; nc += dc;
+  }
+  return cnt;
+}
+function check() {
+  const puz = PUZZLES[cur];
+  let adj = false;
+  for (const k of shaded) {
+    const [r, c] = k.split(",").map(Number);
+    if (shaded.has(`${r+1},${c}`) || shaded.has(`${r},${c+1}`)) adj = true;
+  }
+  const whites = [];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (!shaded.has(`${r},${c}`)) whites.push(`${r},${c}`);
+  let connected = false;
+  if (whites.length > 0) {
+    const q = [whites[0]], seen = new Set([whites[0]]);
+    while (q.length) {
+      const [r,c] = q.shift().split(",").map(Number);
+      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nk = `${r+dr},${c+dc}`;
+        if (r+dr>=0 && r+dr<4 && c+dc>=0 && c+dc<4 && !shaded.has(nk) && !seen.has(nk)) { seen.add(nk); q.push(nk); }
+      }
+    }
+    connected = seen.size === whites.length;
+  }
+  let badClues = 0;
+  for (const [k, [d, num]] of Object.entries(puz.clues)) {
+    if (!shaded.has(k)) {
+      const [r, c] = k.split(",").map(Number);
+      if (countDir(r, c, d) !== num) badClues++;
+    }
+  }
+  if (!adj && connected && badClues === 0) {
+    st.innerHTML = `<span class="ok">✓ 恭喜通关 ${cur}！无相邻黑格、白格连通且全部白格线索准确。</span>`;
+  } else {
+    st.innerHTML = `相邻黑格: <span class="${adj?'err':''}">${adj?'违规':'正常'}</span> ｜ 白格连通: <span class="${!connected?'err':''}">${connected?'是':'否'}</span> ｜ 未满足白格线索: <span class="${badClues?'err':''}">${badClues}</span>`;
+  }
+}
+function render() {
+  const puz = PUZZLES[cur];
+  gridEl.innerHTML = "";
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    const k = `${r},${c}`;
+    const div = document.createElement("div");
+    div.className = "cell" + (shaded.has(k) ? " shaded" : "");
+    if (puz.clues[k]) div.textContent = `${puz.clues[k][1]}${ARROWS[puz.clues[k][0]]}`;
+    div.onclick = () => { if (shaded.has(k)) shaded.delete(k); else shaded.add(k); render(); };
+    gridEl.appendChild(div);
+  }
+  check();
+}
+document.getElementById("b1").onclick = () => { cur="YK-1"; shaded.clear(); render(); };
+document.getElementById("b2").onclick = () => { cur="YK-2"; shaded.clear(); render(); };
+document.getElementById("bClear").onclick = () => { shaded.clear(); render(); };
+document.getElementById("bSolve").onclick = () => { shaded = new Set(PUZZLES[cur].solution.map(i => `${Math.floor(i/4)},${i%4}`)); render(); };
+render();
+</script>
+</body>
+</html>
