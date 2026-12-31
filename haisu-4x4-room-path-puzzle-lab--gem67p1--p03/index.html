@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Haisu 4×4 房间重入哈密顿路径谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; text-align: center; max-width: 680px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 2px; background: #020617; padding: 8px; border-radius: 10px; border: 2px solid #475569; }
+  .cell { width: 72px; height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 1.05rem; cursor: pointer; user-select: none; box-sizing: border-box; position: relative; }
+  .cell.visited { outline: 3px solid #38bdf8; outline-offset: -4px; }
+  .step { font-size: 0.72rem; color: #fbbf24; position: absolute; top: 3px; right: 5px; }
+  #msg { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.86rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Haisu 4×4 房间重入哈密顿路径谜题实验室</h1>
+<div class="sub">从 S 出发正交走遍全部 16 格到达 G；经过带数字 k 的格子时，必须是第 k 次进入其所在房间。内置 2 关经 Python 穷举均严格唯一解。</div>
+<div class="bar">
+  <button onclick="loadPz(0)">关卡 HS-1</button>
+  <button onclick="loadPz(1)">关卡 HS-2</button>
+  <button class="sec" onclick="undo()">撤回一步</button>
+  <button class="sec" onclick="resetPz()">重置</button>
+  <button class="sec" onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const ROOM_COLORS = ["#1e3a5f", "#3b2f4a", "#1f3d36", "#4a3326", "#2e364d"];
+const PUZZLES = [
+  { name: "HS-1", rooms: [0,0,1,1, 0,2,2,1, 3,2,2,1, 3,3,4,4], start: 0, goal: 14, clues: {6:2, 9:2}, sol: [0,1,5,4,8,12,13,9,10,6,2,3,7,11,15,14] },
+  { name: "HS-2", rooms: [0,0,0,1, 2,2,0,1, 2,3,3,1, 4,4,3,3], start: 12, goal: 2, clues: {7:1, 13:2}, sol: [12,8,4,0,1,5,6,10,9,13,14,15,11,7,3,2] }
+];
+let cur = 0, path = [];
+
+function checkPath(pz, p) {
+  if (p.length === 0 || p[0] !== pz.start) return "路径必须从 S 开始";
+  const seen = new Set(p);
+  if (seen.size !== p.length) return "路径不能重复经过同一格子";
+  for (let i = 1; i < p.length; i++) {
+    const [r1, c1] = [Math.floor(p[i-1]/4), p[i-1]%4], [r2, c2] = [Math.floor(p[i]/4), p[i]%4];
+    if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return "相邻步必须正交连通";
+  }
+  const rv = {};
+  let prev = -1;
+  for (const u of p) {
+    const rm = pz.rooms[u];
+    if (rm !== prev) { rv[rm] = (rv[rm] || 0) + 1; prev = rm; }
+    if (u in pz.clues && pz.clues[u] !== rv[rm]) return `格 ${u} 要求第 ${pz.clues[u]} 次进入房间，当前为第 ${rv[rm]} 次`;
+  }
+  if (p.length < 16) return `进行中：已走 ${p.length}/16 格`;
+  if (p[15] !== pz.goal) return "第 16 步必须到达终点 G";
+  return "OK";
+}
+
+function loadPz(i) { cur = i; path = [PUZZLES[cur].start]; render(); }
+function resetPz() { path = [PUZZLES[cur].start]; render(); }
+function undo() { if (path.length > 1) { path.pop(); render(); } }
+function showSol() { path = PUZZLES[cur].sol.slice(); render(); }
+
+function clickCell(idx) {
+  const last = path[path.length - 1];
+  const [r1, c1] = [Math.floor(last/4), last%4], [r2, c2] = [Math.floor(idx/4), idx%4];
+  if (path.length > 1 && idx === path[path.length - 2]) { path.pop(); render(); return; }
+  if (Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1 && !path.includes(idx)) {
+    path.push(idx); render();
+  }
+}
+
+function render() {
+  const pz = PUZZLES[cur];
+  const g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const pos = path.indexOf(i);
+    d.className = "cell" + (pos >= 0 ? " visited" : "");
+    d.style.background = ROOM_COLORS[pz.rooms[i] % ROOM_COLORS.length];
+    let lbl = "";
+    if (i === pz.start) lbl = "S";
+    else if (i === pz.goal) lbl = "G";
+    else if (i in pz.clues) lbl = String(pz.clues[i]);
+    d.innerHTML = (pos >= 0 ? `<span class="step">${pos + 1}</span>` : "") + `<span>${lbl}</span>`;
+    d.onclick = () => clickCell(i);
+    g.appendChild(d);
+  }
+  const st = checkPath(pz, path);
+  document.getElementById("msg").textContent = st === "OK" ? `✓ ${pz.name} 通关！（严格唯一解）` : st;
+}
+loadPz(0);
+</script>
+</body>
+</html>

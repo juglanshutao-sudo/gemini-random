@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sinusoidal Spiral 正弦螺线极坐标曲线族交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 9px; cursor: pointer; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Sinusoidal Spiral 正弦螺线极坐标曲线族交互工作室</h1>
+<div class="sub">Maclaurin (1718) 极坐标族：rⁿ = aⁿ·cos(nθ)（统一圆 n=1、心形线 n=1/2、双纽线 n=2、抛物线 n=−1/2、等轴双曲线 n=−2）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 1.4, 15)">双纽线 n=2</button>
+      <button onclick="setPreset(0.5, 1.2, 40)">心形线 n=0.5</button>
+      <button onclick="setPreset(1.0, 1.5, 25)">圆 n=1</button>
+      <button onclick="setPreset(-0.5, 0.9, 30)">抛物线 n=-0.5</button>
+      <button onclick="setPreset(-2.0, 1.1, 15)">双曲线 n=-2</button>
+    </div>
+    <div>
+      <label>指数 n <span id="vn">2.00</span></label>
+      <input id="sn" type="range" min="-2.0" max="3.0" step="0.25" value="2.0">
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.40</span></label>
+      <input id="sa" type="range" min="0.6" max="2.0" step="0.05" value="1.4">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">15</span></label>
+      <input id="st" type="range" min="-40" max="40" step="1" value="15">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Sinusoidal Spiral: r(theta) = a * (cos(n * theta))^(1/n) where cos(n*theta) > 0
+function spiralR(theta, n, a) {
+  if (Math.abs(n) < 1e-9) return a;
+  const c = Math.cos(n * theta);
+  if (c <= 1e-12) return null;
+  return a * Math.pow(c, 1.0 / n);
+}
+
+// Exact analytical polar curvature for r^n = a^n cos(n*theta):
+// kappa(theta) = |n + 1| / a * (cos(n*theta))^(1 - 1/n)
+function exactCurvature(theta, n, a) {
+  if (Math.abs(n) < 1e-9) return 1.0 / a;
+  const c = Math.cos(n * theta);
+  if (c <= 1e-12) return null;
+  return Math.abs(n + 1.0) / a * Math.pow(c, 1.0 - 1.0 / n);
+}
+
+// Numerical polar curvature via central differences on r(theta)
+function numericCurvature(theta, n, a) {
+  const h = 1e-5;
+  const r0 = spiralR(theta, n, a), rp = spiralR(theta + h, n, a), rm = spiralR(theta - h, n, a);
+  if (r0 === null || rp === null || rm === null) return null;
+  const dr = (rp - rm) / (2 * h);
+  const d2r = (rp - 2 * r0 + rm) / (h * h);
+  const num = Math.abs(r0 * r0 + 2 * dr * dr - r0 * d2r);
+  const den = Math.pow(r0 * r0 + dr * dr, 1.5);
+  return den > 1e-14 ? num / den : 0;
+}
+
+// Single-lobe area for n > 0: A = (a^2 / 2) * integral_{-pi/(2n)}^{pi/(2n)} cos(n*t)^(2/n) dt
+function lobeAreaSimpson(n, a, N = 2000) {
+  if (n <= 0) return null;
+  const half = Math.PI / (2 * n);
+  const h = (2 * half) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = -half + i * h;
+    const c = Math.max(0, Math.cos(n * t));
+    const f = Math.pow(c, 2.0 / n);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return 0.5 * a * a * (h / 3) * sum;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sn = document.getElementById('sn'), sa = document.getElementById('sa'), st = document.getElementById('st');
+const vn = document.getElementById('vn'), va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(n, a, deg) {
+  sn.value = n; sa.value = a; st.value = deg; draw();
+}
+
+function draw() {
+  let n = parseFloat(sn.value);
+  if (Math.abs(n) < 0.1) n = 0.25;
+  const a = parseFloat(sa.value);
+  const deg = parseFloat(st.value);
+  const th0 = deg * Math.PI / 180;
+  vn.textContent = n.toFixed(2); va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5, scale = 135;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot real branches over theta in [-pi, pi]
+  ctx.fillStyle = '#38bdf8';
+  const M = 2400;
+  for (let i = 0; i <= M; i++) {
+    const th = -Math.PI + (2 * Math.PI * i) / M;
+    const r = spiralR(th, n, a);
+    if (r !== null && r < 4.5) {
+      const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+      ctx.fillRect(px - 1, py - 1, 2.2, 2.2);
+    }
+  }
+
+  const r0 = spiralR(th0, n, a);
+  let probeTxt = '探针极角超出主叶定义域 (cos(nθ)≤0)';
+  if (r0 !== null) {
+    const [px, py] = toPx(r0 * Math.cos(th0), r0 * Math.sin(th0));
+    ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const ke = exactCurvature(th0, n, a), kn = numericCurvature(th0, n, a);
+    const res = Math.abs(Math.pow(r0, n) - Math.pow(a, n) * Math.cos(n * th0));
+    probeTxt = `r(θ₀) = ${r0.toFixed(5)}\n解析曲率 κ = ${ke.toFixed(5)}\n数值曲率 κ = ${kn !== null ? kn.toFixed(5) : 'N/A'}\n曲率偏差 = ${kn !== null ? Math.abs(ke - kn).toExponential(2) : 'N/A'}\n方程残差 |rⁿ-aⁿcos(nθ)| = ${res.toExponential(2)}`;
+  }
+  const area = lobeAreaSimpson(n, a);
+  met.textContent = `参数: n = ${n.toFixed(2)}, a = ${a.toFixed(2)}\n${probeTxt}\n单叶闭合面积 (n>0): ${area !== null ? area.toFixed(5) : '无界分支'}`;
+}
+
+sn.addEventListener('input', draw); sa.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

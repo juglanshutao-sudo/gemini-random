@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "kimai-env-timetrack-sec-auditor--gem67p1--p07",
+  "batch_id": "20261231-gem-67p1",
+  "name": "Kimai 工时追踪系统 .env 零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_kimai.py",
+  "summary": "面向 Symfony 开源工时与计费系统 Kimai 的零依赖 Python .env/.env.local 安全审计 CLI，检测 APP_ENV=dev/APP_DEBUG、默认 APP_SECRET、DATABASE_URL 弱口令与多参数 sslmode TLS 缺失、通配符 TRUSTED_PROXIES/TRUSTED_HOSTS、明文或跳过校验证书的 MAILER_DSN、宽泛 CORS、弱 Cookie 及残留 ADMINPASS。",
+  "references": [
+    {
+      "title": "Kimai Official Repository & Production Installation Guide",
+      "url": "https://github.com/kimai/kimai"
+    },
+    {
+      "title": "Symfony Security & Trusted Proxies Documentation",
+      "url": "https://symfony.com/doc/current/deployment/proxies.html"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,056 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：建议检查 DATABASE_URL 中所有重复 sslmode 参数、按逗号拆分 TRUSTED_PROXIES 并覆盖 ::/0、对任意端口的远程明文 smtp:// 告警，并在 KIMAI-008 报告精确触发键名。"
+    },
+    {
+      "stage": "V3",
+      "summary": "全部落地 4 项修复并通过 --self-test（insecure=10, hardened=0）与重复 sslmode、::/0 代理、587 端口明文 smtp:// 回归测试。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Kimai 广泛用于咨询与研发团队工时计费，Docker 部署中常见残留初始 ADMINPASS、使用示例 APP_SECRET、通配符 TRUSTED_HOSTS 引发 Host 头注入以及 MAILER_DSN 关闭 verify_peer 风险，需标准化配置审计工具。"
+}
