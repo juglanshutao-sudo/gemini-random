@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Herugolf 4×4 递减步长高尔夫谜题实验室</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --line: #cbd5e1; --accent: #16a34a; --water: #bfdbfe; --ok: #15803d; --err: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); padding: 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; }
+  .sub { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  button, select { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 0.9rem; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .main-grid { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 720px) { .main-grid { grid-template-columns: 1fr; } }
+  .board-wrap { position: relative; width: 292px; height: 292px; }
+  .board { display: grid; grid-template-columns: repeat(4, 72px); grid-template-rows: repeat(4, 72px); border: 2px solid var(--ink); width: 292px; height: 292px; user-select: none; }
+  .cell { border: 1px solid #94a3b8; display: flex; align-items: center; justify-content: center; cursor: pointer; font-weight: 700; font-size: 1.1rem; position: relative; background: #f0fdf4; }
+  .cell.water { background: var(--water); color: #1e40af; }
+  .cell.target { box-shadow: inset 0 0 0 3px #f59e0b; }
+  .ball { width: 38px; height: 38px; border-radius: 50%; background: #fff; border: 2.5px solid #0f172a; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  .hole { width: 34px; height: 34px; border-radius: 50%; background: #1e293b; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; z-index: 2; }
+  svg.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .status { padding: 10px 12px; border-radius: 8px; font-size: 0.9rem; margin-top: 10px; background: #f1f5f9; }
+  .status.ok { background: #dcfce7; color: var(--ok); }
+  .status.err { background: #fee2e2; color: var(--err); }
+  ul.rules { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Herugolf 4×4 递减步长高尔夫谜题实验室</h1>
+    <p class="sub">Nikoli 经典路径谜题：每颗高尔夫球按数字 k → k-1 → … → 1 沿正交方向依次跳跃击球，可飞跃水池但不可落水，路径互不相交并最终入洞。</p>
+    <div class="toolbar">
+      <select id="puzzleSelect"></select>
+      <button id="checkBtn" class="primary">校验解法</button>
+      <button id="solveBtn">显示唯一解</button>
+      <button id="undoBtn">撤销上一步</button>
+      <button id="clearBtn">重置</button>
+    </div>
+  </div>
+  <div class="card main-grid">
+    <div>
+      <div class="board-wrap">
+        <div class="board" id="board"></div>
+        <svg class="overlay" id="overlay" width="292" height="292"></svg>
+      </div>
+    </div>
+    <div>
+      <h3 style="margin:0 0 6px;font-size:1rem;">操作与规则</h3>
+      <ul class="rules">
+        <li>先点击任意一颗高尔夫球选中它，再点击高亮的合法落点完成当前步长跳跃。</li>
+        <li>初始数字 <strong>k</strong> 的球第 1 杆跳 k 格，第 2 杆跳 k−1 格，以此类推；落入球洞 <strong>H</strong> 即停止。</li>
+        <li>球可以<strong>飞跃水池（≈）</strong>，但每杆的落点不可在水池内。</li>
+        <li>不同球的完整轨迹与自身轨迹均不可交叉或共用同一格。</li>
+      </ul>
+      <div id="status" class="status">请点击一颗高尔夫球开始规划击球路径。</div>
+    </div>
+  </div>
+</div>
+<script>
+const STROKE_COLORS = ["#dc2626", "#2563eb", "#7c3aed"];
+const PUZZLES = [
+  {
+    id: "HG-1",
+    name: "HG-1 双球绕水对称果岭 (唯一解)",
+    n: 4,
+    balls: [[0, 0, 2], [3, 3, 2]],
+    holes: [[2, 1], [1, 2]],
+    water: [[0, 2], [3, 1]],
+    solution: [
+      [[0, 0], [2, 0], [2, 1]],
+      [[3, 3], [1, 3], [1, 2]]
+    ]
+  },
+  {
+    id: "HG-2",
+    name: "HG-2 越水三杆进阶果岭 (唯一解)",
+    n: 4,
+    balls: [[0, 0, 3], [3, 0, 2]],
+    holes: [[2, 2], [1, 1]],
+    water: [[0, 1], [3, 2]],
+    solution: [
+      [[0, 0], [0, 3], [2, 3], [2, 2]],
+      [[3, 0], [1, 0], [1, 1]]
+    ]
+  }
+];
+
+let currentIdx = 0;
+let selectedBall = 0;
+let paths = [];
+
+function resetPaths() {
+  const pz = PUZZLES[currentIdx];
+  paths = pz.balls.map(([r, c]) => [[r, c]]);
+  selectedBall = 0;
+}
+
+function segmentCells(a, b) {
+  const [r1, c1] = a, [r2, c2] = b;
+  const dr = Math.sign(r2 - r1), dc = Math.sign(c2 - c1);
+  const steps = Math.max(Math.abs(r2 - r1), Math.abs(c2 - c1));
+  const out = [];
+  for (let s = 1; s <= steps; s++) out.push([r1 + dr * s, c1 + dc * s]);
+  return out;
+}
+
+function validatePaths(pz, candidatePaths) {
+  const waterSet = new Set(pz.water.map(([r, c]) => `${r},${c}`));
+  const holeSet = new Set(pz.holes.map(([r, c]) => `${r},${c}`));
+  const usedCells = new Set();
+  const usedHoles = new Set();
+
+  for (let i = 0; i < pz.balls.length; i++) {
+    const [sr, sc, k0] = pz.balls[i];
+    const p = candidatePaths[i];
+    if (!p || p.length < 2 || p[0][0] !== sr || p[0][1] !== sc) {
+      return { ok: false, msg: `第 ${i + 1} 颗球尚未完成入洞路径。` };
+    }
+    const startKey = `${sr},${sc}`;
+    if (usedCells.has(startKey)) return { ok: false, msg: `路径在 (${sr + 1},${sc + 1}) 发生重叠。` };
+    usedCells.add(startKey);
+    let k = k0;
+    for (let s = 1; s < p.length; s++) {
+      const [r1, c1] = p[s - 1], [r2, c2] = p[s];
+      if (k <= 0) return { ok: false, msg: `第 ${i + 1} 颗球超出允许杆数。` };
+      const dist = Math.abs(r2 - r1) + Math.abs(c2 - c1);
+      if (!((r1 === r2) !== (c1 === c2)) || dist !== k) {
+        return { ok: false, msg: `第 ${i + 1} 颗球第 ${s} 杆步长必须为 ${k} 且沿正交方向。` };
+      }
+      if (waterSet.has(`${r2},${c2}`)) {
+        return { ok: false, msg: `第 ${i + 1} 颗球不可落在水池 (${r2 + 1},${c2 + 1})。` };
+      }
+      const cells = segmentCells(p[s - 1], p[s]);
+      for (let j = 0; j < cells.length; j++) {
+        const key = `${cells[j][0]},${cells[j][1]}`;
+        if (usedCells.has(key)) return { ok: false, msg: `路径在 (${cells[j][0] + 1},${cells[j][1] + 1}) 发生交叉或重复经过。` };
+        if (j < cells.length - 1 && holeSet.has(key)) {
+          return { ok: false, msg: `球不可中途穿过球洞 (${cells[j][0] + 1},${cells[j][1] + 1})。` };
+        }
+        usedCells.add(key);
+      }
+      k--;
+    }
+    const [er, ec] = p[p.length - 1];
+    const endKey = `${er},${ec}`;
+    if (!holeSet.has(endKey)) return { ok: false, msg: `第 ${i + 1} 颗球停在 (${er + 1},${ec + 1})，未进入球洞。` };
+    if (usedHoles.has(endKey)) return { ok: false, msg: `多个球进入同一个球洞 (${er + 1},${ec + 1})。` };
+    usedHoles.add(endKey);
+  }
+  return { ok: true, msg: `校验通过！全部 ${pz.balls.length} 颗高尔夫球按递减步长无冲突入洞。` };
+}
+
+function getNextTargets(pz, ballIdx) {
+  const p = paths[ballIdx];
+  const [sr, sc, k0] = pz.balls[ballIdx];
+  const k = k0 - (p.length - 1);
+  const [r, c] = p[p.length - 1];
+  const holeSet = new Set(pz.holes.map(([hr, hc]) => `${hr},${hc}`));
+  const waterSet = new Set(pz.water.map(([wr, wc]) => `${wr},${wc}`));
+  if (k <= 0 || holeSet.has(`${r},${c}`)) return new Set();
+  const targets = new Set();
+  for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const nr = r + dr * k, nc = c + dc * k;
+    if (nr >= 0 && nr < pz.n && nc >= 0 && nc < pz.n && !waterSet.has(`${nr},${nc}`)) {
+      targets.add(`${nr},${nc}`);
+    }
+  }
+  return targets;
+}
+
+function render() {
+  const pz = PUZZLES[currentIdx];
+  const board = document.getElementById("board");
+  const overlay = document.getElementById("overlay");
+  board.innerHTML = "";
+  const waterSet = new Set(pz.water.map(([r, c]) => `${r},${c}`));
+  const holeSet = new Set(pz.holes.map(([r, c]) => `${r},${c}`));
+  const targets = getNextTargets(pz, selectedBall);
+
+  for (let r = 0; r < pz.n; r++) {
+    for (let c = 0; c < pz.n; c++) {
+      const key = `${r},${c}`;
+      const div = document.createElement("div");
+      div.className = "cell" + (waterSet.has(key) ? " water" : "") + (targets.has(key) ? " target" : "");
+      const ballIdx = pz.balls.findIndex(([br, bc]) => br === r && bc === c);
+      if (ballIdx !== -1) {
+        const b = document.createElement("div");
+        b.className = "ball";
+        b.style.borderColor = ballIdx === selectedBall ? STROKE_COLORS[ballIdx] : "#0f172a";
+        b.textContent = pz.balls[ballIdx][2];
+        div.appendChild(b);
+      } else if (holeSet.has(key)) {
+        const h = document.createElement("div");
+        h.className = "hole";
+        h.textContent = "H";
+        div.appendChild(h);
+      } else if (waterSet.has(key)) {
+        div.textContent = "≈";
+      }
+      div.onclick = () => {
+        if (ballIdx !== -1) {
+          selectedBall = ballIdx;
+          render();
+          return;
+        }
+        if (targets.has(key)) {
+          paths[selectedBall].push([r, c]);
+          render();
+        }
+      };
+      board.appendChild(div);
+    }
+  }
+
+  overlay.innerHTML = "";
+  paths.forEach((p, idx) => {
+    if (p.length < 2) return;
+    const pts = p.map(([r, c]) => `${c * 72 + 38},${r * 72 + 38}`).join(" ");
+    const poly = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    poly.setAttribute("points", pts);
+    poly.setAttribute("fill", "none");
+    poly.setAttribute("stroke", STROKE_COLORS[idx % STROKE_COLORS.length]);
+    poly.setAttribute("stroke-width", "5");
+    poly.setAttribute("stroke-linecap", "round");
+    poly.setAttribute("stroke-linejoin", "round");
+    overlay.appendChild(poly);
+  });
+}
+
+function setStatus(msg, cls) {
+  const st = document.getElementById("status");
+  st.textContent = msg;
+  st.className = "status" + (cls ? " " + cls : "");
+}
+
+function initUI() {
+  const sel = document.getElementById("puzzleSelect");
+  PUZZLES.forEach((p, idx) => {
+    const opt = document.createElement("option");
+    opt.value = idx;
+    opt.textContent = p.name;
+    sel.appendChild(opt);
+  });
+  sel.onchange = () => {
+    currentIdx = Number(sel.value);
+    resetPaths();
+    render();
+    setStatus("已切换果岭，请点击高尔夫球规划路径。", "");
+  };
+  document.getElementById("checkBtn").onclick = () => {
+    const res = validatePaths(PUZZLES[currentIdx], paths);
+    setStatus(res.msg, res.ok ? "ok" : "err");
+  };
+  document.getElementById("solveBtn").onclick = () => {
+    paths = PUZZLES[currentIdx].solution.map(p => p.map(pt => [...pt]));
+    render();
+    const res = validatePaths(PUZZLES[currentIdx], paths);
+    setStatus(res.msg, res.ok ? "ok" : "err");
+  };
+  document.getElementById("undoBtn").onclick = () => {
+    if (paths[selectedBall].length > 1) paths[selectedBall].pop();
+    render();
+  };
+  document.getElementById("clearBtn").onclick = () => {
+    resetPaths();
+    render();
+    setStatus("已重置当前果岭。", "");
+  };
+  resetPaths();
+  render();
+}
+
+if (typeof document !== "undefined") initUI();
+if (typeof module !== "undefined") module.exports = { PUZZLES, validatePaths };
+</script>
+</body>
+</html>

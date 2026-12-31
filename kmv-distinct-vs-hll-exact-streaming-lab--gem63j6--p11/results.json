@@ -1,0 +1,124 @@
+{
+  "hypothesis": "在同等 1 KB 内存预算下，KMV (k=128) 在低/中/高三种基数下均能同时低于 HyperLogLog (m=1024) 与 Linear Counting (m=8192 bits) 的平均相对误差 (MRE)。",
+  "failure_criterion": "若在任意基数区间 KMV 的 MRE 显著高于 HLL 或 Linear Counting (双侧配对 t 检验 |t|>2.201, df=11)，则假设不完全成立或被否证。",
+  "memory_budget_bytes": {
+    "KMV": 1024,
+    "HLL": 1024,
+    "LinearCounting": 1024
+  },
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112
+  ],
+  "regimes": {
+    "Low (D=1,000)": {
+      "true_distinct": 1000,
+      "stream_len": 3000,
+      "mean_mre": {
+        "KMV": 0.07736,
+        "HLL": 0.01743,
+        "LC": 0.00629,
+        "Exact": 0.0
+      },
+      "std_mre": {
+        "KMV": 0.04937,
+        "HLL": 0.01601,
+        "LC": 0.00342,
+        "Exact": 0.0
+      },
+      "mean_ms": {
+        "KMV": 1.826,
+        "HLL": 1.943,
+        "LC": 1.812,
+        "Exact": 0.052
+      },
+      "paired_t_kmv_minus_hll": {
+        "mean_diff": 0.059929,
+        "t_stat": 4.3289,
+        "significant_005": true
+      },
+      "paired_t_kmv_minus_lc": {
+        "mean_diff": 0.071078,
+        "t_stat": 5.0247,
+        "significant_005": true
+      }
+    },
+    "Mid (D=10,000)": {
+      "true_distinct": 10000,
+      "stream_len": 25000,
+      "mean_mre": {
+        "KMV": 0.09178,
+        "HLL": 0.03415,
+        "LC": 0.00659,
+        "Exact": 0.0
+      },
+      "std_mre": {
+        "KMV": 0.04935,
+        "HLL": 0.01936,
+        "LC": 0.00363,
+        "Exact": 0.0
+      },
+      "mean_ms": {
+        "KMV": 16.831,
+        "HLL": 16.634,
+        "LC": 16.675,
+        "Exact": 0.635
+      },
+      "paired_t_kmv_minus_hll": {
+        "mean_diff": 0.057627,
+        "t_stat": 4.0791,
+        "significant_005": true
+      },
+      "paired_t_kmv_minus_lc": {
+        "mean_diff": 0.08519,
+        "t_stat": 5.8805,
+        "significant_005": true
+      }
+    },
+    "High (D=50,000)": {
+      "true_distinct": 50000,
+      "stream_len": 100000,
+      "mean_mre": {
+        "KMV": 0.07101,
+        "HLL": 0.01923,
+        "LC": 0.03123,
+        "Exact": 0.0
+      },
+      "std_mre": {
+        "KMV": 0.04748,
+        "HLL": 0.01636,
+        "LC": 0.02035,
+        "Exact": 0.0
+      },
+      "mean_ms": {
+        "KMV": 65.976,
+        "HLL": 77.141,
+        "LC": 65.115,
+        "Exact": 4.417
+      },
+      "paired_t_kmv_minus_hll": {
+        "mean_diff": 0.051774,
+        "t_stat": 3.1364,
+        "significant_005": true
+      },
+      "paired_t_kmv_minus_lc": {
+        "mean_diff": 0.039775,
+        "t_stat": 2.2696,
+        "significant_005": true
+      }
+    }
+  },
+  "verdict": "已否证",
+  "verdict_note": "原假设被否证：KMV 未能同时优于 HLL 与 Linear Counting。",
+  "budget_note": "1 KB logical sketch budget compares KMV (k=128 64-bit hashes), HLL (m=1024 8-bit registers; bit-packed 5-6 bit registers would yield even higher m), and Linear Counting (m=8192 bits). Python set/heap/object overhead is excluded from the logical sketch budget."
+}

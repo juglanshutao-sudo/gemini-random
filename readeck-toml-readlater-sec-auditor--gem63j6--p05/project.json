@@ -1,0 +1,48 @@
+{
+  "slot": "P05",
+  "project_id": "readeck-toml-readlater-sec-auditor--gem63j6--p05",
+  "batch_id": "20261231-gem-63j6",
+  "name": "Readeck 稍后阅读服务 TOML/.env 离线安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试器",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_readeck.py",
+  "summary": "面向自托管稍后阅读服务 Readeck 的离线 config.toml + .env 安全配置审计 CLI，覆盖 9 类生产高危项（RDK-001~009：弱/占位 secret_key、通配符监听、空/通配 allowed_hosts、未受限 X-Forwarded/0.0.0.0/0 代理信任、远程 PostgreSQL 无 TLS 或弱密、SMTP 明文与占位口令、调试日志）。V3 修复引号后行内注释、CIDR 通配代理、大小写不敏感 DSN、词边界占位符并补齐 RDK-008 自测（9/9 通过）。",
+  "references": [
+    {
+      "title": "Readeck Official Documentation — Configuration Reference",
+      "url": "https://readeck.org/en/docs/configuration"
+    },
+    {
+      "title": "Readeck Source Repository — codeberg.org/readeck/readeck",
+      "url": "https://codeberg.org/readeck/readeck"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 992 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 REQUEST_CHANGES：指出 parse_env 未正确剥离引号值后的行内 # 注释、RDK-004 遗漏 0.0.0.0/0 与 ::/0 通配 CIDR、db_src 协议头区分大小写、PLACEHOLDER_PATTERNS 的 ^ 锚点漏检中段占位符，以及自测未覆盖 RDK-008。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已全部修复上述 5 项缺陷并扩充 --self-test 覆盖 RDK-001~RDK-009（bad_score=0, good_score=100, PASS）。"
+    }
+  ],
+  "official_verdict": null
+}

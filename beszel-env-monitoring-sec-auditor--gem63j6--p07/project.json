@@ -1,0 +1,48 @@
+{
+  "slot": "P07",
+  "project_id": "beszel-env-monitoring-sec-auditor--gem63j6--p07",
+  "batch_id": "20261231-gem-63j6",
+  "name": "Beszel 轻量主机监控 Hub/Agent .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试器",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_beszel.py",
+  "summary": "面向 Beszel 监控 Hub 与 Agent 的离线 .env 安全配置审计器，覆盖 9 类规则（BSZ-001~009：缺失/弱 SSH 公钥与过时 ssh-rsa/ssh-dss、低熵 TOKEN、明文 HUB_URL/APP_URL、AUTO_LOGIN 旁路认证、开放 USER_CREATION、通配或裸端口 LISTEN 绑定、调试日志）。V3 补齐裸端口 LISTEN 检测、引号行内注释、畸形 URL 显式告警与 ssh-rsa 回归测试。",
+  "references": [
+    {
+      "title": "Beszel Official Documentation — Environment Variables",
+      "url": "https://beszel.dev/guide/environment-variables"
+    },
+    {
+      "title": "Beszel GitHub Repository — henrygd/beszel",
+      "url": "https://github.com/henrygd/beszel"
+    },
+    {
+      "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+      "url": "https://csrc.nist.gov/publications/detail/sp/800-131a/rev-2/final"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 992 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 REQUEST_CHANGES：指出 parse_env 引号值后行内注释、BSZ-008 未捕获 Beszel 支持的裸端口形式（如 LISTEN=45876）、URL 协议大小写敏感、畸形 URL 静默跳过，以及自测未验证 ssh-rsa 触发 BSZ-002。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已全部修复 5 项评审意见并在 --self-test 新增 ssh-rsa + 裸端口 LISTEN=45876 回归断言，复验 PASS。"
+    }
+  ],
+  "official_verdict": null
+}

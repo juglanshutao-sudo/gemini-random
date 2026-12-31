@@ -1,0 +1,102 @@
+{
+  "system": "Nonlinear Duffing Hamiltonian H(q,p)=0.5p^2+0.5q^2+0.125q^4, T=400",
+  "hypothesis": "在长时间积分 (T=400) 下，Velocity Verlet 的最大相对能量漂移在所有步长下均低于 Explicit Euler，且在大步长 (dt=0.30) 下显著低于非辛 4 阶 RK4，但在细步长 (dt=0.05) 下 RK4 仍具有更低的短期/中期误差。",
+  "failure_criterion": "若 Velocity Verlet 在粗步长 dt=0.30 下未能显著低于 RK4，或在细步长下出现无界能量发散，则假设不成立。",
+  "seeds": [
+    301,
+    302,
+    303,
+    304,
+    305,
+    306,
+    307,
+    308,
+    309,
+    310,
+    311,
+    312
+  ],
+  "regimes": {
+    "Fine (dt=0.05)": {
+      "dt": 0.05,
+      "steps": 8000,
+      "mean_max_rel_drift": {
+        "Verlet": 0.0009559639,
+        "SympEuler": 0.05350098,
+        "RK4": 2.382635e-05,
+        "ExpEuler": 1000000.0
+      },
+      "median_max_rel_drift": {
+        "Verlet": 0.0008932954,
+        "SympEuler": 0.05683848,
+        "RK4": 2.113161e-05,
+        "ExpEuler": 1000000.0
+      },
+      "paired_t_verlet_minus_rk4": {
+        "mean_diff": 0.000932,
+        "t_stat": 13.3724,
+        "significant_005": true
+      },
+      "paired_t_verlet_minus_sympeuler": {
+        "mean_diff": -0.052545,
+        "t_stat": -19.8895,
+        "significant_005": true
+      }
+    },
+    "Medium (dt=0.15)": {
+      "dt": 0.15,
+      "steps": 2667,
+      "mean_max_rel_drift": {
+        "Verlet": 0.008614122,
+        "SympEuler": 0.1689279,
+        "RK4": 0.005612269,
+        "ExpEuler": 1000000.0
+      },
+      "median_max_rel_drift": {
+        "Verlet": 0.008046622,
+        "SympEuler": 0.1882194,
+        "RK4": 0.004994577,
+        "ExpEuler": 1000000.0
+      },
+      "paired_t_verlet_minus_rk4": {
+        "mean_diff": 0.003002,
+        "t_stat": 8.0222,
+        "significant_005": true
+      },
+      "paired_t_verlet_minus_sympeuler": {
+        "mean_diff": -0.160314,
+        "t_stat": -14.1615,
+        "significant_005": true
+      }
+    },
+    "Coarse (dt=0.30)": {
+      "dt": 0.3,
+      "steps": 1333,
+      "mean_max_rel_drift": {
+        "Verlet": 0.03460442,
+        "SympEuler": 0.3824636,
+        "RK4": 0.136342,
+        "ExpEuler": 1000000.0
+      },
+      "median_max_rel_drift": {
+        "Verlet": 0.03228115,
+        "SympEuler": 0.446859,
+        "RK4": 0.1289245,
+        "ExpEuler": 1000000.0
+      },
+      "paired_t_verlet_minus_rk4": {
+        "mean_diff": -0.101738,
+        "t_stat": -6.8924,
+        "significant_005": true
+      },
+      "paired_t_verlet_minus_sympeuler": {
+        "mean_diff": -0.347859,
+        "t_stat": -10.1844,
+        "significant_005": true
+      }
+    }
+  },
+  "verdict": "有条件成立",
+  "verdict_note": "有条件成立：在粗步长 dt=0.30 长时积分中，2 阶辛格式 Velocity Verlet 将能量漂移锁定在有界振荡内，显著优于非辛能量漂移随时间增长的 4 阶 RK4 (p<0.05)；而在细步长 dt=0.05 下，RK4 凭借 O(dt^4) 局部截断精度仍显著低于 Verlet。",
+  "methodology_note": "Per-step comparison: RK4 evaluates forces 4x/step vs Verlet/Symplectic Euler 1x/step (making Verlet even more favorable per force evaluation). Explicit Euler divergence is capped at 1e6 sentinel when |q| or |p| exceeds overflow threshold."
+}
