@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1040 / 1040，探索 260，真实需求 326）
+## 作品总览（已完成 1056 / 1056，探索 264，真实需求 331）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1051,3 +1051,19 @@
 | P14 | `Rulkov (2001) 混沌脉冲神经元二维离散映射交互与李雅普诺夫指数实验室` | A (A · 数学曲线、几何可视化与非线性动力系统交互工作室) | 常规 | V3 | 已完成 | 1 | `rulkov-2001-chaotic-neuron-map-lab--gem65m8--p14/` |
 | P15 | `Pollard-Rho (Floyd & Brent) vs Fermat 平方差 / Trial Division 整数分解 12 种子多工况探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `pollard-rho-vs-trial-fermat-brent-factor-lab--gem65m8--p15/` |
 | P16 | `Min-Max Heap (Atkinson 1986) 零依赖双端优先队列引擎` | E (E · 零依赖高性能数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `min-max-heap-double-ended-pq-engine--gem65m8--p16/` |
+| P01 | `Clelia 克莱利亚球面曲线交互与 Frenet 曲率挠率分析工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `clelia-spherical-curve-studio--gem66n9--p01/` |
+| P02 | `Loxodrome 恒向线球面导航与测地曲率交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `loxodrome-rhumb-sphere-studio--gem66n9--p02/` |
+| P03 | `Four Winds 四风 4×4 正交射线填充谜题交互与唯一解验证实验室` | B (B · 离散逻辑谜题与唯一解求解验证器) | 常规 | V3 | 已完成 | 1 | `four-winds-4x4-ray-fill-puzzle-lab--gem66n9--p03/` |
+| P04 | `Country Road 乡间小路 4×4 区域单访闭环谜题交互与唯一解实验室` | B (B · 离散逻辑谜题与唯一解求解验证器) | 常规 | V3 | 已完成 | 1 | `country-road-4x4-loop-region-puzzle-lab--gem66n9--p04/` |
+| P05 | `Open WebUI .env 自托管 LLM 平台零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `open-webui-env-llm-sec-auditor--gem66n9--p05/` |
+| P06 | `LibreChat .env 多模型 AI 网关零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `librechat-env-ai-sec-auditor--gem66n9--p06/` |
+| P07 | `Home Assistant configuration.yaml 零依赖智能家居安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `home-assistant-yaml-sec-auditor--gem66n9--p07/` |
+| P08 | `Fernet 加密令牌（AES-128-CBC + HMAC-SHA256）离线解剖与安全调试器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `fernet-token-sec-debugger--gem66n9--p08/` |
+| P09 | `Chirikov-Taylor 标准映射保面积辛动力学与 KAM 环面破裂实验室` | E (E · 混沌动力系统与离散映射分析) | 常规 | V3 | 已完成 | 1 | `chirikov-standard-map-chaos-lab--gem66n9--p09/` |
+| P10 | `MLflow .env MLOps 实验追踪服务器零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `mlflow-env-mlops-sec-auditor--gem66n9--p10/` |
+| P11 | `DDSketch vs t-Digest / Reservoir / Exact 重尾延迟分位数 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `ddsketch-vs-tdigest-reservoir-exact-quantile-lab--gem66n9--p11/` |
+| P12 | `LSD 基数排序（Base-256）vs 快速排序 / 归并排序 / C Timsort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `radix-sort-lsd-vs-quicksort-mergesort-timsort-lab--gem66n9--p12/` |
+| P13 | `Introselect vs 朴素 Quickselect / HeapSelect / 全排序中位数选择 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `introselect-vs-quickselect-heapselect-sort-lab--gem66n9--p13/` |
+| P14 | `Devaney Gingerbreadman 姜饼人映射分段线性混沌与六边形稳定岛实验室` | E (E · 混沌动力系统与离散映射分析) | 常规 | V3 | 已完成 | 1 | `gingerbreadman-map-chaos-lab--gem66n9--p14/` |
+| P15 | `Chimp (N=1) XOR vs Gorilla XOR / Delta-Varint / Raw-64 浮点时序压缩 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `chimp-xor-vs-gorilla-delta-raw64-float-lab--gem66n9--p15/` |
+| P16 | `Ternary Search Tree 三叉搜索树前缀检索、通配符与汉明近邻引擎` | C (C · 真实需求安全审计、协议调试与工程工具) | 常规 | V3 | 已完成 | 1 | `ternary-search-tree-prefix-engine--gem66n9--p16/` |

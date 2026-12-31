@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "fernet-token-sec-debugger--gem66n9--p08",
+  "batch_id": "20261231-gem-66n9",
+  "name": "Fernet 加密令牌（AES-128-CBC + HMAC-SHA256）离线解剖与安全调试器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯本地零网络请求的 Fernet Token 规范调试器，完整拆解 Version(0x80)、64-bit Timestamp、128-bit IV、AES-128-CBC 密文与 HMAC-SHA256 签名，内置官方规范测试向量（解密校验为 'hello'），并基于 WebCrypto API 实现离线 HMAC 验签、明文 UTF-8/二进制十六进制回退解密与越界时间戳防护。",
+  "references": [
+    {
+      "title": "Fernet (Symmetric Encryption) Official Specification",
+      "url": "https://github.com/fernet/spec/blob/master/Spec.md"
+    },
+    {
+      "title": "Python cryptography Library — Fernet Documentation",
+      "url": "https://cryptography.io/en/latest/fernet/"
+    },
+    {
+      "title": "W3C Web Cryptography API Specification (SubtleCrypto)",
+      "url": "https://www.w3.org/TR/WebCryptoAPI/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,040 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX：指出超大 64 位时间戳调用 new Date().toISOString() 会抛 RangeError、未清除 token 中间换行空格、WebCrypto 缺失/解密异常未 try/catch、二进制明文缺少 UTF-8 fatal 校验与 hex 回退。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已全部修复：加入 Math.abs(ts*1000)<=8.64e15 越界防护与 TIMESTAMP_OUT_OF_RANGE 告警、正则剥离全部空白字符、包裹 subtleCrypto 检查与 try/catch、采用 TextDecoder('utf-8',{fatal:true}) 并在二进制明文时安全回退十六进制输出；Node VM 专项复验 3/3 通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Python cryptography.fernet 广泛用于后端会话、加密 Cookie 与微服务凭据封装，排障时常需在不把生产密钥上传第三方网站的前提下离线检查 Fernet Token 版本字节（0x80）、64 位大端时间戳过期/时钟偏移、128 位 IV、AES-CBC 密文对齐及 HMAC-SHA256 验签解密。"
+}

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fernet Token v0x80 Offline Security Debugger (gem66n9-p08)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; max-width: 980px; margin: 0 auto; }
+  h1 { color: #38bdf8; font-size: 1.5rem; margin-bottom: 6px; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 18px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  label { display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px; }
+  textarea, input { width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 10px; font-family: monospace; font-size: 0.88rem; }
+  .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+  button.sec { background: #334155; }
+  pre { background: #0f172a; padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.84rem; line-height: 1.5; border: 1px solid #334155; }
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; margin-right: 6px; }
+  .ok { background: #14532d; color: #86efac; }
+  .err { background: #7f1d1d; color: #fca5a5; }
+  .warn { background: #78350f; color: #fde68a; }
+</style>
+</head>
+<body>
+<h1>Fernet Token (v0x80) 离线安全解剖与验证调试器</h1>
+<p class="sub">100% 本地离线解析 Python cryptography Fernet 令牌二进制结构（Version || Timestamp || IV || Ciphertext || HMAC-SHA256），支持 WebCrypto HMAC-SHA256 验签与 AES-128-CBC 离线解密，绝不上传任何密钥或令牌。</p>
+
+<div class="card">
+  <label for="tokenInput">Fernet Token (URL-safe Base64)</label>
+  <textarea id="tokenInput" rows="3"></textarea>
+  <label for="keyInput" style="margin-top:12px;">可选 Fernet Key (32-byte URL-safe Base64，前 16B Signing Key + 后 16B Encryption Key)</label>
+  <input id="keyInput" type="text" placeholder="留空则仅解剖令牌结构与安全告警，不验签/解密">
+  <div class="row">
+    <button id="btnInspect">解剖 & 验证</button>
+    <button id="btnSample" class="sec">载入官方 RFC/Spec 测试向量</button>
+  </div>
+</div>
+
+<div class="card">
+  <div id="badges" style="margin-bottom:10px;"></div>
+  <pre id="output">点击「解剖 & 验证」查看结果...</pre>
+</div>
+
+<script>
+function base64UrlToBytes(str) {
+  let s = str.replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4 !== 0) s += "=";
+  let bin;
+  if (typeof atob === "function") {
+    bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(s, "base64"));
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function inspectFernetStructure(tokenStr, nowSec = Math.floor(Date.now() / 1000)) {
+  const warnings = [];
+  let raw;
+  try {
+    raw = base64UrlToBytes(tokenStr);
+  } catch (e) {
+    return { validStructure: false, error: "Invalid URL-safe Base64 encoding", warnings: ["MALFORMED_BASE64"] };
+  }
+  // Minimum Fernet token: 1 (ver) + 8 (ts) + 16 (iv) + 16 (min 1 AES block) + 32 (hmac) = 73 bytes
+  if (raw.length < 73) {
+    return { validStructure: false, error: `Token too short (${raw.length} bytes < 73 bytes minimum)`, warnings: ["TRUNCATED_TOKEN"] };
+  }
+  const version = raw[0];
+  if (version !== 0x80) {
+    warnings.push(`UNSUPPORTED_VERSION:0x${version.toString(16).padStart(2, "0")}`);
+  }
+  let tsBig = 0n;
+  for (let i = 1; i <= 8; i++) tsBig = (tsBig << 8n) | BigInt(raw[i]);
+  const timestamp = Number(tsBig);
+  const iv = raw.slice(9, 25);
+  const ciphertext = raw.slice(25, raw.length - 32);
+  const hmac = raw.slice(raw.length - 32);
+
+  if (ciphertext.length === 0 || ciphertext.length % 16 !== 0) {
+    warnings.push(`INVALID_CIPHERTEXT_BLOCK_LEN:${ciphertext.length}`);
+  }
+  if (iv.every(b => b === 0)) {
+    warnings.push("ALL_ZERO_IV");
+  }
+  const ageSec = nowSec - timestamp;
+  if (ageSec < -60) {
+    warnings.push(`FUTURE_TIMESTAMP_SKEW:${-ageSec}s`);
+  } else if (ageSec > 86400 * 365) {
+    warnings.push(`STALE_TOKEN_OVER_1Y:${Math.floor(ageSec / 86400)}d`);
+  }
+
+  return {
+    validStructure: version === 0x80 && ciphertext.length > 0 && ciphertext.length % 16 === 0,
+    totalBytes: raw.length,
+    versionHex: "0x" + version.toString(16).padStart(2, "0"),
+    timestamp,
+    timestampISO: (Math.abs(timestamp * 1000) <= 8.64e15) ? new Date(timestamp * 1000).toISOString() : (warnings.push("TIMESTAMP_OUT_OF_RANGE"), "OUT_OF_RANGE"),
+    ageSeconds: ageSec,
+    ivHex: bytesToHex(iv),
+    ciphertextBytes: ciphertext.length,
+    ciphertextHex: bytesToHex(ciphertext),
+    hmacHex: bytesToHex(hmac),
+    signingPayload: raw.slice(0, raw.length - 32),
+    iv,
+    ciphertext,
+    hmac,
+    warnings
+  };
+}
+
+async function verifyAndDecryptFernet(tokenStr, keyStr, subtleCrypto) {
+  const info = inspectFernetStructure(tokenStr);
+  if (!info.validStructure) return { info, hmacValid: false, plaintext: null, keyError: info.error };
+  if (!keyStr || !keyStr.trim()) return { info, hmacValid: null, plaintext: null, keyError: null };
+
+  let keyBytes;
+  try {
+    keyBytes = base64UrlToBytes(keyStr);
+  } catch (e) {
+    return { info, hmacValid: false, plaintext: null, keyError: "Invalid Base64 key" };
+  }
+  if (keyBytes.length !== 32) {
+    return { info, hmacValid: false, plaintext: null, keyError: `Key must be 32 bytes (got ${keyBytes.length})` };
+  }
+  const signingKeyBytes = keyBytes.slice(0, 16);
+  const encKeyBytes = keyBytes.slice(16, 32);
+
+  const subtle = subtleCrypto || (typeof crypto !== "undefined" && crypto.subtle);
+  if (!subtle) {
+    return { info, hmacValid: null, plaintext: null, keyError: "WebCrypto subtle API unavailable (requires HTTPS/localhost)" };
+  }
+  try {
+    const hmacKey = await subtle.importKey("raw", signingKeyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+    const hmacValid = await subtle.verify("HMAC", hmacKey, info.hmac, info.signingPayload);
+    if (!hmacValid) {
+      return { info, hmacValid: false, plaintext: null, keyError: "HMAC-SHA256 verification failed" };
+    }
+    const aesKey = await subtle.importKey("raw", encKeyBytes, { name: "AES-CBC" }, false, ["decrypt"]);
+    const plainBuf = await subtle.decrypt({ name: "AES-CBC", iv: info.iv }, aesKey, info.ciphertext);
+    let plaintext;
+    try {
+      plaintext = new TextDecoder("utf-8", { fatal: true }).decode(plainBuf);
+    } catch {
+      plaintext = "[binary hex] " + bytesToHex(new Uint8Array(plainBuf));
+    }
+    return { info, hmacValid: true, plaintext, keyError: null };
+  } catch (e) {
+    return { info, hmacValid: false, plaintext: null, keyError: "Crypto error: " + (e && e.message ? e.message : String(e)) };
+  }
+}
+
+// Official Fernet spec verify test vector
+const SPEC_VECTOR = {
+  token: "gAAAAAAdwJ6wAAECAwQFBgcICQoLDA0ODy021cpGVWKZ_eEwCGM4BLLF_5CV9dOPmrhuVUPgJobwOz7JcbmrR64jVmpU4IwqDA==",
+  key: "cw_0x689RpI-jtRR7oE8h_eQsKImvJapLeSbXpwF4e4="
+};
+
+if (typeof document !== "undefined") {
+  async function runUI() {
+    const token = document.getElementById("tokenInput").value;
+    const key = document.getElementById("keyInput").value;
+    const res = await verifyAndDecryptFernet(token, key);
+    const badges = document.getElementById("badges");
+    badges.innerHTML = "";
+    const addBadge = (cls, txt) => {
+      const s = document.createElement("span");
+      s.className = "badge " + cls;
+      s.textContent = txt;
+      badges.appendChild(s);
+    };
+    addBadge(res.info.validStructure ? "ok" : "err", res.info.validStructure ? "结构有效 (v0x80)" : "结构非法");
+    if (res.hmacValid === true) addBadge("ok", "HMAC-SHA256 验签通过");
+    if (res.hmacValid === false) addBadge("err", "HMAC 验签失败");
+    for (const w of res.info.warnings || []) addBadge("warn", w);
+
+    const view = {
+      validStructure: res.info.validStructure,
+      totalBytes: res.info.totalBytes,
+      version: res.info.versionHex,
+      timestamp: res.info.timestamp,
+      timestampISO: res.info.timestampISO,
+      ivHex: res.info.ivHex,
+      ciphertextBytes: res.info.ciphertextBytes,
+      hmacHex: res.info.hmacHex,
+      warnings: res.info.warnings,
+      hmacValid: res.hmacValid,
+      plaintext: res.plaintext,
+      keyError: res.keyError
+    };
+    document.getElementById("output").textContent = JSON.stringify(view, null, 2);
+  }
+  document.getElementById("btnInspect").addEventListener("click", runUI);
+  document.getElementById("btnSample").addEventListener("click", () => {
+    document.getElementById("tokenInput").value = SPEC_VECTOR.token;
+    document.getElementById("keyInput").value = SPEC_VECTOR.key;
+    runUI();
+  });
+  document.getElementById("tokenInput").value = SPEC_VECTOR.token;
+  document.getElementById("keyInput").value = SPEC_VECTOR.key;
+  runUI();
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { inspectFernetStructure, verifyAndDecryptFernet, SPEC_VECTOR };
+}
+</script>
+</body>
+</html>

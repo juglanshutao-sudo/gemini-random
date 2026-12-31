@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Chirikov-Taylor Standard Map 保面积混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f59e0b; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Chirikov-Taylor Standard Map 奇里科夫标准映射混沌实验室</h1>
+<div class="sub">保面积辛映射：p_{n+1} = (p_n + K·sin θ_n) mod 2π, θ_{n+1} = (θ_n + p_{n+1}) mod 2π（det J ≡ 1，KAM 临界 K_c ≈ 0.971635）</div>
+<div class="wrap">
+  <canvas id="cv" width="540" height="540"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setK(0.5)">KAM 环面 K=0.5</button>
+      <button onclick="setK(0.971635)">临界 K_c≈0.972</button>
+      <button onclick="setK(2.0)">混合海 K=2.0</button>
+      <button onclick="setK(5.0)">强混沌 K=5.0</button>
+    </div>
+    <div><label>随机性参数 K = <span id="vk">0.97</span></label><input id="sk" type="range" min="0" max="6" step="0.05" value="0.97" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const TWO_PI = 2 * Math.PI;
+function computeLyap(K, steps = 15000) {
+  let th = 0.5, p = 0.5, vth = 1, vp = 0, sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const kc = K * Math.cos(th);
+    const nvp = vp + kc * vth, nvth = vth + nvp;
+    const nrm = Math.hypot(nvth, nvp);
+    sum += Math.log(nrm); vth = nvth / nrm; vp = nvp / nrm;
+    p = ((p + K * Math.sin(th)) % TWO_PI + TWO_PI) % TWO_PI;
+    th = ((th + p) % TWO_PI + TWO_PI) % TWO_PI;
+  }
+  return sum / steps;
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sk = document.getElementById("sk"), vk = document.getElementById("vk"), met = document.getElementById("met");
+function setK(v) { sk.value = v; draw(); }
+function draw() {
+  const K = parseFloat(sk.value); vk.textContent = K.toFixed(3);
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  const colors = ["#38bdf8","#34d399","#f59e0b","#f43f5e","#a78bfa","#fb7185"];
+  for (let oi = 0; oi < 24; oi++) {
+    let th = (oi + 0.5) * TWO_PI / 24, p = ((oi * 7) % 24 + 0.5) * TWO_PI / 24;
+    ctx.fillStyle = colors[oi % colors.length];
+    for (let s = 0; s < 600; s++) {
+      p = ((p + K * Math.sin(th)) % TWO_PI + TWO_PI) % TWO_PI;
+      th = ((th + p) % TWO_PI + TWO_PI) % TWO_PI;
+      ctx.fillRect((th / TWO_PI) * W, H - (p / TWO_PI) * H, 1.5, 1.5);
+    }
+  }
+  const l1 = computeLyap(K);
+  met.textContent = `参数 K = ${K.toFixed(4)}
+最大 Lyapunov 指数 λ₁ ≈ ${l1 >= 0 ? "+" : ""}${l1.toFixed(5)}
+雅可比行列式 det(J) ≡ 1.000000 (保面积)
+相空间轨迹数: 24 × 600 步`;
+}
+sk.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>
