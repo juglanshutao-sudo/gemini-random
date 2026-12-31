@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Four-Cells 4×4 四格连通块邻边计数谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 700px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 5px; background: #1e293b; padding: 12px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; background: #f8fafc; color: #0f172a; font-weight: 800; font-size: 1.25rem; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; border: 2px solid #475569; user-select: none; }
+  .cell.black { background: #0f172a; color: #34d399; border-color: #34d399; }
+  .cell.locked { box-shadow: inset 0 0 0 3px #f59e0b; }
+  .bar { display: flex; gap: 8px; margin: 14px 0; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.9rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Four-Cells 4×4 四格连通块邻边计数谜题实验室</h1>
+<div class="sub">规则：左上角 (0,0) 固定为黑格；将 4×4 棋盘黑白二着色，使每个同色极大正交连通块恰好包含 4 格（黑 2 块、白 2 块），且带数字的格子恰好拥有等于该数字的同色正交邻居数。两道关卡经 2¹⁶ 全空间穷举均严格唯一解。</div>
+<div class="bar">
+  <button onclick="load(0)">关卡 FC-1</button>
+  <button onclick="load(1)">关卡 FC-2</button>
+  <button onclick="resetBoard()">重置</button>
+</div>
+<div class="grid" id="board"></div>
+<div id="status" style="margin-top:12px;"></div>
+<script>
+const PUZZLES = [
+  { name: "FC-1", clues: { 1:1, 2:1, 5:2, 10:2, 13:1, 14:1 } },
+  { name: "FC-2", clues: { 1:2, 4:1, 6:2, 9:2, 11:1, 14:2 } },
+];
+let cur = 0, state = Array(16).fill(0);
+function checkBoard(st, p) {
+  if (st[0] !== 1) return "左上角固定为黑格";
+  for (const [k, need] of Object.entries(p.clues)) {
+    const idx = +k, r = idx >> 2, c = idx & 3;
+    let cnt = 0;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && st[nr * 4 + nc] === st[idx]) cnt++;
+    }
+    if (cnt !== need) return `格(${r + 1},${c + 1}) 同色正交邻居=${cnt} (需为 ${need})`;
+  }
+  const vis = Array(16).fill(false);
+  for (let i = 0; i < 16; i++) {
+    if (vis[i]) continue;
+    const q = [i]; vis[i] = true; let sz = 0;
+    while (q.length) {
+      const u = q.shift(); sz++;
+      const r = u >> 2, c = u & 3;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+          const v = nr * 4 + nc;
+          if (!vis[v] && st[v] === st[i]) { vis[v] = true; q.push(v); }
+        }
+      }
+    }
+    if (sz !== 4) return `存在大小为 ${sz} 的连通块（所有黑白连通块均须为 4 格）`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], bd = document.getElementById("board");
+  bd.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const cell = document.createElement("div");
+    cell.className = "cell" + (state[i] ? " black" : "") + (i === 0 ? " locked" : "");
+    cell.textContent = (i in p.clues) ? p.clues[i] : (i === 0 ? "■" : "");
+    cell.onclick = () => { if (i !== 0) { state[i] ^= 1; render(); } };
+    bd.appendChild(cell);
+  }
+  const msg = checkBoard(state, p);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ 恭喜通关 ${p.name}（唯一解）` : `校验中：${msg}`;
+}
+function load(i) { cur = i; state = Array(16).fill(0); state[0] = 1; render(); }
+function resetBoard() { state = Array(16).fill(0); state[0] = 1; render(); }
+load(0);
+</script>
+</body>
+</html>

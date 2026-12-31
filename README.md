@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1136 / 1136，探索 284，真实需求 356）
+## 作品总览（已完成 1152 / 1152，探索 288，真实需求 361）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1147,3 +1147,19 @@
 | P14 | `Sprott Case P (1994) 极简混沌流相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-p-minimal-chaos-lab--gem71t5--p14/` |
 | P15 | `Fibonacci 查找 vs 二分 / 三分 / 分块跳跃查找探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `fibonacci-vs-binary-ternary-search-lab--gem71t5--p15/` |
 | P16 | `van Emde Boas (vEB) 树 O(log log U) 整数前驱后继引擎` | E (E · 经典高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `veb-van-emde-boas-tree-engine--gem71t5--p16/` |
+| P01 | `Newton's Trident (牛顿三叉戟三次曲线) 交互几何工作室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `newton-trident-cubic-curve-studio--gem72u6--p01/` |
+| P02 | `Folium of Descartes (笛卡尔叶形线) 交互几何工作室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `folium-of-descartes-cubic-studio--gem72u6--p02/` |
+| P03 | `Gappy 4×4 黑格间距逻辑谜题与唯一解验证实验室` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `gappy-4x4-black-gap-puzzle-lab--gem72u6--p03/` |
+| P04 | `Four Cells (4×4 四格连通区域划分) 逻辑谜题实验室` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `four-cells-4x4-tetromino-region-lab--gem72u6--p04/` |
+| P05 | `Supabase 自托管 Docker (.env) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `supabase-env-selfhost-sec-auditor--gem72u6--p05/` |
+| P06 | `Zulip 自托管团队聊天 (settings.py / zulip.conf) AST 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `zulip-conf-chat-sec-auditor--gem72u6--p06/` |
+| P07 | `Redash 自托管 BI 平台 (.env) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `redash-env-bi-sec-auditor--gem72u6--p07/` |
+| P08 | `HTTP Message Signatures (RFC 9421) 离线安全审计与规范签名基调试器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `http-signatures-rfc9421-sec-debugger--gem72u6--p08/` |
+| P09 | `Sprott Case O (1994) 极简混沌系统相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-o-minimal-chaos-lab--gem72u6--p09/` |
+| P10 | `SigNoz 自托管可观测性平台 (.env / docker-compose) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `signoz-env-observability-sec-auditor--gem72u6--p10/` |
+| P11 | `自组织链表启发式 (MTF vs Transpose vs FreqCount vs Static) 多工况探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `self-organizing-mtf-vs-transpose-freq-list-lab--gem72u6--p11/` |
+| P12 | `布谷鸟哈希 vs 线性探测/Robin Hood/拉链法最坏查找与相变阈值探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `cuckoo-hashing-vs-linear-robinhood-chaining-lab--gem72u6--p12/` |
+| P13 | `rANS 非对称数字系统 vs Huffman 与香农熵下界无损压缩探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `ans-rans-vs-huffman-fixed-entropy-coding-lab--gem72u6--p13/` |
+| P14 | `Sprott Case S (1994) 极简混沌系统相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-s-minimal-chaos-lab--gem72u6--p14/` |
+| P15 | `Johnson 全源最短路 vs Floyd-Warshall 与重复 Bellman-Ford 负权图探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `johnson-apsp-vs-floyd-warshall-repeated-dijkstra-lab--gem72u6--p15/` |
+| P16 | `域隔离 SHA-256 Merkle 树与 O(log n) 包含性证明引擎` | E (E · 密码学数据结构与可验证工程引擎) | 常规 | V3 | 已完成 | 1 | `merkle-tree-inclusion-proof-engine--gem72u6--p16/` |

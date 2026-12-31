@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "signoz-env-observability-sec-auditor--gem72u6--p10",
+  "batch_id": "20261231-gem-72u6",
+  "name": "SigNoz 自托管可观测性平台 (.env / docker-compose) 离线安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议离线安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_signoz.py",
+  "summary": "面向自托管 SigNoz + ClickHouse + OpenTelemetry 栈的离线安全审计器，检测弱 JWT 密钥、ClickHouse 弱口令与远程 TLS、OTLP 明文采集、匿名访问、严格 urlparse 外部 HTTP 端点以及 docker-compose 中 ClickHouse (9000/8123) 与 OTLP (4317/4318) 端口公网暴露。",
+  "references": [
+    {
+      "title": "SigNoz Docs — Self-Host with Docker & Security",
+      "url": "https://signoz.io/docs/install/docker/"
+    },
+    {
+      "title": "ClickHouse Docs — Security Hardening & Network Access",
+      "url": "https://clickhouse.com/docs/en/operations/server-configuration-parameters/settings"
+    },
+    {
+      "title": "OpenTelemetry Collector Security Best Practices",
+      "url": "https://opentelemetry.io/docs/security/config-best-practices/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,136 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出 SNZ-006 子串匹配会被 http://localhost.evil.com 绕过、is_local 未剥离 :port 导致 localhost:9000 误报、SNZ-007 未剔除 YAML 注释行且漏检裸映射 - 9000:9000、[::]:4317:4317 及重映射宿主机端口。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改用 urlparse().hostname 严格判定 SNZ-006、在 is_local 中提取纯主机名、剔除 YAML 注释后覆盖 0.0.0.0/[::]/裸映射/重映射端口并放行 127.0.0.1 绑定，自测全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管可观测性栈集中存储全链路 Trace、日志与内部凭证，ClickHouse 9000/8123 或 OTLP 4317/4318 端口在 docker-compose 中误绑公网与空密码是最常见的遥测数据泄露根因。"
+}

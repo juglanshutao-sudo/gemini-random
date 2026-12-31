@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Folium of Descartes 笛卡尔叶形线三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Folium of Descartes 笛卡尔叶形线交互工作室</h1>
+<div class="sub">隐式三次方程：x³ + y³ = 3axy（斜渐近线 x + y + a = 0，闭合叶环精确面积 A = 3a²/2）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.0)">标准 a=1.0 (顶点)</button>
+      <button onclick="setPreset(1.5, 0.5)">放大 a=1.5</button>
+      <button onclick="setPreset(0.8, 2.0)">紧凑 a=0.8</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="2.2" step="0.05" value="1.0"></div>
+    <div><label>参数 t = y/x <span id="vt">1.00</span></label><input id="st" type="range" min="0.05" max="4.0" step="0.05" value="1.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Parametric Folium of Descartes: x(t) = 3at/(1+t^3), y(t) = 3at^2/(1+t^3), t != -1
+function foliumPt(t, a) {
+  const den = 1 + t * t * t;
+  return [3 * a * t / den, 3 * a * t * t / den];
+}
+function implicitF(x, y, a) {
+  return x * x * x + y * y * y - 3 * a * x * y;
+}
+function exactLoopArea(a) { return 1.5 * a * a; }
+// Simpson's rule for loop area: A = (1/2) * int_0^inf (x*y' - y*x') dt = (9a^2/2) * int_0^inf t^2/(1+t^3)^2 dt
+// Map t = tan(u), u in [0, pi/2]: dt = sec^2(u) du
+function simpsonLoopArea(a, N = 2000) {
+  const h = (Math.PI / 2) / N;
+  const integrand = (u) => {
+    if (u <= 0 || u >= Math.PI / 2) return 0;
+    const t = Math.tan(u), sec2 = 1 / (Math.cos(u) * Math.cos(u));
+    const den = 1 + t * t * t;
+    return 4.5 * a * a * (t * t / (den * den)) * sec2;
+  };
+  let s = integrand(0) + integrand(Math.PI / 2);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * integrand(i * h);
+  return s * h / 3;
+}
+function exactCurvature(t, a) {
+  const den = 1 + t * t * t, den2 = den * den, den3 = den2 * den;
+  const xp = 3 * a * (1 - 2 * t * t * t) / den2;
+  const yp = 3 * a * t * (2 - t * t * t) / den2;
+  const xpp = 18 * a * t * t * (t * t * t - 2) / den3;
+  const ypp = 6 * a * (1 - 7 * t * t * t + t * t * t * t * t * t) / den3;
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(xp * xp + yp * yp, 1.5);
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st'), va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, t) { sa.value = a; st.value = t; draw(); }
+function draw() {
+  const a = +sa.value, t0 = +st.value;
+  va.textContent = a.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 105, cx = W * 0.45, cy = H * 0.58;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Asymptote x + y + a = 0
+  ctx.strokeStyle = '#64748b'; ctx.setLineDash([5, 5]); ctx.beginPath();
+  const [ax1, ay1] = toPx(-4, 4 - a), [ax2, ay2] = toPx(4, -4 - a);
+  ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2); ctx.stroke(); ctx.setLineDash([]);
+  // Plot loop t in [0, 30] and wings t in (-1, 0) & (-30, -1)
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.3;
+  for (const [lo, hi, steps] of [[0, 40, 800], [-0.95, 0, 300], [-40, -1.05, 500]]) {
+    ctx.beginPath(); let started = false;
+    for (let i = 0; i <= steps; i++) {
+      const t = lo + (hi - lo) * i / steps;
+      const [x, y] = foliumPt(t, a);
+      const [px, py] = toPx(x, y);
+      if (px >= -20 && px <= W + 20 && py >= -20 && py <= H + 20) { if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); }
+      else started = false;
+    }
+    ctx.stroke();
+  }
+  const [x0, y0] = foliumPt(t0, a);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const aEx = exactLoopArea(a), aNum = simpsonLoopArea(a);
+  const res = Math.abs(implicitF(x0, y0, a));
+  const kap = exactCurvature(t0, a);
+  met.textContent = `探针 (${x0.toFixed(4)}, ${y0.toFixed(4)})
+隐式残差 |F| = ${res.toExponential(2)}
+解析曲率 κ(t₀) = ${kap.toFixed(6)}
+叶环精确面积 3a²/2 = ${aEx.toFixed(6)}
+Simpson 面积 (N=2000) = ${aNum.toFixed(6)}
+相对面积误差 = ${(Math.abs(aEx - aNum) / aEx).toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
