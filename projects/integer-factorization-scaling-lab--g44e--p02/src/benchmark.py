@@ -177,7 +177,7 @@ def _plot(results: dict, out_path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.0), dpi=160, sharey=True)
     titles = [
         ("balanced_semiprime", r"Balanced Semiprimes ($p, q \sim \sqrt{N}$)"),
-        ("close_factors", r"Close-Factor Semiprimes ($|p - q| \le 64$)"),
+        ("close_factors", r"Close-Factor Semiprimes ($|p - q| \leq 64$)"),
     ]
     all_bits = results["meta"]["bit_sizes"]
     for idx, (ax, (reg_key, title)) in enumerate(zip(axes, titles)):
