@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "ocis-env-cloud-sec-auditor--gem60f3--p05",
+  "batch_id": "20261231-gem-60f3",
+  "name": "ownCloud Infinite Scale (oCIS) 自托管云盘 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管基础设施与协议安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_ocis.py",
+  "summary": "针对 ownCloud Infinite Scale (oCIS) 自托管部署中高频出现的 OCIS_INSECURE=true、PROXY_TLS=false、明文 HTTP OCIS_URL、弱/空 IDM_ADMIN_PASSWORD、Basic Auth 与默认 Demo 用户暴露风险，提供零依赖离线 .env 审计与 JSON/CI 退出码输出。",
+  "references": [
+    {
+      "title": "ownCloud Infinite Scale (oCIS) Official Documentation — Environment Variables & Security",
+      "url": "https://doc.owncloud.com/ocis/next/deployment/services/env-vars-special-scope.html"
+    },
+    {
+      "title": "ownCloud oCIS GitHub Repository — Proxy & IDM Configuration",
+      "url": "https://github.com/owncloud/ocis"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — Transport Layer Security & Secrets Management",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 944 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评定 PASS_WITH_MINOR：7 条核心规则准确；建议增强 .env 键名大小写归一化、单引号字面反斜杠保留、yes/no/on/off 布尔解析以及显式空密码 IDM_ADMIN_PASSWORD=\"\" 检出。"
+    },
+    {
+      "stage": "V3",
+      "summary": "全部落地评审员 B 建议：新增大小写归一化、`_parse_bool` 扩展布尔解析、单引号反斜杠字面保留与显式空密码规则，回归自测 `insecure=7, hardened=0` 全部通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "ownCloud 官方文档与社区讨论中频繁记录因 Docker Compose 示例保留 OCIS_INSECURE=true、IDM_CREATE_DEMO_USERS=true 或弱 IDM_ADMIN_PASSWORD 直接上线导致的证书校验绕过与默认账户接管隐患。"
+}

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 944 / 944，探索 236，真实需求 295）
+## 作品总览（已完成 960 / 960，探索 240，真实需求 300）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -955,3 +955,19 @@
 | P14 | `Lorenz-84 大气环流混沌吸引子与强迫参数分岔实验室` | E (E · 混沌动力系统、数值积分与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `lorenz-84-climate-chaos-lab--gem59e2--p14/` |
 | P15 | `自适应缓存淘汰：CLOCK-Pro vs LRU、LFU 与 FIFO 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `clock-pro-vs-lru-lfu-fifo-cache-lab--gem59e2--p15/` |
 | P16 | `静态区间幂等查询 Sparse Table (RMQ / GCD / Bitwise) O(1) 引擎` | E (E · 混沌动力系统、数值积分与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `sparse-table-rmq-gcd-engine--gem59e2--p16/` |
+| P01 | `Cross Curve 十字四次代数曲线解析与曲率工作室` | A (A · 经典代数/超越曲线交互几何工作室) | 常规 | V3 | 已完成 | 1 | `cross-curve-quartic-studio--gem60f3--p01/` |
+| P02 | `Poinsot 双曲螺线簇（sech / csch）解析面积与顶点曲率工作室` | A (A · 经典代数/超越曲线交互几何工作室) | 常规 | V3 | 已完成 | 1 | `poinsot-spiral-hyperbolic-studio--gem60f3--p02/` |
+| P03 | `Simple Loop 4×4 格点单回路谜题与唯一解验证实验室` | B (B · 逻辑格点谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `simple-loop-4x4-grid-puzzle-lab--gem60f3--p03/` |
+| P04 | `Cojun 4×4 区域填数与垂直大小约束谜题唯一解实验室` | B (B · 逻辑格点谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `cojun-4x4-region-number-puzzle-lab--gem60f3--p04/` |
+| P05 | `ownCloud Infinite Scale (oCIS) 自托管云盘 .env 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `ocis-env-cloud-sec-auditor--gem60f3--p05/` |
+| P06 | `DocuSeal 自托管电子签章平台 .env 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `docuseal-env-esign-sec-auditor--gem60f3--p06/` |
+| P07 | `PeerTube 联邦自托管视频平台 production.yaml 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `peertube-yaml-video-sec-auditor--gem60f3--p07/` |
+| P08 | `RFC 9421 HTTP Message Signatures 签名基串与安全策略调试器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `rfc9421-http-sig-sec-debugger--gem60f3--p08/` |
+| P09 | `Ueda (1979) Japanese Attractor 强迫杜芬混沌振子与庞加莱截面实验室` | E (E · 经典混沌动力系统与相空间可视化实验室) | 常规 | V3 | 已完成 | 1 | `ueda-1979-duffing-chaos-lab--gem60f3--p09/` |
+| P10 | `Kavita 自托管电子书/漫画服务器（appsettings.json / .env）安全审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `kavita-json-ebook-sec-auditor--gem60f3--p10/` |
+| P11 | `Morris 近似计数器 vs Morris+ (k=8) 与 Morris-Beta (b=√2) 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `morris-counter-vs-morris-plus-exact-lab--gem60f3--p11/` |
+| P12 | `确定性 BFPRT (Median-of-Medians) vs Quickselect、定长堆与 Timsort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `median-of-medians-vs-quickselect-heap-sort-lab--gem60f3--p12/` |
+| P13 | `Count-Sketch vs Count-Min Sketch 与 Space-Saving 等预算频次估计 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `count-sketch-vs-cms-spacesaving-exact-lab--gem60f3--p13/` |
+| P14 | `Lozi (1978) 分段线性混沌映射与二维奇异吸引子实验室` | E (E · 经典混沌动力系统与相空间可视化实验室) | 常规 | V3 | 已完成 | 1 | `lozi-1978-piecewise-chaos-lab--gem60f3--p14/` |
+| P15 | `Flajolet-Martin (PCSA) vs HyperLogLog 与 Linear Counting 基数估计 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `flajolet-martin-vs-hll-linear-counting-lab--gem60f3--p15/` |
+| P16 | `Crit-Bit Tree（D. J. Bernstein 压缩二进制前缀树）零依赖引擎` | F (F · 核心数据结构与高性能算法引擎) | 常规 | V3 | 已完成 | 1 | `critbit-radix-tree-engine--gem60f3--p16/` |

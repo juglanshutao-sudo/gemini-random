@@ -1,0 +1,48 @@
+{
+  "slot": "P16",
+  "project_id": "critbit-radix-tree-engine--gem60f3--p16",
+  "batch_id": "20261231-gem-60f3",
+  "name": "Crit-Bit Tree（D. J. Bernstein 压缩二进制前缀树）零依赖引擎",
+  "category": "F",
+  "category_name": "F · 核心数据结构与高性能算法引擎",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": false,
+  "independent_review_count": 1,
+  "entrypoint": "critbit.py",
+  "summary": "纯 Python 零依赖实现 D. J. Bernstein 经典 Crit-Bit Tree（遵循无空字节 NUL-free C 字符串语义），支持 O(|key|) 精确查找、插入、删除、有序遍历与高效前缀扫描，内置 3,000 步随机差分模糊测试、NUL 字节边界防护与 2,000 键微基准。",
+  "references": [
+    {
+      "title": "Bernstein, D. J. — Crit-bit trees (cr.yp.to)",
+      "url": "https://cr.yp.to/critbit.html"
+    },
+    {
+      "title": "Langley, A. (2008) — Crit-bit trees: Annotated C implementation & walkthrough",
+      "url": "https://www.imperialviolet.org/2008/09/29/critbit-trees.html"
+    },
+    {
+      "title": "Morrison, D. R. (1968) — PATRICIA: Practical Algorithm To Retrieve Information Coded in Alphanumeric, JACM 15(4):514–534",
+      "url": "https://dl.acm.org/doi/10.1145/321479.321481"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 944 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 A 评定 FAIL（1 项阻塞缺陷）：插入含尾随 `\\x00` 的字节键（如 `b''` 与 `b'\\x00'`）时因 `diff == 0` 触发 `1 << (0 - 1)` 的 `ValueError: negative shift count` 崩溃。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 `_to_bytes` 中显式执行 D. J. Bernstein C-string 无 NUL 字节约束并抛出清晰的 `ValueError`，更新类文档说明并在 `self_test()` 增加 NUL 键回归测试；3,000 步模糊测试与 2k 微基准（insert 6.55ms / lookup 2.63ms）全部通过。"
+    }
+  ],
+  "official_verdict": null
+}

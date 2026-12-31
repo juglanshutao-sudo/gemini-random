@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ueda (1979) 强非线性受迫振子混沌与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f59e0b; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  #met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.86rem; }
+</style>
+</head>
+<body>
+<h1>Ueda (1979) 强非线性受迫振子混沌与 Lyapunov 实验室</h1>
+<div class="sub">上田吸引子（Japanese Attractor）：x' = y, y' = −k·y − x³ + B·cos(t)（实时 RK4 相轨迹与 Benettin 最大 Lyapunov 指数）</div>
+<div class="row">
+  <button onclick="run(0.05, 7.5)">经典 k=0.05, B=7.5</button>
+  <button onclick="run(0.05, 7.0)">混沌 k=0.05, B=7.0</button>
+  <button onclick="run(0.05, 8.0)">强驱 k=0.05, B=8.0</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div id="met"></div>
+<script>
+function rk4(x, y, t, dt, k, B) {
+  const f = (a, b, s) => [b, -k * b - a*a*a + B * Math.cos(s)];
+  const [k1x, k1y] = f(x, y, t);
+  const [k2x, k2y] = f(x + 0.5*dt*k1x, y + 0.5*dt*k1y, t + 0.5*dt);
+  const [k3x, k3y] = f(x + 0.5*dt*k2x, y + 0.5*dt*k2y, t + 0.5*dt);
+  const [k4x, k4y] = f(x + dt*k3x, y + dt*k3y, t + dt);
+  return [x + (dt/6)*(k1x + 2*k2x + 2*k3x + k4x), y + (dt/6)*(k1y + 2*k2y + 2*k3y + k4y)];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), met = document.getElementById("met");
+function run(k, B) {
+  const dt = 0.015;
+  let x = 1.0, y = 0.0, t = 0.0;
+  for (let i = 0; i < 1500; i++) { [x, y] = rk4(x, y, t, dt, k, B); t += dt; }
+  const eps = 1e-7; let x2 = x + eps, y2 = y, lsum = 0, maxR = 0;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 0.9; ctx.beginPath();
+  const N = 8000;
+  for (let i = 0; i < N; i++) {
+    [x, y] = rk4(x, y, t, dt, k, B);
+    [x2, y2] = rk4(x2, y2, t, dt, k, B);
+    t += dt;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    const dx = x2 - x, dy = y2 - y, d = Math.hypot(dx, dy);
+    if (d > 0) { lsum += Math.log(d / eps); x2 = x + dx*(eps/d); y2 = y + dy*(eps/d); }
+    const px = W/2 + x * 62, py = H/2 - y * 30;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `Ueda (k=${k}, B=${B}) | λ₁ ≈ ${(lsum/(N*dt)).toFixed(4)} | 有界吸引子最大半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(0.05, 7.5);
+</script>
+</body>
+</html>

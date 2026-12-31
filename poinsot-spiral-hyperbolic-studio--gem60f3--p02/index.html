@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Poinsot's Spirals 潘索双曲螺线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Poinsot's Spirals 潘索双曲螺线交互工作室</h1>
+<div class="sub">极坐标方程 r(θ) = a·sech(nθ)，精确解析扫掠面积 A(Θ) = (a²/(2n))·tanh(nΘ) 与 Simpson 数值积分实时比对</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 0.25, 12)">紧卷 n=0.25</button>
+      <button onclick="setPreset(2.0, 0.50, 10)">经典 n=0.50</button>
+      <button onclick="setPreset(1.8, 0.85, 8)">快衰减 n=0.85</button>
+    </div>
+    <div><label>初始半径 a <span id="va">2.00</span></label><input id="sa" type="range" min="0.8" max="2.5" step="0.05" value="2.0"></div>
+    <div><label>双曲衰减率 n <span id="vn">0.50</span></label><input id="sn" type="range" min="0.15" max="1.20" step="0.05" value="0.50"></div>
+    <div><label>积分上限 Θ (rad) <span id="vth">10.0</span></label><input id="sth" type="range" min="2" max="18" step="0.5" value="10"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function poinsotR(th, a, n) {
+  return a / Math.cosh(n * th);
+}
+// Exact analytical swept area on [0, Theta]: 0.5 * int_0^Theta a^2 sech^2(n t) dt = (a^2 / (2n)) * tanh(n Theta)
+function exactSweptArea(a, n, thMax) {
+  return (a * a / (2 * n)) * Math.tanh(n * thMax);
+}
+function simpsonSweptArea(a, n, thMax, N = 1200) {
+  const h = thMax / N;
+  let sum = 0.5 * poinsotR(0, a, n) ** 2 + 0.5 * poinsotR(thMax, a, n) ** 2;
+  for (let i = 1; i < N; i++) {
+    const r = poinsotR(i * h, a, n);
+    sum += (i % 2 === 0 ? 2 : 4) * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+function analyticalPolarCurvature(th, a, n) {
+  const u = n * th;
+  const r = a / Math.cosh(u);
+  const rp = -n * r * Math.tanh(u);
+  const rpp = n * n * r * (2 * Math.tanh(u) ** 2 - 1);
+  return Math.abs(r * r + 2 * rp * rp - r * rpp) / Math.pow(r * r + rp * rp, 1.5);
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sn = document.getElementById("sn"), sth = document.getElementById("sth");
+const va = document.getElementById("va"), vn = document.getElementById("vn"), vth = document.getElementById("vth"), met = document.getElementById("met");
+function setPreset(a, n, th) { sa.value = a; sn.value = n; sth.value = th; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), n = parseFloat(sn.value), thMax = parseFloat(sth.value);
+  va.textContent = a.toFixed(2); vn.textContent = n.toFixed(2); vth.textContent = thMax.toFixed(1);
+  const W = cv.width, H = cv.height, scale = 95, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Plot both symmetric branches theta in [-thMax, +thMax]
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  const M = 1000;
+  for (let i = 0; i <= M; i++) {
+    const th = -thMax + (2 * thMax) * i / M;
+    const r = poinsotR(th, a, n);
+    const px = cx + r * Math.cos(th) * scale, py = cy - r * Math.sin(th) * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const aEx = exactSweptArea(a, n, thMax);
+  const aSim = simpsonSweptArea(a, n, thMax);
+  const relErr = Math.abs(aEx - aSim) / aEx;
+  const k0 = analyticalPolarCurvature(0, a, n);
+  met.textContent =
+    `解析面积 A(Θ) = ${aEx.toFixed(8)}
+` +
+    `Simpson 积分  = ${aSim.toFixed(8)}
+` +
+    `相对误差      = ${relErr.toExponential(2)}
+` +
+    `渐近总面积(∞) = ${(a * a / (2 * n)).toFixed(6)}
+` +
+    `顶点曲率 κ(0) = ${k0.toFixed(5)} (理论 (1+n²)/a = ${((1 + n * n) / a).toFixed(5)})`;
+}
+[sa, sn, sth].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>
