@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DNS SVCB / HTTPS (RFC 9460) Offline Security &amp; Compliance Debugger</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #e2e8f0;
+    --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.5rem; color: var(--accent); }
+  p.sub { margin: 0 0 18px; color: var(--muted); font-size: 0.95rem; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  textarea { width: 100%; min-height: 110px; background: #0b1220; color: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  button { background: #1d4ed8; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.85rem; }
+  button.sec { background: #334155; }
+  button:hover { opacity: 0.92; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; margin-right: 6px; }
+  .CRITICAL, .ERROR { background: #7f1d1d; color: #fecaca; }
+  .HIGH, .WARN { background: #78350f; color: #fde68a; }
+  .INFO, .PASS { background: #14532d; color: #bbf7d0; }
+  .finding { border-left: 3px solid var(--border); padding: 8px 10px; margin-bottom: 8px; background: #0b1220; border-radius: 0 6px 6px 0; }
+  .finding.ERROR { border-color: var(--err); }
+  .finding.WARN { border-color: var(--warn); }
+  .finding.INFO { border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-family: ui-monospace, monospace; }
+  th { color: var(--muted); font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DNS SVCB / HTTPS (RFC 9460) Offline Security &amp; Compliance Debugger</h1>
+  <p class="sub">100% offline parser &amp; RFC 9460 validator for <code>SVCB</code> / <code>HTTPS</code> presentation-format RDATA (AliasMode vs ServiceMode, <code>mandatory</code>, <code>alpn</code>, <code>no-default-alpn</code>, <code>port</code>, <code>ipv4hint</code>/<code>ipv6hint</code>, and <code>ech</code> Base64).</p>
+  <div class="card">
+    <label for="rrInput"><strong>SVCB / HTTPS Record Presentation Format (RDATA or full RR):</strong></label>
+    <div class="presets" id="presets"></div>
+    <textarea id="rrInput" spellcheck="false"></textarea>
+    <div style="margin-top:10px; display:flex; gap:10px; align-items:center;">
+      <button id="analyzeBtn">Analyze Record</button>
+      <span id="summaryText" style="color:var(--muted); font-size:0.9rem;"></span>
+    </div>
+  </div>
+  <div class="grid" style="margin-top:16px;">
+    <div class="card">
+      <h2 style="margin-top:0; font-size:1.1rem;">Parsed Structure</h2>
+      <div id="parsedOut"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0; font-size:1.1rem;">RFC 9460 Compliance &amp; Security Findings</h2>
+      <div id="findingsOut"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  const PRESETS = [
+    {
+      name: "Hardened HTTPS + ECH + H3",
+      rr: 'example.com. 300 IN HTTPS 1 . alpn="h3,h2" ipv4hint=192.0.2.1 ipv6hint=2001:db8::1 ech=AEX+DQBB5wAgACBf2k3s9x7p1q4r6t8u0v2w4x6y8z0a2b4c6d8e0f2g4h6iAAEAACAAAQAA'
+    },
+    {
+      name: "Valid AliasMode (Apex CNAME)",
+      rr: "example.com. 300 IN HTTPS 0 cdn.example.net."
+    },
+    {
+      name: "RFC Violation: AliasMode + SvcParams",
+      rr: 'example.com. 300 IN HTTPS 0 cdn.example.net. alpn="h2" port=443'
+    },
+    {
+      name: "Broken Mandatory + Bad Port + Bad ECH",
+      rr: 'api.example.com. 60 IN HTTPS 10 . mandatory=alpn,ech,mandatory port=70000 no-default-alpn=true ech=not_valid_base64!!!'
+    },
+    {
+      name: "Cleartext ALPN + Duplicate Key",
+      rr: 'legacy.example.com. 60 IN SVCB 1 svc.example.com. alpn="http/1.1,h2" alpn="h3" ipv4hint=999.0.0.1'
+    }
+  ];
+
+  const KNOWN_KEYS = new Set([
+    "mandatory", "alpn", "no-default-alpn", "port", "ipv4hint", "ech", "ipv6hint", "dohpath"
+  ]);
+
+  function tokenizeRData(str) {
+    const tokens = [];
+    let cur = "", inQuotes = false, esc = false;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (esc) {
+        cur += ch;
+        esc = false;
+      } else if (ch === "\\" && inQuotes) {
+        cur += ch;
+        esc = true;
+      } else if (ch === '"') {
+        inQuotes = !inQuotes;
+        cur += ch;
+      } else if (!inQuotes && /\s/.test(ch)) {
+        if (cur) { tokens.push(cur); cur = ""; }
+      } else {
+        cur += ch;
+      }
+    }
+    if (inQuotes) return { tokens: null, error: "Unterminated double quote in RDATA." };
+    if (cur) tokens.push(cur);
+    return { tokens, error: null };
+  }
+
+  function stripQuotes(v) {
+    if (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"') {
+      return v.slice(1, -1).replace(/\\(.)/g, "$1");
+    }
+    return v;
+  }
+
+  function isValidIPv4(ip) {
+    const parts = ip.split(".");
+    if (parts.length !== 4) return false;
+    return parts.every(p => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255 && String(Number(p)) === p);
+  }
+
+  function isValidIPv6(ip) {
+    if (!ip || ip.includes(":::") || !/^[0-9a-fA-F:.]+$/.test(ip)) return false;
+    if ((ip.startsWith(":") && !ip.startsWith("::")) || (ip.endsWith(":") && !ip.endsWith("::"))) return false;
+    const parts = ip.split("::");
+    if (parts.length > 2) return false;
+    const parseSide = (s, allowV4) => {
+      if (!s) return { ok: true, count: 0 };
+      const segs = s.split(":");
+      let count = 0;
+      for (let i = 0; i < segs.length; i++) {
+        const g = segs[i];
+        if (!g) return { ok: false, count: 0 };
+        if (allowV4 && i === segs.length - 1 && g.includes(".")) {
+          if (!isValidIPv4(g)) return { ok: false, count: 0 };
+          count += 2;
+        } else if (/^[0-9a-fA-F]{1,4}$/.test(g)) {
+          count += 1;
+        } else {
+          return { ok: false, count: 0 };
+        }
+      }
+      return { ok: true, count };
+    };
+    if (parts.length === 1) {
+      const r = parseSide(parts[0], true);
+      return r.ok && r.count === 8;
+    }
+    const left = parseSide(parts[0], false);
+    const right = parseSide(parts[1], true);
+    return left.ok && right.ok && (left.count + right.count) <= 7;
+  }
+
+  function isValidBase64(s) {
+    if (!s || s.length % 4 !== 0) return false;
+    return /^[A-Za-z0-9+/]+={0,2}$/.test(s);
+  }
+
+  function analyzeSVCB(input) {
+    const findings = [];
+    const add = (sev, code, msg) => findings.push({ severity: sev, code, message: msg });
+    const trimmed = String(input || "").trim();
+    if (!trimmed) {
+      add("ERROR", "SVCB-EMPTY", "Input is empty.");
+      return { valid: false, rrType: "UNKNOWN", mode: "INVALID", priority: null, target: "", params: [], findings };
+    }
+
+    const tokRes = tokenizeRData(trimmed);
+    if (tokRes.error) {
+      add("ERROR", "SVCB-SYNTAX", tokRes.error);
+      return { valid: false, rrType: "UNKNOWN", mode: "INVALID", priority: null, target: "", params: [], findings };
+    }
+    let toks = tokRes.tokens;
+    let rrType = "HTTPS";
+    // Strip optional owner / TTL / class / type prefix
+    const typeIdx = toks.findIndex(t => t.toUpperCase() === "SVCB" || t.toUpperCase() === "HTTPS");
+    if (typeIdx !== -1) {
+      rrType = toks[typeIdx].toUpperCase();
+      toks = toks.slice(typeIdx + 1);
+    }
+
+    if (toks.length < 2) {
+      add("ERROR", "SVCB-FIELDS", "RDATA must contain at least SvcPriority and TargetName.");
+      return { valid: false, rrType, mode: "INVALID", priority: null, target: "", params: [], findings };
+    }
+
+    const prioRaw = toks[0];
+    if (!/^\d+$/.test(prioRaw) || Number(prioRaw) < 0 || Number(prioRaw) > 65535) {
+      add("ERROR", "SVCB-PRIO", `Invalid SvcPriority '${prioRaw}'; must be an integer 0..65535.`);
+    }
+    const priority = /^\d+$/.test(prioRaw) ? Number(prioRaw) : null;
+    const target = toks[1];
+    const mode = priority === 0 ? "AliasMode" : (priority !== null ? "ServiceMode" : "INVALID");
+
+    const params = [];
+    const seen = new Set();
+    for (let i = 2; i < toks.length; i++) {
+      const tok = toks[i];
+      const eq = tok.indexOf("=");
+      let key, val, hasEq;
+      if (eq === -1) {
+        key = tok.toLowerCase();
+        val = null;
+        hasEq = false;
+      } else {
+        key = tok.slice(0, eq).toLowerCase();
+        val = stripQuotes(tok.slice(eq + 1));
+        hasEq = true;
+      }
+      if (seen.has(key)) {
+        add("ERROR", "SVCB-DUP-KEY", `Duplicate SvcParamKey '${key}' (RFC 9460 §2.1 forbids duplicate keys).`);
+      }
+      seen.add(key);
+      if (!KNOWN_KEYS.has(key) && !/^key\d+$/.test(key)) {
+        add("WARN", "SVCB-UNKNOWN-KEY", `Unrecognized SvcParamKey '${key}' (not in RFC 9460 registry or keyNNNNN format).`);
+      }
+      params.push({ key, value: val, hasEq });
+    }
+
+    // AliasMode rules (RFC 9460 §2.4.2)
+    if (priority === 0) {
+      if (params.length > 0) {
+        add("ERROR", "SVCB-ALIAS-PARAMS", "AliasMode (priority=0) MUST NOT include SvcParams (RFC 9460 §2.4.2).");
+      }
+      if (target === ".") {
+        add("ERROR", "SVCB-ALIAS-ROOT", "AliasMode TargetName '.' indicates no service and should not be used for aliasing.");
+      }
+    }
+
+    // ServiceMode validation
+    const paramMap = new Map(params.map(p => [p.key, p]));
+
+    if (paramMap.has("no-default-alpn")) {
+      const p = paramMap.get("no-default-alpn");
+      if (p.hasEq) {
+        add("ERROR", "SVCB-NODEF-VAL", "no-default-alpn MUST NOT have a value (RFC 9460 §7.1.1).");
+      }
+      if (!paramMap.has("alpn")) {
+        add("ERROR", "SVCB-NODEF-ALPN", "no-default-alpn requires an accompanying 'alpn' SvcParam.");
+      }
+    }
+
+    if (paramMap.has("mandatory")) {
+      const p = paramMap.get("mandatory");
+      if (!p.value) {
+        add("ERROR", "SVCB-MAND-EMPTY", "mandatory SvcParam requires a non-empty comma-separated list of keys.");
+      } else {
+        const reqKeys = p.value.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+        for (const rk of reqKeys) {
+          if (rk === "mandatory") {
+            add("ERROR", "SVCB-MAND-SELF", "'mandatory' MUST NOT appear inside its own key list (RFC 9460 §8).");
+          } else if (!paramMap.has(rk)) {
+            add("ERROR", "SVCB-MAND-MISSING", `Mandatory key '${rk}' is declared but absent from SvcParams.`);
+          }
+        }
+      }
+    }
+
+    if (paramMap.has("alpn")) {
+      const p = paramMap.get("alpn");
+      const alpnList = (p.value || "").split(",").map(s => s.trim()).filter(Boolean);
+      if (alpnList.length === 0) {
+        add("ERROR", "SVCB-ALPN-EMPTY", "alpn SvcParam must list at least one protocol ID.");
+      }
+      if (alpnList.includes("http/1.1") && rrType === "SVCB") {
+        add("WARN", "SVCB-ALPN-CLEAR", "ALPN includes 'http/1.1' in generic SVCB; verify TLS is enforced.");
+      }
+      if (alpnList.some(a => a === "h2c" || a === "http/1.0")) {
+        add("WARN", "SVCB-ALPN-INSECURE", "ALPN advertises cleartext/deprecated protocol (h2c or http/1.0).");
+      }
+    }
+
+    if (paramMap.has("port")) {
+      const p = paramMap.get("port");
+      if (!p.value || !/^\d+$/.test(p.value) || Number(p.value) < 1 || Number(p.value) > 65535) {
+        add("ERROR", "SVCB-PORT-BAD", `Invalid port '${p.value}'; must be an integer 1..65535.`);
+      }
+    }
+
+    if (paramMap.has("ipv4hint")) {
+      const ips = (paramMap.get("ipv4hint").value || "").split(",").map(s => s.trim()).filter(Boolean);
+      if (ips.length === 0 || !ips.every(isValidIPv4)) {
+        add("ERROR", "SVCB-IPV4-BAD", `Invalid ipv4hint address list: '${paramMap.get("ipv4hint").value}'.`);
+      }
+    }
+
+    if (paramMap.has("ipv6hint")) {
+      const ips = (paramMap.get("ipv6hint").value || "").split(",").map(s => s.trim()).filter(Boolean);
+      if (ips.length === 0 || !ips.every(isValidIPv6)) {
+        add("ERROR", "SVCB-IPV6-BAD", `Invalid ipv6hint address list: '${paramMap.get("ipv6hint").value}'.`);
+      }
+    }
+
+    if (paramMap.has("ech")) {
+      const echVal = paramMap.get("ech").value || "";
+      if (!isValidBase64(echVal)) {
+        add("ERROR", "SVCB-ECH-B64", "ech SvcParam is not valid Base64.");
+      } else if (echVal.length < 32) {
+        add("WARN", "SVCB-ECH-SHORT", "ech Base64 payload is unusually short for an ECHConfigList.");
+      }
+    } else if (rrType === "HTTPS" && priority !== null && priority > 0) {
+      add("INFO", "SVCB-NO-ECH", "No 'ech' (Encrypted Client Hello) parameter present; SNI remains plaintext during TLS handshake.");
+    }
+
+    const errors = findings.filter(f => f.severity === "ERROR").length;
+    return { valid: errors === 0, rrType, mode, priority, target, params, findings };
+  }
+
+  // Expose for Node VM automated testing
+  if (typeof globalThis !== "undefined") {
+    globalThis.__SVCB_DEBUGGER__ = { analyzeSVCB, PRESETS };
+  }
+
+  if (typeof document !== "undefined") {
+    const inputEl = document.getElementById("rrInput");
+    const parsedOut = document.getElementById("parsedOut");
+    const findingsOut = document.getElementById("findingsOut");
+    const summaryText = document.getElementById("summaryText");
+    const presetsEl = document.getElementById("presets");
+
+    function render() {
+      const res = analyzeSVCB(inputEl.value);
+      const errCnt = res.findings.filter(f => f.severity === "ERROR").length;
+      const warnCnt = res.findings.filter(f => f.severity === "WARN").length;
+      summaryText.textContent = `${res.valid ? "COMPLIANT" : "NON-COMPLIANT"} | ${res.rrType} ${res.mode} | Errors: ${errCnt}, Warnings: ${warnCnt}`;
+
+      parsedOut.textContent = "";
+      const meta = document.createElement("div");
+      meta.textContent = `Type: ${res.rrType} | Mode: ${res.mode} | Priority: ${res.priority} | Target: ${res.target}`;
+      parsedOut.appendChild(meta);
+
+      if (res.params.length > 0) {
+        const tbl = document.createElement("table");
+        const thead = document.createElement("thead");
+        const hr = document.createElement("tr");
+        ["Key", "Value"].forEach(h => { const th = document.createElement("th"); th.textContent = h; hr.appendChild(th); });
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+        const tbody = document.createElement("tbody");
+        res.params.forEach(p => {
+          const tr = document.createElement("tr");
+          const td1 = document.createElement("td"); td1.textContent = p.key;
+          const td2 = document.createElement("td"); td2.textContent = p.hasEq ? p.value : "(boolean flag)";
+          tr.appendChild(td1); tr.appendChild(td2);
+          tbody.appendChild(tr);
+        });
+        tbl.appendChild(tbody);
+        parsedOut.appendChild(tbl);
+      }
+
+      findingsOut.textContent = "";
+      if (res.findings.length === 0) {
+        const ok = document.createElement("div");
+        ok.className = "finding INFO";
+        ok.textContent = "PASS: Record satisfies all RFC 9460 syntax and security checks.";
+        findingsOut.appendChild(ok);
+      } else {
+        res.findings.forEach(f => {
+          const div = document.createElement("div");
+          div.className = `finding ${f.severity}`;
+          const b = document.createElement("span");
+          b.className = `badge ${f.severity}`;
+          b.textContent = `${f.severity} ${f.code}`;
+          const txt = document.createTextNode(f.message);
+          div.appendChild(b);
+          div.appendChild(txt);
+          findingsOut.appendChild(div);
+        });
+      }
+    }
+
+    PRESETS.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "sec";
+      btn.textContent = p.name;
+      btn.addEventListener("click", () => { inputEl.value = p.rr; render(); });
+      presetsEl.appendChild(btn);
+      if (idx === 0) inputEl.value = p.rr;
+    });
+    document.getElementById("analyzeBtn").addEventListener("click", render);
+    render();
+  }
+})();
+</script>
+</body>
+</html>

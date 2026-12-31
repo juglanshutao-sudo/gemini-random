@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Kulp Quartic 库尔普四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Kulp Quartic 库尔普四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：x²y² + a²y² = a²b² ⇔ y(x) = ± ab / √(x² + a²)（经典有理代换四次钟形双支曲线）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.5, 0.8)">经典 a=1, b=1.5</button>
+      <button onclick="setPreset(0.6, 2.0, 0.5)">尖峰 a=0.6, b=2</button>
+      <button onclick="setPreset(1.8, 1.2, 1.2)">宽肩 a=1.8, b=1.2</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.4" max="2.2" step="0.05" value="1.0"></div>
+    <div><label>峰高参数 b <span id="vb">1.50</span></label><input id="sb" type="range" min="0.5" max="2.4" step="0.05" value="1.5"></div>
+    <div><label>探针横坐标 x₀ <span id="vx">0.80</span></label><input id="sx" type="range" min="-3.0" max="3.0" step="0.05" value="0.8"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Kulp Quartic: F(x, y; a, b) = (x^2 + a^2) * y^2 - a^2 * b^2 = 0
+function kulpY(x, a, b) { return (a * b) / Math.sqrt(x * x + a * a); }
+function implicitF(x, y, a, b) { return (x * x + a * a) * y * y - a * a * b * b; }
+
+// Exact analytical curvature for y(x) = a*b*(x^2+a^2)^(-1/2)
+function exactCurvature(x, a, b) {
+  const s = x * x + a * a;
+  const yp = -a * b * x * Math.pow(s, -1.5);
+  const ypp = a * b * (2 * x * x - a * a) * Math.pow(s, -2.5);
+  return Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+}
+
+// Analytical area enclosed between upper and lower branches on [-X, X]:
+// A = 2 * int_{-X}^{X} a*b / sqrt(x^2 + a^2) dx = 4 * a * b * asinh(X / a)
+function exactBandArea(X, a, b) { return 4 * a * b * Math.asinh(X / a); }
+
+function simpsonBandArea(X, a, b, n = 400) {
+  const h = (2 * X) / n;
+  let sum = kulpY(-X, a, b) + kulpY(X, a, b);
+  for (let i = 1; i < n; i++) {
+    const x = -X + i * h;
+    sum += (i % 2 === 0 ? 2 : 4) * kulpY(x, a, b);
+  }
+  return 2 * (h / 3) * sum;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sx = document.getElementById('sx');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vx = document.getElementById('vx'), met = document.getElementById('met');
+
+function setPreset(a, b, x0) { sa.value = a; sb.value = b; sx.value = x0; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), x0 = parseFloat(sx.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vx.textContent = x0.toFixed(2);
+  const W = cv.width, H = cv.height, sc = 90, cx = W / 2, cy = H / 2;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -4; g <= 4; g++) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  for (const sgn of [1, -1]) {
+    ctx.strokeStyle = sgn > 0 ? '#38bdf8' : '#818cf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 0; i <= 500; i++) {
+      const x = -3.6 + 7.2 * i / 500;
+      const [px, py] = toPx(x, sgn * kulpY(x, a, b));
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // Inflection points at x = ±a/sqrt(2)
+  ctx.fillStyle = '#fbbf24';
+  for (const sgnX of [-1, 1]) {
+    const xi = sgnX * a / Math.SQRT2, yi = kulpY(xi, a, b);
+    const [px, py] = toPx(xi, yi);
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+  }
+  const y0 = kulpY(x0, a, b);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const X = 3.0;
+  const aExact = exactBandArea(X, a, b), aSimp = simpsonBandArea(X, a, b);
+  const relErr = Math.abs(aExact - aSimp) / aExact;
+  met.textContent =
+    `探针点 (x₀, y₀) = (${x0.toFixed(2)}, ±${y0.toFixed(4)})
+` +
+    `隐式残差 |F(x₀,y₀)| = ${Math.abs(implicitF(x0, y0, a, b)).toExponential(2)}
+` +
+    `解析曲率 κ(x₀) = ${exactCurvature(x0, a, b).toFixed(5)}
+` +
+    `拐点横坐标 ±a/√2 = ±${(a / Math.SQRT2).toFixed(4)}
+` +
+    `带状面积 [-3,3] 解析 = ${aExact.toFixed(6)}
+` +
+    `Simpson 积分相对误差 = ${relErr.toExponential(2)}`;
+}
+[sa, sb, sx].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

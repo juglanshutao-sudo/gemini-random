@@ -1,0 +1,332 @@
+{
+  "project_id": "P11",
+  "title": "Simple-9 vs LEB128 Varint, Elias-Delta & Fixed-32 Integer Compression Benchmark",
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112
+  ],
+  "n_items_per_seed": 4000,
+  "roundtrip_checks_passed": 36,
+  "hypothesis": "Simple-9 achieves strictly fewer bits/integer than both LEB128 Varint and Fixed-32 across all 3 integer regimes with 100% lossless round-trip.",
+  "failure_criteria": "Universal hypothesis fails if Simple-9 >= LEB128 Varint or >= Fixed-32 (p >= 0.05 or worse mean) in any regime.",
+  "verdict": "有条件成立",
+  "verdict_reason": "Simple-9 仅在小整数（Geometric, 3.69 vs 8.00 bpi）下显著优于 LEB128 Varint；在突发型 Zipf 分布下因偶发大整数打断字对齐打包而略逊于 Varint（9.70 vs 9.33 bpi），在大范围均匀分布 [2^20, 2^28) 下退化为 32.00 bpi（与 Fixed-32 持平）。",
+  "regimes": {
+    "Small Geometric (p=0.35)": {
+      "stats": {
+        "Simple-9": {
+          "mean_bpi": 3.6887,
+          "std_bpi": 0.0328,
+          "per_seed": [
+            3.68,
+            3.664,
+            3.672,
+            3.688,
+            3.736,
+            3.688,
+            3.616,
+            3.728,
+            3.72,
+            3.712,
+            3.688,
+            3.672
+          ]
+        },
+        "LEB128 Varint": {
+          "mean_bpi": 8.0,
+          "std_bpi": 0.0,
+          "per_seed": [
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            8.0
+          ]
+        },
+        "Elias-Delta": {
+          "mean_bpi": 3.3592,
+          "std_bpi": 0.0361,
+          "per_seed": [
+            3.3225,
+            3.344,
+            3.3535,
+            3.3927,
+            3.4303,
+            3.349,
+            3.3685,
+            3.328,
+            3.393,
+            3.3718,
+            3.3613,
+            3.2955
+          ]
+        },
+        "Fixed-32": {
+          "mean_bpi": 32.0,
+          "std_bpi": 0.0,
+          "per_seed": [
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0
+          ]
+        }
+      },
+      "paired_t_tests": {
+        "Simple-9_vs_LEB128 Varint": {
+          "mean_diff": -4.311333,
+          "t_stat": -455.324,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Elias-Delta": {
+          "mean_diff": 0.3295,
+          "t_stat": 29.1591,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Fixed-32": {
+          "mean_diff": -28.311333,
+          "t_stat": -2989.9868,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        }
+      }
+    },
+    "Bursty Zipf (alpha=1.4)": {
+      "stats": {
+        "Simple-9": {
+          "mean_bpi": 9.6993,
+          "std_bpi": 0.131,
+          "per_seed": [
+            9.64,
+            9.608,
+            9.688,
+            9.696,
+            9.872,
+            9.72,
+            9.656,
+            9.776,
+            9.76,
+            9.872,
+            9.728,
+            9.376
+          ]
+        },
+        "LEB128 Varint": {
+          "mean_bpi": 9.3332,
+          "std_bpi": 0.0422,
+          "per_seed": [
+            9.336,
+            9.288,
+            9.324,
+            9.33,
+            9.368,
+            9.33,
+            9.356,
+            9.368,
+            9.318,
+            9.398,
+            9.348,
+            9.234
+          ]
+        },
+        "Elias-Delta": {
+          "mean_bpi": 6.8014,
+          "std_bpi": 0.0721,
+          "per_seed": [
+            6.791,
+            6.772,
+            6.7525,
+            6.8033,
+            6.943,
+            6.769,
+            6.8522,
+            6.807,
+            6.861,
+            6.8515,
+            6.7633,
+            6.6513
+          ]
+        },
+        "Fixed-32": {
+          "mean_bpi": 32.0,
+          "std_bpi": 0.0,
+          "per_seed": [
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0
+          ]
+        }
+      },
+      "paired_t_tests": {
+        "Simple-9_vs_LEB128 Varint": {
+          "mean_diff": 0.366167,
+          "t_stat": 13.3358,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Elias-Delta": {
+          "mean_diff": 2.897917,
+          "t_stat": 121.6952,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Fixed-32": {
+          "mean_diff": -22.300667,
+          "t_stat": -589.5713,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        }
+      }
+    },
+    "Large Uniform [2^20, 2^28)": {
+      "stats": {
+        "Simple-9": {
+          "mean_bpi": 32.0,
+          "std_bpi": 0.0,
+          "per_seed": [
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0
+          ]
+        },
+        "LEB128 Varint": {
+          "mean_bpi": 31.9687,
+          "std_bpi": 0.0063,
+          "per_seed": [
+            31.976,
+            31.976,
+            31.972,
+            31.97,
+            31.968,
+            31.96,
+            31.96,
+            31.976,
+            31.964,
+            31.96,
+            31.97,
+            31.972
+          ]
+        },
+        "Elias-Delta": {
+          "mean_bpi": 35.0325,
+          "std_bpi": 0.0201,
+          "per_seed": [
+            35.0307,
+            35.0457,
+            35.0637,
+            35.026,
+            35.0267,
+            35.0165,
+            35.0273,
+            35.0275,
+            35.0165,
+            34.995,
+            35.0613,
+            35.0525
+          ]
+        },
+        "Fixed-32": {
+          "mean_bpi": 32.0,
+          "std_bpi": 0.0,
+          "per_seed": [
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0,
+            32.0
+          ]
+        }
+      },
+      "paired_t_tests": {
+        "Simple-9_vs_LEB128 Varint": {
+          "mean_diff": 0.031333,
+          "t_stat": 17.2669,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Elias-Delta": {
+          "mean_diff": -3.032458,
+          "t_stat": -523.5825,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": true,
+          "deterministic": false
+        },
+        "Simple-9_vs_Fixed-32": {
+          "mean_diff": 0.0,
+          "t_stat": null,
+          "df": 11,
+          "t_crit_005": 2.201,
+          "significant_005": false,
+          "deterministic": true
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1024 / 1024，探索 256，真实需求 321）
+## 作品总览（已完成 1040 / 1040，探索 260，真实需求 326）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1035,3 +1035,19 @@
 | P14 | `Tinkerbell 二维离散混沌映射相图与完整 Lyapunov 谱实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `tinkerbell-2d-discrete-chaos-map-lab--gem64k7--p14/` |
 | P15 | `Fibonacci 无除法搜索 vs 二分 / 三分 / 插值搜索 12 种子多分布探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `fibonacci-search-vs-binary-ternary-interp-lab--gem64k7--p15/` |
 | P16 | `Elias-Fano 简洁单调序列编码与 next_geq 检索零依赖引擎` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `elias-fano-succinct-monotone-seq-engine--gem64k7--p16/` |
+| P01 | `Kulp Quartic 尖顶四次曲线交互与微分几何分析工作室` | A (A · 数学曲线、几何可视化与非线性动力系统交互工作室) | 常规 | V3 | 已完成 | 1 | `kulp-quartic-curve-studio--gem65m8--p01/` |
+| P02 | `Ceva's Trisectrix 塞瓦三等分角线极坐标交互与角三等分演示工作室` | A (A · 数学曲线、几何可视化与非线性动力系统交互工作室) | 常规 | V3 | 已完成 | 1 | `trisectrix-ceva-cycloid-studio--gem65m8--p02/` |
+| P03 | `Square Jam 4×4 矩形划分逻辑谜题与唯一解约束验证实验室` | B (B · 逻辑谜题、组合博弈与唯一解约束验证实验室) | 常规 | V3 | 已完成 | 1 | `square-jam-4x4-rectangle-puzzle-lab--gem65m8--p03/` |
+| P04 | `Paint Area 4×4 区域涂色逻辑谜题与唯一解约束验证实验室` | B (B · 逻辑谜题、组合博弈与唯一解约束验证实验室) | 常规 | V3 | 已完成 | 1 | `paint-area-4x4-region-puzzle-lab--gem65m8--p04/` |
+| P05 | `Ghostfolio .env 自托管资产管理平台零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `ghostfolio-env-wealth-sec-auditor--gem65m8--p05/` |
+| P06 | `WriteFreely config.ini 联邦博客平台零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `writefreely-ini-blog-sec-auditor--gem65m8--p06/` |
+| P07 | `Shiori .env 自托管书签管理器零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `shiori-env-bookmark-sec-auditor--gem65m8--p07/` |
+| P08 | `RFC 9460 SVCB/HTTPS DNS 记录解析与安全合规调试器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `svcb-https-rfc9460-dns-sec-debugger--gem65m8--p08/` |
+| P09 | `Oregonator Belousov-Zhabotinsky 化学振荡器刚性 ODE 交互实验室` | A (A · 数学曲线、几何可视化与非线性动力系统交互工作室) | 常规 | V3 | 已完成 | 1 | `oregonator-bz-oscillator-chaos-lab--gem65m8--p09/` |
+| P10 | `Zipline .env 自托管文件与短链服务器零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `zipline-env-filehost-sec-auditor--gem65m8--p10/` |
+| P11 | `Simple-9 vs LEB128 Varint / Elias-Delta / Fixed-32 整数压缩 12 种子多工况探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `simple9-vs-varint-elias-delta-fixed32-lab--gem65m8--p11/` |
+| P12 | `CORDIC-16 vs Taylor-7 / Padé-[3/2] / Linear-LUT-256 三角函数逼近 12 种子多区间探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `cordic-vs-taylor-pade-lut-trig-lab--gem65m8--p12/` |
+| P13 | `Mo's Algorithm (Serpentine & Hilbert) vs Unsorted-Slide / Naive-Scan 区间不同元素查询 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `mo-algorithm-vs-prefix-sqrt-naive-distinct-lab--gem65m8--p13/` |
+| P14 | `Rulkov (2001) 混沌脉冲神经元二维离散映射交互与李雅普诺夫指数实验室` | A (A · 数学曲线、几何可视化与非线性动力系统交互工作室) | 常规 | V3 | 已完成 | 1 | `rulkov-2001-chaotic-neuron-map-lab--gem65m8--p14/` |
+| P15 | `Pollard-Rho (Floyd & Brent) vs Fermat 平方差 / Trial Division 整数分解 12 种子多工况探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `pollard-rho-vs-trial-fermat-brent-factor-lab--gem65m8--p15/` |
+| P16 | `Min-Max Heap (Atkinson 1986) 零依赖双端优先队列引擎` | E (E · 零依赖高性能数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `min-max-heap-double-ended-pq-engine--gem65m8--p16/` |

@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "writefreely-ini-blog-sec-auditor--gem65m8--p06",
+  "batch_id": "20261231-gem-65m8",
+  "name": "WriteFreely config.ini 联邦博客平台零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_writefreely.py",
+  "summary": "针对 ActivityPub 联邦轻量博客引擎 WriteFreely 的 config.ini 静态安全审计 CLI 工具，覆盖明文绑定、TLS 证书缺失、弱数据库口令、开放注册、ActivityPub 联邦暴露与非 HTTPS 站点主机等 9 项规则，支持带端口及 IPv6 方括号回环地址规范化解析。",
+  "references": [
+    {
+      "title": "WriteFreely Official Documentation — Configuration (config.ini)",
+      "url": "https://writefreely.org/docs/latest/admin/config"
+    },
+    {
+      "title": "WriteFreely GitHub Repository",
+      "url": "https://github.com/writefreely/writefreely"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,024 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX (MEDIUM)：指出回环地址检查未剥离 [::1] 方括号与 127.0.0.1:5432 端口后缀导致误报，且 INI 值去引号未区分成对引号。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已新增 _normalize_host 精确剥离 IPv6 方括号与 :port 后缀并升级 parse_ini_text 成对引号解析；复验 [::1] 与 127.0.0.1:5432 边界用例 findings=[] 零误报，--self-test PASS（bad_findings=9, good_findings=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "WriteFreely 自托管管理员在启用 ActivityPub 联邦功能时经常遗漏 TLS 配置、开放公网注册或暴露明文数据库绑定，部署前需要零依赖 INI 静态审计工具拦截高危误配。"
+}

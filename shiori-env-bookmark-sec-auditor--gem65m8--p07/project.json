@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "shiori-env-bookmark-sec-auditor--gem65m8--p07",
+  "batch_id": "20261231-gem-65m8",
+  "name": "Shiori .env 自托管书签管理器零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_shiori.py",
+  "summary": "针对 Go 语言自托管书签归档服务 Shiori 的 .env 静态安全审计 CLI 工具，检测 SHIORI_HTTP_SECRET_KEY 弱密钥、临时目录 /tmp 数据易失风险、数据库明文密码与 sslmode=disable、危险公网监听与调试开关等 8 项核心安全规则。",
+  "references": [
+    {
+      "title": "Shiori Official GitHub Repository & Configuration Docs",
+      "url": "https://github.com/go-shiori/shiori"
+    },
+    {
+      "title": "Shiori Documentation — Environment Variables",
+      "url": "https://github.com/go-shiori/shiori/blob/master/docs/Configuration.md"
+    },
+    {
+      "title": "CIS Docker Benchmark & Container Storage Security Best Practices",
+      "url": "https://www.cisecurity.org/benchmark/docker"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,024 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX (MEDIUM)：指出 SHIORI_DIR 检查使用 startswith('/tmp') 会对 /tmpfs-persistent/shiori 等合法持久化路径产生前缀误报。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已将路径判定收紧为精确目录集合 {'/tmp', '/var/tmp'} 或严格子路径前缀 ('/tmp/', '/var/tmp/')；复验 SHIORI_DIR=/tmpfs-persistent/shiori 零误报（findings=[]），--self-test PASS（bad_findings=8, good_findings=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Shiori 自托管用户在容器迁移与反代部署中常见 SHIORI_HTTP_SECRET_KEY 未设置随机高熵密钥、数据误存临时卷导致书签归档丢失及 PostgreSQL 禁用 SSL，亟需自动化部署前检查。"
+}
