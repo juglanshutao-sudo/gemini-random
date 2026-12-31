@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nostr NIP-01 Event Canonical ID & Security Debugger</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149;--crit:#ff7b72;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.45}
+  header{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  header h1{margin:0;font-size:1.15rem;font-weight:650}
+  .badge{font-size:0.75rem;padding:3px 8px;border-radius:12px;border:1px solid var(--border);color:var(--accent);background:#1f2937}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 24px;max-width:1400px;margin:0 auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .card h2{margin:0;font-size:0.95rem;color:var(--accent);letter-spacing:.02em;text-transform:uppercase}
+  textarea{width:100%;min-height:280px;background:#0b0f14;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.84rem;resize:vertical}
+  .btn-row{display:flex;flex-wrap:wrap;gap:8px}
+  button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;font-size:0.82rem;cursor:pointer}
+  button:hover{border-color:var(--accent);color:#fff}
+  button.primary{background:#1f6feb;border-color:#388bfd}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.8rem;word-break:break-all;background:#0b0f14;padding:10px;border-radius:6px;border:1px solid var(--border)}
+  .kv{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:0.85rem}
+  .k{color:var(--muted)}
+  .finding{padding:10px 12px;border-radius:8px;border-left:4px solid var(--muted);background:#0b0f14;font-size:0.84rem}
+  .finding.CRITICAL{border-color:var(--crit)}
+  .finding.HIGH{border-color:var(--err)}
+  .finding.MEDIUM{border-color:var(--warn)}
+  .finding.LOW{border-color:var(--accent)}
+  .finding.PASS{border-color:var(--ok)}
+  .sev{font-weight:700;font-size:0.75rem;margin-right:6px}
+  .CRITICAL .sev{color:var(--crit)} .HIGH .sev{color:var(--err)} .MEDIUM .sev{color:var(--warn)} .LOW .sev{color:var(--accent)} .PASS .sev{color:var(--ok)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Nostr NIP-01 Event Canonical SHA-256 &amp; Security Debugger</h1>
+    <div style="font-size:0.82rem;color:var(--muted)">100% Offline FIPS 180-4 SHA-256 · Canonical Serialization · Key-Leak &amp; Relay Security Audit</div>
+  </div>
+  <span class="badge">NIP-01 / NIP-04 / NIP-42 Offline Audit</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Nostr Event JSON Input</h2>
+    <div class="btn-row">
+      <button onclick="loadPreset('valid')">Preset: Valid Kind-1 Note</button>
+      <button onclick="loadPreset('tampered')">Preset: Tampered ID Mismatch</button>
+      <button onclick="loadPreset('leak')">Preset: nsec1 Leak + ws:// Relay</button>
+      <button onclick="loadPreset('addressable')">Preset: Kind-30023 Missing d-tag</button>
+    </div>
+    <textarea id="eventInput" spellcheck="false"></textarea>
+    <div class="btn-row">
+      <button class="primary" onclick="runAudit()">Analyze Event</button>
+      <button onclick="fixEventId()">Recompute &amp; Patch Event ID</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Canonical Serialization &amp; Security Report</h2>
+    <div class="kv" id="summaryGrid"></div>
+    <div>
+      <div style="font-size:0.8rem;color:var(--muted);margin-bottom:4px">NIP-01 Canonical Commitment Payload <code>[0, pubkey, created_at, kind, tags, content]</code>:</div>
+      <div class="mono" id="canonicalBox">—</div>
+    </div>
+    <div id="findingsList" style="display:flex;flex-direction:column;gap:8px"></div>
+  </section>
+</main>
+
+<script>
+// Pure-JS FIPS 180-4 SHA-256 (UTF-8 input -> 64-char lowercase hex)
+function utf8Bytes(str) {
+  const bytes = [];
+  for (let i = 0; i < str.length; i++) {
+    let cp = str.codePointAt(i);
+    if (cp > 0xffff) i++;
+    if (cp < 0x80) bytes.push(cp);
+    else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    else if (cp < 0x10000) bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+    else bytes.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f));
+  }
+  return bytes;
+}
+
+function sha256Hex(str) {
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const msg = utf8Bytes(str);
+  const bitLenHi = Math.floor((msg.length * 8) / 0x100000000);
+  const bitLenLo = (msg.length * 8) >>> 0;
+  msg.push(0x80);
+  while ((msg.length % 64) !== 56) msg.push(0);
+  msg.push((bitLenHi >>> 24) & 0xff, (bitLenHi >>> 16) & 0xff, (bitLenHi >>> 8) & 0xff, bitLenHi & 0xff);
+  msg.push((bitLenLo >>> 24) & 0xff, (bitLenLo >>> 16) & 0xff, (bitLenLo >>> 8) & 0xff, bitLenLo & 0xff);
+
+  const W = new Uint32Array(64);
+  for (let off = 0; off < msg.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      W[i] = ((msg[off + i*4] << 24) | (msg[off + i*4 + 1] << 16) | (msg[off + i*4 + 2] << 8) | msg[off + i*4 + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((W[i-15] >>> 7) | (W[i-15] << 25)) ^ ((W[i-15] >>> 18) | (W[i-15] << 14)) ^ (W[i-15] >>> 3);
+      const s1 = ((W[i-2] >>> 17) | (W[i-2] << 15)) ^ ((W[i-2] >>> 19) | (W[i-2] << 13)) ^ (W[i-2] >>> 10);
+      W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+    }
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ ((~e) & g);
+      const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    H = [(H[0]+a)>>>0,(H[1]+b)>>>0,(H[2]+c)>>>0,(H[3]+d)>>>0,(H[4]+e)>>>0,(H[5]+f)>>>0,(H[6]+g)>>>0,(H[7]+h)>>>0];
+  }
+  return H.map(x => x.toString(16).padStart(8, "0")).join("");
+}
+
+function canonicalSerialize(ev) {
+  return JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content]);
+}
+
+function classifyKind(kind) {
+  if (!Number.isInteger(kind) || kind < 0 || kind > 65535) return "Invalid";
+  if (kind === 0 || kind === 3 || (kind >= 10000 && kind < 20000)) return "Replaceable";
+  if (kind >= 20000 && kind < 30000) return "Ephemeral";
+  if (kind >= 30000 && kind < 40000) return "Addressable (Parameterized Replaceable)";
+  return "Regular";
+}
+
+function auditNostrEvent(ev, nowSec = Math.floor(Date.now() / 1000)) {
+  const findings = [];
+  const hex64 = /^[0-9a-f]{64}$/;
+  const hex128 = /^[0-9a-f]{128}$/;
+
+  if (typeof ev !== "object" || ev === null || Array.isArray(ev)) {
+    return { canonical: "", computedId: "", kindClass: "Invalid", findings: [{ id: "NST-000", severity: "CRITICAL", msg: "Event must be a JSON object." }] };
+  }
+
+  const canonical = canonicalSerialize(ev);
+  const computedId = sha256Hex(canonical);
+  const kindClass = classifyKind(ev.kind);
+
+  // NST-001: Event ID verification
+  if (typeof ev.id !== "string" || !hex64.test(ev.id)) {
+    findings.push({ id: "NST-001", severity: "CRITICAL", msg: "Field 'id' is missing or not 64-char lowercase hex." });
+  } else if (ev.id !== computedId) {
+    findings.push({ id: "NST-001", severity: "CRITICAL", msg: `Canonical SHA-256 ID mismatch! Declared=${ev.id.slice(0,16)}… vs Computed=${computedId.slice(0,16)}… (event tampered or non-canonical).` });
+  }
+
+  // NST-002: Pubkey validation
+  if (typeof ev.pubkey !== "string" || !hex64.test(ev.pubkey) || /^0+$/.test(ev.pubkey)) {
+    findings.push({ id: "NST-002", severity: "CRITICAL", msg: "Field 'pubkey' must be a non-zero 64-char lowercase hex x-only secp256k1 key." });
+  }
+
+  // NST-003: Signature format validation
+  if (typeof ev.sig !== "string" || !hex128.test(ev.sig) || /^0+$/.test(ev.sig)) {
+    findings.push({ id: "NST-003", severity: "HIGH", msg: "Field 'sig' is missing, zeroed, or not a 128-char lowercase hex BIP-340 Schnorr signature." });
+  }
+
+  // NST-004: Timestamp sanity
+  if (!Number.isInteger(ev.created_at) || ev.created_at < 1577836800) {
+    findings.push({ id: "NST-004", severity: "MEDIUM", msg: "Field 'created_at' is non-integer or predates 2020-01-01 (possible replay or clock corruption)." });
+  } else if (ev.created_at > nowSec + 900) {
+    findings.push({ id: "NST-004", severity: "MEDIUM", msg: `Field 'created_at' is ${ev.created_at - nowSec}s in the future (>15 min skew); relays may reject it.` });
+  }
+
+  // NST-005: Kind checks (NIP-04 deprecated DM, NIP-42 AUTH, Addressable d-tag)
+  if (!Number.isInteger(ev.kind) || ev.kind < 0 || ev.kind > 65535) {
+    findings.push({ id: "NST-005", severity: "HIGH", msg: "Field 'kind' must be an integer in [0, 65535]." });
+  } else {
+    if (ev.kind === 4) {
+      findings.push({ id: "NST-005", severity: "HIGH", msg: "Kind 4 (NIP-04) uses legacy AES-CBC without metadata protection and is deprecated; migrate to NIP-17 / NIP-44 gift-wrapped DMs." });
+    }
+    if (ev.kind === 22242) {
+      const hasRelay = Array.isArray(ev.tags) && ev.tags.some(t => Array.isArray(t) && t[0] === "relay" && typeof t[1] === "string" && t[1].trim().length > 0);
+      const hasChal = Array.isArray(ev.tags) && ev.tags.some(t => Array.isArray(t) && t[0] === "challenge" && typeof t[1] === "string" && t[1].trim().length > 0);
+      if (!hasRelay || !hasChal) {
+        findings.push({ id: "NST-005", severity: "HIGH", msg: "Kind 22242 (NIP-42 AUTH) is missing required 'relay' or 'challenge' tag, risking cross-relay auth replay." });
+      }
+    }
+    if (ev.kind >= 30000 && ev.kind < 40000) {
+      const hasD = Array.isArray(ev.tags) && ev.tags.some(t => Array.isArray(t) && t[0] === "d");
+      if (!hasD) {
+        findings.push({ id: "NST-006", severity: "MEDIUM", msg: `Addressable event (kind ${ev.kind}) lacks a 'd' identifier tag per NIP-01.` });
+      }
+    }
+  }
+
+  // NST-007: Tags structure & plaintext ws:// relay check
+  if (!Array.isArray(ev.tags)) {
+    findings.push({ id: "NST-007", severity: "CRITICAL", msg: "Field 'tags' must be an array of string arrays." });
+  } else {
+    for (let i = 0; i < ev.tags.length; i++) {
+      const t = ev.tags[i];
+      if (!Array.isArray(t) || t.length === 0 || !t.every(x => typeof x === "string")) {
+        findings.push({ id: "NST-007", severity: "HIGH", msg: `Tag at index ${i} is malformed (must be non-empty array of strings).` });
+        break;
+      }
+      for (const item of t) {
+        if (/^ws:\/\//i.test(item) && !/^ws:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(item)) {
+          findings.push({ id: "NST-008", severity: "HIGH", msg: `Tag[${i}] references unencrypted relay '${item}' (use wss://).` });
+        }
+      }
+    }
+  }
+
+  // NST-009: Secret nsec1 private key leak detector
+  const fullText = JSON.stringify({ content: ev.content, tags: ev.tags });
+  if (/nsec1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}(?![0-9a-zA-Z])/i.test(fullText)) {
+    findings.push({ id: "NST-009", severity: "CRITICAL", msg: "Bech32 private key ('nsec1...') detected inside event content or tags! Rotate identity immediately." });
+  }
+
+  if (typeof ev.content !== "string") {
+    findings.push({ id: "NST-010", severity: "HIGH", msg: "Field 'content' must be a string." });
+  }
+
+  return { canonical, computedId, kindClass, findings };
+}
+
+const PRESETS = {
+  valid: (() => {
+    const ev = {
+      pubkey: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      created_at: 1735689600,
+      kind: 1,
+      tags: [["r", "wss://relay.damus.io"], ["t", "nostr"]],
+      content: "Hello Nostr! Canonical NIP-01 verification works offline.",
+      sig: "a".repeat(128)
+    };
+    ev.id = sha256Hex(canonicalSerialize(ev));
+    return ev;
+  })(),
+  tampered: (() => {
+    const ev = {
+      id: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      pubkey: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      created_at: 1735689600,
+      kind: 1,
+      tags: [],
+      content: "Tampered payload after signing",
+      sig: "b".repeat(128)
+    };
+    return ev;
+  })(),
+  leak: (() => {
+    const ev = {
+      pubkey: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      created_at: 1735689600,
+      kind: 4,
+      tags: [["r", "ws://insecure-relay.example.com"]],
+      content: "Oops pasted my key: nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5",
+      sig: "c".repeat(128)
+    };
+    ev.id = sha256Hex(canonicalSerialize(ev));
+    return ev;
+  })(),
+  addressable: (() => {
+    const ev = {
+      pubkey: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+      created_at: 1735689600,
+      kind: 30023,
+      tags: [["title", "Long-form Article"]],
+      content: "Missing required d-tag for kind 30023.",
+      sig: "d".repeat(128)
+    };
+    ev.id = sha256Hex(canonicalSerialize(ev));
+    return ev;
+  })()
+};
+
+function loadPreset(name) {
+  document.getElementById("eventInput").value = JSON.stringify(PRESETS[name], null, 2);
+  runAudit();
+}
+
+function fixEventId() {
+  try {
+    const ev = JSON.parse(document.getElementById("eventInput").value);
+    ev.id = sha256Hex(canonicalSerialize(ev));
+    document.getElementById("eventInput").value = JSON.stringify(ev, null, 2);
+    runAudit();
+  } catch (e) {
+    alert("Invalid JSON: " + e.message);
+  }
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function runAudit() {
+  const raw = document.getElementById("eventInput").value;
+  const summaryEl = document.getElementById("summaryGrid");
+  const canonEl = document.getElementById("canonicalBox");
+  const listEl = document.getElementById("findingsList");
+  let ev;
+  try {
+    ev = JSON.parse(raw);
+  } catch (e) {
+    summaryEl.innerHTML = `<div class="k">Status</div><div style="color:var(--err)">JSON Parse Error: ${escHtml(e.message)}</div>`;
+    canonEl.textContent = "—";
+    listEl.innerHTML = "";
+    return;
+  }
+  if (!ev || typeof ev !== "object" || Array.isArray(ev)) {
+    summaryEl.innerHTML = `<div class="k">Status</div><div style="color:var(--err)">Invalid Nostr Event: top-level JSON must be an object.</div>`;
+    canonEl.textContent = "—";
+    listEl.innerHTML = "";
+    return;
+  }
+  const res = auditNostrEvent(ev);
+  const idMatch = ev.id === res.computedId;
+  summaryEl.innerHTML = `
+    <div class="k">Computed ID</div><div class="mono">${escHtml(res.computedId)}</div>
+    <div class="k">ID Verification</div><div style="color:${idMatch ? 'var(--ok)' : 'var(--crit)'};font-weight:650">${idMatch ? 'MATCH (Canonical SHA-256 Verified)' : 'MISMATCH'}</div>
+    <div class="k">Kind Class</div><div>${escHtml(res.kindClass)} (kind ${escHtml(ev.kind)})</div>
+    <div class="k">Findings</div><div>${res.findings.length === 0 ? '<span style="color:var(--ok)">0 issues (Clean)</span>' : res.findings.length + ' security issue(s)'}</div>
+  `;
+  canonEl.textContent = res.canonical;
+  if (res.findings.length === 0) {
+    listEl.innerHTML = `<div class="finding PASS"><span class="sev">PASS</span>Event satisfies NIP-01 canonical ID, schema, and security hygiene checks.</div>`;
+  } else {
+    listEl.innerHTML = res.findings.map(f => `<div class="finding ${escHtml(f.severity)}"><span class="sev">${escHtml(f.severity)} ${escHtml(f.id)}</span>${escHtml(f.msg)}</div>`).join("");
+  }
+}
+
+if (typeof document !== "undefined") {
+  loadPreset("valid");
+}
+</script>
+</body>
+</html>

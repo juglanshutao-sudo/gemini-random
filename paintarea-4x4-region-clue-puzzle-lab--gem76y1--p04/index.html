@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Paintarea 4×4 区域涂黑逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 660px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
+  #status { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Paintarea (Tilepaint) 4×4 区域涂黑逻辑谜题实验室</h1>
+<div class="sub">规则：点击任意粗线区域将该区域整体涂黑或留白（同一区域内所有格子必须同色），使每行每列的黑格总数严格匹配行列数字提示（2 道内置关卡经 2^6 穷举均唯一解）。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 PA-1</button>
+  <button onclick="load(1)">关卡 PA-2</button>
+  <button onclick="reset()">清空</button>
+</div>
+<canvas id="cv" width="380" height="380"></canvas>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { name: "PA-1", reg: [[0,0,1,2],[0,3,1,2],[3,3,4,2],[5,5,4,4]], row: [3,2,0,0], col: [2,1,2,0] },
+  { name: "PA-2", reg: [[0,1,1,2],[0,0,3,2],[4,3,3,5],[4,4,5,5]], row: [3,2,0,0], col: [2,2,1,0] },
+];
+let cur = 0, shaded = new Set();
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("status");
+const PAD = 56, CELL = 72;
+
+function checkBoard(puz, sh) {
+  const rc = [0,0,0,0], cc = [0,0,0,0];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (sh.has(puz.reg[r][c])) { rc[r]++; cc[c]++; }
+  }
+  for (let i = 0; i < 4; i++) {
+    if (rc[i] !== puz.row[i]) return `第 ${i+1} 行黑格 ${rc[i]} ≠ ${puz.row[i]}`;
+    if (cc[i] !== puz.col[i]) return `第 ${i+1} 列黑格 ${cc[i]} ≠ ${puz.col[i]}`;
+  }
+  return "OK";
+}
+function draw() {
+  const p = PUZZLES[cur];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rid = p.reg[r][c];
+    ctx.fillStyle = shaded.has(rid) ? "#10b981" : "#1e293b";
+    ctx.fillRect(PAD + c*CELL, PAD + r*CELL, CELL, CELL);
+    ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+    ctx.strokeRect(PAD + c*CELL, PAD + r*CELL, CELL, CELL);
+  }
+  ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 3.2;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (c < 3 && p.reg[r][c] !== p.reg[r][c+1]) { ctx.beginPath(); ctx.moveTo(PAD+(c+1)*CELL, PAD+r*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke(); }
+    if (r < 3 && p.reg[r][c] !== p.reg[r+1][c]) { ctx.beginPath(); ctx.moveTo(PAD+c*CELL, PAD+(r+1)*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke(); }
+  }
+  ctx.fillStyle = "#94a3b8"; ctx.font = "bold 18px ui-monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (let i = 0; i < 4; i++) {
+    ctx.fillText(String(p.row[i]), PAD/2, PAD + i*CELL + CELL/2);
+    ctx.fillText(String(p.col[i]), PAD + i*CELL + CELL/2, PAD/2);
+  }
+  const msg = checkBoard(p, shaded);
+  st.textContent = msg === "OK" ? `✓ ${p.name} 求解成功（唯一解）` : `${p.name}：${msg}`;
+}
+cv.addEventListener("click", ev => {
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor((ev.clientX - rect.left - PAD) / CELL);
+  const r = Math.floor((ev.clientY - rect.top - PAD) / CELL);
+  if (r >= 0 && r < 4 && c >= 0 && c < 4) {
+    const rid = PUZZLES[cur].reg[r][c];
+    if (shaded.has(rid)) shaded.delete(rid); else shaded.add(rid);
+    draw();
+  }
+});
+function load(i) { cur = i; shaded = new Set(); draw(); }
+function reset() { shaded = new Set(); draw(); }
+draw();
+</script>
+</body>
+</html>

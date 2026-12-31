@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Stitches 4×4 区域缝线逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
+  #status { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Stitches 4×4 区域缝线逻辑谜题实验室</h1>
+<div class="sub">规则：点击任意相邻异区边界放置/移除缝线。每对相邻区域之间恰好有 1 条缝线；任意两根缝线不得共用同一格；每行每列的缝线端点总数须等于行列数字提示（2 道内置关卡均经穷举验证严格唯一解）。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 ST-1</button>
+  <button onclick="load(1)">关卡 ST-2</button>
+  <button onclick="reset()">清空</button>
+</div>
+<canvas id="cv" width="380" height="380"></canvas>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { name: "ST-1", reg: [[0,0,0,1],[0,2,2,1],[3,2,1,1],[3,3,3,1]], row: [3,4,3,2], col: [2,4,4,2] },
+  { name: "ST-2", reg: [[0,0,1,1],[0,0,2,1],[3,2,2,1],[3,3,3,2]], row: [2,3,4,1], col: [2,4,3,1] },
+];
+let cur = 0, stitches = new Set();
+const COLORS = ["#1e293b", "#172554", "#14532d", "#451a03"];
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("status");
+const PAD = 56, CELL = 72;
+
+function edgeKey(r1, c1, r2, c2) { return `${r1},${c1}-${r2},${c2}`; }
+function allBorderEdges(reg) {
+  const out = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (c < 3 && reg[r][c] !== reg[r][c+1]) out.push([r, c, r, c+1]);
+    if (r < 3 && reg[r][c] !== reg[r+1][c]) out.push([r, c, r+1, c]);
+  }
+  return out;
+}
+function checkStitches(puz, set) {
+  const used = new Map(), pairCnt = new Map(), rc = [0,0,0,0], cc = [0,0,0,0];
+  const reqPairs = new Set();
+  for (const [r1,c1,r2,c2] of allBorderEdges(puz.reg)) {
+    const a = puz.reg[r1][c1], b = puz.reg[r2][c2];
+    reqPairs.add(a < b ? `${a}-${b}` : `${b}-${a}`);
+  }
+  for (const k of set) {
+    const [p1, p2] = k.split("-").map(s => s.split(",").map(Number));
+    const [r1,c1] = p1, [r2,c2] = p2;
+    const k1 = `${r1},${c1}`, k2 = `${r2},${c2}`;
+    if (used.has(k1) || used.has(k2)) return "存在缝线端点重叠";
+    used.set(k1, 1); used.set(k2, 1);
+    rc[r1]++; rc[r2]++; cc[c1]++; cc[c2]++;
+    const a = puz.reg[r1][c1], b = puz.reg[r2][c2];
+    const pk = a < b ? `${a}-${b}` : `${b}-${a}`;
+    pairCnt.set(pk, (pairCnt.get(pk) || 0) + 1);
+  }
+  for (const pk of reqPairs) if (pairCnt.get(pk) !== 1) return `相邻区域对 ${pk} 缝线数须为 1`;
+  for (let i = 0; i < 4; i++) {
+    if (rc[i] !== puz.row[i]) return `第 ${i+1} 行端点数 ${rc[i]} ≠ ${puz.row[i]}`;
+    if (cc[i] !== puz.col[i]) return `第 ${i+1} 列端点数 ${cc[i]} ≠ ${puz.col[i]}`;
+  }
+  return "OK";
+}
+function draw() {
+  const p = PUZZLES[cur];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    ctx.fillStyle = COLORS[p.reg[r][c] % 4];
+    ctx.fillRect(PAD + c*CELL, PAD + r*CELL, CELL, CELL);
+    ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+    ctx.strokeRect(PAD + c*CELL, PAD + r*CELL, CELL, CELL);
+  }
+  ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 3.2;
+  for (const [r1,c1,r2,c2] of allBorderEdges(p.reg)) {
+    ctx.beginPath();
+    if (r1 === r2) { const x = PAD + (c1+1)*CELL; ctx.moveTo(x, PAD+r1*CELL); ctx.lineTo(x, PAD+(r1+1)*CELL); }
+    else { const y = PAD + (r1+1)*CELL; ctx.moveTo(PAD+c1*CELL, y); ctx.lineTo(PAD+(c1+1)*CELL, y); }
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#94a3b8"; ctx.font = "bold 18px ui-monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (let i = 0; i < 4; i++) {
+    ctx.fillText(String(p.row[i]), PAD/2, PAD + i*CELL + CELL/2);
+    ctx.fillText(String(p.col[i]), PAD + i*CELL + CELL/2, PAD/2);
+  }
+  for (const k of stitches) {
+    const [[r1,c1],[r2,c2]] = k.split("-").map(s => s.split(",").map(Number));
+    const x1 = PAD + c1*CELL + CELL/2, y1 = PAD + r1*CELL + CELL/2;
+    const x2 = PAD + c2*CELL + CELL/2, y2 = PAD + r2*CELL + CELL/2;
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.fillStyle = "#fbbf24";
+    ctx.beginPath(); ctx.arc(x1, y1, 6, 0, Math.PI*2); ctx.arc(x2, y2, 6, 0, Math.PI*2); ctx.fill();
+  }
+  const msg = checkStitches(p, stitches);
+  st.textContent = msg === "OK" ? `✓ ${p.name} 求解成功（唯一解）` : `${p.name}：${msg}`;
+}
+cv.addEventListener("click", ev => {
+  const rect = cv.getBoundingClientRect();
+  const mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+  let best = null, bestD = 22;
+  for (const [r1,c1,r2,c2] of allBorderEdges(PUZZLES[cur].reg)) {
+    const bx = PAD + ((c1+c2+1)/2)*CELL, by = PAD + ((r1+r2+1)/2)*CELL;
+    const d = Math.hypot(mx - bx, my - by);
+    if (d < bestD) { bestD = d; best = edgeKey(r1,c1,r2,c2); }
+  }
+  if (best) { if (stitches.has(best)) stitches.delete(best); else stitches.add(best); draw(); }
+});
+function load(i) { cur = i; stitches = new Set(); draw(); }
+function reset() { stitches = new Set(); draw(); }
+draw();
+</script>
+</body>
+</html>
