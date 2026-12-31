@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：672</span>
-    <span>探索研发：160</span>
-    <span>真实需求：200</span>
+    <span>收录项目：688</span>
+    <span>探索研发：164</span>
+    <span>真实需求：205</span>
   </div>
 </header>
 <main>
@@ -7426,6 +7426,182 @@
       <div class="links">
         <a href="../../projects/wavelet-matrix-rank-select-quantile-index-engine--g42c--p16/README.md">项目说明</a>
         <a href="../../projects/wavelet-matrix-rank-select-quantile-index-engine--g42c--p16/src/wavelet_matrix.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g43d · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 精确子集和四求解器基准台 (MITM vs 稠密 DP vs 位图移位 DP vs 后缀剪枝 BnB)</h2>
+      <p class="desc">在单线程与固定实例尺度缩放下，系统评测 Horowitz-Sahni 折半搜索（MITM）、稠密 1D 布尔 DP、Python 大整数位并行移位 DP 及降序后缀和剪枝 BnB 在规模 n 与目标和 T 跨数量级增长下的真实耗时交叉点与 IQR 波动区间。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 MITM 未过滤 0 元素导致的指数级膨胀（P0），补齐 IQR 阴影带、自适应微秒批计时与固定底图 10^3 倍尺度缩放；实测 n=20、T=1,255 时 Bitset-Shift DP 仅 0.00483 ms（较 MITM 0.47355 ms 快 98x），而当 T 增至 1,255,001 时 MITM 稳定在 0.20015 ms 反超 Bitset-Shift DP（1.07382 ms，提速 5.36x），清晰揭示指数复杂度与伪多项式复杂度的真实交叉点。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 Regime B 止步 T=121k 未出现 MITM 与 Bitset 交叉且不同种子干扰 BnB；R2 发现 MITM 未跳过 x==0 导致全零输入指数膨胀（P0）；R3 指出缺失 IQR 区间与坐标刻度稀疏。V2 全部修复并补齐全零/重复元素单测，V2 双联图经真实视觉复验零遮挡。</p>
+      <div class="links">
+        <a href="../../projects/subset-sum-mitm-vs-dp-vs-bitset-vs-bnb-bench--g43d--p01/README.md">项目说明</a>
+        <a href="../../projects/subset-sum-mitm-vs-dp-vs-bitset-vs-bnb-bench--g43d--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g43d · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · 位并行与后缀跳跃串匹配基准台 (Shift-Or vs Sunday vs BNDM vs Two-Way)</h2>
+      <p class="desc">在 80k 随机文本与 3 独立种子多重复下，系统对比 Shift-Or（Bitap）、Sunday（Quick Search）、BNDM 位并行后缀自动机与 Crochemore-Perrin Two-Way 在模式长度 m∈[4,60] 与字符集规模 |Σ|∈{2,4,16,64} 下的墙钟耗时与每字节字符读取次数。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 删除 _max_suffix 死变量、引入 3 种子聚合与 IQR 阴影带、扩展 m&gt;64（64/65/97）与 Unicode/空串回归测试，并用虚线空心菱形+标注解决 Panel B 中 Two-Way 遮挡 Shift-Or 的视觉问题；实测 DNA 字母表下 BNDM 随 m 增长呈亚线性下降（m=60 仅 0.6673 ms，较 Shift-Or 13.4527 ms 快 20.16x），在 |Σ|=64 时每字节仅读 0.058 字符。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出单种子抖动与缺少离散度指标；R2 指出缺少 m&gt;64/Unicode/空串单测及死变量 greater；R3 指出 Panel B 中 Two-Way 完全遮挡 Shift-Or（P0）。V2 全部整改并通过 3 种子复验与视觉检查。</p>
+      <div class="links">
+        <a href="../../projects/string-search-shift-or-vs-sunday-vs-bndm-vs-twoway-bench--g43d--p02/README.md">项目说明</a>
+        <a href="../../projects/string-search-shift-or-vs-sunday-vs-bndm-vs-twoway-bench--g43d--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g43d · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 素数筛法四算法基准台 (经典埃氏筛 vs 分段筛 vs 欧拉线性筛 vs Atkin 筛)</h2>
+      <p class="desc">在纯 Python 同执行层下对比奇数埃氏筛、缓存友好分段埃氏筛、欧拉线性筛（最小素因子）与模 12 二次型 Atkin 筛在 N∈[10k, 300k] 范围内的运行时间与 tracemalloc 峰值内存占用。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 sieve_segmented 未校验 segment_size&lt;=0 导致的死循环（P0），修正 Atkin 模 12 文档说明，将 Panel B 升级为 tracemalloc 真实峰值内存（KB）对比以消除操作口径偏差与蓝橙曲线重叠；实测 N=300,000 时分段埃氏筛以 10.1694 ms 与 1,059.34 KB 双项领先（较奇数埃氏筛 15.4539 ms / 1,374.71 KB 与欧拉筛 30.8067 ms 均占优）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R2 发现 sieve_segmented(segment_size=0) 死循环（P0）及多段边界未覆盖；R1/R3 指出 V1 Panel B 操作数口径偏袒 Atkin 且橙线完全遮挡蓝线。V2 全部修复并改用真实峰值内存双联图。</p>
+      <div class="links">
+        <a href="../../projects/prime-sieve-eratosthenes-vs-segmented-vs-euler-vs-atkin-bench--g43d--p03/README.md">项目说明</a>
+        <a href="../../projects/prime-sieve-eratosthenes-vs-segmented-vs-euler-vs-atkin-bench--g43d--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g43d · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · 素性检验四算法基准与卡迈克尔对抗台 (6k±1 试除 vs Fermat vs 确定性 Miller-Rabin vs Baillie-PSW)</h2>
+      <p class="desc">在 16–60 位随机素数（每档 n=20）与前 15 个卡迈克尔合数对抗集上，系统评测 6k±1 试除、三基 Fermat、12 基 64 位确定性 Miller-Rabin 与 Baillie-PSW（强基 2 + 强 Lucas）的延迟缩放与误报率。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 改为每档随机采样 20 个素数并加入微秒批计时与 IQR 区间，增加 bases 合法性校验、完全平方数/强伪素数/Lucas 伪素数及 2^64-59 单测，并在图表中标注 32 位以上跳过试除原因与原始误报计数；实测 60 位素数下 Baillie-PSW（55.645 us）较 12 基确定性 MR（98.984 us）快 1.78x 且二者对卡迈克尔合数均实现 0/15 (0.0%) 误报，而三基 Fermat 误报率高达 10/15 (66.67%)。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1/R3 指出仅取最大 5 素数存在抽样偏差且缺少 IQR 与原始分母标注；R2 指出 Fermat 未校验 bases 且测试缺少平方数/Lucas 伪素数。V2 全部补齐并通过视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/primality-trial-vs-fermat-vs-miller-rabin-vs-baillie-psw-bench--g43d--p04/README.md">项目说明</a>
+        <a href="../../projects/primality-trial-vs-fermat-vs-miller-rabin-vs-baillie-psw-bench--g43d--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g43d · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · Mautic 离线安全配置审计器 (CVE-2026-4776 / CVE-2026-115196)</h2>
+      <p class="desc">针对 Mautic 自托管部署的离线 Docker Compose 与 .env 安全配置审计工具，覆盖 CVE-2026-4776（API 联系人过滤 SQL 注入）与 CVE-2026-115196 版本基线、API Basic Auth、Debug 与数据库公网暴露检查，输出 JSON 与 SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复列表型 compose environment 引号解析缺陷（- KEY=&quot;true&quot;）、实现 compose 内联环境与 .env 同等审计、识别 @sha256 不可变摘要镜像避免误报、补齐 CLI 缺失目录非零退出码及 SARIF 数值型 security-severity。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 compose 列表型环境变量引号解析漏报、@sha256 摘要误报 IMG-001、缺失目录静默退出 0 及 SARIF security-severity 非数值格式。V2 全部修复并新增内联环境/摘要/CLI 单测。</p>
+      <div class="links">
+        <a href="../../projects/mautic-hardening-auditor--g43d--p05/README.md">项目说明</a>
+        <a href="../../projects/mautic-hardening-auditor--g43d--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g43d · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · PrestaShop 离线安全配置审计器 (CVE-2026-129957 / CVE-2026-54159)</h2>
+      <p class="desc">针对 PrestaShop 8.x/9.x 自托管商城的离线配置安全审计器，核验 CVE-2026-129957（后台归档导入路径穿越 RCE，修复于 8.2.9/9.2.1）与 CVE-2026-54159（ps_facetedsearch &lt;4.0.4 PHP 反序列化 RCE）、SSL、DEV_MODE 与后台目录可预测性。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 统一 .env 与 compose 内联 environment 规则执行、支持双分支版本阈值（8.2.9/9.2.1）与两段版本号解析、识别 @sha256 不可变镜像并输出符合 GitHub Code Scanning 规范的 SARIF 2.1.0。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 compose 内联环境未参与审计、两段版本 4.0 漏报及 CLI 缺失目录返回 0。V2 全部修复并验证 vulnerable/hardened/inline/digest 全用例通过。</p>
+      <div class="links">
+        <a href="../../projects/prestashop-hardening-auditor--g43d--p06/README.md">项目说明</a>
+        <a href="../../projects/prestashop-hardening-auditor--g43d--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g43d · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · MISP 威胁情报平台离线安全审计器 (CVE-2026-39962)</h2>
+      <p class="desc">针对 MISP 自托管威胁情报平台的离线配置审计器，核验 CVE-2026-39962（ApacheAuthenticate.php LDAP 注入，修复于 2.5.36）、LDAP 认证暴露面、CakePHP 调试等级、弱口令与 Redis/DB 公网绑定。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 补齐 compose 内联 environment 审计对等性、引入 ipaddress 完整回环段（127.0.0.0/8 与 ::1）识别、增强低熵口令检测并规范 SARIF 2.1.0 数值严重度与 POSIX 路径。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 compose 内联环境漏检、postgres 分类缺失及 CLI 缺失目录退出码问题。V2 全部修复并补齐自动化测试。</p>
+      <div class="links">
+        <a href="../../projects/misp-hardening-auditor--g43d--p07/README.md">项目说明</a>
+        <a href="../../projects/misp-hardening-auditor--g43d--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g43d · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · Wazuh SIEM 离线安全配置审计器 (CVE-2026-54084)</h2>
+      <p class="desc">针对 Wazuh Manager/Indexer 容器部署的离线安全审计器，核验 CVE-2026-54084（4.0.0–4.14.6 Agent 注册空指针解引用 DoS，修复于 4.14.7）、CA 证书校验开关、authd 口令认证、1515 注册端口与 OpenSearch 9200 暴露风险。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 实现 .env 与 compose 内联环境双重审计、识别 @sha256 摘要固定镜像、新增 CLI 目录存在性校验与 SARIF 2.1.0 数值评分输出。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 compose 内联环境变量未扫描、弱口令规则可被纯数字/重复字符绕过。V2 全部加固并通过回归测试。</p>
+      <div class="links">
+        <a href="../../projects/wazuh-hardening-auditor--g43d--p08/README.md">项目说明</a>
+        <a href="../../projects/wazuh-hardening-auditor--g43d--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g43d · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · Invoice Ninja 离线安全配置审计器 (CVE-2026-82030 / CVE-2026-153758)</h2>
+      <p class="desc">针对 Invoice Ninja v5 自托管账单系统的离线安全审计器，重点识别 CVE-2026-82030（/api/v1/oauth_login 绕过 2FA，CVSS 9.1，影响至 5.14.3）OAuth 配置暴露面与 CVE-2026-153758 权限提升风险、Laravel APP_DEBUG、REQUIRE_HTTPS 与 APP_KEY 强度。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 统一规则与 CVE 归属映射、打通 compose 内联环境扫描、支持不可变摘要镜像识别并修复 CLI 不存在目录静默退出 0 的缺陷。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 IN-CVE-2026-153758 规则的 cve 字段混标与 compose 内联环境漏检。V2 全部修复并验证 SARIF 2.1.0 输出。</p>
+      <div class="links">
+        <a href="../../projects/invoiceninja-hardening-auditor--g43d--p09/README.md">项目说明</a>
+        <a href="../../projects/invoiceninja-hardening-auditor--g43d--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20270101-g43d · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · 外摆线与行星齿轮滚线交互工作室 (Epitrochoid Gear Studio)</h2>
+      <p class="desc">结合精确齿轮滚动运动学 Python 内核与 HTML5 Canvas 交互动画，实时演示外摆线/内摆线闭合圈数 r/gcd(R,r)、对称瓣数 R/gcd(R,r)、包络半径与数值弧长（心形线 R=r=d=1 弧长精确收敛至 16.0）。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 增加 NaN/Inf 有限性校验、补齐 R==r 退化单点内摆线单测，并修复前端暂停状态下 requestAnimationFrame 空转重绘问题。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 validate_spec 接受 NaN/Inf 臂长 d 且 web/app.js 暂停时持续重绘。V2 全部修复并通过 unittest 与 node --check 复验。</p>
+      <div class="links">
+        <a href="../../projects/epitrochoid-gear-curve-studio--g43d--p10/README.md">项目说明</a>
+        <a href="../../projects/epitrochoid-gear-curve-studio--g43d--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20270101-g43d · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · 四柱汉诺塔 Frame-Stewart 最优 DP 交互工作室</h2>
+      <p class="desc">实现四柱汉诺塔（Reve&#x27;s Puzzle）Frame-Stewart 动态规划最优步数表（精确复现 OEIS A007664）、最优切分点 k* 递归步序生成器、状态模拟器与 Canvas 单步/自动演示界面。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 generate_frame_stewart_moves 与 verify_moves 未校验柱编号排列合法性导致的非法自移动与越界异常（P0），移除 1&lt;&lt;60 硬编码哨兵并在前端步进时持续保留 k* 指标。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 复现 src==dst 产生非法自移动及 dst=9 触发 IndexError（P0）。V2 增加四柱排列严格校验与回归单测，全部通过。</p>
+      <div class="links">
+        <a href="../../projects/frame-stewart-hanoi-studio--g43d--p11/README.md">项目说明</a>
+        <a href="../../projects/frame-stewart-hanoi-studio--g43d--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20270101-g43d · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · Morton Z-Order 位交织与二维空间局部性交互工作室</h2>
+      <p class="desc">实现 16 位二维坐标到 32 位 Morton Z-Order 码的无分支位交织编解码器，并支持在交互式 Canvas 上拖拽任意二维范围查询框，实时对比 Morton 连续段数与行主序扫描连续段数。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复前端响应式画布缩放下的鼠标命中坐标偏移（按 cv.width/rect.width 缩放）并为 JS mortonEncode 补齐无符号 &gt;&gt;&gt; 0 移位保护。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出前端拖拽坐标未按画布缩放比校正且 JS 位运算在高位返回有符号负整数。V2 全部修复并通过 node --check 与单测复验。</p>
+      <div class="links">
+        <a href="../../projects/morton-zorder-locality-studio--g43d--p12/README.md">项目说明</a>
+        <a href="../../projects/morton-zorder-locality-studio--g43d--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20270101-g43d · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · Hopfield 联想记忆网络工作室 (Hebbian vs Storkey 学习规则)</h2>
+      <p class="desc">实现支持经典 Hebbian 与高容量 Storkey 局部场学习规则的 Hopfield 联想记忆网络，验证异步更新下的 Lyapunov 能量单调下降性质，并提供 7×7 像素加噪与联想恢复交互画板。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 energy() 与 recall() 缺失状态向量长度校验导致的 IndexError 或静默截断（P0），补齐 max_sweeps 校验、权重矩阵零对角/对称性单测及前端点击坐标按 rect 缩放。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 复现错误长度 state 导致 IndexError/静默忽略尾部元素（P0）及前端点击坐标缩放偏差。V2 全部修复并补齐对称性单测。</p>
+      <div class="links">
+        <a href="../../projects/hopfield-associative-memory-studio--g43d--p13/README.md">项目说明</a>
+        <a href="../../projects/hopfield-associative-memory-studio--g43d--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g43d · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · Bech32 / Bech32m (BIP-173 / BIP-350) SegWit 地址编解码引擎</h2>
+      <p class="desc">零外部依赖实现 BIP-173（Bech32）与 BIP-350（Bech32m）BCH Polymod 校验和、5/8 比特转换及比特币 SegWit v0/v1 (Taproot) 地址严格编解码与官方向量校验引擎。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 create_checksum 对非法 spec 静默回退至 BECH32_CONST 的缺陷（P0），并使 decode_segwit_address 支持大小写不敏感的 expected_hrp 匹配。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 create_checksum(&#x27;bc&#x27;, [0], spec=&#x27;typo&#x27;) 静默回退（P0）及大写 expected_hrp 被拒。V2 全部修复并新增严格校验回归测试。</p>
+      <div class="links">
+        <a href="../../projects/bech32m-segwit-codec-engine--g43d--p14/README.md">项目说明</a>
+        <a href="../../projects/bech32m-segwit-codec-engine--g43d--p14/src/core.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g43d · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · RFC 3492 Punycode 与 IDNA 国际化域名编解码引擎</h2>
+      <p class="desc">严格遵循 RFC 3492 Bootstring 规范实现 Unicode-to-ASCII Punycode 偏置自适应编解码、31 位整数溢出防护与 xn-- IDNA 域名标签转换，与 Python 标准库及 RFC 3492 多语种官方向量逐字对齐。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 在 punycode_decode 中拒绝 UTF-16 代理项码位（0xD800..0xDFFF），在 encode_idna_domain 中强制 RFC 1035 单标签 &lt;=63 字节与总长 &lt;=253 字节上限，并补齐空串/纯 ASCII 回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出解码未拦截代理项码位及域名标签缺少 63/253 字节长度护栏。V2 全部修复并通过全量回归单测。</p>
+      <div class="links">
+        <a href="../../projects/punycode-rfc3492-codec-engine--g43d--p15/README.md">项目说明</a>
+        <a href="../../projects/punycode-rfc3492-codec-engine--g43d--p15/src/core.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g43d · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · Gomory-Hu 全点对最小割树引擎 (Gusfield 算法)</h2>
+      <p class="desc">基于 Gusfield（1990）简化算法，仅通过 n-1 次无向图 Edmonds-Karp 最大流构建全点对最小割树，支持 O(n) 树路径瓶颈查询与最小割 (S, T) 顶点划分提取。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 补齐 max_flow_min_cut 与 min_cut 的顶点边界及 bool 类型拦截、移除 1&lt;&lt;60 哨兵、新增 cut_partition(u, v) 割集划分接口并在单测中直接核验割集跨边容量之和精确等于最小割值。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出负顶点索引触发 IndexError、min_cut 接受 bool 及缺少割集划分验证。V2 全部修复并新增 cut_partition 与全点对一致性测试。</p>
+      <div class="links">
+        <a href="../../projects/gomory-hu-cut-tree-engine--g43d--p16/README.md">项目说明</a>
+        <a href="../../projects/gomory-hu-cut-tree-engine--g43d--p16/src/core.py">运行入口</a>
       </div>
     </article></main>
 </body>
