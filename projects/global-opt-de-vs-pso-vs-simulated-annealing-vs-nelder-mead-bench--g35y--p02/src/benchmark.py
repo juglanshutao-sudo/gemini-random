@@ -1,0 +1,153 @@
+"""Run P02 Global Multimodal Optimization Benchmark & generate 4-panel figure."""
+from __future__ import annotations
+import csv
+import gc
+import json
+import statistics
+import time
+from pathlib import Path
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from src.opt_solvers import PROBLEMS, SOLVERS
+
+ROOT = Path(__file__).resolve().parents[1]
+SEEDS = [101, 102, 103, 104, 105, 106, 107, 108]
+DIMS = [2, 4, 8]
+BUDGET = 2400
+
+
+def run() -> None:
+    records = []
+    traces_rastrigin_d4 = {s: [] for s in SOLVERS}
+    for prob_name, (fn, lo, hi) in PROBLEMS.items():
+        for dim in DIMS:
+            for seed in SEEDS:
+                for sname, sfn in SOLVERS.items():
+                    gc.collect(); gc.disable()
+                    t0 = time.perf_counter()
+                    best, trace = sfn(fn, dim, lo, hi, BUDGET, seed)
+                    t1 = time.perf_counter()
+                    gc.enable()
+                    records.append({
+                        "problem": prob_name,
+                        "dim": dim,
+                        "seed": seed,
+                        "solver": sname,
+                        "best_val": float(best),
+                        "time_ms": round((t1 - t0) * 1000.0, 4),
+                        "success_1e_2": int(best < 1e-2),
+                    })
+                    if prob_name == "Rastrigin" and dim == 4:
+                        idx = np.linspace(0, len(trace) - 1, 40).astype(int)
+                        traces_rastrigin_d4[sname].append(trace[idx].tolist())
+
+    (ROOT / "data").mkdir(parents=True, exist_ok=True)
+    (ROOT / "assets").mkdir(parents=True, exist_ok=True)
+    with (ROOT / "data/benchmark_raw.csv").open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(records[0].keys()))
+        w.writeheader()
+        w.writerows(records)
+    (ROOT / "data/benchmark_results.json").write_text(
+        json.dumps({"seeds": SEEDS, "dims": DIMS, "budget": BUDGET, "records": records}, indent=2),
+        encoding="utf-8",
+    )
+    plot_results(records, traces_rastrigin_d4)
+
+
+def _med_iqr(vals):
+    arr = np.asarray(vals, dtype=np.float64)
+    med = float(np.median(arr))
+    q1, q3 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
+    return med, max(0.0, med - q1), max(0.0, q3 - med)
+
+
+def plot_results(records, traces) -> None:
+    colors = {
+        "Differential Evolution": "#009E73",
+        "Particle Swarm (PSO)": "#0072B2",
+        "Adaptive Sim. Annealing": "#D55E00",
+        "Multi-Start Nelder-Mead": "#CC79A7",
+    }
+    markers = {
+        "Differential Evolution": "s",
+        "Particle Swarm (PSO)": "^",
+        "Adaptive Sim. Annealing": "o",
+        "Multi-Start Nelder-Mead": "D",
+    }
+    solvers = list(colors.keys())
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=160)
+    fig.suptitle(f"Global Multimodal Optimization Benchmark — Median ± IQR (8 Seeds, Budget = {BUDGET} FEs)", fontsize=14, fontweight="bold", y=0.98)
+
+    # Panel A: Convergence Curve on 4D Rastrigin
+    ax = axes[0, 0]
+    fe_grid = np.linspace(0, BUDGET, 40)
+    for s in solvers:
+        mat = np.maximum(np.asarray(traces[s], dtype=np.float64), 1e-10)
+        med = np.median(mat, axis=0)
+        q1 = np.percentile(mat, 25, axis=0)
+        q3 = np.percentile(mat, 75, axis=0)
+        ax.plot(fe_grid, med, color=colors[s], marker=markers[s], markevery=5, linewidth=2, label=s)
+        ax.fill_between(fe_grid, q1, q3, color=colors[s], alpha=0.14)
+    ax.set_yscale("log")
+    ax.set_title("A. Convergence on 4D Rastrigin (Median & IQR Band)")
+    ax.set_xlabel("Function Evaluations (FE)"); ax.set_ylabel("Best Objective Value (log)")
+    ax.grid(True, alpha=0.25)
+
+    # Panel B: Optimality Gap across 4 Functions at D=4
+    ax = axes[0, 1]
+    probs = list(PROBLEMS.keys())
+    x_pos = np.arange(len(probs))
+    w = 0.19
+    for idx, s in enumerate(solvers):
+        ys, lo, hi = [], [], []
+        for p in probs:
+            sub = [max(r["best_val"], 1e-10) for r in records if r["problem"] == p and r["dim"] == 4 and r["solver"] == s]
+            med, dlo, dhi = _med_iqr(sub)
+            ys.append(med); lo.append(min(dlo, med * 0.9)); hi.append(dhi)
+        ax.bar(x_pos + (idx - 1.5) * w, ys, w, yerr=[lo, hi], color=colors[s], alpha=0.9, capsize=2.5)
+    ax.set_yscale("log")
+    ax.set_xticks(x_pos); ax.set_xticklabels(probs)
+    ax.set_title("B. Final Optimality Gap at D = 4 (Lower is Better)")
+    ax.set_ylabel("Best Objective Value (log)")
+    ax.grid(True, axis="y", alpha=0.25)
+
+    # Panel C: Dimension Scaling on Ackley (D = 2, 4, 8)
+    ax = axes[1, 0]
+    for s in solvers:
+        ys, lo, hi = [], [], []
+        for d in DIMS:
+            sub = [max(r["best_val"], 1e-10) for r in records if r["problem"] == "Ackley" and r["dim"] == d and r["solver"] == s]
+            med, dlo, dhi = _med_iqr(sub)
+            ys.append(med); lo.append(min(dlo, med * 0.9)); hi.append(dhi)
+        ax.errorbar(DIMS, ys, yerr=[lo, hi], color=colors[s], marker=markers[s], linewidth=2, capsize=3)
+    ax.set_yscale("log")
+    ax.set_xticks(DIMS)
+    ax.set_title("C. Dimension Scaling on Ackley (D = 2, 4, 8)")
+    ax.set_xlabel("Dimension D"); ax.set_ylabel("Best Objective Value (log)")
+    ax.grid(True, alpha=0.25)
+
+    # Panel D: Wall Time vs Accuracy Tradeoff at D=4 (All 4 Functions, Median)
+    ax = axes[1, 1]
+    for s in solvers:
+        sub = [r for r in records if r["dim"] == 4 and r["solver"] == s]
+        for p in probs:
+            sp = [r for r in sub if r["problem"] == p]
+            tx = statistics.median([r["time_ms"] for r in sp])
+            ty = max(statistics.median([r["best_val"] for r in sp]), 1e-10)
+            ax.scatter(tx, ty, color=colors[s], marker=markers[s], s=65, alpha=0.88)
+    ax.set_yscale("log")
+    ax.set_title("D. Runtime vs Accuracy Across 4 Landscapes (D = 4)")
+    ax.set_xlabel("Median Wall Time (ms)"); ax.set_ylabel("Median Best Value (log)")
+    ax.grid(True, alpha=0.25)
+
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.935), ncol=4, frameon=True, fontsize=10)
+    plt.tight_layout(rect=[0, 0, 1, 0.90])
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
+    plt.close(fig)
+
+
+if __name__ == "__main__":
+    run()
