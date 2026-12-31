@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case E (1994) 极简 5 项混沌相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  #info { font-family: ui-monospace, monospace; font-size: 0.84rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Sprott Case E (1994) 极简 5 项混沌相空间实验室</h1>
+<div class="sub">方程：dx/dt = yz, dy/dt = x² − y, dz/dt = 1 − a·x（经典参数 a = 4.0，配套 verify_sprott_e.py 精确验证 Benettin Lyapunov 指数）</div>
+<canvas id="cv" width="680" height="460"></canvas>
+<div class="row">
+  <button onclick="run(3.8)">a = 3.8</button>
+  <button onclick="run(4.0)">经典 a = 4.0</button>
+  <button onclick="run(4.2)">a = 4.2</button>
+</div>
+<div id="info"></div>
+<script>
+function deriv(s, a) { return [s[1]*s[2], s[0]*s[0] - s[1], 1 - a*s[0]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function run(a) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [1, 0, 0], dt = 0.01, maxR = 0;
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, a);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 12000; i++) {
+    s = rk4(s, dt, a);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const px = cv.width * 0.48 + s[0] * 75, py = cv.height * 0.72 - s[1] * 42;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("info").textContent = `Sprott Case E (a=${a.toFixed(1)}) | x-y 相空间投影 (12,000 RK4 步) | 有界吸引子最大半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(4.0);
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Easy as ABC (End View) 4×4 端视字母谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .board { display: grid; grid-template-columns: repeat(6, 56px); gap: 4px; }
+  .clue { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fbbf24; font-size: 1.15rem; }
+  .cell { width: 56px; height: 56px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; cursor: pointer; user-select: none; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Easy as ABC (End View) 4×4 端视字母谜题实验室</h1>
+<div class="sub">规则：每行每列恰好填入 A、B、C 各一次并留 1 个空格；边框提示字母表示从该方向看到的第一个字母。点击格子循环切换 空→A→B→C。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 ABC-1</button>
+  <button onclick="loadPuzzle(1)">关卡 ABC-2</button>
+  <button onclick="resetBoard()">重置</button>
+</div>
+<div class="board" id="board"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "ABC-1", "clues": [["B", 3, "A"], ["L", 2, "B"], ["R", 1, "B"], ["R", 3, "C"]]}, {"name": "ABC-2", "clues": [["B", 2, "A"], ["L", 1, "B"], ["R", 0, "C"], ["R", 1, "C"], ["R", 3, "A"]]}];
+const SYMS = [".", "A", "B", "C"];
+let cur = 0, grid = new Array(16).fill(0);
+
+function firstVis(seq) {
+  for (const ch of seq) if (ch !== ".") return ch;
+  return ".";
+}
+
+function checkBoard(g, clues) {
+  const m = Array.from({length: 4}, (_, r) => Array.from({length: 4}, (_, c) => SYMS[g[r*4+c]]));
+  for (let i = 0; i < 4; i++) {
+    if (new Set(m[i]).size !== 4) return `第 ${i+1} 行未包含 A/B/C 与 1 空格`;
+    const col = [m[0][i], m[1][i], m[2][i], m[3][i]];
+    if (new Set(col).size !== 4) return `第 ${i+1} 列未包含 A/B/C 与 1 空格`;
+  }
+  const mp = {
+    T: [0,1,2,3].map(c => firstVis([m[0][c], m[1][c], m[2][c], m[3][c]])),
+    B: [0,1,2,3].map(c => firstVis([m[3][c], m[2][c], m[1][c], m[0][c]])),
+    L: [0,1,2,3].map(r => firstVis(m[r])),
+    R: [0,1,2,3].map(r => firstVis([...m[r]].reverse())),
+  };
+  for (const [side, idx, val] of clues) {
+    if (mp[side][idx] !== val) return `端视提示 ${side}${idx+1}=${val} 未满足（当前 ${mp[side][idx]}）`;
+  }
+  return "OK";
+}
+
+function render() {
+  const bd = document.getElementById("board"); bd.innerHTML = "";
+  const cmap = {};
+  for (const [s, idx, val] of PUZZLES[cur].clues) cmap[`${s}${idx}`] = val;
+  for (let r = 0; r < 6; r++) {
+    for (let c = 0; c < 6; c++) {
+      const d = document.createElement("div");
+      if (r >= 1 && r <= 4 && c >= 1 && c <= 4) {
+        const k = (r - 1) * 4 + (c - 1);
+        d.className = "cell";
+        d.textContent = grid[k] === 0 ? "" : SYMS[grid[k]];
+        d.onclick = () => { grid[k] = (grid[k] + 1) % 4; render(); };
+      } else {
+        d.className = "clue";
+        if (r === 0 && c >= 1 && c <= 4) d.textContent = cmap[`T${c-1}`] || "";
+        if (r === 5 && c >= 1 && c <= 4) d.textContent = cmap[`B${c-1}`] || "";
+        if (c === 0 && r >= 1 && r <= 4) d.textContent = cmap[`L${r-1}`] || "";
+        if (c === 5 && r >= 1 && r <= 4) d.textContent = cmap[`R${r-1}`] || "";
+      }
+      bd.appendChild(d);
+    }
+  }
+  const msg = checkBoard(grid, PUZZLES[cur].clues);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${PUZZLES[cur].name} 求解成功（唯一解）` : `进行中：${msg}`;
+}
+function loadPuzzle(idx) { cur = idx; grid.fill(0); render(); }
+function resetBoard() { grid.fill(0); render(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>

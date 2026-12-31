@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>WebAuthn / FIDO2 AuthenticatorData 离线字节与标志位调试器</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 20px; }
+  h1 { font-size: 20px; margin: 0 0 8px; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 14px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 76px; background: #0b1220; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 13px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  button { background: #0284c7; color: #fff; border: 0; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .flag { padding: 8px; border-radius: 6px; background: #0b1220; border: 1px solid #334155; font-size: 12px; }
+  .flag.on { border-color: #22c55e; background: #052e16; }
+  .flag.warn { border-color: #f59e0b; background: #451a03; }
+  .kv { font-family: monospace; font-size: 13px; line-height: 1.7; word-break: break-all; }
+  .alert { padding: 8px 10px; border-radius: 6px; margin: 6px 0; font-size: 13px; }
+  .CRITICAL { background: #450a0a; border-left: 4px solid #ef4444; }
+  .HIGH { background: #431407; border-left: 4px solid #f97316; }
+  .MEDIUM { background: #422006; border-left: 4px solid #eab308; }
+  .INFO { background: #0c4a6e; border-left: 4px solid #38bdf8; }
+  .OK { background: #052e16; border-left: 4px solid #22c55e; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WebAuthn / FIDO2 AuthenticatorData 离线字节与标志位调试器</h1>
+  <div class="sub">完全离线解析 W3C WebAuthn Level 2/3 AuthenticatorData（支持 Hex / Base64URL），逐字节拆解 rpIdHash、8-bit Flags、signCount 与 AttestedCredentialData 并执行安全合规检查。</div>
+  <div class="card">
+    <label for="inp"><strong>输入 AuthenticatorData（Hex 或 Base64URL）：</strong></label>
+    <textarea id="inp"></textarea>
+    <div class="btns">
+      <button onclick="runParse()">解析并审计</button>
+      <button class="sec" onclick="loadPreset(0)">预设 1：同步 Passkey (UP+UV+BE+BS)</button>
+      <button class="sec" onclick="loadPreset(1)">预设 2：硬件密钥注册 (含 AT 凭据)</button>
+      <button class="sec" onclick="loadPreset(2)">预设 3：违规向量 (UP=0, BS=1/BE=0, RFU=1)</button>
+    </div>
+  </div>
+  <div class="card" id="summary"></div>
+  <div class="card">
+    <strong>Flags 8-bit 标志位拆解（Byte 32）</strong>
+    <div class="grid" id="flagsGrid"></div>
+  </div>
+  <div class="card">
+    <strong>安全审计结论</strong>
+    <div id="alerts"></div>
+  </div>
+</div>
+<script>
+const PRESETS = [
+  // 1) Synced Passkey: rpIdHash(32B) + flags=0x1d (UP=1,UV=1,BE=1,BS=1) + signCount=0
+  "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d97631d00000000",
+  // 2) Hardware Key Registration: flags=0x45 (UP=1,UV=1,AT=1), signCount=42, AAGUID(16B), credIdLen=4, credId=deadbeef, coseKey=a10126
+  "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763450000002af8a011f38c0a4d15800617111f9edc7d0004deadbeefa10126",
+  // 3) Invalid/Insecure vector: flags=0x32 (RFU1=1, BS=1 without BE, RFU2=1, UP=0, UV=0), signCount=1
+  "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d97633200000001"
+];
+
+function escHtml(str) {
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function decodeInput(raw) {
+  const s = (raw || "").trim().replace(/\s+/g, "");
+  if (!s) throw new Error("输入为空");
+  if (/^[0-9a-fA-F]+$/.test(s)) {
+    if (s.length % 2 !== 0) throw new Error("十六进制输入长度必须为偶数");
+    const out = new Uint8Array(s.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  }
+  if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(s)) {
+    throw new Error("输入既非有效 Hex 也非有效 Base64 / Base64URL 字符串");
+  }
+  const stripped = s.replace(/=+$/, "");
+  if (stripped.length % 4 === 1) throw new Error("Base64 / Base64URL 长度非法（mod 4 == 1）");
+  const b64 = stripped.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((stripped.length + 3) % 4);
+  if (typeof atob === "function") {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+function toHex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function formatUuid(b) {
+  const h = toHex(b);
+  return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20,32)}`;
+}
+
+function parseAuthData(bytes) {
+  if (bytes.length < 37) {
+    throw new Error(`AuthenticatorData 长度不足：实际 ${bytes.length} 字节，W3C 规范要求至少 37 字节。`);
+  }
+  const rpIdHash = toHex(bytes.slice(0, 32));
+  const f = bytes[32];
+  const flags = {
+    UP: Boolean(f & 0x01),
+    RFU1: Boolean(f & 0x02),
+    UV: Boolean(f & 0x04),
+    BE: Boolean(f & 0x08),
+    BS: Boolean(f & 0x10),
+    RFU2: Boolean(f & 0x20),
+    AT: Boolean(f & 0x40),
+    ED: Boolean(f & 0x80),
+  };
+  const signCount = ((bytes[33] << 24) >>> 0) + (bytes[34] << 16) + (bytes[35] << 8) + bytes[36];
+  let offset = 37;
+  let attested = null;
+  if (flags.AT) {
+    if (bytes.length < offset + 18) {
+      throw new Error("AT 标志已置位，但剩余字节不足以解析 AAGUID(16B) 与 credentialIdLength(2B)。");
+    }
+    const aaguid = formatUuid(bytes.slice(offset, offset + 16));
+    offset += 16;
+    const credIdLen = (bytes[offset] << 8) | bytes[offset + 1];
+    offset += 2;
+    if (bytes.length < offset + credIdLen) {
+      throw new Error(`credentialIdLength=${credIdLen} 超出缓冲区剩余长度。`);
+    }
+    const credentialId = toHex(bytes.slice(offset, offset + credIdLen));
+    offset += credIdLen;
+    const remainingBytes = bytes.length - offset;
+    attested = { aaguid, credIdLen, credentialId, remainingCborBytes: remainingBytes };
+  }
+  const alerts = [];
+  if (!flags.UP) alerts.push({ sev: "CRITICAL", msg: "UP (User Present, bit 0) 未置位：违反 WebAuthn 核心用户存在性要求。" });
+  if (!flags.UV) alerts.push({ sev: "HIGH", msg: "UV (User Verified, bit 2) 未置位：未执行生物识别或 PIN 强认证（高敏感操作应要求 UV=1）。" });
+  if (flags.BS && !flags.BE) alerts.push({ sev: "CRITICAL", msg: "BS=1 但 BE=0：违反 WebAuthn Level 3 规范（不可备份凭据不得标记为已备份）。" });
+  if (flags.RFU1 || flags.RFU2) alerts.push({ sev: "MEDIUM", msg: "保留位 RFU1/RFU2 非零：不符合当前 WebAuthn 规范，需检查硬件固件或解析偏移。" });
+  if (signCount === 0 && !flags.BS) alerts.push({ sev: "INFO", msg: "signCount=0：该认证器未维护单调递增计数器（同步 Passkey 属正常，独立硬件密钥需关注克隆检测）。" });
+  if (flags.AT && attested && attested.remainingCborBytes === 0) alerts.push({ sev: "HIGH", msg: "AT=1 但缺失 COSE credentialPublicKey 字节。" });
+  if (flags.ED && !flags.AT && bytes.length === 37) alerts.push({ sev: "HIGH", msg: "ED=1 (Extension Data) 已置位，但未携带任何扩展 CBOR 字节。" });
+  if (alerts.length === 0) alerts.push({ sev: "OK", msg: "所有核心 W3C WebAuthn Flags 与字节边界校验通过，未发现高危安全异常。" });
+
+  return { byteLength: bytes.length, rpIdHash, rawFlags: "0x" + f.toString(16).padStart(2, "0"), flags, signCount, attested, alerts };
+}
+
+function render(res) {
+  let sum = `<div class="kv"><strong>总长度：</strong>${res.byteLength} bytes | <strong>Flags：</strong>${res.rawFlags} | <strong>signCount：</strong>${res.signCount}<br><strong>rpIdHash (SHA-256)：</strong>${res.rpIdHash}`;
+  if (res.attested) {
+    sum += `<br><strong>AAGUID：</strong>${res.attested.aaguid} | <strong>credIdLen：</strong>${res.attested.credIdLen} B | <strong>COSE/Ext 剩余：</strong>${res.attested.remainingCborBytes} B<br><strong>credentialId：</strong>${res.attested.credentialId}`;
+  }
+  sum += `</div>`;
+  document.getElementById("summary").innerHTML = sum;
+  const defs = [
+    ["UP", "Bit 0: User Present"], ["RFU1", "Bit 1: Reserved"], ["UV", "Bit 2: User Verified"], ["BE", "Bit 3: Backup Eligible"],
+    ["BS", "Bit 4: Backup State"], ["RFU2", "Bit 5: Reserved"], ["AT", "Bit 6: Attested Cred"], ["ED", "Bit 7: Extension Data"]
+  ];
+  document.getElementById("flagsGrid").innerHTML = defs.map(([k, desc]) => {
+    const on = res.flags[k];
+    const cls = on ? ((k === "RFU1" || k === "RFU2") ? "flag warn" : "flag on") : "flag";
+    return `<div class="${cls}"><strong>${k} = ${on ? 1 : 0}</strong><br>${desc}</div>`;
+  }).join("");
+  document.getElementById("alerts").innerHTML = res.alerts.map(a => `<div class="alert ${a.sev}"><strong>[${a.sev}]</strong> ${a.msg}</div>`).join("");
+}
+
+function runParse() {
+  try {
+    const bytes = decodeInput(document.getElementById("inp").value);
+    render(parseAuthData(bytes));
+  } catch (e) {
+    document.getElementById("summary").innerHTML = `<div class="alert CRITICAL">${escHtml(e.message)}</div>`;
+    document.getElementById("flagsGrid").innerHTML = "";
+    document.getElementById("alerts").innerHTML = "";
+  }
+}
+
+function loadPreset(idx) {
+  document.getElementById("inp").value = PRESETS[idx];
+  runParse();
+}
+
+if (typeof document !== "undefined") loadPreset(0);
+</script>
+</body>
+</html>

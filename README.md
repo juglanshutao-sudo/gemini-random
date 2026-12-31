@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 928 / 928，探索 232，真实需求 290）
+## 作品总览（已完成 944 / 944，探索 236，真实需求 295）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -939,3 +939,19 @@
 | P14 | `Ikeda 光学谐振腔二维混沌映射与 Lyapunov 谱实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `ikeda-map-optical-cavity-chaos-lab--gem58d1--p14/` |
 | P15 | `原地排序比较次数实证：Comb Sort (1.3+Rule11) vs Ciura Shellsort、Heapsort 与 Quicksort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `comb-sort-vs-shellsort-heapsort-quicksort-lab--gem58d1--p15/` |
 | P16 | `纯 Python 零依赖 Donald Knuth Dancing Links (DLX / Algorithm X) 精确覆盖引擎` | E (E · 零依赖经典算法与数据结构核心引擎) | 常规 | V3 | 已完成 | 1 | `dancing-links-dlx-exactcover-engine--gem58d1--p16/` |
+| P01 | `Bow Curve 弓形四次代数曲线解析与曲率工作室` | A (A · 经典代数曲线与微分几何交互工作室) | 常规 | V3 | 已完成 | 1 | `bow-curve-quartic-studio--gem59e2--p01/` |
+| P02 | `外摆线簇 Epitrochoid 滚动轨迹与格林面积工作室` | A (A · 经典代数曲线与微分几何交互工作室) | 常规 | V3 | 已完成 | 1 | `epitrochoid-roulette-curve-studio--gem59e2--p02/` |
+| P03 | `Chocobanana 4×4 矩形/非矩形连通区谜题与唯一解实验室` | B (B · 纸笔逻辑谜题与唯一解求解验证实验室) | 常规 | V3 | 已完成 | 1 | `chocobanana-4x4-rect-region-puzzle-lab--gem59e2--p03/` |
+| P04 | `Easy as ABC (End View) 4×4 首见字母谜题与唯一解实验室` | B (B · 纸笔逻辑谜题与唯一解求解验证实验室) | 常规 | V3 | 已完成 | 1 | `easy-as-abc-4x4-endview-puzzle-lab--gem59e2--p04/` |
+| P05 | `Stirling-PDF 自托管文档服务 .env 安全配置审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `stirling-pdf-env-sec-auditor--gem59e2--p05/` |
+| P06 | `Joplin Server 自托管笔记同步 .env 安全配置审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `joplin-server-env-notes-sec-auditor--gem59e2--p06/` |
+| P07 | `Headscale 自托管 Tailscale 控制面 config.yaml 安全审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `headscale-yaml-vpn-sec-auditor--gem59e2--p07/` |
+| P08 | `WebAuthn / FIDO2 AuthenticatorData 离线字节与标志位调试器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `webauthn-authdata-flags-sec-debugger--gem59e2--p08/` |
+| P09 | `Sprott Case E 极简三维混沌吸引子与 Benettin Lyapunov 实验室` | E (E · 混沌动力系统、数值积分与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `sprott-case-e-minimal-chaos-lab--gem59e2--p09/` |
+| P10 | `SearXNG 自托管元搜索引擎 settings.yml 安全配置审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `searxng-yml-metasearch-sec-auditor--gem59e2--p10/` |
+| P11 | `通用整数变长编码：Exp-Golomb (k=0/2) vs Elias Delta 与 LEB128 Varint 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `exp-golomb-vs-elias-gamma-delta-varint-lab--gem59e2--p11/` |
+| P12 | `混合排序算法：Introsort vs Lomuto Quicksort、Heapsort 与 MergeSort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `introsort-vs-quicksort-heapsort-mergesort-lab--gem59e2--p12/` |
+| P13 | `无损压缩算法：LZ78 vs LZW、Huffman 与 RLE 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `lz78-vs-lzw-rle-huffman-compress-lab--gem59e2--p13/` |
+| P14 | `Lorenz-84 大气环流混沌吸引子与强迫参数分岔实验室` | E (E · 混沌动力系统、数值积分与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `lorenz-84-climate-chaos-lab--gem59e2--p14/` |
+| P15 | `自适应缓存淘汰：CLOCK-Pro vs LRU、LFU 与 FIFO 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `clock-pro-vs-lru-lfu-fifo-cache-lab--gem59e2--p15/` |
+| P16 | `静态区间幂等查询 Sparse Table (RMQ / GCD / Bitwise) O(1) 引擎` | E (E · 混沌动力系统、数值积分与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `sparse-table-rmq-gcd-engine--gem59e2--p16/` |

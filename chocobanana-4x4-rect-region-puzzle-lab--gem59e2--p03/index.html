@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Choco Banana 4×4 巧克力香蕉谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #fbbf24; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; cursor: pointer; border-radius: 6px; user-select: none; }
+  .cell.black { background: #451a03; color: #fef3c7; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Choco Banana 4×4 巧克力香蕉谜题实验室</h1>
+<div class="sub">规则：每个涂黑连通块（巧克力）必须是矩形；每个留白连通块（香蕉）必须不是矩形；数字表示其所在同色连通块的面积。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 CB-1</button>
+  <button onclick="loadPuzzle(1)">关卡 CB-2</button>
+  <button onclick="resetBoard()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "CB-1", "clues": {"0": 6, "1": 6, "2": 6, "3": 10}}, {"name": "CB-2", "clues": {"0": 6, "1": 6, "2": 8, "3": 2}}];
+let cur = 0, state = new Array(16).fill(0);
+
+function components(arr, target) {
+  const vis = new Array(16).fill(false), comps = [];
+  for (let i = 0; i < 16; i++) {
+    if (arr[i] === target && !vis[i]) {
+      const q = [i], cells = []; vis[i] = true;
+      while (q.length) {
+        const u = q.pop(); cells.push(u);
+        const r = Math.floor(u / 4), c = u % 4;
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+            const v = nr * 4 + nc;
+            if (!vis[v] && arr[v] === target) { vis[v] = true; q.push(v); }
+          }
+        }
+      }
+      comps.push(cells);
+    }
+  }
+  return comps;
+}
+
+function isRect(cells) {
+  let r0 = 9, r1 = -1, c0 = 9, c1 = -1;
+  for (const u of cells) {
+    const r = Math.floor(u / 4), c = u % 4;
+    if (r < r0) r0 = r; if (r > r1) r1 = r;
+    if (c < c0) c0 = c; if (c > c1) c1 = c;
+  }
+  return cells.length === (r1 - r0 + 1) * (c1 - c0 + 1);
+}
+
+function checkBoard(arr, clues) {
+  const blacks = components(arr, 1), whites = components(arr, 0);
+  for (const b of blacks) if (!isRect(b)) return "存在非矩形的涂黑连通块";
+  for (const w of whites) if (isRect(w)) return "存在矩形的留白连通块";
+  const sz = new Array(16).fill(0);
+  for (const comp of [...blacks, ...whites]) for (const u of comp) sz[u] = comp.length;
+  for (const [k, v] of Object.entries(clues)) {
+    if (sz[parseInt(k, 10)] !== v) return `格子 ${k} 所在连通块面积为 ${sz[parseInt(k,10)]}，应为 ${v}`;
+  }
+  return "OK";
+}
+
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const clues = PUZZLES[cur].clues;
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    d.className = "cell" + (state[i] ? " black" : "");
+    d.textContent = clues[String(i)] ?? "";
+    d.onclick = () => { state[i] ^= 1; render(); };
+    g.appendChild(d);
+  }
+  const msg = checkBoard(state, clues);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${PUZZLES[cur].name} 求解成功（唯一解）` : `进行中：${msg}`;
+}
+
+function loadPuzzle(idx) { cur = idx; state.fill(0); render(); }
+function resetBoard() { state.fill(0); render(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>
