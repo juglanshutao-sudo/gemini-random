@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Gear Curve 齿轮极坐标谐波曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  button:hover { background: #6d28d9; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Gear Curve 齿轮极坐标双曲正切谐波曲线工作室</h1>
+<div class="sub">极坐标方程：r(θ) = a + (1/b)·tanh(b·sin(nθ)) （解析极坐标射流 r', r'', κ 与辛普森/梯形双精度面积校验）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 10, 8)">经典 8 齿</button>
+      <button onclick="setPreset(1.1, 14, 12)">锐利 12 齿</button>
+      <button onclick="setPreset(1.0, 4, 5)">圆润 5 齿</button>
+    </div>
+    <div><label>基圆半径 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.7" max="1.5" step="0.05" value="1.0"></div>
+    <div><label>齿陡度 b <span id="vb">10.0</span></label><input id="sb" type="range" min="2" max="20" step="0.5" value="10"></div>
+    <div><label>齿数 n <span id="vn">8</span></label><input id="sn" type="range" min="3" max="16" step="1" value="8"></div>
+    <div><label>探针角度 θ (°) <span id="vt">22</span></label><input id="st" type="range" min="0" max="360" step="1" value="22"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact analytical polar jet: r, r', r'', curvature kappa
+function gearJet(a, b, n, th) {
+  const s = Math.sin(n * th);
+  const c = Math.cos(n * th);
+  const u = Math.tanh(b * s);
+  const sech2 = 1.0 - u * u;
+  const r = a + u / b;
+  const rp = n * c * sech2;
+  const rpp = -n * n * s * sech2 - 2.0 * b * n * n * c * c * u * sech2;
+  const denom = Math.pow(r * r + rp * rp, 1.5);
+  const kappa = Math.abs(r * r + 2 * rp * rp - r * rpp) / Math.max(denom, 1e-12);
+  return { r, rp, rpp, kappa };
+}
+
+function areaSimpson(a, b, n, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const r = gearJet(a, b, n, th).r;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * r * r;
+  }
+  return 0.5 * sum * h / 3;
+}
+
+function areaPeriodicTrap(a, b, n, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const r = gearJet(a, b, n, i * h).r;
+    sum += r * r;
+  }
+  return 0.5 * sum * h;
+}
+
+function arcLengthSimpson(a, b, n, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const j = gearJet(a, b, n, i * h);
+    const ds = Math.sqrt(j.r * j.r + j.rp * j.rp);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * ds;
+  }
+  return sum * h / 3;
+}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+const sn = document.getElementById('sn'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb');
+const vn = document.getElementById('vn'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b, n) { sa.value = a; sb.value = b; sn.value = n; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value);
+  const n = parseInt(sn.value, 10), deg = parseFloat(st.value);
+  const th0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(1);
+  vn.textContent = n; vt.textContent = deg.toFixed(0);
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 175 / (a + 1 / b);
+
+  // Reference base circle
+  ctx.strokeStyle = '#334155'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, a * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Gear curve
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  const M = 1440;
+  for (let i = 0; i <= M; i++) {
+    const th = (2 * Math.PI * i) / M;
+    const r = gearJet(a, b, n, th).r;
+    const px = cx + r * Math.cos(th) * scale;
+    const py = cy - r * Math.sin(th) * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  const j = gearJet(a, b, n, th0);
+  const px0 = cx + j.r * Math.cos(th0) * scale;
+  const py0 = cy - j.r * Math.sin(th0) * scale;
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aSimp = areaSimpson(a, b, n);
+  const aTrap = areaPeriodicTrap(a, b, n);
+  const perim = arcLengthSimpson(a, b, n);
+  const relErr = Math.abs(aSimp - aTrap) / Math.max(aSimp, 1e-12);
+  const h = 1e-5;
+  const kFD = (() => {
+    const r0 = gearJet(a, b, n, th0).r;
+    const rpFD = (gearJet(a, b, n, th0 + h).r - gearJet(a, b, n, th0 - h).r) / (2 * h);
+    const rppFD = (gearJet(a, b, n, th0 + h).r - 2 * r0 + gearJet(a, b, n, th0 - h).r) / (h * h);
+    return Math.abs(r0 * r0 + 2 * rpFD * rpFD - r0 * rppFD) / Math.pow(r0 * r0 + rpFD * rpFD, 1.5);
+  })();
+
+  met.textContent =
+    `r(θ₀) = ${j.r.toFixed(5)} | r'(θ₀) = ${j.rp.toFixed(4)}\n` +
+    `解析曲率 κ = ${j.kappa.toFixed(5)}\n` +
+    `差分校验 |κ−κ_FD| = ${Math.abs(j.kappa - kFD).toExponential(2)}\n` +
+    `辛普森面积 = ${aSimp.toFixed(6)}\n` +
+    `周期梯形面积 = ${aTrap.toFixed(6)}\n` +
+    `双积分相对差 = ${relErr.toExponential(2)}\n` +
+    `齿轮周长 L = ${perim.toFixed(5)}`;
+}
+
+[sa, sb, sn, st].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

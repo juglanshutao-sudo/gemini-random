@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 864 / 864，探索 216，真实需求 270）
+## 作品总览（已完成 880 / 880，探索 220，真实需求 275）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -875,3 +875,19 @@
 | P14 | `Wang-Chen (2012) 无平衡点隐藏吸引子混沌实验室` | A (A · 经典几何曲线与非线性混沌动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `wang-chen-2012-no-equilibrium-chaos-lab--gem54z6--p14/` |
 | P15 | `4-ary 堆 (d=4) vs 二叉堆、配对堆与有序列表优先队列探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `d-ary-heap-vs-binary-pairing-sortedlist-pq-lab--gem54z6--p15/` |
 | P16 | `Leftist Heap 左偏树可合并优先队列引擎` | E (E · 纯核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `leftist-heap-meldable-pq-engine--gem54z6--p16/` |
+| P01 | `Ampère's Curve 安培四次曲线交互工作室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `ampere-quartic-curve-studio--gem55a7--p01/` |
+| P02 | `Gear Curve 极坐标齿轮谐波曲线交互工作室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `gear-curve-polar-harmonic-studio--gem55a7--p02/` |
+| P03 | `Fobidoshi 4×4 无三连圆圈连通谜题实验室` | B (B · 组合逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `fobidoshi-4x4-no-three-inline-puzzle-lab--gem55a7--p03/` |
+| P04 | `Sto-Stone 4×4 重力坠落区域谜题实验室` | B (B · 组合逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `sto-stone-4x4-gravity-fall-puzzle-lab--gem55a7--p04/` |
+| P05 | `Mealie 自托管食谱服务 .env 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `mealie-env-recipe-sec-auditor--gem55a7--p05/` |
+| P06 | `FreshRSS 自托管聚合器 config.php 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `freshrss-config-feed-sec-auditor--gem55a7--p06/` |
+| P07 | `Syncthing 节点 config.xml 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `syncthing-xml-sync-sec-auditor--gem55a7--p07/` |
+| P08 | `JWE (RFC 7516) 紧凑加密令牌头与算法安全离线调试器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `jwe-rfc7516-compact-header-sec-debugger--gem55a7--p08/` |
+| P09 | `Chen-Čelikovský (2002) 混沌系统相空间与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `chen-celikovsky-2002-chaos-lab--gem55a7--p09/` |
+| P10 | `Planka 自托管看板服务 .env 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `planka-env-kanban-sec-auditor--gem55a7--p10/` |
+| P11 | `Misra-Gries 重击者草图 vs Count-Min Sketch、Space-Saving 与精确计数探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `misra-gries-vs-cms-spacesaving-heavyhitter-lab--gem55a7--p11/` |
+| P12 | `插值查找 vs 二分查找、指数查找与跳跃查找有序数组探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `interpolation-vs-binary-exponential-jump-search-lab--gem55a7--p12/` |
+| P13 | `LEB128 Varint vs Elias Gamma、Elias Delta 与定长 32 位整数编码探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `varint-leb128-vs-elias-gamma-delta-fixed32-lab--gem55a7--p13/` |
+| P14 | `Lorenz-Haken (1975) 单模激光混沌动力学与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `lorenz-haken-laser-chaos-lab--gem55a7--p14/` |
+| P15 | `并查集路径压缩+按秩合并 vs 按秩、纯路径压缩与朴素并查集消融探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `dsu-pathcomp-vs-naive-rankonly-bfs-conn-lab--gem55a7--p15/` |
+| P16 | `Skew Heap 斜堆自调整可合并优先队列引擎` | E (E · 核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `skew-heap-meldable-pq-engine--gem55a7--p16/` |

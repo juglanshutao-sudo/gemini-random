@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "freshrss-config-feed-sec-auditor--gem55a7--p06",
+  "batch_id": "20261231-gem-55a7",
+  "name": "FreshRSS 自托管聚合器 config.php 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_freshrss.py",
+  "summary": "离线解析 FreshRSS config.php（PHP 数组）与 JSON 配置的 Python 安全审计工具，覆盖 7 类高危配置（无认证、匿名读取、匿名刷新、短盐值、明文 HTTP base_url、不安全自动登录、非生产环境），自测不安全样本 7 项命中、加固样本 0 误报。",
+  "references": [
+    {
+      "title": "FreshRSS Documentation — Configuration & Security Hardening",
+      "url": "https://freshrss.github.io/FreshRSS/en/admins/02_Installation.html"
+    },
+    {
+      "title": "FreshRSS GitHub — Default config.default.php Reference",
+      "url": "https://github.com/FreshRSS/FreshRSS/blob/edge/config.default.php"
+    },
+    {
+      "title": "OWASP SSRF Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 864 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 意见：解析前剥离 PHP 块/行注释（/*...*/, //, #）、支持含逗号的引号字符串值、校验 JSON 根节点为 dict、修正第 72 行陈旧注释并新增注释防误报回归用例，自测通过 (insecure=7, hardened=0)。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "FreshRSS 官方部署与反向代理安全文档明确警告 auth_type=none、allow_anonymous_refresh（可被未认证访问触发出站抓取/DoS）、弱 salt、unsafe_autologin_enabled 及 development 调试模式等常见误配。"
+}
