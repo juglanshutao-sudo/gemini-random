@@ -8,7 +8,7 @@ from src.tomography import (
 
 class TestTomography(unittest.TestCase):
     def test_reconstructions(self):
-        n = 24
+        n = 32
         ph = make_shepp_phantom(n)
         A = build_radon_matrix(n, 36)
         sino = (A @ ph.ravel()).reshape(36, n)

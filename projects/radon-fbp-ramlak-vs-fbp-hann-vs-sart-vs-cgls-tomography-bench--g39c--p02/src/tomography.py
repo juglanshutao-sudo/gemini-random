@@ -62,7 +62,7 @@ def fbp_reconstruct(sinogram: np.ndarray, A: np.ndarray, n: int, window: str = "
         raise ValueError(f"Unknown window: {window}")
     S_fft = np.fft.rfft(sinogram, n=n_fft, axis=1)
     filtered = np.fft.irfft(S_fft * ramp[None, :], n=n_fft, axis=1)[:, :det]
-    rec = (A.T @ filtered.ravel()) * (np.pi / (2.0 * n_angles))
+    rec = (A.T @ filtered.ravel()) * (np.pi / n_angles)
     return np.clip(rec.reshape(n, n), 0.0, 1.0)
 
 
