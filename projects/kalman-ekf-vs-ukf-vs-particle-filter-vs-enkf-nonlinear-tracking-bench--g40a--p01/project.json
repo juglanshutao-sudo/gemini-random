@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g40a",
+  "slot": "P01",
+  "slug": "kalman-ekf-vs-ukf-vs-particle-filter-vs-enkf-nonlinear-tracking-bench--g40a--p01",
+  "name": "非线性距离-方位角追踪四滤波基准台 (EKF vs UKF vs Particle Filter vs EnKF)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×方位角噪声 r_b∈[0.02,0.22] rad 与步长 T∈[30,150] 下，系统评测扩展卡尔曼滤波（EKF）、无迹卡尔曼滤波（UKF）、粒子滤波（PF, N=250）与集合卡尔曼滤波（EnKF, M=80）的位置/速度 RMSE、有效粒子数比例 ESS 与运行延迟。",
+  "core_mechanism": "V2 统一了四滤波初始协方差 P0=diag([0.64,0.64,0.09,0.09])，将 UKF 切换为正权重参数化（alpha=1.0, kappa=1.0）+ PSD 特征值保底 + 线性求解替代显式矩阵求逆，补充噪声/粒子数参数校验与多批次中位数随机序计时；实测 T=100、r_b=0.12 rad 下 EKF 位置 RMSE 0.3252 m [0.2658, 0.442]（3.549 ms 最快），UKF 0.327 m [0.2607, 0.4446]（7.158 ms），EnKF 0.3528 m [0.2427, 0.374]（速度 RMSE 0.1253 m/s 最优，7.593 ms），PF 0.4391 m [0.4163, 0.4505]（3.803 ms，平均 ESS 比例 0.7116）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 EKF/UKF 与 PF/EnKF 初始速度方差不一致及单批计时抖动；R2 发现 UKF 负中心权重 Wc[0]=-7.2011 导致新息协方差非正定风险及 r_range=0/n_ens=1 缺少校验；R3 指出 Panel D 标签拥挤与对数刻度稀疏。V2 全部整改并通过 3 项单元测试与 V2 图表真实视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g40a",
+  "slot": "P03",
+  "slug": "mst-kruskal-vs-prim-heap-vs-boruvka-vs-prim-dense-graph-bench--g40a--p03",
+  "name": "最小生成树四算法标度基准台 (Kruskal vs Prim-Heap vs Boruvka vs Prim-Dense)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程、5 种子×稀疏图（E≈3V, V∈[100,800]）与稠密度扫描（V=220, density∈[0.03,0.85]）下，系统对比 Kruskal（按秩合并并查集）、Prim 二叉堆、Boruvka 与稠密 O(V^2) Prim 的运行延迟与 MST 权值一致性。",
+  "core_mechanism": "V2 修复 Prim-Dense 的 1e18 哨兵溢出错算（改用 math.inf）与空图 IndexError，统一四算法对非连通图抛出 ValueError，为 Boruvka 补齐按秩合并与跨分量活跃边压缩，修正高密度图无放回精确采样；实测稀疏 V=800 下 Kruskal 最快 0.6036 ms（Prim-Heap 0.798 ms，Boruvka 1.68 ms，Prim-Dense 11.33 ms），稠密 V=220/d=0.85 下 Prim-Dense 反超至最快 2.678 ms（Kruskal 2.989 ms，Prim-Heap 5.427 ms，Boruvka 14.72 ms）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/grantjenks/python-sortedcontainers"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 Boruvka 缺少按秩合并与边压缩及高密度边数偏移；R2 查出 Prim-Dense 1e18 哨兵导致大权值静默归零、n=0 崩溃及非连通图行为分裂；R3 指出 Panel D Kruskal/Prim-Heap 标签碰撞。V2 全部修复并通过 4 项单元测试与视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
