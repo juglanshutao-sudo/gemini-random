@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "slru-cache-vs-lru-lfu-fifo-evict-lab--gem79b4--p12",
+  "batch_id": "20270101-gem-79b4",
+  "name": "Segmented LRU (SLRU 20/80) vs LRU / LFU / FIFO 缓存淘汰探索实验",
+  "category": "E",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "status": "已完成",
+  "summary": "12 种子可复现缓存淘汰对照实验，真实结论为「有条件成立」：SLRU 在全部 3 类负载均显著击败 LRU 与 FIFO（扫描污染 45.032% vs LRU 33.768%, t=+104.061），且在工作集相变下大幅超越 LFU（71.806% vs 51.457%, t=+28.951），但在平稳 Zipf 与扫描下略低于纯 LFU。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Karedla, Love, Wherry (1994) — Caching Strategies to Improve Disk System Performance (SLRU, IEEE Computer)",
+      "url": "https://ieeexplore.ieee.org/document/268884"
+    },
+    {
+      "title": "Einziger, Friedman, Manes (2017) — TinyLFU: A Highly Efficient Cache Admission Policy",
+      "url": "https://arxiv.org/abs/1512.00727"
+    },
+    {
+      "title": "Wikipedia — Cache Replacement Policies (SLRU / LRU / LFU)",
+      "url": "https://en.wikipedia.org/wiki/Cache_replacement_policies"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）均给 PASS_WITH_FIX → V3 已补齐 cap<=1 防护、删除冗余 prob_cap 死代码、补充 t_slru_vs_fifo 与显式相变胜出判定，图表视觉检查通过。"
+    }
+  ],
+  "hypothesis": "假设 H1：在 cap=64、6000 次访问的三类缓存轨迹（平稳 Zipf、周期性顺序扫描污染、热点工作集相变）中，SLRU (20/80) 命中率可全面显著超越 LRU、LFU 与 FIFO。",
+  "failure_criteria": "若 SLRU 仅在扫描污染下显著击败 LRU/FIFO 并在工作集相变下显著击败 LFU，但在平稳 Zipf/扫描下略逊于静态 LFU，则判定为「有条件成立」。"
+}

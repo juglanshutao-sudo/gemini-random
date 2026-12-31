@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Arukone 4×4 满盘不相交路径谜题实验室 · gem79b4</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:24px; }
+  .wrap { max-width:780px; width:100%; background:var(--card); border-radius:14px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.4); }
+  h1 { margin:0 0 6px; font-size:22px; color:var(--accent); }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  button, select { background:#0f172a; color:var(--ink); border:1px solid #334155; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:6px; justify-content:center; margin:18px 0; }
+  .cell { width:72px; height:72px; border-radius:8px; border:2px solid #475569; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; cursor:pointer; user-select:none; background:#0f172a; color:#fff; }
+  .c1 { background:#0284c7; } .c2 { background:#059669; } .c3 { background:#d97706; }
+  .ep { box-shadow:inset 0 0 0 3px #f8fafc; }
+  .status { padding:12px; border-radius:8px; background:#0f172a; font-family:ui-monospace,monospace; font-size:13px; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Arukone 4×4 满盘不相交路径实验室</h1>
+  <div class="sub">规则：将每对相同编号的端点用正交简单路径连接，路径彼此不相交且必须铺满全部 16 格。</div>
+  <div class="bar">
+    <select id="preset"></select>
+    <button id="btnCheck">校验盘面</button>
+    <button id="btnSolve">精确求解 (Exact Backtrack)</button>
+    <button id="btnReset">重置</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">点击空格循环切换路径编号 (0→1→2→3)，或点击「校验盘面 / 精确求解」。</div>
+</div>
+<script>
+const N = 4;
+const PRESETS = {
+  "AK-1": { name: "AK-1 · 满盘拓扑连线 (Unique)", pairs: {1:[4,10], 2:[9,15], 3:[0,11]} },
+  "AK-2": { name: "AK-2 · 绕行不相交路 (Unique)", pairs: {1:[4,9], 2:[8,11], 3:[0,7]} }
+};
+
+function neighbors4(idx) {
+  const r = (idx / N) | 0, c = idx % N, nb = [];
+  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    const nr = r + dr, nc = c + dc;
+    if (nr >= 0 && nr < N && nc >= 0 && nc < N) nb.push(nr * N + nc);
+  }
+  return nb;
+}
+
+function hasHamiltonianPath(cells, s, t) {
+  const allowed = new Set(cells);
+  const visited = new Set([s]);
+  function dfs(u, count) {
+    if (u === t) return count === cells.length;
+    for (const v of neighbors4(u)) {
+      if (allowed.has(v) && !visited.has(v)) {
+        visited.add(v);
+        if (dfs(v, count + 1)) return true;
+        visited.delete(v);
+      }
+    }
+    return false;
+  }
+  return dfs(s, 1);
+}
+
+function checkArukone(grid, pairs) {
+  if (grid.length !== 16 || grid.some(v => v === 0)) return false;
+  for (const [kStr, [s, t]] of Object.entries(pairs)) {
+    const k = +kStr;
+    if (grid[s] !== k || grid[t] !== k) return false;
+    const cells = [];
+    for (let i = 0; i < 16; i++) if (grid[i] === k) cells.push(i);
+    if (!hasHamiltonianPath(cells, s, t)) return false;
+  }
+  return true;
+}
+
+function solveArukone(pairs, limit = 5) {
+  const adj = Array.from({length: 16}, (_, idx) => neighbors4(idx));
+  const labels = Object.keys(pairs).map(Number).sort((a,b)=>a-b);
+  const grid = new Array(16).fill(0);
+  for (const k of labels) { grid[pairs[k][0]] = k; grid[pairs[k][1]] = k; }
+  const sols = [];
+  function bt(idx, cur, target, label, used) {
+    if (sols.length >= limit) return;
+    if (cur === target) {
+      if (idx + 1 === labels.length) { if (used === 16) sols.push(grid.slice()); return; }
+      const nl = labels[idx + 1], [ns, nt] = pairs[nl];
+      bt(idx + 1, ns, nt, nl, used);
+      return;
+    }
+    for (const nb of adj[cur]) {
+      if (nb === target) bt(idx, target, target, label, used);
+      else if (grid[nb] === 0) {
+        grid[nb] = label;
+        bt(idx, nb, target, label, used + 1);
+        grid[nb] = 0;
+      }
+    }
+  }
+  const [s0, t0] = pairs[labels[0]];
+  bt(0, s0, t0, labels[0], 2 * labels.length);
+  return sols;
+}
+
+if (typeof document !== "undefined") {
+  let curKey = "AK-1";
+  let board = new Array(16).fill(0);
+  const sel = document.getElementById("preset");
+  Object.keys(PRESETS).forEach(k => {
+    const o = document.createElement("option"); o.value = k; o.textContent = PRESETS[k].name; sel.appendChild(o);
+  });
+  function initBoard() {
+    board.fill(0);
+    for (const [k, [s, t]] of Object.entries(PRESETS[curKey].pairs)) { board[s] = +k; board[t] = +k; }
+    render();
+  }
+  function render() {
+    const p = PRESETS[curKey], gEl = document.getElementById("grid");
+    const ep = new Set();
+    for (const [s, t] of Object.values(p.pairs)) { ep.add(s); ep.add(t); }
+    gEl.innerHTML = "";
+    for (let i = 0; i < 16; i++) {
+      const d = document.createElement("div");
+      const v = board[i];
+      d.className = "cell" + (v ? " c"+v : "") + (ep.has(i) ? " ep" : "");
+      d.textContent = v ? (ep.has(i) ? String(v) : "·"+v) : "";
+      d.onclick = () => { if (!ep.has(i)) { board[i] = (board[i] + 1) % 4; render(); } };
+      gEl.appendChild(d);
+    }
+  }
+  sel.onchange = () => { curKey = sel.value; initBoard(); };
+  document.getElementById("btnReset").onclick = initBoard;
+  document.getElementById("btnCheck").onclick = () => {
+    const ok = checkArukone(board, PRESETS[curKey].pairs);
+    document.getElementById("status").innerHTML = ok
+      ? '<span class="ok">✔ 恭喜！当前盘面为合法的满盘不相交简单路径解。</span>'
+      : '<span class="bad">✘ 尚未满足满盘覆盖或简单路径连通约束，请继续调整。</span>';
+  };
+  document.getElementById("btnSolve").onclick = () => {
+    const sols = solveArukone(PRESETS[curKey].pairs, 5);
+    if (sols.length > 0) { board = sols[0].slice(); render(); }
+    const st = document.getElementById("status");
+    if (sols.length === 1) {
+      st.innerHTML = '<span class="ok">✔ 精确求解完成：存在唯一满盘解（已填充）。</span>';
+    } else if (sols.length === 0) {
+      st.innerHTML = '<span class="bad">✘ 当前端点配置无满盘解。</span>';
+    } else {
+      st.innerHTML = `<span class="bad">⚠ 存在 ${sols.length} 组解（非唯一解，已展示第一组）。</span>`;
+    }
+  };
+  initBoard();
+}
+</script>
+</body>
+</html>

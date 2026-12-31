@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Minisign 签名/公钥二进制格式安全调试器 · gem79b4</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:920px; width:100%; background:var(--card); border-radius:14px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:20px; color:var(--accent); }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:14px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  textarea { width:100%; height:130px; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:12px; box-sizing:border-box; }
+  .bar { display:flex; gap:8px; margin:12px 0; flex-wrap:wrap; }
+  button { background:#0b1220; color:#e2e8f0; border:1px solid #334155; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--accent); }
+  pre { background:#0b1220; padding:14px; border-radius:8px; overflow:auto; font-size:12px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Minisign (.minisig / .pub) 二进制格式解析与安全调试器</h1>
+  <div class="sub">纯本地解析 Minisign 规范（Algorithm 2B + KeyID 8B LE + Ed25519 Sig/Pub 64B/32B + Trusted Comment + Global Sig），零网络上传。</div>
+  <div class="bar">
+    <button id="btnValid">加载安全预哈希预设 (ED + KeyID 匹配)</button>
+    <button id="btnLegacy">加载风险预设 (旧版 Ed 非预哈希 + KeyID 不匹配)</button>
+    <button id="btnParse">执行解析与安全检查</button>
+  </div>
+  <div class="row">
+    <div><label>Minisign 公钥 (.pub)</label><textarea id="pubIn"></textarea></div>
+    <div><label>Minisign 签名 (.minisig)</label><textarea id="sigIn"></textarea></div>
+  </div>
+  <pre id="out"></pre>
+</div>
+<script>
+const B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function b64ToBytes(b64) {
+  const clean = b64.trim();
+  if (!clean || !B64_RE.test(clean)) return null;
+  try {
+    if (typeof Buffer !== "undefined") return Uint8Array.from(Buffer.from(clean, "base64"));
+    const bin = atob(clean);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch (e) {
+    return null;
+  }
+}
+function isAllZero(arr) {
+  for (let i = 0; i < arr.length; i++) if (arr[i] !== 0) return false;
+  return true;
+}
+function bytesToHex(arr) {
+  return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function keyIdLeHex(bytes8) {
+  const rev = Array.from(bytes8).reverse();
+  return bytesToHex(rev);
+}
+
+function parseMinisignPub(text) {
+  const lines = text.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length !== 2 || !lines[0].startsWith("untrusted comment:")) {
+    return { ok: false, error: `Invalid .pub format: expected 2 lines starting with 'untrusted comment:', got ${lines.length}` };
+  }
+  const raw = b64ToBytes(lines[1]);
+  if (!raw) return { ok: false, error: "Invalid Base64 encoding in .pub payload" };
+  if (raw.length !== 42) return { ok: false, error: `Invalid .pub payload length ${raw.length} (expected 42 bytes)` };
+  const alg = String.fromCharCode(raw[0], raw[1]);
+  const keyIdBytes = raw.slice(2, 10);
+  const pubBytes = raw.slice(10, 42);
+  if (isAllZero(keyIdBytes) || isAllZero(pubBytes)) {
+    return { ok: false, error: "Degenerate all-zero KeyID or Ed25519 public key rejected" };
+  }
+  const keyId = keyIdLeHex(keyIdBytes);
+  const pubHex = bytesToHex(pubBytes);
+  return { ok: alg === "RW", alg, keyId, pubHex, untrustedComment: lines[0].slice(18).trim(), error: alg === "RW" ? null : `Unexpected pub alg '${alg}' (expected 'RW')` };
+}
+
+function parseMinisignSig(text) {
+  const lines = text.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length !== 4) return { ok: false, error: `Invalid .minisig format: expected exactly 4 lines, got ${lines.length}` };
+  if (!lines[0].startsWith("untrusted comment:")) return { ok: false, error: "Line 1 must start with 'untrusted comment:'" };
+  if (!lines[2].startsWith("trusted comment:")) return { ok: false, error: "Line 3 must start with 'trusted comment:'" };
+  const sigRaw = b64ToBytes(lines[1]);
+  if (!sigRaw) return { ok: false, error: "Invalid Base64 encoding in signature line 2" };
+  if (sigRaw.length !== 74) return { ok: false, error: `Invalid signature payload length ${sigRaw.length} (expected 74 bytes)` };
+  const globalRaw = b64ToBytes(lines[3]);
+  if (!globalRaw) return { ok: false, error: "Invalid Base64 encoding in global signature line 4" };
+  if (globalRaw.length !== 64) return { ok: false, error: `Invalid global signature length ${globalRaw.length} (expected 64 bytes)` };
+  const alg = String.fromCharCode(sigRaw[0], sigRaw[1]);
+  const keyIdBytes = sigRaw.slice(2, 10);
+  const sigBytes = sigRaw.slice(10, 74);
+  if (isAllZero(keyIdBytes) || isAllZero(sigBytes) || isAllZero(globalRaw)) {
+    return { ok: false, error: "Degenerate all-zero KeyID or signature bytes rejected" };
+  }
+  const keyId = keyIdLeHex(keyIdBytes);
+  const sigHex = bytesToHex(sigBytes);
+  const trustedComment = lines[2].slice(16).trim();
+  return { ok: alg === "ED" || alg === "Ed", alg, prehashed: alg === "ED", keyId, sigHex, trustedComment, globalSigHex: bytesToHex(globalRaw), error: (alg === "ED" || alg === "Ed") ? null : `Unknown sig alg '${alg}'` };
+}
+
+function auditMinisignPair(pubText, sigText) {
+  const pub = parseMinisignPub(pubText);
+  const sig = parseMinisignSig(sigText);
+  const findings = [];
+  if (!pub.ok) findings.push({ id: "MSN-001", sev: "CRITICAL", msg: pub.error });
+  if (!sig.ok) findings.push({ id: "MSN-002", sev: "CRITICAL", msg: sig.error });
+  if (pub.ok && sig.ok) {
+    if (pub.keyId !== sig.keyId) {
+      findings.push({ id: "MSN-003", sev: "CRITICAL", msg: `KeyID mismatch: pub=${pub.keyId} vs sig=${sig.keyId}` });
+    }
+    if (!sig.prehashed) {
+      findings.push({ id: "MSN-004", sev: "MEDIUM", msg: "Legacy non-prehashed algorithm 'Ed' used; upgrade to BLAKE2b-512 prehashed 'ED' for large-file safety." });
+    }
+    if (!sig.trustedComment || !/\btimestamp:\d{9,}\b/.test(sig.trustedComment)) {
+      findings.push({ id: "MSN-005", sev: "LOW", msg: "Trusted comment lacks valid numeric timestamp:<epoch> metadata binding." });
+    }
+  }
+  return { pub, sig, findings, secure: findings.length === 0 };
+}
+
+function makeSampleBase64(alg2, keyIdBytes, bodyLen, fillByte) {
+  const arr = new Uint8Array(2 + 8 + bodyLen);
+  arr[0] = alg2.charCodeAt(0); arr[1] = alg2.charCodeAt(1);
+  for (let i = 0; i < 8; i++) arr[2 + i] = keyIdBytes[i];
+  for (let i = 0; i < bodyLen; i++) arr[10 + i] = (fillByte + i * 7) & 255;
+  if (typeof Buffer !== "undefined") return Buffer.from(arr).toString("base64");
+  return btoa(String.fromCharCode(...arr));
+}
+function makeGlobalSig(fillByte) {
+  const arr = new Uint8Array(64);
+  for (let i = 0; i < 64; i++) arr[i] = (fillByte + i * 11) & 255;
+  if (typeof Buffer !== "undefined") return Buffer.from(arr).toString("base64");
+  return btoa(String.fromCharCode(...arr));
+}
+
+const SAMPLE_VALID = {
+  pub: "untrusted comment: minisign public key A1B2C3D4E5F60708\n" + makeSampleBase64("RW", [0x08,0x07,0xF6,0xE5,0xD4,0xC3,0xB2,0xA1], 32, 0x31),
+  sig: "untrusted comment: signature from release key\n" + makeSampleBase64("ED", [0x08,0x07,0xF6,0xE5,0xD4,0xC3,0xB2,0xA1], 64, 0x55) + "\ntrusted comment: timestamp:1735689600\tfile:release.tar.gz\thashed\n" + makeGlobalSig(0x77)
+};
+const SAMPLE_RISKY = {
+  pub: SAMPLE_VALID.pub,
+  sig: "untrusted comment: legacy sig\n" + makeSampleBase64("Ed", [0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08], 64, 0x22) + "\ntrusted comment: custom-note\n" + makeGlobalSig(0x44)
+};
+
+if (typeof document !== "undefined") {
+  const pubIn = document.getElementById("pubIn"), sigIn = document.getElementById("sigIn"), out = document.getElementById("out");
+  function run() {
+    const r = auditMinisignPair(pubIn.value, sigIn.value);
+    out.textContent = JSON.stringify(r, null, 2);
+  }
+  document.getElementById("btnValid").onclick = () => { pubIn.value = SAMPLE_VALID.pub; sigIn.value = SAMPLE_VALID.sig; run(); };
+  document.getElementById("btnLegacy").onclick = () => { pubIn.value = SAMPLE_RISKY.pub; sigIn.value = SAMPLE_RISKY.sig; run(); };
+  document.getElementById("btnParse").onclick = run;
+  pubIn.value = SAMPLE_VALID.pub; sigIn.value = SAMPLE_VALID.sig; run();
+}
+</script>
+</body>
+</html>

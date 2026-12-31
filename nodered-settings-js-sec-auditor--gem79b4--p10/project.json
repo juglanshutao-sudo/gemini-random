@@ -1,0 +1,47 @@
+{
+  "slot": "P10",
+  "project_id": "nodered-settings-js-sec-auditor--gem79b4--p10",
+  "batch_id": "20270101-gem-79b4",
+  "name": "Node-RED 工业/IoT 编排平台 settings.js 静态安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "零依赖 Python Node-RED settings.js 静态安全审计器（NRD-001~009），采用括号深度块提取器解析嵌套对象，检测未鉴权编辑器、明文口令、危险 Node.js 模块暴露（含 node: 前缀）及缺省 0.0.0.0 暴露。",
+  "entry": "audit_nodered.py",
+  "references": [
+    {
+      "title": "Node-RED Official Documentation — Securing Node-RED",
+      "url": "https://nodered.org/docs/user-guide/runtime/securing-node-red"
+    },
+    {
+      "title": "Node-RED Documentation — Configuration (settings.js)",
+      "url": "https://nodered.org/docs/user-guide/runtime/configuration"
+    },
+    {
+      "title": "OWASP IoT & Industrial Control Security Top 10",
+      "url": "https://owasp.org/www-project-internet-of-things/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 审阅结论 NEEDS_FIX → V3 已用括号深度解析器替换 [^}]*、将 allowList 严格限定于 externalModules 块、支持 node: 前缀、拦截缺省 uiHost 无 HTTPS 暴露并新增非 bcrypt 明文口令告警 NRD-009。"
+    }
+  ],
+  "demand_evidence": "Node-RED 广泛用于工业 IoT 与家庭自动化，未启用 adminAuth、credentialSecret: false、在 functionGlobalContext 暴露 child_process/fs 或开放 externalModules allowList: ['*'] 多次导致公网 RCE 事件。"
+}
