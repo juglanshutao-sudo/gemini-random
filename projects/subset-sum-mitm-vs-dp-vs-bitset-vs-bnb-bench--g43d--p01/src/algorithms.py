@@ -27,9 +27,10 @@ def subset_sum_mitm(nums: List[int], target: int) -> Tuple[bool, int]:
     if not nums or sum(nums) < target:
         return False, 1
 
-    mid = len(nums) // 2
-    left_arr = nums[:mid]
-    right_arr = nums[mid:]
+    filtered = [x for x in nums if 0 < x <= target]
+    mid = len(filtered) // 2
+    left_arr = filtered[:mid]
+    right_arr = filtered[mid:]
     ops = 0
 
     def gen_sums(arr: List[int]) -> List[int]:

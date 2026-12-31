@@ -95,8 +95,7 @@ function render() {
 }
 
 function tick() {
-  if (running) phase += 0.025;
-  render();
+  if (running) { phase += 0.025; render(); }
   requestAnimationFrame(tick);
 }
 

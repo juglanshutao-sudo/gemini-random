@@ -31,5 +31,13 @@ class TestPunycodeRFC3492(unittest.TestCase):
             punycode_decode("abc-!!!")
 
 
+    def test_v2_ascii_empty_and_length_guards(self):
+        self.assertEqual(punycode_encode(""), "")
+        self.assertEqual(punycode_decode(""), "")
+        self.assertEqual(punycode_encode("abc"), "abc-")
+        self.assertEqual(punycode_decode("abc-"), "abc")
+        with self.assertRaises(ValueError):
+            encode_idna_domain("a" * 64 + ".com")
+
 if __name__ == "__main__":
     unittest.main()

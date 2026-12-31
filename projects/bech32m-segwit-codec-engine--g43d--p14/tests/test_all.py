@@ -27,5 +27,12 @@ class TestBech32m(unittest.TestCase):
             bech32_decode("Bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
 
 
+    def test_v2_strict_spec_and_case_hrp(self):
+        from src.core import create_checksum
+        with self.assertRaises(ValueError):
+            create_checksum("bc", [0], spec="invalid")
+        ver, _ = decode_segwit_address("BC", "BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4")
+        self.assertEqual(ver, 0)
+
 if __name__ == "__main__":
     unittest.main()

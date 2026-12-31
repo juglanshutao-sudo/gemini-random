@@ -16,7 +16,11 @@ def main() -> None:
     ap.add_argument("--format", choices=["json", "sarif"], default="json")
     ap.add_argument("--fail-on", choices=["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL", "NONE"], default="HIGH")
     args = ap.parse_args()
-    findings = audit_directory(Path(args.target_dir))
+    target = Path(args.target_dir)
+    if not target.exists() or not target.is_dir():
+        print(f"Error: target directory not found: {target}", file=sys.stderr)
+        sys.exit(1)
+    findings = audit_directory(target)
     if args.format == "sarif":
         print(json.dumps(to_sarif("wazuh-auditor", findings), indent=2))
     else:

@@ -91,8 +91,8 @@ function recall() {
 
 cv.addEventListener("click", (e) => {
   const rect = cv.getBoundingClientRect();
-  const c = Math.floor(((e.clientX - rect.left) / cv.width) * S);
-  const r = Math.floor(((e.clientY - rect.top) / cv.height) * S);
+  const c = Math.floor(((e.clientX - rect.left) / rect.width) * S);
+  const r = Math.floor(((e.clientY - rect.top) / rect.height) * S);
   if (r >= 0 && r < S && c >= 0 && c < S) { state[r * S + c] *= -1; draw(); }
 });
 ruleEl.addEventListener("change", () => { train(ruleEl.value); draw(); });

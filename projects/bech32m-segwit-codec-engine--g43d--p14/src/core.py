@@ -26,6 +26,8 @@ def hrp_expand(hrp: str) -> List[int]:
 
 
 def create_checksum(hrp: str, data: List[int], spec: str = "bech32m") -> List[int]:
+    if spec not in ("bech32", "bech32m"):
+        raise ValueError("spec must be 'bech32' or 'bech32m'")
     const = BECH32M_CONST if spec == "bech32m" else BECH32_CONST
     values = hrp_expand(hrp) + data
     pm = polymod(values + [0, 0, 0, 0, 0, 0]) ^ const
@@ -108,7 +110,7 @@ def encode_segwit_address(hrp: str, witver: int, witprog: bytes) -> str:
 
 def decode_segwit_address(expected_hrp: str, addr: str) -> Tuple[int, bytes]:
     hrp, data, spec = bech32_decode(addr)
-    if hrp != expected_hrp or not data:
+    if hrp != expected_hrp.lower() or not data:
         raise ValueError("HRP mismatch or empty data")
     witver = data[0]
     if witver > 16:

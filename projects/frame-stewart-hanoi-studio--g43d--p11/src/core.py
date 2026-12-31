@@ -16,11 +16,11 @@ def frame_stewart_table(max_n: int) -> Tuple[List[int], List[int]]:
         dp[1] = 1
         split[1] = 0
     for n in range(2, max_n + 1):
-        best = 1 << 60
+        best = None
         best_k = 1
         for k in range(1, n):
             cand = 2 * dp[k] + (1 << (n - k)) - 1
-            if cand < best:
+            if best is None or cand < best:
                 best = cand
                 best_k = k
         dp[n] = best
@@ -40,6 +40,9 @@ def generate_frame_stewart_moves(n: int, src: int = 0, dst: int = 3, aux1: int =
     """Generate exact optimal 4-peg move sequence (src_peg, dst_peg)."""
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
         raise ValueError("n must be a non-negative integer")
+    pegs_arg = (src, dst, aux1, aux2)
+    if any(isinstance(p, bool) or not isinstance(p, int) for p in pegs_arg) or set(pegs_arg) != {0, 1, 2, 3}:
+        raise ValueError("src, dst, aux1, aux2 must be a permutation of {0, 1, 2, 3}")
     _, split = frame_stewart_table(n)
     moves: List[Tuple[int, int]] = []
 
@@ -60,6 +63,10 @@ def generate_frame_stewart_moves(n: int, src: int = 0, dst: int = 3, aux1: int =
 
 def verify_moves(n: int, moves: List[Tuple[int, int]], src: int = 0, dst: int = 3) -> bool:
     """Simulate 4 pegs and verify every move obeys Hanoi size ordering and ends at dst."""
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError("n must be a non-negative integer")
+    if any(isinstance(p, bool) or p not in (0, 1, 2, 3) for p in (src, dst)) or src == dst:
+        raise ValueError("src and dst must be distinct pegs in 0..3")
     pegs: List[List[int]] = [[] for _ in range(4)]
     pegs[src] = list(range(n, 0, -1))
     for u, v in moves:

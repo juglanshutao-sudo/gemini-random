@@ -22,5 +22,11 @@ class TestFrameStewart(unittest.TestCase):
             generate_frame_stewart_moves(True)
 
 
+    def test_v2_peg_validation(self):
+        with self.assertRaises(ValueError):
+            generate_frame_stewart_moves(2, src=0, dst=0, aux1=1, aux2=2)
+        with self.assertRaises(ValueError):
+            verify_moves(1, [(0, 3)], src=0, dst=9)
+
 if __name__ == "__main__":
     unittest.main()

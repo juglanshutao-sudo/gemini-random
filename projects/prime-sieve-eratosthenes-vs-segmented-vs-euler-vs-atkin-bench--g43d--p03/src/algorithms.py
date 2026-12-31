@@ -43,6 +43,10 @@ def sieve_segmented(n: int, segment_size: int = 32768) -> Tuple[List[int], int]:
     Returns (primes <= n, marking_ops).
     """
     _validate_limit(n)
+    if isinstance(segment_size, bool) or not isinstance(segment_size, int):
+        raise TypeError("segment_size must be an integer")
+    if segment_size < 1:
+        raise ValueError("segment_size must be >= 1")
     if n < 2:
         return [], 0
     if n < 4:
@@ -98,7 +102,7 @@ def sieve_euler_linear(n: int) -> Tuple[List[int], int]:
 
 
 def sieve_atkin(n: int) -> Tuple[List[int], int]:
-    """Sieve of Atkin using mod-60 binary quadratic forms.
+    """Sieve of Atkin using mod-12 binary quadratic forms.
     Returns (primes <= n, toggle_and_mark_ops).
     """
     _validate_limit(n)

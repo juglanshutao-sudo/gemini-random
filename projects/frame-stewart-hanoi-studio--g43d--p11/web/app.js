@@ -4,7 +4,7 @@ const nInput = document.getElementById("nInput");
 const nLabel = document.getElementById("nLabel");
 const metaEl = document.getElementById("meta");
 
-let n = 6, pegs = [[], [], [], []], moves = [], stepIdx = 0, timer = null;
+let n = 6, pegs = [[], [], [], []], moves = [], stepIdx = 0, timer = null, bestSplit = 1;
 
 function buildTable(maxN) {
   const dp = new Array(maxN + 1).fill(0);
@@ -50,7 +50,7 @@ function reset() {
   pegs = [[], [], [], []];
   for (let d = n; d >= 1; d--) pegs[0].push(d);
   const res = solve4(n);
-  moves = res.moves;
+  moves = res.moves; bestSplit = res.split;
   stepIdx = 0;
   metaEl.textContent = `4-Peg Optimal: ${res.opt} moves (k*=${res.split}) vs 3-Peg: ${(1 << n) - 1} moves | Step: 0/${moves.length}`;
   draw();
@@ -63,7 +63,7 @@ function doStep() {
   }
   const [u, v] = moves[stepIdx++];
   pegs[v].push(pegs[u].pop());
-  metaEl.textContent = `4-Peg Optimal: ${moves.length} moves vs 3-Peg: ${(1 << n) - 1} moves | Step: ${stepIdx}/${moves.length}`;
+  metaEl.textContent = `4-Peg Optimal: ${moves.length} moves (k*=${bestSplit}) vs 3-Peg: ${(1 << n) - 1} moves | Step: ${stepIdx}/${moves.length}`;
   draw();
 }
 

@@ -126,8 +126,8 @@ def punycode_decode(encoded: str) -> str:
             raise OverflowError("punycode codepoint overflow")
         n += i // out_len
         i %= out_len
-        if n > 0x10FFFF:
-            raise ValueError("decoded codepoint exceeds Unicode maximum")
+        if n > 0x10FFFF or (0xD800 <= n <= 0xDFFF):
+            raise ValueError("decoded codepoint is invalid or surrogate")
         output.insert(i, n)
         i += 1
     return "".join(chr(cp) for cp in output)
@@ -141,4 +141,10 @@ def encode_idna_domain(domain: str) -> str:
             out.append(lbl.lower())
         else:
             out.append("xn--" + punycode_encode(lbl.lower()))
-    return ".".join(out)
+    for a_lbl in out:
+        if len(a_lbl) > 63:
+            raise ValueError("IDNA label exceeds 63-octet RFC 1035 limit")
+    joined = ".".join(out)
+    if len(joined) > 253:
+        raise ValueError("IDNA domain exceeds 253-octet RFC 1035 limit")
+    return joined

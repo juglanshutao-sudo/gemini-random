@@ -23,5 +23,11 @@ class TestEpitrochoid(unittest.TestCase):
             closure_revolutions(True, 3)
 
 
+    def test_v2_nonfinite_and_degenerate_hypo(self):
+        with self.assertRaises(ValueError):
+            sample_curve(EpitrochoidSpec(5, 3, float("nan")))
+        pts = sample_curve(EpitrochoidSpec(5, 5, 3.0, "hypotrochoid"))
+        self.assertAlmostEqual(arc_length(pts), 0.0, places=9)
+
 if __name__ == "__main__":
     unittest.main()

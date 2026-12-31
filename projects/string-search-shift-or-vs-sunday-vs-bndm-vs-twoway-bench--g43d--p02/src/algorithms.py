@@ -123,7 +123,6 @@ def _max_suffix(p: str, reverse_order: bool) -> Tuple[int, int]:
         a = p[j + k]
         b = p[ms + k]
         less = (a > b) if reverse_order else (a < b)
-        greater = (a < b) if reverse_order else (a > b)
         if less:
             j += k
             k = 1

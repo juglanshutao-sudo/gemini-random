@@ -35,6 +35,8 @@ def is_prime_fermat(n: int, bases: tuple[int, ...] = (2, 3, 5)) -> Tuple[bool, i
     Returns (probable_prime, modexp_ops).
     """
     _validate_n(n)
+    if not bases or any(isinstance(b, bool) or not isinstance(b, int) or b < 2 for b in bases):
+        raise ValueError("bases must be a non-empty sequence of integers >= 2")
     if n < 2:
         return False, 0
     if n in (2, 3, 5):

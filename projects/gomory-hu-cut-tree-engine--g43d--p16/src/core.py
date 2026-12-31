@@ -26,8 +26,10 @@ class UndirectedFlowGraph:
 
     def max_flow_min_cut(self, s: int, t: int) -> Tuple[int, Set[int]]:
         """Edmonds-Karp max-flow returning (flow_value, S_side_reachable_in_residual)."""
-        if s == t:
-            raise ValueError("s and t must differ")
+        if any(isinstance(x, bool) or not isinstance(x, int) for x in (s, t)):
+            raise TypeError("s and t must be integers")
+        if not (0 <= s < self.n and 0 <= t < self.n) or s == t:
+            raise ValueError("s and t must be distinct vertices in 0..n-1")
         res: List[Dict[int, int]] = [dict(adj) for adj in self.cap]
         total_flow = 0
         while True:
@@ -42,11 +44,11 @@ class UndirectedFlowGraph:
                         q.append(v)
             if parent[t] == -1:
                 break
-            bottleneck = 1 << 60
+            bottleneck = None
             cur = t
             while cur != s:
                 p = parent[cur]
-                if res[p][cur] < bottleneck:
+                if bottleneck is None or res[p][cur] < bottleneck:
                     bottleneck = res[p][cur]
                 cur = p
             cur = t
@@ -96,16 +98,56 @@ class GomoryHuTree:
 
     def min_cut(self, u: int, v: int) -> int:
         """Exact s-t minimum cut equals the minimum edge weight on the unique tree path u -> v."""
+        if any(isinstance(x, bool) or not isinstance(x, int) for x in (u, v)):
+            raise TypeError("u and v must be integers")
         if not (0 <= u < self.n and 0 <= v < self.n):
             raise ValueError("vertex out of range")
         if u == v:
             return 0
-        q = deque([(u, -1, 1 << 60)])
+        q = deque([(u, -1, None)])
         while q:
             cur, prev, best = q.popleft()
             if cur == v:
                 return best
             for nxt, w in self.adj[cur]:
                 if nxt != prev:
-                    q.append((nxt, cur, w if w < best else best))
+                    q.append((nxt, cur, w if (best is None or w < best) else best))
         return 0
+
+    def cut_partition(self, u: int, v: int) -> Tuple[int, Set[int], Set[int]]:
+        """Return (min_cut_weight, S_side, T_side) induced by removing the minimum edge on tree path u -> v."""
+        if any(isinstance(x, bool) or not isinstance(x, int) for x in (u, v)):
+            raise TypeError("u and v must be integers")
+        if not (0 <= u < self.n and 0 <= v < self.n) or u == v:
+            raise ValueError("u and v must be distinct vertices in 0..n-1")
+        # Find path u -> v in tree
+        parent = {u: (-1, -1)}
+        q = deque([u])
+        while q and v not in parent:
+            cur = q.popleft()
+            for nxt, w in self.adj[cur]:
+                if nxt not in parent:
+                    parent[nxt] = (cur, w)
+                    q.append(nxt)
+        min_edge = None
+        min_w = None
+        cur = v
+        while cur != u:
+            p, w = parent[cur]
+            if min_w is None or w < min_w:
+                min_w = w
+                min_edge = (p, cur)
+            cur = p
+        # BFS from u avoiding min_edge gives S_side
+        s_side: Set[int] = {u}
+        q = deque([u])
+        while q:
+            cur = q.popleft()
+            for nxt, _ in self.adj[cur]:
+                if (cur, nxt) == min_edge or (nxt, cur) == min_edge:
+                    continue
+                if nxt not in s_side:
+                    s_side.add(nxt)
+                    q.append(nxt)
+        t_side = set(range(self.n)) - s_side
+        return int(min_w or 0), s_side, t_side

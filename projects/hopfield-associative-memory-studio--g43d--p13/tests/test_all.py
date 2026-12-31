@@ -26,5 +26,17 @@ class TestHopfield(unittest.TestCase):
             HopfieldNetwork(10, rule="invalid")
 
 
+    def test_v2_length_and_symmetry(self):
+        net = HopfieldNetwork(4, rule="storkey")
+        net.train([[1, -1, 1, -1]])
+        with self.assertRaises(ValueError):
+            net.energy([1, -1])
+        with self.assertRaises(ValueError):
+            net.recall([1, -1, 1, -1, 1])
+        for i in range(4):
+            self.assertEqual(net.weights[i][i], 0.0)
+            for j in range(4):
+                self.assertAlmostEqual(net.weights[i][j], net.weights[j][i], places=12)
+
 if __name__ == "__main__":
     unittest.main()

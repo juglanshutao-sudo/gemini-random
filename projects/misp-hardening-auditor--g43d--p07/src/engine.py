@@ -1,6 +1,7 @@
-"""Hardened offline security config audit engine with SARIF 2.1.0 output."""
+"""Hardened V2 offline security config audit engine with SARIF 2.1.0 & inline-env parity."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from dataclasses import asdict, dataclass, field
@@ -8,6 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 SEVERITY_ORDER = {"INFO": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+SEVERITY_SCORE = {"INFO": "1.0", "LOW": "3.0", "MEDIUM": "5.0", "HIGH": "7.5", "CRITICAL": "9.0"}
 SARIF_LEVEL = {
     "INFO": "note",
     "LOW": "note",
@@ -43,8 +45,15 @@ class ServiceSpec:
     env: Dict[str, Tuple[str, int]] = field(default_factory=dict)
 
 
+def _strip_matching_quotes(s: str) -> str:
+    s = s.strip()
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        return s[1:-1]
+    return s
+
+
 def _strip_inline_comment(val: str) -> str:
-    """Strip unquoted YAML/dotenv inline comments cleanly."""
+    """Strip unquoted YAML/dotenv inline comments cleanly without breaking quoted values."""
     in_single = False
     in_double = False
     out = []
@@ -57,7 +66,7 @@ def _strip_inline_comment(val: str) -> str:
             if i == 0 or val[i - 1].isspace():
                 break
         out.append(ch)
-    return "".join(out).strip().strip('"').strip("'")
+    return _strip_matching_quotes("".join(out).strip())
 
 
 def collect_config_files(target_dir: Path) -> Tuple[List[Path], List[Path]]:
@@ -120,9 +129,7 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
             services.append(cur)
             section = None
             continue
-        if cur is None:
-            continue
-        if indent <= svc_indent:
+        if cur is None or indent <= svc_indent:
             continue
         if clean_header.startswith("image:"):
             cur.image = _strip_inline_comment(raw.split(":", 1)[1])
@@ -139,30 +146,53 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
             cur.ports.append((port_val, ln))
         elif section == "environment":
             if stripped.startswith("-"):
-                item = _strip_inline_comment(stripped[1:].strip())
+                item = stripped[1:].strip()
+                # Split on '=' FIRST so quoted values like - KEY="true" parse cleanly (R4 P0 fix)
                 if "=" in item:
                     k, v = item.split("=", 1)
-                    cur.env[k.strip()] = (v.strip(), ln)
+                    cur.env[_strip_matching_quotes(k.strip())] = (_strip_inline_comment(v), ln)
             elif ":" in stripped:
                 k, v = stripped.split(":", 1)
-                cur.env[k.strip()] = (_strip_inline_comment(v), ln)
+                cur.env[_strip_matching_quotes(k.strip())] = (_strip_inline_comment(v), ln)
     return services
 
 
-def parse_image_tag(image: str) -> str:
-    clean = image.split("@", 1)[0].strip()
+def parse_image_ref(image: str) -> Tuple[str, str]:
+    """Return (tag, digest) so @sha256:... digest pins are recognized separately from mutable tags."""
+    digest = ""
+    clean = image.strip()
+    if "@" in clean:
+        clean, digest = clean.split("@", 1)
     last_slash = clean.rfind("/")
     last_colon = clean.rfind(":")
-    if last_colon > last_slash:
-        return clean[last_colon + 1 :]
-    return ""
+    tag = clean[last_colon + 1 :] if last_colon > last_slash else ""
+    return tag, digest
+
+
+def parse_image_tag(image: str) -> str:
+    return parse_image_ref(image)[0]
+
+
+def is_mutable_tag(tag: str, digest: str = "") -> bool:
+    if digest.startswith("sha256:"):
+        return False
+    t = tag.strip().lower()
+    if t in ("", "latest", "stable", "edge", "alpine", "apache", "fpm"):
+        return True
+    # Mutable major-only or major.minor-only tags without patch version (e.g. 5-apache, 8.2)
+    return not bool(re.search(r"\d+\.\d+\.\d+", t))
 
 
 def is_version_below(tag: str, min_ver: Tuple[int, int, int]) -> bool:
-    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", tag)
+    # Prefer full 3-part semver token over runtime prefix/suffix like php8.2
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
     if not m:
-        return False
-    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+        m = re.search(r"(\d+)\.(\d+)", tag)
+        if not m:
+            return False
+        ver = (int(m.group(1)), int(m.group(2)), 0)
+    else:
+        ver = (int(m.group(1)), int(m.group(2)), int(m.group(3)))
     return ver < min_ver
 
 
@@ -172,13 +202,33 @@ def is_weak_secret(val: str) -> bool:
         return True
     if low.startswith("base64:"):
         low = low[7:]
-    return len(low) < 12
+    if len(low) < 12 or len(set(low)) < 4:
+        return True
+    if low.isdigit() or any(tok in low for tok in ("changeme", "password", "secret")):
+        return True
+    return False
 
 
 def is_public_bind(port_spec: str) -> bool:
-    spec = port_spec.strip().strip('"').strip("'")
-    if spec.startswith(("127.0.0.1:", "localhost:", "[::1]:")):
+    spec = _strip_matching_quotes(port_spec)
+    if spec.startswith("localhost:"):
         return False
+    # Check IPv6 bracketed host e.g. [::1]:8080:80
+    if spec.startswith("["):
+        end = spec.find("]")
+        if end != -1:
+            host = spec[1:end]
+            try:
+                return not ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                return True
+    parts = spec.split(":")
+    if len(parts) >= 3:
+        host = parts[0]
+        try:
+            return not ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            return host != "localhost"
     return True
 
 
@@ -205,7 +255,10 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict:
                 "name": f.rule_id,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation},
-                "properties": {"security-severity": f.severity},
+                "properties": {
+                    "security-severity": SEVERITY_SCORE.get(f.severity, "5.0"),
+                    "severity-label": f.severity,
+                },
             }
             if f.cve:
                 rule_obj["properties"]["cve"] = f.cve
@@ -217,7 +270,7 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict:
             "message": {"text": f"{f.message} Remediation: {f.remediation}"},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
+                    "artifactLocation": {"uri": f.file.replace("\\", "/")},
                     "region": {"startLine": max(1, int(f.line))},
                 }
             }],
@@ -229,7 +282,7 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict:
             "tool": {
                 "driver": {
                     "name": tool_name,
-                    "version": "1.0.0",
+                    "version": "2.0.0",
                     "rules": rules_list,
                 }
             },

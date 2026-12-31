@@ -18,7 +18,7 @@ def validate_spec(spec: EpitrochoidSpec) -> None:
     for name, val in (("R", spec.R), ("r", spec.r)):
         if isinstance(val, bool) or not isinstance(val, int) or val <= 0:
             raise ValueError(f"{name} must be a positive integer")
-    if isinstance(spec.d, bool) or not isinstance(spec.d, (int, float)) or spec.d < 0:
+    if isinstance(spec.d, bool) or not isinstance(spec.d, (int, float)) or not math.isfinite(spec.d) or spec.d < 0:
         raise ValueError("d must be a non-negative number")
     if spec.mode not in ("epitrochoid", "hypotrochoid"):
         raise ValueError("mode must be 'epitrochoid' or 'hypotrochoid'")

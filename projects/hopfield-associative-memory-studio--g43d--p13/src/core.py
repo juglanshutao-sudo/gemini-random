@@ -60,6 +60,8 @@ class HopfieldNetwork:
 
     def energy(self, state: List[int]) -> float:
         _validate_pattern(state)
+        if len(state) != self.n:
+            raise ValueError(f"state length {len(state)} != n_neurons {self.n}")
         e = 0.0
         for i in range(self.n):
             si = state[i]
@@ -71,6 +73,10 @@ class HopfieldNetwork:
     def recall(self, state: List[int], max_sweeps: int = 20, seed: int = 42) -> Tuple[List[int], List[float]]:
         """Asynchronous Glauber/sign updates; guarantees monotonic Lyapunov energy descent."""
         _validate_pattern(state)
+        if len(state) != self.n:
+            raise ValueError(f"state length {len(state)} != n_neurons {self.n}")
+        if isinstance(max_sweeps, bool) or not isinstance(max_sweeps, int) or max_sweeps < 0:
+            raise ValueError("max_sweeps must be a non-negative integer")
         cur = list(state)
         energies = [self.energy(cur)]
         rng = random.Random(seed)

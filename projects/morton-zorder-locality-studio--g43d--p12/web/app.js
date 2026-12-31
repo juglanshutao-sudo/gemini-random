@@ -14,7 +14,7 @@ function part1by1(n) {
   n = (n | (n << 1)) & 0x55555555;
   return n;
 }
-function mortonEncode(x, y) { return part1by1(x) | (part1by1(y) << 1); }
+function mortonEncode(x, y) { return (part1by1(x) | (part1by1(y) << 1)) >>> 0; }
 
 function countRuns(arr) {
   if (!arr.length) return 0;
@@ -68,8 +68,10 @@ function cellFromEvt(e) {
   const rect = cv.getBoundingClientRect();
   const side = 1 << parseInt(ordEl.value, 10);
   const pad = 28, cell = (cv.width - pad * 2) / side;
-  const x = Math.max(0, Math.min(side - 1, Math.floor((e.clientX - rect.left - pad) / cell)));
-  const y = Math.max(0, Math.min(side - 1, Math.floor((e.clientY - rect.top - pad) / cell)));
+  const sx = (e.clientX - rect.left) * (cv.width / rect.width);
+  const sy = (e.clientY - rect.top) * (cv.height / rect.height);
+  const x = Math.max(0, Math.min(side - 1, Math.floor((sx - pad) / cell)));
+  const y = Math.max(0, Math.min(side - 1, Math.floor((sy - pad) / cell)));
   return [x, y];
 }
 
