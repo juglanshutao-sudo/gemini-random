@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>FitzHugh-Nagumo (1961) 可兴奋神经元相平面与 Hopf 分岔实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #34d399; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>FitzHugh-Nagumo (1961) 可兴奋神经元相平面与 Hopf 分岔实验室</h1>
+<div class="sub">dv/dt = v − v³/3 − w + I, dw/dt = (v + a − b·w) / τ（含三次/线性零倾线与雅可比迹 Hopf 分岔判据）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div><label>外加刺激电流 I <span id="vi">0.50</span></label><input id="si" type="range" min="0.0" max="1.6" step="0.05" value="0.50"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const A = 0.7, B = 0.8, TAU = 12.5;
+function rhs(v, w, I) { return [v - v * v * v / 3 - w + I, (v + A - B * w) / TAU]; }
+function findEq(I) {
+  let v = 0;
+  for (let i = 0; i < 40; i++) v -= (v - v*v*v/3 - (v + A)/B + I) / (1 - v*v - 1/B);
+  return [v, (v + A) / B];
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const si = document.getElementById('si'), vi = document.getElementById('vi'), met = document.getElementById('met');
+function draw() {
+  const I = parseFloat(si.value); vi.textContent = I.toFixed(2);
+  const W = cv.width, H = cv.height;
+  const toPx = (v, w) => [W * 0.5 + v * 120, H * 0.55 - w * 130];
+  ctx.clearRect(0, 0, W, H);
+  // v-nullcline: w = v - v^3/3 + I
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.6; ctx.beginPath();
+  for (let i = 0; i <= 240; i++) {
+    const v = -2.5 + 5.0 * i / 240, w = v - v*v*v/3 + I;
+    const [px, py] = toPx(v, w);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  // w-nullcline: w = (v + A) / B
+  ctx.strokeStyle = '#a78bfa'; ctx.beginPath();
+  const [x1, y1] = toPx(-2.5, (-2.5 + A) / B), [x2, y2] = toPx(2.5, (2.5 + A) / B);
+  ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  // RK4 trajectory
+  let v = -1.0, w = -0.5, dt = 0.05, vmin = 1e9, vmax = -1e9;
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let s = 0; s < 5000; s++) {
+    const k1 = rhs(v, w, I);
+    const k2 = rhs(v + 0.5*dt*k1[0], w + 0.5*dt*k1[1], I);
+    const k3 = rhs(v + 0.5*dt*k2[0], w + 0.5*dt*k2[1], I);
+    const k4 = rhs(v + dt*k3[0], w + dt*k3[1], I);
+    v += dt * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]) / 6;
+    w += dt * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]) / 6;
+    if (s >= 2000) {
+      vmin = Math.min(vmin, v); vmax = Math.max(vmax, v);
+      const [px, py] = toPx(v, w);
+      if (s === 2000) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+  }
+  ctx.stroke();
+  const [ve, we] = findEq(I);
+  const tr = (1 - ve*ve) - B / TAU;
+  const [epx, epy] = toPx(ve, we);
+  ctx.fillStyle = tr > 0 ? '#f43f5e' : '#38bdf8';
+  ctx.beginPath(); ctx.arc(epx, epy, 5.5, 0, Math.PI * 2); ctx.fill();
+  met.textContent = `I = ${I.toFixed(2)}
+平衡点: (${ve.toFixed(4)}, ${we.toFixed(4)})
+雅可比迹 tr(J) = ${tr.toFixed(4)}
+稳态膜电位峰峰值: ${(vmax - vmin).toFixed(4)}
+动力学状态: ${vmax - vmin > 0.5 ? '极限环周期放电 (Hopf 超临界)' : '稳定静息平衡点'}`;
+}
+si.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

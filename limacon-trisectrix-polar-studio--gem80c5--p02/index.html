@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Limaçon Trisectrix 三等分角蜗线极坐标几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Limaçon Trisectrix 三等分角蜗线极坐标几何工作室</h1>
+<div class="sub">极坐标 r(θ) = a(1 + 2cosθ)（内环面积 a²(π − 3√3/2)，外环面积 a²(2π + 3√3/2)，内环与外环解析面积及极坐标解析曲率验证）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>极角探针 θ (deg) <span id="vt">45</span></label>
+      <input id="st" type="range" min="0" max="360" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function limaconR(theta, a) { return a * (1 + 2 * Math.cos(theta)); }
+function exactInnerArea(a) { return a * a * (Math.PI - 1.5 * Math.sqrt(3)); }
+function exactOuterArea(a) { return a * a * (2 * Math.PI + 1.5 * Math.sqrt(3)); }
+
+function simpsonPolarArea(a, t0, t1, N = 1200) {
+  const h = (t1 - t0) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = t0 + i * h;
+    const r = limaconR(th, a);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+
+function analyticalCurvature(theta, a) {
+  const r = limaconR(theta, a);
+  const rp = -2 * a * Math.sin(theta);
+  const rpp = -2 * a * Math.cos(theta);
+  const den = Math.pow(r * r + rp * rp, 1.5); return den > 1e-12 ? Math.abs(r * r + 2 * rp * rp - r * rpp) / den : 0;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function draw() {
+  const a = parseFloat(sa.value), thDeg = parseFloat(st.value), th = thDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = thDeg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 95, cx = W * 0.34, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Outer loop [-2pi/3, 2pi/3]
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const t = -2 * Math.PI / 3 + (4 * Math.PI / 3) * i / 720;
+    const r = limaconR(t, a);
+    const [px, py] = toPx(r * Math.cos(t), r * Math.sin(t));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Inner loop [2pi/3, 4pi/3]
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const t = 2 * Math.PI / 3 + (2 * Math.PI / 3) * i / 360;
+    const r = limaconR(t, a);
+    const [px, py] = toPx(r * Math.cos(t), r * Math.sin(t));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const r0 = limaconR(th, a);
+  const [px, py] = toPx(r0 * Math.cos(th), r0 * Math.sin(th));
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const inEx = exactInnerArea(a), inNum = simpsonPolarArea(a, 2 * Math.PI / 3, 4 * Math.PI / 3);
+  const outEx = exactOuterArea(a), outNum = simpsonPolarArea(a, -2 * Math.PI / 3, 2 * Math.PI / 3);
+  const relErr = Math.max(Math.abs(inNum - inEx) / inEx, Math.abs(outNum - outEx) / outEx);
+  met.textContent =
+    `r(θ) = ${r0.toFixed(4)} | κ(θ) = ${analyticalCurvature(th, a).toFixed(4)}
+` +
+    `内环解析面积: ${inEx.toFixed(6)}
+内环 Simpson: ${inNum.toFixed(6)}
+` +
+    `外环解析面积: ${outEx.toFixed(6)}
+外环 Simpson: ${outNum.toFixed(6)}
+` +
+    `最大相对误差: ${relErr.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

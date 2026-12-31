@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Oblique Strophoid 斜环索线三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Oblique Strophoid 斜环索线三次曲线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = a·sin(α − 2θ) / sin(α − θ) ⇔ 隐式三次方程 (x² + y²)(x·sinα − y·cosα) = a[(x² − y²)sinα − 2xy·cosα]</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.2, 60)">斜角 α=60°</button>
+      <button onclick="setPreset(1.2, 90)">直环索线 α=90°</button>
+      <button onclick="setPreset(1.2, 35)">锐斜角 α=35°</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.20</span></label>
+      <input id="sa" type="range" min="0.6" max="2.0" step="0.05" value="1.2">
+    </div>
+    <div>
+      <label>斜角 α (deg) <span id="valp">60</span></label>
+      <input id="salp" type="range" min="20" max="160" step="1" value="60">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">15</span></label>
+      <input id="st" type="range" min="-80" max="80" step="1" value="15">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function strophoidR(theta, a, alpha) {
+  const denom = Math.sin(alpha - theta);
+  if (Math.abs(denom) < 1e-6) return NaN;
+  return a * Math.sin(alpha - 2 * theta) / denom;
+}
+
+function implicitF(x, y, a, alpha) {
+  const sa = Math.sin(alpha), ca = Math.cos(alpha);
+  const lhs = (x * x + y * y) * (x * sa - y * ca);
+  const rhs = a * ((x * x - y * y) * sa - 2 * x * y * ca);
+  return lhs - rhs;
+}
+
+function polarCurvature(theta, a, alpha) {
+  const h = 1e-5;
+  const r = strophoidR(theta, a, alpha);
+  const rm = strophoidR(theta - h, a, alpha);
+  const rpVal = strophoidR(theta + h, a, alpha);
+  if (!Number.isFinite(r) || !Number.isFinite(rm) || !Number.isFinite(rpVal)) return NaN;
+  const rp = (rpVal - rm) / (2 * h);
+  const rpp = (rpVal - 2 * r + rm) / (h * h);
+  const num = Math.abs(r * r + 2 * rp * rp - r * rpp);
+  const den = Math.pow(r * r + rp * rp, 1.5);
+  return den > 1e-12 ? num / den : 0;
+}
+
+function sweepResidual(a, alpha) {
+  let maxR = 0, count = 0;
+  for (let i = 0; i < 360; i++) {
+    const th = -Math.PI / 2 + Math.PI * (i + 0.5) / 360;
+    if (Math.abs(Math.sin(alpha - th)) < 0.08) continue;
+    const r = strophoidR(th, a, alpha);
+    const x = r * Math.cos(th), y = r * Math.sin(th);
+    maxR = Math.max(maxR, Math.abs(implicitF(x, y, a, alpha)));
+    count++;
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), salp = document.getElementById('salp'), st = document.getElementById('st');
+const va = document.getElementById('va'), valp = document.getElementById('valp'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, alp) { sa.value = a; salp.value = alp; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), alpDeg = parseFloat(salp.value), thDeg = parseFloat(st.value);
+  const alpha = alpDeg * Math.PI / 180, theta = thDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); valp.textContent = alpDeg.toFixed(0); vt.textContent = thDeg.toFixed(0);
+
+  const W = cv.width, H = cv.height, scale = 90, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Exact asymptote: x*sin(alpha) - y*cos(alpha) = -a*sin(alpha)
+  ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([6, 4]);
+  const ca = Math.cos(alpha), sa_v = Math.sin(alpha);
+  ctx.beginPath();
+  for (let s = -4; s <= 4; s += 8) {
+    const x = -a * sa_v * sa_v + s * ca;
+    const y = a * sa_v * ca + s * sa_v;
+    const [px, py] = toPx(x, y);
+    if (s < 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+
+  // Curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  let pen = false;
+  ctx.beginPath();
+  for (let i = 0; i <= 1440; i++) {
+    const th = -Math.PI + 2 * Math.PI * i / 1440;
+    const r = strophoidR(th, a, alpha);
+    if (!Number.isFinite(r) || Math.abs(r) > 6) { pen = false; continue; }
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Node at origin (0,0)
+  ctx.fillStyle = '#fbbf24';
+  ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  const r0 = strophoidR(theta, a, alpha);
+  let pStr = '探针位于渐近线奇点';
+  if (Number.isFinite(r0)) {
+    const x0 = r0 * Math.cos(theta), y0 = r0 * Math.sin(theta);
+    const [px, py] = toPx(x0, y0);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    pStr = `r(θ) = ${r0.toFixed(4)}
+(x, y) = (${x0.toFixed(3)}, ${y0.toFixed(3)})
+|F(x,y)| = ${Math.abs(implicitF(x0, y0, a, alpha)).toExponential(2)}
+曲率 κ = ${(() => { const k = polarCurvature(theta, a, alpha); return Number.isFinite(k) ? k.toFixed(4) : 'N/A (渐近奇点)'; })()}`;
+  }
+  const sw = sweepResidual(a, alpha);
+  met.textContent = `a = ${a.toFixed(2)}, α = ${alpDeg}°
+${pStr}
+扫描点数: ${sw.count}
+最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); salp.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
