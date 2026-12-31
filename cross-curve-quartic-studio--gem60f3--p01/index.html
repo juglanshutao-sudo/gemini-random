@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cross Curve 十字四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Cross Curve 十字四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：a²y² + b²x² = x²y²（等价于 a²/x² + b²/y² = 1，渐近线 x = ±a, y = ±b）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.0, 45)">对称 a=1, b=1</button>
+      <button onclick="setPreset(1.4, 0.8, 35)">横向 a=1.4, b=0.8</button>
+      <button onclick="setPreset(0.7, 1.5, 55)">纵向 a=0.7, b=1.5</button>
+    </div>
+    <div><label>渐近线 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.4" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>渐近线 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.4" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>第一象限探针角 t (deg) <span id="vt">45</span></label><input id="st" type="range" min="15" max="75" step="1" value="45"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function implicitF(x, y, a, b) {
+  const x2 = x * x, y2 = y * y;
+  return a * a * y2 + b * b * x2 - x2 * y2;
+}
+function crossPt(t, a, b) {
+  return [a / Math.cos(t), b / Math.sin(t)];
+}
+// Exact parametric curvature: x=a sec t, y=b csc t
+function analyticalCurvature(t, a, b) {
+  const s = Math.sin(t), c = Math.cos(t);
+  const xp = a * s / (c * c);
+  const yp = -b * c / (s * s);
+  const xpp = a * (1 + s * s) / (c * c * c);
+  const ypp = b * (1 + c * c) / (s * s * s);
+  const num = Math.abs(xp * ypp - yp * xpp);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return num / den;
+}
+function numericCurvature(t, a, b) {
+  const h = 1e-4;
+  const [x0, y0] = crossPt(t, a, b);
+  const [xp1, yp1] = crossPt(t + h, a, b);
+  const [xm1, ym1] = crossPt(t - h, a, b);
+  const dx = (xp1 - xm1) / (2 * h), dy = (yp1 - ym1) / (2 * h);
+  const ddx = (xp1 - 2 * x0 + xm1) / (h * h), ddy = (yp1 - 2 * y0 + ym1) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), st = document.getElementById("st");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vt = document.getElementById("vt"), met = document.getElementById("met");
+function setPreset(a, b, deg) { sa.value = a; sb.value = b; st.value = deg; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), deg = parseFloat(st.value);
+  const t0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 55, cx = W / 2, cy = H / 2;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  // Axes
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Asymptotes x = +-a, y = +-b
+  ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([5, 5]);
+  for (const sgn of [-1, 1]) {
+    const [ax] = toPx(sgn * a, 0); ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.stroke();
+    const [, ay] = toPx(0, sgn * b); ctx.beginPath(); ctx.moveTo(0, ay); ctx.lineTo(W, ay); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // 4 symmetric branches
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+  let maxRes = 0;
+  for (const [sx, sy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) {
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 240; i++) {
+      const t = 0.08 + (Math.PI / 2 - 0.16) * i / 240;
+      const [bx, by] = crossPt(t, a, b);
+      const x = sx * bx, y = sy * by;
+      maxRes = Math.max(maxRes, Math.abs(implicitF(x, y, a, b)));
+      const [px, py] = toPx(x, y);
+      if (Math.abs(x) > 7 || Math.abs(y) > 6) { started = false; continue; }
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  const [x0, y0] = crossPt(t0, a, b);
+  const [px, py] = toPx(x0, y0);
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+  const kA = analyticalCurvature(t0, a, b), kN = numericCurvature(t0, a, b);
+  met.textContent =
+    `渐近线: x = ±${a.toFixed(2)}, y = ±${b.toFixed(2)}\n` +
+    `探针点: (${x0.toFixed(4)}, ${y0.toFixed(4)})\n` +
+    `|F(x₀,y₀)| = ${Math.abs(implicitF(x0, y0, a, b)).toExponential(2)}\n` +
+    `解析曲率 κ = ${kA.toFixed(5)}\n` +
+    `数值曲率偏差 = ${Math.abs(kA - kN).toExponential(2)}\n` +
+    `全支最大残差 = ${maxRes.toExponential(2)}`;
+}
+[sa, sb, st].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

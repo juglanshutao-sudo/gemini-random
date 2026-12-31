@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Simple Loop 4×4 单闭环网格谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
+  #msg { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Simple Loop 4×4 单闭环网格谜题实验室</h1>
+<div class="sub">点击相邻白格中点连线/取消连线，使所有白格被一条无分叉单一闭环恰好访问一次（内置 2 关经穷举唯一解）。</div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 SL-1</button>
+  <button onclick="loadPuz(1)">关卡 SL-2</button>
+  <button onclick="edges.clear(); draw()">清空</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  { name: "SL-1", black: new Set([0, 6]), sol: [[1,2],[1,5],[2,3],[3,7],[4,5],[4,8],[7,11],[8,12],[9,10],[9,13],[10,14],[11,15],[12,13],[14,15]] },
+  { name: "SL-2", black: new Set([0, 9]), sol: [[1,2],[1,5],[2,3],[3,7],[4,5],[4,8],[6,7],[6,10],[8,12],[10,11],[11,15],[12,13],[13,14],[14,15]] }
+];
+let cur = 0, edges = new Set();
+const keyOf = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+function checkLoop(black, edgeSet) {
+  const white = [];
+  for (let i = 0; i < 16; i++) if (!black.has(i)) white.push(i);
+  const adj = new Map(white.map(u => [u, []]));
+  for (const k of edgeSet) {
+    const [a, b] = k.split("-").map(Number);
+    if (!adj.has(a) || !adj.has(b)) return "包含黑格非法边";
+    adj.get(a).push(b); adj.get(b).push(a);
+  }
+  for (const u of white) if (adj.get(u).length !== 2) return `格 ${u} 度数=${adj.get(u).length}（需为 2）`;
+  const vis = new Set([white[0]]), q = [white[0]];
+  while (q.length) { const u = q.pop(); for (const v of adj.get(u)) if (!vis.has(v)) { vis.add(v); q.push(v); } }
+  return vis.size === white.length ? "OK" : "存在多个分离环";
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), msg = document.getElementById("msg");
+function loadPuz(idx) { cur = idx; edges.clear(); draw(); }
+function showSol() { edges = new Set(PUZZLES[cur].sol.map(([a,b]) => keyOf(a,b))); draw(); }
+function draw() {
+  const p = PUZZLES[cur], S = 80, pad = 20;
+  ctx.clearRect(0, 0, 360, 360);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const id = r * 4 + c;
+    ctx.fillStyle = p.black.has(id) ? "#1e293b" : "#0f172a";
+    ctx.strokeStyle = "#475569"; ctx.lineWidth = 1.5;
+    ctx.fillRect(pad + c*S, pad + r*S, S, S);
+    ctx.strokeRect(pad + c*S, pad + r*S, S, S);
+  }
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const k of edges) {
+    const [a, b] = k.split("-").map(Number);
+    const [r1, c1] = [Math.floor(a/4), a%4], [r2, c2] = [Math.floor(b/4), b%4];
+    ctx.beginPath(); ctx.moveTo(pad + c1*S + S/2, pad + r1*S + S/2); ctx.lineTo(pad + c2*S + S/2, pad + r2*S + S/2); ctx.stroke();
+  }
+  const st = checkLoop(p.black, edges);
+  msg.textContent = st === "OK" ? `✓ ${p.name} 通关（唯一解已验证）` : `${p.name}: ${st}`;
+}
+cv.addEventListener("click", ev => {
+  const rect = cv.getBoundingClientRect(), x = ev.clientX - rect.left - 20, y = ev.clientY - rect.top - 20, S = 80;
+  const p = PUZZLES[cur];
+  let best = null, bestD = 26;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const u = r*4 + c; if (p.black.has(u)) continue;
+    for (const [dr, dc] of [[0,1],[1,0]]) {
+      const nr = r+dr, nc = c+dc; if (nr >= 4 || nc >= 4) continue;
+      const v = nr*4 + nc; if (p.black.has(v)) continue;
+      const mx = (c + nc + 1)*S/2, my = (r + nr + 1)*S/2;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = keyOf(u, v); }
+    }
+  }
+  if (best) { if (edges.has(best)) edges.delete(best); else edges.add(best); draw(); }
+});
+loadPuz(0);
+</script>
+</body>
+</html>
