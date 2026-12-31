@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Palisade 4×4 — 四格区域围栏谜题实验室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#f85149;--border:#30363d;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px;gap:12px}
+  h1{margin:0;font-size:20px;color:var(--accent)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);padding:7px 12px;border-radius:6px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  canvas{background:#161b22;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+  .status{background:var(--panel);border:1px solid var(--border);padding:10px 16px;border-radius:8px;min-width:360px;text-align:center}
+  .ok{color:var(--ok);font-weight:600}
+  .err{color:var(--warn)}
+  .rules{max-width:520px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+  <h1>Palisade 4×4 区域围栏谜题</h1>
+  <div class="bar">
+    <button id="b1">关卡 PL-1 (4 线索)</button>
+    <button id="b2">关卡 PL-2 (5 线索)</button>
+    <button id="bClear">清空围栏</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <canvas id="cv" width="420" height="420"></canvas>
+  <div class="status" id="st">点击内部网格边绘制或取消区域围栏。</div>
+  <div class="rules">规则：沿网格线绘制围栏，将 4×4 棋盘划分为 4 个面积均为 4 的四连通区域；每个数字表示该格四周（含棋盘外边界）共有多少条围栏边。</div>
+<script>
+const PUZZLES = {
+  "PL-1": { clues: {6:2,7:3,10:3,14:2}, solMasks: [15,240,5888,59392] },
+  "PL-2": { clues: {8:2,10:2,12:3,13:2,14:3}, solMasks: [4369,142,25120,35904] }
+};
+let cur = "PL-1", vWall = [0,0,0,0], hWall = [0,0,0];
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("st");
+const PAD = 30, CELL = 90;
+
+function cellWalls(r, c) {
+  let w = 0;
+  if (r === 0 || ((hWall[r-1] >> c) & 1)) w++;
+  if (r === 3 || ((hWall[r] >> c) & 1)) w++;
+  if (c === 0 || ((vWall[r] >> (c-1)) & 1)) w++;
+  if (c === 3 || ((vWall[r] >> c) & 1)) w++;
+  return w;
+}
+function components() {
+  const seen = new Set(), comps = [];
+  for (let i = 0; i < 16; i++) {
+    if (seen.has(i)) continue;
+    const q = [i], comp = []; seen.add(i);
+    while (q.length) {
+      const u = q.shift(); comp.push(u);
+      const r = Math.floor(u/4), c = u%4;
+      if (r > 0 && !((hWall[r-1] >> c) & 1) && !seen.has(u-4)) { seen.add(u-4); q.push(u-4); }
+      if (r < 3 && !((hWall[r] >> c) & 1) && !seen.has(u+4)) { seen.add(u+4); q.push(u+4); }
+      if (c > 0 && !((vWall[r] >> (c-1)) & 1) && !seen.has(u-1)) { seen.add(u-1); q.push(u-1); }
+      if (c < 3 && !((vWall[r] >> c) & 1) && !seen.has(u+1)) { seen.add(u+1); q.push(u+1); }
+    }
+    comps.push(comp);
+  }
+  return comps;
+}
+function draw() {
+  const puz = PUZZLES[cur], comps = components();
+  const fills = ["#132238","#1f1d36","#142c24","#2d2219","#2a1a2e","#182830"];
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  comps.forEach((comp, idx) => {
+    ctx.fillStyle = fills[idx % fills.length];
+    comp.forEach(u => ctx.fillRect(PAD+(u%4)*CELL, PAD+Math.floor(u/4)*CELL, CELL, CELL));
+  });
+  ctx.strokeStyle = "#30363d"; ctx.lineWidth = 1;
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) ctx.strokeRect(PAD+c*CELL, PAD+r*CELL, CELL, CELL);
+  // Outer border
+  ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 4;
+  ctx.strokeRect(PAD, PAD, 4*CELL, 4*CELL);
+  // Internal walls
+  ctx.strokeStyle = "#f2cc60"; ctx.lineWidth = 5;
+  for (let r=0;r<4;r++) for (let c=0;c<3;c++) if ((vWall[r]>>c)&1) {
+    ctx.beginPath(); ctx.moveTo(PAD+(c+1)*CELL, PAD+r*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke();
+  }
+  for (let r=0;r<3;r++) for (let c=0;c<4;c++) if ((hWall[r]>>c)&1) {
+    ctx.beginPath(); ctx.moveTo(PAD+c*CELL, PAD+(r+1)*CELL); ctx.lineTo(PAD+(c+1)*CELL, PAD+(r+1)*CELL); ctx.stroke();
+  }
+  // Clues
+  ctx.fillStyle = "#e6edf3"; ctx.font = "bold 26px ui-monospace,monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (const [cell, num] of Object.entries(puz.clues)) {
+    const u = Number(cell), r = Math.floor(u/4), c = u%4;
+    ctx.fillText(String(num), PAD+(c+0.5)*CELL, PAD+(r+0.5)*CELL);
+  }
+  const allFour = comps.length === 4 && comps.every(c => c.length === 4);
+  let badClues = 0;
+  for (const [cell, num] of Object.entries(puz.clues)) {
+    const u = Number(cell);
+    if (cellWalls(Math.floor(u/4), u%4) !== num) badClues++;
+  }
+  if (allFour && badClues === 0) st.innerHTML = `<span class="ok">✓ 恭喜通关 ${cur}！4 个四格区域与全部围栏线索精确匹配。</span>`;
+  else st.innerHTML = `当前区域数: ${comps.length} (各区面积: ${comps.map(c=>c.length).join(",")}) ｜ 未满足线索: <span class="${badClues?'err':''}">${badClues}</span>`;
+}
+function loadSol() {
+  const masks = PUZZLES[cur].solMasks, rid = Array(16).fill(0);
+  masks.forEach((m, idx) => { for (let i=0;i<16;i++) if ((m>>i)&1) rid[i]=idx; });
+  vWall = [0,0,0,0]; hWall = [0,0,0];
+  for (let r=0;r<4;r++) for (let c=0;c<3;c++) if (rid[r*4+c] !== rid[r*4+c+1]) vWall[r] |= (1<<c);
+  for (let r=0;r<3;r++) for (let c=0;c<4;c++) if (rid[r*4+c] !== rid[(r+1)*4+c]) hWall[r] |= (1<<c);
+  draw();
+}
+cv.addEventListener("click", (e) => {
+  const rect = cv.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (cv.width / rect.width);
+  const y = (e.clientY - rect.top) * (cv.height / rect.height);
+  let best = null, bestD = 20;
+  for (let r=0;r<4;r++) for (let c=0;c<3;c++) {
+    const d = Math.hypot(x-(PAD+(c+1)*CELL), y-(PAD+(r+0.5)*CELL));
+    if (d < bestD) { bestD = d; best = ["v", r, c]; }
+  }
+  for (let r=0;r<3;r++) for (let c=0;c<4;c++) {
+    const d = Math.hypot(x-(PAD+(c+0.5)*CELL), y-(PAD+(r+1)*CELL));
+    if (d < bestD) { bestD = d; best = ["h", r, c]; }
+  }
+  if (!best) return;
+  if (best[0] === "v") vWall[best[1]] ^= (1 << best[2]);
+  else hWall[best[1]] ^= (1 << best[2]);
+  draw();
+});
+document.getElementById("b1").onclick = () => { cur="PL-1"; vWall=[0,0,0,0]; hWall=[0,0,0]; draw(); };
+document.getElementById("b2").onclick = () => { cur="PL-2"; vWall=[0,0,0,0]; hWall=[0,0,0]; draw(); };
+document.getElementById("bClear").onclick = () => { vWall=[0,0,0,0]; hWall=[0,0,0]; draw(); };
+document.getElementById("bSolve").onclick = loadSol;
+draw();
+</script>
+</body>
+</html>

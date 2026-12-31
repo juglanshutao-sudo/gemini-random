@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 832 / 832，探索 208，真实需求 260）
+## 作品总览（已完成 848 / 848，探索 212，真实需求 265）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -843,3 +843,19 @@
 | P14 | `Pham 2014 无平衡点混沌吸引子交互实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `pham-2014-no-equilibrium-chaos-lab--gem52x4--p14/` |
 | P15 | `S3-FIFO (SOSP 2023) vs LRU、LFU-Aging 与 CLOCK 缓存淘汰探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `s3fifo-vs-lru-lfu-clock-cache-eviction-lab--gem52x4--p15/` |
 | P16 | `Weak AVL (WAVL) 弱平衡二叉搜索树引擎` | E (E · 算法数据结构与高可靠引擎) | 常规 | V3 | 已完成 | 1 | `wavl-weak-avl-tree-engine--gem52x4--p16/` |
+| P01 | `Cotes's Spiral 科茨螺线反立方有心力轨道交互工作室` | A (A · 数学几何可视化与非线性动力系统) | 常规 | V3 | 已完成 | 1 | `cotes-spiral-central-force-studio--gem53y5--p01/` |
+| P02 | `Quadratrix of Hippias 希庇亚斯割圆曲线三等分角交互工作室` | A (A · 数学几何可视化与非线性动力系统) | 常规 | V3 | 已完成 | 1 | `quadratrix-hippias-trisectrix-studio--gem53y5--p02/` |
+| P03 | `Yajisan-Kazusan 4×4 谎言箭头涂黑谜题实验室` | B (B · 精确唯一解组合逻辑谜题) | 常规 | V3 | 已完成 | 1 | `yajikazu-4x4-arrow-shade-puzzle-lab--gem53y5--p03/` |
+| P04 | `Palisade 4×4 四连块围栏划分谜题实验室` | B (B · 精确唯一解组合逻辑谜题) | 常规 | V3 | 已完成 | 1 | `palisade-4x4-region-fence-puzzle-lab--gem53y5--p04/` |
+| P05 | `Budibase 自托管低代码平台 .env 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `budibase-env-lowcode-sec-auditor--gem53y5--p05/` |
+| P06 | `Appsmith 自托管内部工具平台 .env 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `appsmith-env-internaltool-sec-auditor--gem53y5--p06/` |
+| P07 | `ToolJet 自托管应用构建器 .env 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `tooljet-env-appbuilder-sec-auditor--gem53y5--p07/` |
+| P08 | `RFC 9530 Content-Digest / Repr-Digest 完整性头调试器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `content-digest-rfc9530-integrity-debugger--gem53y5--p08/` |
+| P09 | `Li (2008) 三维非线性混沌吸引子与变分谱实验室` | A (A · 数学几何可视化与非线性动力系统) | 常规 | V3 | 已完成 | 1 | `li-2008-chaos-attractor-lab--gem53y5--p09/` |
+| P10 | `Woodpecker CI 自托管流水线 .env 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `woodpecker-env-ci-sec-auditor--gem53y5--p10/` |
+| P11 | `LZSS 滑动窗口压缩 vs LZW-12、范式 Huffman 与 RLE 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `lzss-vs-lzw-huffman-rle-compress-lab--gem53y5--p11/` |
+| P12 | `XOR Filter (8-bit) vs Bloom、Cuckoo 与 HashSet 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `xor-filter-vs-bloom-cuckoo-hashset-lab--gem53y5--p12/` |
+| P13 | `W-TinyLFU 缓存准入淘汰 vs LRU、LFU-Aging 与 FIFO 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `tinylfu-vs-lru-lfu-fifo-cache-lab--gem53y5--p13/` |
+| P14 | `Wei (2011) 无平衡点隐藏混沌吸引子实验室` | A (A · 数学几何可视化与非线性动力系统) | 常规 | V3 | 已完成 | 1 | `wei-2011-no-equilibrium-chaos-lab--gem53y5--p14/` |
+| P15 | `Hopscotch 邻域哈希 vs 线性探测、二次探测与 2-Choice Cuckoo 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `hopscotch-vs-linear-quadratic-cuckoo-hash-lab--gem53y5--p15/` |
+| P16 | `Zip Tree 随机化平衡二叉搜索树引擎 (Tarjan-Levy-Timmel 2019)` | E (E · 随机化数据结构与高性能算法引擎) | 常规 | V3 | 已完成 | 1 | `zip-tree-randomized-bst-engine--gem53y5--p16/` |

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Wei 2011 No-Equilibrium Chaos Lab — 魏氏无平衡点隐藏吸引子实验室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--accent:#39c5cf;--gold:#f2cc60;--border:#30363d;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;display:grid;grid-template-columns:330px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:18px;color:var(--accent)}
+  .eq{font-family:ui-monospace,monospace;background:#0d1117;border:1px solid var(--border);padding:10px;border-radius:8px;font-size:12px;color:var(--gold)}
+  label{display:flex;justify-content:space-between;font-size:13px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .card{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px}
+  .kv{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dashed #21262d}
+  .kv:last-child{border-bottom:none}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#090c10;border:1px solid var(--border);border-radius:10px;max-width:100%}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Wei (2011) 无平衡点吸引子</h1>
+  <div class="eq">x' = -y<br/>y' = x + z<br/>z' = 2y² + xz - a<br/>平衡点数 = 0 (a &gt; 0)</div>
+  <label><span>控制参数 a</span><strong id="va">0.40</strong></label>
+  <input id="sa" type="range" min="0.35" max="0.45" step="0.01" value="0.40" />
+  <label><span>方位角 yaw</span><strong id="vy">0.60</strong></label>
+  <input id="sy" type="range" min="-3.14" max="3.14" step="0.05" value="0.60" />
+  <div class="card" id="info"></div>
+</aside>
+<main><canvas id="cv" width="760" height="600"></canvas></main>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sy = document.getElementById("sy");
+const va = document.getElementById("va"), vy = document.getElementById("vy"), info = document.getElementById("info");
+function f(s, a) { return [-s[1], s[0]+s[2], 2*s[1]*s[1]+s[0]*s[2]-a]; }
+function render() {
+  const a = +sa.value, yaw = +sy.value, dt = 0.01;
+  va.textContent = a.toFixed(2); vy.textContent = yaw.toFixed(2);
+  let s = [-1.6, 0.82, 1.9];
+  for (let i = 0; i < 4000; i++) {
+    const k1 = f(s, a), k2 = f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]], a);
+    const k3 = f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]], a);
+    const k4 = f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]], a);
+    s = [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+  }
+  const pts = []; let maxR = 0;
+  for (let i = 0; i < 16000; i++) {
+    const k1 = f(s, a), k2 = f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]], a);
+    const k3 = f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]], a);
+    const k4 = f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]], a);
+    s = [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    if (i % 2 === 0) pts.push([...s]);
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cY = Math.cos(yaw), sY = Math.sin(yaw), scale = 68, cx = cv.width/2, cy = cv.height/2;
+  ctx.lineWidth = 1.15;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[i-1], p1 = pts[i];
+    const x0 = cx + (p0[0]*cY - p0[1]*sY)*scale, y0 = cy - (p0[2]*0.9 + (p0[0]*sY + p0[1]*cY)*0.35)*scale;
+    const x1 = cx + (p1[0]*cY - p1[1]*sY)*scale, y1 = cy - (p1[2]*0.9 + (p1[0]*sY + p1[1]*cY)*0.35)*scale;
+    ctx.strokeStyle = `hsl(${180 + (i/pts.length)*75}, 85%, 60%)`;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  info.innerHTML = [
+    ["平衡点数量", "0 (a > 0 严格无实平衡点)"],
+    ["窗口最大轨径 maxR", maxR.toFixed(3)],
+    ["参考 λ₁ (a=0.35/0.40/0.45)", "+0.097 / +0.085 / +0.097"]
+  ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+}
+sa.oninput = render; sy.oninput = render; render();
+</script>
+</body>
+</html>

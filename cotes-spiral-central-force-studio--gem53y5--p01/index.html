@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Cotes's Spiral — 科茨反立方中心力轨道螺线工作室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--gold:#f2cc60;--border:#30363d;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;display:grid;grid-template-columns:340px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:18px;color:var(--accent)}
+  .eq{font-family:ui-monospace,monospace;background:#0d1117;border:1px solid var(--border);padding:10px;border-radius:8px;font-size:12px;color:var(--gold)}
+  label{display:flex;justify-content:space-between;font-size:13px}
+  select,input[type=range]{width:100%;accent-color:var(--accent)}
+  select{background:#0d1117;color:var(--ink);border:1px solid var(--border);padding:6px;border-radius:6px}
+  .card{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px}
+  .kv{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dashed #21262d}
+  .kv:last-child{border-bottom:none}
+  main{display:flex;align-items:center;justify-content:center;padding:16px}
+  canvas{background:#090c10;border:1px solid var(--border);border-radius:10px;max-width:100%}
+</style>
+</head>
+<body>
+<aside>
+  <h1>科茨中心力螺线 (Cotes's Spiral)</h1>
+  <div class="eq" id="eqBox">1/r = A·cosh(k·θ)</div>
+  <label><span>轨道类型 (5 种反立方势分支)</span></label>
+  <select id="mode">
+    <option value="cosh">Poinsot 悬链螺线: 1/r = A·cosh(kθ)</option>
+    <option value="sinh">Poinsot 双曲正弦: 1/r = A·sinh(kθ)</option>
+    <option value="cos">外螺线分支: 1/r = A·cos(kθ)</option>
+    <option value="hyp">双曲螺线: 1/r = A·θ + 0.35</option>
+    <option value="exp">对数螺线: 1/r = A·exp(kθ)</option>
+  </select>
+  <label><span>尺度参数 A</span><strong id="vA">0.45</strong></label>
+  <input id="sA" type="range" min="0.2" max="1.2" step="0.05" value="0.45" />
+  <label><span>角频率 k</span><strong id="vk">0.35</strong></label>
+  <input id="sk" type="range" min="0.15" max="1.2" step="0.05" value="0.35" />
+  <label><span>曲率检验角 θ₀</span><strong id="vt">1.20</strong></label>
+  <input id="st" type="range" min="0.4" max="2.4" step="0.05" value="1.20" />
+  <div class="card" id="metrics"></div>
+</aside>
+<main><canvas id="cv" width="760" height="620"></canvas></main>
+<script>
+const CotesMath = {
+  // u(th) = 1/r(th), returns {u, up, upp}
+  uJet(th, mode, A, k) {
+    if (mode === "cosh") {
+      const ch = Math.cosh(k * th), sh = Math.sinh(k * th);
+      return { u: A * ch, up: A * k * sh, upp: A * k * k * ch };
+    }
+    if (mode === "sinh") {
+      const ch = Math.cosh(k * th), sh = Math.sinh(k * th);
+      return { u: A * sh, up: A * k * ch, upp: A * k * k * sh };
+    }
+    if (mode === "cos") {
+      const c = Math.cos(k * th), s = Math.sin(k * th);
+      return { u: A * c, up: -A * k * s, upp: -A * k * k * c };
+    }
+    if (mode === "hyp") {
+      return { u: A * th + 0.35, up: A, upp: 0 };
+    }
+    const ex = Math.exp(k * th);
+    return { u: A * ex, up: A * k * ex, upp: A * k * k * ex };
+  },
+  rAt(th, mode, A, k) {
+    const { u } = this.uJet(th, mode, A, k);
+    return u > 1e-6 ? 1 / u : NaN;
+  },
+  curvatureExact(th, mode, A, k) {
+    const { u, up, upp } = this.uJet(th, mode, A, k);
+    if (u <= 1e-6) return NaN;
+    // Since r = 1/u: r' = -up/u^2, r'' = (2*up^2 - u*upp)/u^3
+    // Polar curvature in terms of u: kappa = u^3 * |u + upp| / (u^2 + up^2)^(3/2)
+    return Math.pow(u, 3) * Math.abs(u + upp) / Math.pow(u * u + up * up, 1.5);
+  },
+  curvatureNumeric(th, mode, A, k, h = 1e-4) {
+    const pt = (t) => { const r = this.rAt(t, mode, A, k); return { x: r * Math.cos(t), y: r * Math.sin(t) }; };
+    const pm = pt(th - h), p0 = pt(th), pp = pt(th + h);
+    if (!Number.isFinite(pm.x) || !Number.isFinite(p0.x) || !Number.isFinite(pp.x)) return NaN;
+    const xp = (pp.x - pm.x) / (2 * h), yp = (pp.y - pm.y) / (2 * h);
+    const xpp = (pp.x - 2 * p0.x + pm.x) / (h * h), ypp = (pp.y - 2 * p0.y + pm.y) / (h * h);
+    const spd2 = xp * xp + yp * yp;
+    return Math.abs(xp * ypp - yp * xpp) / Math.pow(spd2, 1.5);
+  }
+};
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  const modeEl = document.getElementById("mode"), sA = document.getElementById("sA"), sk = document.getElementById("sk"), st = document.getElementById("st");
+  const vA = document.getElementById("vA"), vk = document.getElementById("vk"), vt = document.getElementById("vt");
+  const eqBox = document.getElementById("eqBox"), metrics = document.getElementById("metrics");
+  const eqLabels = { cosh:"1/r = A·cosh(k·θ)", sinh:"1/r = A·sinh(k·θ)", cos:"1/r = A·cos(k·θ)", hyp:"1/r = A·θ + 0.35", exp:"1/r = A·exp(k·θ)" };
+
+  function draw() {
+    const mode = modeEl.value, A = +sA.value, k = +sk.value, th0 = +st.value;
+    vA.textContent = A.toFixed(2); vk.textContent = k.toFixed(2); vt.textContent = th0.toFixed(2);
+    eqBox.textContent = eqLabels[mode];
+    const W = cv.width, H = cv.height, cx = W/2, cy = H/2, scale = 95;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = "#1c222b"; ctx.lineWidth = 1;
+    for (let rad = 1; rad <= 3; rad++) {
+      ctx.beginPath(); ctx.arc(cx, cy, rad * scale, 0, Math.PI*2); ctx.stroke();
+    }
+    ctx.strokeStyle = "#30363d"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+    const tMin = (mode === "sinh" || mode === "hyp") ? 0.15 : (mode === "cos" ? -Math.PI/(2*k)+0.08 : -6*Math.PI);
+    const tMax = (mode === "cos") ? Math.PI/(2*k)-0.08 : 6*Math.PI;
+    ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 2.2;
+    ctx.beginPath(); let pen = false;
+    for (let i = 0; i <= 1400; i++) {
+      const th = tMin + (tMax - tMin) * i / 1400;
+      const r = CotesMath.rAt(th, mode, A, k);
+      if (!Number.isFinite(r) || r > 8) { pen = false; continue; }
+      const x = cx + r * Math.cos(th) * scale, y = cy - r * Math.sin(th) * scale;
+      if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    const r0 = CotesMath.rAt(th0, mode, A, k);
+    if (Number.isFinite(r0) && r0 < 8) {
+      ctx.fillStyle = "#f2cc60";
+      ctx.beginPath(); ctx.arc(cx + r0*Math.cos(th0)*scale, cy - r0*Math.sin(th0)*scale, 5.5, 0, Math.PI*2); ctx.fill();
+    }
+    const kEx = CotesMath.curvatureExact(th0, mode, A, k);
+    const kNu = CotesMath.curvatureNumeric(th0, mode, A, k);
+    const err = Number.isFinite(kEx) && Number.isFinite(kNu) ? Math.abs(kEx - kNu) : NaN;
+    metrics.innerHTML = [
+      ["极径 r(θ₀)", Number.isFinite(r0) ? r0.toFixed(5) : "无定义"],
+      ["解析曲率 κ(θ₀)", Number.isFinite(kEx) ? kEx.toFixed(6) : "无定义"],
+      ["中心差分曲率 (h=1e-4)", Number.isFinite(kNu) ? kNu.toFixed(6) : "无定义"],
+      ["解析-数值绝对误差", Number.isFinite(err) ? err.toExponential(2) : "—"]
+    ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+  }
+  [modeEl, sA, sk, st].forEach(el => el.addEventListener("input", draw));
+  draw();
+}
+if (typeof module !== "undefined") module.exports = CotesMath;
+</script>
+</body>
+</html>
