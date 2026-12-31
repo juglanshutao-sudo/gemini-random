@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：544</span>
-    <span>探索研发：128</span>
-    <span>真实需求：160</span>
+    <span>收录项目：560</span>
+    <span>探索研发：132</span>
+    <span>真实需求：165</span>
   </div>
 </header>
 <main>
@@ -6018,6 +6018,182 @@
       <div class="links">
         <a href="../../projects/tnetstrings-tagged-netstring-wire-codec-engine--g34x--p16/README.md">项目说明</a>
         <a href="../../projects/tnetstrings-tagged-netstring-wire-codec-engine--g34x--p16/src/tnetstrings.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g35y · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 一维快速卷积四引擎基准台 (Direct vs Single-Shot FFT vs Overlap-Add vs Overlap-Save)</h2>
+      <p class="desc">在单线程 BLAS、预热与 GC 隔离下（5 种子），系统对比 Direct Time-Domain、Single-Shot FFT、Overlap-Add (OLA) 与 Overlap-Save (OLS) 在 N=1,024..65,536 与 K=64..1,024 下的延迟、配对加速比及相对 L2 数值误差。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 扩展核长扫描至 K=1,024 实证 OLA/OLS 3.31×/3.27× 加速交叉点，采用按种子配对加速比（中位数±IQR）并增加 block_size 参数校验与多核边界单测。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1/R3 指出 V1 最大 K=256 未呈现 FFT/分段卷积 &gt;1× 加速交叉点且缺少配对加速比 IQR；R2 要求增加 block_size&lt;=0 校验。V2 扩增 K=1,024 测得 OLA 3.31× / OLS 3.27× 加速，补全参数校验并通过 4 面板 PNG 视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/fast-convolution-direct-vs-fft-vs-overlap-add-vs-overlap-save-bench--g35y--p01/README.md">项目说明</a>
+        <a href="../../projects/fast-convolution-direct-vs-fft-vs-overlap-add-vs-overlap-save-bench--g35y--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g35y · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · 全局多峰优化四求解器基准台 (DE vs PSO vs Adaptive SA vs Multi-Start Nelder-Mead)</h2>
+      <p class="desc">在统一 2,400 函数评估预算与 8 种子下，对比 Differential Evolution、Particle Swarm (PSO)、Adaptive Simulated Annealing 与 Multi-Start Nelder-Mead 在 Rastrigin、Ackley、Rosenbrock、Griewank (D=2,4,8) 上的 FE 对齐收敛与耗时帕累托。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 实现严格按 FE 网格对齐的收敛曲线插值、硬预算截断（含 budget&lt;pop_size 保护）、求解器执行顺序随机化与预热，并标注 Panel D 全部 16 个散点。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1/R2 指出 V1 收敛曲线未按 FE 对齐、DE/PSO 在小预算下超支、NM 退化单纯形步长及缺少预热/乱序；R3 指出 Panel D 散点未标注测试函数。V2 全部修复并通过 4 面板 PNG 视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/global-opt-de-vs-pso-vs-simulated-annealing-vs-nelder-mead-bench--g35y--p02/README.md">项目说明</a>
+        <a href="../../projects/global-opt-de-vs-pso-vs-simulated-annealing-vs-nelder-mead-bench--g35y--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g35y · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 稠密矩阵乘法四算法基准台 (Strassen vs Winograd vs Blocked Tiled vs Schoolbook)</h2>
+      <p class="desc">在单线程 BLAS 约束下（5 种子），以 NumPy BLAS (A @ B) 为天花板参照，定量对比 Schoolbook、Blocked Tiled、Strassen 与 Winograd 在 N=64..512 的吞吐量及内维病态尺度（1x/10^4x/10^8x）下的大数吃小数误差漂移。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 引入 NumPy BLAS 基准线、改用内维对角放缩矩阵构造真实的 Strassen/Winograd 抵消误差实验，并支持任意非方阵与非 2 幂尺寸自动填充。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1/R2/R3 共同指出 V1 外维放缩被相对 Frobenius 误差抵消导致 Panel C 误差线平坦，且缺少 BLAS 参照与非方阵支持。V2 改用内维放缩实测 Strassen/Winograd 10^6x 精度退化，补充 BLAS 参照与非方阵单测。</p>
+      <div class="links">
+        <a href="../../projects/matmul-strassen-vs-winograd-vs-blocked-tiled-vs-schoolbook-bench--g35y--p03/README.md">项目说明</a>
+        <a href="../../projects/matmul-strassen-vs-winograd-vs-blocked-tiled-vs-schoolbook-bench--g35y--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g35y · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · QR 分解正交性退化基准台 (CGS vs MGS vs Givens vs Householder)</h2>
+      <p class="desc">在条件数 κ(A)=10^2..10^10 与维度 N=16..64（5 种子）下，量化 Classical GS、Modified GS、Givens 旋转与 Householder 反射的正交性损失 ||Q^T Q - I||_F、后向残差与耗时帕累托前沿。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 统一宽矩阵 m&lt;n 输出形状与秩亏零列正交性保护，补全 JSON 环境元数据，修复 Givens 曲线遮挡与 Matplotlib 数学公式排版并清晰标注 Panel D 帕累托簇。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 Givens Python 循环开销说明与元数据缺失；R2 指出 m&lt;n 宽矩阵形状不一致与零列退化；R3 指出 Givens 曲线被 Householder 遮挡与字面 _F。V2 全面修复并在视觉复验中捕获并修复了 LaTeX \top/\times 转义问题。</p>
+      <div class="links">
+        <a href="../../projects/qr-cgs-vs-mgs-vs-givens-vs-householder-orthogonality-bench--g35y--p04/README.md">项目说明</a>
+        <a href="../../projects/qr-cgs-vs-mgs-vs-givens-vs-householder-orthogonality-bench--g35y--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g35y · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · Komga 自托管部署离线安全审计器 (CVE-2026-151098 / CORS / Remember-Me)</h2>
+      <p class="desc">针对 Komga 漫画媒体服务器（CVE-2026-151098 KOReader Sync API 授权缺失 &lt;= 1.30.3），离线静态审计 docker-compose.yml、.env 与 application.yml，输出文本/JSON/SARIF 2.1.0 报告与 CI 门禁退出码。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 增强 KOMGA-005 弱密钥熵值与常见默认词检测、支持 YAML 列表形式 CORS 通配符解析、Docker Compose 长语法端口映射与浮动标签（:latest/无标签）识别。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 KOMGA-005 仅查长度忽略低熵密钥、遗漏 YAML 列表格式 CORS 通配符及 Compose 长语法端口。V2 全部修复并补充红队回归测试通过。</p>
+      <div class="links">
+        <a href="../../projects/komga-env-compose-kosync-authz-cors-security-auditor--g35y--p05/README.md">项目说明</a>
+        <a href="../../projects/komga-env-compose-kosync-authz-cors-security-auditor--g35y--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g35y · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · HedgeDoc 自托管部署离线安全审计器 (CVE-2026-102927 / CVE-2026-134794)</h2>
+      <p class="desc">针对 HedgeDoc 协作笔记服务（CVE-2026-102927 WebSocket 权限校验 &lt; 1.11.1 与 CVE-2026-134794 原型链污染 &lt; 1.12.1），离线审计 Compose/Env 配置中的版本漏洞、弱会话密钥、匿名写作与非 HTTPS 暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 补全浮动镜像标签（:latest/:edge/无标签）告警、Compose 长语法端口解析、修复 semver 预发布后缀误判并扩展红队测试用例。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出遗漏浮动标签（:latest/无标签）与 Compose 长语法端口映射。V2 全部修复并通过红队用例复验。</p>
+      <div class="links">
+        <a href="../../projects/hedgedoc-env-compose-proto-pollution-perm-security-auditor--g35y--p06/README.md">项目说明</a>
+        <a href="../../projects/hedgedoc-env-compose-proto-pollution-perm-security-auditor--g35y--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g35y · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · Kavita 自托管部署离线安全审计器 (CVE-2026-110223 / CVE-2026-150222 / JWT)</h2>
+      <p class="desc">针对 Kavita 数字阅读服务器（CVE-2026-110223 SSRF 与 CVE-2026-150222 授权缺失 &lt;= 0.9.1.4），离线审计 docker-compose.yml、.env 与 appsettings.json 中的版本缺陷、弱 JWT TokenKey 与公网端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 实现 appsettings.json 大小写不敏感 TokenKey 匹配与真实行号定位、消除强环境变量覆盖时的误报，并补全浮动标签与 Compose 长语法端口检查。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 V1 对 appsettings.json 的 TokenKey 大小写敏感、行号硬编码为 1、存在环境变量覆盖误报且缺少浮动标签检测。V2 逐一修复并通过红队回归单测。</p>
+      <div class="links">
+        <a href="../../projects/kavita-env-compose-jwt-authz-opds-security-auditor--g35y--p07/README.md">项目说明</a>
+        <a href="../../projects/kavita-env-compose-jwt-authz-opds-security-auditor--g35y--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g35y · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · FreshRSS 自托管部署离线安全审计器 (CVE-2026-151807 NAT64 SSRF)</h2>
+      <p class="desc">针对 FreshRSS 订阅聚合器（CVE-2026-151807 RFC 8215 NAT64 SSRF 绕过，受影响精确范围 &gt;=1.30.0 且 &lt;1.30.1），离线审计 Compose/Env 与 PHP config.php 中的认证关闭、不安全自动登录与非 TLS base_url。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 精确限定 CVE-2026-151807 为 &gt;=1.30.0,&lt;1.30.1 避免旧版误报，新增 PHP 块注释 /* ... */ 与行注释剥离、浮动标签及 Compose 长语法端口解析。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 PHP 块注释 /* ... */ 会导致误报、CVE-2026-151807 需精确限定 &gt;=1.30.0,&lt;1.30.1 且缺少浮动标签与长语法端口检查。V2 全部修复并通过复验。</p>
+      <div class="links">
+        <a href="../../projects/freshrss-env-compose-nat64-ssrf-auth-security-auditor--g35y--p08/README.md">项目说明</a>
+        <a href="../../projects/freshrss-env-compose-nat64-ssrf-auth-security-auditor--g35y--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g35y · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · DokuWiki 自托管部署离线安全审计器 (CVE-2026-113356 / CVE-2026-150202)</h2>
+      <p class="desc">针对 DokuWiki（CVE-2026-113356 PHP 反序列化对象注入 &lt; 2026-07-14c 与 CVE-2026-150202 反射型 XSS &lt; 2026-07-14d），离线审计 Compose/Env 与 conf/local.php 中的日期版号、useacl、phpok 与 securecookie 危险配置。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 支持 PHP 布尔字面量（false/true 与 0/1 等价识别）、剥离块注释与行尾注释防误报、检测浮动标签与 Compose 长语法端口，并精确比较日期+字母补丁版号。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 V1 漏报 $conf[&#x27;useacl&#x27;]=false / phpok=true 等 PHP 布尔写法，且注释内代码会触发误报。V2 增加完整 PHP 布尔与注释剥离支持及浮动标签检测。</p>
+      <div class="links">
+        <a href="../../projects/dokuwiki-env-compose-object-injection-xss-security-auditor--g35y--p09/README.md">项目说明</a>
+        <a href="../../projects/dokuwiki-env-compose-object-injection-xss-security-auditor--g35y--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g35y · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · Halvorsen 与 Aizawa 循环对称奇异吸引子 3D 交互工作室</h2>
+      <p class="desc">基于四阶 Runge-Kutta (RK4) 积分与双轨 Benettin 最大 Lyapunov 指数估算的 3D 奇异吸引子交互工作室，实时对比循环对称 Halvorsen 与环面扭曲 Aizawa 混沌流形并支持双视角投影与 PNG/SVG 导出。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 rk4_step 与 estimate_lyapunov 未知 system 静默回退缺陷，将 Halvorsen 前端参数滑块安全收紧至 a∈[1.25, 2.20] 防止发散爆炸。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 rk4_step/estimate_lyapunov 对未知 system 静默回退到 aizawa 且前端 Halvorsen a=0.8 滑块易导致发散。V2 全部修复并通过 unittest 与 node --check 复验。</p>
+      <div class="links">
+        <a href="../../projects/halvorsen-aizawa-cyclic-strange-attractor-studio--g35y--p10/README.md">项目说明</a>
+        <a href="../../projects/halvorsen-aizawa-cyclic-strange-attractor-studio--g35y--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20261231-g35y · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · Norinori 多米诺区域约束逻辑谜题求解工作室</h2>
+      <p class="desc">面向 Nikoli 经典纸笔谜题 Norinori（每区域恰涂黑 2 格且全盘黑格严格构成互不邻接的 1×2 多米诺）的交互工作室与精确回溯 CSP 求解器，支持实时规则违例高亮、多解唯一性检验与逐步提示。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 增加空棋盘与不规则锯齿网格输入校验防止 IndexError，并将前端渲染与求解器重构为动态 N×M 尺寸自适应。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现空网格/锯齿网格触发崩溃以及 web/app.js 硬编码 4x4 棋盘尺寸。V2 补全网格合法性校验并将 JS 改为动态行列适配，复验通过。</p>
+      <div class="links">
+        <a href="../../projects/norinori-domino-region-csp-solver-studio--g35y--p11/README.md">项目说明</a>
+        <a href="../../projects/norinori-domino-region-csp-solver-studio--g35y--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g35y · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · Gosper 蛇形六边形分形织机 (Flowsnake L-System Studio)</h2>
+      <p class="desc">基于 60° 六角格 L-System 的 Gosper Flowsnake 空间填充曲线生成与交互式可视化织机，支持 0–5 阶实时演化、Hausdorff 分形维数指标、渐进生长动画与高精 SVG 矢量导出。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 export_svg([]) 空点集除零/崩溃缺陷，并修正 order=0 单线段在 SVG 视口中的精确居中排版。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 export_svg([]) 崩溃及 order=0 线段偏离画布中心。V2 修复空输入防护与单线段视口居中算法并通过测试复验。</p>
+      <div class="links">
+        <a href="../../projects/gosper-flowsnake-hexagonal-fractal-loom--g35y--p12/README.md">项目说明</a>
+        <a href="../../projects/gosper-flowsnake-hexagonal-fractal-loom--g35y--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20261231-g35y · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · SMACOF 多维标度 vs 经典 MDS 流形应力可视化工作室</h2>
+      <p class="desc">交互式对比 Classical Torgerson MDS 与迭代 Guttman 优控 SMACOF MDS 在测地流形与非欧距离矩阵上的 2D 嵌入质量、单调下降 Kruskal Stress-1 曲线及 Shepard 散点诊断图。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复全零距离矩阵（D=0）导致 Kruskal Stress-1 除极小值产生 2.74e8 异常峰值的数值边界缺陷，并补充零矩阵与退化嵌入回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现全零距离矩阵下 Kruskal Stress-1 因分母保护不当返回 2.74e8。V2 修正零距离分母语义返回精确 0.0 并通过测试复验。</p>
+      <div class="links">
+        <a href="../../projects/smacof-mds-vs-classical-mds-manifold-stress-studio--g35y--p13/README.md">项目说明</a>
+        <a href="../../projects/smacof-mds-vs-classical-mds-manifold-stress-studio--g35y--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20261231-g35y · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · Manacher 线性回文与 Eertree 回文自动机双引擎</h2>
+      <p class="desc">纯 Python 零外部依赖实现线性时间 $O(n)$ Manacher 最长回文半径引擎与 Eertree（Palindromic Tree）在线本质不同回文子串统计与频次引擎，附带跨引擎交叉验证与 CLI 工具。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 彻底消除 Manacher 字符串哨兵注入碰撞缺陷，改用唯一对象哨兵（object() 列表变换）使包含 &#x27;^&#x27;、&#x27;#&#x27;、&#x27;$&#x27; 的任意 Unicode 输入 100% 安全且线性时间无崩溃。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 捕获 P0 严重缺陷：manacher_longest(&#x27;^#$&#x27;) 因字符哨兵碰撞触发 IndexError 崩溃。V2 改用唯一 object() 哨兵列表彻底根除碰撞并通过专项模糊测试。</p>
+      <div class="links">
+        <a href="../../projects/manacher-eertree-palindromic-tree-engine--g35y--p14/README.md">项目说明</a>
+        <a href="../../projects/manacher-eertree-palindromic-tree-engine--g35y--p14/src/palindromes.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g35y · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · 配对堆 vs 二项堆可合并优先队列双引擎 (Meldable PQ)</h2>
+      <p class="desc">实现带句柄 O(1)/O(log n) decrease_key、O(1)/O(log n) meld 合并与结构不变量校验器的 Pairing Heap 与 Binomial Heap 双可合并优先队列引擎，支持随机操作序列差分验证。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 为 BinomialHeap 补全 verify_invariants() 与 decrease_key()（含父指针冒泡交换句柄同步），并强化 PairingHeap 的双向链表 prev 指针、环路检测与游离节点防护。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 BinomialHeap 缺少 verify_invariants() 与 decrease_key()，PairingHeap 校验对 prev 断链/环路/游离节点不够严格。V2 全部补齐并通过高强度随机差分测试。</p>
+      <div class="links">
+        <a href="../../projects/pairing-heap-vs-binomial-heap-meldable-pq-engine--g35y--p15/README.md">项目说明</a>
+        <a href="../../projects/pairing-heap-vs-binomial-heap-meldable-pq-engine--g35y--p15/src/meldable_heaps.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g35y · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · RFC 4506 XDR 规范二进制线协议编解码引擎</h2>
+      <p class="desc">遵循 IETF RFC 4506 规范的严格大端 4 字节对齐 XDR 二进制编解码引擎，支持 int/uint/hyper/uhyper/float/double/opaque/string/array/union，拒绝非零填充字节、非法 UTF-8、尾随垃圾字节与非规范浮点。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 在严格模式下拒绝 NaN/Inf、将 -0.0 规范化为 +0.0、补全 pack_float/unpack_float 与 pack_uhyper/unpack_uhyper 并新增 expect_eof() 尾随字节检查。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 unpack_double 接受 NaN/Inf、-0.0 破坏规范唯一性编码且缺少 expect_eof()、float 与 uhyper 接口。V2 全部补全并通过严格线协议边界单测。</p>
+      <div class="links">
+        <a href="../../projects/xdr-rfc4506-canonical-binary-wire-codec-engine--g35y--p16/README.md">项目说明</a>
+        <a href="../../projects/xdr-rfc4506-canonical-binary-wire-codec-engine--g35y--p16/src/xdr_codec.py">运行入口</a>
       </div>
     </article></main>
 </body>
