@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1104 / 1104，探索 276，真实需求 346）
+## 作品总览（已完成 1120 / 1120，探索 280，真实需求 351）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1115,3 +1115,19 @@
 | P14 | `Sprott Case M 极简混沌自治系统 RK4 相空间与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-m-minimal-chaos-lab--gem69r3--p14/` |
 | P15 | `Golomb-Coded Set (BIP-158) 对比 Bloom / Cuckoo / HashSet 空间-延迟权衡探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `golomb-coded-set-vs-bloom-cuckoo-hashset-lab--gem69r3--p15/` |
 | P16 | `Disjoint Sparse Table 通用半群 O(1) 区间查询引擎原型` | E (E · 高级数据结构、区间查询与引擎原型) | 常规 | V3 | 已完成 | 1 | `disjoint-sparse-table-rmq-engine--gem69r3--p16/` |
+| P01 | `Curtate & Prolate Trochoid 长短幅摆线曲率与自交环交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `curtate-prolate-trochoid-studio--gem70s4--p01/` |
+| P02 | `Knot Quartic 纽结四次代数曲线二重点与实分支交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `knot-quartic-curve-studio--gem70s4--p02/` |
+| P03 | `ABC End View (Easy as ABC) 4×4 拉丁边界提示逻辑谜题实验室` | B (B · 逻辑解谜、组合博弈与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `abc-end-view-4x4-latin-clue-puzzle-lab--gem70s4--p03/` |
+| P04 | `Dotchi-Loop 4×4 区域同向穿行单回路谜题实验室` | B (B · 逻辑解谜、组合博弈与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `dotchi-loop-4x4-region-puzzle-lab--gem70s4--p04/` |
+| P05 | `Snipe-IT .env 资产管理系统安全配置审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `snipe-it-env-asset-sec-auditor--gem70s4--p05/` |
+| P06 | `OpenBao HCL/JSON 密钥库服务端配置安全审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `openbao-hcl-vault-sec-auditor--gem70s4--p06/` |
+| P07 | `AdGuard Home YAML DNS 服务配置安全审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `adguard-home-yaml-dns-sec-auditor--gem70s4--p07/` |
+| P08 | `COSE (RFC 9052) Sign1 CBOR 头部与安全边界交互调试器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `cose-rfc9052-sign1-header-sec-debugger--gem70s4--p08/` |
+| P09 | `Li–Tang–Chen (2005) 4D 超混沌吸引子 RK4 投影与最大李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `chen-4d-hyperchaos-attractor-lab--gem70s4--p09/` |
+| P10 | `Casdoor conf/app.conf 开源身份认证平台安全审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `casdoor-conf-iam-sec-auditor--gem70s4--p10/` |
+| P11 | `开放寻址线性探测 vs 二次探测 / 双重哈希 / 拉链法高负载退化探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `open-addressing-linear-vs-quadratic-double-chaining-lab--gem70s4--p11/` |
+| P12 | `Binary Fuse Filter vs Xor8 / Bloom / Cuckoo8 空间-误报率前沿探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `binary-fuse-vs-xor-bloom-cuckoo-filter-lab--gem70s4--p12/` |
+| P13 | `FIFO Push-Relabel vs Dinic / Edmonds-Karp 稀疏与稠密网络最大流探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `push-relabel-vs-dinic-edmonds-karp-maxflow-lab--gem70s4--p13/` |
+| P14 | `Gumowski–Mira 2D 混沌映射羽翼吸引子与雅可比李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `gumowski-mira-2d-chaotic-map-lab--gem70s4--p14/` |
+| P15 | `Baillie-PSW vs 7-Base 确定性 Miller-Rabin / 单基 MR / Fermat 素性检验探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `baillie-psw-vs-miller-rabin-fermat-trial-primality-lab--gem70s4--p15/` |
+| P16 | `Willard X-Fast Trie 整数前驱/后继对数级查询引擎与交互可视化` | B (B · 逻辑解谜、组合博弈与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `x-fast-trie-integer-pred-engine--gem70s4--p16/` |
