@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g42c",
+  "slot": "P01",
+  "slug": "maximal-clique-bron-kerbosch-vs-pivot-vs-degeneracy-vs-chiba-bench--g42c--p01",
+  "name": "极大团枚举四算法基准台 (Bron-Kerbosch vs Tomita 枢纽 vs 退化序 vs 位集加速)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子与公平无冗余 R 集合分配下，系统评测朴素 Bron-Kerbosch、Tomita 最大度枢纽、Eppstein-Loffler-Strash 退化序及 64 位整数位集加速版本在 ER 稠密扫描（V=36, p∈[0.15,0.55]）与稀疏社区聚类图（V∈[40,130]）下的耗时与递归调用剪枝比。",
+  "core_mechanism": "V2 统一了四算法的无冗余 R 集合计数签名、新增 _sanitize_adj 自环剥离与对称化防护、补齐真实图密度记录并改用 Okabe-Ito 色盲友好配色与顶部共享图例；实测 ER 稠密图 (V=36, p=0.55) 下 BK Bitset-Degen 仅 0.8185 ms [0.7907, 1.1239]（987 次调用），较 BK Naive 2.6136 ms [2.0341, 2.6344]（5089 次调用）提速 3.19× 并减少 5.16× 递归节点；稀疏社区图 (V=130) 下 BK Bitset-Degen 0.7071 ms [0.6497, 0.7724] 全面领先 BK Tomita Pivot 1.0049 ms 与 BK Degeneracy 1.2435 ms。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 指出 V1 中 BK Naive/Tomita 每层递归冗余分配 R|{v} 且 clustered 记录硬编码 density=0.0；R2 复现自环输入触发 RecursionError/IndexError/静默 0 团，且 make_clustered_graph(k=0) 除零；R3 指出 Panel D 标签重叠与红绿配色问题。V2 全部修复并补齐自环/空图/完全图/非法参数单测，V2 四联图经真实视觉复验零重叠。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

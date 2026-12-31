@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g42c",
+  "slot": "P04",
+  "slug": "submodular-greedy-vs-celf-lazy-vs-stochastic-greedy-vs-random-bench--g42c--p04",
+  "name": "单调次模最大化设施选址四算法基准台 (Standard Greedy vs CELF Lazy vs Stochastic Greedy vs Random)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "基于多聚类 RBF 相似核的设施选址次模目标，在单线程与 5 种子下系统对比标准贪心、CELF 惰性优先队列加速、随机子采样贪心（ε=0.05）与随机基线的边际增益预言机调用次数、耗时扩展与近似质量比。",
+  "core_mechanism": "V2 修复了 k>n 越界静默污染（standard_greedy 追加 -1）、CELF 在 k=0 浪费 n 次评估及 eps=0 除零异常，并在 n_scale 与 k_scale 双扫描中均强制断言 CELF 与 Standard Greedy 目标值严格一致（1.00000）；实测 N=420, k=15 下 CELF 仅 2.1832 ms [2.1240, 2.2729]（975 次调用），较 Standard Greedy 14.0735 ms（6195 次调用）提速 6.45×；N=240, k=40 下 Stochastic (ε=0.05) 以恒定 720 次调用（1.7436 ms）进一步超越 CELF（808 次, 2.3530 ms），较标准贪心（8820 次, 18.4146 ms）提速 10.56× 且保持 97.94% 质量。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/hukenovs/chaospy"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 指出 k_scale 缺少 CELF==Greedy 断言与短批抖动；R2 复现 k>n 四算法行为分裂与 eps=0 除零；R3 指出 Panel A 图例遮挡、Panel C 重合遮挡与 Panel D 标签碰撞。V2 全部修复并微调 Panel B/C/D 排版，经二次真实视觉复验零重叠通过。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
