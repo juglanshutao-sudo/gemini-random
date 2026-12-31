@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Maurer Rose 莫勒玫瑰极坐标弦连曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #f472b6; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 9px; cursor: pointer; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Maurer Rose 莫勒玫瑰极坐标弦连曲线交互工作室</h1>
+<div class="sub">Maurer (1987)：在玫瑰线 r = sin(nθ) 上按步长 d° 连接离散弦点 (k·d)° (k=0..360)，叠加连续玫瑰线面积校验</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(6, 71)">经典 (n=6, d=71°)</button>
+      <button onclick="setPreset(5, 97)">五瓣 (n=5, d=97°)</button>
+      <button onclick="setPreset(7, 19)">七瓣 (n=7, d=19°)</button>
+      <button onclick="setPreset(4, 39)">八瓣 (n=4, d=39°)</button>
+    </div>
+    <div>
+      <label>花瓣参数 n <span id="vn">6</span></label>
+      <input id="sn" type="range" min="2" max="9" step="1" value="6">
+    </div>
+    <div>
+      <label>步进角 d (deg) <span id="vd">71</span></label>
+      <input id="sd" type="range" min="1" max="179" step="1" value="71">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+
+function maurerVertices(n, d) {
+  const pts = [];
+  for (let k = 0; k <= 360; k++) {
+    const th = (k * d * Math.PI) / 180;
+    const r = Math.sin(n * th);
+    pts.push([r * Math.cos(th), r * Math.sin(th)]);
+  }
+  return pts;
+}
+
+function maurerChordLength(n, d) {
+  const pts = maurerVertices(n, d);
+  let len = 0;
+  for (let i = 1; i < pts.length; i++) {
+    len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  return len;
+}
+
+// Exact total area of rhodonea r = sin(n*theta): pi/4 if n odd, pi/2 if n even
+function exactRoseArea(n) {
+  return (n % 2 === 1) ? Math.PI / 4 : Math.PI / 2;
+}
+
+function simpsonRoseArea(n, N = 2400) {
+  const span = (n % 2 === 1) ? Math.PI : 2 * Math.PI;
+  const h = span / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const f = Math.sin(n * th) ** 2;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return 0.5 * (h / 3) * sum;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sn = document.getElementById('sn'), sd = document.getElementById('sd');
+const vn = document.getElementById('vn'), vd = document.getElementById('vd'), met = document.getElementById('met');
+
+function setPreset(n, d) { sn.value = n; sd.value = d; draw(); }
+
+function draw() {
+  const n = parseInt(sn.value, 10), d = parseInt(sd.value, 10);
+  vn.textContent = n; vd.textContent = d;
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5, R = 215;
+  ctx.clearRect(0, 0, W, H);
+
+  // Maurer chord polygon
+  const pts = maurerVertices(n, d);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => {
+    const px = cx + x * R, py = cy - y * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Underlying continuous rhodonea curve
+  ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  const M = 1440;
+  for (let i = 0; i <= M; i++) {
+    const th = (2 * Math.PI * i) / M;
+    const r = Math.sin(n * th);
+    const px = cx + r * Math.cos(th) * R, py = cy - r * Math.sin(th) * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const petals = (n % 2 === 1) ? n : 2 * n;
+  const distinctSteps = 360 / gcd(360, d);
+  const uniqPts = new Set(pts.slice(0, 360).map(([x, y]) => `${x.toFixed(6)},${y.toFixed(6)}`));
+  const clen = maurerChordLength(n, d);
+  const aEx = exactRoseArea(n), aSim = simpsonRoseArea(n);
+  met.textContent =
+    `玫瑰参数: n = ${n}, d = ${d}°\n` +
+    `花瓣数: ${petals}（奇偶定理）\n` +
+    `独立极角步数: ${distinctSteps} (360/gcd) | 独立笛卡尔顶点: ${uniqPts.size}\n` +
+    `360 段弦总长: ${clen.toFixed(4)}\n` +
+    `玫瑰线精确面积: ${aEx.toFixed(8)}\n` +
+    `Simpson 积分面积: ${aSim.toFixed(8)}\n` +
+    `面积绝对误差: ${Math.abs(aEx - aSim).toExponential(2)}`;
+}
+
+sn.addEventListener('input', draw); sd.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

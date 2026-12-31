@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1056 / 1056，探索 264，真实需求 331）
+## 作品总览（已完成 1072 / 1072，探索 268，真实需求 336）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1067,3 +1067,19 @@
 | P14 | `Devaney Gingerbreadman 姜饼人映射分段线性混沌与六边形稳定岛实验室` | E (E · 混沌动力系统与离散映射分析) | 常规 | V3 | 已完成 | 1 | `gingerbreadman-map-chaos-lab--gem66n9--p14/` |
 | P15 | `Chimp (N=1) XOR vs Gorilla XOR / Delta-Varint / Raw-64 浮点时序压缩 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `chimp-xor-vs-gorilla-delta-raw64-float-lab--gem66n9--p15/` |
 | P16 | `Ternary Search Tree 三叉搜索树前缀检索、通配符与汉明近邻引擎` | C (C · 真实需求安全审计、协议调试与工程工具) | 常规 | V3 | 已完成 | 1 | `ternary-search-tree-prefix-engine--gem66n9--p16/` |
+| P01 | `Sinusoidal Spiral 正弦螺线极坐标曲率与单叶面积交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sinusoidal-spiral-polar-curve-studio--gem67p1--p01/` |
+| P02 | `Maurer Rose 毛雷尔玫瑰极坐标弦多边形与面积积分工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `maurer-rose-polar-chord-studio--gem67p1--p02/` |
+| P03 | `Haisu 4×4 房间重访计数哈密顿路径谜题与唯一解验证实验室` | B (B · 经典逻辑谜题、约束满足与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `haisu-4x4-room-path-puzzle-lab--gem67p1--p03/` |
+| P04 | `Hakoiri 4×4 三符号单连通区域谜题交互与唯一解验证实验室` | B (B · 经典逻辑谜题、约束满足与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `hakoiri-4x4-tri-symbol-puzzle-lab--gem67p1--p04/` |
+| P05 | `Grocy 自托管 ERP config.php / .env 零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `grocy-config-erp-sec-auditor--gem67p1--p05/` |
+| P06 | `Monica 个人 CRM .env 零依赖安全配置审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `monica-env-crm-sec-auditor--gem67p1--p06/` |
+| P07 | `Kimai 工时追踪系统 .env 零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `kimai-env-timetrack-sec-auditor--gem67p1--p07/` |
+| P08 | `HTTP Digest 认证 (RFC 7616) 报文解析与安全调试器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `http-digest-rfc7616-auth-sec-debugger--gem67p1--p08/` |
+| P09 | `Lorenz-Stenflo (1996) 四维超混沌声重力波系统可视化与李雅普诺夫实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `lorenz-stenflo-1996-chaos-lab--gem67p1--p09/` |
+| P10 | `YOURLS 短链服务 config.php / .env 零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `yourls-config-shortener-sec-auditor--gem67p1--p10/` |
+| P11 | `Patience Sorting 耐心排序 vs Quicksort / Mergesort / Heapsort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `patience-sort-vs-quicksort-mergesort-heapsort-lab--gem67p1--p11/` |
+| P12 | `Cycle Sort 圈排序 vs Selection / Insertion / Heapsort 最小写操作 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `cycle-sort-vs-selection-insertion-heapsort-writes-lab--gem67p1--p12/` |
+| P13 | `Raita (1992) 字符串匹配 vs BMH / KMP / Naive 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `raita-string-vs-bmh-kmp-naive-search-lab--gem67p1--p13/` |
+| P14 | `Sprott Case I 极简三维混沌流可视化与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-i-minimal-chaos-lab--gem67p1--p14/` |
+| P15 | `Levenshtein (1968) 通用码 vs Elias Gamma / Delta / Fibonacci 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `levenshtein-code-vs-elias-gamma-delta-fib-lab--gem67p1--p15/` |
+| P16 | `Left-Leaning Red-Black Tree (Sedgewick 2008) 平衡搜索树引擎` | E (E · 算法引擎与平衡数据结构实现) | 常规 | V3 | 已完成 | 1 | `llrb-red-black-tree-bst-engine--gem67p1--p16/` |

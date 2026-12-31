@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "grocy-config-erp-sec-auditor--gem67p1--p05",
+  "batch_id": "20261231-gem-67p1",
+  "name": "Grocy 自托管 ERP config.php / .env 零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_grocy.py",
+  "summary": "面向开源家庭/小型企业 ERP 系统 Grocy 的零依赖 Python 安全配置审计器，同时解析 PHP data/config.php（支持注释剥离）与 Docker .env，覆盖无鉴权（GROCY-001）、DemoUserAuthMiddleware（GROCY-002）、非生产模式、明文/无协议 BASE_URL、反向代理头伪造、默认 ADMIN 权限与明文 LDAP 等 10 条规则。",
+  "references": [
+    {
+      "title": "Grocy Official Repository & config-dist.php Reference",
+      "url": "https://github.com/grocy/grocy"
+    },
+    {
+      "title": "Grocy Docker Image Environment Variable Documentation (LinuxServer.io)",
+      "url": "https://docs.linuxserver.io/images/docker-grocy/"
+    },
+    {
+      "title": "OWASP Authentication & Reverse Proxy Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,056 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：建议 GROCY-006 改用词边界正则 \\bADMIN\\b 防止误报 READ_ADMINISTRATION、GROCY-002 改为大小写不敏感匹配、对无协议头 BASE_URL 告警，并避免含注释 Setting( 时回退 .env 解析。"
+    },
+    {
+      "stage": "V3",
+      "summary": "全部落地 4 项修复并通过 --self-test（insecure=8, proxy=1, hardened=0）与边界回归测试。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管 ERP 系统 Grocy 在家庭服务器与中小企业内网 Docker 部署中常因 DISABLE_AUTH=true、误用 DemoUserAuthMiddleware、未启用 REVERSE_PROXY_AUTH_USE_ENV 或默认赋予 ADMIN 权限导致库存与财务数据暴露，亟需部署前离线审计 CLI。"
+}

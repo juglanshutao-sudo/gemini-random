@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hakoiri 4×4 箱入三符连通区域谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #a78bfa; font-size: 1.3rem; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; text-align: center; max-width: 680px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 3px; background: #020617; padding: 8px; border-radius: 10px; border: 2px solid #475569; }
+  .cell { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 1.65rem; font-weight: 700; cursor: pointer; user-select: none; border-radius: 6px; }
+  .cell.given { outline: 2px solid #fbbf24; outline-offset: -3px; }
+  #msg { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.86rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Hakoiri 4×4 箱入三符连通区域谜题实验室</h1>
+<div class="sub">每个 4 格区域恰好放入 ○、△、□ 各 1 个（留 1 空格）；相同符号不得在 8 邻域接触；全部 12 个符号必须正交单连通。内置 2 关均经穷举证实唯一解。</div>
+<div class="bar">
+  <button onclick="loadPz(0)">关卡 HK-1</button>
+  <button onclick="loadPz(1)">关卡 HK-2</button>
+  <button class="sec" onclick="resetPz()">重置</button>
+  <button class="sec" onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const SYMS = ["", "○", "△", "□"];
+const RCOLS = ["#1e3a5f", "#3b2f4a", "#1f3d36", "#4a3326"];
+const PUZZLES = [
+  { name: "HK-1", regions: [[0,1,4,5],[2,3,6,7],[8,9,12,13],[10,11,14,15]], givens: {1:1,4:2,6:2,9:1,11:1,13:3}, sol: [0,1,0,1,2,3,2,3,0,1,0,1,2,3,2,3] },
+  { name: "HK-2", regions: [[0,1,2,4],[3,6,7,11],[5,8,9,12],[10,13,14,15]], givens: {0:1,3:1,14:3}, sol: [1,2,0,1,3,0,3,2,1,2,1,0,3,0,3,2] }
+];
+let cur = 0, board = new Array(16).fill(0);
+
+function checkBoard(pz, b) {
+  for (const [k, v] of Object.entries(pz.givens)) if (b[Number(k)] !== v) return "提示格不可更改";
+  for (const reg of pz.regions) {
+    const cnt = [0, 0, 0, 0];
+    for (const i of reg) cnt[b[i]]++;
+    if (cnt[1] !== 1 || cnt[2] !== 1 || cnt[3] !== 1) return "每个区域必须恰好包含 ○、△、□ 各一个";
+  }
+  for (let u = 0; u < 16; u++) {
+    if (b[u] === 0) continue;
+    const r = Math.floor(u / 4), c = u % 4;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (dr === 0 && dc === 0) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && b[nr * 4 + nc] === b[u]) return "相同符号在 8 邻域发生接触";
+    }
+  }
+  const nz = [];
+  for (let i = 0; i < 16; i++) if (b[i] > 0) nz.push(i);
+  const seen = new Set([nz[0]]), st = [nz[0]];
+  while (st.length) {
+    const u = st.pop(), r = Math.floor(u / 4), c = u % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+        const v = nr * 4 + nc;
+        if (b[v] > 0 && !seen.has(v)) { seen.add(v); st.push(v); }
+      }
+    }
+  }
+  return seen.size === nz.length ? "OK" : "所有已放置符号必须正交单连通";
+}
+
+function loadPz(i) { cur = i; resetPz(); }
+function resetPz() {
+  board.fill(0);
+  for (const [k, v] of Object.entries(PUZZLES[cur].givens)) board[Number(k)] = v;
+  render();
+}
+function showSol() { board = PUZZLES[cur].sol.slice(); render(); }
+
+function render() {
+  const pz = PUZZLES[cur];
+  const regOf = new Array(16).fill(0);
+  pz.regions.forEach((cells, ri) => cells.forEach(c => regOf[c] = ri));
+  const g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const isG = (i in pz.givens);
+    d.className = "cell" + (isG ? " given" : "");
+    d.style.background = RCOLS[regOf[i] % RCOLS.length];
+    d.textContent = SYMS[board[i]];
+    d.onclick = () => { if (!isG) { board[i] = (board[i] + 1) % 4; render(); } };
+    g.appendChild(d);
+  }
+  const st = checkBoard(pz, board);
+  document.getElementById("msg").textContent = st === "OK" ? `✓ ${pz.name} 通关！（严格唯一解）` : st;
+}
+loadPz(0);
+</script>
+</body>
+</html>

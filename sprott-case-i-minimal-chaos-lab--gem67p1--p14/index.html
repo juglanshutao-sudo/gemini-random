@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case I (1994) 极简 5 项混沌流相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.3rem; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; text-align: center; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { width: 310px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Sprott Case I (1994) 极简 5 项混沌流相空间实验室</h1>
+<div class="sub">ẋ = −a·y, ẏ = x + z, ż = x + y² − z（经典参数 a = 0.20，配套 Python Benettin Lyapunov 验证）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setA(0.19)">a = 0.19</button>
+      <button onclick="setA(0.20)">经典 a = 0.20</button>
+      <button onclick="setA(0.22)">a = 0.22</button>
+    </div>
+    <label>参数 a: <span id="va">0.20</span></label>
+    <input id="sa" type="range" min="0.18" max="0.23" step="0.005" value="0.20">
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+const LYAP_REF = { "0.190": "+0.00640", "0.200": "+0.02259", "0.220": "+0.03849" };
+function deriv(s, a) { return [-a * s[1], s[0] + s[2], s[0] + s[1] * s[1] - s[2]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), a);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), a);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), a);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), va = document.getElementById("va"), met = document.getElementById("met");
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), dt = 0.02;
+  va.textContent = a.toFixed(3);
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 1500; i++) s = rk4(s, dt, a);
+  const pts = [];
+  let maxR = 0;
+  for (let i = 0; i < 8000; i++) {
+    s = rk4(s, dt, a);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    pts.push([s[0], s[2]]);
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  pts.forEach(([x, z], i) => {
+    const px = cv.width * 0.5 + x * 240, py = cv.height * 0.5 - z * 200;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  const ref = LYAP_REF[a.toFixed(3)] || "由 verify_sprott_i.py 实测";
+  met.textContent = `参数: a = ${a.toFixed(3)}\n投影平面: (x, z) 8,000 步 RK4\n3D 最大半径 maxR = ${maxR.toFixed(3)}\nBenettin λ₁ 基准: ${ref}`;
+}
+sa.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

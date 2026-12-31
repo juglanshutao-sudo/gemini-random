@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lorenz-Stenflo (1996) 四维声重力波混沌相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; text-align: center; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { width: 310px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Lorenz-Stenflo (1996) 四维声重力波混沌相空间实验室</h1>
+<div class="sub">ẋ=a(y−x)+dw, ẏ=cx−xz−y, ż=xy−bz, ẇ=−x−aw（a=1.0, b=0.7, d=1.5，配套 Python Benettin Lyapunov 验证）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setC(24.0)">c = 24.0</button>
+      <button onclick="setC(26.0)">经典 c = 26.0</button>
+      <button onclick="setC(30.0)">强混沌 c = 30.0</button>
+    </div>
+    <label>瑞利参数 c: <span id="vc">26.0</span></label>
+    <input id="sc" type="range" min="22" max="32" step="0.5" value="26.0">
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+const LYAP_REF = { "24.0": "+0.16999", "26.0": "+0.15151", "30.0": "+0.20572" };
+function deriv(s, a, b, c, d) {
+  const [x, y, z, w] = s;
+  return [a * (y - x) + d * w, c * x - x * z - y, x * y - b * z, -x - a * w];
+}
+function rk4(s, dt, a, b, c, d) {
+  const k1 = deriv(s, a, b, c, d);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), a, b, c, d);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), a, b, c, d);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), a, b, c, d);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sc = document.getElementById("sc"), vc = document.getElementById("vc"), met = document.getElementById("met");
+function setC(v) { sc.value = v; draw(); }
+function draw() {
+  const c = parseFloat(sc.value), a = 1.0, b = 0.7, d = 1.5, dt = 0.01;
+  vc.textContent = c.toFixed(1);
+  let s = [1, 1, 1, 1];
+  for (let i = 0; i < 1500; i++) s = rk4(s, dt, a, b, c, d);
+  const pts = [];
+  let maxR = 0;
+  for (let i = 0; i < 7000; i++) {
+    s = rk4(s, dt, a, b, c, d);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2], s[3]));
+    pts.push([s[0], s[2]]);
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  pts.forEach(([x, z], i) => {
+    const px = cv.width * 0.5 + x * 13, py = cv.height * 0.92 - z * 9.5;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  const ref = LYAP_REF[c.toFixed(1)] || "由 verify_lorenz_stenflo.py 实测";
+  met.textContent = `参数: a=1.0, b=0.7, c=${c.toFixed(1)}, d=1.5\n投影平面: (x, z) 7,000 步 RK4\n4D 最大半径 maxR = ${maxR.toFixed(3)}\nBenettin λ₁ 基准: ${ref}`;
+}
+sc.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
