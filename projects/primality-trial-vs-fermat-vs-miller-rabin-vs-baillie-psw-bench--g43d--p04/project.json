@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g43d",
+  "slot": "P04",
+  "slug": "primality-trial-vs-fermat-vs-miller-rabin-vs-baillie-psw-bench--g43d--p04",
+  "name": "素性检验四算法基准与卡迈克尔对抗台 (6k±1 试除 vs Fermat vs 确定性 Miller-Rabin vs Baillie-PSW)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在 16–60 位随机素数（每档 n=20）与前 15 个卡迈克尔合数对抗集上，系统评测 6k±1 试除、三基 Fermat、12 基 64 位确定性 Miller-Rabin 与 Baillie-PSW（强基 2 + 强 Lucas）的延迟缩放与误报率。",
+  "core_mechanism": "V2 改为每档随机采样 20 个素数并加入微秒批计时与 IQR 区间，增加 bases 合法性校验、完全平方数/强伪素数/Lucas 伪素数及 2^64-59 单测，并在图表中标注 32 位以上跳过试除原因与原始误报计数；实测 60 位素数下 Baillie-PSW（55.645 us）较 12 基确定性 MR（98.984 us）快 1.78x 且二者对卡迈克尔合数均实现 0/15 (0.0%) 误报，而三基 Fermat 误报率高达 10/15 (66.67%)。",
+  "references": [
+    "https://github.com/sympy/sympy",
+    "https://github.com/gmpy2/gmpy2",
+    "https://github.com/pyca/cryptography"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1/R3 指出仅取最大 5 素数存在抽样偏差且缺少 IQR 与原始分母标注；R2 指出 Fermat 未校验 bases 且测试缺少平方数/Lucas 伪素数。V2 全部补齐并通过视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
