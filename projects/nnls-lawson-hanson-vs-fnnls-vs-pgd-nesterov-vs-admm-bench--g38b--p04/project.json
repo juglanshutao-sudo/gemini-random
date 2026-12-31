@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g38b",
+  "slot": "P04",
+  "slug": "nnls-lawson-hanson-vs-fnnls-vs-pgd-nesterov-vs-admm-bench--g38b--p04",
+  "name": "非负最小二乘 NNLS 四求解器基准台 (Lawson-Hanson vs FNNLS vs FISTA-NNLS vs ADMM-NNLS)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子、维数 n∈[32, 192] 与正规方程条件数 κ(A^T A)∈[10, 10^4] 下，系统对比 Lawson-Hanson (SciPy)、Bro-De Jong FNNLS、重启 FISTA-NNLS 与 Cholesky-ADMM 的耗时缩放与归一化 KKT 最优性残差。",
+  "core_mechanism": "V2 修正条件数标签为 κ(A^T A)、改用随机初始向量幂迭代避免 FISTA 错过反对称主特征向量、加入 x[neg]-s[neg]==0 与 n==0 边界保护，并用非对称 [Q25, Q75] 误差棒消除对数轴下探；实测 n=192, κ(A^T A)=10² 下 ADMM (3.276 ms, KKT 1.16e-9) 与 FISTA (3.278 ms, KKT 1.96e-9) 较 SciPy Lawson-Hanson (35.5 ms, KKT 3.22e-16) 快 10.8×；而在病态 κ(A^T A)=10⁴ (n=96) 下，Lawson-Hanson 以 5.438 ms 与 4.25e-16 残差同时击败 FISTA (9.249 ms) 与 ADMM (22.19 ms)。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 κ(A^T A) 被误标为 κ(A)；R2 指出 FISTA 固定全 1 幂迭代在反对称主特征向量下低估 Lipschitz 常数导致发散，且缺少除零/空维保护；R3 指出 Panel C 对数轴对称误差棒下探溢出与 Panel D 标签越界。V2 全部修复并通过 V2 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

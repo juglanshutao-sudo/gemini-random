@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g38b",
+  "slot": "P02",
+  "slug": "savitzky-golay-vs-butterworth-vs-gaussian-vs-moving-avg-denoising-bench--g38b--p02",
+  "name": "一维光谱保峰去噪四滤波器基准台 (Savitzky-Golay vs Zero-Phase Butterworth vs Gaussian Kernel vs Moving Average)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子、多噪声水平 σ∈[0.05, 0.35] 与采样规模 N∈[512, 4096] 下，按物理带宽等比缩放窗口，对比 Savitzky-Golay (p=3)、零相位 Butterworth、Gaussian 核与移动平均的 SNR 增益、真实峰位保峰误差与耗时。",
+  "core_mechanism": "V2 改为按物理带宽随 N 等比缩放滤波器窗口、将 Butterworth 系数设计移出计时热路径、改用真实峰位处估值消除 np.max 向上偏差，并采用非对称 [Q25, Q75] 误差棒与 Panel D 防越界标签；实测 N=4096, σ=0.20 下零相位 Butterworth 取得最高 SNR 增益 16.89 dB 与最低峰高误差 0.251%（0.1156 ms），Savitzky-Golay (p=3) 峰高误差 1.033%（15.67 dB，0.2395 ms），显著优于 Moving Average（4.346%，0.0455 ms）与 Gaussian Kernel（2.637%，0.1216 ms）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 V1 固定采样窗口随 N 变化导致物理截止频率漂移、Butterworth 在计时内重复设计系数、np.max 峰高评估有正向偏置；R2 指出参数校验缺失；R3 指出 Panel B 误差棒下探负值且 Panel D 标签重叠。V2 全面修复并通过 2 次视觉复验确认零重叠零越界。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
