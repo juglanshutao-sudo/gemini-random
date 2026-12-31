@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "planka-env-kanban-sec-auditor--gem55a7--p10",
+  "batch_id": "20261231-gem-55a7",
+  "name": "Planka 自托管看板服务 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_planka.py",
+  "summary": "零依赖 Python CLI，离线静态审计 Planka .env 的 7 类安全配置（弱/默认 SECRET_KEY、明文 HTTP BASE_URL、TRUST_PROXY 通配、残留默认管理员口令、弱 DATABASE_URL 密码、远程数据库 sslmode=disable、OIDC_DEBUG 开关），自测不安全样本 7 项命中、加固样本 0 误报。",
+  "references": [
+    {
+      "title": "Planka Documentation — Configuration & Environment Variables",
+      "url": "https://docs.planka.cloud/docs/configuration/environment-variables/"
+    },
+    {
+      "title": "Planka GitHub — docker-compose.yml Official Deployment Reference",
+      "url": "https://github.com/plankanban/planka/blob/master/docker-compose.yml"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 864 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 意见：修复 parse_env 引号值行尾注释解析、移除重复的 OIDC_DEBUG 分支、统一弱口令字典校验 DEFAULT_ADMIN_PASSWORD 并在 DATABASE_URL 密码中强制 ≥12 字符长度，自测通过 (insecure=7, hardened=0)。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Planka 官方 Docker Compose 模板自带占位 SECRET_KEY=notsecretkey 与演示管理员口令，社区部署中高频出现未替换密钥、TRUST_PROXY=true 通配信任、远程数据库关闭 SSL 与开启 OIDC_DEBUG 泄漏令牌等问题。"
+}

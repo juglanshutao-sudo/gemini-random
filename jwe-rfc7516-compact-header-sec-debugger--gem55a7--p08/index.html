@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>JWE (RFC 7516) 紧凑加密令牌头与算法安全离线调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; max-width: 820px; text-align: center; }
+  .box { width: 100%; max-width: 880px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  textarea { width: 100%; min-height: 92px; background: #020617; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.82rem; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  pre { background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 10px; margin: 0; font-size: 0.8rem; overflow-x: auto; }
+  .item { padding: 8px 10px; border-radius: 6px; font-size: 0.84rem; margin-bottom: 6px; }
+  .err { background: rgba(239,68,68,0.16); border-left: 4px solid #ef4444; }
+  .warn { background: rgba(245,158,11,0.16); border-left: 4px solid #f59e0b; }
+  .ok { background: rgba(16,185,129,0.16); border-left: 4px solid #10b981; }
+</style>
+</head>
+<body>
+<h1>JWE (RFC 7516) 紧凑加密令牌头与算法安全离线调试器</h1>
+<div class="sub">纯本地解析 5 段 JWE Compact Serialization（ProtectedHeader.EncryptedKey.IV.Ciphertext.AuthTag），检测 RSA1_5 Bleichenbacher 预言机、zip=DEF 压缩侧信道、dir 非空密钥段、PBES2 低迭代次数、epk 私钥泄漏与短 IV/Tag。</div>
+<div class="box">
+  <div class="row">
+    <button onclick="loadSample('good')">加载安全样本 (RSA-OAEP-256 + A256GCM)</button>
+    <button class="sec" onclick="loadSample('bad')">加载多漏洞样本 (RSA1_5 + zip=DEF + epk.d)</button>
+    <button class="sec" onclick="loadSample('pbes2')">加载弱 PBES2 样本</button>
+    <button onclick="render()">重新审计</button>
+  </div>
+  <textarea id="jweInput" spellcheck="false"></textarea>
+  <pre id="hdrOut"></pre>
+  <div id="resOut"></div>
+</div>
+<script>
+const SAFE_ENC = new Set(["A128GCM", "A192GCM", "A256GCM", "A128CBC-HS256", "A192CBC-HS384", "A256CBC-HS512"]);
+const WEAK_ALG = new Set(["RSA1_5", "none"]);
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function b64urlDecodeBytes(b64u) {
+  if (typeof b64u !== "string" || !b64u) return new Uint8Array(0);
+  if (!/^[A-Za-z0-9_-]+$/.test(b64u) || b64u.length % 4 === 1) throw new Error("Invalid Base64URL");
+  const pad = b64u.length % 4 === 0 ? "" : "=".repeat(4 - (b64u.length % 4));
+  const bin = atob(b64u.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function b64urlEncodeStr(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function auditJwe(token) {
+  const errors = [], warns = [];
+  const parts = String(token || "").trim().split(".");
+  if (parts.length !== 5) {
+    errors.push(`RFC 7516 §7.1 requires exactly 5 dot-separated segments, found ${parts.length}.`);
+    return { header: null, lengths: null, errors, warns };
+  }
+  let header = null;
+  try {
+    const raw = new TextDecoder("utf-8", { fatal: true }).decode(b64urlDecodeBytes(parts[0]));
+    header = JSON.parse(raw);
+    if (!header || typeof header !== "object" || Array.isArray(header)) throw new Error("Not object");
+  } catch (e) {
+    errors.push("Malformed Base64URL or JSON in JWE Protected Header (segment 1).");
+    return { header: null, lengths: null, errors, warns };
+  }
+
+  let ekBytes, ivBytes, ctBytes, tagBytes;
+  try {
+    ekBytes = b64urlDecodeBytes(parts[1]);
+    ivBytes = b64urlDecodeBytes(parts[2]);
+    ctBytes = b64urlDecodeBytes(parts[3]);
+    tagBytes = b64urlDecodeBytes(parts[4]);
+  } catch (e) {
+    errors.push("One or more JWE binary segments contain invalid Base64URL encoding.");
+    return { header, lengths: null, errors, warns };
+  }
+
+  const lengths = { ek: ekBytes.length, iv: ivBytes.length, ct: ctBytes.length, tag: tagBytes.length };
+  const alg = header.alg, enc = header.enc;
+
+  if (!alg || typeof alg !== "string") errors.push("Missing required JWE header parameter 'alg' (RFC 7516 §4.1.1).");
+  else if (WEAK_ALG.has(alg)) errors.push(`Insecure key management algorithm alg='${alg}' (vulnerable to Bleichenbacher padding oracle / unencrypted).`);
+
+  if (!enc || typeof enc !== "string") errors.push("Missing required JWE header parameter 'enc' (RFC 7516 §4.1.2).");
+  else if (!SAFE_ENC.has(enc)) errors.push(`Unknown or unsupported content encryption algorithm enc='${enc}'.`);
+
+  // RFC 7516 §4.1.3 / RFC 8725: zip=DEF compression oracle
+  if (header.zip === "DEF") {
+    warns.push("Header zip='DEF' enables DEFLATE compression before encryption, risking CRIME/BREACH length-oracle leaks on attacker-influenced plaintexts.");
+  }
+
+  // RFC 7518 §4.5 & §4.6: dir and direct ECDH-ES require empty Encrypted Key; ECDH-ES+A*KW requires non-empty key
+  if ((alg === "dir" || alg === "ECDH-ES") && ekBytes.length > 0) {
+    errors.push(`alg='${alg}' requires an empty JWE Encrypted Key segment, but found ${ekBytes.length} bytes.`);
+  }
+  if (alg && alg !== "dir" && alg !== "ECDH-ES" && ekBytes.length === 0) {
+    errors.push(`Key-wrapping algorithm alg='${alg}' has an empty Encrypted Key segment.`);
+  }
+
+  // PBES2 minimum iteration count (RFC 7518 §4.8.1.2 / OWASP 2023+ >= 100,000)
+  if (alg && alg.startsWith("PBES2-")) {
+    const p2c = header.p2c;
+    if (typeof p2c !== "number" || !Number.isInteger(p2c) || p2c < 1000) {
+      errors.push(`PBES2 iteration count p2c=${p2c} violates RFC 7518 minimum (>=1000).`);
+    } else if (p2c < 100000) {
+      warns.push(`PBES2 iteration count p2c=${p2c} is below modern OWASP recommendation (>=100,000).`);
+    }
+    if (!header.p2s || typeof header.p2s !== "string") errors.push("PBES2 algorithm missing salt parameter 'p2s'.");
+  }
+
+  // Ephemeral public key (epk) private material leak
+  if (header.epk && typeof header.epk === "object") {
+    for (const priv of ["d", "p", "q", "dp", "dq", "qi"]) {
+      if (priv in header.epk) errors.push(`Private key component '${priv}' leaked inside 'epk' header!`);
+    }
+  }
+
+  // IV & Auth Tag length checks for AES-GCM and AES_CBC_HMAC_SHA2 (RFC 7518 §5.2 & §5.3)
+  if (enc && enc.endsWith("GCM")) {
+    if (ivBytes.length !== 12) errors.push(`${enc} requires 96-bit (12-byte) IV, got ${ivBytes.length} bytes.`);
+    if (tagBytes.length !== 16) errors.push(`${enc} requires 128-bit (16-byte) Auth Tag, got ${tagBytes.length} bytes.`);
+  } else if (enc && enc.includes("CBC-HS")) {
+    const tagMap = { "A128CBC-HS256": 16, "A192CBC-HS384": 24, "A256CBC-HS512": 32 };
+    if (ivBytes.length !== 16) errors.push(`${enc} requires 128-bit (16-byte) IV, got ${ivBytes.length} bytes.`);
+    if (tagMap[enc] && tagBytes.length !== tagMap[enc]) errors.push(`${enc} requires ${tagMap[enc]}-byte Auth Tag, got ${tagBytes.length} bytes.`);
+  }
+  if (ctBytes.length === 0) warns.push("Ciphertext segment is empty (0 bytes).");
+
+  return { header, lengths, errors, warns };
+}
+
+function buildSample(kind) {
+  const b12 = "AAAAAAAAAAAAAAAA"; // 12 bytes
+  const b16 = "AAAAAAAAAAAAAAAAAAAAAA"; // 16 bytes
+  const b32 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"; // 32 bytes
+  if (kind === "good") {
+    const h = b64urlEncodeStr(JSON.stringify({ alg: "RSA-OAEP-256", enc: "A256GCM", kid: "k-2026-01" }));
+    return [h, b32, b12, b32, b16].join(".");
+  }
+  if (kind === "pbes2") {
+    const h = b64urlEncodeStr(JSON.stringify({ alg: "PBES2-HS256+A128KW", enc: "A128GCM", p2c: 500 }));
+    return [h, b32, b12, b32, b16].join(".");
+  }
+  const h = b64urlEncodeStr(JSON.stringify({ alg: "RSA1_5", enc: "A256GCM", zip: "DEF", epk: { kty: "EC", crv: "P-256", x: "aa", y: "bb", d: "LEAKED" } }));
+  return [h, b32, "AAAA", b32, "AAAA"].join(".");
+}
+
+function loadSample(kind) {
+  document.getElementById("jweInput").value = buildSample(kind);
+  render();
+}
+
+function render() {
+  const res = auditJwe(document.getElementById("jweInput").value);
+  document.getElementById("hdrOut").textContent = JSON.stringify({ header: res.header, segmentBytes: res.lengths }, null, 2);
+  const box = document.getElementById("resOut");
+  if (!res.errors.length && !res.warns.length) {
+    box.innerHTML = '<div class="item ok">✓ RFC 7516 结构与算法安全审计全部通过（0 错误，0 警告）。</div>';
+  } else {
+    box.innerHTML =
+      res.errors.map(e => `<div class="item err"><strong>ERROR:</strong> ${escHtml(e)}</div>`).join("") +
+      res.warns.map(w => `<div class="item warn"><strong>WARN:</strong> ${escHtml(w)}</div>`).join("");
+  }
+}
+
+loadSample("good");
+</script>
+</body>
+</html>

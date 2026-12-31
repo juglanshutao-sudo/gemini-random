@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ampère's Curve 安培四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  button:hover { background: #0369a1; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Ampère's Curve 安培四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：(y² − x²)(x − a)(2x − 3a) = 4(x² + y² − 2ax)² （含 3 个二重点的经典代数四次曲线）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.35)">经典 a=1.0</button>
+      <button onclick="setPreset(1.3, 1.75)">缩放 a=1.3</button>
+      <button onclick="setPreset(0.75, 1.0)">紧凑 a=0.75</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针横坐标 x₀/a <span id="vx">1.35</span></label>
+      <input id="sx" type="range" min="-0.15" max="2.10" step="0.01" value="1.35">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit polynomial F(x, y; a) = (y^2 - x^2)(x - a)(2x - 3a) - 4(x^2 + y^2 - 2ax)^2
+function implicitF(x, y, a) {
+  const x2 = x * x, y2 = y * y;
+  const lhs = (y2 - x2) * (x - a) * (2 * x - 3 * a);
+  const t = x2 + y2 - 2 * a * x;
+  return lhs - 4 * t * t;
+}
+
+// Real branches of Ampère's curve via quadratic in u = y^2; implicit curvature via central finite differences (h=1e-5)
+function ampereBranches(x, a) {
+  // Rewrite as 4*u^2 + B*u + C = 0 where u = y^2
+  const p = (x - a) * (2 * x - 3 * a);
+  const q = x * x - 2 * a * x;
+  const A = 4.0;
+  const B = 8.0 * q - p;
+  const C = 4.0 * q * q + x * x * p;
+  const disc = B * B - 4 * A * C;
+  if (disc < -1e-12) return [];
+  const sd = Math.sqrt(Math.max(0, disc));
+  const roots = [];
+  const u1 = (-B + sd) / (2 * A);
+  const u2 = (-B - sd) / (2 * A);
+  if (u1 >= 0) roots.push(Math.sqrt(u1));
+  if (u2 >= 0 && Math.abs(u2 - u1) > 1e-11) roots.push(Math.sqrt(u2));
+  return roots.sort((m, n) => m - n);
+}
+
+function implicitCurvature(x, y, a) {
+  const h = 1e-5;
+  const f0 = implicitF(x, y, a);
+  const fx = (implicitF(x + h, y, a) - implicitF(x - h, y, a)) / (2 * h);
+  const fy = (implicitF(x, y + h, a) - implicitF(x, y - h, a)) / (2 * h);
+  const fxx = (implicitF(x + h, y, a) - 2 * f0 + implicitF(x - h, y, a)) / (h * h);
+  const fyy = (implicitF(x, y + h, a) - 2 * f0 + implicitF(x, y - h, a)) / (h * h);
+  const fxy = (implicitF(x + h, y + h, a) - implicitF(x + h, y - h, a) - implicitF(x - h, y + h, a) + implicitF(x - h, y - h, a)) / (4 * h * h);
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-12) return 0;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+
+function maxResidualSweep(a) {
+  let maxR = 0, count = 0;
+  for (let i = -200; i <= 240; i++) {
+    const x = (i / 100) * a;
+    for (const y of ampereBranches(x, a)) {
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a)));
+      count++;
+    }
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sx = document.getElementById('sx');
+const va = document.getElementById('va'), vx = document.getElementById('vx'), met = document.getElementById('met');
+
+function setPreset(a, xr) {
+  sa.value = a; sx.value = xr; draw();
+}
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const x0 = parseFloat(sx.value) * a;
+  va.textContent = a.toFixed(2);
+  vx.textContent = (x0 / a).toFixed(2);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 155;
+  const cx = W * 0.28, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  // Grid & axes
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -2; g <= 4; g += 0.5) {
+    const [px] = toPx(g, 0);
+    ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g);
+    ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot all real branches via dense x-scan
+  ctx.fillStyle = '#38bdf8';
+  const N = 1800;
+  for (let i = 0; i <= N; i++) {
+    const x = (-0.25 + 2.55 * i / N) * a;
+    const ys = ampereBranches(x, a);
+    for (const y of ys) {
+      const [px1, py1] = toPx(x, y);
+      const [px2, py2] = toPx(x, -y);
+      ctx.fillRect(px1 - 1, py1 - 1, 2.2, 2.2);
+      ctx.fillRect(px2 - 1, py2 - 1, 2.2, 2.2);
+    }
+  }
+
+  // Mark the 3 exact singular double points of Ampère's curve: (0, 0), (a, a), (a, -a)
+  ctx.fillStyle = '#fbbf24';
+  for (const [sxPt, syPt] of [[0, 0], [a, a], [a, -a]]) {
+    const [dpx, dpy] = toPx(sxPt, syPt);
+    ctx.beginPath(); ctx.arc(dpx, dpy, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const probeYs = ampereBranches(x0, a);
+  let probeInfo = '无实分支';
+  if (probeYs.length > 0) {
+    const yTop = probeYs[probeYs.length - 1];
+    const [px, py] = toPx(x0, yTop);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const res = Math.abs(implicitF(x0, yTop, a));
+    const kap = implicitCurvature(x0, yTop, a);
+    probeInfo = `y = ±${yTop.toFixed(4)} (${probeYs.length} 正支)\n|F(x₀,y₀)| = ${res.toExponential(2)}\n隐式曲率 κ = ${kap.toFixed(4)}`;
+  }
+
+  const sw = maxResidualSweep(a);
+  met.textContent =
+    `尺度参数 a = ${a.toFixed(2)}\n` +
+    `探针 x₀ = ${x0.toFixed(3)}\n` +
+    `${probeInfo}\n` +
+    `全曲线扫描点数: ${sw.count}\n` +
+    `最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+
+sa.addEventListener('input', draw);
+sx.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

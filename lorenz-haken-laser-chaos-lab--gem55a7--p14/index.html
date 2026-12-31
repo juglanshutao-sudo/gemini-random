@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lorenz-Haken (1975) 单模激光混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #fb7185; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<h1>Lorenz-Haken (1975) 单模激光混沌实验室</h1>
+<div class="sub">ODE：E' = −σ(E − P), P' = −P + (r − D)E, D' = −bD + E·P （经典激光坏腔参数 σ=3, b=1, r=25）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div><label>泵浦参数 r <span id="vr">25.0</span></label><input id="sr" type="range" min="18" max="35" step="0.5" value="25"></div>
+    <div><label>视角方位角 (°) <span id="vy">30</span></label><input id="sy" type="range" min="0" max="360" step="2" value="30"></div>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+const SIGMA = 3.0, B = 1.0;
+function fLH(x, y, z, r) { return [-SIGMA * (x - y), -y + (r - z) * x, -B * z + x * y]; }
+function integrate(r) {
+  let x = 1, y = 1, z = 1;
+  const dt = 0.005, pts = [];
+  for (let i = 0; i < 8000; i++) {
+    const k1 = fLH(x, y, z, r);
+    const k2 = fLH(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], r);
+    const k3 = fLH(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], r);
+    const k4 = fLH(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], r);
+    x += (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]);
+    y += (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]);
+    z += (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2]);
+    if (i > 1000) pts.push([x, y, z]);
+  }
+  return pts;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sr = document.getElementById('sr'), sy = document.getElementById('sy');
+function draw() {
+  const r = parseFloat(sr.value), yaw = parseFloat(sy.value) * Math.PI / 180;
+  document.getElementById('vr').textContent = r.toFixed(1);
+  document.getElementById('vy').textContent = sy.value;
+  const pts = integrate(r);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const cy = Math.cos(yaw), syw = Math.sin(yaw);
+  ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 1.1; ctx.beginPath();
+  let maxR = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y, z] = pts[i];
+    maxR = Math.max(maxR, Math.hypot(x, y, z));
+    const rx = x * cy - y * syw;
+    const px = W * 0.5 + rx * 14.0;
+    const py = H * 0.90 - z * 9.5;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const eq = Math.sqrt(B * (r - 1));
+  const rHopf = SIGMA * (SIGMA + B + 3) / (SIGMA - B - 1);
+  document.getElementById('met').textContent =
+    `σ = ${SIGMA}, b = ${B}, r = ${r.toFixed(1)}\n` +
+    `激光阈值 r_H (Hopf) = ${rHopf.toFixed(2)}\n` +
+    `非零定态: (±${eq.toFixed(2)}, ±${eq.toFixed(2)}, ${(r-1).toFixed(1)})\n` +
+    `最大轨线半径 maxR = ${maxR.toFixed(2)}\n` +
+    `实测 λ₁(r=25): +0.48615 (verify_lorenz_haken.py)`;
+}
+sr.oninput = draw; sy.oninput = draw; draw();
+</script>
+</body>
+</html>
