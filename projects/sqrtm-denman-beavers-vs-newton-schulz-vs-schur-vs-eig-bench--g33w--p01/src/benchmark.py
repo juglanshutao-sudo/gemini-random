@@ -196,6 +196,7 @@ def _plot(summary: dict, out_path: Path) -> None:
     ax.set_yscale("log")
     ax.set_xticks(ns)
     ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     ax.set_xlabel("Matrix Dimension N (SPD_IllCond_1e4)")
     ax.set_ylabel("Median Wall Time (ms, Log Scale)")
     ax.set_title("B. Runtime Scaling Across N=16..96 (Median + IQR)")
