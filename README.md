@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 992 / 992，探索 248，真实需求 310）
+## 作品总览（已完成 1008 / 1008，探索 252，真实需求 315）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1003,3 +1003,19 @@
 | P14 | `Elwakil-Kennedy (2001) 分段线性双涡卷混沌振荡器实验室` | A (A · 数学曲线、混沌动力学与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `elwakil-kennedy-2001-chaos-lab--gem62h5--p14/` |
 | P15 | `分段埃氏筛 vs 经典全量筛/Miller-Rabin/Wheel-6 区间素数 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `segmented-sieve-vs-classic-wheel-prime-lab--gem62h5--p15/` |
 | P16 | `Radix Heap 单调优先队列内核与 Dijkstra 最短路对比引擎` | E (E · 算法数据结构与高性能内核引擎) | 常规 | V3 | 已完成 | 1 | `radix-heap-monotone-pq-engine--gem62h5--p16/` |
+| P01 | `Fay Butterfly 蝴蝶超越极坐标曲线交互工作室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `fay-butterfly-polar-transcendental-studio--gem63j6--p01/` |
+| P02 | `Hyperbolic Spiral 双曲倒数螺线极坐标与弧长工作室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `hyperbolic-spiral-reciprocal-polar-studio--gem63j6--p02/` |
+| P03 | `Sashigane 4×4 L 型折尺分区逻辑谜题实验室` | B (B · 逻辑谜题与唯一解约束求解实验室) | 常规 | V3 | 已完成 | 1 | `sashigane-4x4-lshape-bend-puzzle-lab--gem63j6--p03/` |
+| P04 | `Herugolf 4×4 高尔夫递减推杆路径逻辑谜题实验室` | B (B · 逻辑谜题与唯一解约束求解实验室) | 常规 | V3 | 已完成 | 1 | `herugolf-4x4-golf-ball-hole-puzzle-lab--gem63j6--p04/` |
+| P05 | `Readeck 稍后阅读服务 TOML/.env 离线安全配置审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `readeck-toml-readlater-sec-auditor--gem63j6--p05/` |
+| P06 | `Homarr 1.x 自托管仪表板 .env 安全配置审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `homarr-env-dashboard-sec-auditor--gem63j6--p06/` |
+| P07 | `Beszel 轻量主机监控 Hub/Agent .env 安全审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `beszel-env-monitoring-sec-auditor--gem63j6--p07/` |
+| P08 | `W3C SRI 子资源完整性哈希计算与 HTML 安全审计调试器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `sri-subresource-integrity-sec-debugger--gem63j6--p08/` |
+| P09 | `Sprott Case H 极简三维二次混沌吸引子与 Lyapunov 实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-h-chaos-lab--gem63j6--p09/` |
+| P10 | `RomM 自托管复古游戏库 .env 安全配置审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `romm-env-retro-library-sec-auditor--gem63j6--p10/` |
+| P11 | `KMV vs HyperLogLog / Linear Counting 同等 1 KB 内存流式基数估计 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `kmv-distinct-vs-hll-exact-streaming-lab--gem63j6--p11/` |
+| P12 | `Bidirectional BFS vs BFS / A* / Dijkstra 60×60 网格最短路 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `bidirectional-bfs-vs-bfs-astar-dijkstra-grid-lab--gem63j6--p12/` |
+| P13 | `Velocity Verlet 辛积分 vs RK4 / Symplectic Euler / Explicit Euler 哈密顿长时能量守恒探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `verlet-leapfrog-vs-rk4-euler-symplectic-lab--gem63j6--p13/` |
+| P14 | `Sprott Case K 极简三维二次混沌吸引子与 Lyapunov 实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-k-chaos-lab--gem63j6--p14/` |
+| P15 | `最优松弛 SOR vs Gauss-Seidel / Jacobi / 共轭梯度 2D Poisson 求解 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `sor-gauss-seidel-vs-jacobi-cg-poisson-lab--gem63j6--p15/` |
+| P16 | `RFC 6962 Merkle 哈希树包含性证明与一致性校验内核引擎` | E (E · 算法数据结构与高性能内核引擎) | 常规 | V3 | 已完成 | 1 | `merkle-hash-tree-proof-engine--gem63j6--p16/` |

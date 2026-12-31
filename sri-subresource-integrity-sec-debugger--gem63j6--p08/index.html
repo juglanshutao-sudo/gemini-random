@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>W3C SRI 子资源完整性离线审计与哈希调试器</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --line: #cbd5e1; --accent: #2563eb; --ok: #15803d; --warn: #b45309; --err: #b91c1c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); padding: 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; }
+  .sub { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  textarea, input { width: 100%; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.88rem; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 0.9rem; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .finding { border-left: 4px solid var(--line); padding: 8px 12px; margin: 8px 0; background: #f8fafc; border-radius: 0 8px 8px 0; font-size: 0.88rem; }
+  .finding.CRITICAL, .finding.HIGH { border-color: var(--err); background: #fef2f2; }
+  .finding.MEDIUM { border-color: var(--warn); background: #fffbeb; }
+  .finding.OK { border-color: var(--ok); background: #f0fdf4; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.84rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>W3C SRI (Subresource Integrity) 离线审计与哈希调试器</h1>
+    <p class="sub">依据 W3C SRI 规范离线校验 HTML <code>&lt;script&gt;</code>/<code>&lt;link&gt;</code> 标签的 integrity 语法、算法强度、Base64 字节长度与 CORS 属性，并本地计算 SHA-256/384/512 摘要。</p>
+  </div>
+  <div class="card">
+    <h3 style="margin:0 0 8px;">1. 审计 HTML 外部资源标签</h3>
+    <textarea id="htmlInput" rows="6">&lt;script src="https://cdn.example.com/app.js" integrity="sha384-oqVuAfXRKap7fdgcCY5uykM6+R9GqQ8K/uxy9rx7HNQlGYl1kPzQho1wx4JwY8wC" crossorigin="anonymous"&gt;&lt;/script&gt;
+&lt;script src="http://cdn.example.com/legacy.js" integrity="sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk="&gt;&lt;/script&gt;</textarea>
+    <div class="row">
+      <button id="auditBtn" class="primary">执行 SRI 审计</button>
+      <span id="scoreBadge" style="font-weight:700;"></span>
+    </div>
+    <div id="auditOut"></div>
+  </div>
+  <div class="card">
+    <h3 style="margin:0 0 8px;">2. 离线生成 SHA-256 / SHA-384 / SHA-512 SRI 摘要</h3>
+    <textarea id="payloadInput" rows="4">console.log("hello sri");</textarea>
+    <div class="row">
+      <button id="hashBtn" class="primary">计算 SRI 哈希</button>
+    </div>
+    <pre id="hashOut">点击上方按钮使用 Web Crypto API 离线计算…</pre>
+  </div>
+</div>
+<script>
+const EXPECTED_BYTES = { sha256: 32, sha384: 48, sha512: 64 };
+const STRICT_B64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function decodeBase64Length(b64) {
+  if (!b64 || b64.length % 4 !== 0 || !STRICT_B64.test(b64)) return -1;
+  const pad = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
+  return (b64.length * 3) / 4 - pad;
+}
+
+function parseIntegrityAttr(value) {
+  const tokens = String(value || "").trim().split(/\s+/).filter(Boolean);
+  const parsed = [];
+  for (const tok of tokens) {
+    const qIdx = tok.indexOf("?");
+    if (qIdx !== -1 && tok.slice(qIdx + 1).length === 0) {
+      parsed.push({ raw: tok, alg: "", digest: "", valid: false, reason: "选项后缀 ? 后为空" });
+      continue;
+    }
+    const core = qIdx === -1 ? tok : tok.slice(0, qIdx);
+    const dash = core.indexOf("-");
+    if (dash <= 0) {
+      parsed.push({ raw: tok, alg: "", digest: "", valid: false, reason: "缺少算法前缀与连字符" });
+      continue;
+    }
+    const alg = core.slice(0, dash).toLowerCase();
+    const digest = core.slice(dash + 1);
+    const expected = EXPECTED_BYTES[alg];
+    if (!expected) {
+      parsed.push({ raw: tok, alg, digest, valid: false, reason: `不支持或弱哈希算法 ${alg}` });
+      continue;
+    }
+    const byteLen = decodeBase64Length(digest);
+    if (byteLen !== expected) {
+      parsed.push({ raw: tok, alg, digest, valid: false, reason: `Base64 解码长度为 ${byteLen} 字节，${alg} 应为 ${expected} 字节` });
+      continue;
+    }
+    parsed.push({ raw: tok, alg, digest, valid: true, byteLen });
+  }
+  return parsed;
+}
+
+function extractTags(html) {
+  const clean = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+  const tags = [];
+  const re = /<(script|link)\b((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi;
+  let m;
+  while ((m = re.exec(clean)) !== null) {
+    const tag = m[1].toLowerCase();
+    const attrsRaw = m[2];
+    const attrs = {};
+    const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+    let am;
+    while ((am = attrRe.exec(attrsRaw)) !== null) {
+      attrs[am[1].toLowerCase()] = am[2] ?? am[3] ?? am[4] ?? "";
+    }
+    const url = tag === "script" ? attrs.src : attrs.href;
+    if (url) tags.push({ tag, url, attrs });
+  }
+  return tags;
+}
+
+function auditHtmlSri(html) {
+  const tags = extractTags(html);
+  const findings = [];
+  for (const item of tags) {
+    const { tag, url, attrs } = item;
+    if (tag === "link" && attrs.rel) {
+      const relTokens = attrs.rel.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!relTokens.some(r => ["stylesheet", "preload", "modulepreload"].includes(r))) continue;
+    }
+    const isRemote = /^https?:\/\//i.test(url) || url.startsWith("//");
+    if (url.toLowerCase().startsWith("http://")) {
+      findings.push({ id: "SRI-001", severity: "HIGH", url, msg: `明文 HTTP 外部资源 (${tag})，存在传输劫持风险。` });
+    }
+    if (isRemote && !attrs.integrity) {
+      findings.push({ id: "SRI-002", severity: "HIGH", url, msg: `外部 ${tag} 缺少 integrity 属性，无法防止 CDN 供应链篡改。` });
+    }
+    if (attrs.integrity) {
+      const tokens = parseIntegrityAttr(attrs.integrity);
+      const validTokens = tokens.filter(t => t.valid);
+      for (const t of tokens) {
+        if (!t.valid) {
+          findings.push({ id: "SRI-003", severity: "CRITICAL", url, msg: `无效 SRI 令牌 "${t.raw}"：${t.reason}。` });
+        }
+      }
+      if (validTokens.length === 0) {
+        findings.push({ id: "SRI-004", severity: "CRITICAL", url, msg: "integrity 属性中无任何有效的 W3C 强哈希（sha256/sha384/sha512）。" });
+      }
+      if (isRemote && (attrs.crossorigin === undefined || !["", "anonymous", "use-credentials"].includes(attrs.crossorigin.toLowerCase()))) {
+        findings.push({ id: "SRI-005", severity: "MEDIUM", url, msg: "跨域资源启用了 integrity 但 crossorigin 属性缺失或值无效（应为 anonymous / use-credentials）。" });
+      }
+    }
+  }
+  const weight = { CRITICAL: 30, HIGH: 20, MEDIUM: 10, LOW: 5 };
+  const score = Math.max(0, 100 - findings.reduce((a, f) => a + (weight[f.severity] || 0), 0));
+  return { tagCount: tags.length, score, findings };
+}
+
+async function computeSriHashes(text) {
+  const data = new TextEncoder().encode(text);
+  const out = {};
+  for (const [alg, subtleName] of [["sha256", "SHA-256"], ["sha384", "SHA-384"], ["sha512", "SHA-512"]]) {
+    const buf = await crypto.subtle.digest(subtleName, data);
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    out[alg] = `${alg}-${btoa(bin)}`;
+  }
+  return out;
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("auditBtn").onclick = () => {
+    const res = auditHtmlSri(document.getElementById("htmlInput").value);
+    document.getElementById("scoreBadge").textContent = `审计得分：${res.score}/100（扫描 ${res.tagCount} 个外部标签）`;
+    const out = document.getElementById("auditOut");
+    if (res.findings.length === 0) {
+      out.innerHTML = '<div class="finding OK"><strong>PASS</strong>：全部外部资源标签均符合 W3C SRI 强哈希与 CORS 规范。</div>';
+    } else {
+      out.innerHTML = res.findings.map(f =>
+        `<div class="finding ${escHtml(f.severity)}"><strong>[${escHtml(f.id)} / ${escHtml(f.severity)}]</strong> <code>${escHtml(f.url)}</code> — ${escHtml(f.msg)}</div>`
+      ).join("");
+    }
+  };
+  document.getElementById("hashBtn").onclick = async () => {
+    const h = await computeSriHashes(document.getElementById("payloadInput").value);
+    document.getElementById("hashOut").textContent = JSON.stringify(h, null, 2);
+  };
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { escHtml, decodeBase64Length, parseIntegrityAttr, auditHtmlSri };
+}
+</script>
+</body>
+</html>

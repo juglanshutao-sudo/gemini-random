@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hyperbolic Spiral 双曲螺线极坐标与弧长工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 330px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Hyperbolic Spiral 双曲螺线极坐标与弧长工作室</h1>
+<div class="sub">极坐标倒数螺线 r(θ) = a / θ（水平渐近线 y = a，解析曲率 κ(θ) = θ⁴ / (a(1+θ²)^(3/2))，闭式弧长原函数 F(θ) = a(arsinh(θ) − √(1+θ²)/θ)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 0.35, 18.0)">经典 a=2.0</button>
+      <button onclick="setPreset(3.0, 0.50, 24.0)">广角 a=3.0</button>
+      <button onclick="setPreset(1.4, 0.25, 12.0)">紧致 a=1.4</button>
+    </div>
+    <div>
+      <label>渐近线高度 a <span id="va">2.00</span></label>
+      <input id="sa" type="range" min="0.8" max="3.5" step="0.1" value="2.0">
+    </div>
+    <div>
+      <label>起始极角 θ₁ (rad) <span id="vt1">0.35</span></label>
+      <input id="st1" type="range" min="0.2" max="2.0" step="0.05" value="0.35">
+    </div>
+    <div>
+      <label>终止极角 θ₂ (rad) <span id="vt2">18.0</span></label>
+      <input id="st2" type="range" min="4.0" max="30.0" step="0.5" value="18.0">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact antiderivative of ds/dtheta = a * sqrt(1 + theta^2) / theta^2
+function arcLengthExact(a, t1, t2) {
+  const F = th => a * (Math.asinh(th) - Math.sqrt(1 + th * th) / th);
+  return F(t2) - F(t1);
+}
+
+function arcLengthSimpson(a, t1, t2, N = 2000) {
+  const h = (t2 - t1) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = t1 + i * h;
+    const f = a * Math.sqrt(1 + th * th) / (th * th);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return sum * h / 3;
+}
+
+function curvatureExact(a, th) {
+  return (th * th * th * th) / (a * Math.pow(1 + th * th, 1.5));
+}
+
+function sweptAreaExact(a, t1, t2) {
+  // Integral of 0.5 * (a/th)^2 dth = 0.5 * a^2 * (1/t1 - 1/t2)
+  return 0.5 * a * a * (1 / t1 - 1 / t2);
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), st1 = document.getElementById("st1"), st2 = document.getElementById("st2");
+const va = document.getElementById("va"), vt1 = document.getElementById("vt1"), vt2 = document.getElementById("vt2"), met = document.getElementById("met");
+
+function setPreset(a, t1, t2) { sa.value = a; st1.value = t1; st2.value = t2; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), t1 = parseFloat(st1.value), t2 = Math.max(t1 + 0.5, parseFloat(st2.value));
+  va.textContent = a.toFixed(2); vt1.textContent = t1.toFixed(2); vt2.textContent = t2.toFixed(1);
+  const W = cv.width, H = cv.height, cx = W * 0.42, cy = H * 0.56, sc = 56;
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Horizontal asymptote y = a
+  ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([6, 4]);
+  const ay = cy - a * sc;
+  ctx.beginPath(); ctx.moveTo(0, ay); ctx.lineTo(W, ay); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Plot spiral
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+  const N = 1600;
+  for (let i = 0; i <= N; i++) {
+    const th = t1 + (t2 - t1) * i / N;
+    const r = a / th;
+    const px = cx + r * Math.cos(th) * sc, py = cy - r * Math.sin(th) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const sEx = arcLengthExact(a, t1, t2), sSim = arcLengthSimpson(a, t1, t2, 2000);
+  const relErr = Math.abs(sEx - sSim) / Math.max(1e-12, sEx);
+  const yStart = (a / t1) * Math.sin(t1);
+  met.textContent =
+    `渐近线 y = a = ${a.toFixed(2)}\n` +
+    `起点 y(θ₁=${t1.toFixed(2)}) = ${yStart.toFixed(5)}\n` +
+    `闭式弧长 S_exact = ${sEx.toFixed(6)}\n` +
+    `Simpson 弧长 S_sim = ${sSim.toFixed(6)}\n` +
+    `弧长相对误差 = ${relErr.toExponential(2)}\n` +
+    `精确扫掠面积 = ${sweptAreaExact(a, t1, t2).toFixed(6)}\n` +
+    `端点曲率 κ(θ₁) = ${curvatureExact(a, t1).toFixed(5)}`;
+}
+sa.addEventListener("input", draw); st1.addEventListener("input", draw); st2.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

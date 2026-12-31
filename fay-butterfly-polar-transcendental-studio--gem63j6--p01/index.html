@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Temple H. Fay (1989) Butterfly Curve 蝴蝶超越曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 330px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Temple H. Fay (1989) Butterfly Curve 蝴蝶超越曲线交互工作室</h1>
+<div class="sub">极坐标超越方程：r(θ) = e^(sin θ) − a·cos(4θ) + sin⁵((2θ − π)/24)（经典参数 a = 2.0，完整周期 24π）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 12, 45)">经典 12π (a=2.0)</button>
+      <button onclick="setPreset(2.0, 24, 135)">全周期 24π (a=2.0)</button>
+      <button onclick="setPreset(1.6, 12, 60)">柔翼 (a=1.6)</button>
+    </div>
+    <div>
+      <label>四叶谐波振幅 a <span id="va">2.00</span></label>
+      <input id="sa" type="range" min="1.0" max="2.6" step="0.05" value="2.0">
+    </div>
+    <div>
+      <label>绘制圈数 (×π) <span id="vt">12</span></label>
+      <input id="st" type="range" min="2" max="24" step="2" value="12">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vp">45</span></label>
+      <input id="sp" type="range" min="0" max="360" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact polar r(theta), r'(theta), r''(theta) for Temple H. Fay's Butterfly Curve
+function fayDerivs(theta, a) {
+  const s = Math.sin(theta), c = Math.cos(theta);
+  const es = Math.exp(s);
+  const u = (2 * theta - Math.PI) / 24;
+  const su = Math.sin(u), cu = Math.cos(u);
+  const du = 1 / 12;
+
+  const r = es - a * Math.cos(4 * theta) + Math.pow(su, 5);
+  const dr = es * c + 4 * a * Math.sin(4 * theta) + 5 * Math.pow(su, 4) * cu * du;
+  const d2r = es * (c * c - s) + 16 * a * Math.cos(4 * theta)
+    + (20 * Math.pow(su, 3) * cu * cu - 5 * Math.pow(su, 5)) * du * du;
+  return { r, dr, d2r };
+}
+
+function polarCurvature(theta, a) {
+  const { r, dr, d2r } = fayDerivs(theta, a);
+  const num = Math.abs(r * r + 2 * dr * dr - r * d2r);
+  const den = Math.pow(r * r + dr * dr, 1.5);
+  return den < 1e-14 ? 0 : num / den;
+}
+
+function fdCurvature(theta, a) {
+  const h = 1e-5;
+  const r0 = fayDerivs(theta, a).r;
+  const rp = fayDerivs(theta + h, a).r;
+  const rm = fayDerivs(theta - h, a).r;
+  const dr = (rp - rm) / (2 * h);
+  const d2r = (rp - 2 * r0 + rm) / (h * h);
+  const num = Math.abs(r0 * r0 + 2 * dr * dr - r0 * d2r);
+  const den = Math.pow(r0 * r0 + dr * dr, 1.5);
+  return den < 1e-14 ? 0 : num / den;
+}
+
+function integrateArcAndArea(a, maxPi, N = 2400) {
+  const T = maxPi * Math.PI;
+  const h = T / N;
+  let simArc = 0, trapArc = 0, simArea = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const { r, dr } = fayDerivs(th, a);
+    const ds = Math.hypot(r, dr);
+    const dA = 0.5 * r * r;
+    const wSim = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    const wTrap = (i === 0 || i === N) ? 0.5 : 1;
+    simArc += wSim * ds;
+    trapArc += wTrap * ds;
+    simArea += wSim * dA;
+  }
+  return {
+    simArc: simArc * h / 3,
+    trapArc: trapArc * h,
+    simArea: simArea * h / 3,
+  };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), st = document.getElementById("st"), sp = document.getElementById("sp");
+const va = document.getElementById("va"), vt = document.getElementById("vt"), vp = document.getElementById("vp"), met = document.getElementById("met");
+
+function setPreset(a, piMult, deg) { sa.value = a; st.value = piMult; sp.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), piMult = parseInt(st.value, 10), deg = parseFloat(sp.value);
+  va.textContent = a.toFixed(2); vt.textContent = String(piMult); vp.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.52, sc = 56;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  const T = piMult * Math.PI, N = 3600;
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.4; ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const th = (T * i) / N;
+    const r = fayDerivs(th, a).r;
+    const px = cx + r * Math.cos(th) * sc, py = cy - r * Math.sin(th) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const th0 = deg * Math.PI / 180;
+  const { r } = fayDerivs(th0, a);
+  const px0 = cx + r * Math.cos(th0) * sc, py0 = cy - r * Math.sin(th0) * sc;
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const kAna = polarCurvature(th0, a), kFd = fdCurvature(th0, a);
+  const integ = integrateArcAndArea(a, piMult, 2400);
+  const relErr = Math.abs(integ.simArc - integ.trapArc) / Math.max(1e-12, integ.simArc);
+  met.textContent =
+    `参数 a = ${a.toFixed(2)}, 范围 [0, ${piMult}π]\n` +
+    `探针 θ = ${deg.toFixed(0)}°, r(θ) = ${r.toFixed(5)}\n` +
+    `解析曲率 κ = ${kAna.toFixed(6)}\n` +
+    `差分曲率偏差 = ${Math.abs(kAna - kFd).toExponential(2)}\n` +
+    `弧长 (Simpson) = ${integ.simArc.toFixed(4)}\n` +
+    `弧长相对差 (Sim vs Trap) = ${relErr.toExponential(2)}\n` +
+    `扫掠面积 ∫½r²dθ = ${integ.simArea.toFixed(4)}`;
+}
+sa.addEventListener("input", draw); st.addEventListener("input", draw); sp.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
