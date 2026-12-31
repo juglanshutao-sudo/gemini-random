@@ -49,18 +49,19 @@ def build_radon_matrix(n: int, n_angles: int) -> np.ndarray:
 
 
 def fbp_reconstruct(sinogram: np.ndarray, A: np.ndarray, n: int, window: str = "ramlak") -> np.ndarray:
-    """Filtered Backprojection using FFT ramp filter (Ram-Lak or Hann) and adjoint A^T."""
+    """Filtered Backprojection using zero-padded FFT ramp filter (Ram-Lak or Hann) and adjoint A^T."""
     n_angles, det = sinogram.shape
     if det != n:
         raise ValueError("Sinogram detector width must match n")
-    freqs = np.fft.rfftfreq(det)
+    n_fft = max(64, 1 << int(np.ceil(np.log2(2 * det))))
+    freqs = np.fft.rfftfreq(n_fft)
     ramp = 2.0 * freqs
     if window == "hann":
         ramp = ramp * (0.5 + 0.5 * np.cos(np.pi * freqs / (freqs[-1] + 1e-12)))
     elif window != "ramlak":
         raise ValueError(f"Unknown window: {window}")
-    S_fft = np.fft.rfft(sinogram, axis=1)
-    filtered = np.fft.irfft(S_fft * ramp[None, :], n=det, axis=1)
+    S_fft = np.fft.rfft(sinogram, n=n_fft, axis=1)
+    filtered = np.fft.irfft(S_fft * ramp[None, :], n=n_fft, axis=1)[:, :det]
     rec = (A.T @ filtered.ravel()) * (np.pi / (2.0 * n_angles))
     return np.clip(rec.reshape(n, n), 0.0, 1.0)
 
