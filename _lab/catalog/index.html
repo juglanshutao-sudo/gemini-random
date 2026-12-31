@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：624</span>
-    <span>探索研发：148</span>
-    <span>真实需求：185</span>
+    <span>收录项目：640</span>
+    <span>探索研发：152</span>
+    <span>真实需求：190</span>
   </div>
 </header>
 <main>
@@ -6898,6 +6898,182 @@
       <div class="links">
         <a href="../../projects/persistent-segment-tree-range-kth-versioned-engine--g39c--p16/README.md">项目说明</a>
         <a href="../../projects/persistent-segment-tree-range-kth-versioned-engine--g39c--p16/src/persistent_segtree.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g40a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 非线性距离-方位角追踪四滤波基准台 (EKF vs UKF vs Particle Filter vs EnKF)</h2>
+      <p class="desc">在单线程 BLAS、5 种子×方位角噪声 r_b∈[0.02,0.22] rad 与步长 T∈[30,150] 下，系统评测扩展卡尔曼滤波（EKF）、无迹卡尔曼滤波（UKF）、粒子滤波（PF, N=250）与集合卡尔曼滤波（EnKF, M=80）的位置/速度 RMSE、有效粒子数比例 ESS 与运行延迟。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 统一了四滤波初始协方差 P0=diag([0.64,0.64,0.09,0.09])，将 UKF 切换为正权重参数化（alpha=1.0, kappa=1.0）+ PSD 特征值保底 + 线性求解替代显式矩阵求逆，补充噪声/粒子数参数校验与多批次中位数随机序计时；实测 T=100、r_b=0.12 rad 下 EKF 位置 RMSE 0.3252 m [0.2658, 0.442]（3.549 ms 最快），UKF 0.327 m [0.2607, 0.4446]（7.158 ms），EnKF 0.3528 m [0.2427, 0.374]（速度 RMSE 0.1253 m/s 最优，7.593 ms），PF 0.4391 m [0.4163, 0.4505]（3.803 ms，平均 ESS 比例 0.7116）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 EKF/UKF 与 PF/EnKF 初始速度方差不一致及单批计时抖动；R2 发现 UKF 负中心权重 Wc[0]=-7.2011 导致新息协方差非正定风险及 r_range=0/n_ens=1 缺少校验；R3 指出 Panel D 标签拥挤与对数刻度稀疏。V2 全部整改并通过 3 项单元测试与 V2 图表真实视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/kalman-ekf-vs-ukf-vs-particle-filter-vs-enkf-nonlinear-tracking-bench--g40a--p01/README.md">项目说明</a>
+        <a href="../../projects/kalman-ekf-vs-ukf-vs-particle-filter-vs-enkf-nonlinear-tracking-bench--g40a--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g40a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · 二维凸包四算法标度基准台 (Andrew Monotone vs Graham Scan vs Quickhull vs Jarvis March)</h2>
+      <p class="desc">在单线程、5 种子×均匀圆盘（N∈[300,3000], h~N^(1/3)）与圆周边界（N∈[150,900], h=N）下，系统对比 Andrew 单调链、Graham 扫描、Quickhull 与 Jarvis 步进法的渐近运行延迟与凸包一致性。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 将 Quickhull 改造为迭代栈 + 单趟最远点查找与划分（消除 3 趟冗余遍历与递归栈深风险），统一四算法输出为逆时针且字典序最小起点规范化表示（含共线退化点集），补充分布名/负点数校验与多批次中位数计时；实测圆盘 N=3000 下 Quickhull 最快达 1.253 ms（较 Andrew 1.88 ms 提速 1.5×，Graham 1.987 ms，Jarvis 15.9 ms）；圆周 h=N=900 下 Andrew 最快 0.5825 ms（Graham 0.6008 ms，Quickhull 1.457 ms，Jarvis 89.12 ms 慢 151×）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 Quickhull 三趟列表推导拉低性能及单批计时噪声；R2 发现 Quickhull 共线输出序不一致与未知 dist 静默回退；R3 指出 Panel D 左侧标签贴轴及 Panel C 基准线缺失。V2 全部修复并完成 V2 图表二次视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/convex-hull-graham-vs-andrew-monotone-vs-jarvis-march-vs-quickhull-bench--g40a--p02/README.md">项目说明</a>
+        <a href="../../projects/convex-hull-graham-vs-andrew-monotone-vs-jarvis-march-vs-quickhull-bench--g40a--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g40a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 最小生成树四算法标度基准台 (Kruskal vs Prim-Heap vs Boruvka vs Prim-Dense)</h2>
+      <p class="desc">在单线程、5 种子×稀疏图（E≈3V, V∈[100,800]）与稠密度扫描（V=220, density∈[0.03,0.85]）下，系统对比 Kruskal（按秩合并并查集）、Prim 二叉堆、Boruvka 与稠密 O(V^2) Prim 的运行延迟与 MST 权值一致性。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 Prim-Dense 的 1e18 哨兵溢出错算（改用 math.inf）与空图 IndexError，统一四算法对非连通图抛出 ValueError，为 Boruvka 补齐按秩合并与跨分量活跃边压缩，修正高密度图无放回精确采样；实测稀疏 V=800 下 Kruskal 最快 0.6036 ms（Prim-Heap 0.798 ms，Boruvka 1.68 ms，Prim-Dense 11.33 ms），稠密 V=220/d=0.85 下 Prim-Dense 反超至最快 2.678 ms（Kruskal 2.989 ms，Prim-Heap 5.427 ms，Boruvka 14.72 ms）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 Boruvka 缺少按秩合并与边压缩及高密度边数偏移；R2 查出 Prim-Dense 1e18 哨兵导致大权值静默归零、n=0 崩溃及非连通图行为分裂；R3 指出 Panel D Kruskal/Prim-Heap 标签碰撞。V2 全部修复并通过 4 项单元测试与视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/mst-kruskal-vs-prim-heap-vs-boruvka-vs-prim-dense-graph-bench--g40a--p03/README.md">项目说明</a>
+        <a href="../../projects/mst-kruskal-vs-prim-heap-vs-boruvka-vs-prim-dense-graph-bench--g40a--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g40a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · 数值求积四方法收敛基准台 (Composite Simpson vs Romberg vs Gauss-Legendre vs Clenshaw-Curtis)</h2>
+      <p class="desc">在单线程、5 组平移/频率参数×节点预算 N∈{9,17,33,65} 下，系统对比复化辛普森、龙贝格外推、高斯-勒让德求积与 Clenshaw-Curtis（FFT）在 Runge 函数与高频振荡积分上的收敛精度与计算耗时。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 为 Gauss-Legendre 增加节点权重缓存（lru_cache）消除重复特征值求解惩罚，将 Romberg 改造为单次向量化网格求值对齐调用开销，支持标量返回被积函数并校验 n_pts&gt;=2，明确标注 5 组参数与 float64 机器精度基线；实测 Runge N=65 下 Gauss-Legendre 达最高精度 5.677e-12 且最快 0.006963 ms，Clenshaw-Curtis 精度 9.881e-12（0.01523 ms），Simpson 9.161e-09（0.01152 ms），Romberg 2.27e-06（0.02832 ms）；振荡积分 N=65 下 GL 与 CC 均触达 1e-15~1e-16 浮点极限。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 Gauss-Legendre 计时内重复调用 leggauss 导致 56.5× 偏差及 Romberg 多次切片调用；R2 发现标量函数 lambda x: 1.0 崩溃与 n_pts&lt;=0 静默截断；R3 指出 Panel D Clenshaw-Curtis 左轴裁剪及横轴刻度未对齐节点数。V2 全部修复并视觉复验通过。</p>
+      <div class="links">
+        <a href="../../projects/numerical-quadrature-simpson-vs-romberg-vs-gauss-legendre-vs-clenshaw-curtis-bench--g40a--p04/README.md">项目说明</a>
+        <a href="../../projects/numerical-quadrature-simpson-vs-romberg-vs-gauss-legendre-vs-clenshaw-curtis-bench--g40a--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g40a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · MantisBT 离线安全配置审计器 (CVE-2026-47156 SOAP 认证绕过与密钥加固)</h2>
+      <p class="desc">面向自托管 MantisBT Docker Compose/.env 部署的离线配置审计工具，覆盖 CVE-2026-47156（&lt; 2.28.4 SOAP API 认证绕过）、镜像版本锁定、主加密盐、数据库口令与公网端口暴露，支持 SARIF 2.1.0 与 --fail-on CI 门禁。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 强化共享解析引擎：兼容无 image 的 build 服务、拦截裸 $VAR 占位符与伪造 *_FILE 路径、支持私有仓库镜像按服务名识别、剥离服务行尾注释，并补齐 MYSQL/DB/MARIADB_PASSWORD(_FILE) 与 CRYPTO_MASTER_SALT 备选变量。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 build-only 服务 TypeError、裸 $VAR 绕过、*_FILE 任意字符串绕过、私有仓库镜像漏扫及行尾注释截断。V2 全部修复并新增回归测试，易受攻击样例稳定检出 4 项、加固样例 0 误报。</p>
+      <div class="links">
+        <a href="../../projects/mantisbt-env-compose-authbypass-crypto-db-security-auditor--g40a--p05/README.md">项目说明</a>
+        <a href="../../projects/mantisbt-env-compose-authbypass-crypto-db-security-auditor--g40a--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g40a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · SuiteCRM 离线安全配置审计器 (CVE-2026-63213 路径穿越 / CVE-2026-63215 SQLi)</h2>
+      <p class="desc">面向自托管 SuiteCRM 7.x/8.x Docker Compose/.env 部署的离线安全审计器，核验 CVE-2026-63213 与 CVE-2026-63215 双分支修复基线（7.15.2+ / 8.10.2+）、APP_SECRET、数据库凭据与端口暴露，支持 SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 同步加固共享解析引擎，补充 DB_PASSWORD_FILE / MARIADB_PASSWORD / SUITECRM_APP_SECRET 备选环境变量，并新增覆盖 6.5.29、7.15.1/7.15.2(-rc1)、8.10.1/8.10.2(-rc1) 的全分支版本边界回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 指出 build-only 崩溃、裸 $VAR 绕过、DB_PASSWORD_FILE 缺失及多分支版本测试覆盖不足。V2 全部修复并补全 7 组版本分支回归测试。</p>
+      <div class="links">
+        <a href="../../projects/suitecrm-env-compose-traversal-sqli-db-security-auditor--g40a--p06/README.md">项目说明</a>
+        <a href="../../projects/suitecrm-env-compose-traversal-sqli-db-security-auditor--g40a--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g40a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · phpBB 离线安全配置审计器 (CVE-2026-48613 SQL 注入与 Cookie 安全加固)</h2>
+      <p class="desc">面向自托管 phpBB Docker Compose/.env 部署的离线配置审计工具，覆盖 CVE-2026-48613（&lt; 3.3.11 资料迁移 SQL 注入）、镜像锁版本、数据库口令（区分纯 SQLite 与远程库）、PHPBB_COOKIE_SECURE 与端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 堵住设置 PHPBB_DATABASE_TYPE=sqlite3 同时配置远程库主机与弱口令的绕过漏洞（仅纯本地 SQLite 且无远程主机/口令时豁免），补齐 DB_DRIVER/DB_TYPE/DB_PASSWORD/MYSQL_PASSWORD/MARIADB_PASSWORD 备选键及共享引擎全部修复。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 sqlite3 混合远程库弱口令绕过 PHPBB-003 及共享引擎多处解析绕过。V2 完成条件收紧与回归测试，易受攻击样例检出 4 项、加固样例 0 误报。</p>
+      <div class="links">
+        <a href="../../projects/phpbb-env-compose-sqli-db-cookie-security-auditor--g40a--p07/README.md">项目说明</a>
+        <a href="../../projects/phpbb-env-compose-sqli-db-cookie-security-auditor--g40a--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g40a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · EspoCRM 离线安全配置审计器 (CVE-2026-53575 CSP Nonce 存储型 XSS)</h2>
+      <p class="desc">面向自托管 EspoCRM Docker Compose/.env 部署的离线配置审计工具，覆盖 CVE-2026-53575（&lt; 9.3.9 CSP Nonce 注入存储型 XSS）、镜像版本锁定、加密密钥/盐强度、数据库凭据与端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复强 ESPOCRM_CONFIG_PASSWORD_SALT 短路掩盖弱 ESPOCRM_CRYPT_KEY 的高危漏报，改为全量校验已配置的加密密钥与盐，补齐 *_FILE 及 ESPOCRM_CONFIG_* 备选变量与共享引擎全部修复。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 查出强密码盐掩盖弱 ESPOCRM_CRYPT_KEY 的 P0 漏报及多项备选变量缺失。V2 全面修复并新增专门回归测试。</p>
+      <div class="links">
+        <a href="../../projects/espocrm-env-compose-xss-secret-db-security-auditor--g40a--p08/README.md">项目说明</a>
+        <a href="../../projects/espocrm-env-compose-xss-secret-db-security-auditor--g40a--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20270101-g40a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · TYPO3 CMS 离线安全配置审计器 (CISA KEV CVE-2026-125160 双分支审计)</h2>
+      <p class="desc">面向自托管 TYPO3 CMS 13.x/14.x Docker Compose/.env 部署的离线安全审计器，核验 CISA KEV CVE-2026-125160 与 CVE-2026-125161 双分支基线（13.4.40+ / 14.3.12+）、加密密钥、数据库口令（兼容 SQLite 与嵌套双下划线变量）及端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 为纯 pdo_sqlite 部署豁免 TYPO3-004 误报，原生支持 TYPO3__SYS__encryptionKey、TYPO3__DB__Connections__Default__password/driver 等双下划线嵌套环境变量与 DB_PASSWORD_FILE，并补齐 12.x/13.x/14.x 全分支回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 pdo_sqlite 误报 TYPO3-004、缺少 TYPO3 双下划线嵌套变量支持及分支边界测试不足。V2 全部修复并验证通过。</p>
+      <div class="links">
+        <a href="../../projects/typo3-env-compose-kev-disclosure-key-db-security-auditor--g40a--p09/README.md">项目说明</a>
+        <a href="../../projects/typo3-env-compose-kev-disclosure-key-db-security-auditor--g40a--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20270101-g40a · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · 彭罗斯太阳/星形罗宾逊代换拼砌工作室 (Penrose Substitution Tiling Studio)</h2>
+      <p class="desc">基于黄金分割比例 φ 的罗宾逊三角形递归代换引擎与 HTML5 Canvas 交互画布，支持 Sun/Star 双初始轮盘、0–6 代实时细分与 SVG 矢量导出。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复超大/极小 radius 导致 penrose_svg 输出 inf/0 尺寸的缺陷（校验有限且 &gt;=1.0 且不溢出），放开前端滑块 min=0 以支持 0 代初始轮盘，并补全黄金比例收敛与边界测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 penrose_svg 在 radius=1e308 / 0.01 时输出非法 SVG 尺寸及前端滑块缺失 0 代选项。V2 全部修复并通过单元测试与 node --check。</p>
+      <div class="links">
+        <a href="../../projects/penrose-sun-star-robinson-substitution-tiling-studio--g40a--p10/README.md">项目说明</a>
+        <a href="../../projects/penrose-sun-star-robinson-substitution-tiling-studio--g40a--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20270101-g40a · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · 数织/逻辑绘图行列传播 CSP 求解工作室 (Nonogram CSP Solver Studio)</h2>
+      <p class="desc">结合行列约束传播与回溯搜索的 Nonogram/Picross 求解引擎与交互画布，支持手动点击填格、实时显示行列提示数与一键前端 CSP 自动求解。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 verify_nonogram 将非法格值（-1/2/bool）误判为空格、line_possibilities 接受负线索或混合 0 线索崩溃的 P0 缺陷，并将前端 Auto-Solve 升级为真实 JS 行列传播求解器与完整提示数渲染。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 查出 verify_nonogram 非法值漏检、line_possibilities 负线索越界及前端硬编码答案。V2 全部修复并升级为真实前端 CSP 传播求解。</p>
+      <div class="links">
+        <a href="../../projects/nonogram-picross-line-propagation-csp-solver-studio--g40a--p11/README.md">项目说明</a>
+        <a href="../../projects/nonogram-picross-line-propagation-csp-solver-studio--g40a--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20270101-g40a · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · 雷诺兹鸟群空间哈希与捕食者避障仿真工作室 (Boids Spatial-Hash Flocking Studio)</h2>
+      <p class="desc">基于环形周期边界空间哈希加速的 Reynolds 鸟群仿真引擎（分离/对齐/凝聚 + 捕食者躲避）与 HTML5 Canvas 实时调参工作室。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 补齐 NaN/Inf/bool 严格参数校验防止速度与坐标中毒，修复环形边界跨边邻域感知（网格取模 + 最小镜像距离），并在 Python 与前端 Canvas 同步实现空间哈希邻域查询与红色捕食者追逐避障。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 NaN/Inf/bool 污染仿真状态、跨环形边界邻域失效及前端缺少空间哈希与捕食者。V2 全部修复并补齐跨边界回归测试。</p>
+      <div class="links">
+        <a href="../../projects/boids-reynolds-predator-spatial-hash-flocking-studio--g40a--p12/README.md">项目说明</a>
+        <a href="../../projects/boids-reynolds-predator-spatial-hash-flocking-studio--g40a--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20270101-g40a · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · 密度聚类三算法交互对比工作室 (DBSCAN vs OPTICS vs Mean-Shift)</h2>
+      <p class="desc">纯 NumPy 实现 DBSCAN、OPTICS 可达距离排序与高斯核 Mean-Shift 密度聚类，并配套 HTML5 Canvas 交互画布实时切换算法与邻域半径。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 为三大算法补全 min_pts/eps/bandwidth/max_iter/tol 与布尔/零列数组严格校验，并将前端画布从占位着色彻底升级为真实 JS DBSCAN、OPTICS 与 Mean-Shift 算法运行。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 查出 optics_ordering 缺少参数校验导致越界与误算，以及前端缺少 OPTICS 模式且着色硬编码。V2 全部重构修复并通过全量回归测试与 node --check。</p>
+      <div class="links">
+        <a href="../../projects/dbscan-vs-optics-reachability-vs-meanshift-density-clustering-studio--g40a--p13/README.md">项目说明</a>
+        <a href="../../projects/dbscan-vs-optics-reachability-vs-meanshift-density-clustering-studio--g40a--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g40a · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · BWT + MTF + Zero-RLE 无损块变换压缩引擎 (Burrows-Wheeler Block Codec)</h2>
+      <p class="desc">纯 Python 实现 Burrows-Wheeler 块排序变换（含 LF-Mapping 逆变换）、Move-To-Front 编码与零游程编码的完整 BWT1 无损压缩/解压流水线。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 将 bwt_decode 的 primary 布尔/整型校验前移至空块分支之前，并为 mtf_encode/mtf_decode/rle_zero_encode/rle_zero_decode/decompress_block 统一补充 bytes/bytearray 类型校验。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 bwt_decode(b&#x27;&#x27;, False) 未报错及多个子函数缺少 bytes 类型校验。V2 全部修复并新增类型回归测试。</p>
+      <div class="links">
+        <a href="../../projects/bwt-mtf-rle-burrows-wheeler-block-transform-engine--g40a--p14/README.md">项目说明</a>
+        <a href="../../projects/bwt-mtf-rle-burrows-wheeler-block-transform-engine--g40a--p14/src/bwt_codec.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g40a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · 跳表概率有序映射与范围查询引擎 (Skip List Ordered Map &amp; Range Engine)</h2>
+      <p class="desc">纯 Python 确定性可复现跳表有序字典引擎，支持期望 O(log n) 增删查、floor/ceiling 前驱后继查询及闭区间范围扫描 range_items。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 拦截 float(&#x27;nan&#x27;) 键防止链表结构破坏与历史键丢失，拒绝 bool 键/种子避免与整型碰撞，并补齐文档承诺的 floor() 与 ceiling() 前驱后继方法。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 查出 NaN 键破坏跳表有序性导致 range_items 丢数据、bool 键碰撞及缺失 floor/ceiling 方法。V2 全部修复并新增回归测试。</p>
+      <div class="links">
+        <a href="../../projects/skip-list-probabilistic-ordered-map-range-engine--g40a--p15/README.md">项目说明</a>
+        <a href="../../projects/skip-list-probabilistic-ordered-map-range-engine--g40a--p15/src/skiplist.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g40a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · Aho-Corasick 多模式串匹配自动机引擎 (Multi-Pattern Automaton Engine)</h2>
+      <p class="desc">纯 Python 实现 Trie + BFS 失配指针 + 输出链的线性时间 Aho-Corasick 多模式匹配自动机，支持全重叠匹配（find_all）与最左最长非重叠匹配（find_non_overlapping）。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 在构造器中拦截单个裸 str/bytes 误传（避免被按字符拆成单字模式串），校验模式元素与待匹配文本类型，并补齐空模式集与边界回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 AhoCorasick(&#x27;abc&#x27;) 会静默拆分为单字符模式匹配。V2 增加裸 str/bytes 类型拦截与空模式集回归测试。</p>
+      <div class="links">
+        <a href="../../projects/aho-corasick-multi-pattern-automaton-engine--g40a--p16/README.md">项目说明</a>
+        <a href="../../projects/aho-corasick-multi-pattern-automaton-engine--g40a--p16/src/aho_corasick.py">运行入口</a>
       </div>
     </article></main>
 </body>
