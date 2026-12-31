@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-30T23:58:08.997851+00:00",
-  "total_projects": 480,
-  "exploration_count": 112,
-  "demand_count": 140,
+  "generated_at": "2026-12-31T01:13:54.209810+00:00",
+  "total_projects": 496,
+  "exploration_count": 116,
+  "demand_count": 145,
   "projects": [
     {
       "batch_id": "20261230-g10p",
@@ -13636,6 +13636,488 @@
       "dir": "resp3-redis-streaming-wire-codec-engine--g30t--p16",
       "path": "projects/resp3-redis-streaming-wire-codec-engine--g30t--p16",
       "review_summary": "1 independent systems & interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P01",
+      "slug": "quantile-sketch-p2-vs-gk-vs-kll-vs-ddsketch-bench--g31u--p01",
+      "name": "Streaming Quantile Sketches Benchmark (P² vs GK vs KLL vs DDSketch)",
+      "title": "Streaming Quantile Sketches Benchmark (P² vs GK vs KLL vs DDSketch)",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/benchmark.py",
+      "summary": "Controlled multi-seed benchmark comparing Jain-Chlamtac P², Greenwald-Khanna (GK), Karnin-Lang-Liberty (KLL), and DDSketch across 4 streaming regimes (Uniform, LogNormal Skew, Pareto Heavy Tail, Bimodal Drift) with serialized byte-footprint Pareto frontiers and separated ingestion/query latency.",
+      "core_mechanism": "Deterministic GK midpoint-rank summary, exact weight-conserving KLL compactor (`sum((1<<lvl)*len)==n`), log-space overflow-safe DDSketch (`min_value=1e-300`), and O(1) P² marker interpolation evaluated with interval rank error and median+IQR statistics over 8 seeds.",
+      "references": [
+        "https://github.com/PavelVesely/t-digest",
+        "https://github.com/tomtomwombat/quantile-sketch",
+        "https://github.com/DataDog/sketches-py/blob/master/README.md",
+        "https://github.com/tdunning/t-digest"
+      ],
+      "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "verified_v1_and_v2_matplotlib_png",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Fixed GK p99 max-fallback bias via midpoint-rank selection (eps=0.005); fixed KLL odd-buffer weight-conservation bug so total_weight==n exactly; lowered DDSketch min_value to 1e-300 with log-space overflow clamp; switched to serialized byte accounting, interval rank error, separated ingestion/query timing, shared top legend, and unclipped DDSketch label.",
+      "dir": "quantile-sketch-p2-vs-gk-vs-kll-vs-ddsketch-bench--g31u--p01",
+      "path": "projects/quantile-sketch-p2-vs-gk-vs-kll-vs-ddsketch-bench--g31u--p01",
+      "review_summary": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P02",
+      "slug": "linsolve-jacobi-vs-gauss-seidel-vs-sor-vs-ssor-bench--g31u--p02",
+      "name": "Stationary Iterative Linear Solvers Benchmark (Jacobi vs Gauss-Seidel vs SOR vs SSOR)",
+      "title": "Stationary Iterative Linear Solvers Benchmark (Jacobi vs Gauss-Seidel vs SOR vs SSOR)",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/benchmark.py",
+      "summary": "BLAS-equalized, work-normalized benchmark comparing Jacobi, Gauss-Seidel, Young-optimal SOR (ω*), and tuned SSOR across 2D Poisson, Anisotropic 2D (1:8), Dense Diagonally Dominant SPD, and 1D Tridiagonal regimes.",
+      "core_mechanism": "Matrix-splitting `scipy.linalg.solve_triangular` implementations for GS/SOR/SSOR (eliminating Python-loop vs BLAS timing bias), equivalent-sweep normalization (SSOR = 2 sweeps/iter), spectral-radius validation, and full convergence traces to tol=1e-8.",
+      "references": [
+        "https://github.com/awnonbhowmik/Jacobi-Gauss-Seidel-and-SOR-Method",
+        "https://github.com/nickklos10/cot-4500-as4",
+        "https://github.com/Jakuska/laplace_equation"
+      ],
+      "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "verified_v1_and_v2_matplotlib_png",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Replaced Python-loop GS/SOR/SSOR with BLAS-backed `solve_triangular` (reversing V1's false Jacobi wall-clock advantage); normalized all plots to equivalent sweeps (SSOR=2/iter) with dedicated SSOR ω tuning; added zero-diagonal, Ostrowski-Reich (0,2), and spectral-radius guards; raised cap=800 with dashed cap line, full Panel A traces, and log-scale Panel D.",
+      "dir": "linsolve-jacobi-vs-gauss-seidel-vs-sor-vs-ssor-bench--g31u--p02",
+      "path": "projects/linsolve-jacobi-vs-gauss-seidel-vs-sor-vs-ssor-bench--g31u--p02",
+      "review_summary": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P03",
+      "slug": "lstsq-normal-eq-vs-cgs-vs-mgs-vs-householder-qr-bench--g31u--p03",
+      "name": "Ill-Conditioned Least Squares & QR Stability Benchmark (Normal Eq vs CGS vs MGS vs Householder QR)",
+      "title": "Ill-Conditioned Least Squares & QR Stability Benchmark (Normal Eq vs CGS vs MGS vs Householder QR)",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/benchmark.py",
+      "summary": "Numerical stability benchmark comparing Normal Equations (Cholesky), Classical Gram-Schmidt (CGS), Unaugmented MGS (Qᵀb), Björck Augmented MGS ([A|b]), and Householder QR across Well-Conditioned, Vandermonde, Läuchli (ε=1e-7), Hilbert Tall, and κ∈[10¹, 10¹¹] sweeps.",
+      "core_mechanism": "Honest Cholesky failure reporting (no silent SVD fallback), Björck augmented MGS vs unaugmented MGS separation on inconsistent least squares (`r=1e-4`), scale-relative rank thresholds, and measured `np.linalg.cond(A)` annotations.",
+      "references": [
+        "https://github.com/fastai/numerical-linear-algebra/blob/master/nbs/8.%20Implementing%20QR%20Factorization.ipynb",
+        "https://github.com/tensorflow/probability/blob/master/tensorflow_probability/python/math/gram_schmidt.py",
+        "https://github.com/alectois/QR-factorization-methods-comparison",
+        "https://github.com/denizd1/numethods"
+      ],
+      "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "verified_v1_and_v2_matplotlib_png",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Removed silent SVD fallback in Normal Eq (honest NaN + `Chol FAIL` annotation); added Björck Augmented MGS (`[A|b]`) alongside Unaugmented MGS (`Qᵀb`); matched `r=1e-4` residual across regimes and κ-sweep; fixed scale-relative thresholds for `1e-16` matrices and `m<n` guard; added measured κ labels, ±SD bands, ε_mach line, and O(κε)/O(κ²εr) reference slopes.",
+      "dir": "lstsq-normal-eq-vs-cgs-vs-mgs-vs-householder-qr-bench--g31u--p03",
+      "path": "projects/lstsq-normal-eq-vs-cgs-vs-mgs-vs-householder-qr-bench--g31u--p03",
+      "review_summary": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P04",
+      "slug": "rowaction-kaczmarz-vs-rk-vs-block-vs-cimmino-bench--g31u--p04",
+      "name": "Row-Action Projection Solvers Benchmark (Cyclic vs Randomized vs Block Kaczmarz vs Relaxed Cimmino)",
+      "title": "Row-Action Projection Solvers Benchmark (Cyclic vs Randomized vs Block Kaczmarz vs Relaxed Cimmino)",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/benchmark.py",
+      "summary": "Multi-seed benchmark comparing Cyclic Kaczmarz, Strohmer-Vershynin Randomized Kaczmarz, Block Kaczmarz (b=8), and spectrally calibrated Relaxed Cimmino across Gaussian i.i.d., Coherent Rows, Heterogeneous Row Norms (10⁸ range), and Noisy Inconsistent systems.",
+      "core_mechanism": "Spectrally calibrated Relaxed Cimmino (`ω=1.8/λ_max(P)`), full-partition Block Kaczmarz with scale-relative ridge regularization, scale-relative zero-row masking, minimum-norm `x_LS` ground truth with noise-floor reporting, and multi-seed block-size trade-off curves.",
+      "references": [
+        "https://github.com/EdwinYang7/kaczmarz-plusplus",
+        "https://github.com/A2R-Lab/TAG-K",
+        "https://github.com/eepperly/Randomized-Kaczmarz-with-Tail-Averaging"
+      ],
+      "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "verified_v1_and_v2_matplotlib_png",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Spectrally calibrated Relaxed Cimmino (now converges in 53.7 sweeps on Gaussian & Hetero instead of 0% in V1) and masked near-zero rows; fixed Block Kaczmarz to include final partial block and trace-scaled ridge; switched noisy ground truth to `x_LS` with noise floor `0.0068`; added combined twin-axis legend, 0-based y-axis, exact x-ticks, cap=200/DNC markers, and ±SD error bars.",
+      "dir": "rowaction-kaczmarz-vs-rk-vs-block-vs-cimmino-bench--g31u--p04",
+      "path": "projects/rowaction-kaczmarz-vs-rk-vs-block-vs-cimmino-bench--g31u--p04",
+      "review_summary": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P05",
+      "slug": "docmost-env-compose-mime-xss-secret-security-auditor--g31u--p05",
+      "name": "Docmost Docker Compose & .env Offline Security Auditor (CVE-2026-33193 / GHSL-2026-052)",
+      "title": "Docmost Docker Compose & .env Offline Security Auditor (CVE-2026-33193 / GHSL-2026-052)",
+      "category": "C",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/auditor.py",
+      "summary": "Offline static auditor for Docmost self-hosted Docker Compose/.env deployments targeting CVE-2026-33193 (<= v0.25.3 stored XSS via MIME-type spoofing), APP_SECRET entropy, plaintext APP_URL, upload-limit DoS, and container/network hardening with SARIF 2.1.0 output.",
+      "core_mechanism": "Zero-dependency Compose/.env parser with inline-comment stripping, `${VAR}` expansion, long-syntax ports/volumes, Shannon entropy secret auditing, unit-aware `FILE_UPLOAD_SIZE_LIMIT` parsing, and CI `--fail-on` exit codes.",
+      "references": [
+        "https://securitylab.github.com/advisories/GHSL-2026-052_docmost/",
+        "https://github.com/docmost/docmost",
+        "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+      ],
+      "reviewers": "1 independent Security Red-Team reviewer (R4)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_sarif",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Blocked all R4 bypasses: inline `#` comment stripping, `${VAR}` image expansion, digest-only pin support, flow/long-syntax ports & volumes, `privileged: true` (CTR-003) & `cap_add` (CTR-004), Shannon entropy secret check, and numeric `kb/mb/gb/tb` upload-limit parsing decoupled from telemetry.",
+      "dir": "docmost-env-compose-mime-xss-secret-security-auditor--g31u--p05",
+      "path": "projects/docmost-env-compose-mime-xss-secret-security-auditor--g31u--p05",
+      "review_summary": "1 independent Security Red-Team reviewer (R4)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P06",
+      "slug": "karakeep-env-compose-oauth-secret-crawler-security-auditor--g31u--p06",
+      "name": "Karakeep Docker Compose & .env Offline Security Auditor (CVE-2026-75774 / GHSA-g3wj-5278-jq3m)",
+      "title": "Karakeep Docker Compose & .env Offline Security Auditor (CVE-2026-75774 / GHSA-g3wj-5278-jq3m)",
+      "category": "C",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/auditor.py",
+      "summary": "Offline static security auditor for Karakeep self-hosted deployments covering CVE-2026-75774 (<= v0.32.0 OAuth Sign-In improper authentication), NEXTAUTH_SECRET entropy, open signups, dangerous OAuth email account linking, and crawler internal-hostname SSRF exposure.",
+      "core_mechanism": "Hardened Compose/.env static analyzer with SARIF 2.1.0 reporting, truthy-boolean normalization (`true/1/yes`), independent `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` SSRF detection, and container privilege checks.",
+      "references": [
+        "https://github.com/advisories/ghsa-g3wj-5278-jq3m",
+        "https://github.com/karakeep-app/karakeep",
+        "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+      ],
+      "reviewers": "1 independent Security Red-Team reviewer (R4)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_sarif",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Decoupled `SSRF-001` (`CRAWLER_ALLOWED_INTERNAL_HOSTNAMES`) from adblocker flag; normalized truthy values (`1`/`yes`/`true`) with inline-comment stripping; added repeating-pattern/Shannon entropy secret check, `nightly`/`dev` floating tag detection, and long-syntax port/volume parsing.",
+      "dir": "karakeep-env-compose-oauth-secret-crawler-security-auditor--g31u--p06",
+      "path": "projects/karakeep-env-compose-oauth-secret-crawler-security-auditor--g31u--p06",
+      "review_summary": "1 independent Security Red-Team reviewer (R4)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P07",
+      "slug": "infisical-env-compose-sso-encryption-secret-security-auditor--g31u--p07",
+      "name": "Infisical Docker Compose & .env Offline Security Auditor (CVE-2026-158560 / GHSA-mqcr-52qj-hhv9)",
+      "title": "Infisical Docker Compose & .env Offline Security Auditor (CVE-2026-158560 / GHSA-mqcr-52qj-hhv9)",
+      "category": "C",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/auditor.py",
+      "summary": "Offline static security auditor for Infisical self-hosted deployments covering CVE-2026-158560 (<= v0.161.0 `oauth2Login` improper authentication, fixed in 0.161.1), strict hex ENCRYPTION_KEY & AUTH_SECRET validation, plaintext SITE_URL, and container hardening.",
+      "core_mechanism": "Static Compose/.env auditor enforcing strict 32/64-char hex `ENCRYPTION_KEY` format + Shannon entropy, digest-pin awareness, IPv6 loopback range handling, and SARIF 2.1.0 CI gating.",
+      "references": [
+        "https://github.com/advisories/GHSA-mqcr-52qj-hhv9",
+        "https://github.com/infisical/infisical",
+        "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+      ],
+      "reviewers": "1 independent Security Red-Team reviewer (R4)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_sarif",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added strict hex (`^[0-9a-fA-F]{32|64}$`) + Shannon entropy validation on `ENCRYPTION_KEY`; fixed `@sha256:` digest-only false positive and `[::1]:8080-8081:8080-8081` IPv6 port-range false positive; added inline-comment stripping and `privileged`/`cap_add` checks.",
+      "dir": "infisical-env-compose-sso-encryption-secret-security-auditor--g31u--p07",
+      "path": "projects/infisical-env-compose-sso-encryption-secret-security-auditor--g31u--p07",
+      "review_summary": "1 independent Security Red-Team reviewer (R4)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P08",
+      "slug": "memos-env-compose-privilege-token-cors-security-auditor--g31u--p08",
+      "name": "Memos Docker Compose & .env Offline Security Auditor (CVE-2026-6634 / GHSA-gqp3-hfc3-8q54)",
+      "title": "Memos Docker Compose & .env Offline Security Auditor (CVE-2026-6634 / GHSA-gqp3-hfc3-8q54)",
+      "category": "C",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/auditor.py",
+      "summary": "Offline static security auditor for Memos self-hosted deployments covering CVE-2026-6634 (<= v0.22.1 `UpdateInstanceSetting` improper authorization), `MEMOS_MODE` dev/demo exposure, public workspace flags, URL-decoded `MEMOS_DSN` TLS downgrade (`disable/allow/prefer`), and container hardening.",
+      "core_mechanism": "URL-decoding + query-parameter DSN analyzer (`sslmode=disable/allow/prefer`), truthy boolean parsing, inline-comment stripping, and SARIF 2.1.0 CI exit-code gating.",
+      "references": [
+        "https://github.com/advisories/GHSA-gqp3-hfc3-8q54",
+        "https://github.com/usememos/memos",
+        "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+      ],
+      "reviewers": "1 independent Security Red-Team reviewer (R4)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_sarif",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added `unquote()` + `parse_qs()` on `MEMOS_DSN` catching URL-encoded `sslmode%3Ddisable`, `allow`, and `prefer`; normalized `MEMOS_PUBLIC=1/yes/true`; stripped inline `#` comments on `MEMOS_MODE` and `network_mode: host`; added `privileged`/`cap_add` checks.",
+      "dir": "memos-env-compose-privilege-token-cors-security-auditor--g31u--p08",
+      "path": "projects/memos-env-compose-privilege-token-cors-security-auditor--g31u--p08",
+      "review_summary": "1 independent Security Red-Team reviewer (R4)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P09",
+      "slug": "actual-budget-env-compose-openid-password-tls-security-auditor--g31u--p09",
+      "name": "Actual Budget Docker Compose & .env Offline Security Auditor (CVE-2026-33318 / GHSA-prp4-2f49-fcgp)",
+      "title": "Actual Budget Docker Compose & .env Offline Security Auditor (CVE-2026-33318 / GHSA-prp4-2f49-fcgp)",
+      "category": "C",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/auditor.py",
+      "summary": "Offline static security auditor for Actual Budget self-hosted servers covering CVE-2026-33318 (< 26.4.0 OpenID privilege escalation via `/account/change-password`), omitted/password-inclusive `ACTUAL_ALLOWED_LOGIN_METHODS`, wildcard IPv4/IPv6 `ACTUAL_TRUSTED_PROXIES`, and plaintext public binds.",
+      "core_mechanism": "Default-aware OpenID fallback auditor, comma-separated IPv4/IPv6 wildcard proxy parser (`*`, `0.0.0.0/0`, `::/0`), default/IPv6 public bind TLS check, and SARIF 2.1.0 output.",
+      "references": [
+        "https://github.com/advisories/ghsa-prp4-2f49-fcgp",
+        "https://github.com/actualbudget/actual",
+        "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+      ],
+      "reviewers": "1 independent Security Red-Team reviewer (R4)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_sarif",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Fixed `AUTH-001` to flag omitted or empty `ACTUAL_ALLOWED_LOGIN_METHODS` when `ACTUAL_LOGIN_METHOD=openid`; fixed `NET-003` to inspect comma-separated proxy lists and `::/0`; fixed `TLS-001` to catch `ACTUAL_HOSTNAME=::` or unset default public bind; updated hardened example.",
+      "dir": "actual-budget-env-compose-openid-password-tls-security-auditor--g31u--p09",
+      "path": "projects/actual-budget-env-compose-openid-password-tls-security-auditor--g31u--p09",
+      "review_summary": "1 independent Security Red-Team reviewer (R4)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P10",
+      "slug": "duffing-vanderpol-limit-cycle-poincare-sandbox--g31u--p10",
+      "name": "Duffing & Van der Pol Phase-Portrait + Poincaré Section Sandbox",
+      "title": "Duffing & Van der Pol Phase-Portrait + Poincaré Section Sandbox",
+      "category": "B",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "web/index.html",
+      "summary": "Interactive RK4 nonlinear-oscillator sandbox and Python numerical engine for forced Duffing chaos and Van der Pol limit cycles with exact linearly interpolated Poincaré stroboscopic sections.",
+      "core_mechanism": "4th-order Runge-Kutta integrator with exact `t = k·T` linear interpolation (zero stroboscopic phase drift), parameter validation (`omega > 0`, `dt > 0`), and dual-canvas phase-portrait + waveform Web UI overlaying amber Poincaré points.",
+      "references": [
+        "https://github.com/vkulkar/Duffing",
+        "https://github.com/dynamicslab/modified-SINDy/blob/master/ReadMe.md",
+        "https://github.com/MichaelMillerCSU/Koopman-online-updated-MPC"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "blocked_by_sandbox_chromium_zygote_verified_node_check_and_unittest",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added `omega > 0` and `dt > 0` validation; replaced integer-step rounding with exact `t = k·T` linear interpolation for Poincaré sections; upgraded Web UI to render live Poincaré points and expose `delta` & `omega` sliders.",
+      "dir": "duffing-vanderpol-limit-cycle-poincare-sandbox--g31u--p10",
+      "path": "projects/duffing-vanderpol-limit-cycle-poincare-sandbox--g31u--p10",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P11",
+      "slug": "tapa-wall-clue-connectivity-csp-solver-studio--g31u--p11",
+      "name": "Tapa Wall-Clue & Connectivity CSP Solver Studio",
+      "title": "Tapa Wall-Clue & Connectivity CSP Solver Studio",
+      "category": "A",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "web/index.html",
+      "summary": "Backtracking CSP solver and interactive browser puzzle studio for Tapa logic puzzles enforcing cyclic 8-neighbor run clues, no-2×2 black squares, and single 4-connected black wall topology.",
+      "core_mechanism": "Incremental CSP pruning (total count, max contiguous run length, bounded completed-run count, 2×2 ban, optimistic connectivity) paired with a full-validation browser studio.",
+      "references": [
+        "https://github.com/sabo2/pzprjs",
+        "https://github.com/mstang107/noq",
+        "https://github.com/mrwright/z3-puzzle-solvers"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "blocked_by_sandbox_chromium_zygote_verified_node_check_and_unittest",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added strict clue validation (`0..8`, no mixed `(0, x)`, sum+gaps<=8); strengthened `partial_clue_ok` with max-run and completed-run pruning; upgraded Web UI `checkBoard()` to validate all cyclic clues and 4-connected black wall connectivity.",
+      "dir": "tapa-wall-clue-connectivity-csp-solver-studio--g31u--p11",
+      "path": "projects/tapa-wall-clue-connectivity-csp-solver-studio--g31u--p11",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P12",
+      "slug": "moire-quasicrystal-wave-interference-loom--g31u--p12",
+      "name": "Moiré & Quasicrystal Wave-Interference Pattern Loom",
+      "title": "Moiré & Quasicrystal Wave-Interference Pattern Loom",
+      "category": "B",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "web/index.html",
+      "summary": "Interactive 2D plane-wave interference synthesizer for N-fold quasicrystals and twisted bilayer moiré superlattices with parity-accurate wavevector geometry, frequency/phase controls, and PNG export.",
+      "core_mechanism": "Parity-aware wavevector angles (`2πk/N` for odd N, `πk/N` for even N), symmetric `[-π, π]` sampling grid matching `np.linspace`, and real-time canvas rendering with one-click PNG export.",
+      "references": [
+        "https://github.com/TAdeJong/moire-lattice-generator",
+        "https://github.com/rehanguha/Quasicrystal-Pattern-Python",
+        "https://github.com/makeyourownmaker/QuasicrystalGifs"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "blocked_by_sandbox_chromium_zygote_verified_node_check_and_unittest",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Fixed odd/even rotational symmetry parity (`2πk/N` vs `πk/N`); wired `phase` and input validation into `moire_bilayer_field`; aligned Web UI to symmetric `[-π, π]` grid with frequency/phase sliders and PNG canvas export.",
+      "dir": "moire-quasicrystal-wave-interference-loom--g31u--p12",
+      "path": "projects/moire-quasicrystal-wave-interference-loom--g31u--p12",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P13",
+      "slug": "polygon-boolean-greiner-hormann-clipping-inspector--g31u--p13",
+      "name": "Greiner-Hormann Polygon Boolean Clipping Inspector",
+      "title": "Greiner-Hormann Polygon Boolean Clipping Inspector",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "web/index.html",
+      "summary": "Python and live browser-JS implementation of Greiner-Hormann polygon boolean operations (Intersection, Union, Difference) with symbolic degeneracy handling and interactive draggable polygon inspection.",
+      "core_mechanism": "Doubly-linked intersection-node ring traversal with boundary-aware point-in-polygon testing, deterministic micro-perturbation on collinear/vertex-on-edge degeneracies, and live JS clipping with real-time area readout.",
+      "references": [
+        "https://github.com/w8r/GreinerHormann",
+        "https://github.com/tcql/greiner-hormann",
+        "https://github.com/Fribur/FosterHormannPopaClipping"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "blocked_by_sandbox_chromium_zygote_verified_node_check_and_unittest",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added boundary-aware `point_in_polygon` and deterministic micro-perturbation fixing collinear overlapping squares (exact area 2.0) and vertex-on-edge cases; ported live Greiner-Hormann boolean clipping (`∩`, `∪`, `\\`) and area readout into `web/app.js`.",
+      "dir": "polygon-boolean-greiner-hormann-clipping-inspector--g31u--p13",
+      "path": "projects/polygon-boolean-greiner-hormann-clipping-inspector--g31u--p13",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P14",
+      "slug": "agglomerative-ward-linkage-dendrogram-engine--g31u--p14",
+      "name": "Agglomerative Hierarchical Clustering Engine (Lance-Williams Single/Complete/Average/Ward)",
+      "title": "Agglomerative Hierarchical Clustering Engine (Lance-Williams Single/Complete/Average/Ward)",
+      "category": "D",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/agglomerative.py",
+      "summary": "Pure-NumPy Lance-Williams agglomerative clustering engine supporting Single, Complete, Average, and Ward linkage with exact SciPy-parity merge heights, dendrogram cutting, and strict input guards.",
+      "core_mechanism": "Lance-Williams distance recurrence across active cluster pairs with canonical `(dist, i, j)` tie-breaking, 2D/finite input validation, and `cut_tree(Z, k)` cluster extraction.",
+      "references": [
+        "https://github.com/Pranav123221/Agglomerative-Hierarchical-Clustering",
+        "https://github.com/mikekestemont/HAC-python/blob/master/HACluster/linkage.py",
+        "https://github.com/learn-co-curriculum/dsc-hierarchical-agglomerative-clustering-codealong"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_engine",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Added strict 2D shape, `n >= 2`, and `np.isfinite` (`NaN`/`Inf`) validation; switched tie-breaking to canonical `(dist, i, j)` order matching SciPy.",
+      "dir": "agglomerative-ward-linkage-dendrogram-engine--g31u--p14",
+      "path": "projects/agglomerative-ward-linkage-dendrogram-engine--g31u--p14",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P15",
+      "slug": "bplustree-paged-wal-range-index-engine--g31u--p15",
+      "name": "Paged B+Tree Range-Index & Write-Ahead Log (WAL) Engine",
+      "title": "Paged B+Tree Range-Index & Write-Ahead Log (WAL) Engine",
+      "category": "G",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/bplustree.py",
+      "summary": "Ordered B+Tree storage engine with leaf-chain range scans, sibling borrow/merge delete rebalancing, append-only fsynced Write-Ahead Log (WAL) crash recovery, typed key persistence, and atomic checkpoints.",
+      "core_mechanism": "Balanced B+Tree with bottom-up internal rebalancing (zero empty leaves after bulk deletes), `.wal` replay on startup, persisted tree `order` restoration, and `mkstemp` + `os.fsync` + `os.replace` atomic flushes.",
+      "references": [
+        "https://github.com/NicolasLM/bplustree",
+        "https://gist.github.com/savarin/69acd246302567395f65ad6b97ee503d",
+        "https://github.com/vijaivir/B-Plus-Tree"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_engine",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Implemented leaf borrow/merge + bottom-up internal rebalancing (0 empty leaves after bulk deletes); added append-only fsynced `.wal` replay, typed key serialization, persisted `order` restoration on reload, and unique `mkstemp` + `fsync` atomic flush.",
+      "dir": "bplustree-paged-wal-range-index-engine--g31u--p15",
+      "path": "projects/bplustree-paged-wal-range-index-engine--g31u--p15",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
+    },
+    {
+      "batch_id": "20261231-g31u",
+      "slot": "P16",
+      "slug": "mqtt5-binary-wire-codec-topic-trie-engine--g31u--p16",
+      "name": "MQTT 5.0 Binary Wire Codec & Topic-Filter Trie Engine",
+      "title": "MQTT 5.0 Binary Wire Codec & Topic-Filter Trie Engine",
+      "category": "G",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "stage": "V3",
+      "status": "completed_local_pending_remote_push",
+      "entry_point": "src/mqtt5.py",
+      "summary": "Zero-dependency MQTT 5.0 binary wire codec (Variable Byte Integers, PUBLISH frames, multi-value User Properties, standard properties) and §4.7 Topic-Filter Trie (`+`, `#`, `$SYS` isolation).",
+      "core_mechanism": "Strict MQTT 5.0 protocol validator rejecting QoS=3, QoS=0 DUP=1, empty/wildcard PUBLISH topics, and non-canonical varints, while supporting duplicate User Properties (`List[Tuple[str, str]]`) and standard properties (`0x01/0x02/0x03/0x08/0x09/0x26`).",
+      "references": [
+        "https://github.com/empicano/mqtt5",
+        "https://github.com/edusporto/lean-mqtt",
+        "https://github.com/faststream-community/zMQTT"
+      ],
+      "reviewers": "1 independent Systems & Interactive QA reviewer (R5)",
+      "verification": {
+        "unit_tests": "passed",
+        "visual_check": "not_applicable_cli_engine",
+        "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+      },
+      "v2_remediation_highlights": "Rejected reserved QoS=3, QoS=0 DUP=1, empty/wildcard PUBLISH topics, empty topic filters, and non-canonical varints; added strict bounds checks; changed `user_properties` to `List[Tuple[str, str]]` preserving duplicate keys; added standard properties `0x01`, `0x02`, `0x03`, `0x08`, `0x09`.",
+      "dir": "mqtt5-binary-wire-codec-topic-trie-engine--g31u--p16",
+      "path": "projects/mqtt5-binary-wire-codec-topic-trie-engine--g31u--p16",
+      "review_summary": "1 independent Systems & Interactive QA reviewer (R5)"
     }
   ]
 }
