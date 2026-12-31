@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Rulkov (2001) 二维混沌爆发神经元映射与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f472b6; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Rulkov (2001) 二维混沌爆发神经元映射与 Lyapunov 实验室</h1>
+<div class="sub">离散快慢映射：xₙ₊₁ = α/(1+xₙ²) + yₙ，yₙ₊₁ = yₙ − μ(xₙ + 1 − σ)（μ=0.001, σ=−0.1，实时计算 Jacobian 最大 Lyapunov 指数）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="440"></canvas>
+  <div class="panel">
+    <button onclick="setA(4.1)">混沌爆发 α = 4.1</button>
+    <button onclick="setA(4.3)">经典混沌 α = 4.3</button>
+    <button onclick="setA(4.5)">强混沌 α = 4.5</button>
+    <label>非线性增益 α: <span id="va">4.30</span></label>
+    <input id="sa" type="range" min="3.8" max="4.7" step="0.05" value="4.3">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function runRulkov(alpha) {
+  let x = -1.0, y = -3.0, vx = 1.0, vy = 0.0, lyap = 0;
+  const mu = 0.001, sigma = -0.1, burn = 2000, steps = 6000, xs = [];
+  let xmin = 1e9, xmax = -1e9;
+  for (let i = 0; i < burn + steps; i++) {
+    const den = 1 + x * x;
+    const j11 = -2 * alpha * x / (den * den);
+    const nvx = j11 * vx + vy, nvy = -mu * vx + vy;
+    const norm = Math.hypot(nvx, nvy);
+    if (norm > 0) { vx = nvx / norm; vy = nvy / norm; }
+    if (i >= burn && norm > 0) {
+      lyap += Math.log(norm);
+      if (x < xmin) xmin = x; if (x > xmax) xmax = x;
+      if (xs.length < 1500) xs.push(x);
+    }
+    const xn = alpha / den + y, yn = y - mu * (x + 1 - sigma);
+    x = xn; y = yn;
+  }
+  return { l1: lyap / steps, xmin, xmax, xs };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sa = document.getElementById('sa');
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const alpha = parseFloat(sa.value);
+  document.getElementById('va').textContent = alpha.toFixed(2);
+  const { l1, xmin, xmax, xs } = runRulkov(alpha);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.2; ctx.beginPath();
+  xs.forEach((x, i) => {
+    const px = 20 + (i / xs.length) * (cv.width - 40);
+    const py = cv.height - 40 - ((x + 4.0) / 6.0) * (cv.height - 80);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  document.getElementById('met').textContent = `α = ${alpha.toFixed(2)}
+最大 Lyapunov λ₁ = ${l1 >= 0 ? '+' : ''}${l1.toFixed(5)}
+膜电位 x ∈ [${xmin.toFixed(3)}, ${xmax.toFixed(3)}]
+动力学状态: ${l1 > 0.02 ? '混沌爆发 (Chaotic)' : '周期/准周期'}`;
+}
+sa.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

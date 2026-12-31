@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Oregonator (1974) B-Z 化学振荡器刚性极限环与相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Oregonator (1974) B-Z 化学振荡器刚性极限环与相空间实验室</h1>
+<div class="sub">无量纲三维 FKN 方程：ε·du/dt = qv − uv + u(1−u), ε'·dv/dt = −qv − uv + fw, dw/dt = u − w（ε=0.04, ε'=0.01, q=0.002）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <button onclick="setF(0.8)">化学计量 f = 0.8</button>
+    <button onclick="setF(1.0)">经典振荡 f = 1.0</button>
+    <button onclick="setF(1.4)">高幅极限环 f = 1.4</button>
+    <label>化学计量参数 f: <span id="vf">1.00</span></label>
+    <input id="sf" type="range" min="0.6" max="1.6" step="0.05" value="1.0">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(u, v, w, f) {
+  const eps = 0.04, epsp = 0.01, q = 0.002;
+  return [(q*v - u*v + u*(1-u))/eps, (-q*v - u*v + f*w)/epsp, u - w];
+}
+function simulate(f) {
+  let u = 0.2, v = 0.2, w = 0.2;
+  const dt = 0.002, pts = [];
+  let umin = 1e9, umax = -1e9;
+  for (let i = 0; i < 12000; i++) {
+    const k1 = deriv(u, v, w, f);
+    const k2 = deriv(u+0.5*dt*k1[0], v+0.5*dt*k1[1], w+0.5*dt*k1[2], f);
+    const k3 = deriv(u+0.5*dt*k2[0], v+0.5*dt*k2[1], w+0.5*dt*k2[2], f);
+    const k4 = deriv(u+dt*k3[0], v+dt*k3[1], w+dt*k3[2], f);
+    u += dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6;
+    v += dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
+    w += dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6;
+    if (i >= 4000) {
+      if (u < umin) umin = u; if (u > umax) umax = u;
+      if (i % 2 === 0) pts.push([u, w]);
+    }
+  }
+  return { pts, umin, umax };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sf = document.getElementById('sf');
+function setF(v) { sf.value = v; draw(); }
+function draw() {
+  const f = parseFloat(sf.value);
+  document.getElementById('vf').textContent = f.toFixed(2);
+  const { pts, umin, umax } = simulate(f);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.6; ctx.beginPath();
+  pts.forEach(([u, w], i) => {
+    const px = 40 + u * 500, py = cv.height - 40 - w * 420;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  document.getElementById('met').textContent = `f = ${f.toFixed(2)}
+u_min = ${umin.toFixed(5)}
+u_max = ${umax.toFixed(5)}
+振幅 Δu = ${(umax-umin).toFixed(5)}
+相空间投影: (u, w)`;
+}
+sf.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
