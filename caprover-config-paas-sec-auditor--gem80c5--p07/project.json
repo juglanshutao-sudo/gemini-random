@@ -1,0 +1,47 @@
+{
+  "slot": "P07",
+  "project_id": "caprover-config-paas-sec-auditor--gem80c5--p07",
+  "batch_id": "20270101-gem-80c5",
+  "name": "CapRover 自托管 PaaS 配置静态安全审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "零依赖 Python CLI 静态安全审计器，覆盖 7 条 CapRover PaaS 核心安全规则（CPR-001~007），检测默认管理员密码 captain42、未强制 HTTPS、缺失自定义域名 SSL 及非加密远程镜像仓库。",
+  "entry": "audit_caprover.py",
+  "references": [
+    {
+      "title": "CapRover Official Documentation — Security & HTTPS",
+      "url": "https://caprover.com/docs/get-started.html"
+    },
+    {
+      "title": "CapRover GitHub Repository — Server Configuration",
+      "url": "https://github.com/caprover/caprover"
+    },
+    {
+      "title": "CIS Docker Benchmark Security Recommendations",
+      "url": "https://www.cisecurity.org/benchmark/docker"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 审阅结论 PASS_WITH_MINOR → V3 已修复 defaultPassword/captainPassword 空值回退并对省略协议头的非 HTTPS 远程镜像仓库告警，自测全过（insecure=7, hardened=0）。"
+    }
+  ],
+  "demand_evidence": "CapRover 自托管 PaaS 管理端拥有宿主机 Docker Socket 控制权；沿用默认密码 captain42、未开启 forceSsl、缺失自定义域名 HTTPS 或配置非加密私有镜像仓库将直接导致容器逃逸与整机沦陷。"
+}

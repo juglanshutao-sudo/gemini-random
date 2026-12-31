@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Mosaic 4×4 3×3邻域涂黑谜题实验室</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; margin: 14px 0; }
+  .cell { width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 700; border-radius: 8px; cursor: pointer; background: #e2e8f0; color: #0f172a; user-select: none; }
+  .cell.black { background: #1e293b; color: #38bdf8; border: 2px solid #38bdf8; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; margin: 0 4px; cursor: pointer; }
+  #st { margin-top: 8px; font-weight: 600; color: #34d399; }
+</style></head>
+<body>
+<h1>Mosaic (Fill-a-Pix) 4×4 涂黑计数谜题实验室</h1>
+<p>数字表示以该格为中心的 3×3 邻域（含自身）内黑格总数；所有关卡经 2¹⁶ 全空间穷举验证唯一解。</p>
+<div><button onclick="load(0)">关卡 MS-1</button><button onclick="load(1)">关卡 MS-2</button><button onclick="reset()">清空</button></div>
+<div class="grid" id="grid"></div>
+<div id="st"></div>
+<script>
+const PUZZLES = [{"id": "MS-1", "clues": [[1, 1, 6], [1, 2, 5], [1, 3, 4], [2, 1, 5], [2, 2, 6], [3, 1, 3], [3, 2, 3], [3, 3, 2]]}, {"id": "MS-2", "clues": [[1, 1, 4], [1, 2, 5], [1, 3, 3], [2, 1, 5], [2, 2, 4], [2, 3, 3], [3, 1, 3], [3, 2, 3], [3, 3, 2]]}];
+let cur = 0, board = new Array(16).fill(0);
+function checkBoard(puz, b) {
+  for (const [r, c, target] of puz.clues) {
+    let cnt = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && b[nr * 4 + nc]) cnt++;
+    }
+    if (cnt !== target) return `线索 (${r+1},${c+1}) 期望 ${target}，当前 ${cnt}`;
+  }
+  return "OK";
+}
+function load(i) { cur = i; board = new Array(16).fill(0); render(); }
+function reset() { board = new Array(16).fill(0); render(); }
+function render() {
+  const g = document.getElementById('grid'); g.innerHTML = '';
+  const cmap = new Map(PUZZLES[cur].clues.map(([r, c, v]) => [r * 4 + c, v]));
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('div');
+    d.className = 'cell' + (board[i] ? ' black' : '');
+    d.textContent = cmap.has(i) ? cmap.get(i) : '';
+    d.onclick = () => { board[i] ^= 1; render(); };
+    g.appendChild(d);
+  }
+  const msg = checkBoard(PUZZLES[cur], board);
+  document.getElementById('st').textContent = msg === "OK" ? "✓ 全部线索满足（唯一解通关）" : msg;
+}
+load(0);
+</script></body></html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P11",
+  "project_id": "floyd-brent-nivasch-cycle-detect-lab--gem80c5--p11",
+  "batch_id": "20270101-gem-80c5",
+  "name": "Floyd / Brent / Nivasch / Hash-Set 迭代函数判圈算法多负载探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "status": "已完成",
+  "summary": "12 种子×25 试验可复现判圈对照实验，官方结论「成立」：在长尾短圈（Floyd 5581.2 vs Brent 3955.8 vs Nivasch 3390.2, t(B-F)=-107.96）、短尾长圈（4473.8 vs 3971.7 vs 2847.3, t(B-F)=-34.76）及SplitMix64 随机映射生日图（2314.7 vs 1783.2 vs 1583.5, t(B-F)=-19.17）中全部显著成立且 100% 精确恢复 (μ, λ)。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Brent (1980) — An Improved Monte Carlo Factorization Algorithm (BIT Numerical Mathematics)",
+      "url": "https://maths-people.anu.edu.au/~brent/pd/rpb051i.pdf"
+    },
+    {
+      "title": "Nivasch (2004) — Cycle Detection Using a Stack (Information Processing Letters)",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0020019004000377"
+    },
+    {
+      "title": "Flajolet & Odlyzko (1990) — Random Mapping Statistics (EUROCRYPT)",
+      "url": "https://algo.inria.fr/flajolet/Publications/FlOd90.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）指出二次多项式映射退化为全周期置换的问题 → V3 已替换为 64-bit SplitMix64 混合哈希随机映射并修正 (μ+λ) 文档说明，重跑验证三负载全部显著成立（verdict=成立），图表视觉复检无重叠。"
+    }
+  ],
+  "hypothesis": "假设 H1–H3：在长尾短圈、短尾长圈及 64-bit SplitMix64 随机映射生日图（M=200,000）三类负载（12 种子×25 试验）上，Brent 算法在 f(x) 求值次数上显著少于 Floyd，Nivasch O(log n) 栈算法在保持次线性空间的同时进一步显著少于 Brent，且全部算法精确恢复真实 (μ, λ)。",
+  "failure_criteria": "若任一负载下 12 种子配对 t 检验（df=11, t_crit=2.201）未达到 Brent < Floyd 或 Nivasch < Brent 显著差异，或存在任意 (μ, λ) 恢复误差，则假设降级为部分成立或已否证。"
+}

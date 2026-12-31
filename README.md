@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1264 / 1264，探索 316，真实需求 396）
+## 作品总览（已完成 1280 / 1280，探索 320，真实需求 401）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1275,3 +1275,19 @@
 | P14 | `4D 磁通控制平滑忆阻蔡氏电路 (Smooth Cubic Memristive Chua) 混沌实验室` | D () | 常规 | V0 | 已完成 | 1 | `memristor-chua-hyperchaos-lab--gem79b4--p14/` |
 | P15 | `Ford-Fulkerson (DFS) vs Edmonds-Karp (BFS) vs Dinic 最大流算法探索评测` | E () | 探索 | V0 | 已完成 | 3 | `ford-fulkerson-dfs-vs-edmonds-karp-dinic-lab--gem79b4--p15/` |
 | P16 | `Sleator-Tarjan Link-Cut Tree (动态森林 Splay 树) 零依赖引擎` | F () | 常规 | V0 | 已完成 | 1 | `link-cut-splay-tree-engine--gem79b4--p16/` |
+| P01 | `斜环索线 (Oblique Strophoid) 三次代数曲线交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `oblique-strophoid-cubic-studio--gem80c5--p01/` |
+| P02 | `帕斯卡蜗线三等分角线 (Limaçon Trisectrix, r = a(1+2cosθ)) 极坐标工作室` | A () | 常规 | V0 | 已完成 | 1 | `limacon-trisectrix-polar-studio--gem80c5--p02/` |
+| P03 | `Mosaic (扫雷涂黑) 4×4 唯一解逻辑谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `mosaic-4x4-clue-fill-puzzle-lab--gem80c5--p03/` |
+| P04 | `Thermo Sudoku (温度计 4×4 拉丁方数独) 唯一解谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `thermo-4x4-latin-sudoku-puzzle-lab--gem80c5--p04/` |
+| P05 | `Matrix Conduit 服务器 conduit.toml 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `matrix-conduit-toml-sec-auditor--gem80c5--p05/` |
+| P06 | `Standard Notes 自托管同步服务 .env 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `standardnotes-env-sync-sec-auditor--gem80c5--p06/` |
+| P07 | `CapRover 自托管 PaaS 配置静态安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `caprover-config-paas-sec-auditor--gem80c5--p07/` |
+| P08 | `OAuth 2.0 Rich Authorization Requests (RFC 9396) authorization_details 调试审计器` | C () | 需求 | V0 | 已完成 | 1 | `rar-rfc9396-oauth-authdetails-debugger--gem80c5--p08/` |
+| P09 | `FitzHugh-Nagumo (FHN) 可兴奋神经膜电位二维相平面动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `fitzhugh-nagumo-excitable-phase-lab--gem80c5--p09/` |
+| P10 | `Element Web Matrix 客户端 config.json 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `element-web-config-matrix-sec-auditor--gem80c5--p10/` |
+| P11 | `Floyd / Brent / Nivasch / Hash-Set 迭代函数判圈算法多负载探索评测` | D () | 探索 | V0 | 已完成 | 3 | `floyd-brent-nivasch-cycle-detect-lab--gem80c5--p11/` |
+| P12 | `Splay Tree vs AVL / Randomized Treap / Plain BST 局部性访问探索评测` | D () | 探索 | V0 | 已完成 | 3 | `splay-vs-avl-treap-bst-access-lab--gem80c5--p12/` |
+| P13 | `FastCDC (Gear) vs Rabin CDC / Fixed-1KB / Fixed-4KB 去重切块探索评测` | D () | 探索 | V0 | 已完成 | 3 | `fastcdc-vs-rabin-fixed-chunking-dedup-lab--gem80c5--p13/` |
+| P14 | `Kuramoto 耦合振子群体同步相变 (K_c = √(8/π)) 交互动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `kuramoto-coupled-oscillator-sync-lab--gem80c5--p14/` |
+| P15 | `PageRank Gauss-Seidel vs SOR / Aitken Δ² / Power 迭代收敛探索评测` | D () | 探索 | V0 | 已完成 | 3 | `pagerank-gauss-seidel-vs-power-aitken-lab--gem80c5--p15/` |
+| P16 | `隐式树堆 (Implicit Treap) 延迟反转/区间求和 Rope 序列引擎` | E () | 常规 | V0 | 已完成 | 1 | `implicit-treap-rope-seq-engine--gem80c5--p16/` |

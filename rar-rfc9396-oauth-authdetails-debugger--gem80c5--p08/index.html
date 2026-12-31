@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>OAuth 2.0 RAR (RFC 9396) authorization_details 离线安全调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; max-width: 840px; text-align: center; }
+  .box { width: 100%; max-width: 880px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  textarea { width: 100%; min-height: 150px; background: #020617; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.82rem; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .item { padding: 8px 10px; border-radius: 6px; font-size: 0.84rem; margin-bottom: 6px; }
+  .err { background: rgba(239,68,68,0.16); border-left: 4px solid #ef4444; }
+  .warn { background: rgba(245,158,11,0.16); border-left: 4px solid #f59e0b; }
+  .ok { background: rgba(16,185,129,0.16); border-left: 4px solid #10b981; }
+</style>
+</head>
+<body>
+<h1>OAuth 2.0 RAR (RFC 9396) authorization_details 离线安全调试器</h1>
+<div class="sub">纯本地审计 RFC 9396 Rich Authorization Requests JSON 数组：校验必填 type、locations HTTPS 与防通配符、actions/datatypes/privileges 最小权限、禁止内嵌敏感凭据以及重复授权对象冲突。</div>
+<div class="box">
+  <div class="row">
+    <button onclick="loadSample('good')">加载合规样本 (支付发起 + 账户只读)</button>
+    <button class="sec" onclick="loadSample('bad')">加载多漏洞样本 (HTTP/通配符/凭据泄漏)</button>
+    <button onclick="render()">重新审计</button>
+  </div>
+  <textarea id="rarInput" spellcheck="false"></textarea>
+  <div id="resOut"></div>
+</div>
+<script>
+const SENSITIVE_KEYS = new Set(["client_secret", "password", "secret", "secret_key", "private_key", "privatekey", "access_token", "refresh_token", "id_token", "client_assertion", "authorization", "cookie", "cvv", "pin", "api_key", "apikey"]);
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function scanSensitiveKeys(obj, path, errors) {
+  if (!obj || typeof obj !== "object") return;
+  if (Array.isArray(obj)) {
+    obj.forEach((v, idx) => scanSensitiveKeys(v, `${path}[${idx}]`, errors));
+    return;
+  }
+  for (const [k, v] of Object.entries(obj)) {
+    const cur = `${path}.${k}`;
+    if (SENSITIVE_KEYS.has(k.toLowerCase())) {
+      errors.push(`Sensitive credential key '${cur}' must never be placed inside authorization_details (RFC 9396 §10).`);
+    }
+    scanSensitiveKeys(v, cur, errors);
+  }
+}
+
+function auditRar(rawText) {
+  const errors = [], warns = [];
+  let arr;
+  try {
+    arr = JSON.parse(rawText);
+  } catch (e) {
+    errors.push(`Invalid JSON: ${e.message}`);
+    return { count: 0, errors, warns };
+  }
+  if (!Array.isArray(arr) || arr.length === 0) {
+    errors.push("RFC 9396 §2 requires authorization_details to be a non-empty JSON array.");
+    return { count: 0, errors, warns };
+  }
+
+  const seenKeys = new Set();
+  arr.forEach((item, idx) => {
+    const pfx = `item[${idx}]`;
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      errors.push(`${pfx}: must be a JSON object.`);
+      return;
+    }
+    scanSensitiveKeys(item, pfx, errors);
+
+    if (typeof item.type !== "string" || !item.type.trim()) {
+      errors.push(`${pfx}: missing required non-empty string field 'type' (RFC 9396 §2).`);
+    }
+
+    if (item.locations !== undefined) {
+      if (!Array.isArray(item.locations) || item.locations.length === 0) {
+        errors.push(`${pfx}.locations: must be a non-empty array of URI strings (RFC 9396 §2.2).`);
+      } else {
+        for (const loc of item.locations) {
+          if (typeof loc !== "string" || !loc.trim()) {
+            errors.push(`${pfx}.locations: contains non-string or empty URI.`);
+            continue;
+          }
+          if (loc.includes("*")) {
+            errors.push(`${pfx}.locations: wildcard '${loc}' violates least-privilege audience binding.`);
+            continue;
+          }
+          try {
+            const u = new URL(loc);
+            if (u.protocol === "http:" && !LOOPBACK.has(u.hostname.toLowerCase())) {
+              errors.push(`${pfx}.locations: plaintext HTTP URI '${loc}' on non-loopback host.`);
+            } else if (u.protocol !== "https:" && u.protocol !== "http:") {
+              errors.push(`${pfx}.locations: unsupported URI scheme '${u.protocol}' in '${loc}'.`);
+            }
+            if (u.hash) errors.push(`${pfx}.locations: URI '${loc}' must not contain a fragment component (RFC 8707).`);
+            if (u.username || u.password) warns.push(`${pfx}.locations: URI '${loc}' embeds userinfo credentials.`);
+          } catch (_) {
+            errors.push(`${pfx}.locations: malformed URI '${loc}'.`);
+          }
+        }
+      }
+    } else {
+      warns.push(`${pfx}: omitting 'locations' leaves resource-server audience binding unspecified.`);
+    }
+
+    for (const field of ["actions", "datatypes", "privileges"]) {
+      if (item[field] !== undefined) {
+        if (!Array.isArray(item[field]) || item[field].some(x => typeof x !== "string" || !x.trim())) {
+          errors.push(`${pfx}.${field}: must be an array of non-empty strings.`);
+        } else if (item[field].some(x => x.trim() === "*" || x.trim().toLowerCase() === "all")) {
+          warns.push(`${pfx}.${field}: overly broad wildcard/all permission detected; restrict to minimal scope.`);
+        }
+      }
+    }
+
+    if (item.identifier !== undefined && (typeof item.identifier !== "string" || !item.identifier.trim())) {
+      errors.push(`${pfx}.identifier: must be a non-empty string if present.`);
+    }
+
+    if (typeof item.type === "string" && item.type.trim()) {
+      const sig = `${item.type}|${item.identifier || ""}|${JSON.stringify(Array.isArray(item.locations) ? [...item.locations].sort() : [])}`;
+      if (seenKeys.has(sig)) warns.push(`${pfx}: duplicate authorization_details entry for type '${item.type}'.`);
+      seenKeys.add(sig);
+    }
+  });
+
+  return { count: arr.length, errors, warns };
+}
+
+function buildSample(kind) {
+  if (kind === "good") {
+    return JSON.stringify([
+      {
+        type: "payment_initiation",
+        locations: ["https://api.bank.example/payments"],
+        actions: ["initiate", "status"],
+        instructedAmount: { currency: "EUR", amount: "123.50" },
+        creditorName: "Merchant ABC"
+      },
+      {
+        type: "account_information",
+        locations: ["https://api.bank.example/accounts"],
+        actions: ["read"],
+        datatypes: ["balances", "transactions"]
+      }
+    ], null, 2);
+  }
+  return JSON.stringify([
+    {
+      type: "payment_initiation",
+      locations: ["http://api.bank.example/payments#frag", "https://*.bank.example/*"],
+      actions: ["*"],
+      client_secret: "LEAKED_SECRET"
+    },
+    {
+      locations: []
+    }
+  ], null, 2);
+}
+
+function loadSample(kind) {
+  document.getElementById("rarInput").value = buildSample(kind);
+  render();
+}
+
+function render() {
+  const res = auditRar(document.getElementById("rarInput").value);
+  const box = document.getElementById("resOut");
+  if (!res.errors.length && !res.warns.length) {
+    box.innerHTML = `<div class="item ok">✓ RFC 9396 authorization_details 审计通过（共 ${res.count} 项，0 错误，0 警告）。</div>`;
+  } else {
+    box.innerHTML =
+      res.errors.map(e => `<div class="item err"><strong>ERROR:</strong> ${escHtml(e)}</div>`).join("") +
+      res.warns.map(w => `<div class="item warn"><strong>WARN:</strong> ${escHtml(w)}</div>`).join("");
+  }
+}
+
+loadSample("good");
+</script>
+</body>
+</html>

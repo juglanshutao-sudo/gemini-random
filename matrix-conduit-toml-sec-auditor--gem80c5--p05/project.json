@@ -1,0 +1,47 @@
+{
+  "slot": "P05",
+  "project_id": "matrix-conduit-toml-sec-auditor--gem80c5--p05",
+  "batch_id": "20270101-gem-80c5",
+  "name": "Matrix Conduit 服务器 conduit.toml 静态安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "零依赖 Python CLI 静态安全审计器，覆盖 7 条 Matrix Conduit 核心安全规则（CND-001~007），检测开放无令牌注册、公网无 TLS 监听、IPv6 [::1] 解析、弱日志级别与请求体上限滥用。",
+  "entry": "audit_conduit.py",
+  "references": [
+    {
+      "title": "Matrix Conduit Official Deployment & Configuration Guide",
+      "url": "https://docs.conduit.rs/deploying/generic.html"
+    },
+    {
+      "title": "Matrix Conduit Example conduit.toml Reference",
+      "url": "https://gitlab.com/famedly/conduit/-/blob/next/conduit-example.toml"
+    },
+    {
+      "title": "OWASP Configuration & Deployment Management Testing",
+      "url": "https://owasp.org/www-project-web-security-testing-guide/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 审阅结论 PASS_WITH_MINOR → V3 已增加 not isinstance(mrs, bool) 类型守卫、收紧 log 级别正则避免子串误报、剥离 IPv6 [::1] 方括号，自测全过（insecure=7, hardened=0）。"
+    }
+  ],
+  "demand_evidence": "自托管 Matrix Conduit (Rust Homeserver) 部署中，开放 allow_registration 且缺少 registration_token、绑定 0.0.0.0 暴露无 TLS 内网端口、启用明文调试日志或过大 max_request_size 是常见高危运维错误，易导致垃圾账号注册滥用、DoS 与凭证泄漏。"
+}
