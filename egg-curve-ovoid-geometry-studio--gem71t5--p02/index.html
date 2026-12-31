@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hügelschäffer Egg Curve 卵形代数曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Hügelschäffer Egg Curve 卵形代数曲线交互工作室</h1>
+<div class="sub">三次卵形代数曲线：x²/a² + y²/[b²(1 + w·x/a)] = 1（|w|&lt;1；w=0 退化为标准椭圆，旋转体体积 V = 4πab²/3 恒与 w 无关）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 1.4, 0.0)">标准椭圆 w=0</button>
+      <button onclick="setPreset(2.0, 1.4, 0.35)">禽蛋形态 w=0.35</button>
+      <button onclick="setPreset(2.0, 1.4, 0.72)">尖卵形态 w=0.72</button>
+    </div>
+    <div><label>半长轴 a <span id="va">2.00</span></label><input id="sa" type="range" min="1.0" max="2.6" step="0.05" value="2.0"></div>
+    <div><label>基准半短轴 b <span id="vb">1.40</span></label><input id="sb" type="range" min="0.6" max="2.0" step="0.05" value="1.4"></div>
+    <div><label>不对称偏度 w <span id="vw">0.35</span></label><input id="sw" type="range" min="-0.85" max="0.85" step="0.01" value="0.35"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact cubic algebraic ovoid: F(x,y) = (1 - x^2/a^2)*(1 + w*x/a) - y^2/b^2 = 0
+function eggY(x, a, b, w) {
+  const u = x / a;
+  const val = (1 - u * u) * (1 + w * u);
+  return val <= 0 ? 0 : b * Math.sqrt(val);
+}
+
+function eggImplicitF(x, y, a, b, w) {
+  const u = x / a;
+  return (1 - u * u) * (1 + w * u) - (y * y) / (b * b);
+}
+
+// Area via trig substitution x = a*cos(theta), dx = -a*sin(theta)dtheta -> A = 2*a*b * int_0^pi sin^2(theta)*sqrt(1 + w*cos(theta)) dtheta
+function eggAreaSimpson(a, b, w, N = 1200) {
+  const h = Math.PI / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const f = Math.sin(th) * Math.sin(th) * Math.sqrt(Math.max(0, 1 + w * Math.cos(th)));
+    const coef = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += coef * f;
+  }
+  return 2 * a * b * (h / 3) * sum;
+}
+
+// Volume of revolution around x-axis: V = pi * int_{-a}^{a} b^2 (1 - x^2/a^2)(1 + w*x/a) dx = (4/3)*pi*a*b^2 (exact invariant of w!)
+function eggVolumeNumeric(a, b, w, N = 1200) {
+  const h = (2 * a) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const x = -a + i * h;
+    const y = eggY(x, a, b, w);
+    const coef = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += coef * y * y;
+  }
+  return Math.PI * (h / 3) * sum;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sw = document.getElementById('sw');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vw = document.getElementById('vw'), met = document.getElementById('met');
+
+function setPreset(a, b, w) { sa.value = a; sb.value = b; sw.value = w; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), w = parseFloat(sw.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vw.textContent = w.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 115;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4; ctx.beginPath();
+  let maxRes = 0;
+  const M = 600;
+  for (let i = 0; i <= M; i++) {
+    const th = (Math.PI * i) / M;
+    const x = a * Math.cos(th), y = eggY(x, a, b, w);
+    maxRes = Math.max(maxRes, Math.abs(eggImplicitF(x, y, a, b, w)));
+    const [px, py] = toPx(x, y);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  for (let i = M; i >= 0; i--) {
+    const th = (Math.PI * i) / M;
+    const x = a * Math.cos(th), y = -eggY(x, a, b, w);
+    const [px, py] = toPx(x, y);
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Exact max-width abscissa: d/du [(1-u^2)(1+wu)] = -3w u^2 - 2u + w = 0
+  const uMax = Math.abs(w) < 1e-9 ? 0 : (-1 + Math.sqrt(1 + 3 * w * w)) / (3 * w);
+  const xMax = a * uMax, yMax = eggY(xMax, a, b, w);
+  const [mpx, mpy] = toPx(xMax, yMax);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(mpx, mpy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const area = eggAreaSimpson(a, b, w);
+  const volExact = (4 / 3) * Math.PI * a * b * b;
+  const volNum = eggVolumeNumeric(a, b, w);
+  const volErr = Math.abs(volExact - volNum) / volExact;
+  met.textContent =
+    `最大宽位置: x* = ${xMax.toFixed(4)}, y_max = ${yMax.toFixed(4)}
+` +
+    `截面面积 (Simpson): ${area.toFixed(6)}
+` +
+    `旋转体积解析值 4πab²/3: ${volExact.toFixed(6)}
+` +
+    `旋转体积数值积分: ${volNum.toFixed(6)}
+` +
+    `体积相对误差: ${volErr.toExponential(2)}
+` +
+    `最大隐式残差: ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); sw.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

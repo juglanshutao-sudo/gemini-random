@@ -1,0 +1,48 @@
+{
+  "slot": "P06",
+  "project_id": "netbird-management-json-sec-auditor--gem71t5--p06",
+  "batch_id": "20261231-gem-71t5",
+  "name": "NetBird 零信任 VPN (management.json) 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_netbird.py",
+  "summary": "面向真实自托管 WireGuard 零信任 VPN 平台 NetBird 的 management.json 静态安全审计器，检测弱 DataStoreEncryptionKey、明文 Signal（http/ws）与 Relay（rel://）、静态弱 TURN/Relay 密钥、明文 OIDC AuthIssuer/AuthKeysLocation 及弱 IdP ClientSecret。",
+  "references": [
+    {
+      "title": "NetBird Official Documentation — Self-Hosting & management.json",
+      "url": "https://docs.netbird.io/selfhosted/selfhosted-guide"
+    },
+    {
+      "title": "NetBird GitHub Repository (netbirdio/netbird)",
+      "url": "https://github.com/netbirdio/netbird"
+    },
+    {
+      "title": "RFC 8656 — Traversal Using Relays around NAT (TURN) Security Considerations",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8656"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,120 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出 Signal.Protocol/TURNConfig.Turns 缺少类型保护、TimeBasedCredentials 字符串 'false' 会被误判为真值、未检测 ws 与 rel:// 明文协议及 Relay.Secret 表达式冗余。"
+    },
+    {
+      "stage": "V3",
+      "summary": "增加字符串与列表类型保护，严格要求 TimeBasedCredentials is True，新增 ws 与 rel:// 明文检测并简化 Relay.Secret 提取；--self-test（含边界用例）100% 通过。"
+    }
+  ],
+  "official_verdict": null
+}

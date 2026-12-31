@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1120 / 1120，探索 280，真实需求 351）
+## 作品总览（已完成 1136 / 1136，探索 284，真实需求 356）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1131,3 +1131,19 @@
 | P14 | `Gumowski–Mira 2D 混沌映射羽翼吸引子与雅可比李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `gumowski-mira-2d-chaotic-map-lab--gem70s4--p14/` |
 | P15 | `Baillie-PSW vs 7-Base 确定性 Miller-Rabin / 单基 MR / Fermat 素性检验探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `baillie-psw-vs-miller-rabin-fermat-trial-primality-lab--gem70s4--p15/` |
 | P16 | `Willard X-Fast Trie 整数前驱/后继对数级查询引擎与交互可视化` | B (B · 逻辑解谜、组合博弈与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `x-fast-trie-integer-pred-engine--gem70s4--p16/` |
+| P01 | `Talbot's Curve 塔尔博特负垂足曲线交互工作室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `talbot-curve-evolute-studio--gem71t5--p01/` |
+| P02 | `Egg Curve (Granville / Hügelschäffer) 卵形曲线交互工作室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `egg-curve-ovoid-geometry-studio--gem71t5--p02/` |
+| P03 | `Sukoro 4×4 邻接数连通逻辑谜题实验室` | B (B · 穷举唯一解逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `sukoro-4x4-neighbor-count-puzzle-lab--gem71t5--p03/` |
+| P04 | `Nurimaze 4×4 起终点单路径迷宫谜题实验室` | B (B · 穷举唯一解逻辑谜题与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `nurimaze-4x4-start-goal-maze-puzzle-lab--gem71t5--p04/` |
+| P05 | `LobeChat 自托管 AI 对话平台 (.env) 安全配置审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `lobechat-env-llm-sec-auditor--gem71t5--p05/` |
+| P06 | `NetBird 零信任 VPN (management.json) 安全配置审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `netbird-management-json-sec-auditor--gem71t5--p06/` |
+| P07 | `Kanidm 身份认证服务端 (server.toml) 安全配置审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `kanidm-server-toml-sec-auditor--gem71t5--p07/` |
+| P08 | `DKIM (RFC 6376) 邮件签名头与 DNS 公钥策略离线审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `dkim-rfc6376-header-sig-sec-debugger--gem71t5--p08/` |
+| P09 | `Sprott Case N (1994) 极简混沌流相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-n-minimal-chaos-lab--gem71t5--p09/` |
+| P10 | `Passbolt 团队密码管理器 (.env) 安全配置审计器` | C (C · 真实需求安全配置审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `passbolt-env-pwmgr-sec-auditor--gem71t5--p10/` |
+| P11 | `Dial 桶队列 vs 二叉堆 / 配对堆 / 无序数组 Dijkstra 探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `dial-bucket-vs-binary-pairing-dijkstra-lab--gem71t5--p11/` |
+| P12 | `Base-256 LSD 基数排序 vs 归并 / 三路快排 / 堆排序探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `lsd-radix-vs-merge-quick-heap-sort-lab--gem71t5--p12/` |
+| P13 | `Robin Hood 哈希 vs 线性探测 / 双重哈希 / 拉链法最大探查距探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `linear-probing-vs-robin-hood-double-hash-lab--gem71t5--p13/` |
+| P14 | `Sprott Case P (1994) 极简混沌流相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-p-minimal-chaos-lab--gem71t5--p14/` |
+| P15 | `Fibonacci 查找 vs 二分 / 三分 / 分块跳跃查找探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `fibonacci-vs-binary-ternary-search-lab--gem71t5--p15/` |
+| P16 | `van Emde Boas (vEB) 树 O(log log U) 整数前驱后继引擎` | E (E · 经典高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `veb-van-emde-boas-tree-engine--gem71t5--p16/` |

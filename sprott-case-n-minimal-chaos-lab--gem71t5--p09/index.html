@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case N (1994) 极简混沌流相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Sprott Case N (1994) 极简混沌流相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx = −a·y，dy = x + z²，dz = 1 + y − 2z（经典参数 a = 2.00，RK4 实时积分与 Benettin 最大 Lyapunov 估计）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="run(1.95)">a = 1.95</button>
+      <button onclick="run(2.00)">经典 a = 2.00</button>
+      <button onclick="run(2.05)">a = 2.05</button>
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, a) { return [-a * s[1], s[0] + s[2] * s[2], 1 + s[1] - 2 * s[2]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv([s[0]+.5*dt*k1[0], s[1]+.5*dt*k1[1], s[2]+.5*dt*k1[2]], a);
+  const k3 = deriv([s[0]+.5*dt*k2[0], s[1]+.5*dt*k2[1], s[2]+.5*dt*k2[2]], a);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function run(a) {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const dt = 0.015;
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, a);
+  const eps = 1e-7;
+  let sp = [s[0] + eps, s[1], s[2]], ls = 0, maxR = 0;
+  const pts = [];
+  const N = 4500;
+  for (let i = 0; i < N; i++) {
+    s = rk4(s, dt, a); sp = rk4(sp, dt, a);
+    pts.push(s);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2], d = Math.hypot(dx, dy, dz);
+    if (!Number.isFinite(d) || d <= 1e-15) { sp = [s[0] + eps, s[1], s[2]]; continue; }
+    ls += Math.log(d / eps);
+    sp = [s[0]+dx*eps/d, s[1]+dy*eps/d, s[2]+dz*eps/d];
+  }
+  const l1 = ls / (N * dt);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = cv.width * 0.52 + pts[i][0] * 11;
+    const py = cv.height * 0.52 - pts[i][1] * 11;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById('met').textContent = `参数 a = ${a.toFixed(2)}
+估算 λ₁ = ${l1 >= 0 ? '+' : ''}${l1.toFixed(4)}
+吸引子半径 maxR = ${maxR.toFixed(3)}
+采样点数 = ${N}`;
+}
+run(2.0);
+</script>
+</body>
+</html>

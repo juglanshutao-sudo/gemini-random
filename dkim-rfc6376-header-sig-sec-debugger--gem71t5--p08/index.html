@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>DKIM (RFC 6376) 邮件签名头与 DNS 公钥策略离线审计器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.32rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; max-width: 840px; text-align: center; }
+  .box { width: 100%; max-width: 880px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; color: #cbd5e1; font-weight: 600; }
+  textarea { width: 100%; min-height: 76px; background: #020617; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .item { padding: 8px 10px; border-radius: 6px; font-size: 0.84rem; margin-bottom: 6px; }
+  .err { background: rgba(239,68,68,0.16); border-left: 4px solid #ef4444; }
+  .warn { background: rgba(245,158,11,0.16); border-left: 4px solid #f59e0b; }
+  .ok { background: rgba(16,185,129,0.16); border-left: 4px solid #10b981; }
+</style>
+</head>
+<body>
+<h1>DKIM (RFC 6376) 邮件签名头与 DNS 公钥策略离线审计器</h1>
+<div class="sub">纯本地解析 DKIM-Signature 头部与 DNS TXT 公钥记录，检测 RFC 8301 弃用的 rsa-sha1、l= 正文截断攻击面、h= 未覆盖 From/Subject/Date、已过期 x=、测试标志 t=y、空吊销公钥与短 RSA 密钥。</div>
+<div class="box">
+  <div class="row">
+    <button onclick="loadSample('good')">加载加固样本 (rsa-sha256, 2048-bit)</button>
+    <button class="sec" onclick="loadSample('bad')">加载多漏洞样本 (rsa-sha1 + l= + t=y + 短密钥)</button>
+    <button onclick="render()">重新审计</button>
+  </div>
+  <label>DKIM-Signature 头部</label>
+  <textarea id="sigIn" spellcheck="false"></textarea>
+  <label>DNS TXT 公钥记录（可选，s._domainkey.d）</label>
+  <textarea id="dnsIn" spellcheck="false"></textarea>
+  <div id="resOut"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function parseTagList(raw) {
+  const cleaned = String(raw || "").replace(/^DKIM-Signature\s*:\s*/i, "").replace(/\r?\n[ \t]+/g, " ");
+  const tags = {};
+  const dups = [];
+  const malformed = [];
+  for (const part of cleaned.split(";")) {
+    const p = part.trim();
+    if (!p) continue;
+    const eq = p.indexOf("=");
+    if (eq <= 0) { malformed.push(p); continue; }
+    const k = p.slice(0, eq).trim().toLowerCase();
+    const v = p.slice(eq + 1).trim();
+    if (!k) { malformed.push(p); continue; }
+    if (k in tags) dups.push(k);
+    tags[k] = v;
+  }
+  return { tags, dups, malformed };
+}
+
+function auditDkim(sigText, dnsText = "", nowSec = Math.floor(Date.now() / 1000)) {
+  const errors = [], warns = [];
+  const { tags, dups, malformed } = parseTagList(sigText);
+  if (dups.length) errors.push(`Duplicate DKIM-Signature tag(s): ${dups.join(", ")} (RFC 6376 §3.2).`);
+  if (malformed.length) warns.push(`Malformed DKIM-Signature tag segment(s) without '=': ${malformed.join(", ")}.`);
+  for (const req of ["v", "a", "b", "bh", "d", "h", "s"]) {
+    if (!tags[req]) errors.push(`Missing required DKIM-Signature tag '${req}=' (RFC 6376 §3.5).`);
+  }
+  if (tags.v && tags.v !== "1") errors.push(`Unsupported DKIM version v=${tags.v} (must be 1).`);
+
+  const alg = (tags.a || "").toLowerCase();
+  if (alg === "rsa-sha1") {
+    errors.push("Deprecated weak algorithm a=rsa-sha1 (MUST NOT be used for signing per RFC 8301).");
+  } else if (alg && !["rsa-sha256", "ed25519-sha256"].includes(alg)) {
+    errors.push(`Unsupported/unknown DKIM algorithm a='${tags.a}'.`);
+  }
+
+  if ("l" in tags) {
+    if (!/^\d+$/.test(tags.l)) errors.push(`Invalid non-numeric body length tag l='${tags.l}'.`);
+    else warns.push(`Body length tag l=${tags.l} allows attackers to append arbitrary unsigned content after byte ${tags.l} (RFC 6376 §8.2).`);
+  }
+
+  if (tags.h) {
+    const hdrs = tags.h.split(":").map(x => x.trim().toLowerCase()).filter(Boolean);
+    if (!hdrs.includes("from")) errors.push("Signed header list h= MUST include 'from' (RFC 6376 §5.4.1).");
+    if (!hdrs.includes("subject") || !hdrs.includes("date")) {
+      warns.push("Signed header list h= omits 'subject' or 'date', weakening replay/tampering protection.");
+    }
+  }
+
+  if (tags.t && !/^\d+$/.test(tags.t)) errors.push(`Invalid timestamp t='${tags.t}'.`);
+  if (tags.x) {
+    if (!/^\d+$/.test(tags.x)) errors.push(`Invalid expiration x='${tags.x}'.`);
+    else {
+      const xNum = Number(tags.x), tNum = tags.t && /^\d+$/.test(tags.t) ? Number(tags.t) : null;
+      if (tNum !== null && xNum <= tNum) errors.push(`Expiration x=${xNum} must be strictly greater than t=${tNum}.`);
+      if (xNum < nowSec) warns.push(`Signature expired at Unix time x=${xNum}.`);
+    }
+  }
+
+  if (dnsText && dnsText.trim()) {
+    const { tags: dtags, dups: ddups, malformed: dmal } = parseTagList(dnsText);
+    if (ddups.length) errors.push(`Duplicate DNS DKIM TXT tag(s): ${ddups.join(", ")} (RFC 6376 §3.2).`);
+    if (dmal.length) warns.push(`Malformed DNS DKIM TXT segment(s) without '=': ${dmal.join(", ")}.`);
+    if (dtags.v && dtags.v.toUpperCase() !== "DKIM1") errors.push(`DNS record v=${dtags.v} must be DKIM1.`);
+    if (!("p" in dtags)) errors.push("DNS DKIM TXT record missing required 'p=' public key tag.");
+    else if (dtags.p === "") errors.push("DNS DKIM key is REVOKED (empty p= tag).");
+    else {
+      const b64 = dtags.p.replace(/\s+/g, "");
+      const approxBytes = Math.floor((b64.replace(/=+$/, "").length * 3) / 4);
+      const ktype = (dtags.k || "rsa").toLowerCase();
+      if (ktype === "rsa" && approxBytes < 140) errors.push(`RSA public key appears < 1024 bits (~${approxBytes}B DER); violates RFC 8301.`);
+      else if (ktype === "rsa" && approxBytes < 270) warns.push(`RSA public key appears ~1024 bits (~${approxBytes}B DER); upgrade to >= 2048 bits.`);
+      if (ktype === "ed25519" && (approxBytes < 30 || approxBytes > 48)) errors.push(`Ed25519 public key length (~${approxBytes}B) is invalid (expected 32B raw key per RFC 8463).`);
+      if (alg.startsWith("ed25519") && ktype !== "ed25519") errors.push(`Algorithm a=${alg} mismatches DNS key type k=${ktype}.`);
+      if (alg.startsWith("rsa-") && ktype !== "rsa") errors.push(`Algorithm a=${alg} mismatches DNS key type k=${ktype}.`);
+    }
+    if (dtags.t && dtags.t.toLowerCase().split(":").includes("y")) {
+      warns.push("DNS record has testing flag t=y; verifiers may ignore DKIM failures.");
+    }
+  }
+  return { tags, errors, warns };
+}
+
+function loadSample(kind) {
+  if (kind === "good") {
+    document.getElementById("sigIn").value = "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=example.org; s=s2026; t=1767100000; x=1893456000; h=from:to:subject:date:message-id; bh=47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=; b=AbCdEfGhIjKlMnOpQrStUvWxYz==";
+    document.getElementById("dnsIn").value = "v=DKIM1; k=rsa; p=" + "A".repeat(392);
+  } else {
+    document.getElementById("sigIn").value = "DKIM-Signature: v=1; a=rsa-sha1; c=simple/simple; d=example.org; s=old; l=120; t=1767100000; x=1767000000; h=to:mime-version; bh=AAAA; b=BBBB";
+    document.getElementById("dnsIn").value = "v=DKIM1; k=rsa; t=y; p=" + "A".repeat(120);
+  }
+  render();
+}
+
+function render() {
+  const res = auditDkim(document.getElementById("sigIn").value, document.getElementById("dnsIn").value);
+  const box = document.getElementById("resOut");
+  if (!res.errors.length && !res.warns.length) {
+    box.innerHTML = '<div class="item ok">✓ RFC 6376 / RFC 8301 DKIM 签名头与 DNS 公钥策略全部通过（0 错误，0 警告）。</div>';
+  } else {
+    box.innerHTML =
+      res.errors.map(e => `<div class="item err"><strong>ERROR:</strong> ${escHtml(e)}</div>`).join("") +
+      res.warns.map(w => `<div class="item warn"><strong>WARN:</strong> ${escHtml(w)}</div>`).join("");
+  }
+}
+loadSample("good");
+</script>
+</body>
+</html>
