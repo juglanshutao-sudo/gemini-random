@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Vallis (1986) El Niño 海气耦合混沌与 Lyapunov 实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; width:290px; display:flex; flex-direction:column; gap:10px; }
+  .met { background:#0f172a; padding:10px; border-radius:8px; font-family:ui-monospace,monospace; font-size:0.8rem; white-space:pre-wrap; line-height:1.5; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>Vallis (1986) El Niño 海气耦合混沌与 Lyapunov 实验室</h1>
+<div class="sub">赤道太平洋海气耦合模型：dx/dt = B·y − C(x + p), dy/dt = xz − y, dz/dt = 1 − xy − z（C=3, p=0）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button onclick="setB(90)">B=90</button>
+      <button onclick="setB(102)">B=102 (经典)</button>
+      <button onclick="setB(120)">B=120</button>
+    </div>
+    <label>耦合参数 B: <span id="vb">102.0</span><input id="sb" type="range" min="70" max="135" step="2" value="102" style="width:100%"></label>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+const C = 3.0, P = 0.0;
+function deriv(x, y, z, B) { return [B*y - C*(x + P), x*z - y, 1 - x*y - z]; }
+function rk4(s, dt, B) {
+  const [x,y,z] = s;
+  const k1 = deriv(x,y,z,B);
+  const k2 = deriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], B);
+  const k3 = deriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], B);
+  const k4 = deriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], B);
+  return [x+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sb = document.getElementById("sb"), vb = document.getElementById("vb"), met = document.getElementById("met");
+function setB(v) { sb.value = v; draw(); }
+function draw() {
+  const B = parseFloat(sb.value); vb.textContent = B.toFixed(1);
+  const dt = 0.005, eps = 1e-7;
+  let s = [0.5, 0.2, 0.5];
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, B);
+  let sp = [s[0]+eps, s[1], s[2]], lsum = 0, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < 7000; i++) {
+    s = rk4(s, dt, B); sp = rk4(sp, dt, B);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2], d = Math.hypot(dx, dy, dz);
+    lsum += Math.log(d / eps);
+    sp = [s[0]+eps*dx/d, s[1]+eps*dy/d, s[2]+eps*dz/d];
+    pts.push([s[0], s[2]]);
+  }
+  const lam1 = lsum / (7000 * dt);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = cv.width*0.5 + pts[i][0]*20, py = cv.height*0.65 - pts[i][1]*140;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `C = 3.0, p = 0, B = ${B.toFixed(1)}
+最大 Lyapunov λ₁ ≈ ${lam1.toFixed(4)}
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+相平面投影: (x, z) ENSO 双稳态吸引子`;
+}
+sb.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1184 / 1184，探索 296，真实需求 371）
+## 作品总览（已完成 1200 / 1200，探索 300，真实需求 376）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1195,3 +1195,19 @@
 | P14 | `Sprott Case R 极简三维混沌吸引子与 Benettin λ₁ 实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-r-minimal-chaos-lab--gem74w8--p14/` |
 | P15 | `Particle Swarm Optimization (PSO) vs DE / Nelder-Mead / Random Search 黑盒优化探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `particle-swarm-vs-de-nelder-mead-random-opt-lab--gem74w8--p15/` |
 | P16 | `Rendezvous (HRW) 加权一致性哈希与 Top-K 副本路由引擎` | E (E · 分布式系统与核心算法工程引擎) | 常规 | V3 | 已完成 | 1 | `rendezvous-hrw-consistent-hash-engine--gem74w8--p16/` |
+| P01 | `Pedal Curve of an Ellipse (椭圆垂足四次曲线) 交互几何工作室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `pedal-ellipse-quartic-curve-studio--gem75x9--p01/` |
+| P02 | `Dubins (1957) 最短有界曲率路径交互工作室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `dubins-shortest-path-curvature-studio--gem75x9--p02/` |
+| P03 | `Killer Sudoku 4×4 笼和约束唯一解益智工坊` | B (B · 唯一解约束满足与数理益智工坊) | 常规 | V3 | 已完成 | 1 | `killer-4x4-cage-sum-puzzle-lab--gem75x9--p03/` |
+| P04 | `KenDoku / Calcudoku 4×4 算术笼唯一解益智工坊` | B (B · 唯一解约束满足与数理益智工坊) | 常规 | V3 | 已完成 | 1 | `kendoku-4x4-arithmetic-cage-puzzle-lab--gem75x9--p04/` |
+| P05 | `Roundcube Webmail (config.inc.php) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `roundcube-config-webmail-sec-auditor--gem75x9--p05/` |
+| P06 | `Zammad 自托管工单系统 (.env) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `zammad-env-helpdesk-sec-auditor--gem75x9--p06/` |
+| P07 | `CommaFeed 自托管 RSS 阅读器 (.env / application.properties) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `commafeed-env-rss-sec-auditor--gem75x9--p07/` |
+| P08 | `WebFinger (RFC 7033) JRD 响应与 OIDC 发现安全调试器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `webfinger-rfc7033-jrd-sec-debugger--gem75x9--p08/` |
+| P09 | `PMSM 均匀气隙永磁同步电机混沌动力学实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `pmsm-smooth-airgap-chaos-lab--gem75x9--p09/` |
+| P10 | `Baikal CalDAV/CardDAV (baikal.yaml) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `baikal-yaml-caldav-sec-auditor--gem75x9--p10/` |
+| P11 | `Ribbon Filter vs Bloom / Xor-8 / HashSet 静态集合成员测试探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `ribbon-filter-vs-bloom-xor-hashset-lab--gem75x9--p11/` |
+| P12 | `Bucket Sort vs Quicksort / Mergesort / Timsort 分布敏感性探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `bucket-sort-vs-quicksort-mergesort-timsort-lab--gem75x9--p12/` |
+| P13 | `StreamVByte vs LEB128 Varint / FoR-128 / Fixed-32 整数编解码探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `streamvbyte-vs-varint-for-fixed32-codec-lab--gem75x9--p13/` |
+| P14 | `Vallis (1986) 厄尔尼诺海气耦合混沌动力学实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `vallis-elnino-ocean-chaos-lab--gem75x9--p14/` |
+| P15 | `SOR (ω*) vs Jacobi / Gauss-Seidel / Conjugate Gradient 2D Poisson 探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `sor-vs-jacobi-gauss-seidel-cg-poisson-lab--gem75x9--p15/` |
+| P16 | `WAVL Tree (弱 AVL 树, Haeupler–Sen–Tarjan 2015) 平衡二叉搜索树引擎` | E (E · 高性能数据结构与算法工程引擎) | 常规 | V3 | 已完成 | 1 | `wavl-tree-balanced-bst-engine--gem75x9--p16/` |

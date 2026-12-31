@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Killer Sudoku 4×4 笼子和数独逻辑谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:4px; background:#334155; padding:6px; border-radius:10px; }
+  .cell { width:72px; height:72px; background:#1e293b; border-radius:6px; position:relative; display:flex; align-items:center; justify-content:center; font-size:1.5rem; font-weight:700; cursor:pointer; user-select:none; }
+  .clue { position:absolute; top:3px; left:5px; font-size:0.7rem; color:#fbbf24; font-weight:600; }
+  .row { display:flex; gap:8px; margin-bottom:12px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  .status { margin-top:12px; padding:8px 14px; border-radius:8px; background:#1e293b; font-size:0.88rem; }
+</style>
+</head>
+<body>
+<h1>Killer Sudoku 4×4 笼子和数独逻辑谜题实验室</h1>
+<div class="sub">规则：每行、每列与每个 2×2 宫恰含 1–4；每个同色虚线笼内数字之和等于左上角提示且笼内无重复（内置 2 关均经 288 格局穷举验证唯一解）</div>
+<div class="row">
+  <button onclick="loadP('KS-1')">关卡 KS-1</button>
+  <button onclick="loadP('KS-2')">关卡 KS-2</button>
+  <button onclick="resetG()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st">点击格子循环填入 1–4</div>
+<script>
+const PUZZLES = {"KS-1": [{"sum": 3, "cells": [0, 1]}, {"sum": 7, "cells": [2, 3]}, {"sum": 5, "cells": [4, 8]}, {"sum": 5, "cells": [5, 6]}, {"sum": 5, "cells": [7, 11]}, {"sum": 4, "cells": [9, 13]}, {"sum": 6, "cells": [10, 14]}, {"sum": 4, "cells": [12]}, {"sum": 1, "cells": [15]}], "KS-2": [{"sum": 3, "cells": [0, 4]}, {"sum": 6, "cells": [1, 2]}, {"sum": 7, "cells": [3, 7]}, {"sum": 4, "cells": [5, 9]}, {"sum": 4, "cells": [6, 10]}, {"sum": 7, "cells": [8, 12]}, {"sum": 3, "cells": [11, 15]}, {"sum": 2, "cells": [13]}, {"sum": 4, "cells": [14]}]};
+const COLORS = ["#1e3a5f","#3b1d5e","#14433b","#4c2a18","#2c3e26","#4a1d34","#1e334a","#3e3316","#283044"];
+let cur = "KS-1", vals = Array(16).fill(0);
+function checkBoard(cages, g) {
+  if (g.some(v => v < 1 || v > 4)) return "未填满";
+  for (let i = 0; i < 4; i++) {
+    if (new Set([g[i*4],g[i*4+1],g[i*4+2],g[i*4+3]]).size !== 4) return "行重复";
+    if (new Set([g[i],g[i+4],g[i+8],g[i+12]]).size !== 4) return "列重复";
+  }
+  for (const [br,bc] of [[0,0],[0,2],[2,0],[2,2]]) {
+    if (new Set([g[br*4+bc],g[br*4+bc+1],g[(br+1)*4+bc],g[(br+1)*4+bc+1]]).size !== 4) return "2×2宫重复";
+  }
+  for (const cg of cages) {
+    const vs = cg.cells.map(i => g[i]);
+    if (vs.reduce((a,b)=>a+b,0) !== cg.sum || new Set(vs).size !== vs.length) return "笼子和或去重不满足";
+  }
+  return "OK";
+}
+function render() {
+  const cages = PUZZLES[cur];
+  const cellColor = Array(16).fill("#1e293b"), cellClue = Array(16).fill("");
+  cages.forEach((cg, idx) => {
+    cg.cells.forEach(c => cellColor[c] = COLORS[idx % COLORS.length]);
+    cellClue[Math.min(...cg.cells)] = String(cg.sum);
+  });
+  const box = document.getElementById("grid"); box.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    d.className = "cell"; d.style.background = cellColor[i];
+    d.innerHTML = (cellClue[i] ? `<span class="clue">${cellClue[i]}</span>` : "") + (vals[i] || "");
+    d.onclick = () => { vals[i] = (vals[i] + 1) % 5; render(); };
+    box.appendChild(d);
+  }
+  const msg = checkBoard(cages, vals);
+  document.getElementById("st").textContent = msg === "OK" ? `✓ 恭喜通过 ${cur}（已验证唯一解）！` : `当前状态：${msg}`;
+}
+function loadP(k) { cur = k; vals = Array(16).fill(0); render(); }
+function resetG() { vals = Array(16).fill(0); render(); }
+render();
+</script>
+</body>
+</html>

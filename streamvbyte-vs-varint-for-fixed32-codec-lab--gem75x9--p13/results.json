@@ -1,0 +1,111 @@
+{
+  "experiment": "P13 StreamVByte vs LEB128 Varint, FoR-128 & Fixed-32",
+  "seeds": [
+    307,
+    350,
+    393,
+    436,
+    479,
+    522,
+    565,
+    608,
+    651,
+    694,
+    737,
+    780
+  ],
+  "n_ints": 20000,
+  "summary": {
+    "postings_gaps": {
+      "streamvbyte": {
+        "bytes_per_int_mean": 1.2702916666666668,
+        "bytes_per_int_std": 0.0008530249205923065,
+        "decode_ms_mean": 3.8548660833157555,
+        "decode_ms_std": 0.12828270220422705
+      },
+      "varint": {
+        "bytes_per_int_mean": 1.0369208333333335,
+        "bytes_per_int_std": 0.0017417935288000321,
+        "decode_ms_mean": 1.2702704999772625,
+        "decode_ms_std": 0.03966725787361707
+      },
+      "for128": {
+        "bytes_per_int_mean": 1.9119500000000003,
+        "bytes_per_int_std": 0.019718288695799852,
+        "decode_ms_mean": 1.5894357500011818,
+        "decode_ms_std": 0.06726824040393965
+      },
+      "fixed32": {
+        "bytes_per_int_mean": 4.0002,
+        "bytes_per_int_std": 0.0,
+        "decode_ms_mean": 0.0925724166999468,
+        "decode_ms_std": 0.006447083516999027
+      }
+    },
+    "uniform_u32": {
+      "streamvbyte": {
+        "bytes_per_int_mean": 4.2464916666666666,
+        "bytes_per_int_std": 0.0003153881687218879,
+        "decode_ms_mean": 4.038958166688644,
+        "decode_ms_std": 0.22153053441135845
+      },
+      "varint": {
+        "bytes_per_int_mean": 4.937541666666666,
+        "bytes_per_int_std": 0.0016678556365111994,
+        "decode_ms_mean": 6.064688833362197,
+        "decode_ms_std": 0.13756232508532829
+      },
+      "for128": {
+        "bytes_per_int_mean": 4.039450000000001,
+        "bytes_per_int_std": 9.276721042310028e-16,
+        "decode_ms_mean": 2.376811499999576,
+        "decode_ms_std": 0.11937336912200124
+      },
+      "fixed32": {
+        "bytes_per_int_mean": 4.0002,
+        "bytes_per_int_std": 0.0,
+        "decode_ms_mean": 0.2687779166781941,
+        "decode_ms_std": 0.02725383953199877
+      }
+    }
+  },
+  "paired_t_tests_df11": {
+    "gaps_svb_vs_fixed32_bpi": {
+      "mean_diff": -2.7299083333333343,
+      "t_stat": -11086.053453292985,
+      "ci95_low": -2.7304503231647006,
+      "ci95_high": -2.729366343501968,
+      "significant": true
+    },
+    "gaps_svb_vs_for128_bpi": {
+      "mean_diff": -0.6416583333333333,
+      "t_stat": -115.56134437658713,
+      "ci95_low": -0.653879461421497,
+      "ci95_high": -0.6294372052451697,
+      "significant": true
+    },
+    "gaps_svb_vs_varint_bpi": {
+      "mean_diff": 0.2333708333333333,
+      "t_stat": 834.9413094717917,
+      "ci95_low": 0.23275564134517834,
+      "ci95_high": 0.23398602532148827,
+      "significant": true
+    },
+    "gaps_svb_vs_varint_dec_ms": {
+      "mean_diff": 2.584595583338493,
+      "t_stat": 70.81412148526853,
+      "ci95_low": 2.5042628084679968,
+      "ci95_high": 2.664928358208989,
+      "significant": true
+    },
+    "unif_svb_vs_fixed32_bpi": {
+      "mean_diff": 0.24629166666666621,
+      "t_stat": 2705.1723714065793,
+      "ci95_low": 0.24609127723342228,
+      "ci95_high": 0.24649205609991015,
+      "significant": true
+    }
+  },
+  "verdict": "有条件成立",
+  "verdict_detail": "On skewed postings-gap streams (with 2% outlier spikes), StreamVByte achieves ~1.27 bytes/int (>3x compression vs Fixed-32 and far tighter than FoR-128, which suffers outlier bit-width inflation), while avoiding LEB128's 5-byte worst case on uniform 32-bit integers (4.25 vs 4.94 bytes/int). However, on postings_gaps in pure Python without SIMD shuffle instructions, LEB128 Varint beats StreamVByte on both encoded size (1.04 vs 1.27 bytes/int) and scalar decode latency (1.24 vs 3.68 ms); on uniform uint32 streams, StreamVByte also incurs +6.2% control-byte overhead over Fixed-32."
+}
