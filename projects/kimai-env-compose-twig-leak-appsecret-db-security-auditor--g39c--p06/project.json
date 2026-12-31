@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g39c",
+  "slot": "P06",
+  "slug": "kimai-env-compose-twig-leak-appsecret-db-security-auditor--g39c--p06",
+  "name": "Kimai Compose/.env 离线安全基线审计器 (CVE-2026-80198)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "针对 Kimai 工时系统的离线安全配置审计器，核查低于 2.56.0 的 Twig 模板密钥泄露（CVE-2026-80198, CVSS 8.7）、弱 APP_SECRET、DATABASE_URL 空/弱/URL编码密码与公网暴露，支持 SARIF 2.1.0 与 CI 门禁。",
+  "core_mechanism": "V2 修复 R4 发现的 DATABASE_URL 空密码（mysql://kimai:@db）与省去密码（mysql://kimai@db）正则绕过、增加 urllib.parse.unquote 解码后熵校验（同时保留 sqlite:// 零误报），并加固 *_FILE 与迭代变量解析。",
+  "references": [
+    "https://github.com/kimai/kimai",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-80198/",
+    "https://github.com/librenms/librenms"
+  ],
+  "demand_evidence": [
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-80198/",
+    "https://github.com/kimai/kimai"
+  ],
+  "review_coverage": "1 independent red-team reviewer (R4 Security Auditor)",
+  "review_summary": "R4 发现 DATABASE_URL 空/省略密码绕过与 URL 编码弱密码未解码问题，V2 修复并补充 4 类 DSN 回归用例通过复验。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}
