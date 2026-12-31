@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "jump-consistent-vs-rendezvous-ring-mod-hash-lab--gem58d1--p13",
+  "batch_id": "20261231-gem-58d1",
+  "name": "分布式一致哈希：Jump Consistent Hash vs Rendezvous、Vnode Ring 与 Modulo 12 种子探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线算法实证实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 12 种子（20,000 键、16 初始节点）下对比 JumpHash、Rendezvous（HRW）、150 虚拟节点 Ring 与 Modulo。JumpHash 负载均衡 CV 2.88% 显著优于 VnodeRing 7.983%（t=-18.1968），尾扩 16→17 迁移率仅 5.95%（Modulo 94.045%），且耗时 15.206ms 显著快于 Rendezvous 86.27ms（注：CPython 中 C 加速 `bisect` 使 VnodeRing 为 4.432ms）；但在移除中间节点 #5 时 JumpHash 发生 68.371% 键重映射，远差于 Rendezvous 6.249%。官方结论：有条件成立。",
+  "references": [
+    {
+      "title": "Lamping, J. & Veach, E. (2014) — A Fast, Minimal Memory, Consistent Hash Algorithm (Jump Consistent Hash), arXiv:1406.2294",
+      "url": "https://arxiv.org/abs/1406.2294"
+    },
+    {
+      "title": "Thaler, D. G. & Ravishankar, C. V. (1998) — Using Name-Based Mappings to Increase Hit Rates (Rendezvous / HRW Hashing), IEEE/ACM ToN",
+      "url": "https://ieeexplore.ieee.org/document/661087"
+    },
+    {
+      "title": "Karger, D. et al. (1997) — Consistent Hashing and Random Trees, STOC 1997",
+      "url": "https://dl.acm.org/doi/10.1145/258533.258660"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 912 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（A/B/C）全部 PASS：完整复现 CV、尾扩迁移、中间节点移除迁移与配对 t 检验；建议在左图补齐误差棒并在 `verdict_reason` 中注明 CPython 下 C 加速 `bisect` 使 VnodeRing 更快的实现细节。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在左图重映射柱状图补齐截断误差棒，并在 `verdict_reason` 中补充 CPython `bisect` 耗时说明，重跑 12 种子并视觉验收更新后的双面板图表。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

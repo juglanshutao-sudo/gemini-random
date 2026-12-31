@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "openwebui-env-llm-sec-auditor--gem58d1--p10",
+  "batch_id": "20261231-gem-58d1",
+  "name": "Open WebUI 自托管大模型前端 .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与前端安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_openwebui.py",
+  "summary": "零依赖 Python CLI，离线审计 Open WebUI 自托管 `.env` 配置（7 条规则 `OW-001`~`OW-007`），检测关闭认证、弱/默认 `WEBUI_SECRET_KEY`、开放公网注册、通配 `CORS_ALLOW_ORIGIN`、非回环明文 HTTP LLM API 端点、社区分享外泄与高危代码执行配置，具备畸形 IPv6 URL 容错保护。",
+  "references": [
+    {
+      "title": "Open WebUI Docs — Environment Variable Configuration",
+      "url": "https://docs.openwebui.com/getting-started/env-configuration/"
+    },
+    {
+      "title": "Open WebUI Docs — Security & Authentication",
+      "url": "https://docs.openwebui.com/features/auth/"
+    },
+    {
+      "title": "OWASP Top 10 for Large Language Model Applications",
+      "url": "https://owasp.org/www-project-top-10-for-large-language-model-applications/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 912 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 审核 WARN：`--self-test` 通过（7/0），但 `urlparse(raw_url)` 未捕获 `ValueError`，畸形 IPv6 API URL 会导致未捕获异常。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳评审员 B 意见：为 `urlparse(raw_url)` 增加 `try/except ValueError` 防护；复跑 `--self-test`（7/0）与畸形 IPv6 回归测试全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Open WebUI 官方文档与社区安全议题频繁指出，自托管实例若未更换 `WEBUI_SECRET_KEY`、开启 `ENABLE_SIGNUP=true` 或通过明文 HTTP 连接远程 Ollama/OpenAI 端点，将导致会话伪造、提示词泄露与算力滥用。"
+}

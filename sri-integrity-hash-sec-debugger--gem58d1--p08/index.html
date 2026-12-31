@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SRI Integrity Hash &amp; CDN Tag Security Debugger</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; line-height:1.5; }
+  h1 { margin:0 0 6px; font-size:1.5rem; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:.95rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:900px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border-radius:10px; padding:16px; border:1px solid #334155; }
+  textarea { width:100%; min-height:160px; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:.85rem; }
+  button { background:var(--acc); color:#0f172a; border:none; border-radius:6px; padding:8px 14px; font-weight:600; cursor:pointer; margin-top:8px; margin-right:8px; }
+  button.sec { background:#334155; color:var(--fg); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:.75rem; font-weight:700; margin-right:6px; }
+  .CRITICAL,.HIGH { background:#7f1d1d; color:#fecaca; }
+  .MEDIUM { background:#78350f; color:#fde68a; }
+  .PASS { background:#14532d; color:#bbf7d0; }
+  .finding { border-left:3px solid var(--acc); padding:8px 10px; margin:8px 0; background:#0b1220; border-radius:4px; font-size:.88rem; }
+  pre.hash { background:#0b1220; padding:10px; border-radius:6px; overflow-x:auto; font-size:.82rem; border:1px solid #334155; }
+</style>
+</head>
+<body>
+<h1>SRI Integrity Hash &amp; CDN Tag Security Debugger</h1>
+<p class="sub">Audit HTML <code>&lt;script&gt;</code> / <code>&lt;link rel="stylesheet"&gt;</code> tags for W3C Subresource Integrity compliance &amp; compute SHA-256 / SHA-384 / SHA-512 integrity attributes offline.</p>
+
+<div class="grid">
+  <div class="card">
+    <h2>1. HTML Tag SRI Auditor</h2>
+    <textarea id="htmlInput">&lt;script src="http://cdn.example.net/lib.js"&gt;&lt;/script&gt;
+&lt;script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js" integrity="sha256-badlen"&gt;&lt;/script&gt;
+&lt;link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.min.css" integrity="sha384-H8BRh8j48O9oYatfu5AZzq6A9RINhZO5H16dQZngK7T62em8MUt1FLm52t+eX6xO" crossorigin="anonymous"&gt;</textarea>
+    <div>
+      <button id="auditBtn">Audit HTML Tags</button>
+      <button id="loadSafeBtn" class="sec">Load Compliant Sample</button>
+    </div>
+    <div id="auditOut"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Offline SRI Digest Generator</h2>
+    <textarea id="payloadInput">alert("Hello, world.");</textarea>
+    <div>
+      <button id="hashBtn">Compute SHA-256 / 384 / 512</button>
+    </div>
+    <pre id="hashOut" class="hash">Click "Compute" to generate W3C SRI integrity tokens...</pre>
+  </div>
+</div>
+
+<script>
+const SRI_ALG_LEN = { sha256: 32, sha384: 48, sha512: 64 };
+
+function parseAttributes(tagStr) {
+  const attrs = {};
+  const re = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  let first = true;
+  while ((m = re.exec(tagStr)) !== null) {
+    if (first) { first = false; continue; }
+    const k = m[1].toLowerCase();
+    const v = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
+    attrs[k] = v;
+  }
+  return attrs;
+}
+
+function isExternalUrl(url) {
+  if (!url) return false;
+  return /^(https?:)?\/\//i.test(url.trim());
+}
+
+function decodeBase64ByteLength(b64) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64) || b64.length % 4 !== 0) return -1;
+  const pad = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+  return (b64.length * 3) / 4 - pad;
+}
+
+function validateIntegrityAttr(integrity) {
+  const tokens = integrity.trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return { valid: false, reason: 'Empty integrity attribute', algs: [] };
+  const algs = [];
+  for (const tok of tokens) {
+    const cleanTok = tok.split('?')[0];
+    const idx = cleanTok.indexOf('-');
+    if (idx < 0) return { valid: false, reason: `Malformed token "${tok}" (missing alg-digest separator)`, algs };
+    const alg = cleanTok.slice(0, idx).toLowerCase();
+    const digest = cleanTok.slice(idx + 1);
+    if (!Object.prototype.hasOwnProperty.call(SRI_ALG_LEN, alg)) {
+      return { valid: false, reason: `Unsupported or weak algorithm "${alg}" (use sha256/sha384/sha512)`, algs };
+    }
+    const byteLen = decodeBase64ByteLength(digest);
+    if (byteLen !== SRI_ALG_LEN[alg]) {
+      return { valid: false, reason: `Invalid ${alg} digest length (${byteLen} bytes, expected ${SRI_ALG_LEN[alg]})`, algs };
+    }
+    algs.push(alg);
+  }
+  return { valid: true, reason: '', algs };
+}
+
+function auditHtmlSri(html) {
+  const findings = [];
+  const strippedHtml = String(html).replace(/<!--[\s\S]*?-->/g, '');
+  const tagRe = /<(script|link)\b(?:"[^"]*"|'[^']*'|[^'">])*>/gi;
+  let m;
+  let idx = 0;
+  while ((m = tagRe.exec(strippedHtml)) !== null) {
+    idx++;
+    const tagName = m[1].toLowerCase();
+    const attrs = parseAttributes(m[0]);
+    const url = tagName === 'script' ? attrs.src : (attrs.rel && attrs.rel.toLowerCase().split(/\s+/).includes('stylesheet') ? attrs.href : '');
+    if (!url || !isExternalUrl(url)) continue;
+
+    if (/^http:\/\//i.test(url.trim())) {
+      findings.push({ rule_id: 'SRI-001', severity: 'CRITICAL', tag: `${tagName}#${idx}`, url, message: 'External resource loaded over plaintext HTTP (MITM risk).' });
+    }
+    if (!attrs.integrity) {
+      findings.push({ rule_id: 'SRI-002', severity: 'HIGH', tag: `${tagName}#${idx}`, url, message: 'External CDN resource missing integrity="..." attribute.' });
+    } else {
+      const check = validateIntegrityAttr(attrs.integrity);
+      if (!check.valid) {
+        findings.push({ rule_id: 'SRI-003', severity: 'HIGH', tag: `${tagName}#${idx}`, url, message: `Invalid integrity attribute: ${check.reason}` });
+      } else if (!check.algs.includes('sha384') && !check.algs.includes('sha512')) {
+        findings.push({ rule_id: 'SRI-004', severity: 'MEDIUM', tag: `${tagName}#${idx}`, url, message: 'Only sha256 provided; prefer sha384 or sha512 for stronger collision margin.' });
+      }
+    }
+    const co = (attrs.crossorigin || '').toLowerCase();
+    if (!('crossorigin' in attrs) || (co !== '' && co !== 'anonymous' && co !== 'use-credentials')) {
+      findings.push({ rule_id: 'SRI-005', severity: 'HIGH', tag: `${tagName}#${idx}`, url, message: 'External SRI resource missing valid crossorigin="anonymous" attribute (CORS required for SRI).' });
+    }
+  }
+  return findings;
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+}
+
+async function computeSriHashes(text) {
+  const data = new TextEncoder().encode(text);
+  const out = {};
+  for (const [label, alg] of [['sha256', 'SHA-256'], ['sha384', 'SHA-384'], ['sha512', 'SHA-512']]) {
+    const buf = await crypto.subtle.digest(alg, data);
+    out[label] = `${label}-${bytesToBase64(new Uint8Array(buf))}`;
+  }
+  return out;
+}
+
+if (typeof document !== 'undefined') {
+  const auditBtn = document.getElementById('auditBtn');
+  const loadSafeBtn = document.getElementById('loadSafeBtn');
+  const hashBtn = document.getElementById('hashBtn');
+  const htmlInput = document.getElementById('htmlInput');
+  const auditOut = document.getElementById('auditOut');
+  const payloadInput = document.getElementById('payloadInput');
+  const hashOut = document.getElementById('hashOut');
+
+  function escHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderAudit() {
+    const res = auditHtmlSri(htmlInput.value);
+    if (res.length === 0) {
+      auditOut.innerHTML = '<div class="finding"><span class="badge PASS">PASS</span>All external script/stylesheet tags are SRI-compliant.</div>';
+      return;
+    }
+    auditOut.innerHTML = res.map(f => `<div class="finding"><span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span><strong>${escHtml(f.rule_id)}</strong> (${escHtml(f.tag)}): ${escHtml(f.message)}</div>`).join('');
+  }
+
+  auditBtn.addEventListener('click', renderAudit);
+  loadSafeBtn.addEventListener('click', () => {
+    htmlInput.value = '<script src="https://cdn.example.com/app.min.js" integrity="sha384-H8BRh8j48O9oYatfu5AZzq6A9RINhZO5H16dQZngK7T62em8MUt1FLm52t+eX6xO" crossorigin="anonymous"><\/script>';
+    renderAudit();
+  });
+  hashBtn.addEventListener('click', async () => {
+    const h = await computeSriHashes(payloadInput.value);
+    hashOut.textContent = `SHA-256: ${h.sha256}\nSHA-384: ${h.sha384}\nSHA-512: ${h.sha512}\n\nSnippet:\n<script src="https://cdn.example.com/lib.js" integrity="${h.sha384}" crossorigin="anonymous"><\/script>`;
+  });
+  renderAudit();
+}
+</script>
+</body>
+</html>

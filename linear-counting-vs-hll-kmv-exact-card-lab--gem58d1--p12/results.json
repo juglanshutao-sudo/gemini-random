@@ -1,0 +1,107 @@
+{
+  "experiment": "linear-counting-vs-hll-kmv-exact-card-lab--gem58d1--p12",
+  "seeds": [
+    1201,
+    1202,
+    1203,
+    1204,
+    1205,
+    1206,
+    1207,
+    1208,
+    1209,
+    1210,
+    1211,
+    1212
+  ],
+  "budget_bytes": 1024,
+  "cardinalities": [
+    2000,
+    10000,
+    50000
+  ],
+  "summary": {
+    "2000": {
+      "LinearCounting": {
+        "mean_rel_err_pct": 0.664,
+        "std_rel_err_pct": 0.43
+      },
+      "HyperLogLog": {
+        "mean_rel_err_pct": 2.468,
+        "std_rel_err_pct": 1.407
+      },
+      "KMV": {
+        "mean_rel_err_pct": 7.488,
+        "std_rel_err_pct": 6.416
+      },
+      "ExactSet": {
+        "mean_rel_err_pct": 0.0,
+        "std_rel_err_pct": 0.0
+      }
+    },
+    "10000": {
+      "LinearCounting": {
+        "mean_rel_err_pct": 0.471,
+        "std_rel_err_pct": 0.332
+      },
+      "HyperLogLog": {
+        "mean_rel_err_pct": 2.201,
+        "std_rel_err_pct": 1.841
+      },
+      "KMV": {
+        "mean_rel_err_pct": 6.523,
+        "std_rel_err_pct": 5.906
+      },
+      "ExactSet": {
+        "mean_rel_err_pct": 0.0,
+        "std_rel_err_pct": 0.0
+      }
+    },
+    "50000": {
+      "LinearCounting": {
+        "mean_rel_err_pct": 2.976,
+        "std_rel_err_pct": 2.627
+      },
+      "HyperLogLog": {
+        "mean_rel_err_pct": 3.214,
+        "std_rel_err_pct": 1.846
+      },
+      "KMV": {
+        "mean_rel_err_pct": 6.129,
+        "std_rel_err_pct": 7.549
+      },
+      "ExactSet": {
+        "mean_rel_err_pct": 0.0,
+        "std_rel_err_pct": 0.0
+      }
+    }
+  },
+  "paired_t_tests": {
+    "n2000_lc_vs_hll": {
+      "mean_diff": -0.018043,
+      "t_stat": -4.7169,
+      "df": 11,
+      "significant": true
+    },
+    "n10000_lc_vs_hll": {
+      "mean_diff": -0.017298,
+      "t_stat": -3.0369,
+      "df": 11,
+      "significant": true
+    },
+    "n50000_lc_vs_hll": {
+      "mean_diff": -0.002384,
+      "t_stat": -0.2497,
+      "df": 11,
+      "significant": false
+    },
+    "n50000_hll_vs_kmv": {
+      "mean_diff": -0.029144,
+      "t_stat": -1.4213,
+      "df": 11,
+      "significant": false
+    }
+  },
+  "verdict": "部分成立",
+  "verdict_reason": "Under 1,024B budget, Linear Counting beats HLL at n=2,000 (0.664% vs 2.468%, t=-4.7169), and at n=10,000 (0.471% vs 2.201%), while at n=50,000 (load 6.10, ~18 zero bits remaining) LC variance rises to 2.976% ± 2.627% vs HLL 3.214% ± 1.846% (no significant edge, t=-0.2497)."
+}
