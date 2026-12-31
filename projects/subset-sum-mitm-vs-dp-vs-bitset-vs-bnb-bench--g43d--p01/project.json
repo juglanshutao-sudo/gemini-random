@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g43d",
+  "slot": "P01",
+  "slug": "subset-sum-mitm-vs-dp-vs-bitset-vs-bnb-bench--g43d--p01",
+  "name": "精确子集和四求解器基准台 (MITM vs 稠密 DP vs 位图移位 DP vs 后缀剪枝 BnB)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程与固定实例尺度缩放下，系统评测 Horowitz-Sahni 折半搜索（MITM）、稠密 1D 布尔 DP、Python 大整数位并行移位 DP 及降序后缀和剪枝 BnB 在规模 n 与目标和 T 跨数量级增长下的真实耗时交叉点与 IQR 波动区间。",
+  "core_mechanism": "V2 修复 MITM 未过滤 0 元素导致的指数级膨胀（P0），补齐 IQR 阴影带、自适应微秒批计时与固定底图 10^3 倍尺度缩放；实测 n=20、T=1,255 时 Bitset-Shift DP 仅 0.00483 ms（较 MITM 0.47355 ms 快 98x），而当 T 增至 1,255,001 时 MITM 稳定在 0.20015 ms 反超 Bitset-Shift DP（1.07382 ms，提速 5.36x），清晰揭示指数复杂度与伪多项式复杂度的真实交叉点。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/google/or-tools"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 指出 Regime B 止步 T=121k 未出现 MITM 与 Bitset 交叉且不同种子干扰 BnB；R2 发现 MITM 未跳过 x==0 导致全零输入指数膨胀（P0）；R3 指出缺失 IQR 区间与坐标刻度稀疏。V2 全部修复并补齐全零/重复元素单测，V2 双联图经真实视觉复验零遮挡。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

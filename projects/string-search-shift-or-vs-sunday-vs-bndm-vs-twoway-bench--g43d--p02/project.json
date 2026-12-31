@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g43d",
+  "slot": "P02",
+  "slug": "string-search-shift-or-vs-sunday-vs-bndm-vs-twoway-bench--g43d--p02",
+  "name": "位并行与后缀跳跃串匹配基准台 (Shift-Or vs Sunday vs BNDM vs Two-Way)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在 80k 随机文本与 3 独立种子多重复下，系统对比 Shift-Or（Bitap）、Sunday（Quick Search）、BNDM 位并行后缀自动机与 Crochemore-Perrin Two-Way 在模式长度 m∈[4,60] 与字符集规模 |Σ|∈{2,4,16,64} 下的墙钟耗时与每字节字符读取次数。",
+  "core_mechanism": "V2 删除 _max_suffix 死变量、引入 3 种子聚合与 IQR 阴影带、扩展 m>64（64/65/97）与 Unicode/空串回归测试，并用虚线空心菱形+标注解决 Panel B 中 Two-Way 遮挡 Shift-Or 的视觉问题；实测 DNA 字母表下 BNDM 随 m 增长呈亚线性下降（m=60 仅 0.6673 ms，较 Shift-Or 13.4527 ms 快 20.16x），在 |Σ|=64 时每字节仅读 0.058 字符。",
+  "references": [
+    "https://github.com/BurntSushi/ripgrep",
+    "https://github.com/python/cpython",
+    "https://github.com/rust-lang/regex"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 指出单种子抖动与缺少离散度指标；R2 指出缺少 m>64/Unicode/空串单测及死变量 greater；R3 指出 Panel B 中 Two-Way 完全遮挡 Shift-Or（P0）。V2 全部整改并通过 3 种子复验与视觉检查。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
