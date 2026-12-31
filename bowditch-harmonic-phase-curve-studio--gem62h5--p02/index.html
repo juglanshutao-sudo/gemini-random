@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bowditch (1815) 谐波相位曲线曲率与弧长工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Bowditch (1815) 谐波相位曲线曲率与弧长工作室</h1>
+<div class="sub">参数方程：x(t) = A·sin(p·t + δ)，y(t) = B·sin(q·t)，t ∈ [0, 2π]（精确解析曲率与 Simpson/梯形弧长数值积分对照）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(3, 2, 90)">3:2 (π/2)</button>
+      <button onclick="setPreset(5, 4, 45)">5:4 (π/4)</button>
+      <button onclick="setPreset(3, 4, 60)">3:4 (π/3)</button>
+    </div>
+    <div><label>频率比 p <span id="vp">3</span></label><input id="sp" type="range" min="1" max="7" step="1" value="3"></div>
+    <div><label>频率比 q <span id="vq">2</span></label><input id="sq" type="range" min="1" max="7" step="1" value="2"></div>
+    <div><label>相位差 δ (deg) <span id="vd">90</span></label><input id="sd" type="range" min="0" max="180" step="5" value="90"></div>
+    <div><label>探针 t (deg) <span id="vt">40</span></label><input id="st" type="range" min="0" max="360" step="2" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function evalBowditch(t, p, q, delta, A = 1.0, B = 1.0) {
+  const x = A * Math.sin(p * t + delta), y = B * Math.sin(q * t);
+  const dx = A * p * Math.cos(p * t + delta), dy = B * q * Math.cos(q * t);
+  const ddx = -A * p * p * Math.sin(p * t + delta), ddy = -B * q * q * Math.sin(q * t);
+  const spd = Math.hypot(dx, dy);
+  const kappa = spd > 1e-12 ? Math.abs(dx * ddy - dy * ddx) / Math.pow(spd, 3) : 0;
+  return { x, y, dx, dy, spd, kappa };
+}
+
+function arcLengthCompare(p, q, delta, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let simp = 0, trap = 0;
+  for (let i = 0; i <= N; i++) {
+    const s = evalBowditch(i * h, p, q, delta).spd;
+    const ws = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    simp += ws * s;
+    if (i < N) trap += s;
+  }
+  const L_simp = simp * h / 3;
+  const L_trap = trap * h;
+  const relErr = Math.abs(L_simp - L_trap) / Math.max(1e-12, L_simp);
+  return { L_simp, L_trap, relErr };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sp = document.getElementById('sp'), sq = document.getElementById('sq'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vp = document.getElementById('vp'), vq = document.getElementById('vq'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(p, q, d) { sp.value = p; sq.value = q; sd.value = d; draw(); }
+
+function draw() {
+  const p = parseInt(sp.value, 10), q = parseInt(sq.value, 10), dDeg = parseFloat(sd.value), tDeg = parseFloat(st.value);
+  const delta = dDeg * Math.PI / 180, t0 = tDeg * Math.PI / 180;
+  vp.textContent = p; vq.textContent = q; vd.textContent = dDeg.toFixed(0); vt.textContent = tDeg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 210;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2; ctx.beginPath();
+  const M = 1800;
+  for (let i = 0; i <= M; i++) {
+    const t = (i / M) * Math.PI * 2;
+    const pt = evalBowditch(t, p, q, delta);
+    const px = cx + pt.x * sc, py = cy - pt.y * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const pr = evalBowditch(t0, p, q, delta);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(cx + pr.x * sc, cy - pr.y * sc, 6, 0, Math.PI * 2); ctx.fill();
+  const al = arcLengthCompare(p, q, delta);
+  met.textContent =
+    `频率比 p:q = ${p}:${q}, δ = ${dDeg.toFixed(0)}°
+` +
+    `探针 (x, y) = (${pr.x.toFixed(4)}, ${pr.y.toFixed(4)})
+` +
+    `切向速率 |r'(t)| = ${pr.spd.toFixed(4)}
+` +
+    `解析曲率 κ(t) = ${pr.kappa.toFixed(4)}
+` +
+    `Simpson 弧长 = ${al.L_simp.toFixed(6)}
+` +
+    `周期梯形相对差 = ${al.relErr.toExponential(2)}`;
+}
+[sp, sq, sd, st].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SD-JWT (RFC 9901) Selective Disclosure Debugger</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --border: #cbd5e1; --accent: #2563eb; --ok: #15803d; --ok-bg: #dcfce7;
+    --warn: #b45309; --warn-bg: #fef3c7; --err: #b91c1c; --err-bg: #fee2e2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  header { background: #0f172a; color: #f8fafc; padding: 18px 24px; }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  header p { margin: 4px 0 0; color: #94a3b8; font-size: 0.88rem; }
+  main { max-width: 1120px; margin: 20px auto; padding: 0 16px 40px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 8px 12px; font-size: 0.86rem; cursor: pointer; font-weight: 600; }
+  button.secondary { background: #e2e8f0; color: #0f172a; }
+  button:hover { opacity: 0.92; }
+  textarea { width: 100%; min-height: 112px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; padding: 10px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.8rem; margin: 8px 0 0; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
+  .ok { background: var(--ok-bg); color: var(--ok); }
+  .warn { background: var(--warn-bg); color: var(--warn); }
+  .err { background: var(--err-bg); color: var(--err); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin-top: 8px; }
+  th, td { border-bottom: 1px solid var(--border); text-align: left; padding: 8px 6px; vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82em; background: #f1f5f9; padding: 1px 4px; border-radius: 4px; }
+  ul.findings { margin: 8px 0 0; padding-left: 18px; }
+  ul.findings li { margin-bottom: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SD-JWT (RFC 9901) Selective Disclosure Offline Debugger</h1>
+  <p>Pure-JS SHA-256 digest matching, canonical Base64URL zero-trailing-bit checks, _sd claim reconstruction, and KB-JWT sd_hash verification.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <strong>Presets:</strong>
+      <button type="button" onclick="loadPreset('valid')">1. Valid KYC SD-JWT + KB-JWT</button>
+      <button type="button" class="secondary" onclick="loadPreset('tampered')">2. Tampered Disclosure Digest</button>
+      <button type="button" class="secondary" onclick="loadPreset('insecure')">3. alg=none + Expired + Orphan</button>
+      <button type="button" onclick="inspectInput()">Inspect Token</button>
+    </div>
+    <textarea id="tokenInput" spellcheck="false" placeholder="Paste <Issuer-JWT>~<Disclosure1>~<Disclosure2>~[KB-JWT]"></textarea>
+  </section>
+
+  <section class="card" id="summaryCard">
+    <strong>Verification Summary</strong>
+    <div id="summaryContent">Click Inspect Token or load a preset.</div>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <strong>Issuer JWT Header &amp; Raw Payload</strong>
+      <pre id="issuerOut">{}</pre>
+    </section>
+    <section class="card">
+      <strong>Reconstructed Disclosed Claims</strong>
+      <pre id="reconstructedOut">{}</pre>
+    </section>
+  </div>
+
+  <section class="card">
+    <strong>Disclosures &amp; SHA-256 Digest Verification</strong>
+    <div id="disclosuresOut"></div>
+  </section>
+
+  <section class="card">
+    <strong>Key Binding JWT (KB-JWT)</strong>
+    <div id="kbOut">None</div>
+  </section>
+</main>
+
+<script>
+// Pure-JS SHA-256 (FIPS 180-4) for deterministic offline browser + Node VM verification
+const SHA256_K = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+]);
+
+function sha256Bytes(bytes) {
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i-15] >>> 7) | (w[i-15] << 25)) ^ ((w[i-15] >>> 18) | (w[i-15] << 14)) ^ (w[i-15] >>> 3);
+      const s1 = ((w[i-2] >>> 17) | (w[i-2] << 15)) ^ ((w[i-2] >>> 19) | (w[i-2] << 13)) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ ((~e) & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const out = new Uint8Array(32);
+  const ov = new DataView(out.buffer);
+  [h0,h1,h2,h3,h4,h5,h6,h7].forEach((v, i) => ov.setUint32(i * 4, v, false));
+  return out;
+}
+
+const B64U_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const B64U_REV = new Int8Array(128).fill(-1);
+for (let i = 0; i < B64U_ALPHA.length; i++) B64U_REV[B64U_ALPHA.charCodeAt(i)] = i;
+
+function bytesToBase64Url(bytes) {
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = i + 1 < bytes.length ? bytes[i + 1] : 0, b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += B64U_ALPHA[b0 >> 2];
+    out += B64U_ALPHA[((b0 & 3) << 4) | (b1 >> 4)];
+    if (i + 1 < bytes.length) out += B64U_ALPHA[((b1 & 15) << 2) | (b2 >> 6)];
+    if (i + 2 < bytes.length) out += B64U_ALPHA[b2 & 63];
+  }
+  return out;
+}
+
+function utf8Encode(str) {
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(str);
+  const arr = [];
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
+    if (c < 0x80) arr.push(c);
+    else if (c < 0x800) arr.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    else arr.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+  }
+  return new Uint8Array(arr);
+}
+
+function utf8Decode(bytes) {
+  if (typeof TextDecoder !== "undefined") return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return s;
+}
+
+function decodeBase64UrlStrict(str) {
+  if (typeof str !== "string" || str.length === 0) throw new Error("Empty Base64URL segment");
+  if (str.length % 4 === 1) throw new Error("Invalid Base64URL length (mod 4 == 1)");
+  const vals = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    const v = code < 128 ? B64U_REV[code] : -1;
+    if (v < 0) throw new Error(`Non-Base64URL character at index ${i}`);
+    vals[i] = v;
+  }
+  // Canonical zero-trailing-bit check (RFC 4648 Section 3.5)
+  if (str.length % 4 === 2 && (vals[str.length - 1] & 0x0f) !== 0) {
+    throw new Error("Non-canonical Base64URL: non-zero trailing 4 bits");
+  }
+  if (str.length % 4 === 3 && (vals[str.length - 1] & 0x03) !== 0) {
+    throw new Error("Non-canonical Base64URL: non-zero trailing 2 bits");
+  }
+  const outLen = Math.floor((str.length * 3) / 4);
+  const out = new Uint8Array(outLen);
+  let j = 0;
+  for (let i = 0; i < vals.length; i += 4) {
+    const a = vals[i], b = vals[i + 1], c = i + 2 < vals.length ? vals[i + 2] : 0, d = i + 3 < vals.length ? vals[i + 3] : 0;
+    out[j++] = (a << 2) | (b >> 4);
+    if (i + 2 < vals.length) out[j++] = ((b & 15) << 4) | (c >> 2);
+    if (i + 3 < vals.length) out[j++] = ((c & 3) << 6) | d;
+  }
+  return out;
+}
+
+function sha256Base64UrlAscii(str) {
+  const bytes = new Uint8Array(str.length);
+  for (let i = 0; i < str.length; i++) bytes[i] = str.charCodeAt(i) & 0xff;
+  return bytesToBase64Url(sha256Bytes(bytes));
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function parseJwtSegment(jwtStr, label) {
+  const parts = jwtStr.split(".");
+  if (parts.length !== 3) throw new Error(`${label} must have 3 dot-separated JWS segments`);
+  const header = JSON.parse(utf8Decode(decodeBase64UrlStrict(parts[0])));
+  const payload = JSON.parse(utf8Decode(decodeBase64UrlStrict(parts[1])));
+  if (!header || typeof header !== "object" || Array.isArray(header)) {
+    throw new Error(`${label} header must be a JSON object`);
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error(`${label} payload must be a JSON object`);
+  }
+  decodeBase64UrlStrict(parts[2]); // validate signature encoding
+  return { header, payload, raw: jwtStr };
+}
+
+function inspectSdJwt(rawToken, nowEpochSec = Math.floor(Date.now() / 1000)) {
+  const findings = [];
+  const trimmed = (rawToken || "").trim();
+  if (!trimmed) {
+    return { valid: false, findings: [{ level: "err", msg: "Empty SD-JWT input." }], disclosures: [], issuer: null, kb: null, reconstructed: null };
+  }
+  const tildeParts = trimmed.split("~");
+  if (tildeParts.length < 2) {
+    return { valid: false, findings: [{ level: "err", msg: "SD-JWT must contain at least one '~' separator (RFC 9901)." }], disclosures: [], issuer: null, kb: null, reconstructed: null };
+  }
+
+  let issuer;
+  try {
+    issuer = parseJwtSegment(tildeParts[0], "Issuer JWT");
+  } catch (e) {
+    return { valid: false, findings: [{ level: "err", msg: `Issuer JWT parse error: ${e.message}` }], disclosures: [], issuer: null, kb: null, reconstructed: null };
+  }
+
+  // Check alg and _sd_alg
+  const alg = String(issuer.header.alg || "");
+  if (!alg || alg.toLowerCase() === "none") {
+    findings.push({ level: "err", msg: `Insecure Issuer JWT alg='${alg || "<missing>"}'.` });
+  }
+  const sdAlg = issuer.payload._sd_alg || "sha-256";
+  if (sdAlg !== "sha-256") {
+    findings.push({ level: "warn", msg: `Unsupported _sd_alg='${sdAlg}'; debugger verifies sha-256 digests.` });
+  }
+  if (typeof issuer.payload.exp === "number") {
+    if (issuer.payload.exp < nowEpochSec) {
+      findings.push({ level: "err", msg: `Issuer JWT expired (exp=${issuer.payload.exp} < now=${nowEpochSec}).` });
+    }
+  } else if (issuer.payload.exp !== undefined) {
+    findings.push({ level: "err", msg: `Non-numeric exp claim (${typeof issuer.payload.exp}).` });
+  } else {
+    findings.push({ level: "warn", msg: "Issuer JWT has no exp claim." });
+  }
+
+  const lastSeg = tildeParts[tildeParts.length - 1];
+  const hasKb = lastSeg.length > 0;
+  const middleSegs = tildeParts.slice(1, tildeParts.length - 1);
+  const rawDisclosures = [];
+  for (let i = 0; i < middleSegs.length; i++) {
+    if (!middleSegs[i]) {
+      findings.push({ level: "err", msg: `Empty disclosure segment at position #${i + 1} (consecutive '~' separators).` });
+    } else {
+      rawDisclosures.push(middleSegs[i]);
+    }
+  }
+
+  // Parse disclosures & compute digests
+  const disclosures = [];
+  const digestMap = new Map();
+  const seenSalts = new Set();
+
+  for (let i = 0; i < rawDisclosures.length; i++) {
+    const raw = rawDisclosures[i];
+    const digest = sha256Base64UrlAscii(raw);
+    let parsed = null, err = null, kind = "invalid", salt = "", claimName = null, claimValue = null;
+    try {
+      parsed = JSON.parse(utf8Decode(decodeBase64UrlStrict(raw)));
+      if (!Array.isArray(parsed) || (parsed.length !== 2 && parsed.length !== 3)) {
+        throw new Error("Disclosure JSON must be a 2-element (array item) or 3-element (object claim) array");
+      }
+      salt = String(parsed[0]);
+      if (seenSalts.has(salt)) {
+        findings.push({ level: "warn", msg: `Duplicate disclosure salt '${salt}' weakens blinding entropy.` });
+      }
+      seenSalts.add(salt);
+      if (parsed.length === 3) {
+        kind = "object";
+        claimName = String(parsed[1]);
+        claimValue = parsed[2];
+        if (claimName === "_sd" || claimName === "...") {
+          findings.push({ level: "err", msg: `Illegal disclosure claim name '${claimName}' (RFC 9901 reserved).` });
+        }
+      } else {
+        kind = "array";
+        claimValue = parsed[1];
+      }
+    } catch (e) {
+      err = e.message;
+      findings.push({ level: "err", msg: `Disclosure #${i + 1} decode error: ${e.message}` });
+    }
+    const rec = { index: i + 1, raw, digest, kind, salt, claimName, claimValue, matched: false, err };
+    disclosures.push(rec);
+    if (!err) digestMap.set(digest, rec);
+  }
+
+  // Reconstruct payload recursively
+  function reconstruct(node) {
+    if (Array.isArray(node)) {
+      const outArr = [];
+      for (const item of node) {
+        if (item && typeof item === "object" && !Array.isArray(item) && Object.keys(item).length === 1 && typeof item["..."] === "string") {
+          const d = digestMap.get(item["..."]);
+          if (d && d.kind === "array") {
+            d.matched = true;
+            outArr.push(reconstruct(d.claimValue));
+          }
+        } else {
+          outArr.push(reconstruct(item));
+        }
+      }
+      return outArr;
+    }
+    if (node && typeof node === "object") {
+      const outObj = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (k === "_sd" && Array.isArray(v)) {
+          for (const dig of v) {
+            const d = digestMap.get(dig);
+            if (d && d.kind === "object") {
+              d.matched = true;
+              if (Object.prototype.hasOwnProperty.call(outObj, d.claimName)) {
+                findings.push({ level: "err", msg: `Claim collision on '${d.claimName}' during _sd reconstruction.` });
+              }
+              outObj[d.claimName] = reconstruct(d.claimValue);
+            }
+          }
+        } else if (k !== "_sd_alg") {
+          if (Object.prototype.hasOwnProperty.call(outObj, k)) {
+            findings.push({ level: "err", msg: `Claim collision on '${k}' between _sd disclosure and plaintext claim.` });
+          }
+          outObj[k] = reconstruct(v);
+        }
+      }
+      return outObj;
+    }
+    return node;
+  }
+
+  const reconstructed = reconstruct(issuer.payload);
+
+  for (const d of disclosures) {
+    if (!d.err && !d.matched) {
+      findings.push({ level: "err", msg: `Orphan/tampered disclosure #${d.index} (${d.claimName || "array_item"}): digest ${d.digest.slice(0, 14)}... not found in Issuer _sd.` });
+    }
+  }
+
+  // Key Binding JWT (optional)
+  let kb = null;
+  if (hasKb) {
+    try {
+      kb = parseJwtSegment(lastSeg, "KB-JWT");
+      const kbAlg = String(kb.header.alg || "");
+      if (!kbAlg || kbAlg.toLowerCase() === "none") {
+        findings.push({ level: "err", msg: `Insecure KB-JWT alg='${kbAlg || "<missing>"}'.` });
+      }
+      if (kb.header.typ !== "kb+jwt") {
+        findings.push({ level: "warn", msg: `KB-JWT header typ='${kb.header.typ || "<missing>"}' (expected 'kb+jwt').` });
+      }
+      for (const reqClaim of ["iat", "aud", "nonce"]) {
+        if (kb.payload[reqClaim] === undefined || kb.payload[reqClaim] === null || kb.payload[reqClaim] === "") {
+          findings.push({ level: "err", msg: `KB-JWT missing RFC 9901 required claim '${reqClaim}'.` });
+        }
+      }
+      const sdJwtPrefix = tildeParts.slice(0, tildeParts.length - 1).join("~") + "~";
+      const expectedSdHash = sha256Base64UrlAscii(sdJwtPrefix);
+      kb.expectedSdHash = expectedSdHash;
+      kb.sdHashMatch = kb.payload.sd_hash === expectedSdHash;
+      if (!kb.sdHashMatch) {
+        findings.push({ level: "err", msg: `KB-JWT sd_hash mismatch (expected ${expectedSdHash.slice(0, 16)}..., got ${String(kb.payload.sd_hash || "<missing>").slice(0, 16)}...).` });
+      }
+    } catch (e) {
+      findings.push({ level: "err", msg: `KB-JWT parse error: ${e.message}` });
+    }
+  }
+
+  const hasErr = findings.some(f => f.level === "err");
+  return { valid: !hasErr, findings, issuer, disclosures, kb, reconstructed };
+}
+
+function makePresetToken(kind) {
+  function b64Json(obj) { return bytesToBase64Url(utf8Encode(JSON.stringify(obj))); }
+  const d1 = b64Json(["S_9x2aK8mQ1p", "given_name", "Aiko"]);
+  const d2 = b64Json(["S_4vL7nR3wZ9", "country", "JP"]);
+  const d3 = b64Json(["S_8tY5cB2fH6", "over_18", true]);
+  const dig1 = sha256Base64UrlAscii(d1);
+  const dig2 = sha256Base64UrlAscii(d2);
+  const dig3 = sha256Base64UrlAscii(d3);
+  const sig = bytesToBase64Url(utf8Encode("demo_es256_signature_bytes_placeholder_32b"));
+
+  if (kind === "valid") {
+    const hdr = b64Json({ alg: "ES256", typ: "vc+sd-jwt", kid: "issuer-2026-01" });
+    const pay = b64Json({ iss: "https://id.example.org", sub: "user-4821", iat: 1798675200, exp: 1893456000, _sd_alg: "sha-256", _sd: [dig1, dig2, dig3] });
+    const prefix = `${hdr}.${pay}.${sig}~${d1}~${d2}~`;
+    const sdHash = sha256Base64UrlAscii(prefix);
+    const kbHdr = b64Json({ alg: "ES256", typ: "kb+jwt" });
+    const kbPay = b64Json({ aud: "https://verifier.example.org", nonce: "n-892341", iat: 1798675260, sd_hash: sdHash });
+    return `${prefix}${kbHdr}.${kbPay}.${sig}`;
+  }
+  if (kind === "tampered") {
+    const hdr = b64Json({ alg: "ES256", typ: "vc+sd-jwt" });
+    const pay = b64Json({ iss: "https://id.example.org", exp: 1893456000, _sd_alg: "sha-256", _sd: [dig1, dig2] });
+    const dTampered = b64Json(["S_4vL7nR3wZ9", "country", "US"]);
+    return `${hdr}.${pay}.${sig}~${d1}~${dTampered}~`;
+  }
+  // insecure: alg=none + expired + orphan
+  const hdr = b64Json({ alg: "none", typ: "vc+sd-jwt" });
+  const pay = b64Json({ iss: "https://id.example.org", exp: 1600000000, _sd_alg: "sha-256", _sd: [dig1] });
+  return `${hdr}.${pay}.${sig}~${d1}~${d3}~`;
+}
+
+function loadPreset(kind) {
+  if (typeof document === "undefined") return;
+  document.getElementById("tokenInput").value = makePresetToken(kind);
+  inspectInput();
+}
+
+function inspectInput() {
+  if (typeof document === "undefined") return;
+  const raw = document.getElementById("tokenInput").value;
+  const res = inspectSdJwt(raw);
+  const badge = res.valid ? '<span class="badge ok">STRUCTURALLY VALID</span>' : '<span class="badge err">ISSUES DETECTED</span>';
+  let sumHtml = `<p>${badge} &nbsp; Disclosures: <strong>${res.disclosures.length}</strong> &nbsp; Matched: <strong>${res.disclosures.filter(d => d.matched).length}</strong></p>`;
+  if (res.findings.length) {
+    sumHtml += '<ul class="findings">' + res.findings.map(f => `<li><span class="badge ${escHtml(f.level)}">${escHtml(f.level.toUpperCase())}</span> ${escHtml(f.msg)}</li>`).join("") + "</ul>";
+  } else {
+    sumHtml += '<p>All SHA-256 _sd digests, Base64URL encodings, and KB-JWT sd_hash checks passed (note: asymmetric JWS signature verification requires issuer JWKS).</p>';
+  }
+  document.getElementById("summaryContent").innerHTML = sumHtml;
+  document.getElementById("issuerOut").textContent = res.issuer ? JSON.stringify({ header: res.issuer.header, payload: res.issuer.payload }, null, 2) : "{}";
+  document.getElementById("reconstructedOut").textContent = res.reconstructed ? JSON.stringify(res.reconstructed, null, 2) : "{}";
+
+  if (!res.disclosures.length) {
+    document.getElementById("disclosuresOut").innerHTML = "<p>No disclosures present.</p>";
+  } else {
+    const rows = res.disclosures.map(d => `<tr>
+      <td>#${d.index}</td>
+      <td>${d.matched ? '<span class="badge ok">MATCHED</span>' : '<span class="badge err">UNMATCHED</span>'}</td>
+      <td><code>${escHtml(d.claimName !== null ? d.claimName : "[array]")}</code></td>
+      <td><code>${escHtml(JSON.stringify(d.claimValue))}</code></td>
+      <td><code>${escHtml(d.digest.slice(0, 22))}…</code></td>
+    </tr>`).join("");
+    document.getElementById("disclosuresOut").innerHTML = `<table><thead><tr><th>#</th><th>Status</th><th>Claim</th><th>Value</th><th>SHA-256 Digest</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  if (res.kb) {
+    const kbBadge = res.kb.sdHashMatch ? '<span class="badge ok">sd_hash MATCH</span>' : '<span class="badge err">sd_hash MISMATCH</span>';
+    document.getElementById("kbOut").innerHTML = `<p>${kbBadge}</p><pre>${escHtml(JSON.stringify({ header: res.kb.header, payload: res.kb.payload }, null, 2))}</pre>`;
+  } else {
+    document.getElementById("kbOut").textContent = "No Key Binding JWT attached.";
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("DOMContentLoaded", () => loadPreset("valid"));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P07",
+  "project_id": "grist-env-spreadsheet-sec-auditor--gem62h5--p07",
+  "batch_id": "20261231-gem-62h5",
+  "name": "Grist 自托管协作表格 .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试器",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_grist.py",
+  "summary": "面向开源电子表格数据库 Grist 的生产环境 .env 离线安全审计器，检查沙箱隔离（GRIST_SANDBOX_FLAVOR）、认证模式、会话密钥熵值、APP_HOME_URL HTTPS、TypeORM 数据库密码与 SSL（支持布尔及 JSON 对象 rejectUnauthorized 校验）以及 Redis 认证。内置自测实测 secure=0、vulnerable=11。",
+  "references": [
+    {
+      "title": "Grist Official Documentation — Self-Managed Grist & Environment Variables",
+      "url": "https://support.getgrist.com/self-managed/"
+    },
+    {
+      "title": "Grist Core GitHub Repository — gristlabs/grist-core",
+      "url": "https://github.com/gristlabs/grist-core"
+    },
+    {
+      "title": "TypeORM Documentation — Connection Options & SSL Configuration",
+      "url": "https://typeorm.io/data-source-options"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 976 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：建议解析 JSON 格式 TYPEORM_SSL 并拦截 rejectUnauthorized=false，同时在 safe_urlparse 中提前访问 parsed.port 捕获非法端口。"
+    },
+    {
+      "stage": "V3",
+      "summary": "新增 is_typeorm_ssl_secure JSON 解析校验并加固 safe_urlparse；回归测试确认 rejectUnauthorized:false 触发 GRIST-009、rejectUnauthorized:true 放行，--self-test 11/11 通过。"
+    }
+  ],
+  "official_verdict": null
+}

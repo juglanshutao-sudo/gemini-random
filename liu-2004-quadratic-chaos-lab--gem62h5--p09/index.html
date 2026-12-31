@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Liu (2004) 二次非线性混沌系统相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #f472b6; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  #met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.86rem; }
+</style>
+</head>
+<body>
+<h1>Liu (2004) 二次非线性混沌系统相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx = a(y − x)，dy = bx − kxz，dz = −cz + hx²（a=10, c=2.5, k=1, h=4；含在线 Benettin λ₁ 估计）</div>
+<div class="row">
+  <button onclick="run(36)">b = 36</button>
+  <button onclick="run(40)">经典 b = 40</button>
+  <button onclick="run(44)">b = 44</button>
+</div>
+<canvas id="cv" width="680" height="460"></canvas>
+<div id="met"></div>
+<script>
+function deriv(s, b) { return [10*(s[1]-s[0]), b*s[0]-s[0]*s[2], -2.5*s[2]+4*s[0]*s[0]]; }
+function rk4(s, dt, b) {
+  const k1 = deriv(s, b);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], b);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], b);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], b);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function run(b) {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [2.2, 2.4, 38.0], dt = 0.0025;
+  for (let i = 0; i < 1500; i++) s = rk4(s, dt, b);
+  const eps = 1e-7; let sp = [s[0]+eps, s[1], s[2]], lsum = 0, maxR = 0;
+  ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.1; ctx.beginPath();
+  const N = 8000;
+  for (let i = 0; i < N; i++) {
+    s = rk4(s, dt, b); sp = rk4(sp, dt, b);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2], d = Math.hypot(dx, dy, dz);
+    lsum += Math.log(d / eps);
+    sp = [s[0]+dx/d*eps, s[1]+dy/d*eps, s[2]+dz/d*eps];
+    const px = cv.width/2 + s[0]*19, py = cv.height - 25 - s[2]*5.0;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById('met').textContent = `b=${b} | 在线 Benettin λ₁ ≈ ${(lsum/(N*dt)).toFixed(4)} | 最大吸引子半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(40);
+</script>
+</body>
+</html>

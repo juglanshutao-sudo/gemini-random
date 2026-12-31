@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Watt's Curve 瓦特六次连杆曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Watt's Curve 瓦特六次连杆曲线交互工作室</h1>
+<div class="sub">极坐标 r² = b² − (a·sinθ ± √(c² − a²cos²θ))² ⇔ 六次隐式方程 (x²+y²)(x²+y²−a²−b²+c²)² + 4a²y²(x²+y²−b²) = 0</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.1, 0.8)">经典八字</button>
+      <button onclick="setPreset(1.0, 1.0, 1.0)">等臂连杆</button>
+      <button onclick="setPreset(1.2, 0.9, 1.35)">双卵分离</button>
+    </div>
+    <div><label>基距半长 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>摇杆长 b <span id="vb">1.10</span></label><input id="sb" type="range" min="0.5" max="1.6" step="0.05" value="1.1"></div>
+    <div><label>连杆半长 c <span id="vc">0.80</span></label><input id="sc" type="range" min="0.4" max="1.6" step="0.05" value="0.8"></div>
+    <div><label>探针极角 θ (deg) <span id="vt">60</span></label><input id="st" type="range" min="-180" max="180" step="1" value="60"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit sextic polynomial F(x, y; a, b, c) = (x^2+y^2)(x^2+y^2-a^2-b^2+c^2)^2 + 4 a^2 y^2 (x^2+y^2-b^2)
+function implicitF(x, y, a, b, c) {
+  const r2 = x * x + y * y;
+  const d2 = a * a + b * b - c * c;
+  return r2 * (r2 - d2) * (r2 - d2) + 4 * a * a * y * y * (r2 - b * b);
+}
+
+// Polar real radii r >= 0 at angle theta
+function wattRadii(theta, a, b, c) {
+  const cs = Math.cos(theta), sn = Math.sin(theta);
+  const inner = c * c - a * a * cs * cs;
+  if (inner < -1e-12) return [];
+  const sq = Math.sqrt(Math.max(0, inner));
+  const out = [];
+  for (const sgn of [1, -1]) {
+    const t = a * sn + sgn * sq;
+    const r2 = b * b - t * t;
+    if (r2 >= -1e-12) {
+      const r = Math.sqrt(Math.max(0, r2));
+      if (!out.some(v => Math.abs(v - r) < 1e-9)) out.push(r);
+    }
+  }
+  return out.sort((u, v) => u - v);
+}
+
+// Central finite-difference implicit curvature (h = 1e-5)
+function implicitCurvature(x, y, a, b, c) {
+  const h = 1e-5;
+  const f0 = implicitF(x, y, a, b, c);
+  const fx = (implicitF(x + h, y, a, b, c) - implicitF(x - h, y, a, b, c)) / (2 * h);
+  const fy = (implicitF(x, y + h, a, b, c) - implicitF(x, y - h, a, b, c)) / (2 * h);
+  const fxx = (implicitF(x + h, y, a, b, c) - 2 * f0 + implicitF(x - h, y, a, b, c)) / (h * h);
+  const fyy = (implicitF(x, y + h, a, b, c) - 2 * f0 + implicitF(x, y - h, a, b, c)) / (h * h);
+  const fxy = (implicitF(x + h, y + h, a, b, c) - implicitF(x + h, y - h, a, b, c) - implicitF(x - h, y + h, a, b, c) + implicitF(x - h, y - h, a, b, c)) / (4 * h * h);
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-12) return 0;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+
+function sweepResidual(a, b, c) {
+  let maxR = 0, count = 0;
+  for (let i = 0; i < 720; i++) {
+    const th = (i / 720) * Math.PI * 2;
+    for (const r of wattRadii(th, a, b, c)) {
+      const x = r * Math.cos(th), y = r * Math.sin(th);
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a, b, c)));
+      count++;
+    }
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sc = document.getElementById('sc'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vc = document.getElementById('vc'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b, c) { sa.value = a; sb.value = b; sc.value = c; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), c = parseFloat(sc.value);
+  const thDeg = parseFloat(st.value), th = thDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vc.textContent = c.toFixed(2); vt.textContent = thDeg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, scPx = 145;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    ctx.beginPath(); ctx.moveTo(cx + g * scPx, 0); ctx.lineTo(cx + g * scPx, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy - g * scPx); ctx.lineTo(W, cy - g * scPx); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  for (let i = 0; i < 2400; i++) {
+    const t = (i / 2400) * Math.PI * 2;
+    for (const r of wattRadii(t, a, b, c)) {
+      const px = cx + r * Math.cos(t) * scPx, py = cy - r * Math.sin(t) * scPx;
+      ctx.fillRect(px - 1, py - 1, 2.2, 2.2);
+    }
+  }
+  // Pivot markers (+-a, 0)
+  ctx.fillStyle = '#fbbf24';
+  for (const px0 of [-a, a]) {
+    ctx.beginPath(); ctx.arc(cx + px0 * scPx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const rs = wattRadii(th, a, b, c);
+  let pinfo = '当前极角无实支';
+  if (rs.length > 0) {
+    const r = rs[rs.length - 1], x = r * Math.cos(th), y = r * Math.sin(th);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(cx + x * scPx, cy - y * scPx, 5.5, 0, Math.PI * 2); ctx.fill();
+    pinfo = `探针 r=${r.toFixed(4)} (${rs.length} 支)
+|F(x,y)| = ${Math.abs(implicitF(x,y,a,b,c)).toExponential(2)}
+曲率 κ = ${implicitCurvature(x,y,a,b,c).toFixed(4)}`;
+  }
+  const sw = sweepResidual(a, b, c);
+  met.textContent = `a=${a.toFixed(2)}, b=${b.toFixed(2)}, c=${c.toFixed(2)}
+${pinfo}
+扫描点数: ${sw.count}
+最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+[sa, sb, sc, st].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>
