@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g42c",
+  "slot": "P02",
+  "slug": "simplex-opt-frank-wolfe-vs-away-step-vs-pairwise-vs-pgd-bench--g42c--p02",
+  "name": "单纯形约束二次规划四求解器基准台 (Frank-Wolfe vs Away-Step vs Pairwise vs PGD)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、统一初始顶点与预计算 Lipschitz 常数 L 的公平条件下，评测朴素 Frank-Wolfe、Away-Step FW、Pairwise FW 与欧氏投影梯度下降（PGD）在条件数 κ∈[5,400] 与维度 N∈[20,140] 下的对偶间隙、迭代收敛率与耗时帕累托前沿。",
+  "core_mechanism": "V2 修复了 V1 中 PGD 在计时区内重复 SVD 求谱范数 L、初始点不对称（顶点 vs 质心）及 max_iter=500 截断偏差，新增 Pairwise FW 增量梯度 O(n) 更新与单纯形重归一化；实测 κ=400 (N=40) 下 Pairwise FW（6.6956 ms [5.5471, 8.0966], 628 步）、PGD（10.6257 ms, 937 步）与 Away-Step FW（15.3150 ms, 1168 步）全部线性收敛至 tol=1e-7 以下，而朴素 FW 在 1500 步上限仍滞留于 3.51e-02；N=140, κ=50 下 Pairwise FW 仅 1.2787 ms [1.1608, 1.4441]（94 步），领先 PGD 1.5455 ms 与 Away-Step FW 3.1355 ms。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 发现 PGD 计时区包含 np.linalg.norm(Q,2) SVD、起点不对称及 500 步截断；R2 发现 Pairwise FW 缺少重归一化、project_simplex 空数组越界及 1D 负零 gap；R3 指出 Panel A 图例遮挡与 kappa 字面量。V2 全部修复并提高上限至 1500 步、重跑基准并通过 V2 图表真实视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

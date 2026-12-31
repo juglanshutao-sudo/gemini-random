@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g42c",
+  "slot": "P03",
+  "slug": "selection-quickselect-vs-bfprt-vs-introselect-vs-heapselect-bench--g42c--p03",
+  "name": "第 k 顺序统计量同层纯 Python 基准台 (Quickselect vs BFPRT vs Introselect vs Pure-Py Heapselect)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "消除 C 扩展 heapq 与纯 Python 字节码的跨层失真，在同层纯 Python 下公平评测三路划分 Quickselect、BFPRT 五元组中位数、Introselect 深度兜底与纯 Python 局部二叉堆选择在规模 N∈[1000,16000] 与分位比 k/N∈[0.5%,50%] 下的真实渐近交叉。",
+  "core_mechanism": "V2 将 V1 中的 C 扩展 heapq 替换为同层纯 Python 最大/最小堆 sift-down 实现，并严格拒绝 bool 类型 k，Panel B 改用对数分位横轴；实测在 N=10000 下显现教科书级真实交叉：极端尾部 k=50 (0.5%) 下 Pure-Py Heapselect 仅 0.1990 ms [0.1962, 0.2046]，较 Quickselect 1.0022 ms 快 5.04×；而在中位数 k=5000 (50%) 下 Quickselect 1.4672 ms [1.0757, 2.5320] 与 Introselect 1.5095 ms 反超 Pure-Py Heapselect 3.7219 ms 达 2.54×（N=16000 下 Introselect 2.1668 ms vs Heapselect 6.5626 ms）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/grantjenks/python-sortedcontainers"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Edge-Cases, R3 Visual/Stats)",
+  "review_summary": "R1 与 R3 共同指出 V1 使用 C 语言 heapq 导致 O(n log k) 在 k=N/2 仍反超纯 Python O(n) 的跨层偏差，以及 Panel A/D 图例与标签重叠、Panel B 线性横轴拥挤；R2 指出 k=True 被静默接受。V2 切换为同层纯 Python 二叉堆并修复所有视觉与校验问题，真实交叉清晰呈现。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
