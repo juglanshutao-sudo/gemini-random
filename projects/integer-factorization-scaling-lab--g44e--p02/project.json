@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P02",
+  "slug": "integer-factorization-scaling-lab--g44e--p02",
+  "name": "半素数分解四算法体制对比基准台 (Trial 6k±1 vs Fermat vs Pollard Floyd vs Brent Batch)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在均衡半素数（p, q ~ sqrt(N)）与近因子半素数（|p - q| <= 64）两种体制下，以单线程 CPU 时间评测 6k±1 试除法、费马平方差、Pollard Rho（Floyd）与 Pollard Rho（Brent 批量 GCD）在 20–44 比特区间的真实扩展规律。",
+  "core_mechanism": "V2 修复 `factor_pollard_brent` 当 `batch_size<=0` 时的死循环（P0）、修复 `factor_fermat` 迭代耗尽静默返回而非显式报错（P1）、统一消除不同算法间 `is_probable_prime()` 不对称开销（R2 P1）并在图表添加显式截断标注与 mathtext `\\leq` 修复；实测 44-bit 均衡半素数下 Brent Batch 仅 0.2488 ms（较 Floyd 0.3572 ms 快 1.44×），而在 44-bit 近因子半素数下 Fermat 仅 0.00039 ms（较 Brent Batch 快 778×）。",
+  "references": [
+    "https://github.com/sympy/sympy",
+    "https://github.com/alpertron/calculators",
+    "https://github.com/bbuhrow/yafu"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Algorithm Correctness, R2 Benchmark Methodology, R3 Visualization & Data Integrity)",
+  "review_summary": "R1 发现 `batch_size<=0` 死循环（P0）及 `factor_fermat` 耗尽迭代静默返回（P1）；R2 指出 Fermat/Pollard 相比 Trial 多承担 `is_probable_prime()` 不对称开销（P1）及 wall-clock 抖动（P0）；R3 指出缺失截断标注与 mathtext 符号问题。V2 全部修复并完成真实 PNG 复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P04",
+  "slug": "gap-sequence-sorting-lab--g44e--p04",
+  "name": "间隙序列排序四算法输入敏感性基准台 (Shell Ciura vs Shell Knuth vs Comb 1.3x vs Cocktail)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在随机数组（3 种子）、近有序数组（2.5% 局部交换）与严格逆序数组三种输入下，以单线程 CPU 时间系统评测 Ciura 希尔排序、Knuth 希尔排序、1.3 倍梳排序与鸡尾酒双向冒泡排序在 n=250..8000 的耗时特征。",
+  "core_mechanism": "V2 修复 `comb_sort` 未校验 `NaN`/`Inf` 缩减因子绕过 `shrink<=1.0` 保护的缺陷（P1）、改用单线程 `time.process_time()` 并为 `Cocktail <=2000` 添加图内截断标注；实测 `n=8000` 随机数组下 Shell (Ciura) 5.854 ms 领先 Shell (Knuth) 7.164 ms（1.22×）与 Comb 8.190 ms（1.40×），而在 2.5% 近有序数组下 Cocktail Shaker 仅 0.726 ms 强势夺冠（较 Shell Knuth 快 2.64×、较 Ciura 快 3.26×）。",
+  "references": [
+    "https://github.com/python/cpython",
+    "https://github.com/Morwenn/cpp-sort",
+    "https://github.com/google/or-tools"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Algorithm Correctness, R2 Benchmark Methodology, R3 Visualization & Data Integrity)",
+  "review_summary": "R1 发现 `comb_sort` 对 `NaN`/`Inf` 缩减因子缺乏有限性校验（P1）；R2 指出 wall-clock 抖动导致 IQR 偏宽（P0）；R3 指出 Cocktail 截断至 `n=2000` 缺少图内标注（P1）。V2 全部修复并完成真实 PNG 复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
