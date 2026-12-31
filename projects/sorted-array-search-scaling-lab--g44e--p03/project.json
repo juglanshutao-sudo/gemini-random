@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P03",
+  "slug": "sorted-array-search-scaling-lab--g44e--p03",
+  "name": "有序数组四搜索算法分布敏感性基准台 (Binary vs Interpolation vs Exponential vs Jump)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在 n=1k..256k 均匀步进 log-x 规模下，以 75% 命中 / 25% 未命中混合查询评测二分搜索、插值搜索、指数（倍增）搜索与跳跃搜索在均匀分布、二次偏斜分布（i^2）与前 1% 热点查询下的单线程 CPU 耗时。",
+  "core_mechanism": "V2 修复 `interpolation_search` 浮点插值下标导致 `TypeError` 崩溃（P0）、补充预热与 75/25 命中未命中混合查询（R2 P1）、调整 x 轴为等比 `1k/4k/16k/64k/256k`（R3 P2）；实测 `n=256k` 均匀分布下插值搜索仅 0.351 µs（较二分 1.015 µs 快 2.89×），但在二次偏斜分布下插值退化至 4.858 µs（比二分 1.077 µs 慢 4.51×），前 1% 热点查询下指数搜索（0.883 µs）反超二分（0.911 µs）。",
+  "references": [
+    "https://github.com/python/cpython",
+    "https://github.com/numpy/numpy",
+    "https://github.com/abseil/abseil-cpp"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Algorithm Correctness, R2 Benchmark Methodology, R3 Visualization & Data Integrity)",
+  "review_summary": "R1 发现 `interpolation_search` 浮点除法产生 float 索引崩溃（P0）；R2 指出 V1 仅测命中查询且缺少预热（P1）及 wall-clock 抖动（P0）；R3 指出最右 log-x 步长不均匀（P2）。V2 全部修复，IQR 压缩至 <0.7%，三联图实图复验清晰。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

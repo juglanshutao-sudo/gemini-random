@@ -1,0 +1,27 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P06",
+  "slug": "odoo-hardening-auditor--g44e--p06",
+  "name": "Odoo 离线安全配置审计器 (CVE-2026-130028 / CVE-2026-130029 / CVE-2026-25137)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 Odoo 部署的离线 Docker Compose、.env 与 odoo.conf 安全配置审计器，覆盖 CVE-2026-130028（<=16.0 SQL 注入，ODOO-SA-2026-11-23）、CVE-2026-130029、CVE-2026-25137（`list_db` 数据库管理页暴露）及 `admin_passwd`/特权容器检查，输出 JSON 与 SARIF 2.1.0。",
+  "core_mechanism": "V2 修复当镜像名含数据库/缓存子串时误跳过 Odoo 主镜像检查的应用镜像守卫漏洞（P0）、修复列表型环境变量引号解析与 `@sha256:` 严格校验（P0），补齐 2 段版本（如 `odoo:16.0`）精确判定、长语法 `ports:` 与 SARIF 指纹字段。",
+  "references": [
+    "https://github.com/odoo/odoo",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://odotify.com/blog/odoo-security-advisory-november-2026/",
+    "https://www.cve.org/CVERecord?id=CVE-2026-25137"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现缺少主应用镜像守卫导致含 `db`/`postgres` 子串的自定义 Odoo 镜像被误跳过（P0）、列表引号环境变量丢弃（P0）、`@sha256:` 未校验（P0）及 `odoo:16.0` 2 段版本处理不足（P1）。V2 全部修复并验证通过。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

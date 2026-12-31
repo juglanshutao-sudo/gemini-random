@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P14",
+  "slug": "ulid-crockford-base32-codec-engine--g44e--p14",
+  "name": "ULID 与 Crockford Base32 128-bit 编解码引擎",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/ulid_codec.py",
+  "summary": "零依赖纯 Python 实现完整 ULID（48-bit 毫秒时间戳 + 80-bit 随机熵）与 Crockford Base32 编解码引擎，支持大小写/易混淆字符容错（I/L→1、O→0）、UUID 128-bit 无损互转及严格单调时钟回拨安全生成器。",
+  "core_mechanism": "V2 修复 `MonotonicULIDGenerator` 在系统时钟回拨（`ts_ms < last_ts`）时未保持单调递增反而回退时间戳的缺陷（R5 P1），并收紧解码器对非法连字符位置的过滤规则（拒绝非法连字符仅保留合法 Crockford 规范），补齐完整边界单测。",
+  "references": [
+    "https://github.com/ulid/spec",
+    "https://github.com/ahawker/ulid",
+    "https://github.com/oklog/ulid"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent adversarial reviewer (R5 Interactive/Systems QA)",
+  "review_summary": "R5 发现 `MonotonicULIDGenerator` 在时钟回拨时破坏字典序单调性，且解码器过于宽松地剥离任意连字符（P1）。V2 全部修复并补齐时钟回拨与非法连字符单测。",
+  "visual_verification": "not_applicable_library_engine",
+  "tests_passed": true
+}

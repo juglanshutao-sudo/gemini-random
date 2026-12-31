@@ -1,0 +1,28 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P05",
+  "slug": "xwiki-hardening-auditor--g44e--p05",
+  "name": "XWiki 离线安全配置审计器 (CVE-2026-154961 / CVE-2026-160938 / CVE-2026-160912)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 XWiki 实例的离线 Docker Compose、.env 与 xwiki.cfg/xwiki.properties 安全配置审计工具，覆盖 CVE-2026-154961（CVSS 9.3，修复版本 16.10.18/17.10.9/18.4.0）、CVE-2026-160938（OIDC <2.26.0，CVSS 9.3）及特权容器/弱凭证/端口公网暴露检查，输出 JSON 与 SARIF 2.1.0。",
+  "core_mechanism": "V2 修复 compose 列表型环境变量整体加引号（`- \"KEY=VAL\"`）丢弃缺陷（P0）、修复 `@sha256:` 摘要格式严格校验（P0）、支持 2 段版本号与 `-rc` 预发布标签比较、支持 Tab 缩进与长语法 `ports:` 解析，并补全 SARIF `defaultConfiguration` 与 `partialFingerprints`。",
+  "references": [
+    "https://github.com/xwiki/xwiki-platform",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://www.tuskira.ai/advisories/cve-2026-154961",
+    "https://brandefense.io/knowledge-hub/vulnerabilities/cve-2026-160938/",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-160912"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 compose 列表项整体加引号 `- \"KEY=VAL\"` 丢失（P0）、`@sha256:` 摘要未校验长度与十六进制字符（P0）、长语法 `ports:` 与 Tab 缩进解析不足（P1）及 SARIF 缺少 `defaultConfiguration`/`partialFingerprints`（P2）。V2 全部修复并补齐对抗回归单测。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}
