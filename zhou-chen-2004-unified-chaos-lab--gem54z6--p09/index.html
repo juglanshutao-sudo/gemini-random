@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zhou-Chen (2004) 三维混沌吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0d1117; color:#e6edf3; padding:18px; }
+  .wrap { max-width:960px; margin:0 auto; display:grid; grid-template-columns:280px 1fr; gap:16px; }
+  @media(max-width:760px){ .wrap{ grid-template-columns:1fr; } }
+  .card { background:#161b22; border:1px solid #30363d; border-radius:10px; padding:14px; }
+  label { display:flex; justify-content:space-between; font-size:0.84rem; margin:10px 0 4px; }
+  input[type=range] { width:100%; }
+  canvas { width:100%; height:460px; background:#090d12; border:1px solid #30363d; border-radius:8px; display:block; }
+  .stat { font-family:ui-monospace,monospace; font-size:0.82rem; background:#0d1117; border:1px solid #30363d; border-radius:6px; padding:9px; margin-top:10px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1 style="font-size:1.2rem;margin:0 0 6px;">Zhou-Chen (2004) 混沌吸引子</h1>
+    <p style="font-size:0.82rem;color:#8b949e;margin:0 0 10px;">dx/dt = a(y-x), dy/dt = cx - xz, dz/dt = xy - bz (a=10, b=8/3)</p>
+    <label>控制参数 c <span id="vc">18.0</span></label>
+    <input id="sc" type="range" min="15.0" max="22.0" step="0.5" value="18.0">
+    <label>旋转方位角 <span id="vy">35°</span></label>
+    <input id="sy" type="range" min="0" max="360" step="2" value="35">
+    <div class="stat" id="info"></div>
+  </div>
+  <div class="card"><canvas id="cv" width="640" height="460"></canvas></div>
+</div>
+<script>
+"use strict";
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sc = document.getElementById("sc"), sy = document.getElementById("sy");
+function f(s, c) { return [10*(s[1]-s[0]), c*s[0]-s[0]*s[2], s[0]*s[1]-(8/3)*s[2]]; }
+function rk4(s, c, dt) {
+  const k1 = f(s, c);
+  const k2 = f([s[0]+k1[0]*dt/2, s[1]+k1[1]*dt/2, s[2]+k1[2]*dt/2], c);
+  const k3 = f([s[0]+k2[0]*dt/2, s[1]+k2[1]*dt/2, s[2]+k2[2]*dt/2], c);
+  const k4 = f([s[0]+k3[0]*dt, s[1]+k3[1]*dt, s[2]+k3[2]*dt], c);
+  return [0,1,2].map(i => s[i] + dt*(k1[i]+2*k2[i]+2*k3[i]+k4[i])/6);
+}
+function render() {
+  const c = parseFloat(sc.value), yaw = parseFloat(sy.value)*Math.PI/180;
+  document.getElementById("vc").textContent = c.toFixed(1);
+  document.getElementById("vy").textContent = sy.value + "°";
+  let s = [1, 1, 1];
+  for (let i = 0; i < 1500; i++) s = rk4(s, c, 0.005);
+  const pts = [];
+  let maxR = 0;
+  for (let i = 0; i < 5500; i++) {
+    s = rk4(s, c, 0.005);
+    pts.push(s);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), syw = Math.sin(yaw);
+  ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const px = p[0]*cy - p[1]*syw;
+    const pz = p[2] - c;
+    const sx = cv.width/2 + px * 9.5, syPos = cv.height/2 - pz * 9.5;
+    if (idx === 0) ctx.moveTo(sx, syPos); else ctx.lineTo(sx, syPos);
+  });
+  ctx.stroke();
+  document.getElementById("info").innerHTML = `轨迹步数: 5500 (dt=0.005)<br>最大半径 maxR: ${maxR.toFixed(2)}<br>平衡点: (0,0,0), (±√(bc), ±√(bc), c)`;
+}
+sc.oninput = sy.oninput = render;
+render();
+</script>
+</body>
+</html>

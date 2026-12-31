@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dürer 丢勒贝壳曲线 (1525) 几何作图与曲率工作室</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --tx:#e6edf3; --mut:#8b949e; --acc:#79c0ff; --hi:#ffa657; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--tx); padding:18px; }
+  .wrap { max-width:980px; margin:0 auto; display:grid; grid-template-columns:310px 1fr; gap:16px; }
+  @media(max-width:800px){ .wrap{ grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { font-size:0.84rem; color:var(--mut); margin:0 0 12px; }
+  label { display:flex; justify-content:space-between; font-size:0.84rem; margin:10px 0 4px; }
+  input[type=range] { width:100%; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  button { background:#21262d; color:var(--tx); border:1px solid var(--bd); border-radius:6px; padding:5px 9px; cursor:pointer; font-size:0.8rem; }
+  canvas { width:100%; height:460px; background:#090d12; border:1px solid var(--bd); border-radius:8px; display:block; }
+  .stat { font-family:ui-monospace,monospace; font-size:0.82rem; background:#0d1117; border:1px solid var(--bd); border-radius:6px; padding:9px; margin-top:10px; line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Dürer 贝壳曲线 (1525)</h1>
+    <p class="sub">Albrecht Dürer 几何连杆作图：点 Q=(q,0) 与 R=(0, a-q) 联线上取距 Q 为定长 b 的点 P_\pm，满足四次隐式方程 (b^2-y^2+xy)^2 = (b^2-y^2)(x+y-a)^2。</p>
+    <label>截距参数 a <span id="va">1.60</span></label>
+    <input id="sa" type="range" min="0.4" max="3.0" step="0.05" value="1.60">
+    <label>连杆定长 b <span id="vb">1.20</span></label>
+    <input id="sb" type="range" min="0.5" max="2.5" step="0.05" value="1.20">
+    <label>滑块位置 q <span id="vq">0.70</span></label>
+    <input id="sq" type="range" min="-1.5" max="3.0" step="0.02" value="0.70">
+    <div class="btns">
+      <button id="pClassic">经典贝壳 (a=1.6, b=1.2)</button>
+      <button id="pCusp">尖点临界 (a=b=1.4)</button>
+      <button id="pLoop">自交环 (a=0.8, b=1.6)</button>
+    </div>
+    <div class="stat" id="metrics"></div>
+  </div>
+  <div class="card">
+    <canvas id="cv" width="640" height="460"></canvas>
+  </div>
+</div>
+<script>
+"use strict";
+function durerPoints(q, a, b) {
+  // Q=(q,0), R=(0, a-q), vector QR = (-q, a-q), length L = hypot(q, a-q)
+  const dx = -q, dy = a - q;
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-12) return null;
+  const ux = dx / L, uy = dy / L;
+  const pPlus = { x: q + b * ux, y: b * uy };
+  const pMinus = { x: q - b * ux, y: -b * uy };
+  return { pPlus, pMinus, Q: { x: q, y: 0 }, R: { x: 0, y: a - q } };
+}
+
+function implicitResidual(x, y, a, b) {
+  // Exact implicit equation of Durer's shell curve:
+  // 2 y^2 (x^2 + y^2) - 2 b^2 y^2 + ... equivalently derived from |P-Q|=b and P on line QR:
+  // Eliminate q from (x-q)^2 + y^2 = b^2 and y*(0-q) = (a-q)*(x-q) => q = x - y*...
+  // Standard form: (x^2 + x*y + a*x - b^2)^2 - (b^2 - x^2)*(x - y + a)^2? Wait let's verify exact identity!
+  // Line QR: x/q + y/(a-q) = 1 => q^2 - (x - y + a)*q + a*x = 0.
+  // Wait: Q=(q,0), R=(0,a-q): (x-q)/(-q) = y/(a-q) => (x-q)(a-q) = -q*y => q^2 - (x - y + a)q + a*x = 0.
+  // Also (x-q)^2 + y^2 = b^2 => q = x +/- sqrt(b^2 - y^2) [NOTE: b^2 - y^2, not b^2 - x^2!].
+  // Substitute q = x - s where s = +/- sqrt(b^2 - y^2):
+  // (x-s)^2 - (x - y + a)(x-s) + a*x = 0 => s^2 - s*(x + y - a) + x*y = 0 => (b^2 - y^2 + x*y)^2 = (b^2 - y^2)*(x + y - a)^2!
+  const lhs = (b * b - y * y + x * y) ** 2;
+  const rhs = (b * b - y * y) * ((x + y - a) ** 2);
+  return Math.abs(lhs - rhs);
+}
+
+function curvatureFD(q, a, b, branch = 1, h = 1e-4) {
+  const f = (t) => {
+    const pts = durerPoints(t, a, b);
+    return branch > 0 ? pts.pPlus : pts.pMinus;
+  };
+  const pm = f(q - h), p0 = f(q), pp = f(q + h);
+  const xp = (pp.x - pm.x) / (2 * h), yp = (pp.y - pm.y) / (2 * h);
+  const xpp = (pp.x - 2 * p0.x + pm.x) / (h * h), ypp = (pp.y - 2 * p0.y + pm.y) / (h * h);
+  const denom = Math.pow(xp * xp + yp * yp, 1.5);
+  return denom > 1e-12 ? Math.abs(xp * ypp - yp * xpp) / denom : 0;
+}
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  const sa = document.getElementById("sa"), sb = document.getElementById("sb"), sq = document.getElementById("sq");
+  function draw() {
+    const a = parseFloat(sa.value), b = parseFloat(sb.value), q = parseFloat(sq.value);
+    document.getElementById("va").textContent = a.toFixed(2);
+    document.getElementById("vb").textContent = b.toFixed(2);
+    document.getElementById("vq").textContent = q.toFixed(2);
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const cx = cv.width / 2, cy = cv.height / 2, sc = 90;
+    ctx.strokeStyle = "#21262d"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+
+    for (const br of [1, -1]) {
+      ctx.strokeStyle = br > 0 ? "#79c0ff" : "#56d364";
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      let pen = false;
+      for (let i = -300; i <= 300; i++) {
+        const t = i * 0.03;
+        const pts = durerPoints(t, a, b);
+        if (!pts) { pen = false; continue; }
+        const p = br > 0 ? pts.pPlus : pts.pMinus;
+        const px = cx + p.x * sc, py = cy - p.y * sc;
+        if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    const cur = durerPoints(q, a, b);
+    if (cur) {
+      ctx.strokeStyle = "rgba(255,166,87,0.6)"; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx + cur.pMinus.x * sc, cy - cur.pMinus.y * sc);
+      ctx.lineTo(cx + cur.pPlus.x * sc, cy - cur.pPlus.y * sc);
+      ctx.stroke();
+      for (const pt of [cur.pPlus, cur.pMinus]) {
+        ctx.fillStyle = "#ffa657";
+        ctx.beginPath(); ctx.arc(cx + pt.x * sc, cy - pt.y * sc, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      const resP = implicitResidual(cur.pPlus.x, cur.pPlus.y, a, b);
+      const resM = implicitResidual(cur.pMinus.x, cur.pMinus.y, a, b);
+      const kap = curvatureFD(q, a, b, 1);
+      document.getElementById("metrics").innerHTML =
+        `隐式恒等式残差 |P+|: {resP.toExponential(2)}<br>` +
+        `隐式恒等式残差 |P-|: {resM.toExponential(2)}<br>` +
+        `P+ 坐标: ({cur.pPlus.x.toFixed(3)}, {cur.pPlus.y.toFixed(3)})<br>` +
+        `P+ 数值曲率 κ(q): ${kap.toFixed(5)}`;
+    }
+  }
+  sa.oninput = sb.oninput = sq.oninput = draw;
+  document.getElementById("pClassic").onclick = () => { sa.value = 1.6; sb.value = 1.2; sq.value = 0.7; draw(); };
+  document.getElementById("pCusp").onclick = () => { sa.value = 1.4; sb.value = 1.4; sq.value = 0.7; draw(); };
+  document.getElementById("pLoop").onclick = () => { sa.value = 0.8; sb.value = 1.6; sq.value = 0.4; draw(); };
+  draw();
+}
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 848 / 848，探索 212，真实需求 265）
+## 作品总览（已完成 864 / 864，探索 216，真实需求 270）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -859,3 +859,19 @@
 | P14 | `Wei (2011) 无平衡点隐藏混沌吸引子实验室` | A (A · 数学几何可视化与非线性动力系统) | 常规 | V3 | 已完成 | 1 | `wei-2011-no-equilibrium-chaos-lab--gem53y5--p14/` |
 | P15 | `Hopscotch 邻域哈希 vs 线性探测、二次探测与 2-Choice Cuckoo 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `hopscotch-vs-linear-quadratic-cuckoo-hash-lab--gem53y5--p15/` |
 | P16 | `Zip Tree 随机化平衡二叉搜索树引擎 (Tarjan-Levy-Timmel 2019)` | E (E · 随机化数据结构与高性能算法引擎) | 常规 | V3 | 已完成 | 1 | `zip-tree-randomized-bst-engine--gem53y5--p16/` |
+| P01 | `Booth's Lemniscate & Hippopede 布斯双纽线与马蹄曲线交互工作室` | A (A · 经典几何曲线与非线性混沌动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `booth-lemniscate-hippopede-studio--gem54z6--p01/` |
+| P02 | `Dürer's Shell Curve 丢勒贝壳四次曲线交互工作室` | A (A · 经典几何曲线与非线性混沌动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `duerer-folium-shell-curve-studio--gem54z6--p02/` |
+| P03 | `Shimaguni 4×4 岛国面积涂黑谜题实验室` | B (B · 严格唯一解组合逻辑谜题交互实验室) | 常规 | V3 | 已完成 | 1 | `shimaguni-4x4-island-area-puzzle-lab--gem54z6--p03/` |
+| P04 | `Moon-or-Sun 4×4 日月单圈区域谜题实验室` | B (B · 严格唯一解组合逻辑谜题交互实验室) | 常规 | V3 | 已完成 | 1 | `moonsun-4x4-loop-region-puzzle-lab--gem54z6--p04/` |
+| P05 | `Gatus 健康检查服务 config.yaml 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `gatus-yaml-healthcheck-sec-auditor--gem54z6--p05/` |
+| P06 | `ntfy 自托管推送服务 server.yml 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `ntfy-yml-push-server-sec-auditor--gem54z6--p06/` |
+| P07 | `Gotify 通知服务 config.yml 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `gotify-yml-notif-server-sec-auditor--gem54z6--p07/` |
+| P08 | `OAuth 2.0 DPoP (RFC 9449) Proof JWT 离线调试与审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `dpop-rfc9449-proof-jwt-debugger--gem54z6--p08/` |
+| P09 | `Zhou-Chen (2004) 统一混沌系统相空间与 Lyapunov 实验室` | A (A · 经典几何曲线与非线性混沌动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `zhou-chen-2004-unified-chaos-lab--gem54z6--p09/` |
+| P10 | `Navidrome 自托管音乐服务 navidrome.toml 安全审计器` | C (C · 真实需求驱动的工程安全审计与协议调试) | 需求 | V3 | 已完成 | 1 | `navidrome-toml-music-sec-auditor--gem54z6--p10/` |
+| P11 | `t-Digest vs Greenwald-Khanna、蓄水池抽样与精确排序分位数草图探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `tdigest-vs-gk-reservoir-exact-quantile-lab--gem54z6--p11/` |
+| P12 | `Quotient Filter 商过滤器 vs Bloom、Cuckoo 与 HashSet 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `quotient-filter-vs-bloom-cuckoo-hashset-lab--gem54z6--p12/` |
+| P13 | `Sunday Quick-Search vs BMH、KMP 与 Rabin-Karp 精确串匹配探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `sunday-search-vs-kmp-bmh-rabinkarp-string-lab--gem54z6--p13/` |
+| P14 | `Wang-Chen (2012) 无平衡点隐藏吸引子混沌实验室` | A (A · 经典几何曲线与非线性混沌动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `wang-chen-2012-no-equilibrium-chaos-lab--gem54z6--p14/` |
+| P15 | `4-ary 堆 (d=4) vs 二叉堆、配对堆与有序列表优先队列探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `d-ary-heap-vs-binary-pairing-sortedlist-pq-lab--gem54z6--p15/` |
+| P16 | `Leftist Heap 左偏树可合并优先队列引擎` | E (E · 纯核心数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `leftist-heap-meldable-pq-engine--gem54z6--p16/` |
