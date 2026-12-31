@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Chen 4D Hyperchaos 四维超混沌吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  #met { margin-top:8px; font-family:ui-monospace,monospace; font-size:0.82rem; color:#cbd5e1; }
+</style></head>
+<body>
+<h1>Chen 4D Hyperchaos (Li et al. 2005) 四维超混沌吸引子实验室</h1>
+<div class="sub">dx = a(y−x)+w, dy = dx−xz+cy, dz = xy−bz, dw = yz+rw（a=35, b=3, c=12, d=7；含 2 个正 Lyapunov 指数）</div>
+<div class="row">
+  <button onclick="run(0.3)">r = 0.3</button>
+  <button onclick="run(0.5)">r = 0.5 (经典超混沌)</button>
+  <button onclick="run(0.7)">r = 0.7</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div id="met"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+function deriv(s, r) { const [x,y,z,w]=s; return [35*(y-x)+w, 7*x-x*z+12*y, x*y-3*z, y*z+r*w]; }
+function rk4(s, dt, r) {
+  const k1=deriv(s,r), k2=deriv(s.map((v,i)=>v+0.5*dt*k1[i]),r), k3=deriv(s.map((v,i)=>v+0.5*dt*k2[i]),r), k4=deriv(s.map((v,i)=>v+dt*k3[i]),r);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function run(r) {
+  let s = [1,1,1,1], dt = 0.005, maxR = 0;
+  for (let i=0; i<1200; i++) s = rk4(s, dt, r);
+  ctx.clearRect(0,0,660,460); ctx.strokeStyle="#38bdf8"; ctx.lineWidth=1.1; ctx.beginPath();
+  for (let i=0; i<6000; i++) {
+    s = rk4(s, dt, r); maxR = Math.max(maxR, Math.hypot(...s));
+    const px = 330 + s[0]*8.5, py = 430 - s[2]*7.2;
+    if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `参数 r=${r} | 投影: (x, z) | 4D 吸引子最大范数 maxR = ${maxR.toFixed(3)}（完整 Benettin λ₁ 见 verify_chen4d.py）`;
+}
+run(0.5);
+</script></body></html>

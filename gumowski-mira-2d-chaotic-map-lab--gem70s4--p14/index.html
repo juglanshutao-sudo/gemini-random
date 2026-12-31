@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Gumowski-Mira (1980) 二维混沌映射吸引子实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#f472b6; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  button { background:#db2777; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  #met { margin-top:8px; font-family:ui-monospace,monospace; font-size:0.82rem; color:#cbd5e1; }
+</style></head>
+<body>
+<h1>Gumowski-Mira (1980) 二维非线性混沌映射吸引子实验室</h1>
+<div class="sub">xₙ₊₁ = yₙ + a(1 − 0.05yₙ²)yₙ + f(xₙ), yₙ₊₁ = −xₙ + f(xₙ₊₁), f(x) = μx + 2(1−μ)x²/(1+x²)</div>
+<div class="row">
+  <button onclick="run(-0.496)">μ = −0.496 (五翼星云)</button>
+  <button onclick="run(-0.70)">μ = −0.70 (涡旋岛链)</button>
+  <button onclick="run(-0.80)">μ = −0.80 (三叶分形)</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div id="met"></div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+function f(x, mu) { return mu*x + 2*(1-mu)*x*x/(1+x*x); }
+function run(mu) {
+  let x=0.1, y=0.1, a=0.008, maxR=0;
+  ctx.clearRect(0,0,660,460); ctx.fillStyle="rgba(244,114,182,0.55)";
+  for (let i=0; i<25000; i++) {
+    const xn = y + a*(1-0.05*y*y)*y + f(x, mu);
+    const yn = -x + f(xn, mu);
+    x = xn; y = yn;
+    if (i > 200) {
+      maxR = Math.max(maxR, Math.hypot(x, y));
+      ctx.fillRect(330 + x*14, 230 - y*14, 1.4, 1.4);
+    }
+  }
+  document.getElementById("met").textContent = `参数 μ=${mu}, a=0.008 | 迭代 25,000 点 | 有界最大半径 maxR = ${maxR.toFixed(3)}（Benettin λ₁ 见 verify_gumowski.py）`;
+}
+run(-0.496);
+</script></body></html>

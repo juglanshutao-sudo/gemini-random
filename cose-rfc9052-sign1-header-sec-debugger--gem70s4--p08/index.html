@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>COSE_Sign1 (RFC 9052) CBOR 头与安全审计调试器</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; padding:20px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.35rem; }
+  .sub { color:#94a3b8; font-size:0.88rem; margin-bottom:14px; }
+  textarea { width:100%; height:92px; box-sizing:border-box; background:#020617; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.85rem; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 14px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; font-size:0.86rem; }
+  button:hover { background:#0369a1; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:8px; padding:12px; }
+  .card h2 { margin:0 0 8px; font-size:0.95rem; color:#7dd3fc; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-all; font-size:0.82rem; color:#cbd5e1; }
+  .sev-CRITICAL { color:#fb7185; font-weight:700; }
+  .sev-HIGH { color:#f59e0b; font-weight:700; }
+  .sev-MEDIUM { color:#facc15; font-weight:600; }
+  .sev-INFO { color:#38bdf8; }
+  .ok { color:#34d399; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>COSE_Sign1 (RFC 9052 / RFC 9053) CBOR 头与安全审计调试器</h1>
+  <div class="sub">离线解析 CBOR 编码的 COSE_Sign1（Tag 18）消息，校验 protected/unprotected 头互斥、算法降级、crit 头位置与签名长度。输入支持十六进制（Hex）或 Base64/Base64URL。</div>
+  <textarea id="inp" placeholder="粘贴 COSE_Sign1 的 Hex 或 Base64 字节串..."></textarea>
+  <div class="row">
+    <button onclick="runAudit()">解析并审计</button>
+    <button onclick="loadSample('valid')">示例：合规 ES256</button>
+    <button onclick="loadSample('unprot_alg')">示例：未受保护 alg 攻击</button>
+    <button onclick="loadSample('weak_dup')">示例：RS1 弱算法 + 重复头 + crit 越位</button>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>结构解码（Protected / Unprotected / Payload / Sig）</h2><pre id="decoded"></pre></div>
+    <div class="card"><h2>RFC 9052 安全审计发现</h2><div id="findings"></div></div>
+  </div>
+</div>
+<script>
+const COSE_ALGS = {
+  "-7": { name: "ES256 (ECDSA w/ SHA-256)", sigLen: 64, weak: false },
+  "-35": { name: "ES384 (ECDSA w/ SHA-384)", sigLen: 96, weak: false },
+  "-36": { name: "ES512 (ECDSA w/ SHA-512)", sigLen: 132, weak: false },
+  "-8": { name: "EdDSA", sigLen: 64, weak: false },
+  "-37": { name: "PS256 (RSASSA-PSS w/ SHA-256)", sigLen: null, weak: false },
+  "-257": { name: "RS256 (RSASSA-PKCS1-v1_5 w/ SHA-256)", sigLen: null, weak: false },
+  "-65535": { name: "RS1 (RSASSA-PKCS1-v1_5 w/ SHA-1) [DEPRECATED]", sigLen: null, weak: true },
+  "5": { name: "HMAC 256/256 (MAC alg invalid in Sign1)", sigLen: 32, weak: true }
+};
+
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function parseInputBytes(raw) {
+  const clean = raw.replace(/\s+/g, "");
+  if (!clean) throw new Error("输入为空");
+  if (/^[0-9a-fA-F]+$/.test(clean)) {
+    if (clean.length % 2 !== 0) throw new Error("十六进制输入长度必须为偶数");
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i*2, i*2+2), 16);
+    return out;
+  }
+  const b64 = clean.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - clean.length % 4) % 4);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function decodeCbor(bytes) {
+  let pos = 0;
+  function readUint(addl) {
+    if (addl < 24) return addl;
+    if (addl === 24) { if (pos + 1 > bytes.length) throw new Error("CBOR截断(u8)"); return bytes[pos++]; }
+    if (addl === 25) { if (pos + 2 > bytes.length) throw new Error("CBOR截断(u16)"); const v = (bytes[pos]<<8)|bytes[pos+1]; pos += 2; return v; }
+    if (addl === 26) { if (pos + 4 > bytes.length) throw new Error("CBOR截断(u32)"); const v = ((bytes[pos]<<24)>>>0)+(bytes[pos+1]<<16)+(bytes[pos+2]<<8)+bytes[pos+3]; pos += 4; return v; }
+    throw new Error(`不支持的 CBOR 附加信息值: ${addl}`);
+  }
+  function next(depth) {
+    if (depth > 24) throw new Error("CBOR 嵌套过深");
+    if (pos >= bytes.length) throw new Error("CBOR 意外结束");
+    const b = bytes[pos++], mt = b >> 5, addl = b & 31;
+    if (mt === 0) return readUint(addl);
+    if (mt === 1) return -1 - readUint(addl);
+    if (mt === 2) {
+      const len = readUint(addl);
+      if (pos + len > bytes.length) throw new Error("CBOR bstr 越界");
+      const sl = bytes.slice(pos, pos + len); pos += len; return sl;
+    }
+    if (mt === 3) {
+      const len = readUint(addl);
+      if (pos + len > bytes.length) throw new Error("CBOR tstr 越界");
+      const sl = bytes.slice(pos, pos + len); pos += len;
+      return new TextDecoder("utf-8", { fatal: false }).decode(sl);
+    }
+    if (mt === 4) {
+      const len = readUint(addl), arr = [];
+      for (let i = 0; i < len; i++) arr.push(next(depth + 1));
+      return arr;
+    }
+    if (mt === 5) {
+      const len = readUint(addl), obj = Object.create(null);
+      const seenStr = new Set();
+      let dupKeys = [];
+      for (let i = 0; i < len; i++) {
+        const k = next(depth + 1), v = next(depth + 1);
+        const ks = String(k);
+        if (seenStr.has(ks)) dupKeys.push(ks);
+        seenStr.add(ks);
+        obj[ks] = v;
+      }
+      if (dupKeys.length > 0) Object.defineProperty(obj, "__dupKeys", { value: dupKeys, enumerable: false });
+      return obj;
+    }
+    if (mt === 6) {
+      const tag = readUint(addl);
+      return { __cborTag: tag, value: next(depth + 1) };
+    }
+    if (mt === 7) {
+      if (addl === 20) return false;
+      if (addl === 21) return true;
+      if (addl === 22) return null;
+      throw new Error(`不支持的简单值: ${addl}`);
+    }
+    throw new Error("未知 CBOR 主类型");
+  }
+  const val = next(0);
+  return { value: val, trailingBytes: bytes.length - pos };
+}
+
+function toHex(u8) {
+  return Array.from(u8, x => x.toString(16).padStart(2, "0")).join("");
+}
+
+function auditCoseSign1(bytes) {
+  const findings = [];
+  const add = (rule, severity, message) => findings.push({ rule, severity, message });
+  const dec = decodeCbor(bytes);
+  if (dec.trailingBytes > 0) add("COSE-000", "MEDIUM", `消息尾部存在 ${dec.trailingBytes} 字节未解析残留数据。`);
+  let root = dec.value, tagged18 = false;
+  if (root && typeof root === "object" && "__cborTag" in root) {
+    if (root.__cborTag === 18) { tagged18 = true; root = root.value; }
+    else throw new Error(`期望 COSE_Sign1 Tag 18，实际收到 Tag ${root.__cborTag}`);
+  } else {
+    add("COSE-001", "INFO", "消息未使用 CBOR Tag 18 显式标记（Untagged COSE_Sign1）。");
+  }
+  if (!Array.isArray(root) || root.length !== 4) throw new Error("COSE_Sign1 必须是 4 元素 CBOR 数组");
+  const [protRaw, unprot, payload, sig] = root;
+  if (!(protRaw instanceof Uint8Array)) throw new Error("protected 字段必须是 bstr");
+  if (!unprot || typeof unprot !== "object" || Array.isArray(unprot) || unprot instanceof Uint8Array) throw new Error("unprotected 字段必须是 map");
+  if (payload !== null && !(payload instanceof Uint8Array)) throw new Error("payload 字段必须是 bstr 或 null");
+  if (!(sig instanceof Uint8Array)) throw new Error("signature 字段必须是 bstr");
+
+  let protMap = {};
+  if (protRaw.length > 0) {
+    const pDec = decodeCbor(protRaw);
+    if (!pDec.value || typeof pDec.value !== "object" || Array.isArray(pDec.value)) throw new Error("protected 解码结果非 map");
+    protMap = pDec.value;
+    if (pDec.trailingBytes > 0) add("COSE-002", "HIGH", "protected header bstr 含尾部多余字节。");
+  } else {
+    add("COSE-003", "HIGH", "protected header 为空；签名算法与关键参数未受完整性保护。");
+  }
+
+  // RFC 9052 §3: disjoint header labels
+  for (const k of Object.keys(protMap)) {
+    if (Object.prototype.hasOwnProperty.call(unprot, k)) {
+      add("COSE-004", "HIGH", `头标签 ${k} 同时出现在 protected 与 unprotected 中（违反 RFC 9052 §3 互斥要求）。`);
+    }
+  }
+
+  // Duplicate / colliding CBOR map keys check (RFC 8949 / RFC 9052)
+  if (protMap.__dupKeys && protMap.__dupKeys.length > 0) {
+    add("COSE-009", "HIGH", `protected 头存在重复或类型冲突的键: ${protMap.__dupKeys.join(", ")}。`);
+  }
+  if (unprot.__dupKeys && unprot.__dupKeys.length > 0) {
+    add("COSE-009", "HIGH", `unprotected 头存在重复或类型冲突的键: ${unprot.__dupKeys.join(", ")}。`);
+  }
+
+  // RFC 9052 §3.1: crit (label 2) must be in protected and non-empty array
+  if (Object.prototype.hasOwnProperty.call(unprot, "2")) {
+    add("COSE-005", "CRITICAL", "crit (label 2) 出现在 unprotected 头中，攻击者可剥离关键约束（违反 RFC 9052 §3.1）。");
+  }
+  if (Object.prototype.hasOwnProperty.call(protMap, "2")) {
+    const critVal = protMap["2"];
+    if (!Array.isArray(critVal) || critVal.length === 0) {
+      add("COSE-005", "HIGH", "protected 头中的 crit (label 2) 必须为非空数组（违反 RFC 9052 §3.1）。");
+    }
+  }
+
+  // Algorithm placement & strength
+  const hasProtAlg = Object.prototype.hasOwnProperty.call(protMap, "1");
+  const hasUnprotAlg = Object.prototype.hasOwnProperty.call(unprot, "1");
+  if (!hasProtAlg && hasUnprotAlg) {
+    add("COSE-006", "CRITICAL", "算法标签 alg (label 1) 位于 unprotected 头而非 protected 头，存在算法替换风险。");
+  } else if (!hasProtAlg && !hasUnprotAlg) {
+    add("COSE-006", "CRITICAL", "缺少签名算法标签 alg (label 1)。");
+  }
+  const algId = hasProtAlg ? String(protMap["1"]) : (hasUnprotAlg ? String(unprot["1"]) : null);
+  const algInfo = algId !== null ? COSE_ALGS[algId] : null;
+  if (algId !== null && !algInfo) {
+    add("COSE-007", "HIGH", `未识别或未注册的 COSE 算法 ID: ${algId}。`);
+  } else if (algInfo && algInfo.weak) {
+    add("COSE-007", "CRITICAL", `使用了弱算法或不适用于 COSE_Sign1 的算法: ${algInfo.name} (${algId})。`);
+  }
+
+  // Signature length check
+  if (sig.length === 0) {
+    add("COSE-008", "CRITICAL", "signature 字段长度为 0（空签名）。");
+  } else if (algInfo && algInfo.sigLen && sig.length !== algInfo.sigLen) {
+    add("COSE-008", "HIGH", `签名长度 ${sig.length} 字节与 ${algInfo.name} 期望长度 ${algInfo.sigLen} 字节不符。`);
+  }
+
+  if (payload === null) {
+    add("COSE-010", "INFO", "payload 为 null（Detached Payload 模式，验签时需提供外部载荷）。");
+  }
+
+  return {
+    tagged18,
+    protectedHeader: protMap,
+    unprotectedHeader: unprot,
+    algName: algInfo ? algInfo.name : (algId || "none"),
+    payloadLen: payload === null ? null : payload.length,
+    signatureLen: sig.length,
+    signaturePreview: toHex(sig.slice(0, 16)) + (sig.length > 16 ? "..." : ""),
+    findings
+  };
+}
+
+// Helper to build sample COSE_Sign1 hex vectors
+const SAMPLES = {
+  // Tag 18 [ bstr({1: -7}), {4: bstr("kid1")}, bstr("hello"), bstr(64 bytes of 0xaa) ]
+  valid: "d28443a10126a104446b6964314568656c6c6f5840" + "aa".repeat(64),
+  // Tag 18 [ bstr(""), {1: -7}, bstr("hi"), bstr(64 bytes of 0xbb) ]
+  unprot_alg: "d28440a101264268695840" + "bb".repeat(64),
+  // Tag 18 [ bstr({1: -65535, 4: "k1"}), {2: [1], 4: "k2"}, null, bstr(16 bytes of 0xcc) ]
+  weak_dup: "d28449a20139fffe04626b31a202810104626b32f650" + "cc".repeat(16)
+};
+
+function loadSample(k) { document.getElementById("inp").value = SAMPLES[k]; runAudit(); }
+function runAudit() {
+  const decEl = document.getElementById("decoded"), fEl = document.getElementById("findings");
+  try {
+    const bytes = parseInputBytes(document.getElementById("inp").value);
+    const res = auditCoseSign1(bytes);
+    decEl.textContent = JSON.stringify({
+      tagged18: res.tagged18, alg: res.algName,
+      protected: res.protectedHeader, unprotected: res.unprotectedHeader,
+      payloadBytes: res.payloadLen, signatureBytes: res.signatureLen,
+      signaturePreview: res.signaturePreview
+    }, (k, v) => v instanceof Uint8Array ? `h'${toHex(v)}'` : v, 2);
+    if (res.findings.length === 0) {
+      fEl.innerHTML = '<div class="ok">✓ 未发现 RFC 9052 结构与头安全问题</div>';
+    } else {
+      fEl.innerHTML = res.findings.map(f =>
+        `<div style="margin-bottom:8px;"><span class="sev-${escHtml(f.severity)}">[${escHtml(f.severity)}] ${escHtml(f.rule)}</span>: ${escHtml(f.message)}</div>`
+      ).join("");
+    }
+  } catch (err) {
+    decEl.textContent = "";
+    fEl.innerHTML = `<div class="sev-CRITICAL">解析错误: ${escHtml(err.message)}</div>`;
+  }
+}
+if (typeof document !== "undefined" && document.getElementById("inp")) { loadSample("valid"); }
+</script>
+</body>
+</html>

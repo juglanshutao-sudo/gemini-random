@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Curtate & Prolate Trochoid 长短幅摆线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Curtate & Prolate Trochoid 长短幅摆线交互工作室</h1>
+<div class="sub">参数方程：x(t) = r·t − d·sin(t)，y(t) = r − d·cos(t)（d &lt; r 短幅，d = r 摆线，d &gt; r 长幅自交环）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.55)">短幅 d=0.55</button>
+      <button onclick="setPreset(1.0, 1.0)">标准摆线 d=r</button>
+      <button onclick="setPreset(1.0, 1.65)">长幅环 d=1.65</button>
+    </div>
+    <div><label>滚动圆半径 r <span id="vr">1.00</span></label><input id="sr" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>描点臂长 d <span id="vd">1.65</span></label><input id="sd" type="range" min="0.2" max="2.2" step="0.05" value="1.65"></div>
+    <div><label>探针相位 t (rad) <span id="vt">2.10</span></label><input id="st" type="range" min="0.1" max="6.2" step="0.05" value="2.10"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function trochoidPt(t, r, d) {
+  return [r * t - d * Math.sin(t), r - d * Math.cos(t)];
+}
+function trochoidSpeed(t, r, d) {
+  const dx = r - d * Math.cos(t), dy = d * Math.sin(t);
+  return Math.hypot(dx, dy);
+}
+function trochoidCurvature(t, r, d) {
+  const dx = r - d * Math.cos(t), dy = d * Math.sin(t);
+  const ddx = d * Math.sin(t), ddy = d * Math.cos(t);
+  const denom = Math.pow(dx * dx + dy * dy, 1.5);
+  if (denom < 1e-12) return Infinity;
+  return Math.abs(dx * ddy - dy * ddx) / denom;
+}
+function arcLengthOneArch(r, d, n = 2000) {
+  const a = 0, b = 2 * Math.PI, h = (b - a) / n;
+  let s = trochoidSpeed(a, r, d) + trochoidSpeed(b, r, d);
+  for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * trochoidSpeed(a + i * h, r, d);
+  return s * h / 3;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sr = document.getElementById('sr'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vr = document.getElementById('vr'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(r, d) { sr.value = r; sd.value = d; draw(); }
+function draw() {
+  const r = parseFloat(sr.value), d = parseFloat(sd.value), t0 = parseFloat(st.value);
+  vr.textContent = r.toFixed(2); vd.textContent = d.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 42, ox = 40, oy = H * 0.65;
+  const toPx = (x, y) => [ox + x * scale, oy - y * scale];
+  ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= 800; i++) {
+    const t = (i / 800) * 4 * Math.PI;
+    const [x, y] = trochoidPt(t, r, d);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const [x0, y0] = trochoidPt(t0, r, d);
+  const [px0, py0] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+  const L = arcLengthOneArch(r, d);
+  const kap = trochoidCurvature(t0, r, d);
+  const regime = Math.abs(d - r) < 1e-6 ? '标准摆线 (尖点, 理论弧长 8r)' : (d < r ? '短幅摆线 (Curtate, 无自交)' : '长幅摆线 (Prolate, 含自交环)');
+  met.textContent = `形态: ${regime}\n单周期弧长 L(0..2π) = ${L.toFixed(6)}\n探针 (${x0.toFixed(3)}, ${y0.toFixed(3)})\n解析曲率 κ(t₀) = ${Number.isFinite(kap) ? kap.toFixed(5) : '∞ (尖点)'}`;
+}
+sr.addEventListener('input', draw); sd.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

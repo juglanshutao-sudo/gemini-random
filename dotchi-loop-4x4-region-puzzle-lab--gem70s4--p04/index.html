@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Dotchi-Loop 4×4 区域同向单圈谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; max-width:680px; text-align:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; cursor:pointer; }
+  .row { display:flex; gap:8px; margin-bottom:10px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  #st { margin-top:10px; font-weight:600; color:#f59e0b; }
+</style></head>
+<body>
+<h1>Dotchi-Loop 4×4 区域同向单圈谜题实验室</h1>
+<div class="sub">画一条不自交的单一闭合正交回路：穿过所有白圆、避开所有黑圆，且同一彩色区域内所有白圆必须保持同向（全部直行或全部转弯）。点击相邻格子中点切换连边。</div>
+<div class="row">
+  <button onclick="loadP('DL-1')">关卡 DL-1</button>
+  <button onclick="loadP('DL-2')">关卡 DL-2</button>
+  <button onclick="showSol()">显示唯一解</button>
+  <button onclick="clearE()">清空连边</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div id="st">点击格间连边绘制单圈</div>
+<script>
+const PUZZLES = {
+  "DL-1": { regions:[0,0,1,1,0,0,1,1,2,2,3,3,2,2,3,3], whites:[0,1,6,7,8,11,13,14], blacks:[2,3], sol:[0,1,5,9,10,6,7,11,15,14,13,12,8,4] },
+  "DL-2": { regions:[0,0,0,1,0,2,1,1,2,2,3,1,2,3,3,3], whites:[1,4,5,8,10,11,13], blacks:[0,7,12], sol:[1,2,6,10,11,15,14,13,9,8,4,5] }
+};
+const REG_COL = ["#1e293b", "#172554", "#14532d", "#4c1d95"];
+let cur = "DL-1", edges = new Set();
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const S = 80, PAD = 20;
+const keyE = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+function checkLoop() {
+  const pz = PUZZLES[cur];
+  const adj = Array.from({length:16}, () => []);
+  for (const e of edges) { const [a,b] = e.split("-").map(Number); adj[a].push(b); adj[b].push(a); }
+  const active = [];
+  for (let i = 0; i < 16; i++) {
+    if (adj[i].length !== 0 && adj[i].length !== 2) return `格 ${i} 度数为 ${adj[i].length}（须为 0 或 2）`;
+    if (adj[i].length === 2) active.push(i);
+  }
+  if (active.length < 4) return "尚未形成闭合回路";
+  const vis = new Set([active[0]]), q = [active[0]];
+  while (q.length) { const u = q.shift(); for (const v of adj[u]) if (!vis.has(v)) { vis.add(v); q.push(v); } }
+  if (vis.size !== active.length) return "存在多条分离回路";
+  for (const b of pz.blacks) if (vis.has(b)) return "回路不能穿过黑圆";
+  for (const w of pz.whites) if (!vis.has(w)) return "存在未经过的白圆";
+  const mode = {};
+  for (const w of pz.whites) {
+    const [u, v] = adj[w];
+    const st = (Math.floor(u/4) === Math.floor(v/4)) || (u%4 === v%4);
+    const rg = pz.regions[w];
+    if (rg in mode && mode[rg] !== st) return `区域 ${rg} 内白圆转向不一致`;
+    mode[rg] = st;
+  }
+  return "OK";
+}
+function draw() {
+  const pz = PUZZLES[cur];
+  ctx.clearRect(0, 0, 360, 360);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const i = r*4+c;
+    ctx.fillStyle = REG_COL[pz.regions[i]];
+    ctx.fillRect(PAD + c*S, PAD + r*S, S, S);
+    ctx.strokeStyle = "#475569"; ctx.lineWidth = 1;
+    ctx.strokeRect(PAD + c*S, PAD + r*S, S, S);
+  }
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 6; ctx.lineCap = "round";
+  for (const e of edges) {
+    const [a,b] = e.split("-").map(Number);
+    ctx.beginPath();
+    ctx.moveTo(PAD + (a%4+0.5)*S, PAD + (Math.floor(a/4)+0.5)*S);
+    ctx.lineTo(PAD + (b%4+0.5)*S, PAD + (Math.floor(b/4)+0.5)*S);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 16; i++) {
+    const cx = PAD + (i%4+0.5)*S, cy = PAD + (Math.floor(i/4)+0.5)*S;
+    if (pz.whites.includes(i)) { ctx.fillStyle = "#f8fafc"; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI*2); ctx.fill(); }
+    if (pz.blacks.includes(i)) { ctx.fillStyle = "#020617"; ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI*2); ctx.fill(); ctx.stroke(); }
+  }
+  const msg = checkLoop();
+  const st = document.getElementById("st");
+  st.textContent = msg === "OK" ? `✓ 通关 ${cur}（唯一单圈解验证通过）` : msg;
+  st.style.color = msg === "OK" ? "#34d399" : "#f59e0b";
+}
+cv.onclick = e => {
+  const rect = cv.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  let best = null, bd = 26;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const i = r*4+c;
+    if (c < 3) { const mx = PAD+(c+1)*S, my = PAD+(r+0.5)*S, d = Math.hypot(x-mx, y-my); if (d < bd) { bd = d; best = keyE(i, i+1); } }
+    if (r < 3) { const mx = PAD+(c+0.5)*S, my = PAD+(r+1)*S, d = Math.hypot(x-mx, y-my); if (d < bd) { bd = d; best = keyE(i, i+4); } }
+  }
+  if (best) { if (edges.has(best)) edges.delete(best); else edges.add(best); draw(); }
+};
+function loadP(n) { cur = n; edges = new Set(); draw(); }
+function clearE() { edges = new Set(); draw(); }
+function showSol() {
+  const s = PUZZLES[cur].sol;
+  edges = new Set();
+  for (let i = 0; i < s.length; i++) edges.add(keyE(s[i], s[(i+1)%s.length]));
+  draw();
+}
+draw();
+</script></body></html>

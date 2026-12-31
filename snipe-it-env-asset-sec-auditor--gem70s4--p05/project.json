@@ -1,0 +1,48 @@
+{
+  "slot": "P05",
+  "project_id": "snipe-it-env-asset-sec-auditor--gem70s4--p05",
+  "batch_id": "20261231-gem-70s4",
+  "name": "Snipe-IT .env 资产管理系统安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_snipeit.py",
+  "summary": "面向真实自托管 IT 资产管理系统 Snipe-IT 的零外部依赖 Python .env 静态安全审计器，覆盖 10 条高危规则（APP_DEBUG、弱/短 APP_KEY、HTTP APP_URL、SECURE_COOKIES、远程 DB 明文/弱口令、APP_TRUSTED_PROXIES=*、PUBLIC 私有盘、暴力破解阈值），支持 JSON 输出与 CI 退出码。",
+  "references": [
+    {
+      "title": "Snipe-IT Official Documentation — Configuration (.env)",
+      "url": "https://snipe-it.readme.io/docs/configuration"
+    },
+    {
+      "title": "Snipe-IT GitHub Repository (grokability/snipe-it)",
+      "url": "https://github.com/grokability/snipe-it"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — DotEnv & Secrets Management",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,104 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX：指出 parse_dotenv 对带引号行尾注释（如 APP_DEBUG=\"true\" # \"comment\"）存在误判、_is_local_host 将空串视作本地、base64: 前缀大小写敏感及 main() 缺少文件读取异常捕获。"
+    },
+    {
+      "stage": "V3",
+      "summary": "移除短路切片统一走引号状态机解析、剔除空串本地放行、支持大小写不敏感 base64: 前缀检测并捕获 OSError/UnicodeDecodeError；--self-test（9 漏洞 / 0 误报）及边界用例全通过。"
+    }
+  ],
+  "official_verdict": null
+}
