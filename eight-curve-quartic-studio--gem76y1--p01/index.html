@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Eight Curve 8字四次曲线（热罗诺双纽线）交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Eight Curve 8字四次曲线（Lemniscate of Gerono）交互工作室</h1>
+<div class="sub">参数方程 x(t)=a·sin(t), y(t)=a·sin(t)cos(t) ⇔ 隐式四次方程 x⁴ = a²(x² − y²)，解析闭合面积 A = 4a²/3</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 45)">标准 a=1.0</button>
+      <button onclick="setPreset(1.5, 30)">放大 a=1.5</button>
+      <button onclick="setPreset(0.75, 60)">紧凑 a=0.75</button>
+    </div>
+    <div>
+      <label>半宽参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.4" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针参数 t (deg) <span id="vt">45</span></label>
+      <input id="st" type="range" min="0" max="360" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function eightPt(t, a) {
+  return [a * Math.sin(t), a * Math.sin(t) * Math.cos(t)];
+}
+function implicitF(x, y, a) {
+  return x * x * x * x - a * a * (x * x - y * y);
+}
+function exactCurvature(t, a) {
+  const xp = a * Math.cos(t);
+  const yp = a * Math.cos(2 * t);
+  const xpp = -a * Math.sin(t);
+  const ypp = -2 * a * Math.sin(2 * t);
+  const spd2 = xp * xp + yp * yp;
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(spd2, 1.5);
+}
+function exactArea(a) {
+  return (4 / 3) * a * a;
+}
+function simpsonArea(a, N = 1200) {
+  // Total area of both loops = 4 * integral_{0}^{pi/2} y(t) * x'(t) dt
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const f = (a * Math.sin(t) * Math.cos(t)) * (a * Math.cos(t));
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return 4 * (h / 3) * sum;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const deg = parseFloat(st.value);
+  const t0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2);
+  vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 140, cx = W / 2, cy = H / 2;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  let maxRes = 0;
+  const M = 720;
+  for (let i = 0; i <= M; i++) {
+    const t = (2 * Math.PI * i) / M;
+    const [x, y] = eightPt(t, a);
+    maxRes = Math.max(maxRes, Math.abs(implicitF(x, y, a)));
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Origin double point (0,0)
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  const [x0, y0] = eightPt(t0, a);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aEx = exactArea(a), aNum = simpsonArea(a);
+  const relErr = Math.abs(aEx - aNum) / aEx;
+  const kap = exactCurvature(t0, a);
+  met.textContent =
+    `半宽 a = ${a.toFixed(2)}
+` +
+    `探针 (x, y) = (${x0.toFixed(4)}, ${y0.toFixed(4)})
+` +
+    `解析曲率 κ(t) = ${kap.toFixed(5)}
+` +
+    `解析面积 4a²/3 = ${aEx.toFixed(6)}
+` +
+    `Simpson 面积 = ${aNum.toFixed(6)}
+` +
+    `面积相对误差 = ${relErr.toExponential(2)}
+` +
+    `最大隐式残差 = ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw);
+st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

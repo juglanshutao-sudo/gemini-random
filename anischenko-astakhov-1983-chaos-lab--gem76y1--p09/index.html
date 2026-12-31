@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Anishchenko-Astakhov (1983) 惯性非线性混沌与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f59e0b; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; line-height: 1.5; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Anishchenko-Astakhov (1983) 惯性非线性振荡器混沌实验室</h1>
+<div class="sub">dx/dt = m·x + y − x·z, dy/dt = −x, dz/dt = −g·z + g·I(x)·x²（其中 I(x)=1 当 x&gt;0 否则 0；含实时 RK4 相空间与 Benettin λ₁ 估计）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setM(1.15)">m=1.15</button>
+      <button onclick="setM(1.20)">m=1.20</button>
+      <button onclick="setM(1.25)">m=1.25</button>
+    </div>
+    <label>激励参数 m: <span id="vm">1.20</span><input id="sm" type="range" min="1.05" max="1.30" step="0.01" value="1.20" style="width:100%"></label>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, m, g) { const [x,y,z] = s; return [m*x + y - x*z, -x, -g*z + g*(x > 0 ? x*x : 0)]; }
+function rk4(s, dt, m, g) {
+  const k1 = deriv(s, m, g);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), m, g);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), m, g);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), m, g);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sm = document.getElementById("sm"), vm = document.getElementById("vm"), met = document.getElementById("met");
+function setM(v) { sm.value = v; draw(); }
+function draw() {
+  const m = parseFloat(sm.value), g = 0.5, dt = 0.015;
+  vm.textContent = m.toFixed(2);
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 2500; i++) s = rk4(s, dt, m, g);
+  const eps = 1e-7; let sp = [s[0]+eps, s[1], s[2]], lsum = 0, cnt = 0, maxR = 0;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let k = 1; k <= 8000; k++) {
+    s = rk4(s, dt, m, g); sp = rk4(sp, dt, m, g);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const px = cv.width/2 + s[0]*52, py = cv.height*0.82 - s[2]*52;
+    if (k === 1) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    if (k % 10 === 0) {
+      const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+      lsum += Math.log(d/eps); cnt++;
+      sp = [s[0]+eps*(sp[0]-s[0])/d, s[1]+eps*(sp[1]-s[1])/d, s[2]+eps*(sp[2]-s[2])/d];
+    }
+  }
+  ctx.stroke();
+  const lam = lsum / (cnt * 10 * dt);
+  met.textContent = `参数: m=${m.toFixed(2)}, g=0.50
+投影平面: (x, z)
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+实时 Benettin λ₁ ≈ ${lam >= 0 ? "+" : ""}${lam.toFixed(4)}`;
+}
+sm.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

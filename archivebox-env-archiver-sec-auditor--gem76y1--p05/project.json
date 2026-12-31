@@ -1,0 +1,54 @@
+{
+  "slot": "P05",
+  "project_id": "archivebox-env-archiver-sec-auditor--gem76y1--p05",
+  "batch_id": "20270101-gem-76y1",
+  "tag": "gem76y1",
+  "name": "ArchiveBox .env 自托管网页归档配置安全审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "离线扫描 ArchiveBox 环境变量配置的 Python 安全审计器（ABX-001~ABX-013），覆盖弱 SECRET_KEY、公开快照、Chrome 沙箱关闭、反代头认证绕过、CSRF 明文源与数据库 TLS 校验。",
+  "references": [
+    {
+      "title": "ArchiveBox Official Configuration & Security Docs",
+      "url": "https://github.com/ArchiveBox/ArchiveBox/wiki/Configuration"
+    },
+    {
+      "title": "Django Deployment Security Checklist (ALLOWED_HOSTS / CSRF)",
+      "url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+    },
+    {
+      "title": "OWASP Configuration & Secret Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审 NEEDS_FIX：(1) ABX-009 排除显式假值字面量（false/0/no/off/none）消除误报；(2) ABX-008 改用 urlparse 精确校验 hostname 防止 evil-localhost.com 绕过；(3) ABX-011 改用 parse_qs 强制要求 sslmode∈{require,verify-ca,verify-full}。"
+    }
+  ],
+  "completed_at": "2027-01-01T02:35:00+09:00",
+  "demand_evidence": "ArchiveBox 官方文档与社区部署中常见 PUBLIC_INDEX/PUBLIC_SNAPSHOTS 误开、CHROME_SANDBOX=False、REVERSE_PROXY_USER_HEADER 未配合白名单导致认证绕过以及远程 PostgreSQL 缺少 sslmode 强校验等高危配置风险。"
+}

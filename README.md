@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1200 / 1200，探索 300，真实需求 376）
+## 作品总览（已完成 1216 / 1216，探索 304，真实需求 381）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1211,3 +1211,19 @@
 | P14 | `Vallis (1986) 厄尔尼诺海气耦合混沌动力学实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `vallis-elnino-ocean-chaos-lab--gem75x9--p14/` |
 | P15 | `SOR (ω*) vs Jacobi / Gauss-Seidel / Conjugate Gradient 2D Poisson 探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `sor-vs-jacobi-gauss-seidel-cg-poisson-lab--gem75x9--p15/` |
 | P16 | `WAVL Tree (弱 AVL 树, Haeupler–Sen–Tarjan 2015) 平衡二叉搜索树引擎` | E (E · 高性能数据结构与算法工程引擎) | 常规 | V3 | 已完成 | 1 | `wavl-tree-balanced-bst-engine--gem75x9--p16/` |
+| P01 | `Eight Curve / Lemniscate of Gerono (8字四次曲线) 交互几何工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `eight-curve-quartic-studio--gem76y1--p01/` |
+| P02 | `Catenoid–Helicoid 极小曲面 Bonnet 等距变形交互工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `catenoid-helicoid-isometry-studio--gem76y1--p02/` |
+| P03 | `Stitches 4×4 区域缝合逻辑谜题工坊` | B (唯一解逻辑益智与约束求解) | 常规 | V3 | 已完成 | 1 | `stitches-4x4-region-stitch-puzzle-lab--gem76y1--p03/` |
+| P04 | `Paintarea (LITS/区域着色) 4×4 约束唯一解益智工坊` | B (唯一解逻辑益智与约束求解) | 常规 | V3 | 已完成 | 1 | `paintarea-4x4-region-clue-puzzle-lab--gem76y1--p04/` |
+| P05 | `ArchiveBox .env 自托管网页归档配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `archivebox-env-archiver-sec-auditor--gem76y1--p05/` |
+| P06 | `Drone CI Server & Runner .env 配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `drone-ci-env-runner-sec-auditor--gem76y1--p06/` |
+| P07 | `DokuWiki local.php 配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `dokuwiki-conf-wiki-sec-auditor--gem76y1--p07/` |
+| P08 | `Nostr NIP-01 Event 规范序列化与安全调试器` | C (协议安全与离线调试工具) | 需求 | V3 | 已完成 | 1 | `nostr-nip01-event-sec-debugger--gem76y1--p08/` |
+| P09 | `Anishchenko–Astakhov (1983) 惯性自激混沌振子交互实验室` | D (非线性动力学与混沌仿真) | 常规 | V3 | 已完成 | 1 | `anischenko-astakhov-1983-chaos-lab--gem76y1--p09/` |
+| P10 | `Keila .env 自托管邮件通讯平台配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `keila-env-newsletter-sec-auditor--gem76y1--p10/` |
+| P11 | `离散概率采样：Vose Alias Method vs Binary CDF / Linear / Rejection 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `alias-method-vs-binary-cdf-linear-sampling-lab--gem76y1--p11/` |
+| P12 | `正态分布采样：Box-Muller vs Marsaglia Polar / Laplace 拒绝采样 / CLT-12 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `box-muller-vs-marsaglia-polar-ziggurat-clt-normal-lab--gem76y1--p12/` |
+| P13 | `哈希冲突消解：Quadratic Probing vs Linear / Double Hashing / Chaining 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `quadratic-probing-vs-linear-doublehash-chaining-lab--gem76y1--p13/` |
+| P14 | `Li–Sprott (2014) 对称双翼混沌流交互仿真实验室` | D (非线性动力学与混沌仿真) | 常规 | V3 | 已完成 | 1 | `li-sprott-2014-multistable-chaos-lab--gem76y1--p14/` |
+| P15 | `动态区间求和：Sqrt Decomposition vs Fenwick Tree / Segment Tree / Naive 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `sqrt-decomp-vs-fenwick-segtree-prefix-rmq-lab--gem76y1--p15/` |
+| P16 | `Bip-Buffer (Simon Cooke 2003) 零拷贝连续环形缓冲引擎` | F (高性能系统数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `bip-buffer-zero-copy-ring-engine--gem76y1--p16/` |

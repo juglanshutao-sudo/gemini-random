@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Li-Sprott (2014) 多稳态共存吸引子混沌与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #ec4899; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; line-height: 1.5; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Li-Sprott (2014) 多稳态共存吸引子混沌实验室</h1>
+<div class="sub">dx/dt = y − x, dy/dt = −x·z, dz/dt = x·y − a（对称吸引子与实时 RK4 + Benettin 最大 Lyapunov 指数 λ₁）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setA(1.0)">a=1.00</button>
+      <button onclick="setA(1.3)">a=1.30</button>
+      <button onclick="setA(1.6)">a=1.60</button>
+    </div>
+    <label>控制参数 a: <span id="va">1.30</span><input id="sa" type="range" min="0.8" max="2.0" step="0.05" value="1.30" style="width:100%"></label>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, a) { const [x,y,z] = s; return [y - x, -x * z, x * y - a]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), a);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), a);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), a);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sa = document.getElementById("sa"), va = document.getElementById("va"), met = document.getElementById("met");
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), dt = 0.015;
+  va.textContent = a.toFixed(2);
+  let s = [0.5, 0.5, 0.5];
+  for (let i = 0; i < 2500; i++) s = rk4(s, dt, a);
+  const eps = 1e-7; let sp = [s[0]+eps, s[1], s[2]], lsum = 0, cnt = 0, maxR = 0;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#ec4899"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let k = 1; k <= 8000; k++) {
+    s = rk4(s, dt, a); sp = rk4(sp, dt, a);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const px = cv.width/2 + s[0]*52, py = cv.height/2 - s[2]*52;
+    if (k === 1) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    if (k % 10 === 0) {
+      const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+      lsum += Math.log(d/eps); cnt++;
+      sp = [s[0]+eps*(sp[0]-s[0])/d, s[1]+eps*(sp[1]-s[1])/d, s[2]+eps*(sp[2]-s[2])/d];
+    }
+  }
+  ctx.stroke();
+  const lam = lsum / (cnt * 10 * dt);
+  met.textContent = `参数: a=${a.toFixed(2)}
+投影平面: (x, z)
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+实时 Benettin λ₁ ≈ ${lam >= 0 ? "+" : ""}${lam.toFixed(4)}`;
+}
+sa.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
