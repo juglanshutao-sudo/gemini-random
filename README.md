@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1008 / 1008，探索 252，真实需求 315）
+## 作品总览（已完成 1024 / 1024，探索 256，真实需求 321）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1019,3 +1019,19 @@
 | P14 | `Sprott Case K 极简三维二次混沌吸引子与 Lyapunov 实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-k-chaos-lab--gem63j6--p14/` |
 | P15 | `最优松弛 SOR vs Gauss-Seidel / Jacobi / 共轭梯度 2D Poisson 求解 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `sor-gauss-seidel-vs-jacobi-cg-poisson-lab--gem63j6--p15/` |
 | P16 | `RFC 6962 Merkle 哈希树包含性证明与一致性校验内核引擎` | E (E · 算法数据结构与高性能内核引擎) | 常规 | V3 | 已完成 | 1 | `merkle-hash-tree-proof-engine--gem63j6--p16/` |
+| P01 | `Viviani's Window 维维亚尼球面窗空间曲线 3D 交互工作室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `viviani-window-space-curve-studio--gem64k7--p01/` |
+| P02 | `Bow Curve (Bowtie) 蝴蝶结四次曲线交互工作室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `bowtie-quartic-curve-studio--gem64k7--p02/` |
+| P03 | `Heteromino 4×4 三格骨牌拼图与唯一解验证实验室` | B (B · 逻辑谜题、组合推理与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `heteromino-4x4-tromino-puzzle-lab--gem64k7--p03/` |
+| P04 | `Battleships 4×4 舰队逻辑谜题与唯一解约束验证实验室` | B (B · 逻辑谜题、组合推理与约束求解实验室) | 常规 | V3 | 已完成 | 1 | `battleships-4x4-fleet-puzzle-lab--gem64k7--p04/` |
+| P05 | `Stalwart Mail Server config.toml 零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `stalwart-toml-mail-sec-auditor--gem64k7--p05/` |
+| P06 | `Garage 分布式 S3 对象存储 garage.toml 安全与高可用审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `garage-toml-s3-sec-auditor--gem64k7--p06/` |
+| P07 | `Linkding 自托管书签管理器 .env 零依赖安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `linkding-env-bookmark-sec-auditor--gem64k7--p07/` |
+| P08 | `Branca Token (XChaCha20-Poly1305) 离线结构解析与安全审计调试器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `branca-token-xchacha-sec-debugger--gem64k7--p08/` |
+| P09 | `Linz-Sprott (1999) 最简混沌 Jerk 方程 3D 吸引子与 Lyapunov 谱实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `linz-sprott-1999-jerk-chaos-lab--gem64k7--p09/` |
+| P10 | `Radicale CalDAV/CardDAV 服务器 INI 配置安全审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `radicale-cfg-caldav-sec-auditor--gem64k7--p10/` |
+| P11 | `SIEVE (NSDI 2024) vs LRU / LFU / FIFO 缓存淘汰策略 12 种子多工况探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `sieve-cache-vs-lru-lfu-fifo-eviction-lab--gem64k7--p11/` |
+| P12 | `Google Maglev 一致性哈希 vs 64-Vnode 哈希环 / Rendezvous / Modulo 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `maglev-consistent-hash-vs-ring-rendezvous-mod-lab--gem64k7--p12/` |
+| P13 | `KLL Sketch (FOCS 2016) vs Greenwald-Khanna / 同内存 Reservoir 流式分位数 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `kll-sketch-vs-reservoir-gk-exact-quantile-lab--gem64k7--p13/` |
+| P14 | `Tinkerbell 二维离散混沌映射相图与完整 Lyapunov 谱实验室` | A (A · 数学曲线、几何与物理动力交互工作室) | 常规 | V3 | 已完成 | 1 | `tinkerbell-2d-discrete-chaos-map-lab--gem64k7--p14/` |
+| P15 | `Fibonacci 无除法搜索 vs 二分 / 三分 / 插值搜索 12 种子多分布探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `fibonacci-search-vs-binary-ternary-interp-lab--gem64k7--p15/` |
+| P16 | `Elias-Fano 简洁单调序列编码与 next_geq 检索零依赖引擎` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `elias-fano-succinct-monotone-seq-engine--gem64k7--p16/` |

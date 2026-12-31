@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "stalwart-toml-mail-sec-auditor--gem64k7--p05",
+  "batch_id": "20261231-gem-64k7",
+  "name": "Stalwart Mail Server config.toml 零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_stalwart.py",
+  "summary": "基于 Python 标准库 tomllib 与 ipaddress 的 Stalwart Mail Server config.toml 静态安全审计器，覆盖 STW-001 至 STW-010 共 10 条安全规则，支持 JSON 输出与 CI 退出码。",
+  "references": [
+    {
+      "title": "Stalwart Labs — Stalwart Mail Server Official Documentation",
+      "url": "https://stalw.art/docs/"
+    },
+    {
+      "title": "RFC 7489 — Domain-based Message Authentication, Reporting, and Conformance (DMARC)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc7489"
+    },
+    {
+      "title": "RFC 8314 — Cleartext Considered Obsolete: Use of TLS for Email Submission and Access",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8314"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,008 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出子串匹配 \"0.0.0.0\" 会误报 10.0.0.0 且漏报 [::0]/:port；建议校验哈希最小长度、缺省 [tls] 块、auth.spf.verify.mail-from 与文件异常处理。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已改为 ipaddress.is_unspecified 精确解析主机地址（含 [::0]/:port 边界测试且不误报 10.0.0.0），补齐 STW-001 哈希长度>=20、STW-003 缺省 TLS 块、STW-007 mail-from 与 FileNotFoundError/TOMLDecodeError 捕获，--self-test 全通过（insecure=10/score=0, hardened=0/score=100）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管邮件服务器 Stalwart Mail 在 GitHub Discussions 与自托管运维社区中频繁出现 fallback-admin 明文口令、开放中继（session.rcpt.relay = true）、公网明文管理/IMAP 暴露及关闭 DMARC/SPF 校验等高危配置误配，运维团队需要离线零依赖的 CI/CD 静态审计脚本。"
+}

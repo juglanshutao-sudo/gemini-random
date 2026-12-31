@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>4x4 战舰舰队逻辑拼图实验室 — Battleships [3,2,1]</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: #121c2e;
+    --ink: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --err: #fb7185;
+    --water: #172554;
+    --ship: #0284c7;
+    --border: #26354d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; justify-content: center; padding: 24px 16px;
+  }
+  .app { max-width: 780px; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 18px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; align-items: center; }
+  button, select {
+    background: #1e293b; color: var(--ink); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 0.9rem;
+  }
+  button:hover { border-color: var(--accent); }
+  .layout { display: grid; grid-template-columns: auto 1fr; gap: 24px; align-items: start; }
+  @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } }
+  .grid {
+    display: grid; grid-template-columns: repeat(5, 58px); gap: 6px;
+  }
+  .cell, .clue {
+    width: 58px; height: 58px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 1.05rem; user-select: none;
+  }
+  .clue { background: #0f172a; color: var(--accent); border: 1px dashed var(--border); }
+  .clue.match { color: var(--ok); border-color: var(--ok); }
+  .clue.over { color: var(--err); border-color: var(--err); }
+  .cell {
+    background: #1e293b; border: 1px solid var(--border); cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+  .cell:hover { transform: scale(1.03); border-color: var(--accent); }
+  .cell.ship { background: var(--ship); color: #fff; border-color: #7dd3fc; }
+  .cell.water { background: var(--water); color: #60a5fa; }
+  .status-box { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-size: 0.9rem; line-height: 1.6; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; margin-right: 6px; }
+  .badge.ok { background: rgba(52,211,153,0.18); color: var(--ok); }
+  .badge.err { background: rgba(251,113,133,0.18); color: var(--err); }
+  .badge.info { background: rgba(56,189,248,0.18); color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>4×4 战舰舰队逻辑拼图实验室 (Battleships [3, 2, 1])</h1>
+  <div class="sub">规则：放置 1 艘巡洋舰(3格)、1 艘驱逐舰(2格)、1 艘潜艇(1格)；舰船不可正交或对角相邻；满足行列计数。点击格子在「未知 → 舰船(■) → 水域(·)」间循环。</div>
+  <div class="controls">
+    <select id="boardSelect">
+      <option value="BS-1">BS-1 (零给定唯一解)</option>
+      <option value="BS-2">BS-2 (零给定唯一解)</option>
+    </select>
+    <button id="resetBtn">重置棋盘</button>
+    <button id="hintBtn">提示一步</button>
+    <button id="solveBtn">显示唯一解</button>
+  </div>
+  <div class="layout">
+    <div id="grid" class="grid"></div>
+    <div class="status-box" id="statusBox"></div>
+  </div>
+</div>
+<script>
+const N = 4;
+const FLEET = [3, 2, 1];
+const BOARDS = {
+  "BS-1": {
+    rowCounts: [3, 1, 2, 0],
+    colCounts: [3, 0, 2, 1],
+    solution: [0, 2, 3, 4, 8, 10]
+  },
+  "BS-2": {
+    rowCounts: [3, 1, 2, 0],
+    colCounts: [3, 0, 1, 2],
+    solution: [0, 2, 3, 4, 8, 11]
+  }
+};
+
+let currentId = "BS-1";
+let state = new Array(16).fill(0); // 0=empty, 1=ship, 2=water
+
+function evaluateBoard(cells, board) {
+  const rowActual = [0, 0, 0, 0];
+  const colActual = [0, 0, 0, 0];
+  for (let i = 0; i < 16; i++) {
+    if (cells[i] === 1) {
+      rowActual[Math.floor(i / N)]++;
+      colActual[i % N]++;
+    }
+  }
+  let diagViolation = false;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (cells[r * N + c] !== 1) continue;
+      for (const [dr, dc] of [[1, 1], [1, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < N && nc >= 0 && nc < N && cells[nr * N + nc] === 1) {
+          diagViolation = true;
+        }
+      }
+    }
+  }
+  const visited = new Array(16).fill(false);
+  const compSizes = [];
+  let bentViolation = false;
+  for (let i = 0; i < 16; i++) {
+    if (cells[i] !== 1 || visited[i]) continue;
+    const q = [i];
+    visited[i] = true;
+    const pts = [];
+    while (q.length) {
+      const u = q.shift();
+      const ur = Math.floor(u / N), uc = u % N;
+      pts.push([ur, uc]);
+      for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const nr = ur + dr, nc = uc + dc;
+        const ni = nr * N + nc;
+        if (nr >= 0 && nr < N && nc >= 0 && nc < N && cells[ni] === 1 && !visited[ni]) {
+          visited[ni] = true;
+          q.push(ni);
+        }
+      }
+    }
+    const rows = new Set(pts.map(p => p[0]));
+    const cols = new Set(pts.map(p => p[1]));
+    if (rows.size > 1 && cols.size > 1) bentViolation = true;
+    compSizes.push(pts.length);
+  }
+  compSizes.sort((a, b) => b - a);
+  const rowOk = rowActual.every((v, idx) => v === board.rowCounts[idx]);
+  const colOk = colActual.every((v, idx) => v === board.colCounts[idx]);
+  const fleetOk = compSizes.length === FLEET.length && compSizes.every((v, idx) => v === FLEET[idx]);
+  const solved = rowOk && colOk && fleetOk && !diagViolation && !bentViolation;
+  return { rowActual, colActual, compSizes, diagViolation, bentViolation, rowOk, colOk, fleetOk, solved };
+}
+
+function render() {
+  const board = BOARDS[currentId];
+  const ev = evaluateBoard(state, board);
+  const grid = document.getElementById("grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const idx = r * N + c;
+      const div = document.createElement("div");
+      div.className = "cell" + (state[idx] === 1 ? " ship" : state[idx] === 2 ? " water" : "");
+      div.textContent = state[idx] === 1 ? "■" : state[idx] === 2 ? "·" : "";
+      div.onclick = () => {
+        state[idx] = (state[idx] + 1) % 3;
+        render();
+      };
+      grid.appendChild(div);
+    }
+    const rc = document.createElement("div");
+    rc.className = "clue" + (ev.rowActual[r] === board.rowCounts[r] ? " match" : ev.rowActual[r] > board.rowCounts[r] ? " over" : "");
+    rc.textContent = `${board.rowCounts[r]}`;
+    grid.appendChild(rc);
+  }
+  for (let c = 0; c < N; c++) {
+    const cc = document.createElement("div");
+    cc.className = "clue" + (ev.colActual[c] === board.colCounts[c] ? " match" : ev.colActual[c] > board.colCounts[c] ? " over" : "");
+    cc.textContent = `${board.colCounts[c]}`;
+    grid.appendChild(cc);
+  }
+  const corner = document.createElement("div");
+  corner.className = "clue";
+  corner.textContent = "Σ6";
+  grid.appendChild(corner);
+
+  const box = document.getElementById("statusBox");
+  box.innerHTML = `
+    <div><span class="badge ${ev.solved ? "ok" : "info"}">${ev.solved ? "已通关 · 唯一解匹配" : "求解中"}</span></div>
+    <p><strong>当前舰队连通块：</strong> [${ev.compSizes.join(", ") || "无"}]（目标 [3, 2, 1]）</p>
+    <p><strong>对角触碰检测：</strong> <span class="badge ${ev.diagViolation ? "err" : "ok"}">${ev.diagViolation ? "违规：存在对角相邻" : "正常"}</span></p>
+    <p><strong>直线船体检测：</strong> <span class="badge ${ev.bentViolation ? "err" : "ok"}">${ev.bentViolation ? "违规：出现L形折船" : "正常"}</span></p>
+    <p><strong>行列计数：</strong> ${ev.rowOk && ev.colOk ? "全部吻合" : "尚未完全满足"}</p>
+  `;
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("boardSelect").onchange = (e) => {
+    currentId = e.target.value;
+    state = new Array(16).fill(0);
+    render();
+  };
+  document.getElementById("resetBtn").onclick = () => { state = new Array(16).fill(0); render(); };
+  document.getElementById("hintBtn").onclick = () => {
+    const solSet = new Set(BOARDS[currentId].solution);
+    for (let i = 0; i < 16; i++) {
+      if (solSet.has(i) && state[i] !== 1) { state[i] = 1; render(); return; }
+    }
+  };
+  document.getElementById("solveBtn").onclick = () => {
+    const solSet = new Set(BOARDS[currentId].solution);
+    state = Array.from({ length: 16 }, (_, i) => solSet.has(i) ? 1 : 2);
+    render();
+  };
+  render();
+}
+</script>
+</body>
+</html>

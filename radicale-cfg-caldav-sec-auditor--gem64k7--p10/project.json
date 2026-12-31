@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "radicale-cfg-caldav-sec-auditor--gem64k7--p10",
+  "batch_id": "20261231-gem-64k7",
+  "name": "Radicale CalDAV/CardDAV 服务器 INI 配置安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_radicale.py",
+  "summary": "基于 Python 标准库 configparser 与 ipaddress 的 Radicale INI 配置安全审计器，覆盖 RAD-001 至 RAD-010 共 10 条规则（认证、弱哈希、登录限速、无 SSL 通配暴露、权限范围、连接/体量上限与 HSTS）。",
+  "references": [
+    {
+      "title": "Radicale Official Documentation — Configuration Reference",
+      "url": "https://radicale.org/v3.html#configuration"
+    },
+    {
+      "title": "RFC 4791 — Calendaring Extensions to WebDAV (CalDAV)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc4791"
+    },
+    {
+      "title": "OWASP — Password Storage Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,008 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出缺失文件会被 ConfigParser.read 静默当作空配置、默认插值遇含 % 密码会崩溃、hosts 子串匹配易误报 10.0.0.0，且 RAD-002 漏列 sha512。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已改为 ConfigParser(interpolation=None) 并在读取前显式校验文件存在与解析异常；改用 ipaddress.is_unspecified 精确判定通配监听；将 sha512 纳入 RAD-002 弱哈希集合；--self-test 全通过（insecure=9/score=0, noauth=RAD-001, hardened=0/score=100）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "轻量自托管 CalDAV/CardDAV 服务 Radicale 默认配置面向本地开发，直接部署至公网时极易遗留 auth.type=none、明文/弱哈希 htpasswd、零登录延迟、公网无 SSL 暴露及跨用户读写权限，亟需轻量零依赖安全体检脚本。"
+}
