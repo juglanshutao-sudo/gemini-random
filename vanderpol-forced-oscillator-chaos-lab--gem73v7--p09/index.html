@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Forced Van der Pol (1927) 受迫弛豫振子混沌与相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #fb923c; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Forced Van der Pol (1927) 受迫弛豫振子混沌实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = μ(1 − x²)y − x + A·cos(ωt)（Parlitz-Lauterborn 经典混沌区 μ=8.53, A=1.2, ω=2π/10；配套 Python 验证器计算 Benettin λ₁）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <button onclick="run(8.53, 1.2, 2*Math.PI/10)">混沌区 μ=8.53, A=1.2</button>
+    <button onclick="run(8.56, 1.2, 2*Math.PI/10)">混沌区 μ=8.56, A=1.2</button>
+    <button onclick="run(2.0, 0.0, 1.0)">自治极限环 μ=2.0, A=0</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), met = document.getElementById("met");
+function rhs(x, y, t, mu, A, w) { return [y, mu*(1 - x*x)*y - x + A*Math.cos(w*t)]; }
+function run(mu, A, w) {
+  let x = 1.45, y = 0, t = 0, dt = 0.015, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < 8000; i++) {
+    const [k1x, k1y] = rhs(x, y, t, mu, A, w);
+    const [k2x, k2y] = rhs(x+0.5*dt*k1x, y+0.5*dt*k1y, t+0.5*dt, mu, A, w);
+    const [k3x, k3y] = rhs(x+0.5*dt*k2x, y+0.5*dt*k2y, t+0.5*dt, mu, A, w);
+    const [k4x, k4y] = rhs(x+dt*k3x, y+dt*k3y, t+dt, mu, A, w);
+    x += (dt/6)*(k1x+2*k2x+2*k3x+k4x); y += (dt/6)*(k1y+2*k2y+2*k3y+k4y); t += dt;
+    if (i >= 1500) { pts.push([x, y]); maxR = Math.max(maxR, Math.hypot(x, y)); }
+  }
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  const maxX = Math.max(...pts.map(p => Math.abs(p[0])), 1e-6);
+  const maxY = Math.max(...pts.map(p => Math.abs(p[1])), 1e-6);
+  ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach((p, i) => {
+    const px = W/2 + (p[0]/maxX)*(W*0.44), py = H/2 - (p[1]/maxY)*(H*0.44);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  met.textContent = `μ = ${mu.toFixed(2)}, A = ${A.toFixed(2)}, ω = ${w.toFixed(4)}\n采样点数 = ${pts.length}\n最大相空间半径 = ${maxR.toFixed(3)}`;
+}
+run(8.53, 1.2, 2*Math.PI/10);
+</script>
+</body>
+</html>

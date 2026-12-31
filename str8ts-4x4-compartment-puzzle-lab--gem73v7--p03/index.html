@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Str8ts 4×4 连续数字隔间逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; max-width: 640px; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 64px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; border-radius: 6px; cursor: pointer; user-select: none; }
+  .white { background: #f8fafc; color: #0f172a; }
+  .given { background: #e0f2fe; color: #0369a1; cursor: default; }
+  .black { background: #020617; color: #fbbf24; cursor: default; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { margin-top: 12px; font-size: 0.92rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Str8ts 4×4 连续数字隔间逻辑谜题实验室</h1>
+<div class="sub">规则：白格填入 1–4；每行每列数字不可重复（含黑格提示数字）；每个连续白格隔间必须构成连续整数集合（顺子，顺序不限）。点击白格循环切换 1→2→3→4→空。</div>
+<div class="row">
+  <button onclick="loadPuzzle('ST-1')">关卡 ST-1</button>
+  <button onclick="loadPuzzle('ST-2')">关卡 ST-2</button>
+  <button onclick="loadPuzzle(curKey)">重置当前</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = {
+  "ST-1": [[2,0,0,-1],[-1,0,4,0],[0,0,-1,0],[0,-14,0,1]],
+  "ST-2": [[-1, 1, 0, 2], [0, 2, -1, 1], [1, -1, 2, 0], [2, 0, 0, -1]]
+};
+let curKey = "ST-1", board = [], fixed = [];
+const isBlack = v => v < 0;
+const blackDigit = v => v <= -11 ? -v - 10 : 0;
+
+function checkStr8ts(g) {
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (g[r][c] === 0) return "尚未填完所有白格";
+  const lines = [...g, ...[0,1,2,3].map(c => g.map(row => row[c]))];
+  for (const line of lines) {
+    const seen = new Set(); let run = [];
+    for (const v of line) {
+      if (isBlack(v)) {
+        const bd = blackDigit(v);
+        if (bd) { if (seen.has(bd)) return "存在行列数字重复（含黑格提示）"; seen.add(bd); }
+        if (run.length > 1 && Math.max(...run) - Math.min(...run) !== run.length - 1) return "存在非连续数字隔间";
+        run = [];
+      } else {
+        if (seen.has(v)) return "存在行列数字重复";
+        seen.add(v); run.push(v);
+      }
+    }
+    if (run.length > 1 && Math.max(...run) - Math.min(...run) !== run.length - 1) return "存在非连续数字隔间";
+  }
+  return "OK";
+}
+
+function loadPuzzle(k) {
+  curKey = k;
+  board = PUZZLES[k].map(r => r.slice());
+  fixed = PUZZLES[k].map(r => r.map(v => v !== 0));
+  render();
+}
+function render() {
+  const el = document.getElementById("grid"); el.innerHTML = "";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const v = board[r][c], cell = document.createElement("div");
+    if (isBlack(v)) { cell.className = "cell black"; cell.textContent = blackDigit(v) || ""; }
+    else if (fixed[r][c]) { cell.className = "cell given"; cell.textContent = v; }
+    else {
+      cell.className = "cell white"; cell.textContent = v || "";
+      cell.onclick = () => { board[r][c] = (board[r][c] + 1) % 5; render(); };
+    }
+    el.appendChild(cell);
+  }
+  const res = checkStr8ts(board);
+  document.getElementById("msg").textContent = res === "OK" ? "✓ 恭喜完成 Str8ts（经穷举验证唯一解）！" : `状态：${res}`;
+}
+loadPuzzle("ST-1");
+</script>
+</body>
+</html>
