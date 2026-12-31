@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>圆镜反射焦散线 (Catacaustic of a Circle) 光学包络工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #fbbf24; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; max-width: 900px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>圆镜反射焦散线 (Catacaustic of a Circle) 光学包络工作室</h1>
+<div class="sub">光源 S(d, 0) 经圆镜 x² + y² = R² 反射形成焦散包络：d → ∞ 退化为肾形线 Nephroid，d = R 退化为心形线 Cardioid</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 1.0)">心形线 d=R</button>
+      <button onclick="setPreset(1.0, 100.0)">肾形线 d→∞</button>
+      <button onclick="setPreset(1.0, 2.0)">外光源 d=2R</button>
+      <button onclick="setPreset(1.0, 0.55)">内光源 d=0.55R</button>
+    </div>
+    <div>
+      <label>圆镜半径 R <span id="vr">1.00</span></label>
+      <input id="sr" type="range" min="0.6" max="1.4" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>光源距 d / R <span id="vd">1.00</span></label>
+      <input id="sd" type="range" min="0.3" max="4.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>入射点极角 θ (deg) <span id="vt">45</span></label>
+      <input id="st" type="range" min="5" max="175" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function reflectedRay(theta, R, d) {
+  const px = R * Math.cos(theta), py = R * Math.sin(theta);
+  let ix, iy;
+  if (d >= 50 * R) {
+    ix = -1.0; iy = 0.0;
+  } else {
+    const dx = px - d, dy = py;
+    const L = Math.hypot(dx, dy);
+    ix = dx / L; iy = dy / L;
+  }
+  const nx = Math.cos(theta), ny = Math.sin(theta);
+  const dot = ix * nx + iy * ny;
+  const rx = ix - 2 * dot * nx;
+  const ry = iy - 2 * dot * ny;
+  const refErr = Math.abs(dot + (rx * nx + ry * ny));
+  return { px, py, ix, iy, nx, ny, rx, ry, refErr };
+}
+
+function causticPoint(theta, R, d) {
+  const ray = reflectedRay(theta, R, d);
+  const cosPhi = -(ray.ix * ray.nx + ray.iy * ray.ny);
+  let sPrime;
+  if (d >= 50 * R) {
+    sPrime = 0.5 * R * cosPhi;
+  } else {
+    const s = Math.hypot(ray.px - d, ray.py);
+    const denom = 2 * s - R * cosPhi;
+    if (Math.abs(denom) < 1e-9) return null;
+    sPrime = (R * s * cosPhi) / denom;
+  }
+  return { x: ray.px + sPrime * ray.rx, y: ray.py + sPrime * ray.ry, sPrime, refErr: ray.refErr };
+}
+
+function nephroidExact(theta, R) {
+  return {
+    x: 0.25 * R * (3 * Math.cos(theta) - Math.cos(3 * theta)),
+    y: 0.25 * R * (3 * Math.sin(theta) - Math.sin(3 * theta))
+  };
+}
+
+function cardioidExact(theta, R) {
+  return {
+    x: (R / 3) * (2 * Math.cos(theta) - Math.cos(2 * theta)),
+    y: (R / 3) * (2 * Math.sin(theta) - Math.sin(2 * theta))
+  };
+}
+
+function verifyLimits(R) {
+  let maxCardErr = 0, maxNephErr = 0, maxRefErr = 0;
+  for (let deg = 10; deg <= 170; deg += 5) {
+    const th = deg * Math.PI / 180;
+    const c1 = causticPoint(th, R, R);
+    const ce = cardioidExact(th, R);
+    maxCardErr = Math.max(maxCardErr, Math.hypot(c1.x - ce.x, c1.y - ce.y));
+    maxRefErr = Math.max(maxRefErr, c1.refErr);
+    const n1 = causticPoint(th, R, 100 * R);
+    const ne = nephroidExact(th, R);
+    maxNephErr = Math.max(maxNephErr, Math.hypot(n1.x - ne.x, n1.y - ne.y));
+    maxRefErr = Math.max(maxRefErr, n1.refErr);
+  }
+  return { maxCardErr, maxNephErr, maxRefErr };
+}
+
+let parallelMode = false;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sr = document.getElementById('sr'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vr = document.getElementById('vr'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(R, dRatio) {
+  sr.value = R;
+  if (dRatio >= 50) { parallelMode = true; sd.value = 4.0; }
+  else { parallelMode = false; sd.value = dRatio; }
+  draw();
+}
+
+function draw() {
+  const R = parseFloat(sr.value);
+  const dRatio = parallelMode ? 100.0 : parseFloat(sd.value);
+  const d = dRatio * R;
+  const thDeg = parseFloat(st.value), th = thDeg * Math.PI / 180;
+  vr.textContent = R.toFixed(2);
+  vd.textContent = parallelMode ? "∞ (平行光)" : dRatio.toFixed(2);
+  vt.textContent = thDeg.toFixed(0);
+
+  const W = cv.width, H = cv.height, scale = 175, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)'; ctx.lineWidth = 1;
+  for (let i = 1; i < 64; i++) {
+    const t = (i / 64) * Math.PI * 2;
+    const ray = reflectedRay(t, R, d);
+    const [x1, y1] = toPx(ray.px, ray.py);
+    const [x2, y2] = toPx(ray.px + 2.2 * R * ray.rx, ray.py + 2.2 * R * ray.ry);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= 360; i++) {
+    const t = (i / 360) * Math.PI * 2;
+    const pt = causticPoint(t, R, d);
+    if (!pt || Math.hypot(pt.x, pt.y) > 4 * R) { started = false; continue; }
+    const [px, py] = toPx(pt.x, pt.y);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const pr = reflectedRay(th, R, d);
+  const cp = causticPoint(th, R, d);
+  if (cp) {
+    const [p1x, p1y] = toPx(pr.px, pr.py);
+    const [cpx, cpy] = toPx(cp.x, cp.y);
+    ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(cpx, cpy); ctx.stroke();
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(cpx, cpy, 5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const ver = verifyLimits(R);
+  met.textContent =
+    `圆镜半径 R = ${R.toFixed(2)}\n` +
+    `光源距 d = ${parallelMode ? "∞" : d.toFixed(2)}\n` +
+    (cp ? `焦散切点: (${cp.x.toFixed(4)}, ${cp.y.toFixed(4)})\n反射角残差: ${cp.refErr.toExponential(2)}\n` : "") +
+    `心形线极限误差 (d=R): ${ver.maxCardErr.toExponential(2)}\n` +
+    `肾形线极限误差 (d→∞): ${ver.maxNephErr.toExponential(2)}`;
+}
+
+sr.addEventListener('input', draw);
+sd.addEventListener('input', () => { parallelMode = false; draw(); });
+st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

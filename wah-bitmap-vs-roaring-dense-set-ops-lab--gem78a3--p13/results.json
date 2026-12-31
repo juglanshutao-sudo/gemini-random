@@ -1,0 +1,102 @@
+{
+  "experiment": "P13 WAH Bitmap vs Roaring Bitmap vs Dense Bitset vs Sorted Array",
+  "hypothesis": "WAH 在聚簇连片分布 (clustered_1pct) 上内存占用与交集耗时均显著优于 Roaring Bitmap，但在均匀稀疏分布 (uniform_sparse_1pct) 上因游程碎片化而劣于 Roaring。",
+  "failure_criterion": "若 WAH 在 clustered_1pct 上未能同时在内存或耗时上优于 Roaring，则主假设不成立。",
+  "verdict": "有条件成立",
+  "wah_wins_clustered_mem": true,
+  "wah_wins_clustered_ms": true,
+  "wah_loses_sparse": true,
+  "methodology_note": "本实验 Roaring 基线为 RoaringLite (Array+Bitmap 双容器，未实现 Roaring+Run Container 游程容器)；且 UNIVERSE=2^18 (32KB) 处于 L1 缓存尺度，在更大稀疏全域 (如 2^32) 上 Dense Bitset 将不可行而 Roaring/WAH 优势更显著。",
+  "regimes": {
+    "clustered_1pct": {
+      "bytes": {
+        "WAH": 127.7,
+        "Roaring": 5268.4,
+        "Dense": 32768.0,
+        "SortedArr": 10476.8
+      },
+      "intersect_ms": {
+        "WAH": 0.0163,
+        "Roaring": 0.1362,
+        "Dense": 0.0065,
+        "SortedArr": 0.2455
+      },
+      "paired_t_wah_vs_roaring_bytes": {
+        "mean_diff": -5140.8,
+        "t_stat": -197.666,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": false
+      },
+      "paired_t_wah_vs_roaring_ms": {
+        "mean_diff": -0.1199,
+        "t_stat": -11.227,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": false
+      }
+    },
+    "uniform_sparse_1pct": {
+      "bytes": {
+        "WAH": 15600.2,
+        "Roaring": 5232.0,
+        "Dense": 32768.0,
+        "SortedArr": 10400.0
+      },
+      "intersect_ms": {
+        "WAH": 1.1912,
+        "Roaring": 0.2624,
+        "Dense": 0.0143,
+        "SortedArr": 0.2685
+      },
+      "paired_t_wah_vs_roaring_bytes": {
+        "mean_diff": 10368.2,
+        "t_stat": 749.269,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": false
+      },
+      "paired_t_wah_vs_roaring_ms": {
+        "mean_diff": 0.9288,
+        "t_stat": 16.354,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": false
+      }
+    },
+    "dense_40pct": {
+      "bytes": {
+        "WAH": 33828.0,
+        "Roaring": 32800.0,
+        "Dense": 32768.0,
+        "SortedArr": 419428.0
+      },
+      "intersect_ms": {
+        "WAH": 2.9577,
+        "Roaring": 0.0328,
+        "Dense": 0.0203,
+        "SortedArr": 18.1172
+      },
+      "paired_t_wah_vs_roaring_bytes": {
+        "mean_diff": 1028.0,
+        "t_stat": 999.0,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": true
+      },
+      "paired_t_wah_vs_roaring_ms": {
+        "mean_diff": 2.9249,
+        "t_stat": 27.975,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "deterministic": false
+      }
+    }
+  }
+}

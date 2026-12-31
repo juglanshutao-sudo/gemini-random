@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kuroshiro 4×4 黑白交替圆圈单圈谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:20px; margin:0 0 6px; color:#38bdf8; }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:14px; text-align:center; max-width:600px; }
+  .bar { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; justify-content:center; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:7px 13px; cursor:pointer; font-size:13px; }
+  button.active, button:hover { background:#0284c7; border-color:#38bdf8; color:#fff; }
+  canvas { background:#1e293b; border:1px solid #334155; border-radius:10px; cursor:pointer; }
+  .status { margin-top:12px; font-size:14px; padding:8px 14px; border-radius:8px; background:#1e293b; border:1px solid #334155; min-width:340px; text-align:center; }
+  .ok { color:#4ade80; border-color:#16a34a; }
+  .warn { color:#fbbf24; }
+</style>
+</head>
+<body>
+<h1>Kuroshiro 4×4 黑白交替圆圈单圈谜题</h1>
+<div class="sub">点击相邻格中心连线绘制单一闭合回路：必须经过所有圆圈；黑圆必须转弯 90°，白圆必须直行；沿回路相邻经过的圆圈必须黑白交替。</div>
+<div class="bar">
+  <button id="b0" class="active" onclick="loadPuzzle(0)">关卡 KS-1 (唯一解)</button>
+  <button id="b1" onclick="loadPuzzle(1)">关卡 KS-2 (唯一解)</button>
+  <button onclick="clearEdges()">清空连线</button>
+  <button onclick="showSolution()">显示验证解</button>
+</div>
+<canvas id="cv" width="400" height="400"></canvas>
+<div id="st" class="status">点击格子间边线开始绘制回路</div>
+<script>
+const PUZZLES = [
+  { name: "KS-1", circles: {2:"W",6:"W",7:"B",9:"B",12:"B",14:"W"}, sol: [[0,1],[0,4],[1,2],[2,3],[3,7],[4,8],[5,6],[5,9],[6,7],[8,12],[9,10],[10,11],[11,15],[12,13],[13,14],[14,15]] },
+  { name: "KS-2", circles: {0:"B",1:"W",7:"B",8:"W",9:"W",13:"B"}, sol: [[0,1],[0,4],[1,2],[2,3],[3,7],[4,8],[5,6],[5,9],[6,7],[8,12],[9,13],[12,13]] }
+];
+const EDGES = [];
+for (let r = 0; r < 4; r++) {
+  for (let c = 0; c < 4; c++) {
+    const u = r * 4 + c;
+    if (c + 1 < 4) EDGES.push([u, u + 1]);
+    if (r + 1 < 4) EDGES.push([u, u + 4]);
+  }
+}
+let cur = 0;
+let active = new Set();
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+const pad = 40, cell = 80;
+
+function center(u) {
+  return [pad + (u % 4) * cell + cell / 2, pad + Math.floor(u / 4) * cell + cell / 2];
+}
+function edgeKey(u, v) { return u < v ? `${u}-${v}` : `${v}-${u}`; }
+
+function loadPuzzle(idx) {
+  cur = idx;
+  active.clear();
+  document.getElementById("b0").className = idx === 0 ? "active" : "";
+  document.getElementById("b1").className = idx === 1 ? "active" : "";
+  render();
+}
+function clearEdges() { active.clear(); render(); }
+function showSolution() {
+  active.clear();
+  for (const [u, v] of PUZZLES[cur].sol) active.add(edgeKey(u, v));
+  render();
+}
+
+function validate() {
+  const pz = PUZZLES[cur];
+  const adj = Array.from({length: 16}, () => []);
+  for (const k of active) {
+    const [u, v] = k.split("-").map(Number);
+    adj[u].push(v); adj[v].push(u);
+  }
+  const used = [];
+  for (let i = 0; i < 16; i++) {
+    if (adj[i].length !== 0 && adj[i].length !== 2) return {ok:false, msg:`格子 (${Math.floor(i/4)},${i%4}) 度数为 ${adj[i].length}，回路中每格度数必须为 0 或 2`};
+    if (adj[i].length === 2) used.push(i);
+  }
+  const circKeys = Object.keys(pz.circles).map(Number);
+  for (const c of circKeys) if (adj[c].length !== 2) return {ok:false, msg:`尚未经过所有圆圈（已连 ${active.size} 条边）`};
+  // Single loop traversal
+  const start = circKeys[0];
+  let prev = -1, u = start, visited = 0, lastColor = pz.circles[start];
+  const order = [];
+  while (true) {
+    order.push(u);
+    visited++;
+    const [a, b] = adj[u];
+    const nxt = (a === prev) ? b : a;
+    if (prev !== -1 && pz.circles[u]) {
+      const r0 = Math.floor(prev/4), c0 = prev%4, r1 = Math.floor(u/4), c1 = u%4, r2 = Math.floor(nxt/4), c2 = nxt%4;
+      const turn = (r1 - r0 !== r2 - r1) || (c1 - c0 !== c2 - c1);
+      if (pz.circles[u] === "B" && !turn) return {ok:false, msg:`黑圆 (${r1},${c1}) 必须转弯 90°`};
+      if (pz.circles[u] === "W" && turn) return {ok:false, msg:`白圆 (${r1},${c1}) 必须直行`};
+      if (pz.circles[u] === lastColor) return {ok:false, msg:`相邻圆圈颜色未黑白交替`};
+      lastColor = pz.circles[u];
+    }
+    prev = u; u = nxt;
+    if (u === start) break;
+    if (visited > 16) break;
+  }
+  if (visited !== used.length) return {ok:false, msg:`存在多个分离回路，必须为单一闭合回路`};
+  // Check start circle turn/straight and alternating wrap-around
+  const firstN = order[1], lastN = order[order.length - 1];
+  const r0 = Math.floor(lastN/4), c0 = lastN%4, r1 = Math.floor(start/4), c1 = start%4, r2 = Math.floor(firstN/4), c2 = firstN%4;
+  const turn0 = (r1 - r0 !== r2 - r1) || (c1 - c0 !== c2 - c1);
+  if (pz.circles[start] === "B" && !turn0) return {ok:false, msg:`起点黑圆必须转弯 90°`};
+  if (pz.circles[start] === "W" && turn0) return {ok:false, msg:`起点白圆必须直行`};
+  if (lastColor === pz.circles[start]) return {ok:false, msg:`首尾圆圈颜色相同，未满足黑白交替`};
+  return {ok:true, msg:`恭喜！${pz.name} 唯一解校验通过（回路共 ${active.size} 条边）`};
+}
+
+function render() {
+  ctx.clearRect(0, 0, 400, 400);
+  // Grid
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.5;
+  for (let i = 0; i <= 4; i++) {
+    ctx.beginPath(); ctx.moveTo(pad + i*cell, pad); ctx.lineTo(pad + i*cell, pad + 4*cell); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, pad + i*cell); ctx.lineTo(pad + 4*cell, pad + i*cell); ctx.stroke();
+  }
+  // Edges
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const k of active) {
+    const [u, v] = k.split("-").map(Number);
+    const [x1, y1] = center(u), [x2, y2] = center(v);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  // Circles
+  const circ = PUZZLES[cur].circles;
+  for (const [k, col] of Object.entries(circ)) {
+    const [x, y] = center(Number(k));
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2);
+    ctx.fillStyle = col === "B" ? "#0f172a" : "#f8fafc";
+    ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = col === "B" ? "#e2e8f0" : "#0f172a";
+    ctx.stroke();
+  }
+  const st = document.getElementById("st");
+  const res = validate();
+  st.textContent = res.msg;
+  st.className = "status " + (res.ok ? "ok" : "warn");
+}
+
+cv.addEventListener("click", (e) => {
+  const rect = cv.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  let best = null, bestD = 22;
+  for (const [u, v] of EDGES) {
+    const [x1, y1] = center(u), [x2, y2] = center(v);
+    const cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+    const d = Math.hypot(mx - cx, my - cy);
+    if (d < bestD) { bestD = d; best = edgeKey(u, v); }
+  }
+  if (best) {
+    if (active.has(best)) active.delete(best); else active.add(best);
+    render();
+  }
+});
+render();
+</script>
+</body>
+</html>

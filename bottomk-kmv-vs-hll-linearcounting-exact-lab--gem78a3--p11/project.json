@@ -1,0 +1,53 @@
+{
+  "slot": "P11",
+  "project_id": "bottomk-kmv-vs-hll-linearcounting-exact-lab--gem78a3--p11",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "等内存基数估计探索实验：Bottom-k (KMV) vs HyperLogLog / Linear Counting / Exact",
+  "category": "E",
+  "category_name": "探索研发与统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "已否证",
+  "summary": "12 种子（1001–1012，df=11, t_crit=2.201）等内存预算（256B）流式基数估计对照实验。原假设认为 KMV (k=32) 误差低于 HLL (m=256)，实测 HLL 在 N=5,000（4.235% vs 14.703%, t=+4.974）与 N=50,000（3.682% vs 19.117%, t=+5.825）显著优于 KMV，Linear Counting 在 N=50,000 饱和崩溃（MAPE=68.77%），KMV 胜场 0/3，诚实判定「已否证」。",
+  "references": [
+    {
+      "title": "Flajolet, P. et al. (2007) HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm — DMTCS",
+      "url": "https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf"
+    },
+    {
+      "title": "Beyer, K. et al. (2007) On Synopses for Distinct-Value Estimation Under Multiset Operations — SIGMOD",
+      "url": "https://dl.acm.org/doi/10.1145/1247480.1247504"
+    },
+    {
+      "title": "Whang, K.-Y. et al. (1990) A Linear-Time Probabilistic Counting Algorithm for Database Applications — ACM TODS",
+      "url": "https://dl.acm.org/doi/10.1145/78922.78925"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应三名独立评审意见：(1) `KMVBottomK.estimate()` 增加 `max_val == 0` 除零保护；(2) 修正 `failure_criterion` 中 `t < -2.201` 方向措辞避免歧义；(3) 补充 6-bit 紧凑 HLL 与 CPython `set()` C 层计时方法学说明。复跑 12 种子实验并视觉复查图表，维持诚实「已否证」结论。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00"
+}

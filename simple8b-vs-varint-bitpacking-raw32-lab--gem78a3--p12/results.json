@@ -1,0 +1,128 @@
+{
+  "experiment": "P12 Simple-8b vs LEB128 Varint vs Fixed-Block BitPacking vs Raw-32",
+  "hypothesis": "Simple-8b 在稠密小间隔分布上比 LEB128 Varint 节省 >=15% 比特宽度，并在含 3% 大异常值的混合分布上显著优于 128-int 固定块 BitPacking。",
+  "failure_criterion": "若 Simple-8b 在 dense_small 上节省 <15% 且在 mixed_outliers 上未显著优于 BitPack128，则主假设已否证；若两者成立但在 uniform_16bit 上劣于 BitPack128，则为有条件成立。",
+  "verdict": "有条件成立",
+  "dense_gain_vs_varint_pct": 54.79,
+  "mixed_beats_bitpack": true,
+  "uniform_loses_bitpack": true,
+  "datasets": {
+    "dense_small": {
+      "bits_per_int": {
+        "Simple8b": {
+          "mean": 3.617,
+          "sd": 0.0201
+        },
+        "Varint": {
+          "mean": 8.0,
+          "sd": 0.0
+        },
+        "BitPack128": {
+          "mean": 4.041,
+          "sd": 0.0098
+        },
+        "Raw32": {
+          "mean": 32.0,
+          "sd": 0.0
+        }
+      },
+      "decode_ms": {
+        "Simple8b": 0.586,
+        "Varint": 0.427,
+        "BitPack128": 0.495
+      },
+      "paired_t_s8b_vs_varint_bpi": {
+        "mean_diff": -4.383,
+        "t_stat": -754.011,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_s8b_vs_bitpack_bpi": {
+        "mean_diff": -0.425,
+        "t_stat": -69.469,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    },
+    "mixed_outliers": {
+      "bits_per_int": {
+        "Simple8b": {
+          "mean": 6.38,
+          "sd": 0.116
+        },
+        "Varint": {
+          "mean": 8.476,
+          "sd": 0.0298
+        },
+        "BitPack128": {
+          "mean": 18.605,
+          "sd": 0.1658
+        },
+        "Raw32": {
+          "mean": 32.0,
+          "sd": 0.0
+        }
+      },
+      "decode_ms": {
+        "Simple8b": 0.667,
+        "Varint": 0.435,
+        "BitPack128": 0.733
+      },
+      "paired_t_s8b_vs_varint_bpi": {
+        "mean_diff": -2.096,
+        "t_stat": -82.398,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_s8b_vs_bitpack_bpi": {
+        "mean_diff": -12.225,
+        "t_stat": -248.731,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    },
+    "uniform_16bit": {
+      "bits_per_int": {
+        "Simple8b": {
+          "mean": 20.921,
+          "sd": 0.0289
+        },
+        "Varint": {
+          "mean": 21.974,
+          "sd": 0.0251
+        },
+        "BitPack128": {
+          "mean": 16.063,
+          "sd": 0.0
+        },
+        "Raw32": {
+          "mean": 32.0,
+          "sd": 0.0
+        }
+      },
+      "decode_ms": {
+        "Simple8b": 1.134,
+        "Varint": 1.206,
+        "BitPack128": 0.703
+      },
+      "paired_t_s8b_vs_varint_bpi": {
+        "mean_diff": -1.054,
+        "t_stat": -113.034,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_s8b_vs_bitpack_bpi": {
+        "mean_diff": 4.857,
+        "t_stat": 583.048,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    }
+  }
+}

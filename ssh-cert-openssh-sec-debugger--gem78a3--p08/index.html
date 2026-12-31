@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>OpenSSH 证书 (PROTOCOL.certkeys) 离线结构解析与安全审计器</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; padding:20px; max-width:960px; margin-inline:auto; }
+  h1 { font-size:21px; margin:0 0 6px; color:#38bdf8; }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:14px; }
+  textarea { width:100%; height:110px; background:#020617; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:12px; box-sizing:border-box; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:7px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#0284c7; border-color:#38bdf8; color:#fff; }
+  .card { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; margin-bottom:12px; }
+  .grid { display:grid; grid-template-columns:160px 1fr; gap:6px 12px; font-size:13px; }
+  .k { color:#94a3b8; }
+  .v { font-family:ui-monospace,monospace; word-break:break-all; }
+  .sev-CRITICAL { color:#f87171; font-weight:700; }
+  .sev-HIGH { color:#fb923c; font-weight:700; }
+  .sev-MEDIUM { color:#fbbf24; font-weight:700; }
+  .ok { color:#4ade80; font-weight:700; }
+</style>
+</head>
+<body>
+<h1>OpenSSH 证书 (PROTOCOL.certkeys) 离线结构解析与权限安全审计器</h1>
+<div class="sub">100% 浏览器本地二进制解码 ssh-ed25519-cert-v01@openssh.com Wire Format，审计通配/空 Principals、永久或倒置有效期、root 授权、通配 source-address 与危险 Extensions（permit-agent-forwarding / permit-port-forwarding / permit-X11-forwarding）。</div>
+<textarea id="inp" placeholder="粘贴 ssh-ed25519-cert-v01@openssh.com AAAA... 证书内容"></textarea>
+<div class="bar">
+  <button onclick="loadSample('insecure')">载入高危示例证书</button>
+  <button onclick="loadSample('hardened')">载入加固示例证书</button>
+  <button onclick="parseAndRender()">解析与安全审计</button>
+</div>
+<div id="out"></div>
+<script>
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Minimal OpenSSH wire encoder/decoder for ssh-ed25519-cert-v01@openssh.com
+function writeU32(arr, v) { arr.push((v>>>24)&255, (v>>>16)&255, (v>>>8)&255, v&255); }
+function writeU64Big(arr, bi) {
+  const hi = Number((bi >> 32n) & 0xffffffffn), lo = Number(bi & 0xffffffffn);
+  writeU32(arr, hi); writeU32(arr, lo);
+}
+function writeStr(arr, bytes) {
+  const b = typeof bytes === "string" ? Array.from(new TextEncoder().encode(bytes)) : Array.from(bytes);
+  writeU32(arr, b.length);
+  for (const x of b) arr.push(x);
+}
+function buildEd25519Cert(opts) {
+  const buf = [];
+  writeStr(buf, "ssh-ed25519-cert-v01@openssh.com");
+  writeStr(buf, new Uint8Array(32).fill(7)); // nonce
+  writeStr(buf, new Uint8Array(32).fill(11)); // ed25519 pk
+  writeU64Big(buf, BigInt(opts.serial));
+  writeU32(buf, opts.type); // 1=user, 2=host
+  writeStr(buf, opts.keyId);
+  const pBuf = [];
+  for (const p of opts.principals) writeStr(pBuf, p);
+  writeStr(buf, pBuf);
+  writeU64Big(buf, BigInt(opts.validAfter));
+  writeU64Big(buf, BigInt(opts.validBefore));
+  const cBuf = [];
+  for (const [k, v] of Object.entries(opts.criticalOptions || {})) {
+    writeStr(cBuf, k);
+    const inner = []; writeStr(inner, v);
+    writeStr(cBuf, inner);
+  }
+  writeStr(buf, cBuf);
+  const eBuf = [];
+  for (const ext of opts.extensions || []) { writeStr(eBuf, ext); writeStr(eBuf, []); }
+  writeStr(buf, eBuf);
+  writeStr(buf, []); // reserved
+  writeStr(buf, new Uint8Array(32).fill(22)); // signature key blob
+  writeStr(buf, new Uint8Array(64).fill(33)); // signature
+  let bin = "";
+  for (const b of buf) bin += String.fromCharCode(b);
+  const b64 = typeof btoa === "function" ? btoa(bin) : Buffer.from(buf).toString("base64");
+  return `ssh-ed25519-cert-v01@openssh.com ${b64} ${opts.comment || ""}`.trim();
+}
+
+function decodeBase64(b64) {
+  if (typeof atob === "function") {
+    const s = atob(b64);
+    const u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u;
+  }
+  return new Uint8Array(Buffer.from(b64, "base64"));
+}
+
+function makeReader(bytes, label) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let off = 0;
+  const need = (n) => {
+    if (n < 0 || off + n > bytes.length) {
+      throw new Error(`Wire 格式截断或长度越界 (${label}: 需要 ${n} 字节，剩余 ${bytes.length - off} 字节)`);
+    }
+  };
+  const readU32 = () => { need(4); const v = dv.getUint32(off, false); off += 4; return v; };
+  const readU64 = () => { const hi = BigInt(readU32()), lo = BigInt(readU32()); return (hi << 32n) | lo; };
+  const readBytes = () => { const n = readU32(); need(n); const s = bytes.slice(off, off + n); off += n; return s; };
+  const dec = new TextDecoder();
+  const readStr = () => dec.decode(readBytes());
+  const eof = () => off >= bytes.length;
+  return { readU32, readU64, readBytes, readStr, eof };
+}
+
+function parseOpenSSHCert(line) {
+  const parts = line.trim().split(/\s+/);
+  if (parts.length < 2) throw new Error("格式无效：需要 '<cert-type> <base64-blob>'");
+  const bytes = decodeBase64(parts[1]);
+  const r = makeReader(bytes, "cert");
+
+  const certType = r.readStr();
+  if (certType !== "ssh-ed25519-cert-v01@openssh.com") throw new Error("当前解析器聚焦 ssh-ed25519-cert-v01@openssh.com，收到: " + certType);
+  const nonce = r.readBytes();
+  const pubkey = r.readBytes();
+  const serial = r.readU64();
+  const typeCode = r.readU32();
+  const keyId = r.readStr();
+
+  const pRaw = r.readBytes();
+  const principals = [];
+  const pr = makeReader(pRaw, "principals");
+  while (!pr.eof()) principals.push(pr.readStr());
+
+  const validAfter = r.readU64();
+  const validBefore = r.readU64();
+
+  const critRaw = r.readBytes();
+  const criticalOptions = {};
+  const cr = makeReader(critRaw, "criticalOptions");
+  while (!cr.eof()) {
+    const k = cr.readStr();
+    const vSlice = cr.readBytes();
+    if (vSlice.length > 0) {
+      const vr = makeReader(vSlice, "criticalOption:" + k);
+      criticalOptions[k] = vr.readStr();
+    } else {
+      criticalOptions[k] = "";
+    }
+  }
+
+  const extRaw = r.readBytes();
+  const extensions = [];
+  const er = makeReader(extRaw, "extensions");
+  while (!er.eof()) {
+    const k = er.readStr();
+    er.readBytes(); // value blob
+    extensions.push(k);
+  }
+  return { certType, nonceLen: nonce.length, pubkeyLen: pubkey.length, serial: serial.toString(), type: typeCode === 1 ? "USER" : typeCode === 2 ? "HOST" : `UNKNOWN(${typeCode})`, keyId, principals, validAfter, validBefore, criticalOptions, extensions };
+}
+
+function auditCert(cert) {
+  const findings = [];
+  const FOREVER = 0xffffffffffffffffn;
+  if (cert.principals.length === 0) {
+    findings.push({id:"SSH-01", severity:"CRITICAL", msg:"Valid Principals 为空：在 OpenSSH 中空列表意味着通配匹配任意系统用户（含 root）！"});
+  }
+  if (cert.principals.includes("root") || cert.principals.includes("*")) {
+    findings.push({id:"SSH-02", severity:"HIGH", msg:`Principals 包含高危特权账号 (${cert.principals.join(", ")})，违反最小权限原则。`});
+  }
+  if (cert.validBefore === FOREVER) {
+    findings.push({id:"SSH-03", severity:"CRITICAL", msg:"证书有效期为永久 (0xFFFFFFFFFFFFFFFF / forever)，一旦私钥泄露无法自然过期。"});
+  } else if (cert.validBefore <= cert.validAfter) {
+    findings.push({id:"SSH-04", severity:"HIGH", msg:"证书有效期倒置或零宽 (validBefore <= validAfter)，证书已失效或存在签发时钟异常。"});
+  } else {
+    const ttlHours = Number(cert.validBefore - cert.validAfter) / 3600;
+    if (ttlHours > 24 * 30) {
+      findings.push({id:"SSH-04", severity:"HIGH", msg:`证书有效期过长 (${Math.round(ttlHours/24)} 天 > 30 天)，建议采用短生命周期 CA 签发（<= 24h）。`});
+    }
+  }
+  const riskyExts = ["permit-agent-forwarding", "permit-port-forwarding", "permit-X11-forwarding"].filter(x => cert.extensions.includes(x));
+  if (riskyExts.length > 0) {
+    findings.push({id:"SSH-05", severity:"MEDIUM", msg:`开启了高危转发扩展 (${riskyExts.join(", ")})，跳板机或客户端被攻破时可能被滥用进行横向移动或端口隧道。`});
+  }
+  if (cert.type === "USER") {
+    const sa = cert.criticalOptions["source-address"];
+    if (!sa) {
+      findings.push({id:"SSH-06", severity:"MEDIUM", msg:"未配置 source-address 关键选项限制客户端源 IP 段。"});
+    } else {
+      const cidrs = sa.split(",").map(s => s.trim());
+      if (cidrs.includes("0.0.0.0/0") || cidrs.includes("::/0")) {
+        findings.push({id:"SSH-06", severity:"MEDIUM", msg:`source-address 包含通配网段 (${sa})，未能有效限制客户端来源 IP。`});
+      }
+    }
+  }
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + (f.severity === "CRITICAL" ? 30 : f.severity === "HIGH" ? 18 : 10), 0));
+  return { score, findings };
+}
+
+const SAMPLES = {
+  insecure: buildEd25519Cert({
+    serial: 1001, type: 1, keyId: "legacy-ops-wildcard",
+    principals: [], validAfter: 1735689600, validBefore: 0xffffffffffffffffn,
+    criticalOptions: {}, extensions: ["permit-pty", "permit-agent-forwarding", "permit-port-forwarding"],
+    comment: "insecure@example"
+  }),
+  hardened: buildEd25519Cert({
+    serial: 2048, type: 1, keyId: "alice-ephemeral-8h",
+    principals: ["deploy"], validAfter: 1767225600, validBefore: 1767254400,
+    criticalOptions: {"source-address": "10.20.0.0/16"}, extensions: ["permit-pty"],
+    comment: "alice@example"
+  })
+};
+
+function loadSample(kind) {
+  document.getElementById("inp").value = SAMPLES[kind];
+  parseAndRender();
+}
+
+function parseAndRender() {
+  const out = document.getElementById("out");
+  try {
+    const cert = parseOpenSSHCert(document.getElementById("inp").value);
+    const res = auditCert(cert);
+    const fmtTs = (bi) => bi === 0xffffffffffffffffn ? "FOREVER (∞)" : new Date(Number(bi) * 1000).toISOString();
+    out.innerHTML = `
+      <div class="card">
+        <div class="grid">
+          <div class="k">证书类型</div><div class="v">${escHtml(cert.certType)} (${escHtml(cert.type)})</div>
+          <div class="k">Key ID / Serial</div><div class="v">${escHtml(cert.keyId)} / #${escHtml(cert.serial)}</div>
+          <div class="k">Principals</div><div class="v">${cert.principals.length ? escHtml(cert.principals.join(", ")) : "(空 — 通配任意用户!)"}</div>
+          <div class="k">有效期</div><div class="v">${escHtml(fmtTs(cert.validAfter))} → ${escHtml(fmtTs(cert.validBefore))}</div>
+          <div class="k">Critical Options</div><div class="v">${escHtml(JSON.stringify(cert.criticalOptions))}</div>
+          <div class="k">Extensions</div><div class="v">${cert.extensions.length ? escHtml(cert.extensions.join(", ")) : "(无)"}</div>
+        </div>
+      </div>
+      <div class="card">
+        <div>安全评分: <b>${res.score}/100</b>（发现 ${res.findings.length} 项风险）</div>
+        ${res.findings.length === 0 ? '<p class="ok">通过全部安全审计基线检查（0 误报）。</p>' :
+          '<ul>' + res.findings.map(f => `<li><span class="sev-${escHtml(f.severity)}">[${escHtml(f.id)} ${escHtml(f.severity)}]</span> ${escHtml(f.msg)}</li>`).join("") + '</ul>'}
+      </div>`;
+  } catch (e) {
+    out.innerHTML = `<div class="card sev-CRITICAL">解析失败: ${escHtml(e.message)}</div>`;
+  }
+}
+if (typeof document !== "undefined" && document.getElementById("inp")) loadSample("insecure");
+</script>
+</body>
+</html>

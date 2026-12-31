@@ -1,0 +1,54 @@
+{
+  "slot": "P07",
+  "project_id": "pixelfed-env-fediverse-sec-auditor--gem78a3--p07",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "Pixelfed 自托管图片联邦平台 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "离线审计 Pixelfed `.env` 的 Python 安全配置审计器（PX-01~PX-07），支持 export 前缀与引号感知行内注释解析，覆盖 APP_DEBUG、32 字节高熵 base64 APP_KEY、HTTPS/production 环境、DB/Redis 强口令、安全 Cookie、开放注册邮箱验证与通配反代信任头检测。",
+  "references": [
+    {
+      "title": "Pixelfed Official Installation & Environment Docs",
+      "url": "https://docs.pixelfed.org/running-pixelfed/installation/"
+    },
+    {
+      "title": "Pixelfed GitHub Repository",
+      "url": "https://github.com/pixelfed/pixelfed"
+    },
+    {
+      "title": "Laravel Deployment Security Best Practices",
+      "url": "https://laravel.com/docs/deployment"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审意见：(1) `parse_env` 支持 `export ` 前缀与引号感知 `#` 行内注释剥离；(2) `APP_KEY` 增加最小字节熵检查（`len(set(raw_k)) >= 8`）并更新加固示例为高熵 32 字节密钥；(3) `TRUST_PROXIES` 扩展至 `* / ** / 0.0.0.0/0 / ::/0`。复验 PASS（insecure=7, score=0; hardened=0, score=100）。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00",
+  "demand_evidence": "Pixelfed 基于 Laravel 构建，真实生产部署中若遗留 APP_DEBUG=true、使用低熵/未生成的 APP_KEY、未强制 SESSION_SECURE_COOKIE 或设置 TRUST_PROXIES=* / 0.0.0.0/0，极易导致 Ignition 凭据泄露与限流绕过。"
+}

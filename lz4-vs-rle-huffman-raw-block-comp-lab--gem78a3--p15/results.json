@@ -1,0 +1,93 @@
+{
+  "experiment": "P15 LZ4-Style Hash-Match vs RLE vs Static Huffman vs Raw (16KB blocks)",
+  "hypothesis": "LZ4 风格哈希匹配在结构化 JSON 日志块上同时实现低于静态 Huffman 的压缩后体积比与更低的解压耗时，且在随机高熵块上所有压缩器均高于 Raw (1.0)。",
+  "failure_criterion": "若 LZ4-Lite 在 structured_json 上未能显著优于静态 Huffman 的压缩比或解压速度，则主假设不成立。",
+  "verdict": "成立",
+  "json_lz4_best_ratio": true,
+  "json_lz4_faster_dec": true,
+  "rand_expands": true,
+  "methodology_note": "纯 Python 逐字符位串 Huffman 解码受解释器循环开销影响显著，代表无查表/无位缓冲优化时的上界延迟；C/SIMD 查表解码下 Huffman 耗时将显著缩小，但 LZ4 字节对齐拷贝的架构级速度优势依然成立。",
+  "corpora": {
+    "structured_json": {
+      "size_ratio": {
+        "LZ4Lite": 0.1844,
+        "RLE": 1.9494,
+        "Huffman": 0.6155,
+        "Raw": 1.0
+      },
+      "decode_ms": {
+        "LZ4Lite": 0.638,
+        "RLE": 1.999,
+        "Huffman": 4.196
+      },
+      "paired_t_lz4_vs_huff_ratio": {
+        "mean_diff": -0.431,
+        "t_stat": -541.753,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_lz4_vs_huff_dec_ms": {
+        "mean_diff": -3.558,
+        "t_stat": -95.644,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    },
+    "sparse_sensor_runs": {
+      "size_ratio": {
+        "LZ4Lite": 0.0347,
+        "RLE": 0.0159,
+        "Huffman": 0.1324,
+        "Raw": 1.0
+      },
+      "decode_ms": {
+        "LZ4Lite": 0.483,
+        "RLE": 0.107,
+        "Huffman": 0.7
+      },
+      "paired_t_lz4_vs_huff_ratio": {
+        "mean_diff": -0.0978,
+        "t_stat": -347.561,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_lz4_vs_huff_dec_ms": {
+        "mean_diff": -0.217,
+        "t_stat": -17.604,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    },
+    "high_entropy_rand": {
+      "size_ratio": {
+        "LZ4Lite": 1.0079,
+        "RLE": 1.9919,
+        "Huffman": 1.0315,
+        "Raw": 1.0
+      },
+      "decode_ms": {
+        "LZ4Lite": 0.029,
+        "RLE": 2.074,
+        "Huffman": 7.319
+      },
+      "paired_t_lz4_vs_huff_ratio": {
+        "mean_diff": -0.0235,
+        "t_stat": -3433.7,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      },
+      "paired_t_lz4_vs_huff_dec_ms": {
+        "mean_diff": -7.289,
+        "t_stat": -234.238,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true
+      }
+    }
+  }
+}

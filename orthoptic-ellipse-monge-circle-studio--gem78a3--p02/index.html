@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>椭圆等角轨迹与蒙日正交圆 (Isoptic &amp; Orthoptic) 工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; max-width: 900px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>椭圆等角轨迹与蒙日正交圆 (Isoptic &amp; Orthoptic) 工作室</h1>
+<div class="sub">椭圆 x²/a² + y²/b² = 1 的 α-等角轨迹：两切线夹角恒为 α；当 α = 90° 时精确退化为蒙日圆 x² + y² = a² + b²</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.6, 1.0, 90)">蒙日正交圆 α=90°</button>
+      <button onclick="setPreset(1.6, 1.0, 60)">锐角等角 α=60°</button>
+      <button onclick="setPreset(1.6, 1.0, 120)">钝角等角 α=120°</button>
+    </div>
+    <div>
+      <label>长半轴 a <span id="va">1.60</span></label>
+      <input id="sa" type="range" min="1.0" max="2.0" step="0.05" value="1.6">
+    </div>
+    <div>
+      <label>短半轴 b <span id="vb">1.00</span></label>
+      <input id="sb" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>切线夹角 α (deg) <span id="valp">90</span></label>
+      <input id="salp" type="range" min="35" max="145" step="1" value="90">
+    </div>
+    <div>
+      <label>探针方位 φ (deg) <span id="vphi">30</span></label>
+      <input id="sphi" type="range" min="0" max="359" step="1" value="30">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function supportH(t, a, b) {
+  return Math.hypot(a * Math.cos(t), b * Math.sin(t));
+}
+
+function isopticPoint(phi, a, b, alphaRad) {
+  const t1 = phi;
+  const t2 = phi + (Math.PI - alphaRad);
+  const c1 = Math.cos(t1), s1 = Math.sin(t1), h1 = supportH(t1, a, b);
+  const c2 = Math.cos(t2), s2 = Math.sin(t2), h2 = supportH(t2, a, b);
+  const det = c1 * s2 - s1 * c2;
+  const x = (h1 * s2 - s1 * h2) / det;
+  const y = (c1 * h2 - h1 * c2) / det;
+  const q1 = { x: (a * a * c1) / h1, y: (b * b * s1) / h1 };
+  const q2 = { x: (a * a * c2) / h2, y: (b * b * s2) / h2 };
+  const v1x = q1.x - x, v1y = q1.y - y;
+  const v2x = q2.x - x, v2y = q2.y - y;
+  const cosAng = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y))));
+  const measuredAlpha = Math.acos(cosAng);
+  return { x, y, q1, q2, angleErr: Math.abs(measuredAlpha - alphaRad) };
+}
+
+function verifyMongeAndArea(a, b, alphaRad) {
+  const N = 720;
+  let area = 0, maxAngleErr = 0, maxMongeErr = 0;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const phi = (i / N) * Math.PI * 2;
+    const pt = isopticPoint(phi, a, b, alphaRad);
+    pts.push(pt);
+    maxAngleErr = Math.max(maxAngleErr, pt.angleErr);
+    if (Math.abs(alphaRad - Math.PI / 2) < 1e-9) {
+      maxMongeErr = Math.max(maxMongeErr, Math.abs(pt.x * pt.x + pt.y * pt.y - (a * a + b * b)));
+    }
+  }
+  for (let i = 0; i < N; i++) {
+    const p1 = pts[i], p2 = pts[(i + 1) % N];
+    area += 0.5 * (p1.x * p2.y - p2.x * p1.y);
+  }
+  const exactMongeArea = Math.PI * (a * a + b * b);
+  return { area: Math.abs(area), exactMongeArea, maxAngleErr, maxMongeErr };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), salp = document.getElementById('salp'), sphi = document.getElementById('sphi');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), valp = document.getElementById('valp'), vphi = document.getElementById('vphi'), met = document.getElementById('met');
+
+function setPreset(a, b, deg) { sa.value = a; sb.value = b; salp.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value);
+  const alpDeg = parseFloat(salp.value), alphaRad = alpDeg * Math.PI / 180;
+  const phiDeg = parseFloat(sphi.value), phiRad = phiDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  valp.textContent = alpDeg.toFixed(0); vphi.textContent = phiDeg.toFixed(0);
+
+  const W = cv.width, H = cv.height, scale = 92, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 180; i++) {
+    const t = (i / 180) * Math.PI * 2;
+    const [px, py] = toPx(a * Math.cos(t), b * Math.sin(t));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const pt = isopticPoint((i / 360) * Math.PI * 2, a, b, alphaRad);
+    const [px, py] = toPx(pt.x, pt.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const pr = isopticPoint(phiRad, a, b, alphaRad);
+  const [ppx, ppy] = toPx(pr.x, pr.y);
+  const [q1x, q1y] = toPx(pr.q1.x, pr.q1.y);
+  const [q2x, q2y] = toPx(pr.q2.x, pr.q2.y);
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(ppx, ppy); ctx.lineTo(q1x, q1y); ctx.moveTo(ppx, ppy); ctx.lineTo(q2x, q2y); ctx.stroke();
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(ppx, ppy, 5, 0, Math.PI * 2); ctx.fill();
+
+  const ver = verifyMongeAndArea(a, b, alphaRad);
+  met.textContent =
+    `椭圆 (a, b) = (${a.toFixed(2)}, ${b.toFixed(2)})\n` +
+    `等角 α = ${alpDeg.toFixed(0)}°\n` +
+    `探针 P = (${pr.x.toFixed(3)}, ${pr.y.toFixed(3)})\n` +
+    `全周切线夹角最大误差: ${ver.maxAngleErr.toExponential(2)} rad\n` +
+    `等角曲线围成面积: ${ver.area.toFixed(5)}\n` +
+    (alpDeg === 90 ? `蒙日圆半径残差 |r²-(a²+b²)|: ${ver.maxMongeErr.toExponential(2)}\n蒙日圆解析面积 π(a²+b²): ${ver.exactMongeArea.toFixed(5)}` : `蒙日圆参考半径 √(a²+b²) = ${Math.hypot(a,b).toFixed(4)}`);
+}
+
+[sa, sb, salp, sphi].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>
