@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g34x",
+  "slot": "P03",
+  "slug": "toeplitz-levinson-durbin-vs-cholesky-vs-pcg-circulant-vs-dense-bench--g34x--p03",
+  "name": "SPD Toeplitz 线性系统 Tx=b 四求解器基准台 (Levinson-Durbin vs Strang-Circulant PCG vs Cholesky vs LU)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "在维度 N=128..2,048 与自相关系数 ρ∈{0.6, 0.85, 0.96}（5 种子）下，定量对比 O(N²) Levinson-Durbin、O(N log N) Strang 循环预条件共轭梯度 (PCG)、稠密 Cholesky 与稠密 LU 的速度、加速比与相对残差。",
+  "core_mechanism": "V2 修复 Strang 特征值相对地板（1e-12·λ_max）、新增非对称 Toeplitz 显式校验、引入跨 ρ 预热与 GC 隔离计时，采用中位数±IQR 统计与共享顶部图例。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 发现 ρ=0.6 存在冷启动顺序偏差并要求 GC 隔离与预热；R2 指出 Strang 绝对 1e-6 特征值截断与非对称输入校验缺失；R3 指出 Panel B/C 图例遮挡。V2 全部修复并通过 2/2 单元测试与真实 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

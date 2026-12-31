@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g34x",
+  "slot": "P01",
+  "slug": "lca-binary-lifting-vs-euler-rmq-vs-hld-vs-naive-bench--g34x--p01",
+  "name": "最近公共祖先 (LCA) 四引擎基准台 (Binary Lifting vs Euler-Tour RMQ vs HLD vs Naive)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "在 4 种树拓扑（Random、Balanced、Skewed 85% 链、Caterpillar）与 N=500..10,000（5 种子×4,000 查询）下，定量对比 Binary Lifting、Euler-Tour Sparse-Table RMQ、Heavy-Light Decomposition (HLD) 与 Naive Parent Walk 的查询延迟、GC 隔离预处理耗时与独立峰值内存。",
+  "core_mechanism": "V2 修复 generate_tree(1, 'caterpillar') 越界缺陷，分离 tracemalloc 峰值内存测量通道与 GC 隔离计时通道，采用中位数±IQR 统计与共享顶部图例重绘 4 面板对比图。",
+  "references": [
+    "https://github.com/networkx/networkx",
+    "https://github.com/maxibor/sam2lca",
+    "https://github.com/topics/lowest-common-ancestor?o=asc&s=forks"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 tracemalloc 包裹 build_ms 造成预处理计时失真并要求 GC 隔离与中位数/IQR；R2 发现 generate_tree(1, 'caterpillar') IndexError 边界缺陷；R3 指出 Panel C/D 图例遮挡柱状图。V2 全部修复并通过 2/2 单元测试与真实 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

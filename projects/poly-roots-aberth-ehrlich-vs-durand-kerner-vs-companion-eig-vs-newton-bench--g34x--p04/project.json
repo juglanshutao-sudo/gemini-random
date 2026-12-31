@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g34x",
+  "slot": "P04",
+  "slug": "poly-roots-aberth-ehrlich-vs-durand-kerner-vs-companion-eig-vs-newton-bench--g34x--p04",
+  "name": "多项式全复根求解器基准台 (Aberth-Ehrlich vs Durand-Kerner vs Companion QR vs Newton-Horner)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "在多项式次数 d=8..36 与三类根分布（Unit Circle、Chebyshev-Like、Clustered Pairs，5 种子×5 重复）下，定量对比三次收敛 Aberth-Ehrlich、二次收敛 Durand-Kerner、伴随矩阵 QR 特征值与原多项式抛光 Newton-Horner 降阶法的速度与 Hausdorff 根误差。",
+  "core_mechanism": "V2 移除 Cauchy 半径 2.5 硬上限，为 Newton-Horner 引入多初值重启动与降阶后原多项式 Newton 抛光，并用非对称中位数 IQR 误差棒彻底消除对数坐标负下界尖刺。",
+  "references": [
+    "https://github.com/numpy/numpy",
+    "https://github.com/scipy/scipy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1/R2 发现 V1 Newton-Horner 在 d=28 聚集根下因降阶误差累积发散且 Cauchy 半径被硬截断在 2.5；R3 发现 Panel A 对数坐标 mean-std<=0 导致误差棒向下冲出底轴。V2 全部修复并通过 3/3 单元测试与真实 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
