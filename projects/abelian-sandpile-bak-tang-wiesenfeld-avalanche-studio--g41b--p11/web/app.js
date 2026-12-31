@@ -1,31 +1,45 @@
-const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), statEl = document.getElementById("stat");
-const N = 44, cell = cv.width / N;
-const colors = ["#0f172a", "#38bdf8", "#f59e0b", "#f43f5e"];
-let grid = Array.from({ length: N }, () => Array(N).fill(0));
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), stat = document.getElementById("stat");
+const sizeEl = document.getElementById("size");
+let N = +sizeEl.value, grid = new Int32Array(N * N), topples = 0, waves = 0;
+const PAL = ["#0b1120", "#1d4ed8", "#10b981", "#f59e0b"];
 function relax() {
-  let topples = 0, changed = true;
+  let changed = true;
   while (changed) {
     changed = false;
-    const nxt = grid.map(r => r.slice());
+    const next = new Int32Array(grid);
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-      if (grid[r][c] >= 4) {
-        const q = Math.floor(grid[r][c] / 4);
-        topples += q; nxt[r][c] -= 4 * q; changed = true;
-        if (r > 0) nxt[r - 1][c] += q; if (r + 1 < N) nxt[r + 1][c] += q;
-        if (c > 0) nxt[r][c - 1] += q; if (c + 1 < N) nxt[r][c + 1] += q;
+      const idx = r * N + c, v = grid[idx];
+      if (v >= 4) {
+        const t = (v / 4) | 0;
+        next[idx] -= 4 * t; topples += t; changed = true;
+        if (r > 0) next[idx - N] += t;
+        if (r + 1 < N) next[idx + N] += t;
+        if (c > 0) next[idx - 1] += t;
+        if (c + 1 < N) next[idx + 1] += t;
       }
     }
-    grid = nxt;
+    if (changed) waves += 1;
+    grid = next;
   }
-  return topples;
 }
-function draw(t = 0) {
+function draw() {
+  const dpr = window.devicePixelRatio || 1, W = 440;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + "px"; cv.style.height = W + "px"; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cell = W / N;
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-    ctx.fillStyle = colors[Math.min(3, grid[r][c])];
+    ctx.fillStyle = PAL[Math.min(3, grid[r * N + c])];
     ctx.fillRect(c * cell, r * cell, cell, cell);
   }
-  statEl.textContent = `Last avalanche topples: ${t}`;
+  stat.textContent = `Topples: ${topples} | Waves: ${waves}`;
 }
-document.getElementById("drop1k").addEventListener("click", () => { grid[N >> 1][N >> 1] += 1000; draw(relax()); });
-document.getElementById("clear").addEventListener("click", () => { grid = Array.from({ length: N }, () => Array(N).fill(0)); draw(0); });
-draw(0);
+sizeEl.onchange = () => { N = +sizeEl.value; grid = new Int32Array(N * N); topples = 0; waves = 0; draw(); };
+document.getElementById("drop1k").onclick = () => { grid[((N >> 1) * N) + (N >> 1)] += 1000; relax(); draw(); };
+document.getElementById("clear").onclick = () => { grid.fill(0); topples = 0; waves = 0; draw(); };
+cv.onclick = (ev) => {
+  const rect = cv.getBoundingClientRect();
+  const c = Math.floor(((ev.clientX - rect.left) / rect.width) * N);
+  const r = Math.floor(((ev.clientY - rect.top) / rect.height) * N);
+  if (r >= 0 && r < N && c >= 0 && c < N) { grid[r * N + c] += 100; relax(); draw(); }
+};
+draw();

@@ -1,43 +1,54 @@
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-const depthEl = document.getElementById("depth"), critEl = document.getElementById("crit");
-const data = [];
-for (let i = 0; i < 60; i++) {
-  const x = (i * 37 % 380) + 20, y = (i * 61 % 320) + 20;
-  const lbl = ((x > 210) ^ (y > 180)) ? 1 : 0;
-  data.push([x, y, lbl]);
+const depthEl = document.getElementById("depth"), critEl = document.getElementById("crit"), clsEl = document.getElementById("cls");
+function initData() {
+  const arr = [];
+  for (let i = 0; i < 60; i++) { const x = Math.random(), y = Math.random(); arr.push([x, y, (x > 0.5) ^ (y > 0.5) ? 1 : 0]); }
+  return arr;
 }
-function imp(arr, crit) {
-  if (!arr.length) return 0;
-  const c1 = arr.filter(p => p[2] === 1).length, p1 = c1 / arr.length, p0 = 1 - p1;
-  if (crit === "gini") return 1 - p0 * p0 - p1 * p1;
+let pts = initData();
+function imp(ys, crit) {
+  if (!ys.length) return 0;
+  let c1 = 0; for (const v of ys) c1 += v;
+  const p1 = c1 / ys.length, p0 = 1 - p1;
+  if (crit === "gini") return 1 - p0*p0 - p1*p1;
   return -(p0 > 0 ? p0 * Math.log2(p0) : 0) - (p1 > 0 ? p1 * Math.log2(p1) : 0);
 }
-function build(arr, depth, crit) {
-  const c1 = arr.filter(p => p[2] === 1).length, maj = c1 >= arr.length - c1 ? 1 : 0;
-  if (depth <= 0 || c1 === 0 || c1 === arr.length) return { leaf: true, label: maj };
-  let bestG = -1, bf = 0, bt = 0, base = imp(arr, crit);
-  for (let f = 0; f < 2; f++) {
-    const vals = [...new Set(arr.map(p => p[f]))].sort((a, b) => a - b);
-    for (let i = 1; i < vals.length; i++) {
-      const thr = 0.5 * (vals[i - 1] + vals[i]);
-      const L = arr.filter(p => p[f] <= thr), R = arr.filter(p => p[f] > thr);
-      const g = base - (L.length * imp(L, crit) + R.length * imp(R, crit)) / arr.length;
-      if (g > bestG) { bestG = g; bf = f; bt = thr; }
+function build(data, d, maxD, crit) {
+  let c1 = 0; for (const p of data) c1 += p[2];
+  const pred = c1 * 2 >= data.length ? 1 : 0;
+  if (d >= maxD || c1 === 0 || c1 === data.length) return {pred};
+  const base = imp(data.map(p => p[2]), crit);
+  let bestG = 0, bestF = -1, bestT = 0;
+  for (const f of [0, 1]) {
+    const s = [...data].sort((a, b) => a[f] - b[f]);
+    for (let i = 1; i < s.length; i++) {
+      const thr = 0.5 * (s[i-1][f] + s[i][f]);
+      const g = base - (i/s.length)*imp(s.slice(0,i).map(p=>p[2]), crit) - ((s.length-i)/s.length)*imp(s.slice(i).map(p=>p[2]), crit);
+      if (g > bestG) { bestG = g; bestF = f; bestT = thr; }
     }
   }
-  if (bestG <= 1e-9) return { leaf: true, label: maj };
-  return { leaf: false, f: bf, t: bt, left: build(arr.filter(p => p[bf] <= bt), depth - 1, crit), right: build(arr.filter(p => p[bf] > bt), depth - 1, crit) };
+  if (bestF < 0) return {pred};
+  return {pred, f: bestF, t: bestT, l: build(data.filter(p=>p[bestF]<=bestT), d+1, maxD, crit), r: build(data.filter(p=>p[bestF]>bestT), d+1, maxD, crit)};
 }
-function pred(node, x, y) { while (!node.leaf) node = (node.f === 0 ? x : y) <= node.t ? node.left : node.right; return node.label; }
+function predTree(node, x, y) { while (node.f !== undefined) node = (node.f === 0 ? x : y) <= node.t ? node.l : node.r; return node.pred; }
 function draw() {
-  const tree = build(data, +depthEl.value, critEl.value);
-  const step = 6;
-  for (let y = 0; y < cv.height; y += step) for (let x = 0; x < cv.width; x += step) {
-    ctx.fillStyle = pred(tree, x, y) ? "rgba(245,158,11,0.22)" : "rgba(56,189,248,0.22)";
-    ctx.fillRect(x, y, step, step);
+  const dpr = window.devicePixelRatio || 1, W = 440;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + "px"; cv.style.height = W + "px"; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const tree = build(pts, 0, +depthEl.value, critEl.value);
+  for (let py = 0; py < W; py += 4) for (let px = 0; px < W; px += 4) {
+    ctx.fillStyle = predTree(tree, px/W, py/W) ? "rgba(251,191,36,0.28)" : "rgba(56,189,248,0.28)";
+    ctx.fillRect(px, py, 4, 4);
   }
-  for (const [x, y, l] of data) {
-    ctx.fillStyle = l ? "#f59e0b" : "#38bdf8"; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+  for (const [x, y, c] of pts) {
+    ctx.fillStyle = c ? "#fbbf24" : "#38bdf8";
+    ctx.beginPath(); ctx.arc(x*W, y*W, 4, 0, Math.PI*2); ctx.fill();
   }
 }
-depthEl.addEventListener("input", draw); critEl.addEventListener("change", draw); draw();
+cv.onclick = (ev) => {
+  const rect = cv.getBoundingClientRect();
+  pts.push([(ev.clientX - rect.left) / rect.width, (ev.clientY - rect.top) / rect.height, +clsEl.value]);
+  draw();
+};
+document.getElementById("reset").onclick = () => { pts = initData(); draw(); };
+depthEl.oninput = draw; critEl.onchange = draw; draw();

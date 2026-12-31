@@ -1,58 +1,79 @@
 from pathlib import Path
-from typing import Any, Dict, List
 try:
     from src.engine import (
-        parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
-        is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+        find_compose_file,
+        is_db_service,
+        is_public_port_binding,
+        is_target_service,
+        is_weak_secret,
+        load_service_env,
+        parse_compose_file,
+        parse_env_file,
+        parse_image_ref,
+        parse_semver_tuple,
+        resolve_compose_vars,
     )
 except ImportError:
     from engine import (
-        parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
-        is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+        find_compose_file,
+        is_db_service,
+        is_public_port_binding,
+        is_target_service,
+        is_weak_secret,
+        load_service_env,
+        parse_compose_file,
+        parse_env_file,
+        parse_image_ref,
+        parse_semver_tuple,
+        resolve_compose_vars,
     )
 
-KEYWORDS = ("craftcms", "craft-cms", "craft")
+FIXED_VERSION = (5, 9, 14)
+KEYWORDS = ("craftcms", "craft-cms", "craftcms/cms")
 
 
-def audit_directory(target_dir) -> List[Dict[str, Any]]:
+def audit_directory(target_dir: str | Path) -> list[dict]:
     target_dir = Path(target_dir)
-    findings: List[Dict[str, Any]] = []
+    findings: list[dict] = []
     base_env = parse_env_file(target_dir / ".env")
-    services = parse_compose_file(target_dir / "docker-compose.yml")
-    rel = "docker-compose.yml"
+    compose_path = find_compose_file(target_dir)
+    compose_name = compose_path.name if compose_path else "docker-compose.yml"
+    services = parse_compose_file(compose_path) if compose_path else {}
 
     for svc_name, svc in services.items():
-        img_raw = resolve_var_ref(svc.get("image") or "", base_env)
-        if not is_target_service(svc_name, img_raw, KEYWORDS):
-            continue
-        svc_env = dict(base_env)
-        for ef in svc.get("env_file", []):
-            svc_env.update(parse_env_file(target_dir / ef))
-        svc_env.update(svc.get("environment", {}))
-
-        tag, is_unpinned, is_digest = extract_version_tag(img_raw)
-        if img_raw and is_unpinned:
-            findings.append({"rule_id": "CRAFT-001", "severity": "HIGH", "file": rel,
-                             "message": f"Service '{svc_name}' uses unpinned Craft CMS image '{img_raw}'."})
-        elif img_raw and not is_digest:
+        env = load_service_env(target_dir, svc, base_env)
+        img = resolve_compose_vars(svc.get("image", ""), env)
+        if is_target_service(svc_name, img, KEYWORDS):
+            _, tag, has_digest = parse_image_ref(img)
             ver, is_pre = parse_semver_tuple(tag)
-            if ver is not None and (ver < (5, 9, 14) or (ver == (5, 9, 14) and is_pre)):
-                findings.append({"rule_id": "CRAFT-002", "severity": "CRITICAL", "file": rel,
-                                 "message": f"Service '{svc_name}' runs Craft CMS {tag} (< 5.9.14, vulnerable to CVE-2026-56382 Yii2 RCE)."})
+            if not tag or tag.lower() in ("latest", "stable", "edge", "main", "master") or (ver is None and not has_digest):
+                findings.append({"rule_id": "CRAFT-001", "severity": "HIGH", "service": svc_name, "file": compose_name, "message": f"Unpinned Craft CMS image tag '{img}'; pin to >= 5.9.14 (CVE-2026-56382)."})
+            elif ver is not None and (ver < FIXED_VERSION or (ver == FIXED_VERSION and is_pre)):
+                findings.append({"rule_id": "CRAFT-002", "severity": "CRITICAL", "service": svc_name, "file": compose_name, "message": f"Craft CMS {tag} is vulnerable to CVE-2026-56382 (Yii2 event handler RCE); upgrade to >= 5.9.14."})
 
-        sk_file_ok = has_valid_secret_file(svc_env, ["CRAFT_SECURITY_KEY_FILE", "SECURITY_KEY_FILE"], base_env)
-        sk_val = next((svc_env[k] for k in ("CRAFT_SECURITY_KEY", "SECURITY_KEY") if k in svc_env), None)
-        if not sk_file_ok and is_weak_secret(sk_val, base_env):
-            findings.append({"rule_id": "CRAFT-003", "severity": "HIGH", "file": rel,
-                             "message": f"Service '{svc_name}' has weak/unset CRAFT_SECURITY_KEY."})
+            sec_key = env.get("CRAFT_SECURITY_KEY") or env.get("SECURITY_KEY") or ""
+            if not env.get("CRAFT_SECURITY_KEY_FILE") and is_weak_secret(sec_key, min_len=32):
+                findings.append({"rule_id": "CRAFT-003", "severity": "CRITICAL", "service": svc_name, "file": compose_name, "message": "Weak or short (<32 chars) CRAFT_SECURITY_KEY."})
 
-        db_file_ok = has_valid_secret_file(svc_env, ["CRAFT_DB_PASSWORD_FILE", "DB_PASSWORD_FILE", "POSTGRES_PASSWORD_FILE"], base_env)
-        db_pw = next((svc_env[k] for k in ("CRAFT_DB_PASSWORD", "DB_PASSWORD", "POSTGRES_PASSWORD") if k in svc_env), None)
-        if not db_file_ok and is_weak_secret(db_pw, base_env):
-            findings.append({"rule_id": "CRAFT-004", "severity": "HIGH", "file": rel,
-                             "message": f"Service '{svc_name}' has weak/unset CRAFT_DB_PASSWORD."})
+            db_pw = env.get("CRAFT_DB_PASSWORD") or env.get("DB_PASSWORD") or env.get("POSTGRES_PASSWORD") or ""
+            if not any(env.get(k) for k in ("CRAFT_DB_PASSWORD_FILE", "DB_PASSWORD_FILE", "POSTGRES_PASSWORD_FILE")) and is_weak_secret(db_pw):
+                findings.append({"rule_id": "CRAFT-004", "severity": "HIGH", "service": svc_name, "file": compose_name, "message": "Weak or missing Craft CMS database password."})
 
-        if any(is_public_port_binding(p, base_env) for p in svc.get("ports", [])):
-            findings.append({"rule_id": "CRAFT-005", "severity": "MEDIUM", "file": rel,
-                             "message": f"Service '{svc_name}' exposes Craft CMS port publicly (bind to 127.0.0.1 behind TLS reverse proxy)."})
+            if (env.get("CRAFT_ALLOW_ADMIN_CHANGES") or env.get("ALLOW_ADMIN_CHANGES") or "").lower() in ("1", "true"):
+                findings.append({"rule_id": "CRAFT-006", "severity": "HIGH", "service": svc_name, "file": compose_name, "message": "CRAFT_ALLOW_ADMIN_CHANGES is enabled in production."})
+
+            if (env.get("CRAFT_DEV_MODE") or env.get("DEV_MODE") or "").lower() in ("1", "true"):
+                findings.append({"rule_id": "CRAFT-007", "severity": "MEDIUM", "service": svc_name, "file": compose_name, "message": "CRAFT_DEV_MODE is enabled in production."})
+
+            for p in svc.get("ports", []):
+                if is_public_port_binding(p):
+                    findings.append({"rule_id": "CRAFT-005", "severity": "MEDIUM", "service": svc_name, "file": compose_name, "message": f"Public port binding exposed on 0.0.0.0: {p}"})
+
+        elif is_db_service(svc_name, img):
+            for p in svc.get("ports", []):
+                if is_public_port_binding(p):
+                    findings.append({"rule_id": "CRAFT-DB-001", "severity": "HIGH", "service": svc_name, "file": compose_name, "message": f"Database port publicly exposed on 0.0.0.0: {p}"})
+            for k in ("MYSQL_ROOT_PASSWORD", "MARIADB_ROOT_PASSWORD", "POSTGRES_PASSWORD"):
+                if k in env and is_weak_secret(env.get(k, "")):
+                    findings.append({"rule_id": "CRAFT-DB-002", "severity": "HIGH", "service": svc_name, "file": compose_name, "message": f"Weak database root/admin password in {k}"})
     return findings
