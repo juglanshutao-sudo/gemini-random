@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "dozzle-env-docker-logs-sec-auditor--gem74w8--p07",
+  "batch_id": "20270101-gem-74w8",
+  "name": "Dozzle 实时 Docker 日志平台 (.env) 离线安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议离线安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_dozzle.py",
+  "summary": "针对实时 Docker 日志查看器 Dozzle 的离线 .env 安全审计 CLI，检测公网无认证暴露、DOZZLE_ENABLE_SHELL 容器交互式 Shell 执行风险、无认证开启容器启停动作、远程 tcp:// Docker Socket 缺失完整 mTLS 密钥/证书对（DOZZLE_KEY 与 DOZZLE_CERT）及反向代理用户头缺失等风险。",
+  "references": [
+    {
+      "title": "Dozzle Docs — Authentication & Environment Variables",
+      "url": "https://dozzle.dev/guide/authentication"
+    },
+    {
+      "title": "Dozzle GitHub Repository",
+      "url": "https://github.com/amir20/dozzle"
+    },
+    {
+      "title": "Docker Docs — Protect the Docker Daemon Socket",
+      "url": "https://docs.docker.com/engine/security/protect-access/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,168 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：指出纯 IPv6 地址如 DOZZLE_ADDR=::1 会被 rsplit(':', 1) 误截断为 ':' 导致误报，且远程 tcp:// TLS 仅检查 DOZZLE_KEY 未同时校验 DOZZLE_CERT。"
+    },
+    {
+      "stage": "V3",
+      "summary": "引入 ipaddress.ip_address 优先识别裸 IPv6 地址，并要求远程 tcp:// 同时具备 DOZZLE_KEY 与 DOZZLE_CERT，同步升级 parse_env，自测与边界回归全部通过（insecure=5, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Dozzle 挂载 /var/run/docker.sock 并支持 Web Shell 与容器控制；一旦无认证暴露在非回环接口或通过未加密 tcp:// 连接远端 Docker 守护进程，极易造成容器及宿主机全面沦陷。"
+}

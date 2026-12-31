@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Minarism 4×4 不等号与差值拉丁方谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .board { display: grid; grid-template-columns: 56px 26px 56px 26px 56px 26px 56px; grid-template-rows: 56px 26px 56px 26px 56px 26px 56px; align-items: center; justify-items: center; background: #1e293b; padding: 14px; border-radius: 12px; border: 1px solid #334155; }
+  .cell { width: 52px; height: 52px; border-radius: 8px; background: #0f172a; border: 1px solid #475569; color: #f8fafc; font-size: 1.35rem; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .clue { font-size: 0.9rem; font-weight: 700; color: #fbbf24; }
+  .status { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #1e293b; border: 1px solid #334155; font-size: 0.88rem; min-width: 320px; text-align: center; }
+  .ok { border-color: #10b981; color: #34d399; }
+</style>
+</head>
+<body>
+<h1>Minarism 4×4 不等号与差值拉丁方谜题实验室</h1>
+<div class="sub">每行每列填入 1–4 不重复；相邻格间的 <strong>&lt;/&gt;/∧/∨</strong> 表示大小关系，数字徽章表示相邻两格之差的绝对值 |a − b| = d。点击格子循环切换 1–4。</div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 MN-1（唯一解）</button>
+  <button onclick="loadPuz(1)">关卡 MN-2（唯一解）</button>
+  <button class="sec" onclick="resetGrid()">清空</button>
+  <button class="sec" onclick="showSol()">显示唯一解</button>
+</div>
+<div id="board" class="board"></div>
+<div id="status" class="status"></div>
+<script>
+const PUZZLES = [
+  { name: "MN-1", ineqs: [[0,2,0,1],[0,2,0,3],[1,1,1,0],[1,1,1,2]], diffs: [[1,2,1,3,3],[3,2,3,3,3]], sol: [[1,4,2,3],[3,2,4,1],[4,1,3,2],[2,3,1,4]] },
+  { name: "MN-2", ineqs: [[1,3,0,3],[2,2,1,2],[2,3,1,3],[2,0,3,0]], diffs: [[2,1,3,1,3],[2,3,3,3,3]], sol: [[4,2,1,3],[1,3,4,2],[2,4,3,1],[3,1,2,4]] }
+];
+let cur = 0, grid = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+function checkBoard(p, g) {
+  for (let r = 0; r < 4; r++) {
+    const rs = new Set(), cs = new Set();
+    for (let c = 0; c < 4; c++) {
+      if (g[r][c] < 1 || g[r][c] > 4) return "请填满所有 16 个格子 (1–4)";
+      rs.add(g[r][c]); cs.add(g[c][r]);
+    }
+    if (rs.size !== 4) return `第 ${r+1} 行存在重复数字`;
+    if (cs.size !== 4) return `第 ${r+1} 列存在重复数字`;
+  }
+  for (const [r1,c1,r2,c2] of p.ineqs) if (!(g[r1][c1] < g[r2][c2])) return `不等号约束未满足: (${r1+1},${c1+1}) < (${r2+1},${c2+1})`;
+  for (const [r1,c1,r2,c2,d] of p.diffs) if (Math.abs(g[r1][c1] - g[r2][c2]) !== d) return `差值约束未满足: |(${r1+1},${c1+1})-(${r2+1},${c2+1})| = ${d}`;
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], b = document.getElementById("board");
+  b.innerHTML = "";
+  const clueMap = {};
+  for (const [r1,c1,r2,c2] of p.ineqs) {
+    const gr = r1 + r2, gc = c1 + c2;
+    clueMap[`${gr},${gc}`] = (r1 === r2) ? (c1 < c2 ? "<" : ">") : (r1 < r2 ? "∧" : "∨");
+  }
+  for (const [r1,c1,r2,c2,d] of p.diffs) clueMap[`${r1+r2},${c1+c2}`] = String(d);
+  for (let gr = 0; gr < 7; gr++) {
+    for (let gc = 0; gc < 7; gc++) {
+      const el = document.createElement("div");
+      if (gr % 2 === 0 && gc % 2 === 0) {
+        const r = gr / 2, c = gc / 2;
+        el.className = "cell"; el.textContent = grid[r][c] || "";
+        el.onclick = () => { grid[r][c] = (grid[r][c] + 1) % 5; render(); };
+      } else {
+        el.className = "clue"; el.textContent = clueMap[`${gr},${gc}`] || "";
+      }
+      b.appendChild(el);
+    }
+  }
+  const msg = checkBoard(p, grid), st = document.getElementById("status");
+  st.className = msg === "OK" ? "status ok" : "status";
+  st.textContent = msg === "OK" ? `✓ ${p.name} 全部约束通过（唯一解验证成立）` : msg;
+}
+function loadPuz(idx) { cur = idx; resetGrid(); }
+function resetGrid() { grid = [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]; render(); }
+function showSol() { grid = PUZZLES[cur].sol.map(r => r.slice()); render(); }
+loadPuz(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "pocket-id-env-oidc-sec-auditor--gem74w8--p10",
+  "batch_id": "20270101-gem-74w8",
+  "name": "Pocket ID 自托管 Passkey OIDC (.env) 离线安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议离线安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_pocket_id.py",
+  "summary": "针对开源 Passkey-only OIDC 身份提供方 Pocket ID 的离线 .env 安全审计 CLI，检测非 HTTPS PUBLIC_APP_URL（违反 WebAuthn 安全上下文）、弱/短 ENCRYPTION_KEY（<32 字符）、宽泛 TRUST_PROXY=true、开放注册 ALLOW_USER_SIGNUPS=open、远端 PostgreSQL 无密码/弱口令与缺失严格 sslmode（parse_qs 校验）及调试日志泄露。",
+  "references": [
+    {
+      "title": "Pocket ID Official Documentation — Configuration",
+      "url": "https://pocket-id.org/docs/configuration/environment-variables"
+    },
+    {
+      "title": "Pocket ID GitHub Repository",
+      "url": "https://github.com/pocket-id/pocket-id"
+    },
+    {
+      "title": "W3C WebAuthn Level 2 Specification — Security Considerations",
+      "url": "https://www.w3.org/TR/webauthn-2/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,168 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：指出 DB_CONNECTION_STRING 协议大小写敏感、sslmode 采用子串匹配易被绕过、远程无密码连接未告警，且 parse_env 单引号与注释处理存在边界瑕疵。"
+    },
+    {
+      "stage": "V3",
+      "summary": "统一升级 parse_env，对 DB_CONNECTION_STRING 实施大小写无关协议检测、parse_qs 严格 sslmode 校验与远程无密码告警，自测与回归全部通过（insecure=7, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Pocket ID 作为轻量级自托管 Passkey OIDC 认证中枢，管理全栈下游应用单点登录；错误配置 ENCRYPTION_KEY、TRUST_PROXY 或明文 HTTP PUBLIC_APP_URL 会直接破坏全站身份信任根。"
+}

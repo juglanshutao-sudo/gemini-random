@@ -1,0 +1,48 @@
+{
+  "slot": "P16",
+  "project_id": "rendezvous-hrw-consistent-hash-engine--gem74w8--p16",
+  "batch_id": "20270101-gem-74w8",
+  "name": "Rendezvous (HRW) 加权一致性哈希与 Top-K 副本路由引擎",
+  "category": "E",
+  "category_name": "E · 分布式系统与核心算法工程引擎",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": false,
+  "independent_review_count": 1,
+  "entrypoint": "hrw_hash.py",
+  "summary": "基于 Thaler & Ravishankar (1998) Highest Random Weight（HRW）与 BLAKE2b 的零外部依赖一致性哈希路由引擎，支持加权节点、Top-K 副本选择与最小扰动验证（8 节点 10,000 键分布最大偏差 4.56%，删节点仅迁移 12.10% 键且非删节点键 0 迁移，1:2:5 权重实测大节点占比 63.09%，2,000 次 16 节点路由耗时 23.00ms）。",
+  "references": [
+    {
+      "title": "Thaler, D. G. & Ravishankar, C. V. (1998) — Using Name-Based Mappings to Increase Hit Rates, IEEE/ACM Trans. Networking 6(1)",
+      "url": "https://ieeexplore.ieee.org/document/663936"
+    },
+    {
+      "title": "Wikipedia — Rendezvous hashing",
+      "url": "https://en.wikipedia.org/wiki/Rendezvous_hashing"
+    },
+    {
+      "title": "IETF RFC 7693 — The BLAKE2 Cryptographic Hash and Message Authentication Code (MAC)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc7693"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,168 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 A 评 PASS_WITH_MINOR：指出 64 位整数除以 (2^64+1) 在 IEEE 754 float64 下可能舍入为 1.0 触发 log(1.0)=0 除零隐患，add_node 未拦截 NaN/Inf，且 get_replicas 并列字典序方向与 get_node 相反。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改为严格落在 (0,1) 的 53 位尾数映射 u=((h>>11)+0.5)/2^53，增加 math.isfinite(weight) 校验，并统一 get_replicas 与 get_node 的并列升序规则（key=(-score, node)），自测与 NaN/Inf 边界回归全部通过。"
+    }
+  ],
+  "official_verdict": null
+}
