@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bow Curve 弓形四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Bow Curve 弓形四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：x⁴ = a(x²y − y³)，即 y ∈ [0, a/4] 上含双环对称瓣与原点三重点的经典四次曲线</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(4.0, 0.55)">经典 a=4.0</button>
+      <button onclick="setPreset(5.2, 0.75)">放大 a=5.2</button>
+      <button onclick="setPreset(2.8, 0.35)">紧凑 a=2.8</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">4.00</span></label>
+      <input id="sa" type="range" min="1.6" max="6.0" step="0.2" value="4.0">
+    </div>
+    <div>
+      <label>探针纵坐标 y/(a/4) <span id="vy">0.55</span></label>
+      <input id="sy" type="range" min="0.05" max="0.98" step="0.01" value="0.55">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit quartic: F(x, y; a) = x^4 - a * (x^2 * y - y^3)
+function implicitF(x, y, a) {
+  const x2 = x * x;
+  return x2 * x2 - a * (x2 * y - y * y * y);
+}
+
+// For y in [0, a/4], x^2 = (a*y +/- sqrt(a^2*y^2 - 4*a*y^3)) / 2
+function bowBranches(y, a) {
+  if (y < 0 || y > a / 4 + 1e-12) return [];
+  const disc = Math.max(0, a * a * y * y - 4 * a * y * y * y);
+  const sd = Math.sqrt(disc);
+  const u1 = Math.max(0, (a * y - sd) / 2);
+  const u2 = Math.max(0, (a * y + sd) / 2);
+  return [Math.sqrt(u1), Math.sqrt(u2)];
+}
+
+// Exact analytical implicit curvature for F(x, y) = x^4 - a*(x^2*y - y^3)
+function implicitCurvature(x, y, a) {
+  const fx = 4 * x * x * x - 2 * a * x * y;
+  const fy = -a * x * x + 3 * a * y * y;
+  const fxx = 12 * x * x - 2 * a * y;
+  const fyy = 6 * a * y;
+  const fxy = -2 * a * x;
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-12) return 0;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+
+// Exact total enclosed area of both lobes via 2 * int_0^(a/4) (x_outer - x_inner) dy (Simpson N=1200)
+function enclosedArea(a, N = 1200) {
+  const ymax = a / 4;
+  const h = ymax / N;
+  let s = 0;
+  for (let i = 0; i <= N; i++) {
+    const y = i * h;
+    const [xIn, xOut] = bowBranches(y, a);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    s += w * (xOut - xIn);
+  }
+  return 2 * (h / 3) * s;
+}
+
+function maxResidualSweep(a) {
+  let maxR = 0, count = 0;
+  for (let i = 1; i <= 400; i++) {
+    const y = (i / 400) * (a / 4);
+    for (const x of bowBranches(y, a)) {
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a)));
+      count++;
+    }
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sy = document.getElementById('sy');
+const va = document.getElementById('va'), vy = document.getElementById('vy'), met = document.getElementById('met');
+
+function setPreset(a, yr) { sa.value = a; sy.value = yr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const yr = parseFloat(sy.value);
+  const y0 = yr * (a / 4);
+  va.textContent = a.toFixed(2);
+  vy.textContent = yr.toFixed(2);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = Math.min(180, (W * 0.42) / Math.max(1.2, 0.52 * a));
+  const cx = W * 0.5, cy = H * 0.78;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.fillStyle = '#38bdf8';
+  const N = 1200;
+  for (let i = 0; i <= N; i++) {
+    const y = (i / N) * (a / 4);
+    const [xIn, xOut] = bowBranches(y, a);
+    for (const x of [xIn, xOut, -xIn, -xOut]) {
+      const [px, py] = toPx(x, y);
+      ctx.fillRect(px - 1, py - 1, 2.2, 2.2);
+    }
+  }
+  // Highlight origin singular point & y=a/4 crests
+  ctx.fillStyle = '#fbbf24';
+  for (const [sxPt, syPt] of [[0, 0], [a / (2 * Math.SQRT2), a / 4], [-a / (2 * Math.SQRT2), a / 4]]) {
+    const [px, py] = toPx(sxPt, syPt);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const [xIn, xOut] = bowBranches(y0, a);
+  const [px, py] = toPx(xOut, y0);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const res = Math.abs(implicitF(xOut, y0, a));
+  const kap = implicitCurvature(xOut, y0, a);
+  const area = enclosedArea(a);
+  const sw = maxResidualSweep(a);
+  met.textContent =
+    `尺度参数 a = ${a.toFixed(2)} (最大高度 y_max = ${(a / 4).toFixed(3)})
+` +
+    `探针 y₀ = ${y0.toFixed(4)} → x_内 = ±${xIn.toFixed(4)}, x_外 = ±${xOut.toFixed(4)}
+` +
+    `|F(x_外, y₀)| = ${res.toExponential(2)}
+` +
+    `外支隐式曲率 κ = ${kap.toFixed(4)}
+` +
+    `双瓣闭合总面积 A ≈ ${area.toFixed(5)}
+` +
+    `全曲线最大隐式残差: ${sw.maxR.toExponential(2)} (${sw.count}点)`;
+}
+
+sa.addEventListener('input', draw);
+sy.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

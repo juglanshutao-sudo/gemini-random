@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "headscale-yaml-vpn-sec-auditor--gem59e2--p07",
+  "batch_id": "20261231-gem-59e2",
+  "name": "Headscale 自托管 Tailscale 控制面 config.yaml 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与前端安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_headscale.py",
+  "summary": "Python CLI，离线审计 Headscale 控制面 `config.yaml`（12 条规则 `HS-001`~`HS-012`），检测明文 `server_url`、未加密 gRPC 管理端口通配符暴露、Prometheus 指标公网监听、Noise 私钥临时目录存放、远程 Postgres TLS/弱口令、OIDC 域限制缺失、HTTP DERP 映射、默认放行 ACL 及 trace 日志泄露。",
+  "references": [
+    {
+      "title": "Headscale Official Documentation — Configuration Reference",
+      "url": "https://headscale.net/stable/ref/configuration/"
+    },
+    {
+      "title": "Headscale Official Documentation — ACL & Policy Management",
+      "url": "https://headscale.net/stable/ref/acls/"
+    },
+    {
+      "title": "Headscale Official Documentation — OIDC Authentication",
+      "url": "https://headscale.net/stable/ref/oidc/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 928 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 审核 PASS_WITH_FIXES：建议增加 `as_bool()` 解析字符串布尔值、校验 `derp.urls` 是否为 `list`、将 `/var/tmp/` 纳入 Noise 私钥检查并在 `main()` 优雅捕获 `yaml.YAMLError`。"
+    },
+    {
+      "stage": "V3",
+      "summary": "补充 `as_bool()`、`isinstance(raw_urls, list)`、`/var/tmp/` 校验及 `yaml.YAMLError` 退出码 2 错误处理；复跑 `--self-test` 全通过（bad_findings=12, ok_score=100）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Headscale 运维者将私有 Tailscale 控制面暴露至公网时，常因配置 `grpc_allow_insecure: true` 叠加 `0.0.0.0:50443`、未配置 OIDC `allowed_domains`/`allowed_groups` 或缺失 ACL `policy.path` 而面临控制面越权与内网横向移动风险。"
+}

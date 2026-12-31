@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "lz78-vs-lzw-rle-huffman-compress-lab--gem59e2--p13",
+  "batch_id": "20261231-gem-59e2",
+  "name": "无损压缩算法：LZ78 vs LZW、Huffman 与 RLE 12 种子探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线算法实证实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 12 种子（4,096 B/流）3 类字节流上评估 LZ78 是否严格优于 LZW、规范 Huffman 与 RLE。实测 LZ78 严格胜场 0/3：高游程位图流 RLE 最优（0.4827 vs LZ78 0.9322 bpb）；结构化日志流 LZW 最优（2.8368 vs LZ78 4.0227 bpb）；偏斜独立同分布符号流 Huffman 最优（2.2599 vs LZ78 3.7565 bpb）。官方结论：已否证。",
+  "references": [
+    {
+      "title": "Ziv, J. & Lempel, A. (1978) — Compression of Individual Sequences via Variable-Rate Coding, IEEE Trans. Info. Theory 24(5)",
+      "url": "https://ieeexplore.ieee.org/document/1055934"
+    },
+    {
+      "title": "Welch, T. A. (1984) — A Technique for High-Performance Data Compression, IEEE Computer 17(6)",
+      "url": "https://ieeexplore.ieee.org/document/1659158"
+    },
+    {
+      "title": "Huffman, D. A. (1952) — A Method for the Construction of Minimum-Redundancy Codes, Proc. IRE 40(9)",
+      "url": "https://ieeexplore.ieee.org/document/4051119"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 928 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（A/B/C）评定 PASS_WITH_FIXES：逐比特复现 12 种子 bpb 统计与无损回环校验，认可“已否证”结论；建议在 `lzw_decode` 增加空码列表保护并在 `huffman_bits` 断言最大码长 ≤ 15 匹配 4-bit 头部模型。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 `lzw_decode` 增加 `if not codes: return b\"\"` 保护、在 `huffman_bits` 增加 `max_len <= 15` 断言，重跑 12 种子实验并复验所有数据与图表完全一致。"
+    }
+  ],
+  "official_verdict": "已否证"
+}

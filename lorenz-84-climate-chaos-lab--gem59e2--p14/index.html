@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lorenz-84 (1984) 大气环流气候混沌相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  #info { font-family: ui-monospace, monospace; font-size: 0.84rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Lorenz-84 (1984) 大气环流气候混沌相空间实验室</h1>
+<div class="sub">方程：dx = −y²−z²−ax+aF, dy = xy−bxz−y+G, dz = bxy+xz−z（a=0.25, b=4, G=1，冬季强迫 F=8.0，配套 verify_lorenz84.py 验证 Lyapunov）</div>
+<canvas id="cv" width="680" height="460"></canvas>
+<div class="row">
+  <button onclick="run(7.8)">F = 7.8</button>
+  <button onclick="run(8.0)">冬季混沌 F = 8.0</button>
+  <button onclick="run(8.5)">强迫 F = 8.5</button>
+</div>
+<div id="info"></div>
+<script>
+function deriv(s, F) {
+  const [x, y, z] = s, a = 0.25, b = 4.0, G = 1.0;
+  return [-y*y - z*z - a*x + a*F, x*y - b*x*z - y + G, b*x*y + x*z - z];
+}
+function rk4(s, dt, F) {
+  const k1 = deriv(s, F);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], F);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], F);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], F);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function run(F) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [1, 0.5, 0.5], dt = 0.01, maxR = 0;
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, F);
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 12000; i++) {
+    s = rk4(s, dt, F);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const px = cv.width * 0.36 + s[0] * 90, py = cv.height * 0.52 - s[1] * 85;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("info").textContent = `Lorenz-84 (F=${F.toFixed(1)}, a=0.25, b=4, G=1) | x-y 纬向风-涡动相图 | maxR = ${maxR.toFixed(3)}`;
+}
+run(8.0);
+</script>
+</body>
+</html>

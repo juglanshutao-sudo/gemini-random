@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "joplin-server-env-notes-sec-auditor--gem59e2--p06",
+  "batch_id": "20261231-gem-59e2",
+  "name": "Joplin Server 自托管笔记同步 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与前端安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_joplin.py",
+  "summary": "零依赖 Python CLI，离线审计 Joplin Server 自托管 `.env` 配置（10 条规则 `JOP-001`~`JOP-010`），检查 `APP_BASE_URL` HTTPS 合规、PostgreSQL 弱口令与远程 `PGSSLMODE`、公开注册开关、时钟偏移防护、SMTP TLS 白名单、S3 存储密钥强度与调试日志级别。",
+  "references": [
+    {
+      "title": "Joplin Server Official Docker Documentation",
+      "url": "https://github.com/laurent22/joplin/blob/dev/packages/server/README.md"
+    },
+    {
+      "title": "PostgreSQL Docs — libpq SSL Support (sslmode)",
+      "url": "https://www.postgresql.org/docs/current/libpq-ssl.html"
+    },
+    {
+      "title": "OWASP Application Configuration Security Guide",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 928 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 审核 PASS_WITH_FIXES：建议拆分普通主机与数据库容器主机判断、将 `JOP-006` 改为 `drift <= 0 or drift > 60000`、`JOP-007` 改为 `starttls/tls` 白名单校验、并对 `STORAGE_DRIVER` 的 S3 密钥匹配启用大小写不敏感正则。"
+    },
+    {
+      "stage": "V3",
+      "summary": "拆分 `is_local_host()` 与 `is_local_db_host()`，收紧 `JOP-001`/`JOP-006`/`JOP-007`/`JOP-009` 规则；复跑 `--self-test` 全通过（bad_findings=9, ok_score=100）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Joplin Server 自托管社区与官方 README 常见配置陷阱包括沿用示例中的默认 PostgreSQL 密码 `joplin`、忘记关闭 `SIGNUP_ENABLED`、远程数据库未强制 `PGSSLMODE=require/verify-full` 以及 `STORAGE_DRIVER` 中明文写入弱 S3 SecretAccessKey。"
+}

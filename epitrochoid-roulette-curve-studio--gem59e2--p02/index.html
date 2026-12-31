@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Epitrochoid 外摆线轮转曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Epitrochoid 外摆线轮转曲线交互工作室</h1>
+<div class="sub">参数方程：x(θ)=(R+r)cosθ − d·cos((R+r)θ/r)，y(θ)=(R+r)sinθ − d·sin((R+r)θ/r)（整数齿比 R/r = k）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(3, 1.5)">三瓣环 (3,1,1.5)</button>
+      <button onclick="setPreset(5, 1.0)">五尖外摆线 (5,1,1)</button>
+      <button onclick="setPreset(4, 0.55)">柔和四瓣 (4,1,0.55)</button>
+    </div>
+    <div>
+      <label>定圆半径 R (整数) <span id="vR">3</span></label>
+      <input id="sR" type="range" min="1" max="7" step="1" value="3">
+    </div>
+    <div>
+      <label>描点臂长 d <span id="vd">1.50</span></label>
+      <input id="sd" type="range" min="0.2" max="2.5" step="0.05" value="1.5">
+    </div>
+    <div>
+      <label>探针角度 θ (deg) <span id="vt">40</span></label>
+      <input id="st" type="range" min="0" max="360" step="1" value="40">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// For integer R and r=1, period is 2*pi; q = (R + r) / r = R + 1
+function epiPt(theta, R, r, d) {
+  const s = R + r, q = s / r;
+  return [s * Math.cos(theta) - d * Math.cos(q * theta), s * Math.sin(theta) - d * Math.sin(q * theta)];
+}
+
+function epiDerivs(theta, R, r, d) {
+  const s = R + r, q = s / r;
+  const xp = -s * Math.sin(theta) + d * q * Math.sin(q * theta);
+  const yp =  s * Math.cos(theta) - d * q * Math.cos(q * theta);
+  const xpp = -s * Math.cos(theta) + d * q * q * Math.cos(q * theta);
+  const ypp = -s * Math.sin(theta) + d * q * q * Math.sin(q * theta);
+  return { xp, yp, xpp, ypp };
+}
+
+function analyticalCurvature(theta, R, r, d) {
+  const { xp, yp, xpp, ypp } = epiDerivs(theta, R, r, d);
+  const v2 = xp * xp + yp * yp;
+  if (v2 < 1e-12) return Infinity;
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(v2, 1.5);
+}
+
+// Signed Green's theorem area: (1/2) * int_0^(2pi) (x y' - y x') dtheta
+// Exact closed form for integer R, r=1: pi * ((R + r)^2 + d^2 * (R + r) / r)
+function exactSignedArea(R, r, d) {
+  const s = R + r;
+  return Math.PI * (s * s + d * d * (s / r));
+}
+
+function simpsonSignedArea(R, r, d, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let acc = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const [x, y] = epiPt(th, R, r, d);
+    const { xp, yp } = epiDerivs(th, R, r, d);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    acc += w * (x * yp - y * xp);
+  }
+  return 0.5 * (h / 3) * acc;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sR = document.getElementById('sR'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vR = document.getElementById('vR'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(R, d) { sR.value = R; sd.value = d; draw(); }
+
+function draw() {
+  const R = parseInt(sR.value, 10), r = 1, d = parseFloat(sd.value), deg = parseInt(st.value, 10);
+  const th0 = deg * Math.PI / 180;
+  vR.textContent = String(R); vd.textContent = d.toFixed(2); vt.textContent = String(deg);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const maxRad = R + r + d + 0.8;
+  const scale = (Math.min(W, H) * 0.44) / maxRad;
+  const cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  // Base circle (R)
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
+
+  // Epitrochoid curve
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  const N = 1600;
+  for (let i = 0; i <= N; i++) {
+    const th = (2 * Math.PI * i) / N;
+    const [x, y] = epiPt(th, R, r, d);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  const [x0, y0] = epiPt(th0, R, r, d);
+  const [px0, py0] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aExact = exactSignedArea(R, r, d);
+  const aSimp = simpsonSignedArea(R, r, d);
+  const relErr = Math.abs(aExact - aSimp) / aExact;
+  const kap = analyticalCurvature(th0, R, r, d);
+  const kind = Math.abs(d - r) < 1e-6 ? '标准外摆线 (Epicycloid, 尖点)' : (d > r ? '长幅外摆线 (自交环)' : '短幅外摆线 (光滑波瓣)');
+  met.textContent =
+    `类型: ${kind}
+` +
+    `参数: R=${R}, r=${r}, d=${d.toFixed(2)}
+` +
+    `探针 P(${deg}°) = (${x0.toFixed(3)}, ${y0.toFixed(3)})
+` +
+    `解析曲率 κ = ${Number.isFinite(kap) ? kap.toFixed(5) : '∞ (尖点)'}
+` +
+    `Green 解析代数面积: ${aExact.toFixed(6)}
+` +
+    `Simpson 数值面积:   ${aSimp.toFixed(6)}
+` +
+    `相对误差: ${relErr.toExponential(2)}`;
+}
+
+sR.addEventListener('input', draw); sd.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
