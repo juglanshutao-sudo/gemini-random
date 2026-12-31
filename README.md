@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 816 / 816，探索 204，真实需求 255）
+## 作品总览（已完成 832 / 832，探索 208，真实需求 260）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -827,3 +827,19 @@
 | P14 | `Wang-Sun (2009) 二次非线性三维混沌吸引子实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `wang-2009-chaos-attractor-lab--gem51w3--p14/` |
 | P15 | `Tabu Search 禁忌搜索 vs 模拟退火、多起点 2-Opt 与最近邻 TSP 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `tabu-search-vs-sa-2opt-greedy-tsp-lab--gem51w3--p15/` |
 | P16 | `Nievergelt-Reingold BB[α] 权重平衡二叉搜索树与顺序统计量引擎` | E (E · 高级数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `weight-balanced-bbalpha-tree-engine--gem51w3--p16/` |
+| P01 | `Spiric Section of Perseus 珀尔修斯四次环面截线交互工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `spiric-section-perseus-quartic-studio--gem52x4--p01/` |
+| P02 | `Syntractrix of Poleni 波莱尼伴曳物线交互工作室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `syntractrix-poleni-curve-studio--gem52x4--p02/` |
+| P03 | `Nagenawa 4×4 区域回路正交交叉谜题实验室` | B (B · 逻辑谜题与唯一解求解器) | 常规 | V3 | 已完成 | 1 | `nagenawa-4x4-loop-region-puzzle-lab--gem52x4--p03/` |
+| P04 | `Ring-Ring 4×4 轴对齐矩形环路谜题实验室` | B (B · 逻辑谜题与唯一解求解器) | 常规 | V3 | 已完成 | 1 | `ringring-4x4-rectangle-loop-puzzle-lab--gem52x4--p04/` |
+| P05 | `Baserow 自托管无代码平台 .env 安全审计器` | C (C · 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `baserow-env-nocode-sec-auditor--gem52x4--p05/` |
+| P06 | `Documenso 自托管电子签章平台 .env 安全审计器` | C (C · 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `documenso-env-esign-sec-auditor--gem52x4--p06/` |
+| P07 | `Vikunja 自托管任务管理平台 .env 安全审计器` | C (C · 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `vikunja-env-tasks-sec-auditor--gem52x4--p07/` |
+| P08 | `RFC 8288 HTTP Link 响应头解析与安全调试器` | C (C · 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `link-header-rfc8288-web-linking-debugger--gem52x4--p08/` |
+| P09 | `Jafari-Sprott 2013 NE6 无平衡点隐藏混沌吸引子实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `jafari-2013-se6-chaos-attractor-lab--gem52x4--p09/` |
+| P10 | `GlitchTip 自托管错误追踪平台 .env 安全审计器` | C (C · 真实需求安全审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `glitchtip-env-errtrack-sec-auditor--gem52x4--p10/` |
+| P11 | `Robin Hood 哈希 vs 线性探测、二次探测与拉链法多工况探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `robin-hood-vs-linear-quadratic-chaining-hash-lab--gem52x4--p11/` |
+| P12 | `差分进化 (DE/rand/1/bin) vs PSO、Nelder-Mead 与随机搜索探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `differential-evolution-vs-pso-nelder-mead-rs-opt-lab--gem52x4--p12/` |
+| P13 | `Golomb-Rice 编码 vs 规范 Huffman、Elias Gamma 与定长编码探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `golomb-rice-vs-huffman-elias-gamma-fixed-coding-lab--gem52x4--p13/` |
+| P14 | `Pham 2014 无平衡点混沌吸引子交互实验室` | A (A · 交互可视化与数学几何 / 混沌动力学) | 常规 | V3 | 已完成 | 1 | `pham-2014-no-equilibrium-chaos-lab--gem52x4--p14/` |
+| P15 | `S3-FIFO (SOSP 2023) vs LRU、LFU-Aging 与 CLOCK 缓存淘汰探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `s3fifo-vs-lru-lfu-clock-cache-eviction-lab--gem52x4--p15/` |
+| P16 | `Weak AVL (WAVL) 弱平衡二叉搜索树引擎` | E (E · 算法数据结构与高可靠引擎) | 常规 | V3 | 已完成 | 1 | `wavl-weak-avl-tree-engine--gem52x4--p16/` |

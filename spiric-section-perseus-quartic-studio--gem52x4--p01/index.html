@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Spiric Section of Perseus — 四次环面截线交互实验室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--gold:#f2cc60;--ok:#3fb950;--border:#30363d;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:340px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px}
+  h1{margin:0;font-size:18px;color:var(--accent)}
+  .eq{font-family:ui-monospace,monospace;background:#0d1117;border:1px solid var(--border);padding:10px;border-radius:8px;font-size:12px;color:var(--gold)}
+  label{display:flex;justify-content:space-between;font-size:13px;margin-top:4px}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .presets{display:flex;flex-wrap:wrap;gap:6px}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--accent)}
+  .card{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px}
+  .kv{display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dashed #21262d}
+  .kv:last-child{border-bottom:none}
+  main{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;gap:10px}
+  canvas{background:#0b0f14;border:1px solid var(--border);border-radius:10px;max-width:100%}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--muted)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}
+</style>
+</head>
+<body>
+<aside>
+  <h1>珀尔修斯环面截线 (Spiric Section)</h1>
+  <div class="eq">(r² - a² + c² + x² + y²)² = 4r²(x² + c²)</div>
+  <div>
+    <label><span>主半径 r</span><strong id="vr">2.00</strong></label>
+    <input id="sr" type="range" min="1.0" max="3.5" step="0.05" value="2.0" />
+    <label><span>管半径 a</span><strong id="va">1.20</strong></label>
+    <input id="sa" type="range" min="0.4" max="2.5" step="0.05" value="1.2" />
+    <label><span>截平面距 c</span><strong id="vc">0.80</strong></label>
+    <input id="sc" type="range" min="0.0" max="2.5" step="0.05" value="0.8" />
+  </div>
+  <div class="presets">
+    <button data-p="hippopede">普罗克洛斯马蹄 (c=r-a)</button>
+    <button data-p="cassini">双卵分离 (c>r-a)</button>
+    <button data-p="peanut">花生单连通 (c&lt;r-a)</button>
+    <button data-p="lemniscate">双纽极值 (a=r/2)</button>
+  </div>
+  <div class="card" id="metrics"></div>
+</aside>
+<main>
+  <canvas id="cv" width="760" height="620"></canvas>
+  <div class="legend">
+    <span><i class="dot" style="background:#58a6ff"></i>四次截线 F(x,y)=0</span>
+    <span><i class="dot" style="background:#f2cc60"></i>x 轴截距 (y=0)</span>
+    <span><i class="dot" style="background:#3fb950"></i>y 轴极值</span>
+  </div>
+</main>
+<script>
+const SpiricMath = {
+  F(x, y, r, a, c) {
+    const lhs = r*r - a*a + c*c + x*x + y*y;
+    return lhs*lhs - 4*r*r*(x*x + c*c);
+  },
+  // Solve for y^2 >= 0 given x: (x^2 + y^2 + r^2 - a^2 + c^2) = +- 2*r*sqrt(x^2 + c^2)
+  yBranches(x, r, a, c) {
+    const rad = 2 * r * Math.sqrt(x*x + c*c);
+    const base = r*r - a*a + c*c + x*x;
+    const out = [];
+    const y2Plus = rad - base;
+    if (y2Plus >= 0) out.push(Math.sqrt(y2Plus));
+    const y2Minus = -rad - base;
+    if (y2Minus >= 0) out.push(Math.sqrt(y2Minus));
+    return out; // sorted outer, inner
+  },
+  classify(r, a, c) {
+    const eps = 1e-6;
+    if (c > r + a + eps) return "空集 (截平面与环面不相交)";
+    if (r <= a) {
+      if (r + c < a - eps) return "纺锤环面嵌套双卵 (Spindle Torus Nested)";
+      return "单连通花生形 (Single Peanut Oval)";
+    }
+    if (Math.abs(c - (r - a)) < 0.03) return "普罗克洛斯马蹄 (Hippopede, 原点双节点)";
+    if (c > r - a) return "双分离卵形线 (Two Ovals)";
+    return "环形双分支 / 嵌套卵形 (Annular / Nested)";
+  },
+  // Exact Simpson numerical area splitting at x_inner with trig substitution on both segments
+  areaSimpson(r, a, c, N = 800) {
+    if (N % 2 !== 0) N += 1;
+    const xmax = Math.sqrt(Math.max(0, (r + a)*(r + a) - c*c));
+    if (xmax <= 0) return 0;
+    const xinner2 = (r - a)*(r - a) - c*c;
+    const xinner = xinner2 > 0 ? Math.sqrt(xinner2) : 0;
+    const simpsonSeg = (fn, t0, t1, steps) => {
+      const h = (t1 - t0) / steps;
+      let s = fn(t0) + fn(t1);
+      for (let i = 1; i < steps; i++) s += (i % 2 === 0 ? 2 : 4) * fn(t0 + i * h);
+      return (h / 3) * s;
+    };
+    // When r > a and c < r - a, two disjoint ovals lie on x in [xinner, xmax] with vertical tangents at both ends!
+    if (r > a && xinner > 0) {
+      const mid = 0.5 * (xinner + xmax), half = 0.5 * (xmax - xinner);
+      const ovalArea = simpsonSeg((th) => {
+        const x = mid + half * Math.sin(th), dx = half * Math.cos(th);
+        const br = this.yBranches(x, r, a, c);
+        return (br.length >= 1 ? br[0] : 0) * dx;
+      }, -Math.PI / 2, Math.PI / 2, N);
+      return 4 * ovalArea;
+    }
+    const outerArea = simpsonSeg((th) => {
+      const x = xmax * Math.sin(th), dx = xmax * Math.cos(th);
+      const br = this.yBranches(x, r, a, c);
+      return (br.length >= 1 ? br[0] : 0) * dx;
+    }, 0, Math.PI / 2, N);
+    const innerArea = xinner > 0 ? simpsonSeg((th) => {
+      const x = xinner * Math.sin(th), dx = xinner * Math.cos(th);
+      const br = this.yBranches(x, r, a, c);
+      return (br.length === 2 ? br[1] : 0) * dx;
+    }, 0, Math.PI / 2, N) : 0;
+    return 4 * (outerArea - innerArea);
+  }
+};
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  const sr = document.getElementById("sr"), sa = document.getElementById("sa"), sc = document.getElementById("sc");
+  const vr = document.getElementById("vr"), va = document.getElementById("va"), vc = document.getElementById("vc");
+  const metrics = document.getElementById("metrics");
+
+  function draw() {
+    const r = +sr.value, a = +sa.value, c = +sc.value;
+    vr.textContent = r.toFixed(2); va.textContent = a.toFixed(2); vc.textContent = c.toFixed(2);
+    const W = cv.width, H = cv.height, scale = 85;
+    const cx = W/2, cy = H/2;
+    ctx.clearRect(0, 0, W, H);
+    // Grid
+    ctx.strokeStyle = "#1c222b"; ctx.lineWidth = 1;
+    for (let u = -5; u <= 5; u++) {
+      ctx.beginPath(); ctx.moveTo(cx + u*scale, 0); ctx.lineTo(cx + u*scale, H); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, cy - u*scale); ctx.lineTo(W, cy - u*scale); ctx.stroke();
+    }
+    ctx.strokeStyle = "#30363d"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+    // Marching squares contour F(x,y) = 0
+    const nx = 180, ny = 150, spanX = W/(2*scale), spanY = H/(2*scale);
+    const dx = (2*spanX)/nx, dy = (2*spanY)/ny;
+    const grid = new Float64Array((nx+1)*(ny+1));
+    for (let j = 0; j <= ny; j++) {
+      const y = spanY - j*dy;
+      for (let i = 0; i <= nx; i++) {
+        const x = -spanX + i*dx;
+        grid[j*(nx+1)+i] = SpiricMath.F(x, y, r, a, c);
+      }
+    }
+    ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let j = 0; j < ny; j++) {
+      for (let i = 0; i < nx; i++) {
+        const v00 = grid[j*(nx+1)+i], v10 = grid[j*(nx+1)+i+1];
+        const v11 = grid[(j+1)*(nx+1)+i+1], v01 = grid[(j+1)*(nx+1)+i];
+        const x0 = -spanX + i*dx, y0 = spanY - j*dy;
+        const pts = [];
+        const interp = (xa,ya,va,xb,yb,vb) => {
+          if ((va <= 0 && vb > 0) || (va > 0 && vb <= 0)) {
+            const t = va / (va - vb);
+            pts.push([cx + (xa + t*(xb-xa))*scale, cy - (ya + t*(yb-ya))*scale]);
+          }
+        };
+        interp(x0, y0, v00, x0+dx, y0, v10);
+        interp(x0+dx, y0, v10, x0+dx, y0-dy, v11);
+        interp(x0+dx, y0-dy, v11, x0, y0-dy, v01);
+        interp(x0, y0-dy, v01, x0, y0, v00);
+        if (pts.length === 2) { ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); }
+        else if (pts.length === 4) {
+          const fMid = SpiricMath.F(x0 + dx/2, y0 - dy/2, r, a, c);
+          if ((v00 <= 0) === (fMid <= 0)) {
+            ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[3][0], pts[3][1]);
+            ctx.moveTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]);
+          } else {
+            ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]);
+            ctx.moveTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]);
+          }
+        }
+      }
+    }
+    ctx.stroke();
+
+    // Mark x-intercepts
+    const xOuter = (r+a)*(r+a) - c*c >= 0 ? Math.sqrt((r+a)*(r+a) - c*c) : null;
+    const xInner = (r-a)*(r-a) - c*c >= 0 ? Math.sqrt((r-a)*(r-a) - c*c) : null;
+    ctx.fillStyle = "#f2cc60";
+    for (const xi of [xOuter, xInner]) {
+      if (xi !== null) {
+        for (const sgn of [-1, 1]) {
+          ctx.beginPath(); ctx.arc(cx + sgn*xi*scale, cy, 4.5, 0, Math.PI*2); ctx.fill();
+        }
+      }
+    }
+    const A800 = SpiricMath.areaSimpson(r, a, c, 800);
+    const A1600 = SpiricMath.areaSimpson(r, a, c, 1600);
+    const relErr = A1600 > 0 ? Math.abs(A800 - A1600) / A1600 * 100 : 0;
+    metrics.innerHTML = [
+      ["拓扑形态", SpiricMath.classify(r, a, c)],
+      ["外 x 截距", xOuter !== null ? "±" + xOuter.toFixed(4) : "无"],
+      ["内 x 截距", xInner !== null ? "±" + xInner.toFixed(4) : "无"],
+      ["面积 (Simpson N=800)", A800.toFixed(5)],
+      ["面积收敛误差 (800 vs 1600)", relErr.toExponential(2) + "%"]
+    ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+  }
+
+  [sr, sa, sc].forEach(el => el.addEventListener("input", draw));
+  document.querySelectorAll("[data-p]").forEach(btn => btn.addEventListener("click", () => {
+    const p = btn.dataset.p;
+    if (p === "hippopede") { sr.value = 2.0; sa.value = 1.2; sc.value = 0.8; }
+    else if (p === "cassini") { sr.value = 2.0; sa.value = 1.0; sc.value = 1.4; }
+    else if (p === "peanut") { sr.value = 1.6; sa.value = 1.3; sc.value = 0.6; }
+    else { sr.value = 2.2; sa.value = 1.1; sc.value = 1.1; }
+    draw();
+  }));
+  draw();
+}
+if (typeof module !== "undefined") module.exports = SpiricMath;
+</script>
+</body>
+</html>

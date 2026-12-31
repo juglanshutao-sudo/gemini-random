@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ring-Ring 4×4 — 轴对齐矩形环路谜题实验室</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#f85149;--border:#30363d;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px;gap:14px}
+  h1{margin:0;font-size:20px;color:var(--accent)}
+  .bar{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);padding:7px 12px;border-radius:6px;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  canvas{background:#161b22;border:1px solid var(--border);border-radius:10px;cursor:pointer}
+  .status{background:#161b22;border:1px solid var(--border);padding:10px 16px;border-radius:8px;min-width:340px;text-align:center}
+  .ok{color:var(--ok);font-weight:600}
+  .err{color:var(--warn)}
+  .rules{max-width:520px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+  <h1>Ring-Ring 4×4 矩形环路谜题</h1>
+  <div class="bar">
+    <button id="b1">关卡 RR-1</button>
+    <button id="b2">关卡 RR-2</button>
+    <button id="bClear">清空矩形</button>
+    <button id="bSolve">显示唯一解</button>
+  </div>
+  <canvas id="cv" width="420" height="420"></canvas>
+  <div class="status" id="st">依次点击两个对角白格添加/移除矩形环路。</div>
+  <div class="rules">规则：绘制若干轴对齐矩形环路（宽≥2、高≥2），覆盖所有白色格且不经过黑色格；不同矩形可直线正交交叉，但不可共用边或顶点。</div>
+<script>
+const PUZZLES = {
+  "RR-1": { blacks: [[2,0],[2,1],[3,0],[3,1],[3,2],[3,3]], sol: [[0,0,1,1],[0,2,2,3]] },
+  "RR-2": { blacks: [[0,2],[0,3],[1,2],[1,3],[2,0],[3,0]], sol: [[0,0,1,1],[2,1,3,3]] }
+};
+let curKey = "RR-1", rects = [], anchor = null;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("st");
+const PAD = 30, CELL = 90;
+
+function rectInfo([r1,c1,r2,c2]) {
+  const cells = new Set(), corners = new Set([`${r1},${c1}`,`${r1},${c2}`,`${r2},${c1}`,`${r2},${c2}`]);
+  const hedges = new Set(), vedges = new Set();
+  for (let c = c1; c < c2; c++) { hedges.add(`${r1},${c}`); hedges.add(`${r2},${c}`); }
+  for (let r = r1; r < r2; r++) { vedges.add(`${r},${c1}`); vedges.add(`${r},${c2}`); }
+  for (let c = c1; c <= c2; c++) { cells.add(`${r1},${c}`); cells.add(`${r2},${c}`); }
+  for (let r = r1; r <= r2; r++) { cells.add(`${r},${c1}`); cells.add(`${r},${c2}`); }
+  return { cells, corners, hedges, vedges };
+}
+function validate() {
+  const puz = PUZZLES[curKey];
+  const bset = new Set(puz.blacks.map(([r,c]) => `${r},${c}`));
+  const uh = new Set(), uv = new Set(), uc = new Set(), ucells = new Set();
+  let conflict = "";
+  for (const rc of rects) {
+    const info = rectInfo(rc);
+    for (const k of info.cells) if (bset.has(k)) conflict = "矩形经过了黑色禁格";
+    for (const k of info.hedges) if (uh.has(k)) conflict = "存在共用水平边";
+    for (const k of info.vedges) if (uv.has(k)) conflict = "存在共用垂直边";
+    for (const k of info.cells) if (uc.has(k)) conflict = "存在角点重叠或T型交点";
+    for (const k of info.corners) if (ucells.has(k)) conflict = "存在角点重叠或T型交点";
+    info.hedges.forEach(k => uh.add(k)); info.vedges.forEach(k => uv.add(k));
+    info.corners.forEach(k => uc.add(k)); info.cells.forEach(k => ucells.add(k));
+  }
+  const whiteCount = 16 - bset.size;
+  if (!conflict && ucells.size === whiteCount) {
+    st.innerHTML = `<span class="ok">✓ 恭喜通关 ${curKey}！全部 ${whiteCount} 个白格已被合法矩形环路唯一覆盖。</span>`;
+  } else if (conflict) {
+    st.innerHTML = `<span class="err">✗ 规则冲突：${conflict}</span>`;
+  } else {
+    st.innerHTML = `已覆盖白格：${ucells.size} / ${whiteCount}${anchor ? ` ｜ 已选起点 (${anchor[0]},${anchor[1]})` : ""}`;
+  }
+}
+function draw() {
+  const puz = PUZZLES[curKey];
+  const bset = new Set(puz.blacks.map(([r,c]) => `${r},${c}`));
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    ctx.fillStyle = bset.has(`${r},${c}`) ? "#090c10" : "#1f2630";
+    ctx.fillRect(PAD+c*CELL, PAD+r*CELL, CELL, CELL);
+    ctx.strokeStyle = "#30363d"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(PAD+c*CELL, PAD+r*CELL, CELL, CELL);
+  }
+  const colors = ["#58a6ff","#3fb950","#d2a8ff","#f2cc60"];
+  rects.forEach(([r1,c1,r2,c2], i) => {
+    ctx.strokeStyle = colors[i % colors.length]; ctx.lineWidth = 5;
+    ctx.strokeRect(PAD+(c1+0.5)*CELL, PAD+(r1+0.5)*CELL, (c2-c1)*CELL, (r2-r1)*CELL);
+  });
+  if (anchor) {
+    ctx.fillStyle = "#f2cc60";
+    ctx.beginPath(); ctx.arc(PAD+(anchor[1]+0.5)*CELL, PAD+(anchor[0]+0.5)*CELL, 7, 0, Math.PI*2); ctx.fill();
+  }
+  validate();
+}
+cv.addEventListener("click", (e) => {
+  const rect = cv.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (cv.width / rect.width);
+  const y = (e.clientY - rect.top) * (cv.height / rect.height);
+  const c = Math.floor((x - PAD) / CELL), r = Math.floor((y - PAD) / CELL);
+  if (r < 0 || r > 3 || c < 0 || c > 3) return;
+  if (!anchor) { anchor = [r, c]; draw(); return; }
+  const r1 = Math.min(anchor[0], r), r2 = Math.max(anchor[0], r);
+  const c1 = Math.min(anchor[1], c), c2 = Math.max(anchor[1], c);
+  anchor = null;
+  if (r1 < r2 && c1 < c2) {
+    const key = `${r1},${c1},${r2},${c2}`;
+    const idx = rects.findIndex(rc => rc.join(",") === key);
+    if (idx >= 0) rects.splice(idx, 1);
+    else rects.push([r1, c1, r2, c2]);
+  }
+  draw();
+});
+document.getElementById("b1").onclick = () => { curKey="RR-1"; rects=[]; anchor=null; draw(); };
+document.getElementById("b2").onclick = () => { curKey="RR-2"; rects=[]; anchor=null; draw(); };
+document.getElementById("bClear").onclick = () => { rects=[]; anchor=null; draw(); };
+document.getElementById("bSolve").onclick = () => { rects=PUZZLES[curKey].sol.map(x=>[...x]); anchor=null; draw(); };
+draw();
+</script>
+</body>
+</html>
