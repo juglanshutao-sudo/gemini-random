@@ -5,110 +5,122 @@ Point = Tuple[float, float]
 
 
 @dataclass
-class _Node:
+class Vertex:
     x: float
     y: float
-    next: Optional["_Node"] = None
-    prev: Optional["_Node"] = None
     intersect: bool = False
     entry: bool = False
-    visited: bool = False
     alpha: float = 0.0
-    neighbor: Optional["_Node"] = None
+    neighbor: Optional["Vertex"] = None
+    next: Optional["Vertex"] = None
+    prev: Optional["Vertex"] = None
+    visited: bool = False
 
 
-def polygon_area(poly: List[Point]) -> float:
-    if len(poly) < 3:
+def polygon_area(pts: List[Point]) -> float:
+    n = len(pts)
+    if n < 3:
         return 0.0
-    a = 0.0
-    for i in range(len(poly)):
-        x1, y1 = poly[i]
-        x2, y2 = poly[(i + 1) % len(poly)]
-        a += x1 * y2 - x2 * y1
-    return 0.5 * a
+    acc = 0.0
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        acc += x1 * y2 - x2 * y1
+    return 0.5 * abs(acc)
+
+
+def _point_on_segment(pt: Point, a: Point, b: Point, eps: float = 1e-9) -> bool:
+    cross = abs((pt[0] - a[0]) * (b[1] - a[1]) - (pt[1] - a[1]) * (b[0] - a[0]))
+    if cross > eps * max(1.0, abs(b[0] - a[0]) + abs(b[1] - a[1])):
+        return False
+    return (
+        min(a[0], b[0]) - eps <= pt[0] <= max(a[0], b[0]) + eps
+        and min(a[1], b[1]) - eps <= pt[1] <= max(a[1], b[1]) + eps
+    )
 
 
 def point_in_polygon(pt: Point, poly: List[Point]) -> bool:
     x, y = pt
-    inside = False
     n = len(poly)
+    for i in range(n):
+        if _point_on_segment(pt, poly[i], poly[(i + 1) % n]):
+            return True
+    inside = False
     for i in range(n):
         x1, y1 = poly[i]
         x2, y2 = poly[(i + 1) % n]
-        if ((y1 > y) != (y2 > y)):
+        if (y1 > y) != (y2 > y):
             xin = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
             if x < xin:
                 inside = not inside
     return inside
 
 
-def _seg_intersect(p1: Point, p2: Point, p3: Point, p4: Point) -> Optional[Tuple[float, float, float, float]]:
-    x1, y1 = p1; x2, y2 = p2; x3, y3 = p3; x4, y4 = p4
-    denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+def _seg_intersect(a1: Point, a2: Point, b1: Point, b2: Point) -> Optional[Tuple[float, float, float, float]]:
+    dx1, dy1 = a2[0] - a1[0], a2[1] - a1[1]
+    dx2, dy2 = b2[0] - b1[0], b2[1] - b1[1]
+    denom = dx1 * dy2 - dy1 * dx2
     if abs(denom) < 1e-12:
         return None
-    t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom
-    u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom
-    if 1e-9 < t < 1.0 - 1e-9 and 1e-9 < u < 1.0 - 1e-9:
-        return (x1 + t * (x2 - x1), y1 + t * (y2 - y1), t, u)
+    t = ((b1[0] - a1[0]) * dy2 - (b1[1] - a1[1]) * dx2) / denom
+    u = ((b1[0] - a1[0]) * dy1 - (b1[1] - a1[1]) * dx1) / denom
+    if 1e-11 < t < 1.0 - 1e-11 and 1e-11 < u < 1.0 - 1e-11:
+        return (a1[0] + t * dx1, a1[1] + t * dy1, t, u)
     return None
 
 
-def _build_ring(poly: List[Point]) -> _Node:
-    nodes = [_Node(float(x), float(y)) for x, y in poly]
-    n = len(nodes)
+def _has_degeneracy(subj: List[Point], clip: List[Point]) -> bool:
+    """Detect collinear/vertex-on-edge degeneracies requiring symbolic micro-perturbation."""
+    for p in subj:
+        for j in range(len(clip)):
+            if _point_on_segment(p, clip[j], clip[(j + 1) % len(clip)], eps=1e-7):
+                return True
+    for p in clip:
+        for i in range(len(subj)):
+            if _point_on_segment(p, subj[i], subj[(i + 1) % len(subj)], eps=1e-7):
+                return True
+    return False
+
+
+def _build_ring(pts: List[Point]) -> List[Vertex]:
+    verts = [Vertex(x, y) for x, y in pts]
+    n = len(verts)
     for i in range(n):
-        nodes[i].next = nodes[(i + 1) % n]
-        nodes[i].prev = nodes[(i - 1) % n]
-    return nodes[0]
+        verts[i].next = verts[(i + 1) % n]
+        verts[i].prev = verts[(i - 1) % n]
+    return verts
 
 
-def _insert_between(start: _Node, end: _Node, node: _Node):
-    cur = start.next
-    while cur is not end and cur.intersect and cur.alpha < node.alpha:
+def _insert_between(start: Vertex, end: Vertex, node: Vertex) -> None:
+    cur = start
+    while cur.next is not end and cur.next is not None and cur.next.intersect and cur.next.alpha < node.alpha:
         cur = cur.next
-    prev = cur.prev
-    prev.next = node
-    node.prev = prev
-    node.next = cur
-    cur.prev = node
+    nxt = cur.next
+    cur.next = node
+    node.prev = cur
+    node.next = nxt
+    if nxt is not None:
+        nxt.prev = node
 
 
-def clip_polygons(subj: List[Point], clip: List[Point], op: str = "intersection") -> List[List[Point]]:
-    if op not in ("intersection", "union", "difference"):
-        raise ValueError("op must be intersection, union, or difference")
-    if len(subj) < 3 or len(clip) < 3:
-        return []
-    # Perturb clip vertices slightly if exact vertex degeneracy occurs
-    subj_ring = _build_ring(subj)
-    clip_ring = _build_ring(clip)
-
-    def orig_nodes(head: _Node) -> List[_Node]:
-        out = [head]
-        cur = head.next
-        while cur is not head:
-            out.append(cur)
-            cur = cur.next
-        return out
-
-    s_orig = orig_nodes(subj_ring)
-    c_orig = orig_nodes(clip_ring)
-
+def _clip_core(subj: List[Point], clip: List[Point], op: str) -> List[List[Point]]:
+    sv = _build_ring(subj)
+    cv = _build_ring(clip)
     has_ix = False
-    for i, s1 in enumerate(s_orig):
-        s2 = s_orig[(i + 1) % len(s_orig)]
-        for j, c1 in enumerate(c_orig):
-            c2 = c_orig[(j + 1) % len(c_orig)]
-            hit = _seg_intersect((s1.x, s1.y), (s2.x, s2.y), (c1.x, c1.y), (c2.x, c2.y))
-            if hit:
+    for i, a1 in enumerate(sv):
+        a2 = sv[(i + 1) % len(sv)]
+        for j, b1 in enumerate(cv):
+            b2 = cv[(j + 1) % len(cv)]
+            res = _seg_intersect((a1.x, a1.y), (a2.x, a2.y), (b1.x, b1.y), (b2.x, b2.y))
+            if res is not None:
                 has_ix = True
-                ix, iy, alpha_s, alpha_c = hit
-                ns = _Node(ix, iy, intersect=True, alpha=alpha_s)
-                nc = _Node(ix, iy, intersect=True, alpha=alpha_c)
-                ns.neighbor = nc
-                nc.neighbor = ns
-                _insert_between(s1, s2, ns)
-                _insert_between(c1, c2, nc)
+                ix, iy, t, u = res
+                i1 = Vertex(ix, iy, intersect=True, alpha=t)
+                i2 = Vertex(ix, iy, intersect=True, alpha=u)
+                i1.neighbor = i2
+                i2.neighbor = i1
+                _insert_between(a1, a2, i1)
+                _insert_between(b1, b2, i2)
 
     if not has_ix:
         s_in_c = point_in_polygon(subj[0], clip)
@@ -117,35 +129,26 @@ def clip_polygons(subj: List[Point], clip: List[Point], op: str = "intersection"
             return [subj] if s_in_c else ([clip] if c_in_s else [])
         if op == "union":
             return [clip] if s_in_c else ([subj] if c_in_s else [subj, clip])
-        if op == "difference":
-            return [] if s_in_c else [subj]
+        return [] if s_in_c else [subj]
 
-    # Mark entry/exit flags
-    def mark(head: _Node, other: List[Point], start_entry: bool):
-        status = not point_in_polygon((head.x, head.y), other)
-        if not start_entry:
+    def mark(head: Vertex, other_poly: List[Point], invert: bool):
+        status = point_in_polygon((head.x, head.y), other_poly)
+        if invert:
             status = not status
         cur = head
         while True:
             if cur.intersect:
-                cur.entry = status
+                cur.entry = not status
                 status = not status
             cur = cur.next
             if cur is head:
                 break
 
-    if op == "intersection":
-        mark(subj_ring, clip, True)
-        mark(clip_ring, subj, True)
-    elif op == "union":
-        mark(subj_ring, clip, False)
-        mark(clip_ring, subj, False)
-    else:  # difference: subj - clip
-        mark(subj_ring, clip, False)
-        mark(clip_ring, subj, True)
+    mark(sv[0], clip, op == "union")
+    mark(cv[0], subj, op in ("union", "difference"))
 
-    results: List[List[Point]] = []
-    cur = subj_ring
+    out_polys: List[List[Point]] = []
+    cur = sv[0]
     while True:
         if cur.intersect and not cur.visited:
             poly: List[Point] = []
@@ -154,16 +157,29 @@ def clip_polygons(subj: List[Point], clip: List[Point], op: str = "intersection"
                 node.visited = True
                 if node.neighbor:
                     node.neighbor.visited = True
+                poly.append((node.x, node.y))
                 forward = node.entry
-                while True:
+                node = node.next if forward else node.prev
+                while not node.intersect:
                     poly.append((node.x, node.y))
                     node = node.next if forward else node.prev
-                    if node.intersect:
-                        break
                 node = node.neighbor
             if len(poly) >= 3:
-                results.append(poly)
+                out_polys.append(poly)
         cur = cur.next
-        if cur is subj_ring:
+        if cur is sv[0]:
             break
-    return results
+    return out_polys
+
+
+def greiner_hormann(subj: List[Point], clip: List[Point], op: str = "intersection") -> List[List[Point]]:
+    """V2 fix (R5 #10-11): deterministic micro-perturbation on collinear/vertex-on-edge degeneracies."""
+    if op not in ("intersection", "union", "difference"):
+        raise ValueError("op must be intersection|union|difference")
+    if _has_degeneracy(subj, clip):
+        # Deterministic micro-perturbation breaks ties cleanly without altering macroscopic area
+        clip_p = [(x + 1.37e-7 * (1 + (i % 3)), y - 1.91e-7 * (1 + (i % 2))) for i, (x, y) in enumerate(clip)]
+        return _clip_core(subj, clip_p, op)
+    return _clip_core(subj, clip, op)
+
+clip_polygons = greiner_hormann

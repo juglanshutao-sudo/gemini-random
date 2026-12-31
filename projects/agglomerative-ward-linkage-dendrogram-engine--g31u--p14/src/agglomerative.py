@@ -1,92 +1,77 @@
+from typing import Dict, List, Tuple
 import numpy as np
 
 
 def pairwise_euclidean(X: np.ndarray) -> np.ndarray:
     diff = X[:, None, :] - X[None, :, :]
-    return np.sqrt(np.maximum(0.0, np.sum(diff * diff, axis=-1)))
+    return np.sqrt(np.sum(diff * diff, axis=2))
 
 
 def agglomerative_linkage(X: np.ndarray, method: str = "ward") -> np.ndarray:
-    """Lance-Williams hierarchical agglomerative clustering returning (n-1, 4) linkage matrix Z."""
+    """V2 fix (R5 #13-15): validate 2D finite input and use canonical (dist, i, j) tie-breaking."""
+    if method not in ("single", "complete", "average", "ward"):
+        raise ValueError("method must be single|complete|average|ward")
     X = np.asarray(X, dtype=float)
+    if X.ndim != 2:
+        raise ValueError(f"X must be a 2D array (got ndim={X.ndim})")
     n = X.shape[0]
     if n < 2:
-        raise ValueError("Need at least 2 observations")
-    if method not in ("single", "complete", "average", "ward"):
-        raise ValueError(f"Unsupported linkage method: {method}")
+        raise ValueError("Need at least 2 samples")
+    if not np.all(np.isfinite(X)):
+        raise ValueError("X must contain only finite values (no NaN or Inf)")
 
     D = pairwise_euclidean(X)
-    active = {i: 1 for i in range(n)}
-    # Store distances in dict for active cluster IDs
-    dist = {(i, j): float(D[i, j]) for i in range(n) for j in range(i + 1, n)}
+    active: Dict[int, int] = {i: 1 for i in range(n)}
+    dist: Dict[Tuple[int, int], float] = {}
+    for i in range(n):
+        for j in range(i + 1, n):
+            dist[(i, j)] = float(D[i, j])
+
     Z = np.zeros((n - 1, 4), dtype=float)
-
+    next_id = n
     for step in range(n - 1):
-        # Find closest active pair
-        best_pair = min(dist.keys(), key=lambda p: dist[p])
-        ci, cj = best_pair
-        d_ij = dist[best_pair]
-        ni, nj = active[ci], active[cj]
-        new_id = n + step
-        Z[step] = [ci, cj, d_ij, ni + nj]
+        (a, b) = min(dist.keys(), key=lambda p: (dist[p], p[0], p[1]))
+        d_ab = dist[(a, b)]
+        na, nb = active[a], active[b]
+        n_new = na + nb
+        Z[step] = [a, b, d_ab, n_new]
+        del active[a]
+        del active[b]
 
-        # Lance-Williams update for remaining clusters
-        others = [k for k in active if k != ci and k != cj]
+        others = list(active.keys())
+        new_dists: Dict[int, float] = {}
         for k in others:
             nk = active[k]
-            d_ik = dist[(min(ci, k), max(ci, k))]
-            d_jk = dist[(min(cj, k), max(cj, k))]
+            dak = dist.pop((min(a, k), max(a, k)))
+            dbk = dist.pop((min(b, k), max(b, k)))
             if method == "single":
-                d_new = min(d_ik, d_jk)
+                d_new = min(dak, dbk)
             elif method == "complete":
-                d_new = max(d_ik, d_jk)
+                d_new = max(dak, dbk)
             elif method == "average":
-                d_new = (ni * d_ik + nj * d_jk) / (ni + nj)
-            else:  # ward
-                tot = ni + nj + nk
-                val = ((ni + nk) * d_ik * d_ik + (nj + nk) * d_jk * d_jk - nk * d_ij * d_ij) / tot
+                d_new = (na * dak + nb * dbk) / n_new
+            else:
+                val = ((na + nk) * dak * dak + (nb + nk) * dbk * dbk - nk * d_ab * d_ab) / (na + nb + nk)
                 d_new = float(np.sqrt(max(0.0, val)))
-            dist[(min(k, new_id), max(k, new_id))] = d_new
-
-        # Remove merged clusters
-        for k in list(dist.keys()):
-            if ci in k or cj in k:
-                del dist[k]
-        del active[ci]
-        del active[cj]
-        active[new_id] = ni + nj
-
+            new_dists[k] = d_new
+        dist.pop((a, b), None)
+        active[next_id] = n_new
+        for k, d_new in new_dists.items():
+            dist[(min(k, next_id), max(k, next_id))] = d_new
+        next_id += 1
     return Z
 
 
-def cut_tree(Z: np.ndarray, n_clusters: int) -> np.ndarray:
+def cut_tree(Z: np.ndarray, k: int) -> List[int]:
     n = Z.shape[0] + 1
-    if not (1 <= n_clusters <= n):
-        raise ValueError("n_clusters must be in [1, n]")
-    parent = {i: {i} for i in range(n)}
-    for step in range(n - n_clusters):
-        c1, c2 = int(Z[step, 0]), int(Z[step, 1])
-        parent[n + step] = parent.pop(c1) | parent.pop(c2)
-    labels = np.zeros(n, dtype=int)
-    for lbl, members in enumerate(parent.values()):
+    if not (1 <= k <= n):
+        raise ValueError("k must be in [1, n]")
+    clusters: Dict[int, List[int]] = {i: [i] for i in range(n)}
+    for step in range(n - k):
+        a, b = int(Z[step, 0]), int(Z[step, 1])
+        clusters[n + step] = clusters.pop(a) + clusters.pop(b)
+    labels = [0] * n
+    for cid, members in enumerate(clusters.values()):
         for idx in members:
-            labels[idx] = lbl
+            labels[idx] = cid
     return labels
-
-
-def cophenetic_correlation(X: np.ndarray, Z: np.ndarray) -> float:
-    n = X.shape[0]
-    D = pairwise_euclidean(X)
-    C = np.zeros((n, n), dtype=float)
-    members = {i: [i] for i in range(n)}
-    for step in range(n - 1):
-        c1, c2, h = int(Z[step, 0]), int(Z[step, 1]), float(Z[step, 2])
-        for a in members[c1]:
-            for b in members[c2]:
-                C[a, b] = C[b, a] = h
-        members[n + step] = members[c1] + members[c2]
-    iu = np.triu_indices(n, k=1)
-    d_vec, c_vec = D[iu], C[iu]
-    if np.std(d_vec) < 1e-15 or np.std(c_vec) < 1e-15:
-        return 1.0
-    return float(np.corrcoef(d_vec, c_vec)[0, 1])

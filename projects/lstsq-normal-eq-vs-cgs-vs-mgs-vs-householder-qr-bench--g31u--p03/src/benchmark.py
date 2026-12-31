@@ -1,19 +1,21 @@
 import json
 import time
 from pathlib import Path
-import numpy as np
+from typing import Dict, Tuple
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
-from qr_lstsq import solve_normal_eq, solve_via_qr, qr_cgs, qr_mgs, qr_householder
+from qr_lstsq import qr_cgs, qr_householder, qr_mgs, solve_mgs_augmented, solve_normal_eq, solve_via_qr
 
 
-def make_problem(regime: str, seed: int):
+def make_problem(regime: str, seed: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     rng = np.random.default_rng(seed)
     m, n = 40, 10
     if regime == "well_conditioned":
-        A = rng.normal(0.0, 1.0, size=(m, n))
+        A = rng.standard_normal((m, n))
     elif regime == "vandermonde":
         t = np.linspace(0.0, 1.0, m)
         A = np.vander(t, N=n, increasing=True)
@@ -27,143 +29,228 @@ def make_problem(regime: str, seed: int):
         A = 1.0 / (i + j - 1.0)
     else:
         raise ValueError(regime)
-    x_true = rng.normal(0.0, 1.0, size=n)
-    # Small orthogonal residual so it's a true least-squares problem
-    Q_full, _ = np.linalg.qr(A, mode="complete")
-    orth_noise = Q_full[:, n:] @ rng.normal(0.0, 1e-4, size=m - n) if m > n else 0.0
-    b = A @ x_true + orth_noise
-    return A, b, x_true
-
-
-def make_kappa_matrix(kappa: float, seed: int, m: int = 40, n: int = 10):
-    rng = np.random.default_rng(seed)
-    U, _ = np.linalg.qr(rng.normal(size=(m, n)))
-    V, _ = np.linalg.qr(rng.normal(size=(n, n)))
-    s = np.geomspace(1.0, 1.0 / kappa, n)
-    A = U @ np.diag(s) @ V.T
-    x_true = rng.normal(size=n)
+    x_true = rng.standard_normal(n)
     b = A @ x_true
+    # Orthogonal residual noise of magnitude 1e-4 so x_true remains exact LS solution
+    Q_full, _ = np.linalg.qr(A, mode="complete")
+    if m > n:
+        r_vec = Q_full[:, n:] @ rng.standard_normal(m - n)
+        r_vec = r_vec / max(1e-12, float(np.linalg.norm(r_vec))) * 1e-4 * float(np.linalg.norm(b))
+        b = b + r_vec
     return A, b, x_true
 
 
-def run_benchmark():
-    n_seeds = 8
-    regimes = ["well_conditioned", "vandermonde", "lauchli_1e7", "hilbert_tall"]
-    methods = [
-        ("Normal Eq (Chol)", lambda A, b: solve_normal_eq(A, b)),
-        ("Classical GS", lambda A, b: solve_via_qr(qr_cgs, A, b)),
-        ("Modified GS", lambda A, b: solve_via_qr(qr_mgs, A, b)),
-        ("Householder QR", lambda A, b: solve_via_qr(qr_householder, A, b)),
-    ]
-    summary = {"n_seeds": n_seeds, "regimes": {}, "kappa_sweep": {}}
+def make_kappa_matrix(kappa: float, seed: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """V2 fix (R1 #13): include orthogonal residual 1e-4 matching make_problem."""
+    rng = np.random.default_rng(seed)
+    m, n = 40, 10
+    U, _ = np.linalg.qr(rng.standard_normal((m, m)))
+    V, _ = np.linalg.qr(rng.standard_normal((n, n)))
+    s = np.geomspace(1.0, 1.0 / kappa, n)
+    A = U[:, :n] @ np.diag(s) @ V.T
+    x_true = rng.standard_normal(n)
+    b = A @ x_true
+    r_vec = U[:, n:] @ rng.standard_normal(m - n)
+    r_vec = r_vec / max(1e-12, float(np.linalg.norm(r_vec))) * 1e-4 * float(np.linalg.norm(b))
+    b = b + r_vec
+    return A, b, x_true
 
-    for regime in regimes:
-        per_m = {m: {"sol_err": [], "orth_err": [], "time_ms": [], "chol_ok": []} for m, _ in methods}
+
+def run_benchmark() -> Dict:
+    regimes = ["well_conditioned", "vandermonde", "lauchli_1e7", "hilbert_tall"]
+    methods = ["Normal Eq (Chol)", "CGS QR", "MGS (Q^T b)", "MGS (Aug [A|b])", "Householder QR"]
+    n_seeds = 8
+    out: Dict = {"regimes": {}, "kappa_sweep": [], "meta": {"n_seeds": n_seeds, "m_default": 40, "n": 10, "m_lauchli": 11}}
+
+    for reg in regimes:
+        per = {m: [] for m in methods}
+        conds = []
         for s in range(n_seeds):
-            A, b, x_true = make_problem(regime, 300 + s)
-            x_norm = float(np.linalg.norm(x_true))
-            for label, fn in methods:
+            A, b, x_true = make_problem(reg, 500 + s)
+            conds.append(float(np.linalg.cond(A)))
+            xnorm = float(np.linalg.norm(x_true))
+
+            t0 = time.perf_counter()
+            x_ne, ok_ne = solve_normal_eq(A, b)
+            t_ne = (time.perf_counter() - t0) * 1000.0
+            err_ne = float(np.linalg.norm(x_ne - x_true) / xnorm) if ok_ne else float("nan")
+            per["Normal Eq (Chol)"].append({"sol_err": err_ne, "orth_err": float("nan"), "time_ms": t_ne, "chol_ok": ok_ne})
+
+            for name, fn in [
+                ("CGS QR", lambda: solve_via_qr(A, b, qr_cgs)),
+                ("MGS (Q^T b)", lambda: solve_via_qr(A, b, qr_mgs)),
+                ("MGS (Aug [A|b])", lambda: solve_mgs_augmented(A, b)),
+                ("Householder QR", lambda: solve_via_qr(A, b, qr_householder)),
+            ]:
                 t0 = time.perf_counter()
-                x, orth, ok = fn(A, b)
-                t1 = time.perf_counter()
-                per_m[label]["sol_err"].append(float(np.linalg.norm(x - x_true) / x_norm))
-                per_m[label]["orth_err"].append(orth if np.isfinite(orth) else np.nan)
-                per_m[label]["time_ms"].append((t1 - t0) * 1000.0)
-                per_m[label]["chol_ok"].append(1.0 if ok else 0.0)
-        summary["regimes"][regime] = {}
-        for label, d in per_m.items():
-            orth_valid = [v for v in d["orth_err"] if np.isfinite(v)]
-            summary["regimes"][regime][label] = {
-                "sol_err_mean": float(np.mean(d["sol_err"])),
-                "sol_err_std": float(np.std(d["sol_err"])),
-                "orth_err_mean": float(np.mean(orth_valid)) if orth_valid else None,
-                "time_ms_mean": float(np.mean(d["time_ms"])),
-                "chol_ok_rate": float(np.mean(d["chol_ok"])),
+                x_hat, oerr = fn()
+                t_ms = (time.perf_counter() - t0) * 1000.0
+                per[name].append({
+                    "sol_err": float(np.linalg.norm(x_hat - x_true) / xnorm),
+                    "orth_err": oerr,
+                    "time_ms": t_ms,
+                    "chol_ok": True,
+                })
+
+        out["regimes"][reg] = {"cond_mean": float(np.mean(conds)), "methods": {}}
+        for m, rows in per.items():
+            svals = [r["sol_err"] for r in rows if np.isfinite(r["sol_err"])]
+            ovals = [r["orth_err"] for r in rows if np.isfinite(r["orth_err"])]
+            out["regimes"][reg]["methods"][m] = {
+                "sol_err_mean": float(np.mean(svals)) if svals else None,
+                "sol_err_std": float(np.std(svals)) if svals else None,
+                "orth_err_mean": float(np.mean(ovals)) if ovals else None,
+                "orth_err_std": float(np.std(ovals)) if ovals else None,
+                "time_ms_mean": float(np.mean([r["time_ms"] for r in rows])),
+                "chol_ok_rate": float(np.mean([1.0 if r["chol_ok"] else 0.0 for r in rows])),
             }
 
     kappas = [1e1, 1e3, 1e5, 1e7, 1e9, 1e11]
-    summary["kappa_sweep"]["kappas"] = kappas
-    for label, fn in methods:
-        sol_curve, orth_curve = [], []
-        for kap in kappas:
-            errs, oerrs = [], []
-            for s in range(6):
-                A, b, x_true = make_kappa_matrix(kap, 400 + s)
-                x, orth, _ = fn(A, b)
-                errs.append(float(np.linalg.norm(x - x_true) / np.linalg.norm(x_true)))
-                if np.isfinite(orth):
-                    oerrs.append(orth)
-            sol_curve.append(float(np.mean(errs)))
-            orth_curve.append(float(np.mean(oerrs)) if oerrs else None)
-        summary["kappa_sweep"][label] = {"sol_err": sol_curve, "orth_err": orth_curve}
+    for kap in kappas:
+        row: Dict = {"kappa": kap}
+        for name in methods:
+            errs, oerrs, oks = [], [], []
+            for s in range(n_seeds):
+                A, b, xt = make_kappa_matrix(kap, 700 + s)
+                if name == "Normal Eq (Chol)":
+                    xh, ok = solve_normal_eq(A, b)
+                    oks.append(ok)
+                    if ok:
+                        errs.append(float(np.linalg.norm(xh - xt) / np.linalg.norm(xt)))
+                elif name == "MGS (Aug [A|b])":
+                    xh, oe = solve_mgs_augmented(A, b)
+                    errs.append(float(np.linalg.norm(xh - xt) / np.linalg.norm(xt)))
+                    oerrs.append(oe)
+                else:
+                    qfn = qr_cgs if name == "CGS QR" else (qr_mgs if name == "MGS (Q^T b)" else qr_householder)
+                    xh, oe = solve_via_qr(A, b, qfn)
+                    errs.append(float(np.linalg.norm(xh - xt) / np.linalg.norm(xt)))
+                    oerrs.append(oe)
+            row[name] = {
+                "sol_err_mean": float(np.mean(errs)) if errs else None,
+                "sol_err_std": float(np.std(errs)) if errs else None,
+                "orth_err_mean": float(np.mean(oerrs)) if oerrs else None,
+                "orth_err_std": float(np.std(oerrs)) if oerrs else None,
+                "chol_ok_rate": float(np.mean(oks)) if oks else 1.0,
+            }
+        out["kappa_sweep"].append(row)
+    return out
 
-    out_dir = Path(__file__).resolve().parent.parent
-    (out_dir / "results").mkdir(exist_ok=True)
-    (out_dir / "assets").mkdir(exist_ok=True)
-    (out_dir / "results" / "benchmark_summary.json").write_text(json.dumps(summary, indent=2))
 
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=150)
-    fig.suptitle("Ill-Conditioned Least-Squares Benchmark: Normal Eq vs CGS vs MGS vs Householder QR", fontsize=13.5, fontweight="bold")
-    colors = {"Normal Eq (Chol)": "#64748b", "Classical GS": "#0284c7", "Modified GS": "#d97706", "Householder QR": "#059669"}
-    labels = list(colors.keys())
+def plot_benchmark(res: Dict, out_path: Path) -> None:
+    plt.rcParams.update({"font.size": 9.2, "axes.edgecolor": "#cbd5e1"})
+    fig, axes = plt.subplots(2, 2, figsize=(14.0, 9.4), dpi=160)
+    methods = ["Normal Eq (Chol)", "CGS QR", "MGS (Q^T b)", "MGS (Aug [A|b])", "Householder QR"]
+    colors = ["#dc2626", "#d97706", "#7c3aed", "#2563eb", "#059669"]
+    regimes = ["well_conditioned", "vandermonde", "lauchli_1e7", "hilbert_tall"]
+    rlabels = []
+    for r, base_lbl in zip(regimes, ["Well-Cond", "Vandermonde", "Läuchli (m=11)", "Hilbert Tall"]):
+        cval = res["regimes"][r]["cond_mean"]
+        rlabels.append(f"{base_lbl}\n(κ≈{cval:.1e})")
     x = np.arange(len(regimes))
-    bw = 0.19
+    w = 0.16
+    eps_mach = np.finfo(float).eps
 
-    # Panel A: Relative solution error across 4 regimes
+    # Panel A: Relative Solution Error across 4 Regimes (mark Chol failure explicitly!)
     ax = axes[0, 0]
-    for i, m in enumerate(labels):
-        vals = [max(1e-16, summary["regimes"][r][m]["sol_err_mean"]) for r in regimes]
-        ax.bar(x + (i - 1.5) * bw, vals, bw, label=m, color=colors[m], alpha=0.9)
-    ax.set_xticks(x)
-    ax.set_xticklabels(["Well-Cond\n(κ≈2)", "Vandermonde\n(κ≈1e8)", "Läuchli\n(ε=1e-7)", "Hilbert\n(κ≈1e9)"], fontsize=9)
+    for i, (m, c) in enumerate(zip(methods, colors)):
+        ys, es = [], []
+        for r in regimes:
+            d = res["regimes"][r]["methods"][m]
+            v = d["sol_err_mean"]
+            sd = d["sol_err_std"] or 0.0
+            ys.append(max(eps_mach, v) if v is not None else np.nan)
+            es.append(min(sd, (v - eps_mach) * 0.9) if (v is not None and v > eps_mach) else 0.0)
+        bars = ax.bar(x + (i - 2.0) * w, np.nan_to_num(ys, nan=0.0), width=w, yerr=es, capsize=2, color=c, label=m, alpha=0.9)
+        for j, r in enumerate(regimes):
+            d = res["regimes"][r]["methods"][m]
+            if d["sol_err_mean"] is None:
+                ax.text(bars[j].get_x() + bars[j].get_width() / 2.0, 1e-14, "Chol\nFAIL", ha="center", va="bottom", fontsize=6.8, color="#dc2626", fontweight="bold", rotation=90)
+    ax.axhline(eps_mach, color="#475569", ls=":", lw=1.0, label="ε_mach")
     ax.set_yscale("log")
-    ax.set_ylabel("Relative Solution Error ||x̂ - x*|| / ||x*|| (log)")
-    ax.set_title("A. Least-Squares Solution Accuracy (Lower = Better)")
-    ax.legend(fontsize=8, ncol=2, loc="upper left")
+    ax.set_ylim(1e-16, 1e5)
+    ax.set_xticks(x)
+    ax.set_xticklabels(rlabels, fontsize=8.3)
+    ax.set_ylabel("Relative Solution Error ||x̂ - x*|| / ||x*||")
+    ax.set_title("A. Solution Error Across 4 Regimes (r=1e-4, n=8 seeds)")
     ax.grid(axis="y", alpha=0.25)
 
-    # Panel B: Q Orthogonality Loss ||Q^T Q - I||_2
+    handles, labels = axes[0, 0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.945), ncol=6, frameon=True, fontsize=8.3)
+
+    # Panel B: Orthogonality Loss ||Q^T Q - I||_F
     ax = axes[0, 1]
-    qr_labels = ["Classical GS", "Modified GS", "Householder QR"]
-    bw3 = 0.25
-    for i, m in enumerate(qr_labels):
-        vals = [max(1e-16, summary["regimes"][r][m]["orth_err_mean"]) for r in regimes]
-        ax.bar(x + (i - 1) * bw3, vals, bw3, label=m, color=colors[m], alpha=0.9)
-    ax.set_xticks(x)
-    ax.set_xticklabels(["Well-Cond", "Vandermonde", "Läuchli", "Hilbert"], fontsize=9)
+    qr_methods = ["CGS QR", "MGS (Q^T b)", "MGS (Aug [A|b])", "Householder QR"]
+    qr_colors = ["#d97706", "#7c3aed", "#2563eb", "#059669"]
+    w2 = 0.19
+    for i, (m, c) in enumerate(zip(qr_methods, qr_colors)):
+        ys = [max(eps_mach, res["regimes"][r]["methods"][m]["orth_err_mean"]) for r in regimes]
+        es = [min(res["regimes"][r]["methods"][m]["orth_err_std"] or 0.0, (ys[j] - eps_mach) * 0.9) for j in range(len(regimes))]
+        ax.bar(x + (i - 1.5) * w2, ys, width=w2, yerr=es, capsize=2, color=c, label=m, alpha=0.9)
+    ax.axhline(eps_mach, color="#475569", ls=":", lw=1.0)
     ax.set_yscale("log")
-    ax.set_ylabel("Orthogonality Loss ||QᵀQ - I||₂ (log)")
-    ax.set_title("B. Factor Q Orthogonality Loss (QR Methods)")
-    ax.legend(fontsize=8.5, loc="upper left")
+    ax.set_ylim(1e-16, 1e2)
+    ax.set_xticks(x)
+    ax.set_xticklabels(rlabels, fontsize=8.3)
+    ax.set_ylabel("||QᵀQ - I||_F (log, mean ± SD)")
+    ax.set_title("B. Orthogonality Loss Across Regimes (n=8 seeds)")
     ax.grid(axis="y", alpha=0.25)
 
-    # Panel C: Solution Error vs Condition Number kappa
+    # Panel C: Solution Error vs Condition Number κ (with theoretical slopes & Chol fail marker)
     ax = axes[1, 0]
-    for m in labels:
-        ax.loglog(kappas, [max(1e-16, v) for v in summary["kappa_sweep"][m]["sol_err"]],
-                  "o-", color=colors[m], lw=2, label=m)
-    ax.set_xlabel("Condition Number κ(A) (log)")
+    ks = np.array([row["kappa"] for row in res["kappa_sweep"]])
+    for m, c, mk in zip(methods, colors, ["x", "o", "v", "s", "^"]):
+        xs_v, ys_v, lo_v, hi_v = [], [], [], []
+        for row in res["kappa_sweep"]:
+            d = row[m]
+            if d["sol_err_mean"] is not None:
+                v = max(eps_mach, d["sol_err_mean"])
+                sd = d["sol_err_std"] or 0.0
+                xs_v.append(row["kappa"])
+                ys_v.append(v)
+                lo_v.append(max(eps_mach, v - sd))
+                hi_v.append(v + sd)
+        ax.plot(xs_v, ys_v, marker=mk, color=c, lw=1.9, label=m)
+        ax.fill_between(xs_v, lo_v, hi_v, color=c, alpha=0.12)
+    # Theoretical slopes
+    ax.plot(ks, eps_mach * ks, color="#94a3b8", ls="--", lw=1.0, label="O(κ·ε)")
+    ax.plot(ks[:5], eps_mach * (ks[:5] ** 2) * 1e-4, color="#cbd5e1", ls="-.", lw=1.0, label="O(κ²·ε·r)")
+    ax.annotate("Chol fails κ≥1e9", (1e9, 1e-2), xytext=(1e6, 1e2), arrowprops=dict(arrowstyle="->", color="#dc2626"), fontsize=8, color="#dc2626", fontweight="bold")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("Condition Number κ(A)")
     ax.set_ylabel("Relative Solution Error (log)")
-    ax.set_title("C. Solution Error Scaling vs Condition Number κ(A)")
-    ax.legend(fontsize=8.5, loc="upper left")
-    ax.grid(True, alpha=0.25)
+    ax.set_title("C. Solution Accuracy Scaling vs κ(A) (r=1e-4, n=8)")
+    ax.legend(fontsize=7.3, loc="upper left", ncol=2)
+    ax.grid(True, which="both", alpha=0.25)
 
-    # Panel D: Orthogonality Loss vs Condition Number kappa
+    # Panel D: Orthogonality Loss vs κ(A)
     ax = axes[1, 1]
-    for m in qr_labels:
-        ax.loglog(kappas, [max(1e-16, v) for v in summary["kappa_sweep"][m]["orth_err"]],
-                  "s-", color=colors[m], lw=2, label=m)
-    ax.set_xlabel("Condition Number κ(A) (log)")
-    ax.set_ylabel("||QᵀQ - I||₂ (log)")
-    ax.set_title("D. Orthogonality Breakdown vs κ(A) (CGS vs MGS vs HH)")
-    ax.legend(fontsize=8.5, loc="upper left")
-    ax.grid(True, alpha=0.25)
+    for m, c, mk in zip(qr_methods, qr_colors, ["o", "v", "s", "^"]):
+        ys = np.array([max(eps_mach, row[m]["orth_err_mean"]) for row in res["kappa_sweep"]])
+        sds = np.array([row[m]["orth_err_std"] or 0.0 for row in res["kappa_sweep"]])
+        ax.plot(ks, ys, marker=mk, color=c, lw=1.9, label=m)
+        ax.fill_between(ks, np.maximum(eps_mach, ys - sds), ys + sds, color=c, alpha=0.12)
+    ax.plot(ks, eps_mach * ks, color="#94a3b8", ls="--", lw=1.0, label="O(κ·ε)")
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.set_xlabel("Condition Number κ(A)")
+    ax.set_ylabel("||QᵀQ - I||_F (log)")
+    ax.set_title("D. Orthogonality Loss Scaling vs κ(A) (n=8 seeds)")
+    ax.legend(fontsize=7.8, loc="upper left")
+    ax.grid(True, which="both", alpha=0.25)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.95])
-    fig.savefig(out_dir / "assets" / "benchmark.png", dpi=150)
+    fig.suptitle("Ill-Conditioned Least Squares: Normal Eq vs CGS vs MGS (Qᵀb & Aug) vs Householder QR (V2)", fontsize=12.0, fontweight="bold", y=0.985)
+    fig.tight_layout(rect=[0, 0, 1, 0.91])
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=160)
     plt.close(fig)
-    print("P03 benchmark complete.")
 
 
 if __name__ == "__main__":
-    run_benchmark()
+    base = Path(__file__).resolve().parent.parent
+    res = run_benchmark()
+    (base / "results").mkdir(parents=True, exist_ok=True)
+    (base / "results" / "benchmark_summary.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
+    plot_benchmark(res, base / "assets" / "benchmark.png")
+    print("P03 V2 benchmark completed.")

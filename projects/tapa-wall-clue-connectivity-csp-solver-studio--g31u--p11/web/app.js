@@ -1,52 +1,93 @@
-const H = 5, W = 5;
+const N = 5;
 const CLUES = { "1,1": [1, 3], "3,3": [4], "1,3": [2] };
-let state = Array.from({ length: H }, () => Array(W).fill(-1));
+const RING = [[-1,-1],[-1,0],[-1,1],[0,1],[1,1],[1,0],[1,-1],[0,-1]];
+const state = Array.from({ length: N }, () => Array(N).fill(-1));
+Object.keys(CLUES).forEach((k) => { const [r, c] = k.split(",").map(Number); state[r][c] = 0; });
 
-function render() {
-  const board = document.getElementById("board");
-  board.innerHTML = "";
-  for (let r = 0; r < H; r++) {
-    for (let c = 0; c < W; c++) {
-      const div = document.createElement("div");
+function cyclicRuns(bits) {
+  if (bits.every((b) => b === 0)) return [0];
+  if (bits.every((b) => b === 1)) return [bits.length];
+  const s = bits.indexOf(0);
+  const runs = [];
+  let cur = 0;
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[(s + i) % bits.length] === 1) cur++;
+    else if (cur > 0) { runs.push(cur); cur = 0; }
+  }
+  if (cur > 0) runs.push(cur);
+  return runs.sort((a, b) => a - b);
+}
+
+function isBlackConnected() {
+  const blacks = [];
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (state[r][c] === 1) blacks.push([r, c]);
+  if (blacks.length <= 1) return true;
+  const seen = new Set([`${blacks[0][0]},${blacks[0][1]}`]);
+  const q = [blacks[0]];
+  while (q.length) {
+    const [r, c] = q.shift();
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc, key = `${nr},${nc}`;
+      if (nr >= 0 && nr < N && nc >= 0 && nc < N && state[nr][nc] === 1 && !seen.has(key)) {
+        seen.add(key); q.push([nr, nc]);
+      }
+    }
+  }
+  return seen.size === blacks.length;
+}
+
+function draw() {
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const d = document.createElement("div");
       const key = `${r},${c}`;
-      if (CLUES[key]) {
-        div.className = "cell clue";
-        div.textContent = CLUES[key].join(" ");
-        state[r][c] = 0;
-      } else {
-        const v = state[r][c];
-        div.className = "cell " + (v === 1 ? "wall" : v === 0 ? "white" : "unk");
-        div.textContent = v === 0 ? "·" : "";
-        div.addEventListener("click", () => {
-          state[r][c] = v === -1 ? 1 : v === 1 ? 0 : -1;
-          render();
+      d.className = "cell" + (CLUES[key] ? " clue" : state[r][c] === 1 ? " black" : state[r][c] === 0 ? " white" : "");
+      if (CLUES[key]) d.textContent = CLUES[key].join(" ");
+      else {
+        d.addEventListener("click", () => {
+          state[r][c] = state[r][c] === 1 ? 0 : state[r][c] === 0 ? -1 : 1;
+          draw();
         });
       }
-      board.appendChild(div);
+      el.appendChild(d);
     }
   }
 }
 
 function checkBoard() {
-  let has2x2 = false;
-  for (let r = 0; r < H - 1; r++) {
-    for (let c = 0; c < W - 1; c++) {
-      if (state[r][c] === 1 && state[r + 1][c] === 1 && state[r][c + 1] === 1 && state[r + 1][c + 1] === 1) {
-        has2x2 = true;
-      }
+  let unk = 0;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (state[r][c] === -1) unk++;
+  for (let r = 0; r < N - 1; r++) for (let c = 0; c < N - 1; c++) {
+    if (state[r][c] === 1 && state[r][c+1] === 1 && state[r+1][c] === 1 && state[r+1][c+1] === 1) {
+      document.getElementById("msg").textContent = "Violation: 2×2 black square detected."; return;
     }
   }
-  const unk = state.flat().filter(v => v === -1).length;
-  document.getElementById("status").textContent = has2x2
-    ? "Violation: 2×2 black square detected!"
-    : unk > 0 ? `No 2×2 violations yet (${unk} unknown cells remaining).` : "Board filled with zero 2×2 violations!";
+  if (unk > 0) {
+    document.getElementById("msg").textContent = `${unk} cells remaining (no 2×2 violations so far).`; return;
+  }
+  for (const [key, expected] of Object.entries(CLUES)) {
+    const [cr, cc] = key.split(",").map(Number);
+    const ring = RING.map(([dr, dc]) => {
+      const nr = cr + dr, nc = cc + dc;
+      return (nr >= 0 && nr < N && nc >= 0 && nc < N && state[nr][nc] === 1) ? 1 : 0;
+    });
+    const got = cyclicRuns(ring);
+    const exp = [...expected].sort((a, b) => a - b);
+    if (got.length !== exp.length || got.some((v, i) => v !== exp[i])) {
+      document.getElementById("msg").textContent = `Clue (${cr},${cc}) expects [${exp.join(" ")}], got [${got.join(" ")}].`; return;
+    }
+  }
+  if (!isBlackConnected()) {
+    document.getElementById("msg").textContent = "Violation: Black wall must form a single 4-connected region."; return;
+  }
+  document.getElementById("msg").textContent = "Solved! All clues, connectivity, and 2×2 constraints satisfied.";
 }
 
-if (typeof document !== "undefined") {
-  document.getElementById("checkBtn").addEventListener("click", checkBoard);
-  document.getElementById("resetBtn").addEventListener("click", () => {
-    state = Array.from({ length: H }, () => Array(W).fill(-1));
-    render();
-  });
-  render();
-}
+document.getElementById("check").addEventListener("click", checkBoard);
+document.getElementById("clear").addEventListener("click", () => {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!CLUES[`${r},${c}`]) state[r][c] = -1;
+  document.getElementById("msg").textContent = ""; draw();
+});
+draw();

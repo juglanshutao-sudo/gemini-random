@@ -1,43 +1,66 @@
-APP_NAME = 'Memos'
-APP_IMAGE_HINT = 'memos'
-CVE_ID = 'CVE-2026-6634'
-CVE_SUMMARY = 'Incorrect privilege assignment in UpdateInstanceSetting via memos_access_token (GHSA-gqp3-hfc3-8q54, <= 0.22.1)'
-FIXED_VERSION_TUPLE = (0, 22, 2)
-FIXED_VERSION_STR = '0.22.2'
-
-
 import argparse
-import ipaddress
 import json
-import os
-import posixpath
+import math
 import re
 import sys
+from collections import Counter
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 
 @dataclass
 class Finding:
     rule_id: str
-    severity: str
+    severity: str  # CRITICAL, HIGH, MEDIUM, LOW
     title: str
-    message: str
-    file: str
+    evidence: str
+    remediation: str
     cve: Optional[str] = None
-    remediation: str = ""
 
 
-SEV_RANK = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
-SARIF_LEVEL = {"LOW": "note", "MEDIUM": "warning", "HIGH": "error", "CRITICAL": "error"}
-SARIF_SCORE = {"LOW": "3.5", "MEDIUM": "5.5", "HIGH": "7.8", "CRITICAL": "9.4"}
+SEVERITY_ORDER = {"LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
+SENSITIVE_HOST_PATHS = (
+    "/", "/var/run/docker.sock", "/run/docker.sock", "/var/run",
+    "/etc", "/etc/shadow", "/etc/passwd", "/proc", "/sys", "/root/.ssh",
+)
+DANGEROUS_CAPS = {"SYS_ADMIN", "ALL", "NET_ADMIN", "SYS_PTRACE", "DAC_OVERRIDE", "SYS_MODULE"}
+FLOATING_TAGS = {"", "latest", "stable", "main", "edge", "nightly", "dev", "canary", "rc", "beta", "master", "develop", "alpine"}
+
+
+def strip_inline_comment(val: str) -> str:
+    """V2 fix (R4): strip unquoted inline # comments while preserving quoted # characters."""
+    s = val.strip()
+    if not s:
+        return s
+    in_single = False
+    in_double = False
+    out: List[str] = []
+    for idx, ch in enumerate(s):
+        if ch == "'" and not in_double:
+            in_single = not in_single
+        elif ch == '"' and not in_single:
+            in_double = not in_double
+        elif ch == "#" and not in_single and not in_double:
+            if idx == 0 or s[idx - 1].isspace():
+                break
+        out.append(ch)
+    res = "".join(out).strip()
+    if (res.startswith('"') and res.endswith('"')) or (res.startswith("'") and res.endswith("'")):
+        res = res[1:-1]
+    return res.strip()
+
+
+def is_truthy(val: Optional[str]) -> bool:
+    return (val or "").strip().lower() in ("true", "1", "yes", "on")
 
 
 def parse_env_file(path: Path) -> Dict[str, str]:
     env: Dict[str, str] = {}
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    if not path.exists():
+        return env
+    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -46,314 +69,349 @@ def parse_env_file(path: Path) -> Dict[str, str]:
         if "=" not in line:
             continue
         k, v = line.split("=", 1)
-        k = k.strip()
-        v = v.strip()
-        if (len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"')):
-            v = v[1:-1]
-        env[k] = v
+        env[k.strip()] = strip_inline_comment(v)
     return env
 
 
-def parse_compose_basic(path: Path) -> Dict[str, object]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    images: List[str] = []
-    ports: List[str] = []
-    volumes: List[str] = []
-    users: List[str] = []
-    network_modes: List[str] = []
-    env_vars: Dict[str, str] = {}
-    section = None
+def expand_env_vars(val: str, env: Dict[str, str]) -> str:
+    """Expand ${VAR:-default} and ${VAR} references using merged env."""
+    def _repl(m: re.Match) -> str:
+        expr = m.group(1)
+        if ":-" in expr:
+            var, default = expr.split(":-", 1)
+            return env.get(var.strip()) or default
+        if "-" in expr:
+            var, default = expr.split("-", 1)
+            return env.get(var.strip(), default)
+        return env.get(expr.strip(), m.group(0))
+    return re.sub(r"\$\{([^}]+)\}", _repl, val)
+
+
+def parse_compose_basic(path: Path) -> Dict:
+    """V2 fix (R4): strip inline comments, parse flow lists, long-syntax ports/volumes, privileged, cap_add."""
+    data = {
+        "images": [],
+        "ports": [],
+        "env": {},
+        "volumes": [],
+        "users": [],
+        "network_modes": [],
+        "privileged": False,
+        "cap_add": [],
+        "raw": "",
+    }
+    if not path.exists():
+        return data
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    data["raw"] = text
+    lines = text.splitlines()
+    section: Optional[str] = None
     section_indent = -1
+    cur_port_obj: Optional[Dict[str, str]] = None
+    cur_vol_obj: Optional[Dict[str, str]] = None
+
+    def flush_port():
+        nonlocal cur_port_obj
+        if cur_port_obj:
+            host_ip = cur_port_obj.get("host_ip", "0.0.0.0")
+            pub = cur_port_obj.get("published", "")
+            tgt = cur_port_obj.get("target", "")
+            if pub or tgt:
+                data["ports"].append(f"{host_ip}:{pub}:{tgt}")
+            cur_port_obj = None
+
+    def flush_vol():
+        nonlocal cur_vol_obj
+        if cur_vol_obj:
+            src = cur_vol_obj.get("source", "")
+            tgt = cur_vol_obj.get("target", "")
+            if src:
+                data["volumes"].append(f"{src}:{tgt}")
+            cur_vol_obj = None
 
     for raw in lines:
-        stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
+        if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         indent = len(raw) - len(raw.lstrip(" "))
+        stripped = strip_inline_comment(raw)
+        if not stripped:
+            continue
         if section and indent <= section_indent and not stripped.startswith("-"):
+            flush_port()
+            flush_vol()
             section = None
-            section_indent = -1
 
-        m_img = re.match(r"^image\s*:\s*(.+)$", stripped)
+        m_img = re.match(r"^image:\s*(.+)$", stripped)
         if m_img:
-            images.append(m_img.group(1).strip().strip("'\""))
+            data["images"].append(strip_inline_comment(m_img.group(1)))
             continue
-        m_usr = re.match(r"^user\s*:\s*(.+)$", stripped)
+        m_usr = re.match(r"^user:\s*(.+)$", stripped)
         if m_usr:
-            users.append(m_usr.group(1).strip().strip("'\""))
+            data["users"].append(strip_inline_comment(m_usr.group(1)))
             continue
-        m_net = re.match(r"^network_mode\s*:\s*(.+)$", stripped)
+        m_net = re.match(r"^network_mode:\s*(.+)$", stripped)
         if m_net:
-            network_modes.append(m_net.group(1).strip().strip("'\""))
+            data["network_modes"].append(strip_inline_comment(m_net.group(1)))
+            continue
+        m_priv = re.match(r"^privileged:\s*(.+)$", stripped)
+        if m_priv and is_truthy(strip_inline_comment(m_priv.group(1))):
+            data["privileged"] = True
             continue
 
-        if re.match(r"^(ports|volumes|environment)\s*:\s*$", stripped):
-            section = stripped.split(":")[0].strip()
-            section_indent = indent
+        # Flow-style lists on same line
+        m_ports_flow = re.match(r"^ports:\s*\[(.+)\]$", stripped)
+        if m_ports_flow:
+            for item in m_ports_flow.group(1).split(","):
+                v = strip_inline_comment(item)
+                if v:
+                    data["ports"].append(v)
+            continue
+        m_caps_flow = re.match(r"^cap_add:\s*\[(.+)\]$", stripped)
+        if m_caps_flow:
+            for item in m_caps_flow.group(1).split(","):
+                v = strip_inline_comment(item).upper()
+                if v:
+                    data["cap_add"].append(v)
             continue
 
-        if section == "ports" and stripped.startswith("-"):
-            ports.append(stripped[1:].strip().strip("'\""))
-        elif section == "volumes" and stripped.startswith("-"):
-            volumes.append(stripped[1:].strip().strip("'\""))
+        if stripped == "ports:":
+            flush_port(); flush_vol()
+            section, section_indent = "ports", indent
+            continue
+        if stripped == "environment:":
+            flush_port(); flush_vol()
+            section, section_indent = "environment", indent
+            continue
+        if stripped == "volumes:":
+            flush_port(); flush_vol()
+            section, section_indent = "volumes", indent
+            continue
+        if stripped == "cap_add:":
+            flush_port(); flush_vol()
+            section, section_indent = "cap_add", indent
+            continue
+
+        if section == "ports":
+            if stripped.startswith("- "):
+                flush_port()
+                item = strip_inline_comment(stripped[2:])
+                if re.match(r"^(target|published|host_ip|protocol|mode):", item):
+                    cur_port_obj = {}
+                    k, v = item.split(":", 1)
+                    cur_port_obj[k.strip()] = strip_inline_comment(v)
+                else:
+                    data["ports"].append(item)
+            elif cur_port_obj is not None and ":" in stripped:
+                k, v = stripped.split(":", 1)
+                cur_port_obj[k.strip()] = strip_inline_comment(v)
+        elif section == "volumes":
+            if stripped.startswith("- "):
+                flush_vol()
+                item = strip_inline_comment(stripped[2:])
+                if re.match(r"^(type|source|target|read_only):", item):
+                    cur_vol_obj = {}
+                    k, v = item.split(":", 1)
+                    cur_vol_obj[k.strip()] = strip_inline_comment(v)
+                else:
+                    data["volumes"].append(item)
+            elif cur_vol_obj is not None and ":" in stripped:
+                k, v = stripped.split(":", 1)
+                cur_vol_obj[k.strip()] = strip_inline_comment(v)
+        elif section == "cap_add" and stripped.startswith("- "):
+            data["cap_add"].append(strip_inline_comment(stripped[2:]).upper())
         elif section == "environment":
-            item = stripped[1:].strip() if stripped.startswith("-") else stripped
-            if "=" in item:
-                k, v = item.split("=", 1)
-                env_vars[k.strip()] = v.strip().strip("'\"")
-            elif ":" in item:
-                k, v = item.split(":", 1)
-                env_vars[k.strip()] = v.strip().strip("'\"")
+            if stripped.startswith("- "):
+                kv = strip_inline_comment(stripped[2:])
+                if "=" in kv:
+                    k, v = kv.split("=", 1)
+                    data["env"][k.strip()] = strip_inline_comment(v)
+            elif ":" in stripped:
+                k, v = stripped.split(":", 1)
+                data["env"][k.strip()] = strip_inline_comment(v)
 
-    return {
-        "images": images,
-        "ports": ports,
-        "volumes": volumes,
-        "users": users,
-        "network_modes": network_modes,
-        "environment": env_vars,
-    }
+    flush_port()
+    flush_vol()
+    return data
 
 
-def extract_image_tag(image: str) -> str:
-    # Strip @sha256:... digest while keeping tag if present
-    base = image.split("@", 1)[0]
+def extract_image_tag(image: str) -> Tuple[str, bool]:
+    """Returns (tag, has_digest). Digest-only pins are NOT floating tags."""
+    has_digest = "@sha256:" in image
+    base = image.split("@")[0]
     last_slash = base.rfind("/")
-    colon = base.rfind(":")
-    if colon > last_slash:
-        return base[colon + 1:]
-    return ""
+    tail = base[last_slash + 1:]
+    if ":" in tail:
+        return tail.split(":", 1)[1], has_digest
+    return "", has_digest
 
 
-def parse_semver(tag: str) -> Optional[Tuple[int, int, int, bool]]:
-    if not tag:
-        return None
-    t = tag.strip().lower()
-    if t.startswith("v"):
-        t = t[1:]
-    m = re.match(r"^(\d+)\.(\d+)(?:\.(\d+))?(.*)$", t)
+def parse_semver(tag: str) -> Optional[Tuple[int, int, int, str]]:
+    m = re.match(r"^v?(\d+)\.(\d+)(?:\.(\d+))?(.*)$", tag.strip())
     if not m:
         return None
-    maj, mn, pat = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
-    is_pre = bool(m.group(4) and re.match(r"^[-.]?(rc|alpha|beta|pre|dev)", m.group(4)))
-    return (maj, mn, pat, is_pre)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), m.group(4) or "")
 
 
-def is_version_vulnerable(tag: str, fixed: Tuple[int, int, int], inclusive_max: bool = False) -> bool:
+def is_version_vulnerable(tag: str, fixed_tuple: Tuple[int, int, int]) -> Optional[bool]:
     sv = parse_semver(tag)
     if sv is None:
-        return False
-    ver = (sv[0], sv[1], sv[2])
-    is_pre = sv[3]
-    if inclusive_max:
-        return ver <= fixed
-    if ver < fixed:
+        return None
+    ver = sv[:3]
+    suffix = sv[3].lower()
+    is_prerelease = bool(re.match(r"^[-.]?(rc|alpha|beta|pre|dev)", suffix))
+    if ver < fixed_tuple:
         return True
-    if ver == fixed and is_pre:
+    if ver == fixed_tuple and is_prerelease:
         return True
     return False
 
 
 def is_port_publicly_exposed(port_spec: str) -> bool:
-    spec = port_spec.strip().strip("'\"").split("/")[0]
-    if not spec:
+    s = port_spec.strip().strip('"').strip("'")
+    if not s or ":" not in s:
         return False
-    # IPv6 bracketed host
-    m_v6 = re.match(r"^\[([^\]]+)\]:\d+:\d+$", spec)
+    # Handle IPv6 bracketed host bindings, including port ranges like [::1]:3000-3005:3000-3005
+    m_v6 = re.match(r"^\[([^\]]+)\]:", s)
     if m_v6:
-        host = m_v6.group(1).strip().lower()
-        return host not in ("::1",)
-    parts = spec.split(":")
-    if len(parts) == 1:
-        return True  # bare container port or implicit publish
+        host = m_v6.group(1)
+        return host not in ("::1", "localhost")
+    parts = s.split(":")
     if len(parts) == 2:
-        return True  # host_port:container_port binds 0.0.0.0
-    host = parts[0].strip().lower()
-    if host in ("127.0.0.1", "localhost", "::1"):
-        return False
-    return True
+        return True
+    host = parts[0]
+    return host not in ("127.0.0.1", "localhost", "::1")
 
 
-def is_weak_secret(val: str, min_len: int = 24) -> bool:
-    if not val or len(val) < min_len:
+def shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts = Counter(s)
+    n = len(s)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def is_weak_secret(val: Optional[str], min_len: int = 32) -> bool:
+    """V2 fix (R4): detect short, placeholder, repeating-pattern, and low-entropy secrets."""
+    if not val:
         return True
-    low = val.lower()
-    if any(tok in low for tok in ("changeme", "secret", "password", "default", "example", "test", "123456")):
+    v = val.strip()
+    if len(v) < min_len:
         return True
-    if len(set(val)) < 6:
+    low = v.lower()
+    weak_tokens = ("changeme", "secret", "password", "example", "default", "replace_me", "your_secret", "s3cr3t")
+    if any(t in low for t in weak_tokens):
+        return True
+    if len(set(v)) < 8:
+        return True
+    # Repeating periodic pattern check (period 1..12)
+    for p in range(1, min(13, len(v) // 2 + 1)):
+        if (v[:p] * (len(v) // p + 1))[:len(v)] == v:
+            return True
+    # Shannon entropy check (random base64/hex >= 3.4 bits/char)
+    if shannon_entropy(v) < 3.35:
         return True
     return False
 
 
-def audit_deployment(compose_path: Optional[Path], env_path: Optional[Path]) -> List[Finding]:
-    findings: List[Finding] = []
-    env: Dict[str, str] = {}
-    if env_path is not None:
-        env.update(parse_env_file(env_path))
-
-    compose_data: Dict[str, object] = {}
-    if compose_path is not None:
-        compose_data = parse_compose_basic(compose_path)
-        # Docker Compose environment overrides .env
-        env.update(compose_data.get("environment", {}))
-
-    src_compose = str(compose_path) if compose_path else "<none>"
-    src_env = str(env_path) if env_path else src_compose
-
-    # 1. Image & CVE check
-    for img in compose_data.get("images", []):
-        if APP_IMAGE_HINT in img.lower():
-            tag = extract_image_tag(img)
-            if not tag or tag.lower() in ("latest", "stable", "main", "edge"):
-                findings.append(Finding(
-                    rule_id="IMG-001", severity="MEDIUM",
-                    title="Unpinned floating container tag",
-                    message=f"Image '{img}' uses a mutable/unpinned tag.",
-                    file=src_compose,
-                    remediation=f"Pin image to >= {FIXED_VERSION_STR} with an immutable digest."
-                ))
-            elif is_version_vulnerable(tag, FIXED_VERSION_TUPLE, inclusive_max=False):
-                findings.append(Finding(
-                    rule_id="CVE-001", severity="CRITICAL",
-                    title=f"Vulnerable {APP_NAME} image ({CVE_ID})",
-                    message=f"Image '{img}' (tag '{tag}') is vulnerable to {CVE_ID} ({CVE_SUMMARY}).",
-                    file=src_compose, cve=CVE_ID,
-                    remediation=f"Upgrade {APP_NAME} image to >= {FIXED_VERSION_STR}."
-                ))
-
-    # 2. Network & port exposure
-    for nm in compose_data.get("network_modes", []):
-        if nm.lower() == "host":
-            findings.append(Finding(
-                rule_id="NET-002", severity="HIGH",
-                title="Host network mode enabled",
-                message="Service uses network_mode: host, bypassing container network isolation.",
-                file=src_compose,
-                remediation="Use an isolated Docker bridge network behind a TLS reverse proxy."
-            ))
-    for p in compose_data.get("ports", []):
-        if is_port_publicly_exposed(p):
-            findings.append(Finding(
-                rule_id="NET-001", severity="HIGH",
-                title="Public port binding without loopback restriction",
-                message=f"Port mapping '{p}' exposes service on all interfaces.",
-                file=src_compose,
-                remediation="Bind ports to 127.0.0.1:<port>:<port> behind a TLS reverse proxy."
-            ))
-
-    # 3. Root container execution & dangerous mounts
-    for u in compose_data.get("users", []):
-        if u.strip().lower() in ("root", "0", "0:0"):
-            findings.append(Finding(
-                rule_id="CTR-001", severity="MEDIUM",
-                title="Container runs as root user",
-                message=f"Explicit root execution configured via user: '{u}'.",
-                file=src_compose,
-                remediation="Run the container as a dedicated non-root UID/GID."
-            ))
-    for vol in compose_data.get("volumes", []):
-        host_part = vol.split(":", 1)[0].strip()
-        if host_part.startswith("/"):
-            norm = posixpath.normpath(host_part)
-            if norm in ("/", "/var/run/docker.sock", "/run/docker.sock", "/etc"):
-                findings.append(Finding(
-                    rule_id="CTR-002", severity="CRITICAL",
-                    title="Dangerous host filesystem or Docker socket mount",
-                    message=f"Volume '{vol}' mounts sensitive host path '{norm}'.",
-                    file=src_compose,
-                    remediation="Mount only dedicated application data directories."
-                ))
-
-    # 4. App-specific secret & security checks
-    findings.extend(audit_app_specific(env, compose_data, src_env, src_compose))
-    return findings
+def is_root_user(u: str) -> bool:
+    s = u.strip().lower()
+    uid = s.split(":", 1)[0]
+    return uid in ("root", "0")
 
 
-
-def audit_app_specific(env, compose_data, src_env, src_compose):
-    out = []
-    if env.get("MEMOS_MODE", "").lower() == "demo":
-        out.append(Finding("AUTH-001", "HIGH", "Memos running in demo mode",
-                           "MEMOS_MODE=demo enables insecure public demo behavior.",
-                           src_env, remediation="Set MEMOS_MODE=prod."))
-    if env.get("MEMOS_PUBLIC", "").lower() == "true":
-        out.append(Finding("AUTH-002", "MEDIUM", "Public workspace flag enabled",
-                           "MEMOS_PUBLIC=true exposes workspace settings publicly.",
-                           src_env, remediation="Restrict public access unless explicitly intended."))
-    dsn = env.get("MEMOS_DSN", "")
-    if dsn and "sslmode=disable" in dsn.lower():
-        out.append(Finding("TLS-001", "HIGH", "Database TLS disabled in MEMOS_DSN",
-                           "MEMOS_DSN disables TLS with sslmode=disable.",
-                           src_env, remediation="Use sslmode=require or verify-full."))
-    return out
-
-
-def to_sarif(findings: List[Finding]) -> Dict[str, object]:
-    rules_map = {}
-    results = []
-    for f in findings:
-        if f.rule_id not in rules_map:
-            rules_map[f.rule_id] = {
-                "id": f.rule_id,
-                "name": f.rule_id,
-                "shortDescription": {"text": f.title},
-                "help": {"text": f.remediation or f.message},
-                "properties": {"security-severity": SARIF_SCORE.get(f.severity, "5.0")},
-            }
-        results.append({
-            "ruleId": f.rule_id,
-            "level": SARIF_LEVEL.get(f.severity, "warning"),
-            "message": {"text": f.message},
-            "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.file}}}],
-            "properties": {"severity": f.severity, "cve": f.cve},
-        })
+def to_sarif(tool_name: str, target: str, findings: List[Finding]) -> Dict:
+    lvl = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": f"{APP_NAME.lower().replace(' ', '-')}-auditor", "version": "1.0.0", "rules": list(rules_map.values())}},
-            "results": results,
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": [{"id": f.rule_id, "shortDescription": {"text": f.title}} for f in findings]}},
+            "results": [{
+                "ruleId": f.rule_id,
+                "level": lvl.get(f.severity, "warning"),
+                "message": {"text": f"{f.title} | Evidence: {f.evidence} | Fix: {f.remediation}"},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": target}}}],
+            } for f in findings],
         }],
     }
 
 
-def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description=f"Offline {APP_NAME} Compose/.env Security Auditor")
-    ap.add_argument("--compose", type=str, default=None)
-    ap.add_argument("--env", type=str, default=None)
-    ap.add_argument("--format", choices=["json", "sarif", "text"], default="text")
-    ap.add_argument("--fail-on", choices=["LOW", "MEDIUM", "HIGH", "CRITICAL"], default=None)
-    args = ap.parse_args(argv)
-
-    cp = Path(args.compose) if args.compose else None
-    ep = Path(args.env) if args.env else None
-    if cp is not None and not cp.exists():
-        print(f"Error: compose file not found: {cp}", file=sys.stderr)
-        return 2
-    if ep is not None and not ep.exists():
-        print(f"Error: env file not found: {ep}", file=sys.stderr)
-        return 2
-    if cp is None and ep is None:
-        print("Error: specify --compose and/or --env", file=sys.stderr)
-        return 2
-
-    findings = audit_deployment(cp, ep)
-    if args.format == "sarif":
-        print(json.dumps(to_sarif(findings), indent=2))
-    elif args.format == "json":
+def run_cli(tool_name: str, audit_fn):
+    ap = argparse.ArgumentParser(description=f"{tool_name} offline security auditor (V2)")
+    ap.add_argument("--compose", type=Path, required=True)
+    ap.add_argument("--env", type=Path, default=None)
+    ap.add_argument("--format", choices=["text", "json", "sarif"], default="text")
+    ap.add_argument("--fail-on", choices=["LOW", "MEDIUM", "HIGH", "CRITICAL"], default="HIGH")
+    args = ap.parse_args()
+    findings = audit_fn(args.compose, args.env)
+    if args.format == "json":
         print(json.dumps([asdict(f) for f in findings], indent=2))
+    elif args.format == "sarif":
+        print(json.dumps(to_sarif(tool_name, str(args.compose), findings), indent=2))
     else:
         for f in findings:
-            print(f"[{f.severity}] {f.rule_id}: {f.title} ({f.file}) - {f.message}")
+            cve_s = f" [{f.cve}]" if f.cve else ""
+            print(f"[{f.severity}] {f.rule_id}{cve_s}: {f.title}\n  Evidence: {f.evidence}\n  Fix: {f.remediation}")
         if not findings:
-            print("No security findings detected.")
+            print("PASS: No security findings detected.")
+    thresh = SEVERITY_ORDER[args.fail_on]
+    if any(SEVERITY_ORDER[f.severity] >= thresh for f in findings):
+        sys.exit(2)
+    sys.exit(0)
 
-    if args.fail_on:
-        thresh = SEV_RANK[args.fail_on]
-        if any(SEV_RANK.get(f.severity, 0) >= thresh for f in findings):
-            return 1
-    return 0
+
+def audit_deployment(compose_path: Path, env_path: Optional[Path] = None) -> List[Finding]:
+    c = parse_compose_basic(compose_path)
+    env = parse_env_file(env_path) if env_path else {}
+    env.update(c["env"])
+    findings: List[Finding] = []
+
+    for raw_img in c["images"]:
+        img = expand_env_vars(raw_img, env)
+        if "memos" in img.lower():
+            tag, has_digest = extract_image_tag(img)
+            if not tag and has_digest:
+                continue  # Digest-only pin is immutable; skip IMG-001
+            if tag.lower() in FLOATING_TAGS or "${" in tag:
+                findings.append(Finding("IMG-001", "HIGH", "Unpinned, unresolved, or floating container tag", f"image: {raw_img}", "Pin image to >= 0.22.2 (or immutable @sha256 digest).", "CVE-2026-6634"))
+            else:
+                vuln = is_version_vulnerable(tag, (0, 22, 2))
+                if vuln:
+                    findings.append(Finding("CVE-001", "CRITICAL", "Memos <= v0.22.1 vulnerable to UpdateInstanceSetting improper authorization (GHSA-gqp3-hfc3-8q54)", f"image: {img}", "Upgrade container image to >= 0.22.2.", "CVE-2026-6634"))
+
+    for p in c["ports"]:
+        if is_port_publicly_exposed(p):
+            findings.append(Finding("NET-001", "HIGH", "Service port bound to all interfaces (0.0.0.0/::)", f"port: {p}", "Bind to 127.0.0.1:<port>:<port> behind a TLS reverse proxy."))
+    for nm in c["network_modes"]:
+        if nm.lower() == "host":
+            findings.append(Finding("NET-002", "HIGH", "Host network_mode bypasses container network isolation", "network_mode: host", "Use a dedicated bridge network instead of host networking."))
+    for u in c["users"]:
+        if is_root_user(u):
+            findings.append(Finding("CTR-001", "MEDIUM", "Container configured to run as root", f"user: {u}", "Run as a non-root UID/GID."))
+    if c["privileged"]:
+        findings.append(Finding("CTR-003", "CRITICAL", "Privileged container mode enabled", "privileged: true", "Remove `privileged: true` and drop unnecessary Linux capabilities."))
+    bad_caps = [cap for cap in c["cap_add"] if cap in DANGEROUS_CAPS]
+    if bad_caps:
+        findings.append(Finding("CTR-004", "HIGH", "Dangerous Linux capabilities granted via cap_add", f"cap_add: {bad_caps}", "Remove dangerous capabilities from cap_add."))
+    for v in c["volumes"]:
+        host_p = v.split(":", 1)[0].strip()
+        if host_p in SENSITIVE_HOST_PATHS or any(host_p.startswith(p + "/") for p in ("/etc", "/proc", "/sys", "/root/.ssh")):
+            findings.append(Finding("CTR-002", "CRITICAL", "Sensitive host filesystem or Docker socket mounted", f"volume: {v}", "Remove host root/etc/proc/sys/docker.sock bind mount."))
+
+    if env.get("MEMOS_MODE", "").strip().lower() in ("dev", "demo"):
+        findings.append(Finding("AUTH-001", "HIGH", "Memos running in dev/demo mode", f"MEMOS_MODE={env.get('MEMOS_MODE')}", "Set MEMOS_MODE=prod in production."))
+    if is_truthy(env.get("MEMOS_PUBLIC")):
+        findings.append(Finding("AUTH-002", "MEDIUM", "Public unauthenticated workspace exposure enabled", "MEMOS_PUBLIC=true", "Set MEMOS_PUBLIC=false unless intentionally public."))
+    dsn = env.get("MEMOS_DSN", "")
+    if dsn:
+        decoded = unquote(dsn)
+        qs = parse_qs(urlparse(decoded).query)
+        ssl_vals = [v.lower() for v in qs.get("sslmode", [])]
+        if any(v in ("disable", "allow", "prefer") for v in ssl_vals) or "sslmode=disable" in decoded.lower():
+            findings.append(Finding("TLS-001", "HIGH", "Database DSN disables or weakens TLS (sslmode=disable/allow/prefer)", f"MEMOS_DSN sslmode={ssl_vals or 'disable'}", "Use sslmode=require or verify-full for remote DB connections."))
+
+    return findings
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    run_cli("memos-security-auditor", audit_deployment)

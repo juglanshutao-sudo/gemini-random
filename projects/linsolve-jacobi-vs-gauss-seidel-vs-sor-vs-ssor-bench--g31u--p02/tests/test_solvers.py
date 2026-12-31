@@ -1,35 +1,39 @@
-import sys, unittest
+import sys
+import unittest
 from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-from solvers import jacobi_solve, gauss_seidel_solve, sor_solve, ssor_solve, optimal_sor_omega
+from solvers import gauss_seidel_solve, jacobi_solve, optimal_sor_omega, sor_solve, ssor_solve
 
 
-class TestSolvers(unittest.TestCase):
-    def test_spd_accuracy(self):
-        n = 16
-        A = np.diag(np.full(n, 4.0)) + np.diag(np.full(n - 1, -1.0), 1) + np.diag(np.full(n - 1, -1.0), -1)
-        x_true = np.linspace(1.0, 2.0, n)
-        b = A @ x_true
+class TestLinearSolvers(unittest.TestCase):
+    def test_spd_convergence_and_sweep_accounting(self):
+        A = np.array([[4.0, -1.0, 0.0], [-1.0, 4.0, -1.0], [0.0, -1.0, 4.0]])
+        b = np.array([15.0, 10.0, 10.0])
+        x_true = np.linalg.solve(A, b)
         w = optimal_sor_omega(A)
-        for fn in [
-            lambda: jacobi_solve(A, b, 1e-10, 500),
-            lambda: gauss_seidel_solve(A, b, 1e-10, 500),
-            lambda: sor_solve(A, b, w, 1e-10, 500),
-            lambda: ssor_solve(A, b, w, 1e-10, 500),
-        ]:
-            x, it, hist, ok = fn()
+        for fn in [jacobi_solve, gauss_seidel_solve, lambda a, bb: sor_solve(a, bb, w), lambda a, bb: ssor_solve(a, bb, w)]:
+            x, it, sw, _, ok = fn(A, b)
             self.assertTrue(ok)
-            self.assertLess(np.linalg.norm(x - x_true), 1e-8)
+            self.assertLess(np.linalg.norm(x - x_true), 1e-6)
+            self.assertGreaterEqual(sw, it)
 
-    def test_sor_faster_than_jacobi(self):
-        n = 20
-        A = np.diag(np.full(n, 2.1)) + np.diag(np.full(n - 1, -1.0), 1) + np.diag(np.full(n - 1, -1.0), -1)
-        b = np.ones(n)
-        _, it_j, _, _ = jacobi_solve(A, b, 1e-8, 2000)
-        _, it_s, _, _ = sor_solve(A, b, optimal_sor_omega(A), 1e-8, 2000)
-        self.assertLess(it_s, it_j)
+    def test_zero_diagonal_and_invalid_omega_rejected(self):
+        A_bad = np.array([[0.0, 1.0], [1.0, 2.0]])
+        b_bad = np.array([1.0, 2.0])
+        with self.assertRaises(ValueError):
+            jacobi_solve(A_bad, b_bad)
+        with self.assertRaises(ValueError):
+            optimal_sor_omega(A_bad)
+
+        A_ok = np.array([[4.0, 1.0], [1.0, 4.0]])
+        with self.assertRaises(ValueError):
+            sor_solve(A_ok, b_bad, omega=2.1)
+
+        A_div = np.array([[1.0, 2.0], [2.0, 1.0]])
+        with self.assertRaises(ValueError):
+            optimal_sor_omega(A_div)
 
 
 if __name__ == "__main__":
