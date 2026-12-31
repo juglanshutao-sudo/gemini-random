@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1072 / 1072，探索 268，真实需求 336）
+## 作品总览（已完成 1088 / 1088，探索 272，真实需求 341）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1083,3 +1083,19 @@
 | P14 | `Sprott Case I 极简三维混沌流可视化与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-i-minimal-chaos-lab--gem67p1--p14/` |
 | P15 | `Levenshtein (1968) 通用码 vs Elias Gamma / Delta / Fibonacci 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `levenshtein-code-vs-elias-gamma-delta-fib-lab--gem67p1--p15/` |
 | P16 | `Left-Leaning Red-Black Tree (Sedgewick 2008) 平衡搜索树引擎` | E (E · 算法引擎与平衡数据结构实现) | 常规 | V3 | 已完成 | 1 | `llrb-red-black-tree-bst-engine--gem67p1--p16/` |
+| P01 | `Besace 四次代数曲线参数演化与面积曲率交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `besace-quartic-curve-studio--gem68q2--p01/` |
+| P02 | `Nielsen Spiral 尼尔森螺线（Si/Ci 积分）弧长与曲率交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `nielsen-spiral-curve-studio--gem68q2--p02/` |
+| P03 | `Double Choco 4×4 双色全等区域分割谜题与唯一解验证实验室` | B (B · 逻辑谜题、唯一解验证与数据结构算法引擎) | 常规 | V3 | 已完成 | 1 | `double-choco-4x4-area-puzzle-lab--gem68q2--p03/` |
+| P04 | `Heyablock 4×4 房间涂黑连通谜题与唯一解验证实验室` | B (B · 逻辑谜题、唯一解验证与数据结构算法引擎) | 常规 | V3 | 已完成 | 1 | `heyablock-4x4-room-shade-puzzle-lab--gem68q2--p04/` |
+| P05 | `changedetection.io Docker / .env 零依赖安全配置审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `changedetection-env-sec-auditor--gem68q2--p05/` |
+| P06 | `Trilium Notes config.ini / .env 零依赖安全配置审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `trilium-notes-env-sec-auditor--gem68q2--p06/` |
+| P07 | `FileBrowser settings.json / .env 零依赖安全配置审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `filebrowser-config-sec-auditor--gem68q2--p07/` |
+| P08 | `OAuth 2.0 PAR (RFC 9126) / FAPI 2.0 交易安全审计与调试台` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `oauth-par-rfc9126-sec-debugger--gem68q2--p08/` |
+| P09 | `Hastings-Powell 三级食物链茶杯混沌吸引子与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `hastings-powell-foodchain-chaos-lab--gem68q2--p09/` |
+| P10 | `Technitium DNS Server Docker / .env 零依赖安全配置审计器` | C (C · 真实需求安全审计、协议调试与工程工具) | 需求 | V3 | 已完成 | 1 | `technitium-dns-env-sec-auditor--gem68q2--p10/` |
+| P11 | `Smoothsort 莱昂纳多堆排序 vs Heapsort / Quicksort / NaturalMerge 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `smoothsort-vs-heapsort-quicksort-timsort-lab--gem68q2--p11/` |
+| P12 | `Solovay-Strassen vs Miller-Rabin / Fermat / Trial97+Fermat 素性检测 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `solovay-strassen-vs-miller-rabin-fermat-prime-lab--gem68q2--p12/` |
+| P13 | `K-Min Values (KMV) vs HyperLogLog / Linear Counting 等内存基数估计 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `k-min-values-vs-hyperloglog-linear-exact-card-lab--gem68q2--p13/` |
+| P14 | `Sprott Case J 极简二次非线性混沌系统与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-j-minimal-chaos-lab--gem68q2--p14/` |
+| P15 | `Double Hashing 双重散列 vs Linear / Quadratic / Separate Chaining 高负载探查 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `double-hashing-vs-linear-quad-chaining-hash-lab--gem68q2--p15/` |
+| P16 | `Cartesian Tree 笛卡尔树线性构造与 Euler Tour + Sparse Table O(1) RMQ 引擎` | B (B · 逻辑谜题、唯一解验证与数据结构算法引擎) | 常规 | V3 | 已完成 | 1 | `cartesian-tree-rmq-lca-engine--gem68q2--p16/` |

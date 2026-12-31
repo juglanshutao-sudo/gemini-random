@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Heyablock 4x4 Room-Shade Puzzle Lab</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--ok:#22c55e;--err:#ef4444;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;display:flex;justify-content:center;padding:24px}
+  .wrap{max-width:840px;width:100%;display:grid;grid-template-columns:1fr 300px;gap:20px}
+  @media(max-width:740px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid #334155;border-radius:12px;padding:18px}
+  h1{font-size:19px;margin:0 0 6px} .sub{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  button,select{background:#334155;color:var(--fg);border:1px solid #475569;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+  button:hover{background:#475569} button.primary{background:#0284c7;border-color:#38bdf8}
+  canvas{display:block;margin:0 auto;background:#0b1220;border-radius:10px;cursor:pointer;max-width:100%}
+  .status{margin-top:12px;padding:10px 12px;border-radius:8px;background:#0b1220;font-size:13px}
+  .ok{color:var(--ok)} .err{color:var(--err)}
+  ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Heyablock 4×4 Room-Shade Puzzle Lab</h1>
+    <p class="sub">Click cells to shade black/white. Locked cells (marked with a dot) are fixed givens.</p>
+    <div class="bar">
+      <select id="preset">
+        <option value="0">HB-1 (Unique, 5 Rooms + 2 Givens)</option>
+        <option value="1">HB-2 (Unique, 5 Rooms, Zero Givens)</option>
+      </select>
+      <button id="btnSolve" class="primary">Auto-Solve</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <canvas id="board" width="380" height="380"></canvas>
+    <div id="status" class="status">Ready. Click any unlocked cell to toggle shading.</div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:15px;margin:0 0 8px">Live Rule Audit</h2>
+    <div id="audit" style="font-size:12.5px;color:#cbd5e1"></div>
+    <h3 style="font-size:13.5px;margin:14px 0 6px">Heyablock Rules</h3>
+    <ul>
+      <li>Each room's number indicates how many black cells it contains.</li>
+      <li>All black cells inside a room must form a single orthogonally connected group.</li>
+      <li>Black cells in <b>different</b> rooms may never share an edge.</li>
+      <li>All unshaded (white) cells across the entire 4×4 board must form one orthogonally connected region.</li>
+    </ul>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: "HB-1",
+    roomId: [0,0,1,1, 0,2,2,1, 3,2,4,4, 3,3,4,4],
+    roomClues: {0:2, 1:2, 2:0, 3:2, 4:2},
+    fixedBlack: new Set([0, 2]),
+    solution: [0, 2, 3, 4, 11, 12, 13, 15]
+  },
+  {
+    name: "HB-2",
+    roomId: [0,0,0,1, 2,2,0,1, 2,3,3,1, 2,3,4,4],
+    roomClues: {0:1, 1:1, 2:3, 3:0, 4:2},
+    fixedBlack: new Set([]),
+    solution: [3, 4, 6, 8, 12, 14, 15]
+  }
+];
+
+let curIdx = 0;
+let shaded = Array(16).fill(false);
+
+function isConnected(indices) {
+  if (!indices.length) return true;
+  const set = new Set(indices);
+  const q = [indices[0]];
+  const vis = new Set([indices[0]]);
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u/4), c = u%4;
+    for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nr = r+dr, nc = c+dc, v = nr*4+nc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4 && set.has(v) && !vis.has(v)) {
+        vis.add(v); q.push(v);
+      }
+    }
+  }
+  return vis.size === indices.length;
+}
+
+function evaluateBoard(puzzle, state) {
+  const issues = [];
+  const rooms = {};
+  for (let i = 0; i < 16; i++) (rooms[puzzle.roomId[i]] ||= []).push(i);
+  for (const [rStr, cells] of Object.entries(rooms)) {
+    const r = Number(rStr);
+    const blacks = cells.filter(i => state[i]);
+    if (puzzle.roomClues[r] !== undefined && blacks.length !== puzzle.roomClues[r]) {
+      issues.push(`Room ${r}: has ${blacks.length} black, needs ${puzzle.roomClues[r]}.`);
+    }
+    if (blacks.length > 0 && !isConnected(blacks)) {
+      issues.push(`Room ${r}: black cells are disconnected.`);
+    }
+  }
+  for (let i = 0; i < 16; i++) {
+    if (!state[i]) continue;
+    const r = Math.floor(i/4), c = i%4;
+    for (const [dr,dc] of [[1,0],[0,1]]) {
+      const nr = r+dr, nc = c+dc;
+      if (nr < 4 && nc < 4) {
+        const j = nr*4+nc;
+        if (state[j] && puzzle.roomId[i] !== puzzle.roomId[j]) {
+          issues.push(`Cross-room touch between (${r},${c}) and (${nr},${nc}).`);
+        }
+      }
+    }
+  }
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (!state[i]) whites.push(i);
+  if (!whites.length || !isConnected(whites)) {
+    issues.push("White cells are not a single connected region.");
+  }
+  return { solved: issues.length === 0, issues };
+}
+
+function resetBoard() {
+  const p = PUZZLES[curIdx];
+  shaded = Array(16).fill(false);
+  for (const i of p.fixedBlack) shaded[i] = true;
+}
+
+function applySolution() {
+  const p = PUZZLES[curIdx];
+  shaded = Array(16).fill(false);
+  for (const i of p.solution) shaded[i] = true;
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const cvs = document.getElementById("board");
+  const ctx = cvs.getContext("2d");
+  const pad = 30, size = 80;
+  const p = PUZZLES[curIdx];
+  ctx.clearRect(0, 0, cvs.width, cvs.height);
+
+  // Find top-left cell of each room to place clue
+  const clueCell = {};
+  for (let i = 0; i < 16; i++) {
+    if (clueCell[p.roomId[i]] === undefined) clueCell[p.roomId[i]] = i;
+  }
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const i = r*4+c, x = pad + c*size, y = pad + r*size;
+      ctx.fillStyle = shaded[i] ? "#1e293b" : "#f8fafc";
+      ctx.fillRect(x, y, size, size);
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, size, size);
+      if (p.fixedBlack.has(i)) {
+        ctx.fillStyle = "#38bdf8";
+        ctx.beginPath(); ctx.arc(x + size - 14, y + 14, 5, 0, Math.PI*2); ctx.fill();
+      }
+      const rid = p.roomId[i];
+      if (clueCell[rid] === i && p.roomClues[rid] !== undefined) {
+        ctx.fillStyle = shaded[i] ? "#f8fafc" : "#0f172a";
+        ctx.font = "bold 18px system-ui, sans-serif";
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText(String(p.roomClues[rid]), x + 8, y + 6);
+      }
+    }
+  }
+  // Room boundaries
+  ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 4;
+  ctx.strokeRect(pad, pad, 4*size, 4*size);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const i = r*4+c;
+    if (r < 3 && p.roomId[i] !== p.roomId[i+4]) {
+      ctx.beginPath(); ctx.moveTo(pad + c*size, pad + (r+1)*size); ctx.lineTo(pad + (c+1)*size, pad + (r+1)*size); ctx.stroke();
+    }
+    if (c < 3 && p.roomId[i] !== p.roomId[i+1]) {
+      ctx.beginPath(); ctx.moveTo(pad + (c+1)*size, pad + r*size); ctx.lineTo(pad + (c+1)*size, pad + (r+1)*size); ctx.stroke();
+    }
+  }
+  const res = evaluateBoard(p, shaded);
+  document.getElementById("status").innerHTML = res.solved
+    ? `<span class="ok">SOLVED (${p.name}): All Heyablock constraints satisfied!</span>`
+    : `<span class="err">${res.issues.length} constraint(s) pending.</span>`;
+  document.getElementById("audit").innerHTML = res.issues.length
+    ? res.issues.slice(0,5).map(s => "• " + s).join("<br>")
+    : "<span class='ok'>• Zero rule violations.</span>";
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("board").addEventListener("click", (e) => {
+    const cvs = e.currentTarget, rect = cvs.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (cvs.width / rect.width) - 30;
+    const y = (e.clientY - rect.top) * (cvs.height / rect.height) - 30;
+    const c = Math.floor(x / 80), r = Math.floor(y / 80);
+    if (r>=0 && r<4 && c>=0 && c<4) {
+      const i = r*4+c;
+      if (!PUZZLES[curIdx].fixedBlack.has(i)) {
+        shaded[i] = !shaded[i];
+        render();
+      }
+    }
+  });
+  document.getElementById("preset").addEventListener("change", (e) => { curIdx = Number(e.target.value); resetBoard(); render(); });
+  document.getElementById("btnSolve").addEventListener("click", () => { applySolution(); render(); });
+  document.getElementById("btnReset").addEventListener("click", () => { resetBoard(); render(); });
+  resetBoard(); render();
+}
+</script>
+</body>
+</html>

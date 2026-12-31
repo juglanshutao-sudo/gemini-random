@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Double Choco 4x4 Area Puzzle Lab</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;--gray:#64748b;--white:#f8fafc;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;display:flex;justify-content:center;padding:24px}
+  .wrap{max-width:840px;width:100%;display:grid;grid-template-columns:1fr 300px;gap:20px}
+  @media(max-width:740px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid #334155;border-radius:12px;padding:18px}
+  h1{font-size:19px;margin:0 0 6px} .sub{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  button,select{background:#334155;color:var(--fg);border:1px solid #475569;border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+  button:hover{background:#475569} button.primary{background:#0284c7;border-color:#38bdf8}
+  canvas{display:block;margin:0 auto;background:#0b1220;border-radius:10px;cursor:pointer;max-width:100%}
+  .status{margin-top:12px;padding:10px 12px;border-radius:8px;background:#0b1220;font-size:13px}
+  .ok{color:var(--ok)} .err{color:var(--err)}
+  ul{padding-left:18px;margin:8px 0 0;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Double Choco 4×4 Area Puzzle Lab</h1>
+    <p class="sub">Click any interior grid edge to toggle a region border. Every region must split into congruent gray &amp; white halves.</p>
+    <div class="bar">
+      <select id="preset">
+        <option value="0">DC-1 (Unique, Regions 4/4/6/2)</option>
+        <option value="1">DC-2 (Unique, Regions 6/2/6/2)</option>
+      </select>
+      <button id="btnSolve" class="primary">Auto-Solve</button>
+      <button id="btnReset">Reset Borders</button>
+    </div>
+    <canvas id="board" width="380" height="380"></canvas>
+    <div id="status" class="status">Ready. Click edges between cells to partition the 4×4 board.</div>
+  </div>
+  <div class="card">
+    <h2 style="font-size:15px;margin:0 0 8px">Rules &amp; Live Audit</h2>
+    <div id="audit" style="font-size:12.5px;color:#cbd5e1"></div>
+    <h3 style="font-size:13.5px;margin:14px 0 6px">Double Choco Rules</h3>
+    <ul>
+      <li>Divide the grid along grid lines into regions.</li>
+      <li>Each region contains both gray (dark) and white (light) cells.</li>
+      <li>The gray cells and white cells in each region must each form a single orthogonally connected shape, and those two shapes must be congruent (allowing rotation &amp; reflection).</li>
+      <li>A number clue gives the size of each half (gray count = white count = clue).</li>
+    </ul>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: "DC-1",
+    gray: new Set([0,4,2,3,8,12,13,11]),
+    clues: {0:2, 2:2, 8:3, 11:1, 14:3, 5:2},
+    // Solution region IDs per cell (0..15)
+    solRegions: [0,0,1,1, 0,0,1,1, 2,2,2,3, 2,2,2,3]
+  },
+  {
+    name: "DC-2",
+    gray: new Set([0,1,2,7,8,9,10,15]),
+    clues: {0:3, 7:1, 8:3, 15:1, 5:3, 12:3},
+    solRegions: [0,0,0,1, 0,0,0,1, 2,2,2,3, 2,2,2,3]
+  }
+];
+
+let curIdx = 0;
+// hWalls[r][c] = wall between (r,c) and (r+1,c), r in 0..2, c in 0..3
+// vWalls[r][c] = wall between (r,c) and (r,c+1), r in 0..3, c in 0..2
+let hWalls = Array.from({length:3}, () => Array(4).fill(false));
+let vWalls = Array.from({length:4}, () => Array(3).fill(false));
+
+function canonShape(cells) {
+  const forms = [];
+  for (let rot = 0; rot < 4; rot++) {
+    for (let flip = 0; flip < 2; flip++) {
+      const pts = cells.map(([r,c]) => {
+        let x = r, y = c;
+        for (let k = 0; k < rot; k++) { const t = x; x = y; y = -t; }
+        if (flip) x = -x;
+        return [x, y];
+      });
+      const minX = Math.min(...pts.map(p => p[0]));
+      const minY = Math.min(...pts.map(p => p[1]));
+      const norm = pts.map(([x,y]) => [x - minX, y - minY]).sort((a,b) => a[0]-b[0] || a[1]-b[1]);
+      forms.push(norm.map(p => p[0]+","+p[1]).join(";"));
+    }
+  }
+  forms.sort();
+  return forms[0];
+}
+
+function isConnected(cells) {
+  if (!cells.length) return false;
+  const set = new Set(cells.map(([r,c]) => r*4+c));
+  const q = [cells[0]];
+  const vis = new Set([cells[0][0]*4 + cells[0][1]]);
+  while (q.length) {
+    const [r,c] = q.shift();
+    for (const [dr,dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nr = r+dr, nc = c+dc, id = nr*4+nc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4 && set.has(id) && !vis.has(id)) {
+        vis.add(id); q.push([nr,nc]);
+      }
+    }
+  }
+  return vis.size === cells.length;
+}
+
+function getRegions() {
+  const vis = Array(16).fill(false);
+  const regions = [];
+  for (let i = 0; i < 16; i++) {
+    if (vis[i]) continue;
+    const comp = [];
+    const q = [i]; vis[i] = true;
+    while (q.length) {
+      const u = q.shift();
+      comp.push(u);
+      const r = Math.floor(u/4), c = u%4;
+      if (r > 0 && !hWalls[r-1][c] && !vis[u-4]) { vis[u-4]=true; q.push(u-4); }
+      if (r < 3 && !hWalls[r][c] && !vis[u+4]) { vis[u+4]=true; q.push(u+4); }
+      if (c > 0 && !vWalls[r][c-1] && !vis[u-1]) { vis[u-1]=true; q.push(u-1); }
+      if (c < 3 && !vWalls[r][c] && !vis[u+1]) { vis[u+1]=true; q.push(u+1); }
+    }
+    regions.push(comp);
+  }
+  return regions;
+}
+
+function evaluateBoard(puzzle) {
+  const regions = getRegions();
+  const issues = [];
+  let validRegions = 0;
+  regions.forEach((comp, idx) => {
+    const grays = comp.filter(i => puzzle.gray.has(i)).map(i => [Math.floor(i/4), i%4]);
+    const whites = comp.filter(i => !puzzle.gray.has(i)).map(i => [Math.floor(i/4), i%4]);
+    if (!grays.length || !whites.length) {
+      issues.push(`Region #${idx+1} (size ${comp.length}): missing gray or white cells.`);
+      return;
+    }
+    if (grays.length !== whites.length) {
+      issues.push(`Region #${idx+1}: gray(${grays.length}) != white(${whites.length}).`);
+      return;
+    }
+    if (!isConnected(grays) || !isConnected(whites)) {
+      issues.push(`Region #${idx+1}: gray or white half is disconnected.`);
+      return;
+    }
+    if (canonShape(grays) !== canonShape(whites)) {
+      issues.push(`Region #${idx+1}: gray & white shapes are not congruent.`);
+      return;
+    }
+    for (const cell of comp) {
+      if (puzzle.clues[cell] !== undefined && puzzle.clues[cell] !== grays.length) {
+        issues.push(`Region #${idx+1}: clue ${puzzle.clues[cell]} != half-size ${grays.length}.`);
+        return;
+      }
+    }
+    validRegions++;
+  });
+  return { solved: issues.length === 0 && regions.length > 0, regions, validRegions, issues };
+}
+
+function applySolution(puzzle) {
+  const reg = puzzle.solRegions;
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 4; c++)
+      hWalls[r][c] = reg[r*4+c] !== reg[(r+1)*4+c];
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 3; c++)
+      vWalls[r][c] = reg[r*4+c] !== reg[r*4+c+1];
+}
+
+function resetWalls() {
+  hWalls = Array.from({length:3}, () => Array(4).fill(false));
+  vWalls = Array.from({length:4}, () => Array(3).fill(false));
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const cvs = document.getElementById("board");
+  const ctx = cvs.getContext("2d");
+  const pad = 30, size = 80;
+  const puzzle = PUZZLES[curIdx];
+  ctx.clearRect(0, 0, cvs.width, cvs.height);
+
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const i = r*4+c;
+      const x = pad + c*size, y = pad + r*size;
+      ctx.fillStyle = puzzle.gray.has(i) ? "#64748b" : "#f1f5f9";
+      ctx.fillRect(x, y, size, size);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, size, size);
+      if (puzzle.clues[i] !== undefined) {
+        ctx.fillStyle = puzzle.gray.has(i) ? "#ffffff" : "#0f172a";
+        ctx.font = "bold 26px system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(String(puzzle.clues[i]), x + size/2, y + size/2);
+      }
+    }
+  }
+  // Outer border
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4;
+  ctx.strokeRect(pad, pad, 4*size, 4*size);
+  // Active walls
+  ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 5;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) if (hWalls[r][c]) {
+    ctx.beginPath(); ctx.moveTo(pad + c*size, pad + (r+1)*size); ctx.lineTo(pad + (c+1)*size, pad + (r+1)*size); ctx.stroke();
+  }
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) if (vWalls[r][c]) {
+    ctx.beginPath(); ctx.moveTo(pad + (c+1)*size, pad + r*size); ctx.lineTo(pad + (c+1)*size, pad + (r+1)*size); ctx.stroke();
+  }
+
+  const res = evaluateBoard(puzzle);
+  const st = document.getElementById("status");
+  st.innerHTML = res.solved
+    ? `<span class="ok">SOLVED (${puzzle.name}): All ${res.regions.length} regions satisfy Double Choco rules!</span>`
+    : `<span class="err">${res.validRegions}/${res.regions.length} regions valid.</span> ${res.issues[0] || ""}`;
+  document.getElementById("audit").innerHTML =
+    `Regions: <b>${res.regions.length}</b> | Valid: <b>${res.validRegions}</b><br>` +
+    (res.issues.length ? res.issues.slice(0,4).map(s => "• " + s).join("<br>") : "<span class='ok'>• Zero rule violations.</span>");
+}
+
+if (typeof document !== "undefined") {
+  const cvs = document.getElementById("board");
+  cvs.addEventListener("click", (e) => {
+    const rect = cvs.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (cvs.width / rect.width) - 30;
+    const y = (e.clientY - rect.top) * (cvs.height / rect.height) - 30;
+    const size = 80;
+    if (x < 0 || y < 0 || x > 320 || y > 320) return;
+    let best = null, bestD = 16;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+      const mx = (c + 0.5)*size, my = (r + 1)*size;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = ["h", r, c]; }
+    }
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+      const mx = (c + 1)*size, my = (r + 0.5)*size;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = ["v", r, c]; }
+    }
+    if (best) {
+      if (best[0] === "h") hWalls[best[1]][best[2]] = !hWalls[best[1]][best[2]];
+      else vWalls[best[1]][best[2]] = !vWalls[best[1]][best[2]];
+      render();
+    }
+  });
+  document.getElementById("preset").addEventListener("change", (e) => { curIdx = Number(e.target.value); resetWalls(); render(); });
+  document.getElementById("btnSolve").addEventListener("click", () => { applySolution(PUZZLES[curIdx]); render(); });
+  document.getElementById("btnReset").addEventListener("click", () => { resetWalls(); render(); });
+  render();
+}
+</script>
+</body>
+</html>

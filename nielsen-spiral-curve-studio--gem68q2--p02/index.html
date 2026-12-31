@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Nielsen's Spiral (Sici Spiral) 尼尔森螺线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #34d399; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Nielsen's Spiral (Sici Spiral) 尼尔森正弦余弦积分螺线工作室</h1>
+<div class="sub">参数方程：x(t) = a·Ci(t), y(t) = a·Si(t)（t &gt; 0）；精确弧长 L(t₁,t₂) = a·ln(t₂/t₁)，精确曲率 κ(t) = t/a</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.25, 16.0, 4.0)">标准螺线 a=1</button>
+      <button onclick="setPreset(1.5, 0.40, 20.0, 6.0)">放大 a=1.5</button>
+      <button onclick="setPreset(0.8, 0.20, 12.0, 2.5)">紧凑 a=0.8</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>终点参数 t₂ <span id="vt2">16.0</span></label><input id="st2" type="range" min="4.0" max="24.0" step="0.5" value="16.0"></div>
+    <div><label>探针参数 t₀ <span id="vt0">4.0</span></label><input id="st0" type="range" min="0.5" max="15.0" step="0.1" value="4.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const EULER_GAMMA = 0.5772156649015328606;
+function simpson(fn, a, b, n) {
+  const N = n % 2 === 0 ? n : n + 1;
+  const h = (b - a) / N;
+  let s = fn(a) + fn(b);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * fn(a + i * h);
+  return s * h / 3;
+}
+function Si(t, n) {
+  if (t === 0) return 0;
+  const steps = n !== undefined ? n : Math.max(40, Math.ceil(t * 16));
+  return simpson(u => (u === 0 ? 1.0 : Math.sin(u) / u), 0, t, steps);
+}
+function Ci(t, n) {
+  const steps = n !== undefined ? n : Math.max(40, Math.ceil(t * 16));
+  return EULER_GAMMA + Math.log(t) + simpson(u => (u === 0 ? 0.0 : (Math.cos(u) - 1.0) / u), 0, t, steps);
+}
+function nielsenPoint(t, a, n) { return [a * Ci(t, n), a * Si(t, n)]; }
+function exactArcLength(t1, t2, a) { return a * Math.log(t2 / t1); }
+function numericArcLength(t1, t2, a, steps = 500) {
+  const dt = (t2 - t1) / steps;
+  let sum = 0, prev = nielsenPoint(t1, a);
+  for (let i = 1; i <= steps; i++) {
+    const cur = nielsenPoint(t1 + i * dt, a);
+    sum += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+    prev = cur;
+  }
+  return sum;
+}
+function exactCurvature(t, a) { return t / a; }
+function fdCurvature(t, a) {
+  const h = 1e-4;
+  const N = Math.max(40, Math.ceil((t + h) * 16));
+  const [xm, ym] = nielsenPoint(t - h, a, N), [x0, y0] = nielsenPoint(t, a, N), [xp, yp] = nielsenPoint(t + h, a, N);
+  const dx = (xp - xm) / (2 * h), dy = (yp - ym) / (2 * h);
+  const ddx = (xp - 2 * x0 + xm) / (h * h), ddy = (yp - 2 * y0 + ym) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st2 = document.getElementById('st2'), st0 = document.getElementById('st0');
+const va = document.getElementById('va'), vt2 = document.getElementById('vt2'), vt0 = document.getElementById('vt0'), met = document.getElementById('met');
+let t1Cur = 0.25;
+function setPreset(a, t1, t2, t0) { sa.value = a; t1Cur = t1; st2.value = t2; st0.value = t0; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), t2 = parseFloat(st2.value), t0 = Math.min(parseFloat(st0.value), t2);
+  va.textContent = a.toFixed(2); vt2.textContent = t2.toFixed(1); vt0.textContent = t0.toFixed(1);
+  const W = cv.width, H = cv.height, scale = 175, cx = W * 0.56, cy = H * 0.80;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  const [lx, ly] = toPx(0, a * Math.PI / 2);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(lx, ly, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.2; ctx.beginPath();
+  const M = 500;
+  for (let i = 0; i <= M; i++) {
+    const t = t1Cur * Math.pow(t2 / t1Cur, i / M);
+    const [x, y] = nielsenPoint(t, a), [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const [p0x, p0y] = nielsenPoint(t0, a), [qpx, qpy] = toPx(p0x, p0y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(qpx, qpy, 5.2, 0, Math.PI * 2); ctx.fill();
+  const le = exactArcLength(t1Cur, t2, a), ln = numericArcLength(t1Cur, t2, a, 500);
+  const ke = exactCurvature(t0, a), kf = fdCurvature(t0, a);
+  met.textContent =
+    `渐近焦点: (0, ${(a * Math.PI / 2).toFixed(4)})\n` +
+    `精确弧长 L = a·ln(t₂/t₁) = ${le.toFixed(6)}\n` +
+    `折线数值弧长 (500段)      = ${ln.toFixed(6)}\n` +
+    `弧长相对误差              = ${(Math.abs(le - ln) / le).toExponential(2)}\n` +
+    `解析曲率 κ(t₀)=t₀/a      = ${ke.toFixed(6)}\n` +
+    `有限差分曲率              = ${kf.toFixed(6)}\n` +
+    `曲率相对误差              = ${(Math.abs(ke - kf) / ke).toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st2.addEventListener('input', draw); st0.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
