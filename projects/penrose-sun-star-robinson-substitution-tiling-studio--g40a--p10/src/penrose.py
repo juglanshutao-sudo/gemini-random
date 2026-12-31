@@ -1,27 +1,26 @@
-"""Penrose P3 Rhombus (Robinson Triangle Inflation) Aperiodic Tiling Engine + SVG."""
-from __future__ import annotations
-import cmath, math
-from typing import List, Tuple
+import cmath
+import math
 
 PHI = (1.0 + math.sqrt(5.0)) / 2.0
-Tri = Tuple[int, complex, complex, complex]  # (color: 0=acute/thin, 1=obtuse/thick, A, B, C)
 
 
-def initial_sun_wheel(radius: float = 200.0) -> List[Tri]:
+def initial_wheel(mode="sun", radius=240.0):
+    if mode not in ("sun", "star"):
+        raise ValueError("mode must be 'sun' or 'star'")
     if isinstance(radius, bool) or not math.isfinite(radius) or radius <= 0.0:
-        raise ValueError("radius must be finite > 0")
-    tris: List[Tri] = []
+        raise ValueError("radius must be positive finite")
+    tris = []
     for i in range(10):
         b = cmath.rect(radius, (2 * i - 1) * math.pi / 10.0)
         c = cmath.rect(radius, (2 * i + 1) * math.pi / 10.0)
         if i % 2 == 0:
             b, c = c, b
-        tris.append((0, 0j, b, c))
+        tris.append((0 if mode == "sun" else 1, 0j, b, c))
     return tris
 
 
-def inflate_once(tris: List[Tri]) -> List[Tri]:
-    out: List[Tri] = []
+def subdivide(tris):
+    out = []
     for color, a, b, c in tris:
         if color == 0:
             p = a + (b - a) / PHI
@@ -36,22 +35,25 @@ def inflate_once(tris: List[Tri]) -> List[Tri]:
     return out
 
 
-def generate_penrose(generations: int = 4, radius: float = 200.0) -> List[Tri]:
-    if isinstance(generations, bool) or not isinstance(generations, int) or not (0 <= generations <= 7):
-        raise ValueError("generations must be int in [0, 7]")
-    tris = initial_sun_wheel(radius)
+def generate_penrose(generations=4, mode="sun", radius=240.0):
+    if isinstance(generations, bool) or not isinstance(generations, int) or generations < 0 or generations > 7:
+        raise ValueError("generations must be integer in [0, 7]")
+    tris = initial_wheel(mode=mode, radius=radius)
     for _ in range(generations):
-        tris = inflate_once(tris)
+        tris = subdivide(tris)
     return tris
 
 
-def penrose_svg(generations: int = 3, radius: float = 200.0) -> str:
-    tris = generate_penrose(generations, radius)
-    s = radius * 2.2
-    ox = oy = s * 0.5
-    polys = []
-    for col, a, b, c in tris:
-        fill = "#38bdf8" if col == 0 else "#f472b6"
-        pts = f"{a.real + ox:.1f},{a.imag + oy:.1f} {b.real + ox:.1f},{b.imag + oy:.1f} {c.real + ox:.1f},{c.imag + oy:.1f}"
-        polys.append(f'<polygon points="{pts}" fill="{fill}" stroke="#0f172a" stroke-width="0.6"/>')
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{s:.0f}" height="{s:.0f}" viewBox="0 0 {s:.0f} {s:.0f}">' + "".join(polys) + "</svg>"
+def penrose_svg(generations=4, mode="sun", radius=240.0):
+    if isinstance(radius, bool) or not math.isfinite(radius) or radius < 1.0 or not math.isfinite(radius * 2.2):
+        raise ValueError("radius must be finite and >= 1.0 without SVG overflow")
+    tris = generate_penrose(generations=generations, mode=mode, radius=radius)
+    size = radius * 2.2
+    cx = size / 2.0
+    lines = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{size:.1f}" height="{size:.1f}" viewBox="0 0 {size:.1f} {size:.1f}">']
+    for color, a, b, c in tris:
+        fill = "#1f6feb" if color == 0 else "#f59e0b"
+        pts = f"{cx + a.real:.2f},{cx + a.imag:.2f} {cx + b.real:.2f},{cx + b.imag:.2f} {cx + c.real:.2f},{cx + c.imag:.2f}"
+        lines.append(f'<polygon points="{pts}" fill="{fill}" stroke="#0d1117" stroke-width="0.6"/>')
+    lines.append("</svg>")
+    return "\n".join(lines)

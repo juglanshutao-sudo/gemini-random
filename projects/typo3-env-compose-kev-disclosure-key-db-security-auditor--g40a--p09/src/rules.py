@@ -1,68 +1,82 @@
-from __future__ import annotations
-import os, re
-from urllib.parse import unquote
-from typing import List
-from engine import (
-    Finding, find_compose_file, parse_env_file, parse_compose_services,
-    load_service_env, resolve_var_ref, has_valid_secret_file,
-    is_target_service, parse_image_tag, semver_lt, is_weak_secret, is_public_port,
-)
+from pathlib import Path
+from typing import Any, Dict, List
+try:
+    from src.engine import (
+    parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
+    is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+    )
+except ImportError:
+    from engine import (
+        parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
+        is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+    )
 
-def _load_ctx(target_dir: str):
-    compose = find_compose_file(target_dir)
-    env_path = os.path.join(target_dir, ".env")
-    base_env = parse_env_file(env_path, ".env") if os.path.isfile(env_path) else {}
-    services = parse_compose_services(target_dir, compose) if compose else {}
-    return compose or "docker-compose.yml", base_env, services
+KEYWORDS = ("typo3",)
 
-TARGET_KEYWORD = "typo3"
 
-def _is_typo3_vulnerable(parsed):
-    maj, mino, pat, is_pre = parsed
-    if maj < 13:
+def _is_vulnerable_typo3(ver, is_pre):
+    if ver is None:
+        return False
+    major = ver[0]
+    if major < 13:
         return True
-    if maj == 13:
-        return semver_lt(parsed, (13, 4, 40))
-    if maj == 14:
-        return semver_lt(parsed, (14, 3, 12))
+    if major == 13:
+        return ver < (13, 4, 40) or (ver == (13, 4, 40) and is_pre)
+    if major == 14:
+        return ver < (14, 3, 12) or (ver == (14, 3, 12) and is_pre)
     return False
 
-def audit_directory(target_dir: str) -> List[Finding]:
-    findings: List[Finding] = []
-    cfile, base_env, services = _load_ctx(target_dir)
+
+def audit_directory(target_dir) -> List[Dict[str, Any]]:
+    target_dir = Path(target_dir)
+    findings: List[Dict[str, Any]] = []
+    base_env = parse_env_file(target_dir / ".env")
+    compose_path = target_dir / "docker-compose.yml"
+    services = parse_compose_file(compose_path)
+    rel_compose = "docker-compose.yml"
+
     for svc_name, svc in services.items():
-        img = resolve_var_ref(svc.get("image", ""), base_env)
-        if not is_target_service(svc_name, img, TARGET_KEYWORD):
+        img_raw = resolve_var_ref(svc.get("image") or "", base_env)
+        if not is_target_service(svc_name, img_raw, KEYWORDS):
             continue
-        svc_env = load_service_env(target_dir, base_env, svc)
-        line = svc.get("image_line", svc.get("line", 1))
-        tag, parsed = parse_image_tag(img)
-        if tag in ("latest", "") or (parsed is None and tag != "@sha256"):
-            findings.append(Finding("TYPO3-001", "HIGH", "Unpinned TYPO3 Image Tag",
-                f"Service '{svc_name}' uses unpinned image '{img}'.", cfile, line,
-                "Pin to TYPO3 >= 13.4.40 (LTS) or >= 14.3.12."))
-        elif parsed is not None and _is_typo3_vulnerable(parsed):
-            findings.append(Finding("TYPO3-002", "CRITICAL", "Vulnerable TYPO3 Version (CVE-2026-125160 CISA KEV)",
-                f"Service '{svc_name}' runs TYPO3 {tag}, actively exploited upload disclosure / XSS flaw.", cfile, line,
-                "Upgrade TYPO3 CMS to >= 13.4.40 LTS or >= 14.3.12."))
-        ek_raw, ef, el = svc_env.get("TYPO3_ENCRYPTION_KEY", ("", cfile, line))
-        ek_val = resolve_var_ref(ek_raw, svc_env)
-        if not has_valid_secret_file(svc_env, "TYPO3_ENCRYPTION_KEY_FILE"):
-            if not ek_val or is_weak_secret(ek_val, min_len=32):
-                findings.append(Finding("TYPO3-003", "HIGH", "Missing or Weak TYPO3_ENCRYPTION_KEY",
-                    f"Service '{svc_name}' lacks a 32+ char high-entropy TYPO3_ENCRYPTION_KEY.", ef, el,
-                    "Generate a 96-hex TYPO3_ENCRYPTION_KEY or mount TYPO3_ENCRYPTION_KEY_FILE."))
-        db_raw, df, dl = svc_env.get("TYPO3_DB_PASSWORD", svc_env.get("DB_PASSWORD", ("", cfile, line)))
-        db_val = resolve_var_ref(db_raw, svc_env)
-        if not has_valid_secret_file(svc_env, "TYPO3_DB_PASSWORD_FILE"):
-            if not db_val or is_weak_secret(db_val, min_len=16):
-                findings.append(Finding("TYPO3-004", "HIGH", "Weak or Unset TYPO3 DB Password",
-                    f"Service '{svc_name}' has weak/unset TYPO3_DB_PASSWORD.", df, dl,
-                    "Set a >=16-char high-entropy TYPO3_DB_PASSWORD or mount *_FILE."))
-        for pe in svc.get("ports", []):
-            pub = is_public_port(pe)
-            if pub:
-                findings.append(Finding("TYPO3-005", "MEDIUM", "TYPO3 Bound to Public Interface",
-                    f"Service '{svc_name}' exposes port '{pub}' on 0.0.0.0.", cfile, pe.get("line", line),
-                    "Bind to 127.0.0.1:<port>:<container_port> behind a reverse proxy."))
+        svc_env = dict(base_env)
+        for ef in svc.get("env_file", []):
+            svc_env.update(parse_env_file(target_dir / ef))
+        svc_env.update(svc.get("environment", {}))
+
+        tag, is_unpinned, is_digest = extract_version_tag(img_raw)
+        if img_raw and is_unpinned:
+            findings.append({"rule_id": "TYPO3-001", "severity": "HIGH", "file": rel_compose,
+                             "message": f"Service '{svc_name}' uses unpinned TYPO3 image '{img_raw}'."})
+        elif img_raw and not is_digest:
+            ver, is_pre = parse_semver_tuple(tag)
+            if _is_vulnerable_typo3(ver, is_pre):
+                findings.append({"rule_id": "TYPO3-002", "severity": "CRITICAL", "file": rel_compose,
+                                 "message": f"Service '{svc_name}' runs TYPO3 {tag} (vulnerable to CISA KEV CVE-2026-125160; upgrade to 13.4.40+ or 14.3.12+)."})
+
+        enc_file_ok = has_valid_secret_file(svc_env, ["TYPO3_ENCRYPTION_KEY_FILE", "TYPO3__SYS__encryptionKey_FILE"], base_env)
+        enc_key = svc_env.get("TYPO3_ENCRYPTION_KEY", svc_env.get("TYPO3__SYS__encryptionKey"))
+        if not enc_file_ok and is_weak_secret(enc_key, base_env):
+            findings.append({"rule_id": "TYPO3-003", "severity": "HIGH", "file": rel_compose,
+                             "message": f"Service '{svc_name}' has weak/unset TYPO3_ENCRYPTION_KEY."})
+
+        db_driver = resolve_var_ref(
+            svc_env.get("TYPO3_DB_DRIVER", svc_env.get("TYPO3__DB__Connections__Default__driver", "")), base_env
+        ).strip().lower()
+        db_host = resolve_var_ref(
+            svc_env.get("TYPO3_DB_HOST", svc_env.get("TYPO3__DB__Connections__Default__host", "")), base_env
+        ).strip()
+        is_pure_sqlite = ("sqlite" in db_driver) and not db_host
+        if not is_pure_sqlite:
+            db_file_ok = has_valid_secret_file(
+                svc_env, ["TYPO3_DB_PASSWORD_FILE", "DB_PASSWORD_FILE", "TYPO3__DB__Connections__Default__password_FILE"], base_env
+            )
+            db_pw = next((svc_env[k] for k in ("TYPO3_DB_PASSWORD", "TYPO3_DB_PASS", "TYPO3__DB__Connections__Default__password", "DB_PASSWORD") if k in svc_env), None)
+            if not db_file_ok and is_weak_secret(db_pw, base_env):
+                findings.append({"rule_id": "TYPO3-004", "severity": "HIGH", "file": rel_compose,
+                                 "message": f"Service '{svc_name}' has weak/unset TYPO3_DB_PASSWORD."})
+
+        if any(is_public_port_binding(p, base_env) for p in svc.get("ports", [])):
+            findings.append({"rule_id": "TYPO3-005", "severity": "MEDIUM", "file": rel_compose,
+                             "message": f"Service '{svc_name}' exposes TYPO3 port publicly (bind to 127.0.0.1 behind TLS reverse proxy)."})
     return findings

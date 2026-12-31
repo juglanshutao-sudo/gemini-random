@@ -1,130 +1,190 @@
-"""Single-threaded benchmark for P04 High-Order Numerical Quadrature."""
-from __future__ import annotations
-import gc, json, math, os, time
+import gc
+import json
+import math
+import os
+import random
+import time
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
 from quadrature import composite_simpson, romberg_quad, gauss_legendre_quad, clenshaw_curtis_quad
 
-METHODS = [
-    ("Composite Simpson", "#1f77b4", "o", composite_simpson),
-    ("Romberg", "#ff7f0e", "s", romberg_quad),
-    ("Gauss-Legendre", "#2ca02c", "^", gauss_legendre_quad),
-    ("Clenshaw-Curtis (FFT)", "#d62728", "D", clenshaw_curtis_quad),
-]
+for v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[v] = "1"
+
+ROOT = Path(__file__).resolve().parents[1]
+METHODS = ["Composite Simpson", "Romberg", "Gauss-Legendre", "Clenshaw-Curtis (FFT)"]
+COLORS = {
+    "Composite Simpson": "#1f77b4",
+    "Romberg": "#ff7f0e",
+    "Gauss-Legendre": "#2ca02c",
+    "Clenshaw-Curtis (FFT)": "#d62728",
+}
+MARKERS = {"Composite Simpson": "o", "Romberg": "s", "Gauss-Legendre": "^", "Clenshaw-Curtis (FFT)": "D"}
 
 
-def _timed(fn, f, a, b, n):
-    val = fn(f, a, b, n)
-    gc.collect(); gc.disable()
+def _time_fn(fn, batches=3):
+    gc.collect()
+    gc.disable()
     try:
-        t0 = time.perf_counter()
-        val = fn(f, a, b, n)
-        dt = time.perf_counter() - t0
-        reps = max(5, min(60, int(0.005 / max(dt, 1e-6))))
-        t1 = time.perf_counter()
-        for _ in range(reps):
-            val = fn(f, a, b, n)
-        ms = (time.perf_counter() - t1) * 1000.0 / reps
+        fn()
+        batch_times = []
+        for _ in range(batches):
+            t0 = time.perf_counter()
+            out = fn()
+            dt = time.perf_counter() - t0
+            reps = max(10, min(80, int(0.008 / max(dt, 1e-6))))
+            t1 = time.perf_counter()
+            for _ in range(reps):
+                out = fn()
+            batch_times.append((time.perf_counter() - t1) * 1000.0 / reps)
+        return out, float(np.median(batch_times))
     finally:
         gc.enable()
-    return val, ms
 
 
-def run_benchmark() -> dict:
-    seeds = [0, 1, 2, 3, 4]
+def run_benchmark():
     records = []
-    # Sweep 1: Runge peak 1 / (1 + 25*(x - shift)^2) on [-1, 1]
-    for n in [9, 17, 33, 65]:
-        for seed in seeds:
+    n_vals = [9, 17, 33, 65]
+    rng_order = random.Random(40)
+    # Sweep 1: Shifted Runge function 1 / (1 + 25*(x - s)^2) on [-1, 1]
+    for n in n_vals:
+        for seed in range(5):
             shift = -0.15 + 0.075 * seed
             f = lambda x, s=shift: 1.0 / (1.0 + 25.0 * (x - s) ** 2)
             exact = (math.atan(5.0 * (1.0 - shift)) - math.atan(5.0 * (-1.0 - shift))) / 5.0
-            for name, _, _, fn in METHODS:
-                val, ms = _timed(fn, f, -1.0, 1.0, n)
-                err = max(1e-16, abs(val - exact))
-                records.append({"sweep": "runge", "param": n, "seed": seed, "method": name, "abs_err": err, "time_ms": ms})
-    # Sweep 2: Oscillatory cos(k*x)*exp(0.3*x) on [-1, 1]
-    for n in [9, 17, 33, 65]:
-        for seed in seeds:
+            runners = [
+                ("Composite Simpson", lambda: composite_simpson(f, -1.0, 1.0, n)),
+                ("Romberg", lambda: romberg_quad(f, -1.0, 1.0, n)),
+                ("Gauss-Legendre", lambda: gauss_legendre_quad(f, -1.0, 1.0, n, use_cache=True)),
+                ("Clenshaw-Curtis (FFT)", lambda: clenshaw_curtis_quad(f, -1.0, 1.0, n)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                val, ms = _time_fn(fn)
+                records.append({
+                    "sweep": "runge", "n": n, "actual_n_evals": n, "seed": seed,
+                    "method": name, "abs_err": max(1e-16, abs(val - exact)), "ms": ms,
+                })
+
+    # Sweep 2: Oscillatory exp(x)*cos(k*x) on [-1, 1]
+    for n in n_vals:
+        for seed in range(5):
             k = 8.0 + 1.5 * seed
-            f = lambda x, kk=k: np.cos(kk * x) * np.exp(0.3 * x)
-            # Analytic integral of exp(c*x)*cos(k*x) = exp(c*x)*(c*cos(k*x)+k*sin(k*x))/(c^2+k^2)
-            c = 0.3
-            F = lambda x: math.exp(c * x) * (c * math.cos(k * x) + k * math.sin(k * x)) / (c * c + k * k)
+            f = lambda x, kk=k: np.exp(x) * np.cos(kk * x)
+            F = lambda x, kk=k: math.exp(x) * (math.cos(kk * x) + kk * math.sin(kk * x)) / (1.0 + kk * kk)
             exact = F(1.0) - F(-1.0)
-            for name, _, _, fn in METHODS:
-                val, ms = _timed(fn, f, -1.0, 1.0, n)
-                err = max(1e-16, abs(val - exact))
-                records.append({"sweep": "osc", "param": n, "seed": seed, "method": name, "abs_err": err, "time_ms": ms})
+            runners = [
+                ("Composite Simpson", lambda: composite_simpson(f, -1.0, 1.0, n)),
+                ("Romberg", lambda: romberg_quad(f, -1.0, 1.0, n)),
+                ("Gauss-Legendre", lambda: gauss_legendre_quad(f, -1.0, 1.0, n, use_cache=True)),
+                ("Clenshaw-Curtis (FFT)", lambda: clenshaw_curtis_quad(f, -1.0, 1.0, n)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                val, ms = _time_fn(fn)
+                records.append({
+                    "sweep": "osc", "n": n, "actual_n_evals": n, "seed": seed,
+                    "method": name, "abs_err": max(1e-16, abs(val - exact)), "ms": ms,
+                })
 
-    out_dir = Path(__file__).resolve().parent.parent
-    payload = {"meta": {"seeds": seeds, "threads": os.environ.get("OPENBLAS_NUM_THREADS", "1")}, "records": records}
-    (out_dir / "data/benchmark_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    plot_results(records, out_dir / "assets/benchmark.png")
-    return payload
-
-
-def _agg(records, sweep, method, metric):
-    params = sorted({r["param"] for r in records if r["sweep"] == sweep})
-    med, lo, hi = [], [], []
-    for p in params:
-        vals = [r[metric] for r in records if r["sweep"] == sweep and r["method"] == method and r["param"] == p]
-        q25, q50, q75 = np.percentile(vals, [25, 50, 75])
-        med.append(q50); lo.append(max(0.0, q50 - q25)); hi.append(max(0.0, q75 - q50))
-    return params, np.array(med), np.array([lo, hi])
+    (ROOT / "data").mkdir(exist_ok=True)
+    (ROOT / "data/benchmark_results.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+    plot_results(records)
 
 
-def plot_results(records, out_path: Path):
-    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
-    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.6), dpi=160)
-    fig.suptitle("Numerical Quadrature: Simpson vs Romberg vs Gauss-Legendre vs Clenshaw-Curtis (Median [Q25, Q75], 5 Seeds)", fontsize=10.6, fontweight="bold")
+def _stats(vals):
+    q25, med, q75 = np.percentile(vals, [25, 50, 75])
+    return float(med), float(max(0.0, med - q25)), float(max(0.0, q75 - med))
 
+
+def plot_results(records):
+    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.2), dpi=160)
+    fig.suptitle("Numerical Quadrature: Simpson vs Romberg vs Gauss-Legendre (Cached) vs Clenshaw-Curtis (Median [Q25, Q75], 5 Param Values)",
+                 fontsize=11.6, fontweight="bold", y=0.98)
+
+    ns = [9, 17, 33, 65]
+    # Panel A: Runge convergence
     ax = axes[0, 0]
-    for name, col, mk, _ in METHODS:
-        xs, y, err = _agg(records, "runge", name, "abs_err")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("A. Runge Peak Error vs Node Budget N")
-    ax.set_xlabel("Function Evaluations N"); ax.set_ylabel("Absolute Error (log, lower is better)")
-    ax.grid(alpha=0.25, which="both"); ax.legend(frameon=False, fontsize=8)
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for n in ns:
+            med, l, h = _stats([r["abs_err"] for r in records if r["sweep"] == "runge" and r["n"] == n and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ns, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m], capsize=3, lw=1.8)
+    ax.axhline(1e-15, ls=":", lw=1.0, color="0.45", label="float64 eps floor (~1e-15)")
+    ax.set_yscale("log")
+    ax.set_xticks(ns)
+    ax.set_title("A. Runge Function Convergence (5 Shifts)", fontweight="bold")
+    ax.set_xlabel("Function Evaluations (N)")
+    ax.set_ylabel("Absolute Error (Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(fontsize=7.8, loc="lower left")
 
+    # Panel B: Oscillatory convergence
     ax = axes[0, 1]
-    for name, col, mk, _ in METHODS:
-        xs, y, err = _agg(records, "osc", name, "abs_err")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("B. Oscillatory Integrand Error vs Node Budget N")
-    ax.set_xlabel("Function Evaluations N"); ax.set_ylabel("Absolute Error (log)")
-    ax.grid(alpha=0.25, which="both")
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for n in ns:
+            med, l, h = _stats([r["abs_err"] for r in records if r["sweep"] == "osc" and r["n"] == n and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ns, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m], capsize=3, lw=1.8)
+    ax.axhline(1e-15, ls=":", lw=1.0, color="0.45")
+    ax.set_yscale("log")
+    ax.set_xticks(ns)
+    ax.set_title("B. Oscillatory exp(x)cos(kx) Convergence (5 Frequencies)", fontweight="bold")
+    ax.set_xlabel("Function Evaluations (N)")
+    ax.set_ylabel("Absolute Error (Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
+    # Panel C: Runtime vs N
     ax = axes[1, 0]
-    for name, col, mk, _ in METHODS:
-        xs, y, err = _agg(records, "runge", name, "time_ms")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("C. Quadrature Runtime vs Node Budget N")
-    ax.set_xlabel("Function Evaluations N"); ax.set_ylabel("Runtime (ms, log scale)")
-    ax.grid(alpha=0.25, which="both")
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for n in ns:
+            med, l, h = _stats([r["ms"] for r in records if r["sweep"] == "runge" and r["n"] == n and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ns, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m], capsize=3, lw=1.8)
+    ax.set_yscale("log")
+    ax.set_xticks(ns)
+    ax.set_title("C. Evaluation Runtime vs Node Budget (ms, Log Scale)", fontweight="bold")
+    ax.set_xlabel("Function Evaluations (N)")
+    ax.set_ylabel("Runtime (ms)")
+    ax.grid(True, which="both", alpha=0.25)
 
+    # Panel D: Accuracy-Speed Pareto (Runge, N=65)
     ax = axes[1, 1]
-    offsets = {"Composite Simpson": (14, -18), "Romberg": (14, 14), "Gauss-Legendre": (-108, 16), "Clenshaw-Curtis (FFT)": (-124, -18)}
-    for name, col, mk, _ in METHODS:
-        sub = [r for r in records if r["sweep"] == "runge" and r["param"] == 33 and r["method"] == name]
-        ts, es = [r["time_ms"] for r in sub], [r["abs_err"] for r in sub]
-        ax.scatter(ts, es, color=col, marker=mk, alpha=0.55, s=36)
-        mx, my = float(np.median(ts)), float(np.median(es))
-        ax.scatter([mx], [my], color=col, marker=mk, s=90, edgecolor="black", lw=0.8, zorder=5)
-        ox, oy = offsets[name]
-        ax.annotate(name, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8, fontweight="bold", color=col,
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, alpha=0.7))
-    ax.set_xscale("log"); ax.set_yscale("log"); ax.margins(x=0.28, y=0.25)
-    ax.set_title("D. Accuracy-Speed Pareto (Runge Peak, N=33)")
-    ax.set_xlabel("Runtime (ms, log scale)"); ax.set_ylabel("Absolute Error (log)")
-    ax.grid(alpha=0.25, which="both")
+    offsets = {
+        "Composite Simpson": (14, 18, "left"),
+        "Romberg": (-14, 18, "right"),
+        "Gauss-Legendre": (14, 18, "left"),
+        "Clenshaw-Curtis (FFT)": (-14, -22, "right"),
+    }
+    for m in METHODS:
+        sub = [r for r in records if r["sweep"] == "runge" and r["n"] == 65 and r["method"] == m]
+        xs = [r["ms"] for r in sub]
+        ys = [r["abs_err"] for r in sub]
+        ax.scatter(xs, ys, color=COLORS[m], marker=MARKERS[m], alpha=0.45, s=42)
+        mx, my = float(np.median(xs)), float(np.median(ys))
+        ax.scatter([mx], [my], color=COLORS[m], marker=MARKERS[m], s=115, edgecolor="black", lw=0.9, zorder=5)
+        ox, oy, ha = offsets[m]
+        ax.annotate(m, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8.3,
+                    fontweight="bold", color=COLORS[m], ha=ha,
+                    arrowprops=dict(arrowstyle="-", color=COLORS[m], alpha=0.6, lw=0.8))
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.margins(x=0.32, y=0.30)
+    ax.set_title("D. Accuracy-Speed Pareto (Runge, N=65)", fontweight="bold")
+    ax.set_xlabel("Runtime (ms, Log Scale)")
+    ax.set_ylabel("Absolute Error (Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    fig.savefig(out_path, dpi=160); plt.close(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    (ROOT / "assets").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

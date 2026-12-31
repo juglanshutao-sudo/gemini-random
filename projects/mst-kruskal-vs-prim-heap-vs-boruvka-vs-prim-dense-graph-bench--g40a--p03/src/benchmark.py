@@ -1,134 +1,190 @@
-"""Single-threaded benchmark for P03 Minimum Spanning Tree Engines."""
-from __future__ import annotations
-import gc, json, os, time
+import gc
+import json
+import os
+import random
+import time
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-
+from matplotlib.ticker import FixedLocator, FixedFormatter, NullFormatter
 from mst_algorithms import make_connected_graph, mst_kruskal, mst_prim_heap, mst_boruvka, mst_prim_dense
 
-METHODS = [
-    ("Kruskal (DSU)", "#1f77b4", "o"),
-    ("Prim (Binary Heap)", "#ff7f0e", "s"),
-    ("Boruvka", "#2ca02c", "^"),
-    ("Prim (Dense O(V^2))", "#d62728", "D"),
-]
+for v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[v] = "1"
+
+ROOT = Path(__file__).resolve().parents[1]
+METHODS = ["Kruskal (DSU)", "Prim (Binary Heap)", "Boruvka", "Prim (Dense O(V^2))"]
+COLORS = {"Kruskal (DSU)": "#1f77b4", "Prim (Binary Heap)": "#ff7f0e", "Boruvka": "#2ca02c", "Prim (Dense O(V^2))": "#d62728"}
+MARKERS = {"Kruskal (DSU)": "o", "Prim (Binary Heap)": "s", "Boruvka": "^", "Prim (Dense O(V^2))": "D"}
 
 
-def _run(name, n, edges, adj):
-    def _call():
-        if name.startswith("Kruskal"):
-            return mst_kruskal(n, edges)
-        if name == "Prim (Binary Heap)":
-            return mst_prim_heap(n, adj)
-        if name == "Boruvka":
-            return mst_boruvka(n, edges)
-        return mst_prim_dense(n, adj)
-
-    w = _call()
-    gc.collect(); gc.disable()
+def _time_fn(fn, batches=3):
+    gc.collect()
+    gc.disable()
     try:
-        t0 = time.perf_counter()
-        w = _call()
-        dt = time.perf_counter() - t0
-        reps = max(2, min(15, int(0.006 / max(dt, 1e-6))))
-        t1 = time.perf_counter()
-        for _ in range(reps):
-            w = _call()
-        ms = (time.perf_counter() - t1) * 1000.0 / reps
+        fn()
+        batch_times = []
+        for _ in range(batches):
+            t0 = time.perf_counter()
+            out = fn()
+            dt = time.perf_counter() - t0
+            reps = max(1, min(12, int(0.015 / max(dt, 1e-6))))
+            t1 = time.perf_counter()
+            for _ in range(reps):
+                out = fn()
+            batch_times.append((time.perf_counter() - t1) * 1000.0 / reps)
+        return out, float(np.median(batch_times))
     finally:
         gc.enable()
-    return w, ms
 
 
-def run_benchmark() -> dict:
-    seeds = [0, 1, 2, 3, 4]
+def run_benchmark():
     records = []
-    # Sweep 1: Edge density at V=220
+    n_seeds = 5
+    rng_order = random.Random(40)
+    # Sweep 1: Sparse graphs (E ≈ 3V) scaling V
+    for n in [100, 250, 500, 800]:
+        dens = min(0.9, (3.0 * n) / (n * (n - 1) / 2.0))
+        for seed in range(n_seeds):
+            edges, adj = make_connected_graph(n, density=dens, seed=100 + seed)
+            runners = [
+                ("Kruskal (DSU)", lambda: mst_kruskal(n, edges)),
+                ("Prim (Binary Heap)", lambda: mst_prim_heap(n, adj)),
+                ("Boruvka", lambda: mst_boruvka(n, edges)),
+                ("Prim (Dense O(V^2))", lambda: mst_prim_dense(n, adj)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                w, ms = _time_fn(fn)
+                records.append({"sweep": "sparse_v", "v": n, "e": len(edges), "density": dens, "seed": seed, "method": name, "mst_weight": w, "ms": ms})
+
+    # Sweep 2: Density sweep at V=220
+    n = 220
     for dens in [0.03, 0.15, 0.45, 0.85]:
-        for seed in seeds:
-            n, edges, adj = make_connected_graph(220, density=dens, seed=100 + seed)
-            for name, _, _ in METHODS:
-                w, ms = _run(name, n, edges, adj)
-                records.append({"sweep": "density", "param": dens, "seed": seed, "method": name, "mst_weight": w, "edges": len(edges), "time_ms": ms})
-    # Sweep 2: Sparse graph size V (density = 6/V)
-    for V in [100, 250, 500, 800]:
-        for seed in seeds:
-            n, edges, adj = make_connected_graph(V, density=min(0.5, 6.0 / V), seed=200 + seed)
-            for name, _, _ in METHODS:
-                w, ms = _run(name, n, edges, adj)
-                records.append({"sweep": "sparse_v", "param": V, "seed": seed, "method": name, "mst_weight": w, "edges": len(edges), "time_ms": ms})
+        for seed in range(n_seeds):
+            edges, adj = make_connected_graph(n, density=dens, seed=200 + seed)
+            runners = [
+                ("Kruskal (DSU)", lambda: mst_kruskal(n, edges)),
+                ("Prim (Binary Heap)", lambda: mst_prim_heap(n, adj)),
+                ("Boruvka", lambda: mst_boruvka(n, edges)),
+                ("Prim (Dense O(V^2))", lambda: mst_prim_dense(n, adj)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                w, ms = _time_fn(fn)
+                records.append({"sweep": "density", "v": n, "e": len(edges), "density": dens, "seed": seed, "method": name, "mst_weight": w, "ms": ms})
 
-    out_dir = Path(__file__).resolve().parent.parent
-    payload = {"meta": {"seeds": seeds, "threads": os.environ.get("OPENBLAS_NUM_THREADS", "1")}, "records": records}
-    (out_dir / "data/benchmark_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    plot_results(records, out_dir / "assets/benchmark.png")
-    return payload
+    (ROOT / "data").mkdir(exist_ok=True)
+    (ROOT / "data/benchmark_results.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+    plot_results(records)
 
 
-def _agg(records, sweep, method, metric):
-    params = sorted({r["param"] for r in records if r["sweep"] == sweep})
-    med, lo, hi = [], [], []
-    for p in params:
-        vals = [r[metric] for r in records if r["sweep"] == sweep and r["method"] == method and r["param"] == p]
-        q25, q50, q75 = np.percentile(vals, [25, 50, 75])
-        med.append(q50); lo.append(q50 - q25); hi.append(q75 - q50)
-    return params, np.array(med), np.array([lo, hi])
+def _stats(vals):
+    q25, med, q75 = np.percentile(vals, [25, 50, 75])
+    return float(med), float(max(0.0, med - q25)), float(max(0.0, q75 - med))
 
 
-def plot_results(records, out_path: Path):
-    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
-    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.6), dpi=160)
-    fig.suptitle("Minimum Spanning Tree: Kruskal DSU vs Prim Heap vs Boruvka vs Prim Dense (Median [Q25, Q75], 5 Seeds)", fontsize=10.8, fontweight="bold")
+def plot_results(records):
+    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.2), dpi=160)
+    fig.suptitle("Minimum Spanning Tree Scaling: Kruskal vs Prim-Heap vs Boruvka vs Prim-Dense (Median [Q25, Q75], 5 Seeds)",
+                 fontsize=12.2, fontweight="bold", y=0.98)
 
+    # Panel A: Sparse V scaling
     ax = axes[0, 0]
-    for name, col, mk in METHODS:
-        xs, y, err = _agg(records, "density", name, "time_ms")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("A. Runtime vs Edge Density (V=220)")
-    ax.set_xlabel("Edge Density"); ax.set_ylabel("Runtime (ms, log scale)")
-    ax.grid(alpha=0.25, which="both"); ax.legend(frameon=False, fontsize=8)
+    vs = [100, 250, 500, 800]
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for v in vs:
+            med, l, h = _stats([r["ms"] for r in records if r["sweep"] == "sparse_v" and r["v"] == v and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(vs, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m], capsize=3, lw=1.8)
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(FixedLocator([0.1, 0.2, 0.5, 1, 2, 5, 10]))
+    ax.yaxis.set_major_formatter(FixedFormatter(["0.1", "0.2", "0.5", "1", "2", "5", "10"]))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.set_title("A. Sparse Graph Scaling (E ~ 3V)", fontweight="bold")
+    ax.set_xlabel("Vertices (V)")
+    ax.set_ylabel("Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(fontsize=8.2, loc="upper left")
 
+    # Panel B: Density sweep at V=220
     ax = axes[0, 1]
-    for name, col, mk in METHODS:
-        xs, y, err = _agg(records, "sparse_v", name, "time_ms")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("B. Sparse Graph Scaling (avg degree ~ 6)")
-    ax.set_xlabel("Vertices V"); ax.set_ylabel("Runtime (ms, log scale)")
-    ax.grid(alpha=0.25, which="both")
+    ds = [0.03, 0.15, 0.45, 0.85]
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for d in ds:
+            med, l, h = _stats([r["ms"] for r in records if r["sweep"] == "density" and r["density"] == d and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ds, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m], capsize=3, lw=1.8)
+    ax.set_yscale("log")
+    ax.set_title("B. Edge Density Sweep (V = 220)", fontweight="bold")
+    ax.set_xlabel("Graph Edge Density (E / E_max)")
+    ax.set_ylabel("Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
+    # Panel C: Sparse vs Dense Bar Chart (Median + IQR)
     ax = axes[1, 0]
-    names = [m[0] for m in METHODS]
-    sp = [np.median([r["time_ms"] for r in records if r["sweep"] == "sparse_v" and r["param"] == 800 and r["method"] == nm]) for nm in names]
-    dn = [np.median([r["time_ms"] for r in records if r["sweep"] == "density" and r["param"] == 0.85 and r["method"] == nm]) for nm in names]
-    x = np.arange(len(names))
-    ax.bar(x - 0.18, sp, width=0.35, label="Sparse (V=800)", color="#1f77b4")
-    ax.bar(x + 0.18, dn, width=0.35, label="Dense (V=220, d=0.85)", color="#ff7f0e")
-    ax.set_yscale("log"); ax.set_xticks(x); ax.set_xticklabels(names, rotation=12, fontsize=8)
-    ax.set_title("C. Sparse vs Dense Regime Crossover")
-    ax.set_ylabel("Runtime (ms, log scale)"); ax.grid(alpha=0.25, axis="y", which="both")
-    ax.legend(frameon=False, fontsize=8)
+    x = np.arange(len(METHODS))
+    w = 0.35
+    sp_m, sp_lo, sp_hi = [], [], []
+    dn_m, dn_lo, dn_hi = [], [], []
+    for m in METHODS:
+        sm, sl, sh = _stats([r["ms"] for r in records if r["sweep"] == "sparse_v" and r["v"] == 800 and r["method"] == m])
+        dm, dl, dh = _stats([r["ms"] for r in records if r["sweep"] == "density" and r["density"] == 0.85 and r["method"] == m])
+        sp_m.append(sm); sp_lo.append(sl); sp_hi.append(sh)
+        dn_m.append(dm); dn_lo.append(dl); dn_hi.append(dh)
+    ax.bar(x - w/2, sp_m, w, yerr=[sp_lo, sp_hi], capsize=3, label="Sparse V=800", color="#4e79a7")
+    ax.bar(x + w/2, dn_m, w, yerr=[dn_lo, dn_hi], capsize=3, label="Dense V=220 (0.85)", color="#e15759")
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(FixedLocator([0.5, 1, 2, 5, 10]))
+    ax.yaxis.set_major_formatter(FixedFormatter(["0.5", "1", "2", "5", "10"]))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.set_xticks(x)
+    ax.set_xticklabels(["Kruskal", "Prim-Heap", "Boruvka", "Prim-Dense"])
+    ax.set_title("C. Sparse vs Dense Runtime Comparison (Median + IQR)", fontweight="bold")
+    ax.set_ylabel("Runtime (ms, Log Scale)")
+    ax.legend(fontsize=8.2)
+    ax.grid(True, axis="y", which="both", alpha=0.25)
 
+    # Panel D: Sparse vs Dense Tradeoff Scatter
     ax = axes[1, 1]
-    offsets = {"Kruskal (DSU)": (14, 16), "Prim (Binary Heap)": (14, -18), "Boruvka": (-76, 16), "Prim (Dense O(V^2))": (-118, -18)}
-    for name, col, mk in METHODS:
-        xs_v = [r["time_ms"] for r in records if r["sweep"] == "sparse_v" and r["param"] == 800 and r["method"] == name]
-        ys_v = [r["time_ms"] for r in records if r["sweep"] == "density" and r["param"] == 0.85 and r["method"] == name]
-        ax.scatter(xs_v, ys_v, color=col, marker=mk, alpha=0.55, s=36)
-        mx, my = float(np.median(xs_v)), float(np.median(ys_v))
-        ax.scatter([mx], [my], color=col, marker=mk, s=90, edgecolor="black", lw=0.8, zorder=5)
-        ox, oy = offsets[name]
-        ax.annotate(name, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8, fontweight="bold", color=col,
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, alpha=0.7))
-    ax.set_xscale("log"); ax.set_yscale("log"); ax.margins(x=0.28, y=0.25)
-    ax.set_title("D. Sparse (V=800) vs Dense (V=220, d=0.85) Trade-off")
-    ax.set_xlabel("Sparse Runtime ms (log)"); ax.set_ylabel("Dense Runtime ms (log)")
-    ax.grid(alpha=0.25, which="both")
+    offsets = {
+        "Kruskal (DSU)": (-14, -22, "right"),
+        "Prim (Binary Heap)": (16, 20, "left"),
+        "Boruvka": (-14, 18, "right"),
+        "Prim (Dense O(V^2))": (-16, -20, "right"),
+    }
+    for m in METHODS:
+        xs = [r["ms"] for r in records if r["sweep"] == "sparse_v" and r["v"] == 800 and r["method"] == m]
+        ys = [r["ms"] for r in records if r["sweep"] == "density" and r["density"] == 0.85 and r["method"] == m]
+        ax.scatter(xs, ys, color=COLORS[m], marker=MARKERS[m], alpha=0.45, s=42)
+        mx, my = float(np.median(xs)), float(np.median(ys))
+        ax.scatter([mx], [my], color=COLORS[m], marker=MARKERS[m], s=115, edgecolor="black", lw=0.9, zorder=5)
+        ox, oy, ha = offsets[m]
+        ax.annotate(m, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8.3,
+                    fontweight="bold", color=COLORS[m], ha=ha,
+                    arrowprops=dict(arrowstyle="-", color=COLORS[m], alpha=0.6, lw=0.8))
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.xaxis.set_major_locator(FixedLocator([0.5, 1, 2, 5, 10, 20]))
+    ax.xaxis.set_major_formatter(FixedFormatter(["0.5", "1", "2", "5", "10", "20"]))
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.yaxis.set_major_locator(FixedLocator([1, 2, 3, 5, 10, 20]))
+    ax.yaxis.set_major_formatter(FixedFormatter(["1", "2", "3", "5", "10", "20"]))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.margins(x=0.32, y=0.30)
+    ax.set_title("D. Sparse (V=800) vs Dense (V=220, d=0.85) Tradeoff", fontweight="bold")
+    ax.set_xlabel("Sparse V=800 Runtime (ms, Log Scale)")
+    ax.set_ylabel("Dense V=220 Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    fig.savefig(out_path, dpi=160); plt.close(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    (ROOT / "assets").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

@@ -1,130 +1,184 @@
-"""Single-threaded benchmark for P02 2D Convex Hull Engines."""
-from __future__ import annotations
-import gc, json, os, time
+import gc
+import json
+import os
+import random
+import time
 from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.ticker import ScalarFormatter, NullFormatter
+from matplotlib.ticker import FixedLocator, FixedFormatter, NullFormatter
+from convex_hulls import make_point_cloud, andrew_monotone, graham_scan, jarvis_march, quickhull
 
-from convex_hulls import make_point_cloud, graham_scan, andrew_monotone_chain, jarvis_march, quickhull, hull_area
+for v in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
+    os.environ[v] = "1"
 
-METHODS = [
-    ("Andrew Monotone", "#1f77b4", "o", andrew_monotone_chain),
-    ("Graham Scan", "#ff7f0e", "s", graham_scan),
-    ("Quickhull", "#2ca02c", "^", quickhull),
-    ("Jarvis March", "#d62728", "D", jarvis_march),
-]
+ROOT = Path(__file__).resolve().parents[1]
+METHODS = ["Andrew Monotone", "Graham Scan", "Quickhull", "Jarvis March"]
+COLORS = {"Andrew Monotone": "#1f77b4", "Graham Scan": "#ff7f0e", "Quickhull": "#2ca02c", "Jarvis March": "#d62728"}
+MARKERS = {"Andrew Monotone": "o", "Graham Scan": "s", "Quickhull": "^", "Jarvis March": "D"}
+LINESTYLES = {"Andrew Monotone": "--", "Graham Scan": "-", "Quickhull": "-", "Jarvis March": "-."}
 
 
-def _timed(fn, pts):
-    h = fn(pts)
-    gc.collect(); gc.disable()
+def _time_fn(fn, batches=3):
+    gc.collect()
+    gc.disable()
     try:
-        t0 = time.perf_counter()
-        h = fn(pts)
-        dt = time.perf_counter() - t0
-        reps = max(2, min(20, int(0.006 / max(dt, 1e-6))))
-        t1 = time.perf_counter()
-        for _ in range(reps):
-            h = fn(pts)
-        ms = (time.perf_counter() - t1) * 1000.0 / reps
+        fn()
+        batch_times = []
+        for _ in range(batches):
+            t0 = time.perf_counter()
+            out = fn()
+            dt = time.perf_counter() - t0
+            reps = max(1, min(16, int(0.015 / max(dt, 1e-6))))
+            t1 = time.perf_counter()
+            for _ in range(reps):
+                out = fn()
+            batch_times.append((time.perf_counter() - t1) * 1000.0 / reps)
+        return out, float(np.median(batch_times))
     finally:
         gc.enable()
-    return h, ms
 
 
-def run_benchmark() -> dict:
-    seeds = [0, 1, 2, 3, 4]
+def run_benchmark():
     records = []
-    # Sweep 1: Uniform Disk N (output size h ~ N^(1/3))
-    for n in [250, 750, 1500, 3000]:
-        for seed in seeds:
-            pts = make_point_cloud(n, "disk", seed=100 + seed)
-            for name, _, _, fn in METHODS:
-                h, ms = _timed(fn, pts)
-                records.append({"sweep": "disk", "param": n, "seed": seed, "method": name, "h_size": len(h), "area": hull_area(h), "time_ms": ms})
-    # Sweep 2: Circle Boundary N (worst-case h = N for Jarvis O(N^2))
-    for n in [100, 250, 500, 900]:
-        for seed in seeds:
-            pts = make_point_cloud(n, "circle", seed=200 + seed)
-            for name, _, _, fn in METHODS:
-                h, ms = _timed(fn, pts)
-                records.append({"sweep": "circle", "param": n, "seed": seed, "method": name, "h_size": len(h), "area": hull_area(h), "time_ms": ms})
+    n_seeds = 5
+    rng_order = random.Random(40)
+    for n in [300, 800, 1500, 3000]:
+        for seed in range(n_seeds):
+            pts = make_point_cloud(n, dist="disk", seed=100 + seed)
+            runners = [
+                ("Andrew Monotone", lambda: andrew_monotone(pts)),
+                ("Graham Scan", lambda: graham_scan(pts)),
+                ("Quickhull", lambda: quickhull(pts)),
+                ("Jarvis March", lambda: jarvis_march(pts)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                hull, ms = _time_fn(fn)
+                records.append({"sweep": "disk", "n": n, "seed": seed, "method": name, "h_size": len(hull), "ms": ms})
 
-    out_dir = Path(__file__).resolve().parent.parent
-    payload = {"meta": {"seeds": seeds, "threads": os.environ.get("OPENBLAS_NUM_THREADS", "1")}, "records": records}
-    (out_dir / "data/benchmark_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    plot_results(records, out_dir / "assets/benchmark.png")
-    return payload
+    for n in [150, 350, 600, 900]:
+        for seed in range(n_seeds):
+            pts = make_point_cloud(n, dist="circle", seed=200 + seed)
+            runners = [
+                ("Andrew Monotone", lambda: andrew_monotone(pts)),
+                ("Graham Scan", lambda: graham_scan(pts)),
+                ("Quickhull", lambda: quickhull(pts)),
+                ("Jarvis March", lambda: jarvis_march(pts)),
+            ]
+            rng_order.shuffle(runners)
+            for name, fn in runners:
+                hull, ms = _time_fn(fn)
+                records.append({"sweep": "circle", "n": n, "seed": seed, "method": name, "h_size": len(hull), "ms": ms})
+
+    (ROOT / "data").mkdir(exist_ok=True)
+    (ROOT / "data/benchmark_results.json").write_text(json.dumps(records, indent=2), encoding="utf-8")
+    plot_results(records)
 
 
-def _agg(records, sweep, method, metric):
-    params = sorted({r["param"] for r in records if r["sweep"] == sweep})
-    med, lo, hi = [], [], []
-    for p in params:
-        vals = [r[metric] for r in records if r["sweep"] == sweep and r["method"] == method and r["param"] == p]
-        q25, q50, q75 = np.percentile(vals, [25, 50, 75])
-        med.append(q50); lo.append(q50 - q25); hi.append(q75 - q50)
-    return params, np.array(med), np.array([lo, hi])
+def _stats(vals):
+    q25, med, q75 = np.percentile(vals, [25, 50, 75])
+    return float(med), float(max(0.0, med - q25)), float(max(0.0, q75 - med))
 
 
-def plot_results(records, out_path: Path):
-    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
-    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.6), dpi=160)
-    fig.suptitle("2D Convex Hull: Andrew Monotone vs Graham Scan vs Quickhull vs Jarvis March (Median [Q25, Q75], 5 Seeds)", fontsize=10.8, fontweight="bold")
+def plot_results(records):
+    fig, axes = plt.subplots(2, 2, figsize=(13.0, 9.2), dpi=160)
+    fig.suptitle("2D Convex Hull Scaling: Andrew Monotone vs Graham Scan vs Quickhull vs Jarvis March (Median [Q25, Q75], 5 Seeds)",
+                 fontsize=12.2, fontweight="bold", y=0.98)
 
+    # Panel A: Uniform Disk
     ax = axes[0, 0]
-    for name, col, mk, _ in METHODS:
-        xs, y, err = _agg(records, "disk", name, "time_ms")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("A. Uniform Disk Runtime (Small Output h ~ N^1/3)")
-    ax.set_xlabel("Number of Points N"); ax.set_ylabel("Runtime (ms, log scale)")
-    ax.grid(alpha=0.25, which="both"); ax.legend(frameon=False, fontsize=8)
+    ns_d = [300, 800, 1500, 3000]
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for n in ns_d:
+            med, l, h = _stats([r["ms"] for r in records if r["sweep"] == "disk" and r["n"] == n and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ns_d, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m],
+                    ls=LINESTYLES[m], capsize=3, lw=1.8, zorder=4 if m == "Andrew Monotone" else 3)
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(FixedLocator([0.1, 0.2, 0.5, 1, 2, 5, 10, 20]))
+    ax.yaxis.set_major_formatter(FixedFormatter(["0.1", "0.2", "0.5", "1", "2", "5", "10", "20"]))
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.set_title("A. Uniform Disk (Small Hull h ~ N^(1/3))", fontweight="bold")
+    ax.set_xlabel("Input Points (N)")
+    ax.set_ylabel("Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
+    ax.legend(fontsize=8.2, loc="upper left")
 
+    # Panel B: Circle Boundary
     ax = axes[0, 1]
-    for name, col, mk, _ in METHODS:
-        xs, y, err = _agg(records, "circle", name, "time_ms")
-        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
-    ax.set_yscale("log"); ax.set_title("B. Circle Boundary Runtime (Worst-Case h = N)")
-    ax.set_xlabel("Number of Points N"); ax.set_ylabel("Runtime (ms, log scale)")
-    ax.grid(alpha=0.25, which="both")
+    ns_c = [150, 350, 600, 900]
+    for m in METHODS:
+        meds, lo, hi = [], [], []
+        for n in ns_c:
+            med, l, h = _stats([r["ms"] for r in records if r["sweep"] == "circle" and r["n"] == n and r["method"] == m])
+            meds.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(ns_c, meds, yerr=[lo, hi], label=m, color=COLORS[m], marker=MARKERS[m],
+                    ls=LINESTYLES[m], capsize=3, lw=1.8, zorder=4 if m == "Andrew Monotone" else 3)
+    ax.set_yscale("log")
+    ax.set_title("B. Circle Boundary (All Points on Hull, h = N)", fontweight="bold")
+    ax.set_xlabel("Input Points (N)")
+    ax.set_ylabel("Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
-    # Panel C: Disk speedup vs Andrew Monotone at N=3000
+    # Panel C: Relative Speedup vs Andrew Monotone (Median)
     ax = axes[1, 0]
-    base_d = np.median([r["time_ms"] for r in records if r["sweep"] == "disk" and r["param"] == 3000 and r["method"] == "Andrew Monotone"])
-    base_c = np.median([r["time_ms"] for r in records if r["sweep"] == "circle" and r["param"] == 900 and r["method"] == "Andrew Monotone"])
-    names = [m[0] for m in METHODS]
-    d_vals = [np.median([r["time_ms"] for r in records if r["sweep"] == "disk" and r["param"] == 3000 and r["method"] == nm]) / base_d for nm in names]
-    c_vals = [np.median([r["time_ms"] for r in records if r["sweep"] == "circle" and r["param"] == 900 and r["method"] == nm]) / base_c for nm in names]
-    x = np.arange(len(names))
-    ax.bar(x - 0.18, d_vals, width=0.35, label="Disk (N=3000, h<<N)", color="#1f77b4")
-    ax.bar(x + 0.18, c_vals, width=0.35, label="Circle (N=900, h=N)", color="#ff7f0e")
-    ax.set_yscale("log"); ax.set_xticks(x); ax.set_xticklabels(names, rotation=12, fontsize=8)
-    ax.set_title("C. Relative Latency vs Andrew Monotone (Lower is Faster)")
-    ax.set_ylabel("Relative Runtime (x Andrew, log)"); ax.grid(alpha=0.25, axis="y", which="both")
-    ax.legend(frameon=False, fontsize=8)
+    x = np.arange(len(METHODS))
+    w = 0.35
+    base_d = float(np.median([r["ms"] for r in records if r["sweep"] == "disk" and r["n"] == 3000 and r["method"] == "Andrew Monotone"]))
+    base_c = float(np.median([r["ms"] for r in records if r["sweep"] == "circle" and r["n"] == 900 and r["method"] == "Andrew Monotone"]))
+    rd = [float(np.median([r["ms"] for r in records if r["sweep"] == "disk" and r["n"] == 3000 and r["method"] == m])) / base_d for m in METHODS]
+    rc = [float(np.median([r["ms"] for r in records if r["sweep"] == "circle" and r["n"] == 900 and r["method"] == m])) / base_c for m in METHODS]
+    b1 = ax.bar(x - w/2, rd, w, label="Disk N=3000", color="#4e79a7")
+    b2 = ax.bar(x + w/2, rc, w, label="Circle N=900", color="#e15759")
+    ax.axhline(1.0, ls="--", lw=0.9, color="0.45", zorder=0)
+    ax.set_yscale("log")
+    ax.set_ylim(0.5, 350)
+    ax.bar_label(b1, fmt="%.1fx", fontsize=7.5, padding=2)
+    ax.bar_label(b2, fmt="%.1fx", fontsize=7.5, padding=2)
+    ax.set_xticks(x)
+    ax.set_xticklabels(["Andrew", "Graham", "Quickhull", "Jarvis"])
+    ax.set_title("C. Median Slowdown Ratio vs Andrew Monotone (Lower Better)", fontweight="bold")
+    ax.set_ylabel("Relative Runtime (x, Log Scale)")
+    ax.legend(fontsize=8.2)
+    ax.grid(True, axis="y", which="both", alpha=0.25)
 
-    # Panel D: Disk (N=3000) vs Circle (N=900) Scatter
+    # Panel D: Disk vs Circle Runtime Tradeoff
     ax = axes[1, 1]
-    offsets = {"Andrew Monotone": (14, -18), "Graham Scan": (14, 14), "Quickhull": (-86, 16), "Jarvis March": (-96, -18)}
-    for name, col, mk, _ in METHODS:
-        xd = [r["time_ms"] for r in records if r["sweep"] == "disk" and r["param"] == 3000 and r["method"] == name]
-        yc = [r["time_ms"] for r in records if r["sweep"] == "circle" and r["param"] == 900 and r["method"] == name]
-        ax.scatter(xd, yc, color=col, marker=mk, alpha=0.55, s=36)
+    offsets = {
+        "Andrew Monotone": (14, -18),
+        "Graham Scan": (14, 14),
+        "Quickhull": (14, 14),
+        "Jarvis March": (-96, -18),
+    }
+    for m in METHODS:
+        xd = [r["ms"] for r in records if r["sweep"] == "disk" and r["n"] == 3000 and r["method"] == m]
+        yc = [r["ms"] for r in records if r["sweep"] == "circle" and r["n"] == 900 and r["method"] == m]
+        ax.scatter(xd, yc, color=COLORS[m], marker=MARKERS[m], alpha=0.45, s=42)
         mx, my = float(np.median(xd)), float(np.median(yc))
-        ax.scatter([mx], [my], color=col, marker=mk, s=90, edgecolor="black", lw=0.8, zorder=5)
-        ox, oy = offsets[name]
-        ax.annotate(name, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8, fontweight="bold", color=col,
-                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, alpha=0.7))
-    ax.set_xscale("log"); ax.set_yscale("log"); ax.margins(x=0.28, y=0.25)
-    ax.set_title("D. Output-Sensitivity Trade-off (Disk N=3000 vs Circle N=900)")
-    ax.set_xlabel("Disk Runtime ms (log)"); ax.set_ylabel("Circle Runtime ms (log)")
-    ax.grid(alpha=0.25, which="both")
+        ax.scatter([mx], [my], color=COLORS[m], marker=MARKERS[m], s=115, edgecolor="black", lw=0.9, zorder=5)
+        ox, oy = offsets[m]
+        ax.annotate(m, (mx, my), xytext=(ox, oy), textcoords="offset points", fontsize=8.3,
+                    fontweight="bold", color=COLORS[m],
+                    arrowprops=dict(arrowstyle="-", color=COLORS[m], alpha=0.6, lw=0.8))
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.xaxis.set_major_locator(FixedLocator([1, 2, 3, 5, 10, 20]))
+    ax.xaxis.set_major_formatter(FixedFormatter(["1", "2", "3", "5", "10", "20"]))
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.margins(x=0.30, y=0.28)
+    ax.set_title("D. Disk (N=3000) vs Circle (N=900) Runtime Tradeoff", fontweight="bold")
+    ax.set_xlabel("Disk N=3000 Runtime (ms, Log Scale)")
+    ax.set_ylabel("Circle N=900 Runtime (ms, Log Scale)")
+    ax.grid(True, which="both", alpha=0.25)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.96])
-    fig.savefig(out_path, dpi=160); plt.close(fig)
+    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    (ROOT / "assets").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
+    plt.close(fig)
 
 
 if __name__ == "__main__":

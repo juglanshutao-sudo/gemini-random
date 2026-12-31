@@ -1,119 +1,175 @@
-"""2D Convex Hull Engines: Graham Scan, Andrew Monotone Chain, Jarvis March, Quickhull."""
-from __future__ import annotations
 import math
-from typing import List, Tuple
 import numpy as np
 
-Pt = Tuple[float, float]
 
-
-def _cross(o: Pt, a: Pt, b: Pt) -> float:
+def _cross(o, a, b):
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
-def make_point_cloud(n: int, dist: str = "disk", seed: int = 0) -> List[Pt]:
-    rng = np.random.default_rng(int(seed))
+def _canonicalize_hull(hull):
+    if len(hull) <= 1:
+        return list(hull)
+    if len(hull) == 2:
+        return sorted(hull)
+    # Ensure CCW orientation
+    area2 = sum(
+        hull[i][0] * hull[(i + 1) % len(hull)][1] - hull[(i + 1) % len(hull)][0] * hull[i][1]
+        for i in range(len(hull))
+    )
+    if area2 < 0.0:
+        hull = list(reversed(hull))
+    # Rotate so lex-min (x, y) is first
+    start = min(range(len(hull)), key=lambda i: hull[i])
+    return hull[start:] + hull[:start]
+
+
+def make_point_cloud(n, dist="disk", seed=0):
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError("n must be an integer >= 0")
+    if dist not in ("disk", "circle", "gaussian"):
+        raise ValueError(f"Unknown distribution: {dist}")
+    rng = np.random.default_rng(seed)
     if dist == "disk":
-        ang = rng.uniform(0.0, 2.0 * np.pi, size=n)
-        rad = np.sqrt(rng.uniform(0.0, 1.0, size=n))
+        ang = rng.uniform(0.0, 2.0 * np.pi, n)
+        rad = np.sqrt(rng.uniform(0.0, 1.0, n))
         return list(zip((rad * np.cos(ang)).tolist(), (rad * np.sin(ang)).tolist()))
     if dist == "circle":
-        ang = rng.uniform(0.0, 2.0 * np.pi, size=n)
+        ang = rng.uniform(0.0, 2.0 * np.pi, n)
         return list(zip(np.cos(ang).tolist(), np.sin(ang).tolist()))
-    pts = rng.normal(0.0, 1.0, size=(n, 2))
-    return [(float(x), float(y)) for x, y in pts]
+    xs = rng.standard_normal(n).tolist()
+    ys = rng.standard_normal(n).tolist()
+    return list(zip(xs, ys))
 
 
-def andrew_monotone_chain(pts: List[Pt]) -> List[Pt]:
-    sp = sorted(set(pts))
-    if len(sp) <= 2:
-        return sp
-    lower: List[Pt] = []
-    for p in sp:
+def andrew_monotone(pts):
+    pts = sorted(set(pts))
+    if len(pts) <= 1:
+        return pts
+    lower = []
+    for p in pts:
         while len(lower) >= 2 and _cross(lower[-2], lower[-1], p) <= 0.0:
             lower.pop()
         lower.append(p)
-    upper: List[Pt] = []
-    for p in reversed(sp):
+    upper = []
+    for p in reversed(pts):
         while len(upper) >= 2 and _cross(upper[-2], upper[-1], p) <= 0.0:
             upper.pop()
         upper.append(p)
-    return lower[:-1] + upper[:-1]
+    return _canonicalize_hull(lower[:-1] + upper[:-1])
 
 
-def graham_scan(pts: List[Pt]) -> List[Pt]:
-    uniq = list(set(pts))
-    if len(uniq) <= 2:
-        return sorted(uniq)
-    pivot = min(uniq, key=lambda p: (p[1], p[0]))
-    px, py = pivot
-    rest = [p for p in uniq if p != pivot]
-    rest.sort(key=lambda p: (math.atan2(p[1] - py, p[0] - px), (p[0] - px) ** 2 + (p[1] - py) ** 2))
-    hull = [pivot]
+def graham_scan(pts):
+    pts = list(set(pts))
+    if len(pts) <= 1:
+        return pts
+    p0 = min(pts, key=lambda p: (p[1], p[0]))
+    rest = [p for p in pts if p != p0]
+    rest.sort(key=lambda p: (math.atan2(p[1] - p0[1], p[0] - p0[0]), (p[0] - p0[0])**2 + (p[1] - p0[1])**2))
+    hull = [p0]
     for p in rest:
         while len(hull) >= 2 and _cross(hull[-2], hull[-1], p) <= 0.0:
             hull.pop()
         hull.append(p)
-    return hull
+    return _canonicalize_hull(hull)
 
 
-def jarvis_march(pts: List[Pt]) -> List[Pt]:
-    uniq = list(set(pts))
-    if len(uniq) <= 2:
-        return sorted(uniq)
-    start = min(uniq, key=lambda p: (p[0], p[1]))
-    hull: List[Pt] = []
-    cur = start
+def jarvis_march(pts):
+    pts = list(set(pts))
+    n = len(pts)
+    if n <= 1:
+        return pts
+    start = min(pts, key=lambda p: (p[0], p[1]))
+    hull = []
+    curr = start
     while True:
-        hull.append(cur)
-        nxt = uniq[0] if uniq[0] != cur else uniq[1]
-        for cand in uniq:
-            if cand == cur or cand == nxt:
+        hull.append(curr)
+        nxt = pts[0] if pts[0] != curr else pts[1]
+        for cand in pts:
+            if cand == curr or cand == nxt:
                 continue
-            cr = _cross(cur, nxt, cand)
-            if cr < 0.0:
+            c = _cross(curr, nxt, cand)
+            if c > 0.0:
                 nxt = cand
-            elif cr == 0.0:
-                d_cand = (cand[0] - cur[0]) ** 2 + (cand[1] - cur[1]) ** 2
-                d_nxt = (nxt[0] - cur[0]) ** 2 + (nxt[1] - cur[1]) ** 2
+            elif c == 0.0:
+                d_nxt = (nxt[0] - curr[0])**2 + (nxt[1] - curr[1])**2
+                d_cand = (cand[0] - curr[0])**2 + (cand[1] - curr[1])**2
                 if d_cand > d_nxt:
                     nxt = cand
-        cur = nxt
-        if cur == start or len(hull) > len(uniq):
+        curr = nxt
+        if curr == start or len(hull) > n:
             break
-    return hull
+    return _canonicalize_hull(hull)
 
 
-def quickhull(pts: List[Pt]) -> List[Pt]:
-    uniq = list(set(pts))
-    if len(uniq) <= 2:
-        return sorted(uniq)
-    left = min(uniq, key=lambda p: (p[0], p[1]))
-    right = max(uniq, key=lambda p: (p[0], p[1]))
+def quickhull(pts):
+    pts = list(set(pts))
+    if len(pts) <= 2:
+        return _canonicalize_hull(pts)
+    left = min(pts, key=lambda p: (p[0], p[1]))
+    right = max(pts, key=lambda p: (p[0], p[1]))
 
-    def _build(a: Pt, b: Pt, subset: List[Pt]) -> List[Pt]:
-        if not subset:
-            return []
-        best_p = max(subset, key=lambda p: _cross(a, b, p))
-        s1 = [p for p in subset if _cross(a, best_p, p) > 0.0]
-        s2 = [p for p in subset if _cross(best_p, b, p) > 0.0]
-        return _build(a, best_p, s1) + [best_p] + _build(best_p, b, s2)
+    def _build_iter(a, b, subset):
+        # Iterative Quickhull with single-pass farthest point + partition
+        res = []
+        stack = [(a, b, subset)]
+        while stack:
+            pa, pb, sub = stack.pop()
+            if not sub:
+                continue
+            if len(sub) == 1:
+                res.append(sub[0])
+                continue
+            ax, ay = pa
+            bx, by = pb
+            dx, dy = bx - ax, by - ay
+            far = None
+            best_c = -1.0
+            for p in sub:
+                c = dx * (p[1] - ay) - dy * (p[0] - ax)
+                if c > best_c:
+                    best_c = c
+                    far = p
+            fx, fy = far
+            s1, s2 = [], []
+            d1x, d1y = fx - ax, fy - ay
+            d2x, d2y = bx - fx, by - fy
+            for p in sub:
+                if p == far:
+                    continue
+                if d1x * (p[1] - ay) - d1y * (p[0] - ax) > 0.0:
+                    s1.append(p)
+                elif d2x * (p[1] - fy) - d2y * (p[0] - fx) > 0.0:
+                    s2.append(p)
+            stack.append((far, pb, s2))
+            stack.append((pa, far, [far]))
+            stack.append((pa, far, s1))
+        return res
 
-    above = [p for p in uniq if _cross(left, right, p) > 0.0]
-    below = [p for p in uniq if _cross(right, left, p) > 0.0]
-    upper = [left] + _build(left, right, above)
-    lower = [right] + _build(right, left, below)
-    # Return CCW order
-    return list(reversed(upper + lower))
+    above, below = [], []
+    lx, ly = left
+    rx, ry = right
+    dx, dy = rx - lx, ry - ly
+    for p in pts:
+        if p == left or p == right:
+            continue
+        c = dx * (p[1] - ly) - dy * (p[0] - lx)
+        if c > 0.0:
+            above.append(p)
+        elif c < 0.0:
+            below.append(p)
+    upper = [left] + _build_iter(left, right, above)
+    lower = [right] + _build_iter(right, left, below)
+    return _canonicalize_hull(upper + lower)
 
 
-def hull_area(hull: List[Pt]) -> float:
-    m = len(hull)
-    if m < 3:
+def hull_area(hull):
+    if len(hull) < 3:
         return 0.0
     s = 0.0
-    for i in range(m):
+    for i in range(len(hull)):
         x1, y1 = hull[i]
-        x2, y2 = hull[(i + 1) % m]
+        x2, y2 = hull[(i + 1) % len(hull)]
         s += x1 * y2 - x2 * y1
     return abs(s) * 0.5
+
+andrew_monotone_chain = andrew_monotone

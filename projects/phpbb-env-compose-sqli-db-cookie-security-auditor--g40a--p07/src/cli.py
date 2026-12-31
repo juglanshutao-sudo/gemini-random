@@ -18,7 +18,7 @@ def main():
         print(json.dumps(to_sarif("phpbb-security-auditor", findings), indent=2))
     else:
         for f in findings:
-            print(f"[{f.severity}] {f.rule_id} {f.file}:{f.line} - {f.title}: {f.message}")
+            print(f"[{f['severity']}] {f['rule_id']} {f['file']} - {f['message']}")
         if not findings:
             print("OK: 0 security findings.")
     if should_fail(findings, args.fail_on):

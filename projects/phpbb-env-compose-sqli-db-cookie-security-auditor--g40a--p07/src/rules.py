@@ -1,59 +1,66 @@
-from __future__ import annotations
-import os, re
-from urllib.parse import unquote
-from typing import List
-from engine import (
-    Finding, find_compose_file, parse_env_file, parse_compose_services,
-    load_service_env, resolve_var_ref, has_valid_secret_file,
-    is_target_service, parse_image_tag, semver_lt, is_weak_secret, is_public_port,
-)
+from pathlib import Path
+from typing import Any, Dict, List
+try:
+    from src.engine import (
+    parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
+    is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+    )
+except ImportError:
+    from engine import (
+        parse_env_file, parse_compose_file, resolve_var_ref, has_valid_secret_file,
+        is_target_service, extract_version_tag, parse_semver_tuple, is_public_port_binding, is_weak_secret,
+    )
 
-def _load_ctx(target_dir: str):
-    compose = find_compose_file(target_dir)
-    env_path = os.path.join(target_dir, ".env")
-    base_env = parse_env_file(env_path, ".env") if os.path.isfile(env_path) else {}
-    services = parse_compose_services(target_dir, compose) if compose else {}
-    return compose or "docker-compose.yml", base_env, services
+KEYWORDS = ("phpbb",)
 
-FIXED_VERSION = (3, 3, 11)
-TARGET_KEYWORD = "phpbb"
 
-def audit_directory(target_dir: str) -> List[Finding]:
-    findings: List[Finding] = []
-    cfile, base_env, services = _load_ctx(target_dir)
+def audit_directory(target_dir) -> List[Dict[str, Any]]:
+    target_dir = Path(target_dir)
+    findings: List[Dict[str, Any]] = []
+    base_env = parse_env_file(target_dir / ".env")
+    compose_path = target_dir / "docker-compose.yml"
+    services = parse_compose_file(compose_path)
+    rel_compose = "docker-compose.yml"
+
     for svc_name, svc in services.items():
-        img = resolve_var_ref(svc.get("image", ""), base_env)
-        if not is_target_service(svc_name, img, TARGET_KEYWORD):
+        img_raw = resolve_var_ref(svc.get("image") or "", base_env)
+        if not is_target_service(svc_name, img_raw, KEYWORDS):
             continue
-        svc_env = load_service_env(target_dir, base_env, svc)
-        line = svc.get("image_line", svc.get("line", 1))
-        tag, parsed = parse_image_tag(img)
-        if tag in ("latest", "") or (parsed is None and tag != "@sha256"):
-            findings.append(Finding("PHPBB-001", "HIGH", "Unpinned phpBB Image Tag",
-                f"Service '{svc_name}' uses unpinned image '{img}'.", cfile, line,
-                "Pin to phpBB >= 3.3.11."))
-        elif parsed is not None and semver_lt(parsed, FIXED_VERSION):
-            findings.append(Finding("PHPBB-002", "CRITICAL", "Vulnerable phpBB Version (CVE-2026-48613)",
-                f"Service '{svc_name}' runs phpBB {tag} (< 3.3.11), vulnerable to profile migration SQL injection.", cfile, line,
-                "Upgrade phpBB image to >= 3.3.11."))
-        db_type = resolve_var_ref(svc_env.get("PHPBB_DATABASE_TYPE", ("", "", 0))[0], svc_env).strip().lower()
-        if db_type not in ("sqlite", "sqlite3") and not has_valid_secret_file(svc_env, "PHPBB_DATABASE_PASSWORD_FILE"):
-            pw_raw, pf, pl = svc_env.get("PHPBB_DATABASE_PASSWORD", ("", cfile, line))
-            pw_val = resolve_var_ref(pw_raw, svc_env)
-            if not pw_val or is_weak_secret(pw_val, min_len=16):
-                findings.append(Finding("PHPBB-003", "HIGH", "Weak or Unset phpBB DB Password",
-                    f"Service '{svc_name}' has weak/unset PHPBB_DATABASE_PASSWORD.", pf, pl,
-                    "Set a >=16-char high-entropy PHPBB_DATABASE_PASSWORD or mount *_FILE."))
-        ck_raw, cf, cl = svc_env.get("PHPBB_COOKIE_SECURE", ("", cfile, line))
-        ck_val = resolve_var_ref(ck_raw, svc_env).strip().lower()
-        if ck_val not in ("1", "true", "yes", "on"):
-            findings.append(Finding("PHPBB-004", "MEDIUM", "phpBB Secure Cookie Flag Not Explicitly Enabled",
-                f"Service '{svc_name}' has PHPBB_COOKIE_SECURE='{ck_val}'.", cf, cl,
-                "Set PHPBB_COOKIE_SECURE=1 behind HTTPS."))
-        for pe in svc.get("ports", []):
-            pub = is_public_port(pe)
-            if pub:
-                findings.append(Finding("PHPBB-005", "MEDIUM", "phpBB Bound to Public Interface",
-                    f"Service '{svc_name}' exposes port '{pub}' on 0.0.0.0.", cfile, pe.get("line", line),
-                    "Bind to 127.0.0.1:<port>:<container_port> behind a reverse proxy."))
+        svc_env = dict(base_env)
+        for ef in svc.get("env_file", []):
+            svc_env.update(parse_env_file(target_dir / ef))
+        svc_env.update(svc.get("environment", {}))
+
+        tag, is_unpinned, is_digest = extract_version_tag(img_raw)
+        if img_raw and is_unpinned:
+            findings.append({"rule_id": "PHPBB-001", "severity": "HIGH", "file": rel_compose,
+                             "message": f"Service '{svc_name}' uses unpinned phpBB image '{img_raw}'."})
+        elif img_raw and not is_digest:
+            ver, is_pre = parse_semver_tuple(tag)
+            if ver is not None and (ver < (3, 3, 11) or (ver == (3, 3, 11) and is_pre)):
+                findings.append({"rule_id": "PHPBB-002", "severity": "CRITICAL", "file": rel_compose,
+                                 "message": f"Service '{svc_name}' runs phpBB {tag} (< 3.3.11, vulnerable to CVE-2026-48613 SQL injection)."})
+
+        db_type = resolve_var_ref(
+            svc_env.get("PHPBB_DATABASE_TYPE", svc_env.get("DB_DRIVER", svc_env.get("DB_TYPE", ""))), base_env
+        ).strip().lower()
+        db_host = resolve_var_ref(svc_env.get("PHPBB_DATABASE_HOST", svc_env.get("DB_HOST", "")), base_env).strip()
+        db_pw = next((svc_env[k] for k in ("PHPBB_DATABASE_PASSWORD", "DB_PASSWORD", "MYSQL_PASSWORD", "MARIADB_PASSWORD") if k in svc_env), None)
+        is_pure_sqlite = ("sqlite" in db_type) and not db_host and (db_pw is None)
+        if not is_pure_sqlite:
+            db_file_ok = has_valid_secret_file(
+                svc_env, ["PHPBB_DATABASE_PASSWORD_FILE", "DB_PASSWORD_FILE", "MYSQL_PASSWORD_FILE", "MARIADB_PASSWORD_FILE"], base_env
+            )
+            if not db_file_ok and is_weak_secret(db_pw, base_env):
+                findings.append({"rule_id": "PHPBB-003", "severity": "HIGH", "file": rel_compose,
+                                 "message": f"Service '{svc_name}' has weak/unset PHPBB_DATABASE_PASSWORD."})
+
+        cookie_sec = resolve_var_ref(svc_env.get("PHPBB_COOKIE_SECURE", ""), base_env).strip().lower()
+        if cookie_sec not in ("1", "true", "yes", "on"):
+            findings.append({"rule_id": "PHPBB-004", "severity": "MEDIUM", "file": rel_compose,
+                             "message": f"Service '{svc_name}' does not enforce PHPBB_COOKIE_SECURE=true."})
+
+        if any(is_public_port_binding(p, base_env) for p in svc.get("ports", [])):
+            findings.append({"rule_id": "PHPBB-005", "severity": "MEDIUM", "file": rel_compose,
+                             "message": f"Service '{svc_name}' exposes phpBB port publicly (bind to 127.0.0.1 behind TLS reverse proxy)."})
     return findings
