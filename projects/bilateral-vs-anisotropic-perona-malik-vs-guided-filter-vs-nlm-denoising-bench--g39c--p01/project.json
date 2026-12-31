@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g39c",
+  "slot": "P01",
+  "slug": "bilateral-vs-anisotropic-perona-malik-vs-guided-filter-vs-nlm-denoising-bench--g39c--p01",
+  "name": "边缘保持去噪四引擎基准台 (Bilateral vs Perona-Malik vs Guided Filter vs Non-Local Means)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×多噪声 σ∈[0.04,0.18] 与图像尺寸 N∈[32,128] 下，系统评测双边滤波、Perona-Malik 各向异性扩散、导向滤波与非局部均值（NLM）的 PSNR、边缘保持指数 EPI 与运行延迟。",
+  "core_mechanism": "V2 修复 make_phantom 忽略 seed 的问题，引入自适应重复计时窗口消除 Guided Filter 亚毫秒抖动，补充有限性/形状/稳定性边界校验，并修复 Panel C 对数轴刻度稀疏问题；实测 N=96、σ=0.10 下 Non-Local Means 达最高 PSNR 31.867 dB [31.612, 31.878]（14.345 ms），Perona-Malik 兼顾最高 EPI 0.977 与 PSNR 30.398 dB（1.557 ms），Guided Filter 最快 0.610 ms（较 NLM 提速 23.5×，PSNR 25.096 dB）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 make_phantom 忽略 seed 及 Guided Filter 亚毫秒计时抖动；R2 补充了图像 NaN/Inf、正参数与形状匹配校验；R3 指出 Panel C 对数 y 轴仅 1 个刻度标签。V2 全部修复并完成 4 面板 V2 图表真实视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
