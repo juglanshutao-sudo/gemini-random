@@ -19,6 +19,9 @@ def encode_int(n: int) -> bytes:
     return n.to_bytes((n.bit_length() + 7) // 8, "big")
 
 def decode_int(b: bytes) -> int:
+    if not isinstance(b, (bytes, bytearray, memoryview)):
+        raise TypeError("Expected bytes-like object")
+    b = bytes(b)
     if len(b) > 0 and b[0] == 0:
         raise RLPDecodeError("Non-canonical integer with leading zero byte")
     return int.from_bytes(b, "big")
@@ -26,7 +29,7 @@ def decode_int(b: bytes) -> int:
 def encode(item: Any) -> bytes:
     if isinstance(item, int) and not isinstance(item, bool):
         item = encode_int(item)
-    if isinstance(item, (bytes, bytearray)):
+    if isinstance(item, (bytes, bytearray, memoryview)):
         b = bytes(item)
         if len(b) == 1 and b[0] < 0x80:
             return b
@@ -37,8 +40,8 @@ def encode(item: Any) -> bytes:
     raise TypeError(f"Unsupported RLP type: {type(item).__name__}")
 
 def _decode_at(data: bytes, pos: int, depth: int = 0) -> Tuple[RLPItem, int]:
-    if depth > 64:
-        raise RLPDecodeError("Maximum RLP nesting depth exceeded")
+    if depth >= 64:
+        raise RLPDecodeError("Maximum RLP nesting depth (64) exceeded")
     if pos >= len(data):
         raise RLPDecodeError("Unexpected EOF")
     prefix = data[pos]
@@ -97,10 +100,13 @@ def _decode_at(data: bytes, pos: int, depth: int = 0) -> Tuple[RLPItem, int]:
         items.append(el)
     return items, end
 
-def decode(data: bytes) -> RLPItem:
-    if not data:
+def decode(data: Union[bytes, bytearray, memoryview]) -> RLPItem:
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise TypeError(f"Expected bytes-like object, got {type(data).__name__}")
+    raw = bytes(data)
+    if not raw:
         raise RLPDecodeError("Empty RLP payload")
-    item, end = _decode_at(data, 0, 0)
-    if end != len(data):
+    item, end = _decode_at(raw, 0, 0)
+    if end != len(raw):
         raise RLPDecodeError("Trailing garbage bytes after RLP item")
     return item

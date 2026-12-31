@@ -3,6 +3,14 @@ from typing import Dict, List, Tuple
 
 VALID_SYSTEMS = ("chen", "lu", "dadras")
 
+def _validate_common(system: str, dt: float, state0: Tuple[float, float, float]):
+    if system not in VALID_SYSTEMS:
+        raise ValueError(f"Unknown attractor system: {system}")
+    if not (math.isfinite(dt) and dt > 0.0):
+        raise ValueError("dt must be finite and > 0")
+    if len(state0) != 3 or not all(math.isfinite(v) for v in state0):
+        raise ValueError("state0 must be a finite 3-tuple")
+
 def deriv(system: str, state: Tuple[float, float, float], params: Dict[str, float] = None) -> Tuple[float, float, float]:
     x, y, z = state
     p = params or {}
@@ -18,8 +26,7 @@ def deriv(system: str, state: Tuple[float, float, float], params: Dict[str, floa
     raise ValueError(f"Unknown attractor system: {system}")
 
 def rk4_step(system: str, state: Tuple[float, float, float], dt: float, params: Dict[str, float] = None) -> Tuple[float, float, float]:
-    if system not in VALID_SYSTEMS:
-        raise ValueError(f"Unknown attractor system: {system}")
+    _validate_common(system, dt, state)
     k1 = deriv(system, state, params)
     s2 = tuple(state[i] + 0.5 * dt * k1[i] for i in range(3))
     k2 = deriv(system, s2, params)
@@ -30,8 +37,9 @@ def rk4_step(system: str, state: Tuple[float, float, float], dt: float, params: 
     return tuple(state[i] + (dt / 6.0) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]) for i in range(3))
 
 def integrate(system: str, steps: int = 2000, dt: float = 0.004, state0: Tuple[float, float, float] = (1.0, 1.0, 1.0), params: Dict[str, float] = None) -> List[Tuple[float, float, float]]:
-    if system not in VALID_SYSTEMS:
-        raise ValueError(f"Unknown attractor system: {system}")
+    _validate_common(system, dt, state0)
+    if steps < 0:
+        raise ValueError("steps must be >= 0")
     pts = [state0]
     s = state0
     for _ in range(steps):
@@ -42,8 +50,9 @@ def integrate(system: str, steps: int = 2000, dt: float = 0.004, state0: Tuple[f
     return pts
 
 def estimate_lyapunov(system: str, steps: int = 1500, dt: float = 0.004, params: Dict[str, float] = None) -> float:
-    if system not in VALID_SYSTEMS:
-        raise ValueError(f"Unknown attractor system: {system}")
+    _validate_common(system, dt, (1.0, 1.0, 1.0))
+    if steps < 1:
+        raise ValueError("steps must be >= 1")
     eps = 1e-6
     s1 = (1.0, 1.0, 1.0)
     s2 = (1.0 + eps, 1.0, 1.0)
@@ -51,9 +60,11 @@ def estimate_lyapunov(system: str, steps: int = 1500, dt: float = 0.004, params:
     for _ in range(steps):
         s1 = rk4_step(system, s1, dt, params)
         s2 = rk4_step(system, s2, dt, params)
+        if not (all(math.isfinite(v) for v in s1) and all(math.isfinite(v) for v in s2)):
+            raise OverflowError("Lyapunov trajectory diverged")
         d = math.sqrt(sum((s2[i] - s1[i])**2 for i in range(3)))
-        if d <= 0:
-            break
+        if not math.isfinite(d) or d <= 0.0:
+            raise OverflowError("Degenerate trajectory separation")
         acc += math.log(d / eps)
         s2 = tuple(s1[i] + (s2[i] - s1[i]) * (eps / d) for i in range(3))
     return acc / (steps * dt)

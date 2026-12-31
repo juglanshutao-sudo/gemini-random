@@ -1,6 +1,9 @@
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 def make_two_moons(n: int = 160, noise: float = 0.06, seed: int = 42):
+    if n < 2:
+        raise ValueError("n must be >= 2")
     rng = np.random.default_rng(seed)
     n1 = n // 2; n2 = n - n1
     t1 = np.linspace(0, np.pi, n1)
@@ -12,8 +15,11 @@ def make_two_moons(n: int = 160, noise: float = 0.06, seed: int = 42):
     return X, y
 
 def kmeans_pp(X: np.ndarray, k: int = 2, seed: int = 0, iters: int = 50) -> np.ndarray:
-    rng = np.random.default_rng(seed)
+    X = np.asarray(X, dtype=np.float64)
     n = len(X)
+    if n == 0 or k < 1 or k > n:
+        raise ValueError(f"Invalid k={k} for n={n}")
+    rng = np.random.default_rng(seed)
     centers = [X[rng.integers(n)]]
     for _ in range(1, k):
         d2 = np.min([np.sum((X - c) ** 2, axis=1) for c in centers], axis=0)
@@ -35,26 +41,43 @@ def kmeans_pp(X: np.ndarray, k: int = 2, seed: int = 0, iters: int = 50) -> np.n
     return labels
 
 def spectral_clustering(X: np.ndarray, k: int = 2, n_neighbors: int = 10, seed: int = 0) -> np.ndarray:
+    X = np.asarray(X, dtype=np.float64)
     n = len(X)
+    if n < 2 or k < 1 or k > n:
+        raise ValueError(f"Invalid k={k} for n={n}")
+    if n_neighbors < 1 or n_neighbors >= n:
+        raise ValueError(f"n_neighbors={n_neighbors} must satisfy 1 <= n_neighbors < n={n}")
     D2 = np.sum((X[:, None, :] - X[None, :, :]) ** 2, axis=2)
     sigma2 = max(float(np.median(D2)), 1e-6)
     W = np.zeros((n, n))
     for i in range(n):
         nn = np.argsort(D2[i])[1:n_neighbors + 1]
         for j in nn:
-            w = np.exp(-D2[i, j] / (0.25 * sigma2))
+            w = float(np.exp(-D2[i, j] / (0.25 * sigma2)))
             W[i, j] = max(W[i, j], w)
             W[j, i] = max(W[j, i], w)
     deg = np.sum(W, axis=1)
-    inv_sqrt = np.where(deg > 1e-12, 1.0 / np.sqrt(deg), 0.0)
+    inv_sqrt = np.zeros_like(deg)
+    mask = deg > 1e-12
+    inv_sqrt[mask] = 1.0 / np.sqrt(deg[mask])
     L_sym = np.eye(n) - (inv_sqrt[:, None] * W) * inv_sqrt[None, :]
     L_sym = 0.5 * (L_sym + L_sym.T)
     _, vecs = np.linalg.eigh(L_sym)
     U = vecs[:, :k]
     norms = np.linalg.norm(U, axis=1, keepdims=True)
-    U = np.where(norms > 1e-12, U / norms, U)
-    return kmeans_pp(U, k=k, seed=seed)
+    U_norm = np.zeros_like(U)
+    np.divide(U, norms, out=U_norm, where=norms > 1e-12)
+    return kmeans_pp(U_norm, k=k, seed=seed)
 
 def clustering_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    a = float(np.mean(y_true == y_pred))
-    return max(a, 1.0 - a)
+    yt = np.asarray(y_true); yp = np.asarray(y_pred)
+    if yt.ndim != 1 or yp.ndim != 1 or len(yt) == 0 or len(yt) != len(yp):
+        raise ValueError("y_true and y_pred must be non-empty 1D arrays of equal length")
+    u_true = np.unique(yt); u_pred = np.unique(yp)
+    dim = max(len(u_true), len(u_pred))
+    cm = np.zeros((dim, dim), dtype=np.int64)
+    for i, ct in enumerate(u_true):
+        for j, cp in enumerate(u_pred):
+            cm[i, j] = int(np.sum((yt == ct) & (yp == cp)))
+    r, c = linear_sum_assignment(-cm)
+    return float(cm[r, c].sum() / len(yt))

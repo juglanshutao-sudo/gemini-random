@@ -9,12 +9,14 @@ from src.svd_engines import ENGINES, make_spectral_matrix
 SEEDS = [11, 23, 37, 53, 71]
 SIZES = [128, 256, 384, 512]
 RANK = 12
+REPEATS = 5
 
 def run():
     base = Path(__file__).resolve().parent.parent
     (base / "data").mkdir(exist_ok=True)
     (base / "assets").mkdir(exist_ok=True)
     records = []
+    order_rng = np.random.default_rng(20263603)
 
     for spec in ["exponential", "algebraic"]:
         for n in SIZES:
@@ -25,27 +27,45 @@ def run():
                 opt_err = float(np.linalg.norm(A - (Uref[:, :RANK] * sref[:RANK]) @ Vtref[:RANK, :], "fro"))
                 anorm = float(np.linalg.norm(A, "fro"))
                 order = list(ENGINES.keys())
-                rng.shuffle(order)
+                order_rng.shuffle(order)
                 for name in order:
                     ENGINES[name](A, RANK, np.random.default_rng(seed))  # warmup
+                    times = []
+                    U = s = Vt = None
                     gc.collect(); gc.disable()
                     try:
-                        t0 = time.perf_counter()
-                        U, s, Vt = ENGINES[name](A, RANK, np.random.default_rng(seed))
-                        t1 = time.perf_counter()
+                        for _ in range(REPEATS):
+                            erng = np.random.default_rng(seed)
+                            t0 = time.perf_counter()
+                            U, s, Vt = ENGINES[name](A, RANK, erng)
+                            t1 = time.perf_counter()
+                            times.append((t1 - t0) * 1000.0)
                     finally:
                         gc.enable()
                     rec_err = float(np.linalg.norm(A - (U * s) @ Vt, "fro"))
                     excess_err = max(rec_err - opt_err, 0.0) / anorm
                     records.append({
                         "spectrum": spec, "n": n, "rank": RANK, "seed": seed, "engine": name,
-                        "time_ms": round((t1 - t0) * 1000.0, 4),
+                        "time_ms": round(float(np.median(times)), 4),
                         "rel_err": rec_err / anorm,
                         "excess_err": excess_err,
                     })
 
     payload = {
-        "metadata": {"python": platform.python_version(), "numpy": np.__version__, "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"), "rank": RANK, "seeds": SEEDS},
+        "metadata": {
+            "python": platform.python_version(),
+            "platform": platform.platform(),
+            "numpy": np.__version__,
+            "matplotlib": matplotlib.__version__,
+            "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"),
+            "rank": RANK,
+            "oversampling_p": 8,
+            "subspace_l": RANK + 8,
+            "sizes": SIZES,
+            "spectra": ["exponential", "algebraic"],
+            "repeats": REPEATS,
+            "seeds": SEEDS,
+        },
         "records": records,
     }
     (base / "data" / "benchmark_results.json").write_text(json.dumps(payload, indent=2))
@@ -54,9 +74,9 @@ def run():
         w.writeheader(); w.writerows(records)
     plot(records, base / "assets" / "benchmark.png")
 
-def med_iqr(vs):
+def med_iqr(vs, floor: float = 1e-16):
     m = float(np.median(vs)); q1, q3 = np.percentile(vs, [25, 75])
-    return m, min(max(0.0, m - q1), m * 0.85), max(0.0, q3 - m)
+    return m, max(0.0, m - max(float(q1), floor)), max(0.0, float(q3) - m)
 
 def plot(records, out_path):
     styles = {
@@ -66,22 +86,20 @@ def plot(records, out_path):
         "Full np.linalg.svd": ("#D55E00", "s", "--"),
     }
     fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=180)
-    fig.suptitle(f"Truncated Low-Rank SVD Benchmark (k = {RANK}) — Median ± IQR (5 Seeds)", fontsize=14, fontweight="bold", y=0.97)
+    fig.suptitle(f"Truncated Low-Rank SVD Benchmark (k = {RANK}, l = {RANK+8}) — Median ± IQR (5 Seeds)", fontsize=14, fontweight="bold", y=0.97)
 
-    # Panel A: Wall time vs N (algebraic)
     ax = axes[0, 0]
     for name, (c, mk, ls) in styles.items():
         ys, lo, hi = [], [], []
         for n in SIZES:
             vs = [r["time_ms"] for r in records if r["spectrum"] == "algebraic" and r["n"] == n and r["engine"] == name]
-            m, d1, d2 = med_iqr(vs); ys.append(m); lo.append(d1); hi.append(d2)
+            m, d1, d2 = med_iqr(vs, floor=1e-6); ys.append(m); lo.append(d1); hi.append(d2)
         ax.errorbar(SIZES, ys, yerr=[lo, hi], color=c, marker=mk, linestyle=ls, linewidth=2, markersize=6.5, capsize=3, label=name)
     ax.set_yscale("log"); ax.set_xticks(SIZES)
     ax.set_title(r"A. Wall-Time Scaling vs Matrix Size $N$ (Algebraic Spectrum)")
     ax.set_xlabel("Dimension $N$"); ax.set_ylabel("Wall Time (ms, log)")
     ax.grid(True, alpha=0.25)
 
-    # Panel B: Paired Speedup over Full SVD
     ax = axes[0, 1]
     for name, (c, mk, ls) in styles.items():
         if name == "Full np.linalg.svd":
@@ -90,41 +108,41 @@ def plot(records, out_path):
         for n in SIZES:
             fmap = {r["seed"]: r["time_ms"] for r in records if r["spectrum"] == "algebraic" and r["n"] == n and r["engine"] == "Full np.linalg.svd"}
             sp = [fmap[r["seed"]] / r["time_ms"] for r in records if r["spectrum"] == "algebraic" and r["n"] == n and r["engine"] == name]
-            m, d1, d2 = med_iqr(sp); ys.append(m); lo.append(d1); hi.append(d2)
+            m, d1, d2 = med_iqr(sp, floor=1e-6); ys.append(m); lo.append(d1); hi.append(d2)
         ax.errorbar(SIZES, ys, yerr=[lo, hi], color=c, marker=mk, linestyle=ls, linewidth=2, markersize=6.5, capsize=3)
     ax.axhline(1.0, color="#333333", linestyle="--", linewidth=1.2)
     ax.set_yscale("log"); ax.set_xticks(SIZES)
     ax.set_title("B. Paired Speedup Over Full np.linalg.svd")
-    ax.set_xlabel("Dimension $N$"); ax.set_ylabel(r"Speedup Factor ($	imes$, log)")
+    ax.set_xlabel("Dimension $N$"); ax.set_ylabel(r"Speedup Factor ($\times$, log)")
     ax.grid(True, alpha=0.25)
 
-    # Panel C: Excess error vs optimal rank-k (N=512, exp vs alg)
     ax = axes[1, 0]
     specs = ["exponential", "algebraic"]
-    x = np.arange(2); width = 0.22
+    x = np.arange(2)
     non_full = [n for n in styles if n != "Full np.linalg.svd"]
     for idx, name in enumerate(non_full):
-        c = styles[name][0]
+        c, mk, _ = styles[name]
         ys, lo, hi = [], [], []
         for sp in specs:
             vs = [max(r["excess_err"], 1e-16) for r in records if r["spectrum"] == sp and r["n"] == 512 and r["engine"] == name]
             m, d1, d2 = med_iqr(vs); ys.append(m); lo.append(d1); hi.append(d2)
-        ax.bar(x + (idx - 1) * width, ys, width, yerr=[lo, hi], color=c, capsize=3, alpha=0.9)
+        ax.errorbar(x + (idx - 1) * 0.16, ys, yerr=[lo, hi], fmt=mk, color=c, markersize=7.5, capsize=4, linewidth=1.8)
     ax.set_yscale("log"); ax.set_xticks(x); ax.set_xticklabels(["Exponential Decay", "Algebraic Decay ($1/i$)"])
-    ax.set_title(r"C. Excess Error Over Optimal Rank-$k$ ($N=512$)")
+    ax.set_xlim(-0.5, 1.5)
+    ax.set_title(r"C. Excess Error Over Optimal Rank-$k$ ($N=512$; Full SVD = 0)")
     ax.set_ylabel(r"$(\|A - \hat{A}_k\|_F - \|A - A_k^*\|_F) / \|A\|_F$ (log)")
     ax.grid(True, axis="y", alpha=0.25)
 
-    # Panel D: Pareto at N=512, algebraic
     ax = axes[1, 1]
-    offsets = {"Halko rSVD (q=0)": (8, -12), "Halko Power (q=2)": (8, 8), "Golub-Kahan Lanczos": (8, -14), "Full np.linalg.svd": (-110, 8)}
+    offsets = {"Halko rSVD (q=0)": (10, -4), "Halko Power (q=2)": (10, 6), "Golub-Kahan Lanczos": (14, -4), "Full np.linalg.svd": (-12, 10)}
+    aligns = {"Halko rSVD (q=0)": "left", "Halko Power (q=2)": "left", "Golub-Kahan Lanczos": "left", "Full np.linalg.svd": "right"}
     for name, (c, mk, _) in styles.items():
         sub = [r for r in records if r["spectrum"] == "algebraic" and r["n"] == 512 and r["engine"] == name]
         xs = [r["time_ms"] for r in sub]; ys = [max(r["excess_err"], 1e-16) for r in sub]
         ax.scatter(xs, ys, color=c, marker=mk, s=55, alpha=0.85)
         dx, dy = offsets[name]
-        ax.annotate(name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points", fontsize=8.5, fontweight="bold", color=c)
-    ax.set_xscale("log"); ax.set_yscale("log")
+        ax.annotate(name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points", ha=aligns[name], va="center", fontsize=8.5, fontweight="bold", color=c)
+    ax.set_xscale("log"); ax.set_yscale("log"); ax.margins(x=0.18, y=0.18)
     ax.set_title(r"D. Speed vs Excess Error Pareto ($N=512$, Algebraic)")
     ax.set_xlabel("Wall Time (ms, log)"); ax.set_ylabel("Excess Error (log)")
     ax.grid(True, alpha=0.25)

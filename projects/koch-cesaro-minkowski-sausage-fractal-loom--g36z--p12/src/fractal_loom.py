@@ -10,8 +10,8 @@ FAMILIES = {
 def generate_points(family: str, order: int) -> List[Tuple[float, float]]:
     if family not in FAMILIES:
         raise ValueError(f"Unknown family: {family}")
-    if order < 0 or order > 5:
-        raise ValueError("Order must be in [0, 5]")
+    if isinstance(order, bool) or not isinstance(order, int) or order < 0 or order > 5:
+        raise ValueError("Order must be an integer in [0, 5]")
     axiom, rules, deg, _ = FAMILIES[family]
     seq = axiom
     for _ in range(order):
@@ -37,6 +37,10 @@ def hausdorff_dimension(family: str) -> float:
 def export_svg(pts: List[Tuple[float, float]], width: int = 800, height: int = 500, pad: float = 24.0) -> str:
     if not pts:
         raise ValueError("Point list must be non-empty")
+    if width <= 2 * pad or height <= 2 * pad:
+        raise ValueError("SVG width and height must exceed 2 * pad")
+    if any(not (math.isfinite(x) and math.isfinite(y)) for x, y in pts):
+        raise ValueError("All coordinates must be finite")
     xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
     minx, maxx = min(xs), max(xs); miny, maxy = min(ys), max(ys)
     dx = max(maxx - minx, 1e-9); dy = max(maxy - miny, 1e-9)

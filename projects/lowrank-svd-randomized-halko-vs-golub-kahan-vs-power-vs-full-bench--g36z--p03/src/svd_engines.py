@@ -13,7 +13,14 @@ def make_spectral_matrix(m: int, n: int, spectrum: str, rng: np.random.Generator
         raise ValueError(f"Unknown spectrum: {spectrum}")
     return (U * s) @ V.T
 
+def _validate_k(A: np.ndarray, k: int):
+    if A.ndim != 2 or A.shape[0] == 0 or A.shape[1] == 0:
+        raise ValueError("A must be a non-empty 2D matrix")
+    if not isinstance(k, int) or isinstance(k, bool) or k < 1 or k > min(A.shape):
+        raise ValueError(f"Rank k={k} must satisfy 1 <= k <= min(m, n)={min(A.shape)}")
+
 def svd_randomized(A: np.ndarray, k: int, q: int = 0, p: int = 8, rng=None):
+    _validate_k(A, k)
     if rng is None:
         rng = np.random.default_rng(0)
     m, n = A.shape
@@ -35,35 +42,54 @@ def svd_halko_q0(A: np.ndarray, k: int, rng=None):
 def svd_halko_q2(A: np.ndarray, k: int, rng=None):
     return svd_randomized(A, k, q=2, p=8, rng=rng)
 
-def svd_golub_kahan(A: np.ndarray, k: int, rng=None, steps: int = None):
-    """Golub-Kahan Lanczos bidiagonalization with full reorthogonalization."""
+def _ortho_restart(cols: np.ndarray, count: int, dim: int, rng: np.random.Generator) -> np.ndarray:
+    for _ in range(8):
+        v = rng.standard_normal(dim)
+        if count > 0:
+            v -= cols[:, :count] @ (cols[:, :count].T @ v)
+            v -= cols[:, :count] @ (cols[:, :count].T @ v)
+        nrm = float(np.linalg.norm(v))
+        if nrm > 1e-12:
+            return v / nrm
+    return np.zeros(dim)
+
+def svd_golub_kahan(A: np.ndarray, k: int, rng=None, p: int = 8):
+    """Golub-Kahan Lanczos bidiagonalization (matched l=k+p, CGS2 reorthogonalization, breakdown restart)."""
+    _validate_k(A, k)
     if rng is None:
         rng = np.random.default_rng(0)
     m, n = A.shape
-    l = min(steps if steps is not None else k + 12, min(m, n))
+    l = min(k + p, min(m, n))
     U = np.zeros((m, l))
     V = np.zeros((n, l))
     alpha = np.zeros(l)
     beta = np.zeros(max(l - 1, 0))
-    v = rng.standard_normal(n)
-    v /= np.linalg.norm(v)
-    V[:, 0] = v
+    V[:, 0] = _ortho_restart(V, 0, n, rng)
     for j in range(l):
         u = A @ V[:, j]
         if j > 0:
             u -= beta[j - 1] * U[:, j - 1]
+            # Two-pass CGS2 reorthogonalization
             u -= U[:, :j] @ (U[:, :j].T @ u)
-        a = np.linalg.norm(u)
-        alpha[j] = a
-        if a > 1e-14:
+            u -= U[:, :j] @ (U[:, :j].T @ u)
+        a = float(np.linalg.norm(u))
+        if a > 1e-13:
+            alpha[j] = a
             U[:, j] = u / a
+        else:
+            alpha[j] = 0.0
+            U[:, j] = _ortho_restart(U, j, m, rng)
         if j + 1 < l:
-            v = A.T @ U[:, j] - a * V[:, j]
+            v = A.T @ U[:, j] - alpha[j] * V[:, j]
             v -= V[:, :j + 1] @ (V[:, :j + 1].T @ v)
-            b = np.linalg.norm(v)
-            beta[j] = b
-            if b > 1e-14:
+            v -= V[:, :j + 1] @ (V[:, :j + 1].T @ v)
+            b = float(np.linalg.norm(v))
+            if b > 1e-13:
+                beta[j] = b
                 V[:, j + 1] = v / b
+            else:
+                beta[j] = 0.0
+                V[:, j + 1] = _ortho_restart(V, j + 1, n, rng)
     B = np.diag(alpha)
     if l > 1:
         B += np.diag(beta, k=1)
@@ -71,6 +97,7 @@ def svd_golub_kahan(A: np.ndarray, k: int, rng=None, steps: int = None):
     return U @ Ub[:, :k], s[:k], Vtb[:k, :] @ V.T
 
 def svd_full_trunc(A: np.ndarray, k: int, rng=None):
+    _validate_k(A, k)
     U, s, Vt = np.linalg.svd(A, full_matrices=False)
     return U[:, :k], s[:k], Vt[:k, :]
 
