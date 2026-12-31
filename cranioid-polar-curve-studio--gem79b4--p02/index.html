@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cranioid 颅形极坐标曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Cranioid 颅形极坐标曲线交互工作室</h1>
+<div class="sub">极坐标方程：r(θ) = a·sin(θ) + b·√(1 − p·cos²θ) + c·√(1 − q·cos²θ)（0 ≤ p, q &lt; 1）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.4, 1.0, 0.5, 0.65, 0.35)">经典颅形</button>
+      <button onclick="setPreset(0.8, 0.9, 0.4, 0.85, 0.20)">高离心凹腰</button>
+      <button onclick="setPreset(0.0, 1.2, 0.3, 0.70, 0.70)">对称花生</button>
+    </div>
+    <div><label>偏置 a <span id="va">0.40</span></label><input id="sa" type="range" min="0" max="1.0" step="0.05" value="0.4"></div>
+    <div><label>幅值 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.4" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>幅值 c <span id="vc">0.50</span></label><input id="sc" type="range" min="0.1" max="1.0" step="0.05" value="0.5"></div>
+    <div><label>离心参数 p <span id="vp">0.65</span></label><input id="sp" type="range" min="0.0" max="0.95" step="0.05" value="0.65"></div>
+    <div><label>离心参数 q <span id="vq">0.35</span></label><input id="sq" type="range" min="0.0" max="0.95" step="0.05" value="0.35"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function cranioidR(th, a, b, c, p, q) {
+  const c2 = Math.cos(th) ** 2;
+  return a * Math.sin(th) + b * Math.sqrt(1 - p * c2) + c * Math.sqrt(1 - q * c2);
+}
+function polarCurvature(th, a, b, c, p, q) {
+  const h = 1e-5;
+  const r = cranioidR(th, a, b, c, p, q);
+  const rp = (cranioidR(th + h, a, b, c, p, q) - cranioidR(th - h, a, b, c, p, q)) / (2 * h);
+  const rpp = (cranioidR(th + h, a, b, c, p, q) - 2 * r + cranioidR(th - h, a, b, c, p, q)) / (h * h);
+  return Math.abs(r * r + 2 * rp * rp - r * rpp) / Math.pow(r * r + rp * rp, 1.5);
+}
+function compareAreas(a, b, c, p, q, N = 2400) {
+  const h = (2 * Math.PI) / N;
+  let trap = 0, simp = 0, minR = Infinity;
+  for (let i = 0; i < N; i++) {
+    const r = cranioidR(i * h, a, b, c, p, q);
+    if (r < minR) minR = r;
+    trap += 0.5 * r * r;
+  }
+  trap *= h;
+  for (let i = 0; i <= N; i++) {
+    const r = cranioidR(i * h, a, b, c, p, q);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    simp += w * 0.5 * r * r;
+  }
+  simp *= h / 3.0;
+  return { trap, simp, minR, hasNegativeRadius: minR < 0, relErr: Math.abs(trap - simp) / Math.max(1e-12, simp) };
+}
+if (typeof document !== "undefined") {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const ids = ['a','b','c','p','q'];
+  window.setPreset = function(a,b,c,p,q) {
+    [a,b,c,p,q].forEach((v,i)=>document.getElementById('s'+ids[i]).value=v); draw();
+  };
+  function draw() {
+    const [a,b,c,p,q] = ids.map(k => {
+      const v = parseFloat(document.getElementById('s'+k).value);
+      document.getElementById('v'+k).textContent = v.toFixed(2);
+      return v;
+    });
+    const W = cv.width, H = cv.height, sc = 105, cx = W / 2, cy = H / 2 + 20;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4; ctx.beginPath();
+    for (let i = 0; i <= 720; i++) {
+      const th = 2 * Math.PI * i / 720, r = cranioidR(th, a, b, c, p, q);
+      const px = cx + r * Math.cos(th) * sc, py = cy - r * Math.sin(th) * sc;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    const ar = compareAreas(a, b, c, p, q);
+    const k0 = polarCurvature(Math.PI / 4, a, b, c, p, q);
+    const signNote = ar.hasNegativeRadius ? '⚠ 存在负径向 r<0（内环交叉）' : '全周 r(θ) ≥ 0（简单闭曲线）';
+    document.getElementById('met').textContent =
+      `Simpson 面积 = ${ar.simp.toFixed(6)}\n` +
+      `周期梯形面积 = ${ar.trap.toFixed(6)}\n` +
+      `面积相对偏差 = ${ar.relErr.toExponential(2)}\n` +
+      `min(r) = ${ar.minR.toFixed(4)} · ${signNote}\n` +
+      `θ=45° 极坐标曲率 κ = ${k0.toFixed(5)}`;
+  }
+  ids.forEach(k => document.getElementById('s'+k).addEventListener('input', draw));
+  draw();
+}
+</script>
+</body>
+</html>

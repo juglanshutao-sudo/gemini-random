@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lemniscate of Gerono 热罗诺八字双纽线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Lemniscate of Gerono 热罗诺八字双纽线交互工作室</h1>
+<div class="sub">参数方程：x(t) = a·sin(t), y(t) = a·sin(t)cos(t) ⇔ 隐式四次方程 x⁴ = a²(x² − y²)（精确总面积 A = 4a²/3）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 45)">经典 a=1.0, t=45°</button>
+      <button onclick="setPreset(1.5, 90)">顶点 a=1.5, t=90°</button>
+      <button onclick="setPreset(2.0, 0)">原点自交 a=2.0, t=0°</button>
+    </div>
+    <div>
+      <label>半宽参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="2.5" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针参数 t (deg) <span id="vt">45</span></label>
+      <input id="st" type="range" min="0" max="360" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function geronoPt(t, a) {
+  const s = Math.sin(t), c = Math.cos(t);
+  return { x: a * s, y: a * s * c };
+}
+function implicitF(x, y, a) {
+  return Math.pow(x, 4) - a * a * (x * x - y * y);
+}
+function exactArea(a) {
+  return (4.0 / 3.0) * a * a;
+}
+function simpsonArea(a, N = 2000) {
+  // Single loop t in [0, pi]: y(t) >= 0 on [0, pi/2], x'(t)=a*cos(t); total area = 4 * int_0^(pi/2) y(t) x'(t) dt
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const f = (a * Math.sin(t) * Math.cos(t)) * (a * Math.cos(t));
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return 4.0 * sum * h / 3.0;
+}
+function analyticalCurvature(t, a) {
+  const xp = a * Math.cos(t);
+  const yp = a * Math.cos(2 * t);
+  const xpp = -a * Math.sin(t);
+  const ypp = -2 * a * Math.sin(2 * t);
+  const num = Math.abs(xp * ypp - yp * xpp);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return den < 1e-14 ? 0 : num / den;
+}
+function fdCurvature(t, a) {
+  const h = 1e-5;
+  const p0 = geronoPt(t, a), pm = geronoPt(t - h, a), pp = geronoPt(t + h, a);
+  const xp = (pp.x - pm.x) / (2 * h), yp = (pp.y - pm.y) / (2 * h);
+  const xpp = (pp.x - 2 * p0.x + pm.x) / (h * h), ypp = (pp.y - 2 * p0.y + pm.y) / (h * h);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return den < 1e-14 ? 0 : Math.abs(xp * ypp - yp * xpp) / den;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, td) { sa.value = a; st.value = td; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), td = parseFloat(st.value), t0 = td * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = td.toFixed(0);
+  const W = cv.width, H = cv.height, sc = 115, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const p = geronoPt(2 * Math.PI * i / 720, a);
+    const px = cx + p.x * sc, py = cy - p.y * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const pt = geronoPt(t0, a);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(cx + pt.x * sc, cy - pt.y * sc, 5.5, 0, Math.PI * 2); ctx.fill();
+  const aEx = exactArea(a), aNum = simpsonArea(a), kAn = analyticalCurvature(t0, a), kFd = fdCurvature(t0, a);
+  met.textContent =
+    `半宽 a = ${a.toFixed(2)} | 探针 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})
+` +
+    `隐式残差 |F| = ${Math.abs(implicitF(pt.x, pt.y, a)).toExponential(2)}
+` +
+    `精确面积 4a²/3 = ${aEx.toFixed(6)}
+` +
+    `Simpson 积分面积 = ${aNum.toFixed(6)} (相对误差 ${(Math.abs(aNum - aEx) / aEx).toExponential(2)})
+` +
+    `解析曲率 κ = ${kAn.toFixed(5)} | 差分偏差 = ${Math.abs(kAn - kFd).toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

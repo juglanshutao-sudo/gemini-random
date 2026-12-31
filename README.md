@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1248 / 1248，探索 312，真实需求 391）
+## 作品总览（已完成 1264 / 1264，探索 316，真实需求 396）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1259,3 +1259,19 @@
 | P14 | `Qi (2008) 四翼混沌吸引子 (Four-Wing Chaotic System) 3D 交互仿真实验室` | D (非线性动力学与科学仿真) | 常规 | V3 | 已完成 | 1 | `qi-2008-four-wing-chaos-lab--gem78a3--p14/` |
 | P15 | `块压缩算法探索实验：LZ4-Style Hash-Match vs RLE / Static Huffman / Raw` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `lz4-vs-rle-huffman-raw-block-comp-lab--gem78a3--p15/` |
 | P16 | `B+ 树 (B+ Tree) 顺序叶链表与范围扫描索引引擎` | F (核心数据结构与存储引擎算法) | 常规 | V3 | 已完成 | 1 | `b-plus-tree-range-index-engine--gem78a3--p16/` |
+| P01 | `Gerono 双纽线 (Lemniscate of Gerono, x⁴ = a²(x²−y²)) 交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `lemniscate-of-gerono-quartic-studio--gem79b4--p01/` |
+| P02 | `Cranioid 颅形极坐标曲线交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `cranioid-polar-curve-studio--gem79b4--p02/` |
+| P03 | `Tatebo (竖柱/横白) 4×4 逻辑谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `tatebo-4x4-vertical-bar-puzzle-lab--gem79b4--p03/` |
+| P04 | `Arukone (满盘不相交路径) 4×4 逻辑谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `arukone-4x4-disjoint-path-puzzle-lab--gem79b4--p04/` |
+| P05 | `Verdaccio 私有 npm 仓库 config.yaml 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `verdaccio-yaml-npm-registry-sec-auditor--gem79b4--p05/` |
+| P06 | `Etherpad Lite 自托管协作文档 settings.json 安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `etherpad-settings-json-sec-auditor--gem79b4--p06/` |
+| P07 | `Kutt 自托管短链服务 .env 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `kutt-env-shortener-sec-auditor--gem79b4--p07/` |
+| P08 | `Minisign (.minisig / .pub) 二进制格式离线解析与安全调试器` | C () | 需求 | V0 | 已完成 | 1 | `minisign-sig-format-sec-debugger--gem79b4--p08/` |
+| P09 | `Forced Van der Pol (1927) 受迫非线性振子混沌与 Lyapunov 实验室` | D () | 常规 | V0 | 已完成 | 1 | `forced-van-der-pol-chaos-lab--gem79b4--p09/` |
+| P10 | `Node-RED 工业/IoT 编排平台 settings.js 静态安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `nodered-settings-js-sec-auditor--gem79b4--p10/` |
+| P11 | `EWAH 64-bit 压缩位图 vs Roaring / Pure-RLE / Raw Bitset 多负载探索评测` | E () | 探索 | V0 | 已完成 | 3 | `ewah-bitmap-vs-roaring-rle-bitset-lab--gem79b4--p11/` |
+| P12 | `Segmented LRU (SLRU 20/80) vs LRU / LFU / FIFO 缓存淘汰探索实验` | E () | 探索 | V0 | 已完成 | 3 | `slru-cache-vs-lru-lfu-fifo-evict-lab--gem79b4--p12/` |
+| P13 | `Bitonic Sort 双调排序网络 vs Quicksort / MergeSort / LSD Radix 探索实验` | E () | 探索 | V0 | 已完成 | 3 | `bitonic-sort-vs-quicksort-mergesort-radix-lab--gem79b4--p13/` |
+| P14 | `4D 磁通控制平滑忆阻蔡氏电路 (Smooth Cubic Memristive Chua) 混沌实验室` | D () | 常规 | V0 | 已完成 | 1 | `memristor-chua-hyperchaos-lab--gem79b4--p14/` |
+| P15 | `Ford-Fulkerson (DFS) vs Edmonds-Karp (BFS) vs Dinic 最大流算法探索评测` | E () | 探索 | V0 | 已完成 | 3 | `ford-fulkerson-dfs-vs-edmonds-karp-dinic-lab--gem79b4--p15/` |
+| P16 | `Sleator-Tarjan Link-Cut Tree (动态森林 Splay 树) 零依赖引擎` | F () | 常规 | V0 | 已完成 | 1 | `link-cut-splay-tree-engine--gem79b4--p16/` |

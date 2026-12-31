@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Smooth Cubic 4D Memristive Chua Circuit 忆阻蔡氏电路混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>4D 磁通控制平滑忆阻蔡氏电路混沌实验室</h1>
+<div class="sub">四维忆阻 ODE：x' = α(y − x − W(w)x), y' = x − y + z, z' = −βy, w' = x, W(w) = a + 3bw²（Bao-Liu-Xu 2010 平滑三次忆导模型，与 Python 验证器完全统一）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(10.0, 14.87, -1.27, 0.05)">双涡卷混沌</button>
+      <button onclick="setPreset(10.0, 13.0, -1.27, 0.05)">强混沌吸引子</button>
+      <button onclick="setPreset(9.0, 14.286, -1.27, 0.05)">经典蔡氏参数</button>
+    </div>
+    <div><label>α <span id="valpha">10.00</span></label><input id="salpha" type="range" min="8.0" max="12.0" step="0.1" value="10.0"></div>
+    <div><label>β <span id="vbeta">14.87</span></label><input id="sbeta" type="range" min="12.0" max="18.0" step="0.05" value="14.87"></div>
+    <div><label>负电导系数 a <span id="va">-1.27</span></label><input id="sa" type="range" min="-1.40" max="-1.10" step="0.01" value="-1.27"></div>
+    <div><label>三次忆导 b <span id="vb">0.050</span></label><input id="sb" type="range" min="0.02" max="0.10" step="0.005" value="0.05"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function rhs(s, alpha, beta, a, b) {
+  const [x, y, z, w] = s;
+  const W = a + 3 * b * w * w;
+  return [alpha * (y - x - W * x), x - y + z, -beta * y, x];
+}
+function rk4(s, dt, alpha, beta, a, b) {
+  const k1 = rhs(s, alpha, beta, a, b);
+  const k2 = rhs(s.map((v, i) => v + 0.5 * dt * k1[i]), alpha, beta, a, b);
+  const k3 = rhs(s.map((v, i) => v + 0.5 * dt * k2[i]), alpha, beta, a, b);
+  const k4 = rhs(s.map((v, i) => v + dt * k3[i]), alpha, beta, a, b);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+function simulateMemristorChua(alpha, beta, a, b, dt = 0.005, trans = 4000, steps = 12000) {
+  let s = [0.1, 0.0, 0.0, 0.0];
+  for (let i = 0; i < trans; i++) s = rk4(s, dt, alpha, beta, a, b);
+  const eps = 1e-7;
+  let s2 = [s[0] + eps, s[1], s[2], s[3]];
+  let lsum = 0, cnt = 0, maxR = 0, wMin = s[3], wMax = s[3];
+  const pts = [];
+  for (let i = 1; i <= steps; i++) {
+    s = rk4(s, dt, alpha, beta, a, b);
+    s2 = rk4(s2, dt, alpha, beta, a, b);
+    if (i % 2 === 0) pts.push([s[0], s[1], s[3]]);
+    const r = Math.hypot(s[0], s[1], s[2], s[3]);
+    if (r > maxR) maxR = r;
+    if (s[3] < wMin) wMin = s[3];
+    if (s[3] > wMax) wMax = s[3];
+    if (i % 10 === 0) {
+      const d = Math.hypot(s2[0]-s[0], s2[1]-s[1], s2[2]-s[2], s2[3]-s[3]);
+      if (d > 0) {
+        lsum += Math.log(d / eps);
+        s2 = s.map((v, j) => v + (s2[j] - v) * (eps / d));
+        cnt++;
+      }
+    }
+  }
+  return { lambda1: lsum / (cnt * 10 * dt), maxR, wMin, wMax, pts };
+}
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  window.setPreset = function(alpha, beta, a, b) {
+    document.getElementById('salpha').value = alpha;
+    document.getElementById('sbeta').value = beta;
+    document.getElementById('sa').value = a;
+    document.getElementById('sb').value = b;
+    draw();
+  };
+  function draw() {
+    const alpha = parseFloat(document.getElementById('salpha').value);
+    const beta = parseFloat(document.getElementById('sbeta').value);
+    const a = parseFloat(document.getElementById('sa').value);
+    const b = parseFloat(document.getElementById('sb').value);
+    document.getElementById('valpha').textContent = alpha.toFixed(2);
+    document.getElementById('vbeta').textContent = beta.toFixed(2);
+    document.getElementById('va').textContent = a.toFixed(2);
+    document.getElementById('vb').textContent = b.toFixed(3);
+    const res = simulateMemristorChua(alpha, beta, a, b);
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sx = 85, sy = 155;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#334155';
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.beginPath();
+    res.pts.forEach(([px, py], idx) => {
+      const gx = cx + px * sx, gy = cy - py * sy;
+      if (idx === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+    });
+    ctx.stroke();
+    document.getElementById('met').textContent =
+      `α=${alpha.toFixed(2)}, β=${beta.toFixed(2)}, a=${a.toFixed(2)}, b=${b.toFixed(3)}\n` +
+      `估计最大 Lyapunov λ₁ = ${res.lambda1.toFixed(4)}\n` +
+      `有界吸引子半径 maxR = ${res.maxR.toFixed(3)}\n` +
+      `磁通内部状态 w ∈ [${res.wMin.toFixed(2)}, ${res.wMax.toFixed(2)}]`;
+  }
+  ['salpha','sbeta','sa','sb'].forEach(id => document.getElementById(id).addEventListener('input', draw));
+  draw();
+}
+</script>
+</body>
+</html>

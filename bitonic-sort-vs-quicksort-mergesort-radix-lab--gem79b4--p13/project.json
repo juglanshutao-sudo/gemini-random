@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "bitonic-sort-vs-quicksort-mergesort-radix-lab--gem79b4--p13",
+  "batch_id": "20270101-gem-79b4",
+  "name": "Bitonic Sort 双调排序网络 vs Quicksort / MergeSort / LSD Radix 探索实验",
+  "category": "E",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "已否证",
+  "status": "已完成",
+  "summary": "12 种子可复现排序基准实验，真实结论为「已否证」：Bitonic Sort 恒定执行 67,584 次比较，单线程耗时 5.813~6.300 ms，显著慢于 Quicksort（1.653~1.960 ms, t=+31.0~+140.6）、MergeSort（1.258~1.687 ms）与 LSD Radix（0.390~0.576 ms），证实其优势严格局限于 SIMD/GPU 并行与侧信道免疫场景。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Batcher (1968) — Sorting Networks and Their Applications (AFIPS)",
+      "url": "https://dl.acm.org/doi/10.1145/1468075.1468121"
+    },
+    {
+      "title": "Knuth — The Art of Computer Programming, Vol. 3: Sorting and Searching (Section 5.3.4 Networks for Sorting)",
+      "url": "https://www-cs-faculty.stanford.edu/~knuth/taocp.html"
+    },
+    {
+      "title": "Wikipedia — Bitonic Sorter",
+      "url": "https://en.wikipedia.org/wiki/Bitonic_sorter"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）均给 PASS_WITH_FIX → V3 已加入 2 的幂断言、u24 负值范围校验、将 random_u32 更名为 random_u24、改报 12 种子均值比较次数并补齐 t_bitonic_vs_radix。"
+    }
+  ],
+  "hypothesis": "假设 H1：在 N=2048 单线程 CPU 环境下，数据无关的 Bitonic Sort 双调排序网络凭借固定比较模式可在三类输入（24 位随机、近乎有序、逆序）中比三路 Quicksort 更快。",
+  "failure_criteria": "若 12 种子配对 t 检验（df=11, t_crit=2.201）表明 Bitonic Sort 在全部三类负载上均显著慢于 Quicksort，则诚实判定「已否证」。"
+}

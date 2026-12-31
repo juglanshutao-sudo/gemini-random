@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tatebo 4×4 竖柱逻辑谜题实验室 · gem79b4</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:24px; }
+  .wrap { max-width:780px; width:100%; background:var(--card); border-radius:14px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.4); }
+  h1 { margin:0 0 6px; font-size:22px; color:var(--accent); }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  button, select { background:#0f172a; color:var(--ink); border:1px solid #334155; padding:8px 14px; border-radius:8px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:6px; justify-content:center; margin:18px 0; }
+  .cell { width:72px; height:72px; border-radius:8px; border:2px solid #475569; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:700; cursor:pointer; user-select:none; background:#f8fafc; color:#0f172a; }
+  .cell.black { background:#0f172a; color:#f8fafc; border-color:#38bdf8; }
+  .cell.clue { box-shadow:inset 0 0 0 2px #f59e0b; }
+  .status { padding:12px; border-radius:8px; background:#0f172a; font-family:ui-monospace,monospace; font-size:13px; line-height:1.5; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Tatebo 4×4 竖柱逻辑谜题实验室</h1>
+  <div class="sub">规则：黑格纵向连成竖柱，不可横向相邻；黑格提示数 = 所在竖柱长度；白格提示数 = 所在横向连续白格长度。</div>
+  <div class="bar">
+    <select id="preset"></select>
+    <button id="btnCheck">校验盘面</button>
+    <button id="btnSolve">精确求解 (Exact Solver)</button>
+    <button id="btnReset">重置</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">点击非提示格切换黑/白，或点击「精确求解」验证唯一解。</div>
+</div>
+<script>
+const N = 4;
+const PRESETS = {
+  "TB-1": { name: "TB-1 · 竖柱交错 (Unique)", black: {13:2, 15:4, 7:4}, white: {12:1, 0:3, 8:1, 5:2, 14:1} },
+  "TB-2": { name: "TB-2 · 纵横切分 (Unique)", black: {11:2, 13:1, 0:1}, white: {5:4, 9:2, 7:4, 14:1, 2:3} }
+};
+
+function checkTatebo(grid, blackClues, whiteClues) {
+  for (const [k, v] of Object.entries(blackClues)) { if (grid[+k] !== 1) return false; }
+  for (const [k, v] of Object.entries(whiteClues)) { if (grid[+k] !== 0) return false; }
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N - 1; c++) {
+      if (grid[r*N+c] === 1 && grid[r*N+c+1] === 1) return false;
+    }
+  }
+  for (const [k, val] of Object.entries(blackClues)) {
+    const idx = +k, r = (idx / N) | 0, c = idx % N;
+    let r0 = r, r1 = r;
+    while (r0 > 0 && grid[(r0-1)*N+c] === 1) r0--;
+    while (r1 < N - 1 && grid[(r1+1)*N+c] === 1) r1++;
+    if (r1 - r0 + 1 !== val) return false;
+  }
+  for (const [k, val] of Object.entries(whiteClues)) {
+    const idx = +k, r = (idx / N) | 0, c = idx % N;
+    let c0 = c, c1 = c;
+    while (c0 > 0 && grid[r*N+c0-1] === 0) c0--;
+    while (c1 < N - 1 && grid[r*N+c1+1] === 0) c1++;
+    if (c1 - c0 + 1 !== val) return false;
+  }
+  return true;
+}
+
+function solveTatebo(blackClues, whiteClues) {
+  const sols = [];
+  for (let mask = 0; mask < (1 << 16); mask++) {
+    const g = new Array(16);
+    for (let i = 0; i < 16; i++) g[i] = (mask >> i) & 1;
+    if (checkTatebo(g, blackClues, whiteClues)) sols.push(g);
+  }
+  return sols;
+}
+
+if (typeof document !== "undefined") {
+  let curKey = "TB-1";
+  let board = new Array(16).fill(0);
+  const sel = document.getElementById("preset");
+  Object.keys(PRESETS).forEach(k => {
+    const o = document.createElement("option"); o.value = k; o.textContent = PRESETS[k].name; sel.appendChild(o);
+  });
+  function initBoard() {
+    board.fill(0);
+    for (const k of Object.keys(PRESETS[curKey].black)) board[+k] = 1;
+    render();
+  }
+  function render() {
+    const p = PRESETS[curKey], gEl = document.getElementById("grid");
+    gEl.innerHTML = "";
+    for (let i = 0; i < 16; i++) {
+      const div = document.createElement("div");
+      const isB = i in p.black, isW = i in p.white;
+      div.className = "cell" + (board[i] ? " black" : "") + (isB || isW ? " clue" : "");
+      div.textContent = isB ? p.black[i] : (isW ? p.white[i] : "");
+      div.onclick = () => { if (!isB && !isW) { board[i] ^= 1; render(); } };
+      gEl.appendChild(div);
+    }
+  }
+  sel.onchange = () => { curKey = sel.value; initBoard(); };
+  document.getElementById("btnReset").onclick = initBoard;
+  document.getElementById("btnCheck").onclick = () => {
+    const p = PRESETS[curKey], ok = checkTatebo(board, p.black, p.white);
+    document.getElementById("status").innerHTML = ok
+      ? '<span class="ok">✔ 恭喜！当前盘面完全满足 Tatebo 全部约束。</span>'
+      : '<span class="bad">✘ 尚未满足全部竖柱或横向白格约束，请继续推理。</span>';
+  };
+  document.getElementById("btnSolve").onclick = () => {
+    const p = PRESETS[curKey], sols = solveTatebo(p.black, p.white);
+    if (sols.length > 0) { board = sols[0].slice(); render(); }
+    const st = document.getElementById("status");
+    if (sols.length === 1) {
+      st.innerHTML = '<span class="ok">✔ 精确求解完成：存在唯一解（已填充）。</span>';
+    } else if (sols.length === 0) {
+      st.innerHTML = '<span class="bad">✘ 当前约束无可行解。</span>';
+    } else {
+      st.innerHTML = `<span class="bad">⚠ 存在 ${sols.length} 组解（非唯一解，已展示第一组）。</span>`;
+    }
+  };
+  initBoard();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Forced Van der Pol (1927) 受迫非线性振子混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #f59e0b; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 310px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Forced Van der Pol (1927) 受迫非线性振子混沌实验室</h1>
+<div class="sub">受迫非自治系统：x' = y, y' = μ(1 − x²)y − x + A·sin(ωt)（与 Python 验证器统一采用 RK4 dt=0.005 与 Benettin λ₁ 估算）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(5.0, 5.0, 2.465)">Shaw 混沌 (ω=2.465)</button>
+      <button onclick="setPreset(5.0, 5.0, 2.466)">强混沌 (ω=2.466)</button>
+      <button onclick="setPreset(5.0, 5.0, 2.460)">锁相周期窗 (ω=2.460)</button>
+    </div>
+    <div><label>阻尼 μ <span id="vmu">5.00</span></label><input id="smu" type="range" min="1.0" max="10.0" step="0.05" value="5.0"></div>
+    <div><label>驱动幅值 A <span id="vA">5.00</span></label><input id="sA" type="range" min="0.0" max="6.0" step="0.05" value="5.0"></div>
+    <div><label>驱动频率 ω <span id="vw">2.465</span></label><input id="sw" type="range" min="0.4" max="3.0" step="0.001" value="2.465"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function rhs(x, y, t, mu, A, w) { return [y, mu * (1 - x * x) * y - x + A * Math.sin(w * t)]; }
+function step(x, y, t, dt, mu, A, w) {
+  const [k1x, k1y] = rhs(x, y, t, mu, A, w);
+  const [k2x, k2y] = rhs(x + 0.5*dt*k1x, y + 0.5*dt*k1y, t + 0.5*dt, mu, A, w);
+  const [k3x, k3y] = rhs(x + 0.5*dt*k2x, y + 0.5*dt*k2y, t + 0.5*dt, mu, A, w);
+  const [k4x, k4y] = rhs(x + dt*k3x, y + dt*k3y, t + dt, mu, A, w);
+  return [x + dt*(k1x + 2*k2x + 2*k3x + k4x)/6, y + dt*(k1y + 2*k2y + 2*k3y + k4y)/6];
+}
+function simulateVdp(mu, A, w, dt = 0.005, trans = 4000, steps = 16000, renorm = 10) {
+  let x = 0.2, y = 0.0, t = 0.0;
+  for (let i = 0; i < trans; i++) { [x, y] = step(x, y, t, dt, mu, A, w); t += dt; }
+  const eps = 1e-7; let x2 = x + eps, y2 = y, lsum = 0, cnt = 0, maxR = 0;
+  const pts = [];
+  for (let i = 1; i <= steps; i++) {
+    [x, y] = step(x, y, t, dt, mu, A, w);
+    [x2, y2] = step(x2, y2, t, dt, mu, A, w);
+    t += dt;
+    if (i % 2 === 0) pts.push([x, y]);
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    if (i % renorm === 0) {
+      const dx = x2 - x, dy = y2 - y, dist = Math.hypot(dx, dy);
+      if (dist > 0) { lsum += Math.log(dist / eps); x2 = x + eps * dx / dist; y2 = y + eps * dy / dist; cnt++; }
+    }
+  }
+  return { lambda1: lsum / (cnt * renorm * dt), maxR, pts };
+}
+if (typeof document !== "undefined") {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  window.setPreset = function(mu, A, w) {
+    document.getElementById('smu').value = mu; document.getElementById('sA').value = A; document.getElementById('sw').value = w; draw();
+  };
+  function draw() {
+    const mu = parseFloat(document.getElementById('smu').value), A = parseFloat(document.getElementById('sA').value), w = parseFloat(document.getElementById('sw').value);
+    document.getElementById('vmu').textContent = mu.toFixed(2); document.getElementById('vA').textContent = A.toFixed(2); document.getElementById('vw').textContent = w.toFixed(3);
+    const res = simulateVdp(mu, A, w);
+    const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sx = 95, sy = 24;
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.1; ctx.beginPath();
+    res.pts.forEach(([px, py], idx) => { const gx = cx + px * sx, gy = cy - py * sy; if (idx === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy); });
+    ctx.stroke();
+    document.getElementById('met').textContent =
+      `μ=${mu.toFixed(2)}, A=${A.toFixed(2)}, ω=${w.toFixed(3)} (sin 驱动, dt=0.005)\n` +
+      `估计 λ₁ = ${res.lambda1.toFixed(4)}\n` +
+      `有界吸引子半径 maxR = ${res.maxR.toFixed(3)}`;
+  }
+  ['smu','sA','sw'].forEach(id => document.getElementById(id).addEventListener('input', draw));
+  draw();
+}
+</script>
+</body>
+</html>

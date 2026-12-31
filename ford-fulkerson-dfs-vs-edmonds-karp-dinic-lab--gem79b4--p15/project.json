@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "ford-fulkerson-dfs-vs-edmonds-karp-dinic-lab--gem79b4--p15",
+  "batch_id": "20270101-gem-79b4",
+  "name": "Ford-Fulkerson (DFS) vs Edmonds-Karp (BFS) vs Dinic 最大流算法探索评测",
+  "category": "E",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "部分成立",
+  "status": "已完成",
+  "summary": "12 种子可复现最大流算法对照实验（全部 36 组实例最大流结果严格相等），真实结论为「部分成立」：Dinic 在多层 DAG 上快于 FF 14.3×（0.6832 ms vs 9.7947 ms, t=-32.445）且快于 EK 10.3×（t=-30.804），在稠密图上快于 FF 8.2×（t=-16.805），但在仅需 ~16 次增广的稀疏 14×14 网格图上，FF-DFS 以 0.4118 ms 反超 Dinic（0.9138 ms）。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Dinic (1970) — Algorithm for solution of a problem of maximum flow in networks with power estimation",
+      "url": "https://en.wikipedia.org/wiki/Dinic%27s_algorithm"
+    },
+    {
+      "title": "Edmonds & Karp (1972) — Theoretical Improvements in Algorithmic Efficiency for Network Flow Problems (JACM)",
+      "url": "https://dl.acm.org/doi/10.1145/321694.321699"
+    },
+    {
+      "title": "CP-Algorithms — Maximum Flow (Ford-Fulkerson, Edmonds-Karp, Dinic)",
+      "url": "https://cp-algorithms.com/graph/dinic.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、需求/文献对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）均指出旧菱形图节点索引冲突与微小规模计时噪声 → V3 已升级为真递归 DFS、消除所有自环、将基准规模提升至 n=110/146/196（含经典 14×14 网格最小割网络）并重新生成图表。"
+    }
+  ],
+  "hypothesis": "假设 H1：在稠密随机图（n=110）、多层有向无环图（n=146）与 14×14 二维网格流网络（n=196）上，Dinic 阻塞流算法在运行时间上全面显著快于 Ford-Fulkerson (DFS) 与 Edmonds-Karp (BFS)。",
+  "failure_criteria": "若 Dinic 在深层/多增广路径网络上显著领先，但在增广路径极少的稀疏 2D 网格图上因层次图重建开销反而不如直接 DFS，则按实际胜出维度诚实判定「部分成立」或「有条件成立」。"
+}
