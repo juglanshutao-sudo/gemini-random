@@ -1,46 +1,59 @@
-"""Homebox inventory offline security rules (CVE-2026-144598 OIDC auth bypass)."""
+"""Homebox inventory offline security rules (V2 hardened, cross-file OIDC correlation, CVE-2026-144598)."""
 from __future__ import annotations
 import os
 import re
-from typing import List
-from .engine import Finding, collect_target_files, is_weak_secret, parse_compose_lines, parse_env_file, parse_semver
+from typing import Dict, List, Tuple
+from .engine import Finding, collect_target_files, is_weak_secret, parse_compose_lines, parse_env_entries, parse_image_ref, parse_semver, version_tuple
 
-FIXED_HOMEBOX = (0, 27, 2)
+MIN_AFFECTED_HOMEBOX = (0, 22, 0, 0, 0)  # Includes 0.22.0-rc.2
+FIXED_HOMEBOX = version_tuple(0, 27, 2)
 
 
 def audit_path(target: str) -> List[Finding]:
     findings: List[Finding] = []
-    for fpath in collect_target_files(target):
+    # Aggregate env vars across entire deployment directory (Compose inline overrides .env)
+    merged_env: Dict[str, Tuple[str, int, str]] = {}
+
+    files = collect_target_files(target)
+    # Process .env before compose so Compose takes precedence in merged_env
+    files.sort(key=lambda p: (1 if p.lower().endswith((".yml", ".yaml")) else 0, p))
+
+    for fpath in files:
         rel = os.path.relpath(fpath, target) if os.path.isdir(target) else os.path.basename(fpath)
-        lines = parse_compose_lines(fpath)
-        for ln, text in lines:
-            m = re.search(r"image:\s*['\"]?([^\s'\"]*homebox[^\s'\"]*)['\"]?", text, re.I)
-            if m:
-                img = m.group(1)
-                if ":latest" in img or ":" not in img:
-                    findings.append(Finding(
-                        "HBX-001", "HIGH", "Unpinned Homebox container image tag",
-                        rel, ln, img,
-                        "Pin ghcr.io/sysadminsmedia/homebox to >= 0.27.2.",
-                        cve="CVE-2026-144598", cwe="CWE-287",
-                    ))
-                else:
-                    ver = parse_semver(img.split(":", 1)[1])
-                    if ver and (0, 22, 0) <= ver < FIXED_HOMEBOX:
+        low = os.path.basename(fpath).lower()
+        if low.endswith((".yml", ".yaml")):
+            for ln, text in parse_compose_lines(fpath):
+                m = re.search(r"image:\s*['\"]?([^\s'\"]*homebox[^\s'\"]*)['\"]?", text, re.I)
+                if m:
+                    img = m.group(1)
+                    _, tag, digest = parse_image_ref(img)
+                    if tag is None and digest:
                         findings.append(Finding(
-                            "HBX-002", "CRITICAL", "Homebox 0.22.0-0.27.1 vulnerable to OIDC unverified-email account takeover (CVE-2026-144598)",
+                            "HBX-001", "INFO", "Homebox image pinned by digest only (verify version >= 0.27.2)",
                             rel, ln, img,
-                            "Upgrade Homebox to >= 0.27.2 where LoginOIDC enforces email_verified before account linking.",
+                            "Include explicit version tag alongside digest (e.g., homebox:0.27.2@sha256:...).",
                             cve="CVE-2026-144598", cwe="CWE-287",
                         ))
+                    elif not tag or tag.lower() in ("latest", "stable"):
+                        findings.append(Finding(
+                            "HBX-001", "HIGH", "Unpinned Homebox container image tag",
+                            rel, ln, img,
+                            "Pin ghcr.io/sysadminsmedia/homebox to >= 0.27.2.",
+                            cve="CVE-2026-144598", cwe="CWE-287",
+                        ))
+                    else:
+                        ver = parse_semver(tag)
+                        if ver and MIN_AFFECTED_HOMEBOX <= ver < FIXED_HOMEBOX:
+                            findings.append(Finding(
+                                "HBX-002", "CRITICAL", "Homebox 0.22.0-rc.2 through 0.27.1 vulnerable to OIDC unverified-email takeover (CVE-2026-144598)",
+                                rel, ln, img,
+                                "Upgrade Homebox to >= 0.27.2 where LoginOIDC enforces email_verified before account linking.",
+                                cve="CVE-2026-144598", cwe="CWE-287",
+                            ))
 
-        env_map = {}
-        for ln, k, v in parse_env_file(fpath):
+        for ln, k, v in parse_env_entries(fpath):
             ku = k.upper()
-            env_map[ku] = (ln, v)
-            if ku == "HBOX_OIDC_ENABLED" and v.lower() in ("true", "1", "yes"):
-                # Check alongside auto-register & verify email settings
-                pass
+            merged_env[ku] = (rel, ln, v)
             if ku == "HBOX_OIDC_VERIFY_EMAIL" and v.lower() in ("false", "0", "no"):
                 findings.append(Finding(
                     "HBX-003", "CRITICAL", "OIDC email verification explicitly disabled (CVE-2026-144598)",
@@ -70,12 +83,13 @@ def audit_path(target: str) -> List[Finding]:
                     cwe="CWE-319",
                 ))
 
-        if "HBOX_OIDC_ENABLED" in env_map and env_map["HBOX_OIDC_ENABLED"][1].lower() in ("true", "1", "yes"):
-            if "HBOX_OIDC_VERIFY_EMAIL" not in env_map:
-                findings.append(Finding(
-                    "HBX-007", "HIGH", "OIDC enabled without explicit HBOX_OIDC_VERIFY_EMAIL=true",
-                    rel, env_map["HBOX_OIDC_ENABLED"][0], "HBOX_OIDC_ENABLED=true (missing HBOX_OIDC_VERIFY_EMAIL)",
-                    "Explicitly set HBOX_OIDC_VERIFY_EMAIL=true and upgrade to Homebox >= 0.27.2.",
-                    cve="CVE-2026-144598", cwe="CWE-287",
-                ))
+    if "HBOX_OIDC_ENABLED" in merged_env and merged_env["HBOX_OIDC_ENABLED"][2].lower() in ("true", "1", "yes"):
+        if "HBOX_OIDC_VERIFY_EMAIL" not in merged_env:
+            rel_o, ln_o, _ = merged_env["HBOX_OIDC_ENABLED"]
+            findings.append(Finding(
+                "HBX-007", "HIGH", "OIDC enabled without explicit HBOX_OIDC_VERIFY_EMAIL=true across deployment",
+                rel_o, ln_o, "HBOX_OIDC_ENABLED=true (missing HBOX_OIDC_VERIFY_EMAIL)",
+                "Explicitly set HBOX_OIDC_VERIFY_EMAIL=true and upgrade to Homebox >= 0.27.2.",
+                cve="CVE-2026-144598", cwe="CWE-287",
+            ))
     return findings

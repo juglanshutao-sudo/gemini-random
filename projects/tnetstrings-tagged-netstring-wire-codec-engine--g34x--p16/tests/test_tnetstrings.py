@@ -4,28 +4,23 @@ from src.tnetstrings import TNetstringError, dumps, loads, parse_one
 
 class TestTNetstrings(unittest.TestCase):
     def test_roundtrip_all_types(self):
-        obj = {
-            "active": True,
-            "count": -42,
-            "empty": None,
-            "items": [1, 2.5, "hello", False, {"nested": "ok"}],
-            "unicode": "Tokyo-东京",
-        }
-        wire = dumps(obj)
-        self.assertEqual(loads(wire), obj)
+        obj = {"active": True, "count": -42, "empty": None, "items": [1, 2.5, "hello", False, {"nested": "ok"}], "unicode": "Tokyo-东京"}
+        self.assertEqual(loads(dumps(obj)), obj)
 
-    def test_malformed_frames_rejected(self):
+    def test_r5_canonical_and_security_regressions(self):
         bad = [
-            b"01:a,",         # leading zero length
-            b"5:abc,",        # truncated
-            b"1:x~",          # non-zero null
-            b"4:true!extra",  # trailing bytes
-            b"3:abc?",        # unknown tag
-            b"3:key}",        # odd dict elements
+            b"01:a,", b"5:abc,", b"1:x~", b"4:true!extra", b"3:abc?", b"3:key}",
+            b"2:00#", b"3:007#", b"2:+5#", b"2:-0#", b"3:1_0#", b"2: 1#", b"3:1_0^",
+            b"16:1:a,1:1#1:a,1:2#}",   # duplicate key
+            b"16:1:b,1:1#1:a,1:2#}",   # unsorted keys in strict mode
+            b"2:\xff\xfe,",            # invalid UTF-8
         ]
         for frame in bad:
-            with self.assertRaises(TNetstringError):
+            with self.assertRaises(TNetstringError, msg=f"Should reject {frame!r}"):
                 loads(frame)
+        # Mixed str/bytes keys with collision raises TNetstringError
+        with self.assertRaises(TNetstringError):
+            dumps({"a": 1, b"a": 2})
 
     def test_streaming_concatenated_frames(self):
         stream = dumps("first") + dumps(123) + dumps([True, None])

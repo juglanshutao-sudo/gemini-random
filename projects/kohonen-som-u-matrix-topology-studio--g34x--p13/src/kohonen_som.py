@@ -1,11 +1,15 @@
-"""Kohonen Self-Organizing Map (SOM) with U-Matrix, quantization & topographic error."""
+"""Kohonen Self-Organizing Map (SOM) with U-Matrix, quantization & topographic error (V2 hardened)."""
 from __future__ import annotations
+import argparse
+import json
 import numpy as np
 from typing import Tuple
 
 
 class KohonenSOM:
     def __init__(self, rows: int, cols: int, input_dim: int, lr0: float = 0.5, sigma0: float = None, seed: int = 42):
+        if rows < 1 or cols < 1 or input_dim < 1:
+            raise ValueError("rows, cols, and input_dim must be >= 1")
         self.rows = rows
         self.cols = cols
         self.input_dim = input_dim
@@ -20,17 +24,17 @@ class KohonenSOM:
     def bmu(self, x: np.ndarray) -> Tuple[int, int]:
         diff = self.weights - x
         dist2 = np.sum(diff * diff, axis=2)
-        idx = int(np.argmin(dist2))
-        return divmod(idx, self.cols)
+        return divmod(int(np.argmin(dist2)), self.cols)
 
     def fit(self, data: np.ndarray, epochs: int = 200, seed: int = 42) -> None:
+        if len(data) == 0:
+            return
         rng = np.random.default_rng(seed)
         n = len(data)
         total_steps = max(1, epochs * n)
         step = 0
         for _ in range(epochs):
-            order = rng.permutation(n)
-            for idx in order:
+            for idx in rng.permutation(n):
                 x = data[idx]
                 t = step / total_steps
                 lr = self.lr0 * np.exp(-2.5 * t)
@@ -42,7 +46,6 @@ class KohonenSOM:
                 step += 1
 
     def u_matrix(self) -> np.ndarray:
-        """Compute Unified Distance Matrix (mean Euclidean distance to 4-connected neighbors)."""
         u = np.zeros((self.rows, self.cols), dtype=np.float64)
         for r in range(self.rows):
             for c in range(self.cols):
@@ -51,21 +54,35 @@ class KohonenSOM:
                     nr, nc = r + dr, c + dc
                     if 0 <= nr < self.rows and 0 <= nc < self.cols:
                         dists.append(float(np.linalg.norm(self.weights[r, c] - self.weights[nr, nc])))
-                u[r, c] = sum(dists) / max(1, len(dists))
+                u[r, c] = sum(dists) / len(dists) if dists else 0.0
         return u
 
     def quantization_error(self, data: np.ndarray) -> float:
-        errs = [float(np.linalg.norm(x - self.weights[self.bmu(x)])) for x in data]
-        return float(np.mean(errs))
+        if len(data) == 0:
+            return 0.0
+        return float(np.mean([float(np.linalg.norm(x - self.weights[self.bmu(x)])) for x in data]))
 
     def topographic_error(self, data: np.ndarray) -> float:
-        """Fraction of samples whose 1st and 2nd BMUs are NOT adjacent on the 2D lattice."""
+        if len(data) == 0 or self.rows * self.cols < 2:
+            return 0.0
         non_adj = 0
         for x in data:
             dist2 = np.sum((self.weights - x) ** 2, axis=2).ravel()
-            top2 = np.argpartition(dist2, 2)[:2]
+            top2 = np.argpartition(dist2, 1)[:2]
             r1, c1 = divmod(int(top2[0]), self.cols)
             r2, c2 = divmod(int(top2[1]), self.cols)
             if abs(r1 - r2) + abs(c1 - c2) > 1:
                 non_adj += 1
-        return non_adj / max(1, len(data))
+        return non_adj / len(data)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Kohonen SOM Trainer")
+    ap.add_argument("--size", type=int, default=8)
+    ap.add_argument("--epochs", type=int, default=50)
+    args = ap.parse_args()
+    rng = np.random.default_rng(7)
+    data = rng.uniform(0, 1, size=(40, 3))
+    som = KohonenSOM(args.size, args.size, 3)
+    som.fit(data, epochs=args.epochs)
+    print(json.dumps({"qe": round(som.quantization_error(data), 4), "te": round(som.topographic_error(data), 4)}))

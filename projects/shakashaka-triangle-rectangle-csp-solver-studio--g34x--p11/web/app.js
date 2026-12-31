@@ -6,13 +6,20 @@
   const presetEl = document.getElementById("preset");
 
   const PRESETS = {
-    diamond_4x4: [[0,0,0,0],[0,14,0,0],[0,0,0,0],[0,0,0,10]],
-    corridor_5x5: [[10,0,0,0,10],[0,0,12,0,0],[0,0,0,0,0],[0,12,0,0,0],[10,0,0,0,10]],
+    dual_diamond_4x4: [[11,0,0,11],[0,0,0,0],[0,0,0,0],[11,0,0,11]],
+    diamond_4x4: [[0,0,0,0],[0,0,0,0],[0,11,0,0],[0,-1,0,0]],
   };
 
-  let puzzle = PRESETS.diamond_4x4.map(r => r.slice());
+  let puzzle = PRESETS.dual_diamond_4x4.map(r => r.slice());
   let grid = puzzle.map(r => r.slice());
   const isBlack = v => v === -1 || v >= 10;
+  const whiteSides = v => {
+    if (isBlack(v)) return [];
+    if (v === 0) return ["N","S","E","W"];
+    return ({1:["S","E"], 2:["S","W"], 3:["N","W"], 4:["N","E"]})[v] || [];
+  };
+  const OPP = {N:"S", S:"N", E:"W", W:"E"};
+  const DELTAS = {N:[-1,0], S:[1,0], E:[0,1], W:[0,-1]};
 
   function draw() {
     const H = grid.length, W = grid[0].length;
@@ -50,6 +57,59 @@
     }
   }
 
+  function validateRectangles() {
+    const H = grid.length, W = grid[0].length;
+    const vis = Array.from({length: H}, () => new Array(W).fill(false));
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        if (vis[r][c] || isBlack(grid[r][c])) continue;
+        const comp = [], q = [[r, c]];
+        vis[r][c] = true;
+        while (q.length) {
+          const [cr, cc] = q.shift();
+          comp.push([cr, cc]);
+          for (const d of whiteSides(grid[cr][cc])) {
+            const [dr, dc] = DELTAS[d];
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < H && nc >= 0 && nc < W && !vis[nr][nc] && !isBlack(grid[nr][nc])) {
+              if (whiteSides(grid[nr][nc]).includes(OPP[d])) {
+                vis[nr][nc] = true;
+                q.push([nr, nc]);
+              }
+            }
+          }
+        }
+        const allEmpty = comp.every(([cr, cc]) => grid[cr][cc] === 0);
+        if (allEmpty) {
+          const rs = comp.map(p => p[0]), cs = comp.map(p => p[1]);
+          const area = (Math.max(...rs) - Math.min(...rs) + 1) * (Math.max(...cs) - Math.min(...cs) + 1);
+          if (comp.length !== area) return {ok: false, msg: "Non-rectangular axis-aligned white region"};
+        } else {
+          const nws = comp.filter(([a,b]) => grid[a][b] === 1);
+          const nes = comp.filter(([a,b]) => grid[a][b] === 2);
+          const ses = comp.filter(([a,b]) => grid[a][b] === 3);
+          const sws = comp.filter(([a,b]) => grid[a][b] === 4);
+          if (!nws.length || !nes.length || !ses.length || !sws.length) return {ok: false, msg: "Incomplete rotated rectangle borders"};
+          const uMin = Math.min(...nws.map(([a,b]) => a + b)), uMax = Math.max(...ses.map(([a,b]) => a + b));
+          const vMin = Math.min(...nes.map(([a,b]) => a - b)), vMax = Math.max(...sws.map(([a,b]) => a - b));
+          if (!nws.every(([a,b]) => a+b === uMin) || !ses.every(([a,b]) => a+b === uMax) ||
+              !nes.every(([a,b]) => a-b === vMin) || !sws.every(([a,b]) => a-b === vMax)) {
+            return {ok: false, msg: "Diagonal triangle edges are not collinear"};
+          }
+          let expCount = 0;
+          for (let u = uMin; u <= uMax; u++) for (let v = vMin; v <= vMax; v++) {
+            if ((u + v) % 2 !== 0) continue;
+            const onU = (u === uMin || u === uMax), onV = (v === vMin || v === vMax);
+            if (onU && onV) return {ok: false, msg: "Invalid rotated corner parity"};
+            expCount++;
+          }
+          if (comp.length !== expCount) return {ok: false, msg: "Rotated region is not a solid rectangle"};
+        }
+      }
+    }
+    return {ok: true, msg: "Valid Shakashaka solution (all clues & white rectangles verified)!"};
+  }
+
   function validate() {
     const H = grid.length, W = grid[0].length;
     for (let r = 0; r < H; r++) {
@@ -64,7 +124,7 @@
         }
       }
     }
-    return { ok: true, msg: "All numeric clues satisfied!" };
+    return validateRectangles();
   }
 
   canvas.addEventListener("click", (e) => {
@@ -80,36 +140,60 @@
     }
   });
 
-  document.getElementById("checkBtn").onclick = () => {
-    const res = validate();
-    statusEl.textContent = res.msg;
-  };
-  document.getElementById("clearBtn").onclick = () => {
-    grid = puzzle.map(r => r.slice());
-    draw();
-    statusEl.textContent = "Board cleared.";
-  };
+  document.getElementById("checkBtn").onclick = () => { statusEl.textContent = validate().msg; };
+  document.getElementById("clearBtn").onclick = () => { grid = puzzle.map(r => r.slice()); draw(); statusEl.textContent = "Board cleared."; };
   document.getElementById("solveBtn").onclick = () => {
-    // Simple clue-driven greedy/backtracking solver in browser
     const H = grid.length, W = grid[0].length;
-    const whites = [];
-    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (!isBlack(puzzle[r][c])) whites.push([r, c]);
+    const whites = [], clues = [];
+    const assigned = Array.from({length: H}, (_, r) => Array.from({length: W}, (_, c) => isBlack(puzzle[r][c])));
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+      if (!isBlack(puzzle[r][c])) whites.push([r, c]);
+      else if (puzzle[r][c] >= 10) clues.push([r, c, puzzle[r][c] - 10]);
+    }
     grid = puzzle.map(r => r.slice());
     let steps = 0;
+    function cluesOk() {
+      for (const [r, c, tgt] of clues) {
+        let p = 0, u = 0;
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < H && nc >= 0 && nc < W && !isBlack(grid[nr][nc])) {
+            if (assigned[nr][nc]) { if (grid[nr][nc] >= 1 && grid[nr][nc] <= 4) p++; }
+            else u++;
+          }
+        }
+        if (p > tgt || p + u < tgt) return false;
+      }
+      return true;
+    }
+    function localOk(r, c) {
+      const v = grid[r][c];
+      if (v >= 1 && v <= 4) {
+        for (const d of whiteSides(v)) {
+          const [dr, dc] = DELTAS[d];
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= H || nc < 0 || nc >= W || isBlack(grid[nr][nc])) return false;
+          if (assigned[nr][nc] && !whiteSides(grid[nr][nc]).includes(OPP[d])) return false;
+        }
+      }
+      return true;
+    }
     function dfs(i) {
-      if (++steps > 60000) return false;
+      if (++steps > 80000) return false;
       if (i === whites.length) return validate().ok;
       const [r, c] = whites[i];
+      assigned[r][c] = true;
       for (let v = 0; v <= 4; v++) {
         grid[r][c] = v;
-        if (dfs(i + 1)) return true;
+        if (localOk(r, c) && cluesOk() && dfs(i + 1)) return true;
       }
       grid[r][c] = 0;
+      assigned[r][c] = false;
       return false;
     }
     const solved = dfs(0);
     draw();
-    statusEl.textContent = solved ? `Solved in ${steps} search nodes.` : "Search limit reached.";
+    statusEl.textContent = solved ? `Solved & verified in ${steps} nodes!` : "Search limit reached.";
   };
   presetEl.onchange = () => {
     puzzle = PRESETS[presetEl.value].map(r => r.slice());

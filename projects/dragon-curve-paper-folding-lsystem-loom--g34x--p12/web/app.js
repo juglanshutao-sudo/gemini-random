@@ -7,6 +7,7 @@
   const angleEl = document.getElementById("angle");
   const metricsEl = document.getElementById("metrics");
   let morphing = false, morphT = 0;
+  let lastRender = { curves: [], ox: 0, oy: 0, scale: 1 };
 
   function foldTurns(order) {
     let turns = [];
@@ -30,6 +31,20 @@
       for (const ch of seq) {
         if (ch === "+") h += rad * 0.5;
         else if (ch === "-") h -= rad * 0.5;
+        else { x += Math.cos(h); y += Math.sin(h); pts.push([x, y]); }
+      }
+      return [pts];
+    }
+    if (variant === "terdragon") {
+      let seq = "F";
+      const lim = Math.min(order, 8);
+      for (let i = 0; i < lim; i++) seq = seq.replace(/F/g, "F+F-F");
+      let x = 0, y = 0, h = 0;
+      const ang = (120 * deg / 90) * Math.PI / 180;
+      const pts = [[0, 0]];
+      for (const ch of seq) {
+        if (ch === "+") h += ang;
+        else if (ch === "-") h -= ang;
         else { x += Math.cos(h); y += Math.sin(h); pts.push([x, y]); }
       }
       return [pts];
@@ -67,6 +82,7 @@
     const scale = Math.min(canvas.width - 2 * pad, canvas.height - 2 * pad) / span;
     const ox = (canvas.width - (maxX - minX) * scale) / 2 - minX * scale;
     const oy = (canvas.height - (maxY - minY) * scale) / 2 - minY * scale;
+    lastRender = { curves, ox, oy, scale };
 
     ctx.fillStyle = "#070a0e";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -101,9 +117,16 @@
     if (morphing) render();
   };
   document.getElementById("exportBtn").onclick = () => {
+    const { curves, ox, oy, scale } = lastRender;
+    const polylines = curves.map((pts, ci) => {
+      const pstr = pts.map(([x, y]) => `${(ox + x * scale).toFixed(1)},${(oy + y * scale).toFixed(1)}`).join(" ");
+      const stroke = ci === 0 ? "#38bdf8" : "#f472b6";
+      return `<polyline fill="none" stroke="${stroke}" stroke-width="1.2" points="${pstr}"/>`;
+    }).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" style="background:#070a0e">${polylines}</svg>`;
     const a = document.createElement("a");
-    a.href = canvas.toDataURL("image/png");
-    a.download = `dragon-order-${orderEl.value}.png`;
+    a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    a.download = `dragon-${variantEl.value}-order-${orderEl.value}.svg`;
     a.click();
   };
   render();

@@ -69,7 +69,12 @@
     if (running) {
       for (let i = 0; i < 18; i++) {
         const prev = state;
-        state = rk4(state, 0.008, a, b, m0, m1);
+        const nxt = rk4(state, 0.008, a, b, m0, m1);
+        if (!nxt.every(Number.isFinite) || Math.abs(nxt[0]) > 1e4) {
+          reset();
+          break;
+        }
+        state = nxt;
         trail.push(state);
         if (trail.length > MAX_TRAIL) trail.shift();
         if (prev[1] < 0 && state[1] >= 0) {
@@ -84,20 +89,24 @@
     ctx.fillStyle = "#070a0e";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Draw attractor trajectory
-    for (let i = 1; i < trail.length; i++) {
-      const p0 = project(trail[i - 1]);
-      const p1 = project(trail[i]);
-      const hue = 190 + Math.min(120, Math.abs(trail[i][0]) * 45);
-      ctx.strokeStyle = `hsla(${hue}, 85%, 62%, ${0.15 + 0.85 * (i / trail.length)})`;
-      ctx.lineWidth = 1.3;
+    // Batched path chunks for smooth frame rate
+    const chunk = 60;
+    ctx.lineWidth = 1.3;
+    for (let start = 1; start < trail.length; start += chunk) {
+      const end = Math.min(trail.length, start + chunk);
+      const mid = trail[Math.floor((start + end) / 2)];
+      const hue = 190 + Math.min(120, Math.abs(mid[0]) * 45);
+      ctx.strokeStyle = `hsla(${hue}, 85%, 62%, ${0.2 + 0.8 * (end / trail.length)})`;
       ctx.beginPath();
+      const p0 = project(trail[start - 1]);
       ctx.moveTo(p0[0], p0[1]);
-      ctx.lineTo(p1[0], p1[1]);
+      for (let i = start; i < end; i++) {
+        const pi = project(trail[i]);
+        ctx.lineTo(pi[0], pi[1]);
+      }
       ctx.stroke();
     }
 
-    // Poincare inset (y = 0 crossings)
     const ix = canvas.width - 190, iy = 20, iw = 170, ih = 170;
     ctx.fillStyle = "#0f1722";
     ctx.strokeStyle = "#334155";

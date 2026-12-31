@@ -1,10 +1,12 @@
-"""Hardened offline static configuration & deployment security auditor engine."""
+"""Hardened offline static configuration & deployment security auditor engine (V2: YAML env, prerelease semver, digest/port images, SARIF 2.1.0)."""
 from __future__ import annotations
-import json
+import math
 import os
 import re
-from dataclasses import dataclass, asdict
+from collections import Counter
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import quote
 
 SEVERITY_RANK = {"INFO": 0, "LOW": 1, "MEDIUM": 2, "HIGH": 3, "CRITICAL": 4}
 SARIF_LEVEL = {"INFO": "note", "LOW": "note", "MEDIUM": "warning", "HIGH": "error", "CRITICAL": "error"}
@@ -28,54 +30,150 @@ class Finding:
     cwe: str = ""
 
 
-def parse_semver(tag: str) -> Optional[Tuple[int, int, int]]:
-    """Extract (major, minor, patch) from a Docker image tag or version string."""
-    t = tag.strip().lstrip("vV")
-    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", t)
+def parse_semver(tag: str) -> Optional[Tuple[int, int, int, int, int]]:
+    """Parse anchored SemVer with prerelease precedence: (major, minor, patch, is_final, pre_num).
+    Final release has is_final=1; prerelease (-rc.1, -beta.2, -alpha) has is_final=0 so 0.27.2-rc.1 < 0.27.2.
+    """
+    t = tag.strip()
+    m = re.match(r"^[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$", t)
     if not m:
         return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    maj, min_, pat = int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    pre = m.group(4)
+    if pre is None:
+        return (maj, min_, pat, 1, 0)
+    num_m = re.search(r"(\d+)$", pre)
+    pre_num = int(num_m.group(1)) if num_m else 0
+    return (maj, min_, pat, 0, pre_num)
 
 
-def parse_env_file(path: str) -> List[Tuple[int, str, str]]:
-    """Parse .env or key=value lines preserving 1-based line numbers."""
+def version_tuple(maj: int, min_: int, pat: int) -> Tuple[int, int, int, int, int]:
+    return (maj, min_, pat, 1, 0)
+
+
+def parse_image_ref(img: str) -> Tuple[str, Optional[str], Optional[str]]:
+    """Split Docker image into (repo, tag, digest), safely handling registry ports & @sha256 digests."""
+    s = img.strip().strip("'\"")
+    digest = None
+    if "@" in s:
+        s, digest = s.split("@", 1)
+    last_slash = s.rfind("/")
+    last_colon = s.rfind(":")
+    if last_colon > last_slash:
+        repo = s[:last_colon]
+        tag = s[last_colon + 1:]
+    else:
+        repo = s
+        tag = None
+    return repo, tag, digest
+
+
+def strip_yaml_comment(line: str) -> str:
+    """Strip YAML comments outside single/double quotes."""
+    in_s, in_d = False, False
+    for i, ch in enumerate(line):
+        if ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif ch == "#" and not in_s and not in_d:
+            if i == 0 or line[i - 1].isspace():
+                return line[:i].rstrip()
+    return line.rstrip()
+
+
+def _strip_env_value(v: str) -> str:
+    v = v.strip()
+    if not v:
+        return ""
+    if v[0] in ("'", '"'):
+        q = v[0]
+        end = v.find(q, 1)
+        return v[1:end] if end != -1 else v[1:]
+    # Strip whitespace + # OR unspaced #comment
+    v = re.split(r"\s*#", v, maxsplit=1)[0].strip()
+    return v
+
+
+def parse_env_entries(path: str) -> List[Tuple[int, str, str]]:
+    """Parse key/value env vars from BOTH .env files AND docker-compose.yml inline environment: blocks (maps & lists)."""
+    low = os.path.basename(path).lower()
     out: List[Tuple[int, str, str]] = []
     with open(path, "r", encoding="utf-8", errors="replace") as f:
-        for idx, raw in enumerate(f, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
+        raw_lines = f.readlines()
+
+    if low.endswith((".yml", ".yaml")):
+        in_env = False
+        env_indent = -1
+        for idx, raw in enumerate(raw_lines, 1):
+            cleaned = strip_yaml_comment(raw)
+            if not cleaned.strip():
                 continue
-            if line.startswith("export "):
-                line = line[7:].strip()
-            if "=" not in line:
+            indent = len(cleaned) - len(cleaned.lstrip(" "))
+            stripped = cleaned.strip()
+            if re.match(r"^environment\s*:\s*$", stripped):
+                in_env = True
+                env_indent = indent
                 continue
-            k, v = line.split("=", 1)
-            k = k.strip()
-            v = v.strip()
-            # Strip inline comments outside quotes
-            if v and v[0] in ('"', "'"):
-                q = v[0]
-                end = v.find(q, 1)
-                v = v[1:end] if end != -1 else v[1:]
-            else:
-                if " #" in v:
-                    v = v.split(" #", 1)[0].strip()
-            out.append((idx, k, v))
+            if in_env:
+                if indent <= env_indent:
+                    in_env = False
+                    continue
+                # List form: - KEY=VAL or - "KEY=VAL"
+                if stripped.startswith("-"):
+                    item = stripped[1:].strip().strip("'\"")
+                    if "=" in item:
+                        k, v = item.split("=", 1)
+                        out.append((idx, k.strip(), _strip_env_value(v)))
+                elif ":" in stripped:
+                    k, v = stripped.split(":", 1)
+                    out.append((idx, k.strip().strip("'\""), _strip_env_value(v)))
+        return out
+
+    # Standard .env file
+    for idx, raw in enumerate(raw_lines, 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].strip()
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out.append((idx, k.strip(), _strip_env_value(v)))
     return out
 
 
 def parse_compose_lines(path: str) -> List[Tuple[int, str]]:
+    """Return (1-based line, comment-stripped text) for non-comment lines."""
+    out: List[Tuple[int, str]] = []
     with open(path, "r", encoding="utf-8", errors="replace") as f:
-        return [(idx, raw.rstrip("\n")) for idx, raw in enumerate(f, 1)]
+        for idx, raw in enumerate(f, 1):
+            cleaned = strip_yaml_comment(raw.rstrip("\n"))
+            if cleaned.strip():
+                out.append((idx, cleaned))
+    return out
+
+
+def _shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts = Counter(s)
+    n = len(s)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
 def is_weak_secret(val: str, min_len: int = 24) -> bool:
-    low = val.strip().lower()
+    s = val.strip()
+    low = s.lower()
     if not low or len(low) < min_len:
         return True
-    if any(p in low for p in PLACEHOLDER_SECRETS):
+    if low in PLACEHOLDER_SECRETS:
         return True
     if len(set(low)) < 8:
+        return True
+    # Only flag placeholder substrings if entropy is low or length < 32
+    if (_shannon_entropy(s) < 3.5 or len(s) < 32) and any(p in low for p in PLACEHOLDER_SECRETS):
         return True
     return False
 
@@ -90,15 +188,18 @@ def to_sarif(tool_name: str, version: str, findings: List[Finding]) -> Dict:
                 "name": f.title,
                 "shortDescription": {"text": f.title},
                 "help": {"text": f.remediation},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
                 "properties": {"severity": f.severity, "cve": f.cve, "cwe": f.cwe},
             }
+        uri = quote(f.file.replace(os.sep, "/"), safe="/:.-_")
         results.append({
             "ruleId": f.rule_id,
             "level": SARIF_LEVEL.get(f.severity, "warning"),
             "message": {"text": f"{f.title}: {f.evidence} | Fix: {f.remediation}"},
+            "properties": {"severity": f.severity, "cve": f.cve, "cwe": f.cwe},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": f.file},
+                    "artifactLocation": {"uri": uri},
                     "region": {"startLine": max(1, f.line)},
                 }
             }],

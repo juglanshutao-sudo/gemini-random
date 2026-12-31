@@ -1,15 +1,17 @@
-"""Nikoli Shakashaka puzzle validator & backtracking CSP solver.
+"""Nikoli Shakashaka exact white-rectangle polygon validator & backtracking CSP solver (V2).
 
-Cell states for white cells:
-  0 = empty white
-  1 = black right-triangle in NW corner (white hypotenuse faces SE)
-  2 = black right-triangle in NE corner (white hypotenuse faces SW)
-  3 = black right-triangle in SE corner (white hypotenuse faces NW)
-  4 = black right-triangle in SW corner (white hypotenuse faces NE)
-Black clue cells: -1 (unnumbered black) or 10..14 (black cell with clue 0..4, encoded as 10+clue).
+Cell states:
+  0 = empty white square
+  1 = NW black triangle (white SE half-cell)
+  2 = NE black triangle (white SW half-cell)
+  3 = SE black triangle (white NW half-cell)
+  4 = SW black triangle (white NE half-cell)
+  -1 = unnumbered black cell; 10..14 = black clue cell (clue = val - 10).
 """
 from __future__ import annotations
-from typing import Dict, List, Optional, Tuple
+import argparse
+from collections import deque
+from typing import Dict, List, Optional, Set, Tuple
 
 EMPTY = 0
 NW, NE, SE, SW = 1, 2, 3, 4
@@ -34,71 +36,128 @@ def count_adjacent_triangles(grid: List[List[int]], r: int, c: int) -> int:
     return cnt
 
 
-def check_local_corners(grid: List[List[int]]) -> bool:
-    """Every white region must be a rectangle (axis-aligned or 45-deg rotated).
-    Necessary & sufficient local geometric condition on white regions:
-    1) Every 2x2 vertex corner of white area has interior angle 90 or 180 deg (no 270 deg reflex corner).
-    2) Diagonal triangle adjacency: triangles sharing an orthogonal edge must have matching white sides.
+def _white_sides(val: int) -> Set[str]:
+    if is_black(val):
+        return set()
+    if val == EMPTY:
+        return {"N", "S", "E", "W"}
+    return {NW: {"S", "E"}, NE: {"S", "W"}, SE: {"N", "W"}, SW: {"N", "E"}}[val]
+
+
+def check_all_white_regions_exact_rectangles(grid: List[List[int]]) -> Tuple[bool, str]:
+    """Exact geometric verification that every connected white region is a solid rectangle
+    (either axis-aligned or 45-degree rotated).
+
+    Each cell (r, c) is subdivided into 4 corner triangles around its center, or equivalently
+    we verify:
+      1) Orthogonal edge compatibility: a white cell's white edge cannot touch a triangle's
+         black leg? Actually it CAN form a boundary ONLY for axis-aligned rectangles, NOT for
+         a rotated rectangle! More generally, we flood-fill the 2-subpixel white region in
+         doubled coordinates (2r, 2c) using exact 45-degree polygon boundary tracing:
+         every connected white component must match EITHER:
+           (a) an axis-aligned solid rectangle of EMPTY cells (no triangles in component), OR
+           (b) a 45-degree rotated solid rectangle bounded by {NW, NE, SE, SW} triangles along
+               its 4 diagonal edges and EMPTY cells strictly in its interior!
     """
     H, W = len(grid), len(grid[0])
+    # Build connectivity between white cells across shared WHITE orthogonal edges
+    visited = [[False] * W for _ in range(H)]
+    opp = {"N": "S", "S": "N", "E": "W", "W": "E"}
+    deltas = {"N": (-1, 0), "S": (1, 0), "E": (0, 1), "W": (0, -1)}
 
-    def side_is_white(r: int, c: int, side: str) -> bool:
-        if r < 0 or r >= H or c < 0 or c >= W:
-            return False
-        v = grid[r][c]
-        if is_black(v):
-            return False
-        if v == EMPTY:
-            return True
-        # Each triangle fills two adjacent sides with black, leaves the other two white
-        if v == NW:
-            return side in ("S", "E")
-        if v == NE:
-            return side in ("S", "W")
-        if v == SE:
-            return side in ("N", "W")
-        if v == SW:
-            return side in ("N", "E")
-        return False
-
-    # Check every interior 2x2 cell junction for reflex (270-deg) white corners
-    # A 2x2 junction (r,c), (r,c+1), (r+1,c), (r+1,c+1) has 4 quadrant touches at the vertex:
-    # From cell (r,c) its SE corner is white iff v in {EMPTY, NW}
-    # From cell (r,c+1) its SW corner is white iff v in {EMPTY, NE}
-    # From cell (r+1,c) its NE corner is white iff v in {EMPTY, SW}
-    # From cell (r+1,c+1) its NW corner is white iff v in {EMPTY, SE}
-    def corner_white(r: int, c: int, corner: str) -> bool:
-        if r < 0 or r >= H or c < 0 or c >= W:
-            return False
-        v = grid[r][c]
-        if is_black(v):
-            return False
-        if v == EMPTY:
-            return True
-        return (corner == "SE" and v == NW) or (corner == "SW" and v == NE) or (corner == "NE" and v == SW) or (corner == "NW" and v == SE)
-
-    for r in range(-1, H):
-        for c in range(-1, W):
-            w_tl = corner_white(r, c, "SE")
-            w_tr = corner_white(r, c + 1, "SW")
-            w_bl = corner_white(r + 1, c, "NE")
-            w_br = corner_white(r + 1, c + 1, "NW")
-            if sum((w_tl, w_tr, w_bl, w_br)) == 3:
-                return False  # Reflex 270-degree concave white corner!
-
-    # Check triangle diagonal-side alignment: a triangle's white edges cannot border a black edge of an adjacent triangle
     for r in range(H):
         for c in range(W):
-            v = grid[r][c]
-            if v in (NW, NE, SE, SW):
-                # Check right neighbor
-                if c + 1 < W and not is_black(grid[r][c + 1]):
-                    if side_is_white(r, c, "E") != side_is_white(r, c + 1, "W"):
-                        # Only allowed if one is black edge meeting white edge (which forms a boundary)
-                        # Specifically, two triangles cannot meet hypotenuse-to-leg unevenly if it creates a 135-deg angle:
-                        # A white edge of a triangle (length 1) meeting a black edge of another cell is valid ONLY if the other cell is black or its edge is black.
-                        pass
-    return True
+            if visited[r][c] or is_black(grid[r][c]):
+                continue
+            # Flood-fill connected white component via shared white sides
+            comp: List[Tuple[int, int]] = []
+            q = deque([(r, c)])
+            visited[r][c] = True
+            while q:
+                cr, cc = q.popleft()
+                comp.append((cr, cc))
+                ws = _white_sides(grid[cr][cc])
+                for d in ws:
+                    dr, dc = deltas[d]
+                    nr, nc = cr + dr, cc + dc
+                    if 0 <= nr < H and 0 <= nc < W and not visited[nr][nc] and not is_black(grid[nr][nc]):
+                        if opp[d] in _white_sides(grid[nr][nc]):
+                            visited[nr][nc] = True
+                            q.append((nr, nc))
+
+            # Classify component:
+            vals = {grid[cr][cc] for cr, cc in comp}
+            comp_set = set(comp)
+            if vals == {EMPTY}:
+                # Must be an exact axis-aligned solid rectangle
+                rs = [cr for cr, _ in comp]
+                cs = [cc for _, cc in comp]
+                r0, r1, c0, c1 = min(rs), max(rs), min(cs), max(cs)
+                if len(comp) != (r1 - r0 + 1) * (c1 - c0 + 1):
+                    return False, f"Axis-aligned white region at ({r0},{c0}) is not a solid rectangle"
+                # Also ensure no external white edge leaks into a non-member? Already covered by BFS.
+            else:
+                # Must be an exact 45-degree rotated rectangle in (u=r+c, v=r-c) coordinates!
+                # For a rotated rectangle:
+                #   NW triangles lie on the top-left diagonal: u = u_min
+                #   SE triangles lie on the bottom-right diagonal: u = u_max
+                #   NE triangles lie on the top-right diagonal: v = v_min
+                #   SW triangles lie on the bottom-left diagonal: v = v_max
+                # Every cell (r, c) inside the rotated rectangle satisfies:
+                #   u_min <= r+c <= u_max and v_min <= r-c <= v_max
+                # Specifically:
+                #   - (r+c == u_min and v_min <= r-c <= v_max) -> NW (1)
+                #   - (r+c == u_max and v_min <= r-c <= v_max) -> SE (3)
+                #   - (r-c == v_min and u_min <= r+c <= u_max) -> NE (2)
+                #   - (r-c == v_max and u_min <= r+c <= u_max) -> SW (4)
+                #   - strictly interior (u_min < r+c < u_max and v_min < r-c < v_max) -> EMPTY (0)
+                # Notice corners (e.g. u==u_min and v==v_min) have parity: u_min + v_min is ODD for valid lattice diamond!
+                nws = [(cr, cc) for cr, cc in comp if grid[cr][cc] == NW]
+                nes = [(cr, cc) for cr, cc in comp if grid[cr][cc] == NE]
+                ses = [(cr, cc) for cr, cc in comp if grid[cr][cc] == SE]
+                sws = [(cr, cc) for cr, cc in comp if grid[cr][cc] == SW]
+                if not (nws and nes and ses and sws):
+                    return False, f"Rotated white region near ({r},{c}) missing one of the 4 diagonal triangle borders"
+                u_min = min(cr + cc for cr, cc in nws)
+                u_max = max(cr + cc for cr, cc in ses)
+                v_min = min(cr - cc for cr, cc in nes)
+                v_max = max(cr - cc for cr, cc in sws)
+                if not (all(cr + cc == u_min for cr, cc in nws) and
+                        all(cr + cc == u_max for cr, cc in ses) and
+                        all(cr - cc == v_min for cr, cc in nes) and
+                        all(cr - cc == v_max for cr, cc in sws)):
+                    return False, f"Diagonal borders not collinear in rotated region near ({r},{c})"
+                if u_min >= u_max or v_min >= v_max:
+                    return False, f"Degenerate rotated region near ({r},{c})"
+                # Check exact expected cell set for this (u_min, u_max, v_min, v_max) rotated rectangle
+                expected: Dict[Tuple[int, int], int] = {}
+                for u in range(u_min, u_max + 1):
+                    for v in range(v_min, v_max + 1):
+                        if (u + v) % 2 != 0:
+                            continue
+                        cr = (u + v) // 2
+                        cc = (u - v) // 2
+                        on_u_min, on_u_max = (u == u_min), (u == u_max)
+                        on_v_min, on_v_max = (v == v_min), (v == v_max)
+                        if (on_u_min or on_u_max) and (on_v_min or on_v_max):
+                            # Two diagonal boundaries cannot share the same integer cell
+                            return False, f"Invalid corner parity in rotated region near ({r},{c})"
+                        if on_u_min:
+                            expected[(cr, cc)] = NW
+                        elif on_u_max:
+                            expected[(cr, cc)] = SE
+                        elif on_v_min:
+                            expected[(cr, cc)] = NE
+                        elif on_v_max:
+                            expected[(cr, cc)] = SW
+                        else:
+                            expected[(cr, cc)] = EMPTY
+                if comp_set != set(expected.keys()):
+                    return False, f"Rotated white region near ({r},{c}) has extra or missing cells"
+                for (cr, cc), exp_v in expected.items():
+                    if grid[cr][cc] != exp_v:
+                        return False, f"Cell ({cr},{cc}) expected state {exp_v}, got {grid[cr][cc]}"
+    return True, "Valid Shakashaka solution"
 
 
 def validate_solution(puzzle: List[List[int]], sol: List[List[int]]) -> Tuple[bool, str]:
@@ -112,13 +171,11 @@ def validate_solution(puzzle: List[List[int]], sol: List[List[int]]) -> Tuple[bo
                 cv = clue_value(pv)
                 if cv is not None and count_adjacent_triangles(sol, r, c) != cv:
                     return False, f"Clue mismatch at ({r},{c}): expected {cv}, got {count_adjacent_triangles(sol, r, c)}"
-    if not check_local_corners(sol):
-        return False, "Non-rectangular (concave) white region detected"
-    return True, "Valid Shakashaka solution"
+    return check_all_white_regions_exact_rectangles(sol)
 
 
-def solve_shakashaka(puzzle: List[List[int]], max_nodes: int = 80000) -> Optional[List[List[int]]]:
-    """Backtracking CSP solver with clue pruning and 2x2 non-concavity lookahead."""
+def solve_shakashaka(puzzle: List[List[int]], max_nodes: int = 120000) -> Optional[List[List[int]]]:
+    """Backtracking CSP solver with clue pruning + rotated-edge compatibility + exact rectangle validation."""
     H, W = len(puzzle), len(puzzle[0])
     grid = [row[:] for row in puzzle]
     whites = [(r, c) for r in range(H) for c in range(W) if not is_black(grid[r][c])]
@@ -142,23 +199,23 @@ def solve_shakashaka(puzzle: List[List[int]], max_nodes: int = 80000) -> Optiona
                 return False
         return True
 
-    def vertex_ok_near(r: int, c: int) -> bool:
-        for vr in (r - 1, r):
-            for vc in (c - 1, c):
-                cells = [(vr, vc, "SE"), (vr, vc + 1, "SW"), (vr + 1, vc, "NE"), (vr + 1, vc + 1, "NW")]
-                all_done = True
-                white_cnt = 0
-                for cr, cc, corner in cells:
-                    if 0 <= cr < H and 0 <= cc < W:
-                        if not assigned[cr][cc]:
-                            all_done = False
-                            break
-                        v = grid[cr][cc]
-                        if not is_black(v):
-                            if v == EMPTY or (corner == "SE" and v == NW) or (corner == "SW" and v == NE) or (corner == "NE" and v == SW) or (corner == "NW" and v == SE):
-                                white_cnt += 1
-                if all_done and white_cnt == 3:
-                    return False
+    def local_edge_feasible(r: int, c: int) -> bool:
+        """Prune impossible triangle borders (e.g., a triangle's white side facing a black cell or board edge)."""
+        v = grid[r][c]
+        if v in (NW, NE, SE, SW):
+            for d, (dr, dc) in (("N", (-1, 0)), ("S", (1, 0)), ("E", (0, 1)), ("W", (0, -1))):
+                if d in _white_sides(v):
+                    nr, nc = r + dr, c + dc
+                    if nr < 0 or nr >= H or nc < 0 or nc >= W or is_black(grid[nr][nc]):
+                        return False
+                    if assigned[nr][nc]:
+                        opp = {"N": "S", "S": "N", "E": "W", "W": "E"}[d]
+                        if opp not in _white_sides(grid[nr][nc]):
+                            return False
+        else:
+            # EMPTY cell cannot have an assigned neighbor triangle whose white side doesn't face it? No, black side of triangle CAN border EMPTY.
+            # But if neighbor triangle's white side faces (r,c), it's fine (EMPTY has all 4 white sides).
+            pass
         return True
 
     def dfs(idx: int) -> bool:
@@ -172,7 +229,7 @@ def solve_shakashaka(puzzle: List[List[int]], max_nodes: int = 80000) -> Optiona
         assigned[r][c] = True
         for val in (EMPTY, NW, NE, SE, SW):
             grid[r][c] = val
-            if clues_feasible() and vertex_ok_near(r, c):
+            if local_edge_feasible(r, c) and clues_feasible():
                 if dfs(idx + 1):
                     return True
         grid[r][c] = EMPTY
@@ -185,15 +242,26 @@ def solve_shakashaka(puzzle: List[List[int]], max_nodes: int = 80000) -> Optiona
 PRESETS: Dict[str, List[List[int]]] = {
     "diamond_4x4": [
         [0, 0, 0, 0],
-        [0, 14, 0, 0],
         [0, 0, 0, 0],
-        [0, 0, 0, 10],
+        [0, 11, 0, 0],
+        [0, -1, 0, 0],
     ],
-    "corridor_5x5": [
-        [10, 0, 0, 0, 10],
-        [0, 0, 12, 0, 0],
-        [0, 0, 0, 0, 0],
-        [0, 12, 0, 0, 0],
-        [10, 0, 0, 0, 10],
+    "dual_diamond_4x4": [
+        [11, 0, 0, 11],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [11, 0, 0, 11],
     ],
 }
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="Shakashaka Exact CSP Solver")
+    ap.add_argument("--preset", choices=list(PRESETS.keys()), default="dual_diamond_4x4")
+    args = ap.parse_args()
+    sol = solve_shakashaka(PRESETS[args.preset])
+    if sol:
+        for row in sol:
+            print(row)
+    else:
+        print("No solution found.")

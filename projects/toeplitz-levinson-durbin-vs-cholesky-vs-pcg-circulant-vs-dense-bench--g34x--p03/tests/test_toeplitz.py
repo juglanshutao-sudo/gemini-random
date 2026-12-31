@@ -14,6 +14,14 @@ class TestToeplitzSolvers(unittest.TestCase):
                 self.assertLess(err, 1e-8, f"{name} ({decay}) error={err}")
                 self.assertLess(res, 1e-9, f"{name} ({decay}) res={res}")
 
+    def test_scale_invariance_small_magnitude(self):
+        c, b, x_true = generate_spd_toeplitz(65, decay="kac_murdock", rho=0.8, seed=3)
+        scale = 1e-9
+        for name, fn in SOLVERS:
+            x = fn(c * scale, b * scale)
+            err = np.linalg.norm(x - x_true) / np.linalg.norm(x_true)
+            self.assertLess(err, 1e-8, f"{name} failed scale invariance: {err}")
+
 
 if __name__ == "__main__":
     unittest.main()

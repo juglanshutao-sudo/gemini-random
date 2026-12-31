@@ -1,15 +1,18 @@
-"""Lowest Common Ancestor (LCA) query engines for rooted trees."""
+"""Lowest Common Ancestor (LCA) query engines for rooted trees (V2 hardened)."""
 from __future__ import annotations
-import math
 import random
 from typing import List, Tuple
 
 
 def generate_tree(n: int, shape: str = "random", seed: int = 42) -> Tuple[List[int], List[List[int]]]:
     """Generate a rooted tree on 0..n-1 rooted at 0. Returns (parent, children)."""
+    if n < 1:
+        raise ValueError(f"Tree size n must be >= 1, got {n}")
     rng = random.Random(seed)
     parent = [-1] * n
     children: List[List[int]] = [[] for _ in range(n)]
+    if n == 1:
+        return parent, children
     if shape == "random":
         for i in range(1, n):
             p = rng.randrange(0, i)
@@ -21,13 +24,12 @@ def generate_tree(n: int, shape: str = "random", seed: int = 42) -> Tuple[List[i
             parent[i] = p
             children[p].append(i)
     elif shape == "skewed":
-        # 85% chain, 15% shallow branches
         for i in range(1, n):
             p = i - 1 if rng.random() < 0.85 else rng.randrange(0, i)
             parent[i] = p
             children[p].append(i)
     elif shape == "caterpillar":
-        spine = max(2, n // 2)
+        spine = min(n, max(2, n // 2))
         for i in range(1, spine):
             parent[i] = i - 1
             children[i - 1].append(i)
@@ -35,6 +37,10 @@ def generate_tree(n: int, shape: str = "random", seed: int = 42) -> Tuple[List[i
             p = rng.randrange(0, spine)
             parent[i] = p
             children[p].append(i)
+    elif shape == "chain":
+        for i in range(1, n):
+            parent[i] = i - 1
+            children[i - 1].append(i)
     else:
         raise ValueError(f"Unknown shape: {shape}")
     return parent, children
@@ -45,6 +51,8 @@ class NaiveLCA:
     name = "Naive Parent Walk"
 
     def __init__(self, parent: List[int], children: List[List[int]]):
+        if not parent:
+            raise ValueError("Tree must be non-empty")
         self.parent = parent
         n = len(parent)
         self.depth = [0] * n
@@ -74,6 +82,8 @@ class BinaryLiftingLCA:
     name = "Binary Lifting"
 
     def __init__(self, parent: List[int], children: List[List[int]]):
+        if not parent:
+            raise ValueError("Tree must be non-empty")
         n = len(parent)
         self.log = max(1, (n - 1).bit_length())
         self.depth = [0] * n
@@ -121,12 +131,13 @@ class EulerRMQLCA:
     name = "Euler-Tour RMQ"
 
     def __init__(self, parent: List[int], children: List[List[int]]):
+        if not parent:
+            raise ValueError("Tree must be non-empty")
         n = len(parent)
         euler: List[int] = []
         depth_arr: List[int] = []
         first = [-1] * n
-        # Iterative Euler tour
-        stack = [(0, 0, 0)]  # (node, depth, next_child_idx)
+        stack = [(0, 0, 0)]
         while stack:
             u, d, idx = stack[-1]
             if first[u] == -1:
@@ -182,12 +193,13 @@ class HLDLCA:
     name = "Heavy-Light Decomp"
 
     def __init__(self, parent: List[int], children: List[List[int]]):
+        if not parent:
+            raise ValueError("Tree must be non-empty")
         n = len(parent)
         self.parent = parent
         self.depth = [0] * n
         size = [1] * n
         heavy = [-1] * n
-        # Iterative postorder for subtree sizes
         order: List[int] = []
         stack = [0]
         while stack:
