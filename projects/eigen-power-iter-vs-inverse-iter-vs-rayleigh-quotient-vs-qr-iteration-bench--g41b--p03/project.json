@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g41b",
+  "slot": "P03",
+  "slug": "eigen-power-iter-vs-inverse-iter-vs-rayleigh-quotient-vs-qr-iteration-bench--g41b--p03",
+  "name": "对称特征值四求解器谱隙与收敛基准台 (Power vs Shifted Inverse vs Rayleigh Quotient vs Wilkinson QR)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×谱隙 gap∈[0.02,0.35] 与维度 N∈[15,80] 下，以统一相对残差 tol=1e-10 对比幂迭代、Cholesky 预分解位移反迭代、主特征值引导瑞利商迭代与 Householder 三对角化+主动降阶 Wilkinson QR 迭代的迭代次数、精度与延迟。",
+  "core_mechanism": "V2 彻底修复 V1 的三项 P0 算法缺陷：为 QR 迭代补齐 Householder 三对角化与主动块降阶（40/40 全部收敛，N=40 gap=0.05 仅 80 次迭代、误差 3.55e-15）；为反迭代引入 Cholesky 单次预分解 + 奇异位移 SVD 零空间回退并改用非神谕 5% 上界位移 10.5；为瑞利商迭代加入零范数保护与主特征盆地预热（40/40 全部收敛至主特征值，gap=0.05 仅 3 次迭代、0.2284 ms [0.1554, 0.2695]、误差 5.33e-15，较反迭代 0.8621 ms 快 3.8x、较幂迭代 4.5520 ms 快 19.9x）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1/R2/R3 共同揪出 V1 中瑞利商收敛至内部特征值（误差 1.5–4.4）、QR 缺少降阶 40/40 未收敛、反迭代每步重复 O(n^3) 求解、零矩阵 NaN 及 n=2 忽略 gap 等核心缺陷。V2 逐项重构后四法 160/160 全数收敛至 1e-14 精度，图表视觉复验清晰无遮挡。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}
