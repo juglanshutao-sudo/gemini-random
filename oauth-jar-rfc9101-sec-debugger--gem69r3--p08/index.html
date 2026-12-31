@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>OAuth 2.0 JAR (RFC 9101) Offline Security Debugger</title>
+<style>
+:root{--bg:#0b1120;--panel:#131c31;--ink:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--ok:#22c55e;--err:#ef4444;--warn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:22px;display:flex;justify-content:center}
+.wrap{max-width:920px;width:100%;display:grid;gap:14px}
+.card{background:var(--panel);border:1px solid #24324d;border-radius:12px;padding:16px}
+h1{margin:0 0 6px;font-size:1.2rem;color:var(--accent)}p{margin:0;font-size:.84rem;color:var(--muted)}
+textarea,input{width:100%;background:#090f1d;color:var(--ink);border:1px solid #334155;border-radius:8px;padding:9px;font-family:ui-monospace,monospace;font-size:.8rem}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{background:#1e293b;color:var(--ink);border:1px solid #475569;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.8rem}
+button:hover{border-color:var(--accent)}
+.finding{padding:8px 10px;border-radius:8px;margin-bottom:6px;background:#090f1d;border-left:4px solid var(--warn);font-size:.82rem}
+.CRITICAL{border-left-color:var(--err)}.HIGH{border-left-color:#fb923c}.OK{border-left-color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>OAuth 2.0 JAR (RFC 9101) Offline Security Debugger</h1>
+    <p>100% client-side JWT-Secured Authorization Request inspector: canonical Base64URL, alg/typ, iss/aud/exp/jti, nested claims & request_uri SSRF checks.</p>
+    <div style="margin-top:10px"><label>Request Object JWT</label><textarea id="tok" rows="3"></textarea></div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>request_uri (optional)</label><input id="ruri" placeholder="https://client.example.com/jar/1.jwt"></div>
+      <div><label>Expected AS aud</label><input id="aud" value="https://as.example.com"></div>
+    </div>
+    <div class="bar">
+      <button id="run">Audit Request Object</button>
+      <button id="loadBad">Load Vulnerable Sample</button>
+      <button id="loadGood">Load Hardened RFC 9101 Sample</button>
+    </div>
+  </div>
+  <div class="card" id="out">Click a sample or paste a JAR JWT.</div>
+</div>
+<script>
+const ALLOWED=new Set(['RS256','RS384','RS512','PS256','PS384','PS512','ES256','ES384','ES512','EdDSA']);
+function b64uEnc(obj){return btoa(JSON.stringify(obj)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function b64uDec(seg){
+  if(!seg||seg.includes('=')) throw new Error('Non-canonical Base64URL');
+  const pad=seg.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((seg.length+3)%4);
+  return JSON.parse(atob(pad));
+}
+function audit(tok,ruri,aud){
+  const f=[]; const add=(id,sev,msg)=>f.push({id,sev,msg});
+  if(ruri){
+    try{
+      const u=new URL(ruri);
+      if(u.protocol!=='https:') add('JAR-09','CRITICAL','request_uri must use HTTPS');
+      const hLow=u.hostname.toLowerCase();
+      const privRe=/^(localhost|0\.0\.0\.0|127\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|\[::1\]|\[::\]|\[::ffff:|\[f[cd][0-9a-f]{2}:|\[fe[89ab][0-9a-f]:)/;
+      if(privRe.test(hLow) || hLow.endsWith('.internal')) add('JAR-10','CRITICAL','request_uri targets private/loopback host (SSRF)');
+    }catch{add('JAR-09','CRITICAL','Malformed request_uri');}
+  }
+  const parts=tok.trim().split('.');
+  if(parts.length!==3){add('JAR-01','CRITICAL','Token must have 3 JWS segments'); return f;}
+  let h={},p={};
+  try{h=b64uDec(parts[0]);p=b64uDec(parts[1]);}catch(e){add('JAR-01','CRITICAL',e.message);return f;}
+  if(!ALLOWED.has(h.alg)) add('JAR-02','CRITICAL',`Disallowed alg='${h.alg}'`);
+  if(h.typ!=='oauth-authz-req+jwt') add('JAR-03','MEDIUM',`typ should be 'oauth-authz-req+jwt' (got '${h.typ||''}')`);
+  if(!parts[2]) add('JAR-04','CRITICAL','Empty JWS signature');
+  for(const k of ['iss','aud','client_id','response_type','redirect_uri']) if(!p[k]) add('JAR-05','HIGH',`Missing required claim '${k}'`);
+  if(p.request||p.request_uri) add('JAR-06','HIGH','Nested request/request_uri forbidden by RFC 9101 §4');
+  const now=Math.floor(Date.now()/1000);
+  if(typeof p.exp!=='number') add('JAR-07','HIGH','Missing numeric exp claim');
+  else if(p.exp<now) add('JAR-07','HIGH','Request Object is expired');
+  if(!p.jti) add('JAR-08','MEDIUM','Missing jti replay-protection nonce');
+  if(aud && p.aud!==aud) add('JAR-12','HIGH',`aud '${p.aud}' != expected '${aud}'`);
+  return f;
+}
+function escHtml(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function render(){
+  const f=audit(document.getElementById('tok').value,document.getElementById('ruri').value,document.getElementById('aud').value);
+  const el=document.getElementById('out');
+  if(!f.length){el.innerHTML='<div class="finding OK"><strong>SCORE 100/100</strong> — 0 findings. RFC 9101 checks passed.</div>';return;}
+  el.innerHTML=f.map(x=>`<div class="finding ${escHtml(x.sev)}"><strong>[${escHtml(x.id)} / ${escHtml(x.sev)}]</strong> ${escHtml(x.msg)}</div>`).join('');
+}
+document.getElementById('run').onclick=render;
+document.getElementById('loadBad').onclick=()=>{
+  document.getElementById('tok').value=`${b64uEnc({alg:'none',typ:'JWT'})}.${b64uEnc({iss:'app1',aud:'https://wrong.as',request_uri:'https://nested'})}.`;
+  document.getElementById('ruri').value='http://169.254.169.254/meta'; render();
+};
+document.getElementById('loadGood').onclick=()=>{
+  const now=Math.floor(Date.now()/1000);
+  document.getElementById('tok').value=`${b64uEnc({alg:'ES256',typ:'oauth-authz-req+jwt',kid:'k1'})}.${b64uEnc({iss:'app1',aud:'https://as.example.com',client_id:'app1',response_type:'code',redirect_uri:'https://app.example.com/cb',exp:now+240,jti:'nonce-7a8b9c'})}.c2lnX2J5dGVz`;
+  document.getElementById('ruri').value='https://app.example.com/jar/req1.jwt'; render();
+};
+document.getElementById('loadGood').click();
+</script>
+</body>
+</html>

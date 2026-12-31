@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case M (1994) 极简混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #a78bfa; }
+  .sub { font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  #info { margin-top: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Sprott Case M (1994) 极简混沌系统相空间实验室</h1>
+<div class="sub">dx/dt = −z, dy/dt = −x² − y, dz/dt = a + 1.7·x + y（配套 verify_sprott_m.py 提供 Benettin 最大 Lyapunov 指数验算）</div>
+<div class="row">
+  <button onclick="run(1.60)">a = 1.60</button>
+  <button onclick="run(1.65)">a = 1.65</button>
+  <button onclick="run(1.70)">经典 a = 1.70</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div id="info"></div>
+<script>
+function deriv(s, a) { return [-s[2], -s[0] * s[0] - s[1], a + 1.7 * s[0] + s[1]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), a);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), a);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), a);
+  return s.map((v, i) => v + dt * (k1[i] + 2*k2[i] + 2*k3[i] + k4[i]) / 6);
+}
+function run(a) {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [0.0, 0.0, 0.0];
+  const dt = 0.01;
+  for (let i = 0; i < 3000; i++) s = rk4(s, dt, a);
+  const pts = []; let maxR = 0;
+  for (let i = 0; i < 9000; i++) {
+    s = rk4(s, dt, a);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    pts.push([s[0], s[2]]);
+  }
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach(([x, y], i) => {
+    const px = 40 + (x - minX) / (maxX - minX + 1e-9) * (cv.width - 80);
+    const py = cv.height - 40 - (y - minY) / (maxY - minY + 1e-9) * (cv.height - 80);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  document.getElementById('info').textContent = `a = ${a.toFixed(2)} | 9,000 步 RK4 (x, z) 投影 | 有界半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(1.70);
+</script>
+</body>
+</html>
