@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>KenDoku (Calcudoku) 4×4 四则运算笼谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#34d399; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:4px; background:#334155; padding:6px; border-radius:10px; }
+  .cell { width:72px; height:72px; background:#1e293b; border-radius:6px; position:relative; display:flex; align-items:center; justify-content:center; font-size:1.5rem; font-weight:700; cursor:pointer; user-select:none; }
+  .clue { position:absolute; top:3px; left:5px; font-size:0.72rem; color:#fbbf24; font-weight:600; }
+  .row { display:flex; gap:8px; margin-bottom:12px; }
+  button { background:#059669; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  .status { margin-top:12px; padding:8px 14px; border-radius:8px; background:#1e293b; font-size:0.88rem; }
+</style>
+</head>
+<body>
+<h1>KenDoku (Calcudoku) 4×4 四则运算笼谜题实验室</h1>
+<div class="sub">规则：每行每列恰含 1–4（拉丁方）；每个运算笼内数字经 + / − / × / ÷ 运算等于目标值（内置 2 关均经 576 拉丁方穷举验证唯一解）</div>
+<div class="row">
+  <button onclick="loadP('KD-1')">关卡 KD-1</button>
+  <button onclick="loadP('KD-2')">关卡 KD-2</button>
+  <button onclick="resetG()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st">点击格子循环填入 1–4</div>
+<script>
+const PUZZLES = {"KD-1": [{"op": "/", "target": 2, "cells": [0, 1]}, {"op": "-", "target": 1, "cells": [2, 3]}, {"op": "*", "target": 6, "cells": [4, 8]}, {"op": "+", "target": 5, "cells": [5, 6]}, {"op": "/", "target": 3, "cells": [7, 11]}, {"op": "-", "target": 1, "cells": [9, 13]}, {"op": "*", "target": 2, "cells": [10, 14]}, {"op": "+", "target": 4, "cells": [12]}, {"op": "+", "target": 2, "cells": [15]}], "KD-2": [{"op": "/", "target": 2, "cells": [0, 4]}, {"op": "-", "target": 2, "cells": [1, 2]}, {"op": "*", "target": 12, "cells": [3, 7]}, {"op": "+", "target": 5, "cells": [5, 9]}, {"op": "/", "target": 3, "cells": [6, 10]}, {"op": "-", "target": 1, "cells": [8, 12]}, {"op": "*", "target": 2, "cells": [11, 15]}, {"op": "+", "target": 1, "cells": [13]}, {"op": "+", "target": 4, "cells": [14]}]};
+const COLORS = ["#1e3a5f","#3b1d5e","#14433b","#4c2a18","#2c3e26","#4a1d34","#1e334a","#3e3316","#283044"];
+let cur = "KD-1", vals = Array(16).fill(0);
+function cageOk(op, t, vs) {
+  if (op === "+") return vs.reduce((a,b)=>a+b,0) === t;
+  if (op === "*") return vs.reduce((a,b)=>a*b,1) === t;
+  if (op === "-") return Math.abs(vs[0] - vs[1]) === t;
+  if (op === "/") { const a = Math.max(...vs), b = Math.min(...vs); return a % b === 0 && a / b === t; }
+  return false;
+}
+function checkBoard(cages, g) {
+  if (g.some(v => v < 1 || v > 4)) return "未填满";
+  for (let i = 0; i < 4; i++) {
+    if (new Set([g[i*4],g[i*4+1],g[i*4+2],g[i*4+3]]).size !== 4) return "行重复";
+    if (new Set([g[i],g[i+4],g[i+8],g[i+12]]).size !== 4) return "列重复";
+  }
+  for (const cg of cages) {
+    if (!cageOk(cg.op, cg.target, cg.cells.map(i => g[i]))) return "运算笼不满足";
+  }
+  return "OK";
+}
+function render() {
+  const cages = PUZZLES[cur];
+  const cellColor = Array(16).fill("#1e293b"), cellClue = Array(16).fill("");
+  cages.forEach((cg, idx) => {
+    cg.cells.forEach(c => cellColor[c] = COLORS[idx % COLORS.length]);
+    cellClue[Math.min(...cg.cells)] = cg.cells.length === 1 ? String(cg.target) : `${cg.target}${cg.op}`;
+  });
+  const box = document.getElementById("grid"); box.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    d.className = "cell"; d.style.background = cellColor[i];
+    d.innerHTML = (cellClue[i] ? `<span class="clue">${cellClue[i]}</span>` : "") + (vals[i] || "");
+    d.onclick = () => { vals[i] = (vals[i] + 1) % 5; render(); };
+    box.appendChild(d);
+  }
+  const msg = checkBoard(cages, vals);
+  document.getElementById("st").textContent = msg === "OK" ? `✓ 恭喜通过 ${cur}（已验证唯一解）！` : `当前状态：${msg}`;
+}
+function loadP(k) { cur = k; vals = Array(16).fill(0); render(); }
+function resetG() { vals = Array(16).fill(0); render(); }
+render();
+</script>
+</body>
+</html>

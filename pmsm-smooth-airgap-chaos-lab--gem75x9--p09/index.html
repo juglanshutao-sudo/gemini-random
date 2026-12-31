@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>PMSM (Li et al. 2002) 永磁同步电机混沌与 Lyapunov 实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#f472b6; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:12px; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; width:290px; display:flex; flex-direction:column; gap:10px; }
+  .met { background:#0f172a; padding:10px; border-radius:8px; font-family:ui-monospace,monospace; font-size:0.8rem; white-space:pre-wrap; line-height:1.5; }
+  button { background:#db2777; color:#fff; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>PMSM (Li et al. 2002) 永磁同步电机混沌与 Lyapunov 实验室</h1>
+<div class="sub">无量纲均匀气隙永磁同步电机：dx/dt = −x + yz, dy/dt = −y − xz + γz, dz/dt = σ(y − z)（σ=5.46）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button onclick="setG(18)">γ=18</button>
+      <button onclick="setG(20)">γ=20 (经典)</button>
+      <button onclick="setG(25)">γ=25</button>
+    </div>
+    <label>参数 γ: <span id="vg">20.0</span><input id="sg" type="range" min="15" max="28" step="0.5" value="20" style="width:100%"></label>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+const SIGMA = 5.46;
+function deriv(x, y, z, g) { return [-x + y*z, -y - x*z + g*z, SIGMA*(y - z)]; }
+function rk4(s, dt, g) {
+  const [x,y,z] = s;
+  const k1 = deriv(x,y,z,g);
+  const k2 = deriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], g);
+  const k3 = deriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], g);
+  const k4 = deriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], g);
+  return [x+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sg = document.getElementById("sg"), vg = document.getElementById("vg"), met = document.getElementById("met");
+function setG(v) { sg.value = v; draw(); }
+function draw() {
+  const g = parseFloat(sg.value); vg.textContent = g.toFixed(1);
+  const dt = 0.005, eps = 1e-7;
+  let s = [0.5, 0.5, 0.5];
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, g);
+  let sp = [s[0]+eps, s[1], s[2]], lsum = 0, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < 7000; i++) {
+    s = rk4(s, dt, g); sp = rk4(sp, dt, g);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2], d = Math.hypot(dx, dy, dz);
+    lsum += Math.log(d / eps);
+    sp = [s[0]+eps*dx/d, s[1]+eps*dy/d, s[2]+eps*dz/d];
+    pts.push([s[1], s[2]]);
+  }
+  const lam1 = lsum / (7000 * dt);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#f472b6"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = cv.width*0.5 + pts[i][0]*12, py = cv.height*0.5 - pts[i][1]*14;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `σ = 5.46, γ = ${g.toFixed(1)}
+最大 Lyapunov λ₁ ≈ ${lam1.toFixed(4)}
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+相平面投影: (y, z) 双涡卷`;
+}
+sg.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

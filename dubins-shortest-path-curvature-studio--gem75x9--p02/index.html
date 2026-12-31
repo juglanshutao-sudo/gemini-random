@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Dubins (1957) 最短有界曲率路径交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 9px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.5; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Dubins (1957) 最短有界曲率路径交互工作室</h1>
+<div class="sub">精确求解 6 类 Dubins 候选字（LSL / RSR / LSR / RSL / RLR / LRL），验证曲率半径 ρ 约束下的全局最短路径与终点几何残差</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(4.5,1.2,25,-35,1.0)">RSR 远距转弯</button>
+      <button onclick="setPreset(1.4,0.3,160,20,1.2)">RLR 近距掉头</button>
+      <button onclick="setPreset(3.8,-1.5,-45,45,1.0)">LSL 弧线切换</button>
+    </div>
+    <div><label>终点 x₁ <span id="vx">4.5</span></label><input id="sx" type="range" min="-4.0" max="5.5" step="0.1" value="4.5"></div>
+    <div><label>终点 y₁ <span id="vy">1.2</span></label><input id="sy" type="range" min="-3.5" max="3.5" step="0.1" value="1.2"></div>
+    <div><label>起点航向 θ₀ (deg) <span id="vt0">25</span></label><input id="st0" type="range" min="-180" max="180" step="5" value="25"></div>
+    <div><label>终点航向 θ₁ (deg) <span id="vt1">-35</span></label><input id="st1" type="range" min="-180" max="180" step="5" value="-35"></div>
+    <div><label>最小转弯半径 ρ <span id="vr">1.00</span></label><input id="sr" type="range" min="0.5" max="2.2" step="0.05" value="1.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const TWO_PI = 2 * Math.PI;
+function mod2pi(a) { return ((a % TWO_PI) + TWO_PI) % TWO_PI; }
+
+function solveDubins(x1, y1, th0, th1, rho) {
+  const dx = x1, dy = y1;
+  const D = Math.hypot(dx, dy);
+  const d = D / rho;
+  const phi = Math.atan2(dy, dx);
+  const alpha = mod2pi(th0 - phi);
+  const beta = mod2pi(th1 - phi);
+  const sa = Math.sin(alpha), ca = Math.cos(alpha), sb = Math.sin(beta), cb = Math.cos(beta);
+  const cands = [];
+
+  // LSL
+  {
+    const tmp = 2 + d * d - 2 * Math.cos(alpha - beta) + 2 * d * (sa - sb);
+    if (tmp >= 0) {
+      const p = Math.sqrt(tmp);
+      const t = mod2pi(-alpha + Math.atan2(cb - ca, d + sa - sb));
+      const q = mod2pi(beta - Math.atan2(cb - ca, d + sa - sb));
+      cands.push({ type: "LSL", segs: ["L", "S", "L"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  // RSR
+  {
+    const tmp = 2 + d * d - 2 * Math.cos(alpha - beta) + 2 * d * (sb - sa);
+    if (tmp >= 0) {
+      const p = Math.sqrt(tmp);
+      const t = mod2pi(alpha - Math.atan2(ca - cb, d - sa + sb));
+      const q = mod2pi(-beta + Math.atan2(ca - cb, d - sa + sb));
+      cands.push({ type: "RSR", segs: ["R", "S", "R"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  // LSR
+  {
+    const tmp = -2 + d * d + 2 * Math.cos(alpha - beta) + 2 * d * (sa + sb);
+    if (tmp >= 0) {
+      const p = Math.sqrt(tmp);
+      const t = mod2pi(-alpha + Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p));
+      const q = mod2pi(-beta + Math.atan2(-ca - cb, d + sa + sb) - Math.atan2(-2, p));
+      cands.push({ type: "LSR", segs: ["L", "S", "R"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  // RSL
+  {
+    const tmp = -2 + d * d + 2 * Math.cos(alpha - beta) - 2 * d * (sa + sb);
+    if (tmp >= 0) {
+      const p = Math.sqrt(tmp);
+      const t = mod2pi(alpha - Math.atan2(ca + cb, d - sa - sb) + Math.atan2(2, p));
+      const q = mod2pi(beta - Math.atan2(ca + cb, d - sa - sb) + Math.atan2(2, p));
+      cands.push({ type: "RSL", segs: ["R", "S", "L"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  // RLR
+  {
+    const tmp = (6 - d * d + 2 * Math.cos(alpha - beta) + 2 * d * (sa - sb)) / 8;
+    if (Math.abs(tmp) <= 1) {
+      const p = mod2pi(TWO_PI - Math.acos(tmp));
+      const t = mod2pi(alpha - Math.atan2(ca - cb, d - sa + sb) + p / 2);
+      const q = mod2pi(alpha - beta - t + p);
+      cands.push({ type: "RLR", segs: ["R", "L", "R"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  // LRL
+  {
+    const tmp = (6 - d * d + 2 * Math.cos(alpha - beta) + 2 * d * (sb - sa)) / 8;
+    if (Math.abs(tmp) <= 1) {
+      const p = mod2pi(TWO_PI - Math.acos(tmp));
+      const t = mod2pi(-alpha - Math.atan2(ca - cb, d + sa - sb) + p / 2);
+      const q = mod2pi(mod2pi(beta) - alpha - t + p);
+      cands.push({ type: "LRL", segs: ["L", "R", "L"], lens: [t * rho, p * rho, q * rho], total: (t + p + q) * rho });
+    }
+  }
+  cands.sort((a, b) => a.total - b.total);
+  return { best: cands[0], all: cands };
+}
+
+function advancePose(x, y, th, seg, len, rho) {
+  if (seg === "S") return { x: x + len * Math.cos(th), y: y + len * Math.sin(th), th };
+  const sgn = seg === "L" ? 1 : -1;
+  const dth = sgn * (len / rho);
+  const nx = x + sgn * rho * (Math.sin(th + dth) - Math.sin(th));
+  const ny = y - sgn * rho * (Math.cos(th + dth) - Math.cos(th));
+  return { x: nx, y: ny, th: th + dth };
+}
+
+function endpointResidual(path, x1, y1, th0, th1, rho) {
+  let pose = { x: 0, y: 0, th: th0 };
+  for (let i = 0; i < 3; i++) pose = advancePose(pose.x, pose.y, pose.th, path.segs[i], path.lens[i], rho);
+  const posErr = Math.hypot(pose.x - x1, pose.y - y1);
+  const angErr = Math.abs(Math.atan2(Math.sin(pose.th - th1), Math.cos(pose.th - th1)));
+  return { posErr, angErr };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sx = document.getElementById("sx"), sy = document.getElementById("sy"), st0 = document.getElementById("st0"), st1 = document.getElementById("st1"), sr = document.getElementById("sr");
+const vx = document.getElementById("vx"), vy = document.getElementById("vy"), vt0 = document.getElementById("vt0"), vt1 = document.getElementById("vt1"), vr = document.getElementById("vr"), met = document.getElementById("met");
+
+function setPreset(x, y, t0, t1, r) { sx.value = x; sy.value = y; st0.value = t0; st1.value = t1; sr.value = r; draw(); }
+
+function draw() {
+  const x1 = parseFloat(sx.value), y1 = parseFloat(sy.value);
+  const t0 = parseFloat(st0.value) * Math.PI / 180, t1 = parseFloat(st1.value) * Math.PI / 180, rho = parseFloat(sr.value);
+  vx.textContent = x1.toFixed(1); vy.textContent = y1.toFixed(1); vt0.textContent = st0.value; vt1.textContent = st1.value; vr.textContent = rho.toFixed(2);
+
+  const res = solveDubins(x1, y1, t0, t1, rho);
+  const best = res.best;
+  const err = endpointResidual(best, x1, y1, t0, t1, rho);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 58, cx = W * 0.34, cy = H * 0.55;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = "#1e293b"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  const segColors = ["#38bdf8", "#fbbf24", "#34d399"];
+  let pose = { x: 0, y: 0, th: t0 };
+  for (let i = 0; i < 3; i++) {
+    ctx.strokeStyle = segColors[i]; ctx.lineWidth = 3; ctx.beginPath();
+    const steps = 40;
+    for (let k = 0; k <= steps; k++) {
+      const q = advancePose(pose.x, pose.y, pose.th, best.segs[i], best.lens[i] * k / steps, rho);
+      const [px, py] = toPx(q.x, q.y);
+      k === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    pose = advancePose(pose.x, pose.y, pose.th, best.segs[i], best.lens[i], rho);
+  }
+
+  for (const [px0, py0, col] of [[0, 0, "#f43f5e"], [x1, y1, "#a78bfa"]]) {
+    const [gx, gy] = toPx(px0, py0);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(gx, gy, 5, 0, TWO_PI); ctx.fill();
+  }
+
+  const listStr = res.all.map(c => `${c.type}: ${c.total.toFixed(3)}`).join("\n");
+  met.textContent =
+    `最优路径类型: ${best.type}\n` +
+    `总弧长 L* = ${best.total.toFixed(5)}\n` +
+    `三段长度: ${best.lens.map(v => v.toFixed(3)).join(" + ")}\n` +
+    `终点位置残差: ${err.posErr.toExponential(2)}\n` +
+    `终点航向残差: ${err.angErr.toExponential(2)} rad\n--- 全部可行候选 ---\n${listStr}`;
+}
+for (const el of [sx, sy, st0, st1, sr]) el.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+{
+  "experiment": "P11 Ribbon Filter vs Xor-8, Bloom-12 & HashSet",
+  "seeds": [
+    101,
+    138,
+    175,
+    212,
+    249,
+    286,
+    323,
+    360,
+    397,
+    434,
+    471,
+    508
+  ],
+  "n_keys": 2000,
+  "n_neg_queries": 8000,
+  "summary": {
+    "ribbon8": {
+      "bpk": {
+        "mean": 8.64,
+        "std": 0.0
+      },
+      "fpr": {
+        "mean": 0.003781250000000001,
+        "std": 0.0005306647846205396
+      },
+      "build_ms": {
+        "mean": 5.480003166657828,
+        "std": 0.8698258148651138
+      },
+      "query_us": {
+        "mean": 2.343797281251151,
+        "std": 0.05034041724840567
+      }
+    },
+    "xor8": {
+      "bpk": {
+        "mean": 9.960000000000003,
+        "std": 1.8553442084620055e-15
+      },
+      "fpr": {
+        "mean": 0.003989583333333334,
+        "std": 0.000731705536690985
+      },
+      "build_ms": {
+        "mean": 5.614637333356616,
+        "std": 1.6271985273873444
+      },
+      "query_us": {
+        "mean": 0.6524648750030337,
+        "std": 0.016140728563086796
+      }
+    },
+    "bloom12": {
+      "bpk": {
+        "mean": 12.0,
+        "std": 0.0
+      },
+      "fpr": {
+        "mean": 0.003302083333333334,
+        "std": 0.0005946215692405217
+      },
+      "build_ms": {
+        "mean": 3.1058935833338333,
+        "std": 0.16840317346186182
+      },
+      "query_us": {
+        "mean": 0.8371227916666631,
+        "std": 0.017513275773564676
+      }
+    },
+    "hashset": {
+      "bpk": {
+        "mean": 749.152,
+        "std": 0.0
+      },
+      "fpr": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "build_ms": {
+        "mean": 0.09563333331167694,
+        "std": 0.00894288871549941
+      },
+      "query_us": {
+        "mean": 0.016593499998644273,
+        "std": 0.0005140512016721941
+      }
+    }
+  },
+  "paired_t_tests_df11": {
+    "ribbon_vs_xor_bpk": {
+      "mean_diff": -1.3200000000000003,
+      "t_stat": null,
+      "deterministic": true,
+      "ci95_low": -1.3200000000000003,
+      "ci95_high": -1.3200000000000003,
+      "significant": true
+    },
+    "ribbon_vs_bloom_bpk": {
+      "mean_diff": -3.3599999999999994,
+      "t_stat": null,
+      "deterministic": true,
+      "ci95_low": -3.3599999999999994,
+      "ci95_high": -3.3599999999999994,
+      "significant": true
+    },
+    "ribbon_vs_xor_build_ms": {
+      "mean_diff": -0.13463416669878825,
+      "t_stat": -0.22907196015569523,
+      "deterministic": false,
+      "ci95_low": -1.4282442650391702,
+      "ci95_high": 1.1589759316415937,
+      "significant": false
+    },
+    "ribbon_vs_bloom_query_us": {
+      "mean_diff": 1.5066744895844881,
+      "t_stat": 112.19312687944488,
+      "deterministic": false,
+      "ci95_low": 1.4771166134131715,
+      "ci95_high": 1.5362323657558048,
+      "significant": true
+    },
+    "ribbon_vs_xor_query_us": {
+      "mean_diff": 1.6913324062481176,
+      "t_stat": 131.0604783943909,
+      "deterministic": false,
+      "ci95_low": 1.6629285527618678,
+      "ci95_high": 1.7197362597343675,
+      "significant": true
+    }
+  },
+  "verdict": "有条件成立",
+  "verdict_detail": "Ribbon-8 achieves significantly lower space (8.64 bits/key) than Xor-8 (9.96 bits/key), Bloom-12 (12.00 bits/key), and exact HashSet while preserving 0% false negatives and ~0.39% FPR; however, in pure Python its per-query bit-scan latency is higher than Xor-8's 3-slot XOR lookup and HashSet's C hash table, making it ideal for memory-bound static filters rather than CPU-bound hot loops."
+}

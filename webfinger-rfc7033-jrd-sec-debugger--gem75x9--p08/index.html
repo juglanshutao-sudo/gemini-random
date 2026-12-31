@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebFinger (RFC 7033) JRD &amp; Security Debugger</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --border: #334155; --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--border); background: #0b1120; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .sub { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; padding: 20px 24px; max-width: 1320px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  input, textarea { width: 100%; background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px; }
+  textarea { min-height: 160px; resize: vertical; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  button { background: var(--accent); color: #0b1120; border: none; border-radius: 6px; padding: 8px 13px; font-weight: 700; cursor: pointer; font-size: 13px; }
+  button.sec { background: #334155; color: var(--text); }
+  .score { font-size: 26px; font-weight: 800; margin: 4px 0 12px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 11px; font-weight: 700; margin-right: 6px; }
+  .CRITICAL { background: #7f1d1d; color: #fecaca; }
+  .HIGH { background: #9a3412; color: #fed7aa; }
+  .MEDIUM { background: #78350f; color: #fde68a; }
+  .LOW { background: #1e3a8a; color: #bfdbfe; }
+  .PASS { background: #14532d; color: #bbf7d0; }
+  .finding { border-left: 3px solid var(--border); padding: 8px 10px; margin-bottom: 8px; background: #0f172a; border-radius: 0 6px 6px 0; font-size: 13px; }
+  .finding.CRITICAL { border-color: var(--bad); }
+  .finding.HIGH { border-color: #f97316; }
+  .finding.MEDIUM { border-color: var(--warn); }
+  .finding.LOW { border-color: var(--accent); }
+  code { background: #0f172a; padding: 1px 4px; border-radius: 3px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WebFinger (RFC 7033) JRD &amp; Security Debugger</h1>
+  <div class="sub">Offline validator for <code>/.well-known/webfinger</code> queries, HTTP response headers, and JSON Resource Descriptor (JRD) security invariants.</div>
+</header>
+<main>
+  <section class="card">
+    <label for="endpointUrl">WebFinger Endpoint URL</label>
+    <input id="endpointUrl" value="https://example.com/.well-known/webfinger?resource=acct:alice@example.com">
+
+    <label for="headersInput">HTTP Response Headers (one per line)</label>
+    <textarea id="headersInput" style="min-height:95px">Content-Type: application/jrd+json; charset=utf-8
+Access-Control-Allow-Origin: *
+Cache-Control: max-age=3600</textarea>
+
+    <label for="jrdInput">JRD JSON Payload</label>
+    <textarea id="jrdInput">{
+  "subject": "acct:alice@example.com",
+  "aliases": [
+    "https://example.com/@alice"
+  ],
+  "links": [
+    {
+      "rel": "http://openid.net/specs/connect/1.0/issuer",
+      "href": "https://idp.example.com"
+    },
+    {
+      "rel": "self",
+      "type": "application/activity+json",
+      "href": "https://example.com/users/alice"
+    }
+  ]
+}</textarea>
+    <div class="row">
+      <button id="btnAudit">Audit WebFinger</button>
+      <button class="sec" id="btnPresetGood">Load Hardened Preset</button>
+      <button class="sec" id="btnPresetBad">Load Vulnerable Preset</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div id="scoreBox" class="score">Score: --/100</div>
+    <div id="summaryBox" class="sub" style="margin-bottom:12px">Click "Audit WebFinger" to inspect.</div>
+    <div id="findingsBox"></div>
+  </section>
+</main>
+<script>
+const PENALTY = { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3 };
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+function parseHeaders(raw) {
+  const map = {};
+  for (const line of String(raw || '').split(/\r?\n/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim().toLowerCase();
+    const v = line.slice(idx + 1).trim();
+    map[k] = v;
+  }
+  return map;
+}
+
+function auditWebFinger(endpointUrl, headersRaw, jrdRaw) {
+  const findings = [];
+  const add = (id, severity, field, msg, rec) => findings.push({ id, severity, field, msg, rec });
+
+  // WF-001: Endpoint must be HTTPS and /.well-known/webfinger (RFC 7033 §4.1, §9.1)
+  let parsedUrl = null;
+  try {
+    parsedUrl = new URL(endpointUrl);
+  } catch (e) {
+    add('WF-001', 'CRITICAL', 'endpointUrl', 'Endpoint URL is malformed.', 'Use https://<host>/.well-known/webfinger?resource=acct:user@host.');
+  }
+  let requestedResource = null;
+  if (parsedUrl) {
+    if (parsedUrl.protocol !== 'https:') {
+      add('WF-001', 'CRITICAL', 'endpointUrl', `WebFinger MUST use HTTPS (RFC 7033 §4.1); got ${parsedUrl.protocol}.`, 'Serve /.well-known/webfinger exclusively over HTTPS.');
+    }
+    if (parsedUrl.pathname !== '/.well-known/webfinger') {
+      add('WF-002', 'HIGH', 'endpointUrl', `Path is '${parsedUrl.pathname}', expected '/.well-known/webfinger'.`, 'Mount the endpoint at /.well-known/webfinger.');
+    }
+    requestedResource = parsedUrl.searchParams.get('resource');
+    if (!requestedResource) {
+      add('WF-003', 'HIGH', 'resource', 'Missing required ?resource= query parameter (RFC 7033 §4.2).', 'Require a valid URI resource query parameter and return 400 if absent.');
+    }
+  }
+
+  // Headers checks
+  const hdrs = parseHeaders(headersRaw);
+  const ctype = (hdrs['content-type'] || '').toLowerCase();
+  if (!ctype.startsWith('application/jrd+json')) {
+    add('WF-004', 'MEDIUM', 'Content-Type', `Content-Type is '${hdrs['content-type'] || 'missing'}'; RFC 7033 §4.2 mandates 'application/jrd+json'.`, 'Return Content-Type: application/jrd+json; charset=utf-8.');
+  }
+  const acao = hdrs['access-control-allow-origin'] || '';
+  if (!acao) {
+    add('WF-005', 'LOW', 'Access-Control-Allow-Origin', 'Missing Access-Control-Allow-Origin header (RFC 7033 §5 recommends * for public WebFinger).', 'Add Access-Control-Allow-Origin: * for public discovery endpoints.');
+  }
+  if ((hdrs['access-control-allow-credentials'] || '').toLowerCase() === 'true' && acao === '*') {
+    add('WF-006', 'HIGH', 'Access-Control-Allow-Credentials', 'Wildcard ACAO combined with Allow-Credentials: true is invalid/unsafe.', 'Never combine Access-Control-Allow-Origin: * with credentials.');
+  }
+
+  // JRD JSON checks
+  let jrd = null;
+  try {
+    jrd = JSON.parse(jrdRaw);
+  } catch (e) {
+    add('WF-007', 'CRITICAL', 'jrd', 'JRD payload is not valid JSON.', 'Return syntactically valid JSON conforming to RFC 7033 §4.4.');
+  }
+
+  if (jrd && typeof jrd === 'object' && !Array.isArray(jrd)) {
+    if (typeof jrd.subject !== 'string' || !/^[a-zA-Z][a-zA-Z0-9+.-]*:\S+$/.test(jrd.subject)) {
+      add('WF-008', 'HIGH', 'subject', 'JRD subject is missing or not a valid URI.', 'Include a URI subject such as "acct:alice@example.com".');
+    } else if (requestedResource && jrd.subject !== requestedResource && !(Array.isArray(jrd.aliases) && jrd.aliases.includes(requestedResource))) {
+      add('WF-009', 'HIGH', 'subject', `JRD subject '${jrd.subject}' does not match requested resource '${requestedResource}' and is not listed in aliases.`, 'Ensure subject or aliases matches the queried resource to prevent account confusion.');
+    }
+
+    if (jrd.links !== undefined && !Array.isArray(jrd.links)) {
+      add('WF-010', 'HIGH', 'links', 'JRD links field must be an array.', 'Encode links as a JSON array of link objects.');
+    } else if (Array.isArray(jrd.links)) {
+      for (let i = 0; i < jrd.links.length; i++) {
+        const lk = jrd.links[i];
+        if (!lk || typeof lk.rel !== 'string' || !lk.rel.trim()) {
+          add('WF-010', 'MEDIUM', `links[${i}].rel`, 'Link object is missing required rel attribute.', 'Specify a registered link relation or URI rel.');
+        }
+        if (typeof lk?.href === 'string') {
+          let lu = null;
+          try { lu = new URL(lk.href); } catch (_) {}
+          if (!lu || !['https:', 'http:', 'mailto:', 'acct:'].includes(lu.protocol)) {
+            add('WF-011', 'CRITICAL', `links[${i}].href`, `Dangerous or invalid link href scheme in '${lk.href}' (XSS/open-redirect vector).`, 'Allow only safe schemes (https:, mailto:, acct:) in JRD hrefs.');
+          } else if (lk.rel === 'http://openid.net/specs/connect/1.0/issuer' && lu.protocol !== 'https:') {
+            add('WF-012', 'CRITICAL', `links[${i}].href`, `OIDC Issuer link '${lk.href}' must use https:// (found ${lu.protocol}).`, 'OIDC Discovery requires an https:// issuer URL without query or fragment.');
+          } else if (lk.rel === 'http://openid.net/specs/connect/1.0/issuer' && (lu.search || lu.hash)) {
+            add('WF-012', 'HIGH', `links[${i}].href`, `OIDC Issuer link '${lk.href}' contains query/fragment components.`, 'Remove query and fragment components from OIDC issuer URL.');
+          }
+        }
+      }
+    }
+  } else if (jrd !== null) {
+    add('WF-007', 'CRITICAL', 'jrd', 'JRD root must be a JSON object.', 'Return a JSON object with subject and links.');
+  }
+
+  const penalty = findings.reduce((acc, f) => acc + (PENALTY[f.severity] || 0), 0);
+  const score = Math.max(0, 100 - penalty);
+  return { score, findingsCount: findings.length, findings };
+}
+
+function renderReport() {
+  const url = document.getElementById('endpointUrl').value;
+  const hdrs = document.getElementById('headersInput').value;
+  const jrd = document.getElementById('jrdInput').value;
+  const res = auditWebFinger(url, hdrs, jrd);
+  document.getElementById('scoreBox').textContent = `Score: ${res.score}/100`;
+  document.getElementById('summaryBox').textContent = res.findingsCount === 0
+    ? 'All RFC 7033 & OIDC WebFinger security checks passed.'
+    : `Detected ${res.findingsCount} security/compliance issue(s).`;
+  const box = document.getElementById('findingsBox');
+  if (res.findingsCount === 0) {
+    box.innerHTML = `<div class="finding"><span class="badge PASS">PASS</span>No issues detected.</div>`;
+    return;
+  }
+  box.innerHTML = res.findings.map(f =>
+    `<div class="finding ${escHtml(f.severity)}"><span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span><strong>${escHtml(f.id)}</strong> (<code>${escHtml(f.field)}</code>): ${escHtml(f.msg)}<div class="sub">Fix: ${escHtml(f.rec)}</div></div>`
+  ).join('');
+}
+
+if (typeof document !== 'undefined') {
+  document.getElementById('btnAudit').addEventListener('click', renderReport);
+  document.getElementById('btnPresetGood').addEventListener('click', () => {
+    document.getElementById('endpointUrl').value = 'https://example.com/.well-known/webfinger?resource=acct:alice@example.com';
+    document.getElementById('headersInput').value = 'Content-Type: application/jrd+json; charset=utf-8\nAccess-Control-Allow-Origin: *\nCache-Control: max-age=3600';
+    document.getElementById('jrdInput').value = JSON.stringify({
+      subject: 'acct:alice@example.com',
+      aliases: ['https://example.com/@alice'],
+      links: [
+        { rel: 'http://openid.net/specs/connect/1.0/issuer', href: 'https://idp.example.com' },
+        { rel: 'self', type: 'application/activity+json', href: 'https://example.com/users/alice' }
+      ]
+    }, null, 2);
+    renderReport();
+  });
+  document.getElementById('btnPresetBad').addEventListener('click', () => {
+    document.getElementById('endpointUrl').value = 'http://example.com/webfinger?resource=acct:alice@example.com';
+    document.getElementById('headersInput').value = 'Content-Type: text/html\nAccess-Control-Allow-Origin: *\nAccess-Control-Allow-Credentials: true';
+    document.getElementById('jrdInput').value = JSON.stringify({
+      subject: 'acct:mallory@evil.test',
+      links: [
+        { rel: 'http://openid.net/specs/connect/1.0/issuer', href: 'http://idp.evil.test?x=1' },
+        { rel: 'profile', href: 'javascript:alert(1)' }
+      ]
+    }, null, 2);
+    renderReport();
+  });
+  renderReport();
+}
+if (typeof module !== 'undefined') {
+  module.exports = { auditWebFinger, parseHeaders, escHtml };
+}
+</script>
+</body>
+</html>
