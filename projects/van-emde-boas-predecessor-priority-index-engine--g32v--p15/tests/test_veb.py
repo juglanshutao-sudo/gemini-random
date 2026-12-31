@@ -5,11 +5,11 @@ from src.veb_tree import VEBTree
 
 
 class TestVEBTree(unittest.TestCase):
-    def test_differential_against_sorted_list(self):
+    def test_differential_against_sorted_list_and_size(self):
         rng = random.Random(2026)
-        veb = VEBTree(10)  # U = 1024
+        veb = VEBTree(10)
         ref = []
-        for _ in range(800):
+        for _ in range(900):
             op = rng.choice(["ins", "ins", "del", "succ", "pred", "mem"])
             x = rng.randrange(1024)
             if op == "ins":
@@ -24,17 +24,34 @@ class TestVEBTree(unittest.TestCase):
                     ref.pop(idx)
             elif op == "mem":
                 idx = bisect.bisect_left(ref, x)
-                self.assertEqual(veb.member(x), idx < len(ref) and ref[idx] == x)
+                self.assertEqual(x in veb, idx < len(ref) and ref[idx] == x)
             elif op == "succ":
                 idx = bisect.bisect_right(ref, x)
-                exp = ref[idx] if idx < len(ref) else None
-                self.assertEqual(veb.successor(x), exp)
+                self.assertEqual(veb.successor(x), ref[idx] if idx < len(ref) else None)
             elif op == "pred":
                 idx = bisect.bisect_left(ref, x) - 1
-                exp = ref[idx] if idx >= 0 else None
-                self.assertEqual(veb.predecessor(x), exp)
+                self.assertEqual(veb.predecessor(x), ref[idx] if idx >= 0 else None)
+            self.assertEqual(len(veb), len(ref))
             self.assertEqual(veb.min, ref[0] if ref else None)
             self.assertEqual(veb.max, ref[-1] if ref else None)
+
+        # Drain via pop_min and verify summary cleanup
+        drained = []
+        while len(veb) > 0:
+            drained.append(veb.pop_min())
+        self.assertEqual(drained, ref)
+        self.assertIsNone(veb.summary)
+
+    def test_type_and_bounds_validation_and_bits1(self):
+        v1 = VEBTree(1)
+        v1.insert(0)
+        v1.insert(1)
+        self.assertEqual(v1.pop_max(), 1)
+        self.assertEqual(v1.pop_min(), 0)
+        with self.assertRaises(TypeError):
+            v1.insert(True)
+        with self.assertRaises(ValueError):
+            v1.successor(5)
 
 
 if __name__ == "__main__":

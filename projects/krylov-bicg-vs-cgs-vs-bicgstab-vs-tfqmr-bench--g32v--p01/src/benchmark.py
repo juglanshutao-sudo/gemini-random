@@ -1,4 +1,4 @@
-"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P01."""
+"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P01 (V2)."""
 from __future__ import annotations
 import csv
 import json
@@ -24,7 +24,14 @@ METHODS = [
 ]
 
 
-def run_benchmark(seeds: int = 8) -> dict:
+def _iqr(vals: list[float]):
+    if not vals:
+        return None, None, None
+    q1, med, q3 = np.percentile(vals, [25, 50, 75])
+    return float(q1), float(med), float(q3)
+
+
+def run_benchmark(seeds: int = 10) -> dict:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -36,7 +43,7 @@ def run_benchmark(seeds: int = 8) -> dict:
     ]
 
     rows = []
-    histories = {}
+    indef_histories = {m[0]: [] for m in METHODS}
     for reg_name, builder in regimes:
         for seed in range(seeds):
             A, b = builder(1000 + seed)
@@ -53,8 +60,8 @@ def run_benchmark(seeds: int = 8) -> dict:
                     "true_rel_residual": res.true_rel_residual,
                     "wall_time_ms": round(res.wall_time_ms, 4),
                 })
-                if seed == 0 and reg_name == "ConvDiff_Pe40":
-                    histories[m_name] = res.residual_history
+                if reg_name == "Indefinite_N100":
+                    indef_histories[m_name].append(res.residual_history)
 
     with open(RESULTS_DIR / "raw_trials.csv", "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
@@ -66,85 +73,124 @@ def run_benchmark(seeds: int = 8) -> dict:
         summary["regimes"][reg_name] = {}
         for m_name, _, _ in METHODS:
             sub = [r for r in rows if r["regime"] == reg_name and r["method"] == m_name]
-            conv_rate = float(np.mean([r["converged"] for r in sub]))
-            conv_sub = [r for r in sub if r["converged"] == 1]
-            med_mv = float(np.median([r["matvecs"] for r in conv_sub])) if conv_sub else float("nan")
-            med_ms = float(np.median([r["wall_time_ms"] for r in conv_sub])) if conv_sub else float("nan")
-            med_res = float(np.median([r["true_rel_residual"] for r in sub if np.isfinite(r["true_rel_residual"])])) if any(np.isfinite(r["true_rel_residual"]) for r in sub) else float("inf")
+            conv_cnt = sum(r["converged"] for r in sub)
+            mv_q1, mv_med, mv_q3 = _iqr([r["matvecs"] for r in sub])
+            ms_q1, ms_med, ms_q3 = _iqr([r["wall_time_ms"] for r in sub])
+            fin_res = [r["true_rel_residual"] for r in sub if np.isfinite(r["true_rel_residual"])]
+            med_res = float(np.median(fin_res)) if fin_res else float("inf")
             summary["regimes"][reg_name][m_name] = {
-                "convergence_rate": round(conv_rate, 4),
-                "median_matvecs": None if np.isnan(med_mv) else round(med_mv, 1),
-                "median_wall_ms": None if np.isnan(med_ms) else round(med_ms, 3),
+                "converged_count": conv_cnt,
+                "total_count": seeds,
+                "convergence_rate": round(conv_cnt / seeds, 4),
+                "median_matvecs_all": round(mv_med, 1),
+                "iqr_matvecs_all": [round(mv_q1, 1), round(mv_q3, 1)],
+                "median_wall_ms_all": round(ms_med, 3),
+                "iqr_wall_ms_all": [round(ms_q1, 3), round(ms_q3, 3)],
                 "median_true_rel_residual": None if not np.isfinite(med_res) else float(f"{med_res:.3e}"),
             }
 
     with open(RESULTS_DIR / "summary.json", "w") as f:
         json.dump(summary, f, indent=2)
 
-    _plot(summary, histories, [r[0] for r in regimes])
+    _plot(summary, indef_histories, [r[0] for r in regimes])
     return summary
 
 
-def _plot(summary: dict, histories: dict, regime_names: list[str]):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9.5), dpi=150)
-    fig.suptitle("Unsymmetric Krylov Solvers: BiCG vs CGS vs BiCGSTAB vs TFQMR (8 Seeds)", fontsize=14, fontweight="bold", y=0.98)
-
-    # Panel 1: Convergence rate
-    ax = axes[0, 0]
+def _plot(summary: dict, indef_histories: dict, regime_names: list[str]):
+    seeds = summary["seeds"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.8), dpi=150)
+    fig.suptitle(f"Unsymmetric Krylov Solvers: BiCG vs CGS vs BiCGSTAB vs TFQMR ({seeds} Seeds, Median & IQR)", fontsize=13.5, fontweight="bold", y=0.98)
     x = np.arange(len(regime_names))
     w_bar = 0.19
+
+    # Panel A: Convergence rate (no occluding legend!)
+    ax = axes[0, 0]
+    handles = []
     for i, (m_name, _, color) in enumerate(METHODS):
         vals = [summary["regimes"][rg][m_name]["convergence_rate"] * 100 for rg in regime_names]
-        ax.bar(x + (i - 1.5) * w_bar, vals, width=w_bar, label=m_name, color=color, alpha=0.9)
+        bars = ax.bar(x + (i - 1.5) * w_bar, vals, width=w_bar, label=m_name, color=color, alpha=0.9)
+        handles.append(bars)
+        for b_bar, v in zip(bars, vals):
+            if v < 100.0:
+                ax.text(b_bar.get_x() + b_bar.get_width() / 2, v + 3.0, f"{v:.0f}%", ha="center", va="bottom", fontsize=8, fontweight="bold")
     ax.set_xticks(x)
-    ax.set_xticklabels(regime_names, rotation=15, fontsize=9)
+    ax.set_xticklabels(regime_names, rotation=12, fontsize=9)
     ax.set_ylabel("Convergence Rate (%)")
-    ax.set_ylim(0, 115)
+    ax.set_ylim(0, 118)
     ax.set_title("A. Convergence Success Rate (tol=1e-8)")
     ax.grid(axis="y", alpha=0.3)
-    ax.legend(fontsize=8, loc="lower right")
 
-    # Panel 2: Median matvecs on converged runs
+    # Panel B: All-trial median + IQR matvecs (log scale)
     ax = axes[0, 1]
     for i, (m_name, _, color) in enumerate(METHODS):
-        vals = [summary["regimes"][rg][m_name]["median_matvecs"] or 0.0 for rg in regime_names]
-        ax.bar(x + (i - 1.5) * w_bar, vals, width=w_bar, label=m_name, color=color, alpha=0.9)
+        meds, lo, hi = [], [], []
+        for rg in regime_names:
+            d = summary["regimes"][rg][m_name]
+            med = d["median_matvecs_all"]
+            q1, q3 = d["iqr_matvecs_all"]
+            meds.append(med)
+            lo.append(max(med - q1, 0.0))
+            hi.append(max(q3 - med, 0.0))
+        bars = ax.bar(x + (i - 1.5) * w_bar, meds, width=w_bar, yerr=[lo, hi], capsize=2.5, color=color, alpha=0.9, error_kw={"lw": 1.0})
+        for idx_r, (b_bar, rg) in enumerate(zip(bars, regime_names)):
+            cc = summary["regimes"][rg][m_name]["converged_count"]
+            if cc < seeds:
+                ax.text(b_bar.get_x() + b_bar.get_width() / 2, meds[idx_r] * 1.15, f"{cc}/{seeds}", ha="center", va="bottom", fontsize=7.5, color="#111")
+    ax.set_yscale("log")
+    ax.set_ylim(10, 1400)
     ax.set_xticks(x)
-    ax.set_xticklabels(regime_names, rotation=15, fontsize=9)
-    ax.set_ylabel("Median Matrix-Vector Products")
-    ax.set_title("B. Total Matvecs (A@v + A.T@v) to Converge")
-    ax.grid(axis="y", alpha=0.3)
+    ax.set_xticklabels(regime_names, rotation=12, fontsize=9)
+    ax.set_ylabel("Total Matvecs (A@v + A.T@v, log)")
+    ax.set_title("B. All-Trial Matvecs (Median ± IQR; n/N if <100% conv)")
+    ax.grid(axis="y", which="both", alpha=0.25)
 
-    # Panel 3: Residual trajectory on ConvDiff_Pe40
+    # Panel C: Indefinite_N100 median + IQR residual trajectory across all seeds
     ax = axes[1, 0]
     for m_name, _, color in METHODS:
-        h = histories.get(m_name, [])
-        if h:
-            clipped = np.clip(np.array(h, dtype=float), 1e-16, 1e6)
-            ax.semilogy(np.arange(len(clipped)), clipped, label=m_name, color=color, linewidth=1.8)
+        hlist = indef_histories[m_name]
+        max_len = min(max(len(h) for h in hlist), 260)
+        mat = np.full((len(hlist), max_len), np.nan)
+        for idx_s, h in enumerate(hlist):
+            arr = np.clip(np.array(h[:max_len], dtype=float), 1e-12, 1e4)
+            mat[idx_s, :len(arr)] = arr
+            if len(arr) < max_len:
+                mat[idx_s, len(arr):] = arr[-1]
+        q1 = np.nanpercentile(mat, 25, axis=0)
+        med = np.nanpercentile(mat, 50, axis=0)
+        q3 = np.nanpercentile(mat, 75, axis=0)
+        iters = np.arange(max_len)
+        ax.semilogy(iters, med, label=m_name, color=color, linewidth=1.8)
+        ax.fill_between(iters, q1, q3, color=color, alpha=0.14)
     ax.axhline(1e-8, color="black", linestyle="--", linewidth=1.0, label="tol=1e-8")
     ax.set_xlabel("Iteration")
-    ax.set_ylabel("Relative Residual Norm")
-    ax.set_title("C. Residual Trajectory (ConvDiff Pe=40, Seed 0)")
+    ax.set_ylabel("Relative Residual Norm (Median & IQR)")
+    ax.set_title("C. Indefinite_N100 Residual Trajectories (All Seeds)")
     ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=8)
 
-    # Panel 4: Median wall time
+    # Panel D: All-trial median + IQR wall time (log scale)
     ax = axes[1, 1]
     for i, (m_name, _, color) in enumerate(METHODS):
-        vals = [summary["regimes"][rg][m_name]["median_wall_ms"] or 0.0 for rg in regime_names]
-        ax.bar(x + (i - 1.5) * w_bar, vals, width=w_bar, label=m_name, color=color, alpha=0.9)
+        meds, lo, hi = [], [], []
+        for rg in regime_names:
+            d = summary["regimes"][rg][m_name]
+            med = d["median_wall_ms_all"]
+            q1, q3 = d["iqr_wall_ms_all"]
+            meds.append(med)
+            lo.append(max(med - q1, 0.0))
+            hi.append(max(q3 - med, 0.0))
+        ax.bar(x + (i - 1.5) * w_bar, meds, width=w_bar, yerr=[lo, hi], capsize=2.5, color=color, alpha=0.9, error_kw={"lw": 1.0})
+    ax.set_yscale("log")
     ax.set_xticks(x)
-    ax.set_xticklabels(regime_names, rotation=15, fontsize=9)
-    ax.set_ylabel("Median Wall Time (ms)")
-    ax.set_title("D. Wall-Clock Time Across Regimes")
-    ax.grid(axis="y", alpha=0.3)
+    ax.set_xticklabels(regime_names, rotation=12, fontsize=9)
+    ax.set_ylabel("Wall-Clock Time (ms, log)")
+    ax.set_title("D. All-Trial Wall-Clock Time (Median ± IQR)")
+    ax.grid(axis="y", which="both", alpha=0.25)
 
-    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.legend([m[0] for m in METHODS], loc="upper center", bbox_to_anchor=(0.5, 0.945), ncol=4, frameon=True, fontsize=9.5)
+    plt.tight_layout(rect=[0, 0, 1, 0.91])
     fig.savefig(ASSETS_DIR / "benchmark.png", dpi=150)
     plt.close(fig)
 
 
 if __name__ == "__main__":
-    s = run_benchmark()
-    print(json.dumps(s, indent=2))
+    print(json.dumps(run_benchmark(), indent=2))

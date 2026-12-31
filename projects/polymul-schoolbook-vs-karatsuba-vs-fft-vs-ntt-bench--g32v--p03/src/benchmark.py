@@ -1,4 +1,4 @@
-"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P03."""
+"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P03 (V2)."""
 from __future__ import annotations
 import csv
 import json
@@ -33,7 +33,8 @@ def run_benchmark(seeds: int = 6) -> dict:
             rng = np.random.default_rng(3000 + deg * 10 + seed)
             a = rng.integers(0, 500, size=deg).tolist()
             b = rng.integers(0, 500, size=deg).tolist()
-            truth = mul_karatsuba(a, b)
+            # Independent exact ground truth via Schoolbook
+            truth = mul_schoolbook(a, b)
             for m_name, fn, _ in METHODS:
                 t0 = time.perf_counter()
                 out = fn(a, b)
@@ -49,20 +50,21 @@ def run_benchmark(seeds: int = 6) -> dict:
                     "max_abs_err": int(max_err),
                 })
 
-    # Dynamic range precision stress test (n=256)
-    coeff_ranges = [100, 1000, 10000, 100000, 1000000]
+    # Precision stress test crossing IEEE-754 float64 2^53 (~9.0e15) at n=256!
+    coeff_ranges = [10**4, 10**5, 10**6, 10**7, 5 * 10**7, 10**8]
     precision_rows = []
     for cmax in coeff_ranges:
         for seed in range(seeds):
-            rng = np.random.default_rng(4000 + cmax + seed)
+            rng = np.random.default_rng(4000 + cmax // 1000 + seed)
             a = rng.integers(0, cmax, size=256).tolist()
             b = rng.integers(0, cmax, size=256).tolist()
-            truth = mul_karatsuba(a, b)
+            truth = mul_schoolbook(a, b)
             for m_name, fn, _ in METHODS:
                 t0 = time.perf_counter()
                 out = fn(a, b)
                 dt = (time.perf_counter() - t0) * 1000.0
                 if m_name == "NTT_998244353":
+                    # Modular exactness (mod 998244353); exact integer requires multi-prime CRT above sqrt(p/n)
                     max_err = max(abs(x - (y % NTT_MOD)) for x, y in zip(out, truth))
                 else:
                     max_err = max(abs(x - y) for x, y in zip(out, truth))
@@ -82,12 +84,15 @@ def run_benchmark(seeds: int = 6) -> dict:
         w_csv.writeheader()
         w_csv.writerows(all_rows)
 
-    summary = {"seeds": seeds, "scaling_ms": {}, "precision_max_err": {}}
+    summary = {"seeds": seeds, "scaling_ms": {}, "scaling_iqr_ms": {}, "precision_max_err": {}}
     for deg in degrees:
         summary["scaling_ms"][str(deg)] = {}
+        summary["scaling_iqr_ms"][str(deg)] = {}
         for m_name, _, _ in METHODS:
             sub = [r["wall_time_ms"] for r in rows if r["degree"] == deg and r["method"] == m_name]
-            summary["scaling_ms"][str(deg)][m_name] = round(float(np.median(sub)), 4)
+            q1, med, q3 = np.percentile(sub, [25, 50, 75])
+            summary["scaling_ms"][str(deg)][m_name] = round(float(med), 4)
+            summary["scaling_iqr_ms"][str(deg)][m_name] = [round(float(q1), 4), round(float(q3), 4)]
 
     for cmax in coeff_ranges:
         summary["precision_max_err"][str(cmax)] = {}
@@ -103,56 +108,70 @@ def run_benchmark(seeds: int = 6) -> dict:
 
 
 def _plot(summary: dict, degrees: list[int], coeff_ranges: list[int]):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9.5), dpi=150)
-    fig.suptitle("Polynomial Multiplication: Schoolbook vs Karatsuba vs FFT vs NTT (6 Seeds)", fontsize=14, fontweight="bold", y=0.98)
+    seeds = summary["seeds"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.8), dpi=150)
+    fig.suptitle(f"Polynomial Multiplication: Schoolbook vs Karatsuba vs FFT vs NTT ({seeds} Seeds, Median ± IQR)", fontsize=13.5, fontweight="bold", y=0.98)
 
-    # Panel A: Log-log scaling
+    # Panel A: Log-log scaling + empirical slope
     ax = axes[0, 0]
     for m_name, _, color in METHODS:
         ys = [summary["scaling_ms"][str(d)][m_name] for d in degrees]
-        ax.loglog(degrees, ys, marker="o", label=m_name, color=color, linewidth=2.0)
+        q1s = [summary["scaling_iqr_ms"][str(d)][m_name][0] for d in degrees]
+        q3s = [summary["scaling_iqr_ms"][str(d)][m_name][1] for d in degrees]
+        slope = np.polyfit(np.log2(degrees[-3:]), np.log2(ys[-3:]), 1)[0]
+        ax.loglog(degrees, ys, marker="o", label=f"{m_name} (m={slope:.2f})", color=color, linewidth=2.0)
+        ax.fill_between(degrees, q1s, q3s, color=color, alpha=0.14)
     ax.set_xlabel("Polynomial Degree n")
     ax.set_ylabel("Median Wall Time (ms)")
-    ax.set_title("A. Asymptotic Scaling (Log-Log)")
+    ax.set_title("A. Asymptotic Scaling & Empirical Log-Log Slope")
     ax.grid(True, which="both", alpha=0.25)
     ax.legend(fontsize=8)
 
-    # Panel B: Speedup vs Schoolbook
+    # Panel B: Speedup vs Schoolbook on log2 x-axis
     ax = axes[0, 1]
     for m_name, _, color in METHODS[1:]:
         ys = [summary["scaling_ms"][str(d)]["Schoolbook"] / max(summary["scaling_ms"][str(d)][m_name], 1e-6) for d in degrees]
         ax.plot(degrees, ys, marker="s", label=f"{m_name} vs Schoolbook", color=color, linewidth=2.0)
     ax.axhline(1.0, color="black", linestyle="--", linewidth=1.0)
-    ax.set_xlabel("Polynomial Degree n")
+    ax.set_xscale("log", base=2)
+    ax.set_xticks(degrees)
+    ax.set_xticklabels([str(d) for d in degrees])
+    ax.set_xlabel("Polynomial Degree n (log2)")
     ax.set_ylabel("Speedup Factor (x)")
     ax.set_title("B. Empirical Crossover & Speedup over Schoolbook")
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
 
-    # Panel C: Max Integer Error vs Coefficient Dynamic Range
+    # Panel C: Symlog Float64 FFT rounding drift vs exact methods
     ax = axes[1, 0]
     for m_name, _, color in METHODS:
-        ys = [max(summary["precision_max_err"][str(c)][m_name], 0.1) for c in coeff_ranges]
-        ax.loglog(coeff_ranges, ys, marker="D", label=m_name, color=color, linewidth=2.0)
+        ys = [summary["precision_max_err"][str(c)][m_name] for c in coeff_ranges]
+        lbl = "NTT (exact mod p)" if m_name == "NTT_998244353" else m_name
+        ax.plot(coeff_ranges, ys, marker="D", label=lbl, color=color, linewidth=2.0)
+    ax.set_xscale("log")
+    ax.set_yscale("symlog", linthresh=1.0)
     ax.set_xlabel("Max Input Coefficient Magnitude")
-    ax.set_ylabel("Max Absolute Error (0.1 = Exact 0)")
-    ax.set_title("C. Exactness vs Float64 FFT Rounding Drift (n=256)")
+    ax.set_ylabel("Max Absolute Error (symlog; 0 = Exact)")
+    ax.set_title("C. Float64 FFT Rounding Drift (>2^53) vs Exact Methods (n=256)")
     ax.grid(True, which="both", alpha=0.25)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=8, loc="upper left")
 
-    # Panel D: Bar comparison at n=1024
+    # Panel D: Bar comparison at n=1024 with headroom + IQR
     ax = axes[1, 1]
     names = [m[0] for m in METHODS]
     colors = [m[2] for m in METHODS]
     vals = [summary["scaling_ms"]["1024"][m] for m in names]
-    bars = ax.bar(names, vals, color=colors, alpha=0.9)
-    for b_bar, v in zip(bars, vals):
-        ax.text(b_bar.get_x() + b_bar.get_width() / 2, v * 1.03, f"{v:.2f}ms", ha="center", va="bottom", fontsize=9)
+    lo = [max(vals[i] - summary["scaling_iqr_ms"]["1024"][m][0], 0.0) for i, m in enumerate(names)]
+    hi = [max(summary["scaling_iqr_ms"]["1024"][m][1] - vals[i], 0.0) for i, m in enumerate(names)]
+    bars = ax.bar(names, vals, yerr=[lo, hi], capsize=3, color=colors, alpha=0.9)
+    ax.set_ylim(0, max(vals) * 1.18)
+    for b_bar, v, h_err in zip(bars, vals, hi):
+        ax.text(b_bar.get_x() + b_bar.get_width() / 2, v + h_err + max(vals) * 0.025, f"{v:.2f}ms", ha="center", va="bottom", fontsize=9)
     ax.set_ylabel("Median Wall Time (ms)")
-    ax.set_title("D. Runtime Breakdown at n = 1024")
+    ax.set_title("D. Runtime Breakdown at n = 1024 (Median ± IQR)")
     ax.grid(axis="y", alpha=0.3)
 
-    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    plt.tight_layout(rect=[0, 0, 1, 0.94])
     fig.savefig(ASSETS_DIR / "benchmark.png", dpi=150)
     plt.close(fig)
 

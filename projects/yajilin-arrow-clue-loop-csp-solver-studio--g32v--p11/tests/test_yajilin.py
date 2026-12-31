@@ -14,6 +14,13 @@ class TestYajilin(unittest.TestCase):
         self.assertIsNotNone(a6)
         self.assertTrue(validate_solution(p6, *a6))
 
+    def test_rejects_oob_shaded_and_empty_loop(self):
+        p2 = YajilinPuzzle(2, 2, {})
+        self.assertFalse(validate_solution(p2, {(99, 99)}, [(0, 0), (0, 1), (1, 1), (1, 0)]))
+        self.assertFalse(validate_solution(p2, set(), []))
+        with self.assertRaises(ValueError):
+            YajilinPuzzle(3, 3, {(5, 5): (1, "R")})
+
 
 if __name__ == "__main__":
     unittest.main()

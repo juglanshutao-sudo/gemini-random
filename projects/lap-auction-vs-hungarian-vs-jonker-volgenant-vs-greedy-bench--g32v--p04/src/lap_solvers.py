@@ -1,8 +1,8 @@
-"""Linear Assignment Problem (LAP) solvers:
+"""Linear Assignment Problem (LAP) solvers (V2 Hardened):
 1. Greedy minimum-edge heuristic
-2. Bertsekas epsilon-scaling Auction algorithm (dual ascent)
-3. Hungarian / Kuhn-Munkres O(n^3) shortest-augmenting-path solver
-4. Jonker-Volgenant (LAPJV) O(n^3) with column reduction, reduction transfer & augmenting row reduction
+2. Bertsekas epsilon-scaling Auction algorithm (scale-invariant eps_min)
+3. Hungarian / Kuhn-Munkres O(n^3) with NumPy-vectorized slack/dual updates (apples-to-apples!)
+4. Jonker-Volgenant (LAPJV) O(n^3) with column reduction, reduction transfer & Dijkstra augmentation
 """
 from __future__ import annotations
 import time
@@ -49,9 +49,13 @@ def solve_greedy(cost: np.ndarray) -> LAPResult:
 
 
 def solve_hungarian(cost: np.ndarray) -> LAPResult:
-    """Classic O(n^3) Hungarian (Jonker-style potential update without pre-reduction)."""
+    """O(n^3) Hungarian / Kuhn-Munkres with NumPy-vectorized inner slack & dual updates."""
     t0 = time.perf_counter()
     n = cost.shape[0]
+    if n == 1:
+        assign = np.array([0], dtype=int)
+        return LAPResult("Hungarian", assign, float(cost[0, 0]), (time.perf_counter() - t0) * 1000.0, True)
+    C = cost.astype(np.float64, copy=False)
     u = np.zeros(n + 1, dtype=np.float64)
     v = np.zeros(n + 1, dtype=np.float64)
     p = np.zeros(n + 1, dtype=int)
@@ -65,24 +69,18 @@ def solve_hungarian(cost: np.ndarray) -> LAPResult:
         while True:
             used[j0] = True
             i0 = p[j0]
-            delta = np.inf
-            j1 = 0
-            row_c = cost[i0 - 1]
-            for j in range(1, n + 1):
-                if not used[j]:
-                    cur = row_c[j - 1] - u[i0] - v[j]
-                    if cur < minv[j]:
-                        minv[j] = cur
-                        way[j] = j0
-                    if minv[j] < delta:
-                        delta = minv[j]
-                        j1 = j
-            for j in range(n + 1):
-                if used[j]:
-                    u[p[j]] += delta
-                    v[j] -= delta
-                else:
-                    minv[j] -= delta
+            cur = C[i0 - 1] - u[i0] - v[1:]
+            unvis = ~used[1:]
+            better = unvis & (cur < minv[1:])
+            minv[1:][better] = cur[better]
+            way[1:][better] = j0
+            # Find minimum slack among unvisited columns
+            unvis_idx = np.where(unvis)[0] + 1
+            j1 = int(unvis_idx[int(np.argmin(minv[unvis_idx]))])
+            delta = float(minv[j1])
+            u[p[used]] += delta
+            v[used] -= delta
+            minv[~used] -= delta
             j0 = j1
             if p[j0] == 0:
                 break
@@ -104,13 +102,15 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
     """Jonker-Volgenant (LAPJV) with column reduction, reduction transfer & Dijkstra augmentation."""
     t0 = time.perf_counter()
     n = cost.shape[0]
+    if n == 1:
+        assign = np.array([0], dtype=int)
+        return LAPResult("LAPJV", assign, float(cost[0, 0]), (time.perf_counter() - t0) * 1000.0, True)
     C = cost.astype(np.float64, copy=False)
     v = np.min(C, axis=0)
     colsol = np.full(n, -1, dtype=int)
     rowsol = np.full(n, -1, dtype=int)
     matches = np.zeros(n, dtype=int)
 
-    # Column reduction (reverse order)
     for j in range(n - 1, -1, -1):
         i_min = int(np.argmin(C[:, j]))
         v[j] = C[i_min, j]
@@ -119,7 +119,6 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
             rowsol[i_min] = j
             colsol[j] = i_min
 
-    # Reduction transfer for uniquely matched rows
     for i in range(n):
         if matches[i] == 1:
             j1 = rowsol[i]
@@ -128,7 +127,6 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
             min2 = float(np.min(reduced))
             v[j1] -= min2 - (C[i, j1] - v[j1])
 
-    # Augmenting row reduction (2 passes)
     free_rows = [i for i in range(n) if rowsol[i] == -1]
     for _ in range(2):
         new_free = []
@@ -154,7 +152,6 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
             colsol[j1] = i
         free_rows = new_free
 
-    # Shortest augmenting path (Dijkstra with potentials) for remaining free rows
     for f in free_rows:
         d = C[f] - v
         pred = np.full(n, f, dtype=int)
@@ -170,15 +167,12 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
                 break
             i = colsol[min_idx]
             h = C[i, min_idx] - v[min_idx] - min_val
-            # Vectorized relaxation over unvisited columns
             cand = C[i] - v - h
             mask = (~visited) & (cand < d)
             d[mask] = cand[mask]
             pred[mask] = i
 
-        # Update dual prices for visited columns
         v[visited] += d[visited] - d[end_j]
-        # Augment along path
         j = end_j
         while True:
             i = int(pred[j])
@@ -194,13 +188,21 @@ def solve_lapjv(cost: np.ndarray) -> LAPResult:
 
 
 def solve_auction(cost: np.ndarray, scale_factor: float = 5.0, max_rounds: int = 200000) -> LAPResult:
-    """Bertsekas epsilon-scaling Auction algorithm (minimizing cost via value = -cost)."""
+    """Bertsekas epsilon-scaling Auction algorithm (scale-invariant eps_min)."""
     t0 = time.perf_counter()
     n = cost.shape[0]
+    if n == 1:
+        assign = np.array([0], dtype=int)
+        return LAPResult("Auction", assign, float(cost[0, 0]), (time.perf_counter() - t0) * 1000.0, True)
     val = -cost.astype(np.float64)
     c_span = float(np.max(cost) - np.min(cost))
-    eps = max(c_span / 4.0, 1.0)
-    eps_min = max(c_span / (n * 100.0), 1e-4)
+    if c_span <= 1e-30:
+        assign = np.arange(n, dtype=int)
+        ok, total = _validate(cost, assign)
+        return LAPResult("Auction", assign, total, (time.perf_counter() - t0) * 1000.0, ok)
+
+    eps = c_span / 4.0
+    eps_min = c_span / (n * 1000.0)
     prices = np.zeros(n, dtype=np.float64)
     assign = np.full(n, -1, dtype=int)
 

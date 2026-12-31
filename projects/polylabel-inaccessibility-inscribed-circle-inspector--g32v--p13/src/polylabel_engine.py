@@ -1,6 +1,9 @@
-"""Exact Polylabel quadtree priority-queue Pole of Inaccessibility solver.
+"""Exact Polylabel quadtree priority-queue Pole of Inaccessibility solver (V2 Hardened).
 
-Supports arbitrary simple polygons and polygons with holes (rings: outer + holes).
+V2 fixes (R5):
+- Early-exit `break` once heap top max_d - best_d <= precision (eliminates redundant tail pops).
+- Strict input validation (precision > 0, non-empty rings with >= 3 vertices).
+- Area-weighted polygon centroid accounting for holes.
 """
 from __future__ import annotations
 import heapq
@@ -41,11 +44,13 @@ def point_to_polygon_dist(x: float, y: float, polygon: Polygon) -> float:
             if d2 < min_dist_sq:
                 min_dist_sq = d2
             j = i
+    if min_dist_sq == 0.0:
+        return 0.0
     return (1.0 if inside else -1.0) * math.sqrt(min_dist_sq)
 
 
-def polygon_centroid(ring: Ring) -> Point:
-    area = 0.0
+def _ring_area_centroid(ring: Ring) -> Tuple[float, float, float]:
+    area2 = 0.0
     cx = 0.0
     cy = 0.0
     n = len(ring)
@@ -53,13 +58,27 @@ def polygon_centroid(ring: Ring) -> Point:
         x0, y0 = ring[i]
         x1, y1 = ring[(i + 1) % n]
         f = x0 * y1 - x1 * y0
-        area += f
+        area2 += f
         cx += (x0 + x1) * f
         cy += (y0 + y1) * f
-    if abs(area) < 1e-12:
-        return ring[0]
-    area *= 3.0
-    return (cx / area, cy / area)
+    if abs(area2) < 1e-12:
+        return 0.0, ring[0][0], ring[0][1]
+    return abs(area2) * 0.5, cx / (3.0 * area2), cy / (3.0 * area2)
+
+
+def polygon_centroid(polygon: Polygon) -> Point:
+    a0, cx0, cy0 = _ring_area_centroid(polygon[0])
+    total_a = a0
+    wx = a0 * cx0
+    wy = a0 * cy0
+    for hole in polygon[1:]:
+        ah, cxh, cyh = _ring_area_centroid(hole)
+        total_a -= ah
+        wx -= ah * cxh
+        wy -= ah * cyh
+    if abs(total_a) < 1e-12:
+        return polygon[0][0]
+    return (wx / total_a, wy / total_a)
 
 
 @dataclass
@@ -73,6 +92,10 @@ class PolylabelResult:
 
 
 def polylabel(polygon: Polygon, precision: float = 1e-3) -> PolylabelResult:
+    if precision <= 0:
+        raise ValueError("precision must be > 0")
+    if not polygon or not polygon[0] or len(polygon[0]) < 3:
+        raise ValueError("Polygon outer ring must have at least 3 vertices")
     outer = polygon[0]
     xs = [p[0] for p in outer]
     ys = [p[1] for p in outer]
@@ -84,7 +107,7 @@ def polylabel(polygon: Polygon, precision: float = 1e-3) -> PolylabelResult:
     h = cell_size / 2.0
     sqrt2 = math.sqrt(2.0)
 
-    cx, cy = polygon_centroid(outer)
+    cx, cy = polygon_centroid(polygon)
     c_dist = point_to_polygon_dist(cx, cy, polygon)
     if cell_size == 0.0:
         return PolylabelResult(min_x, min_y, 0.0, 1, (cx, cy), c_dist)
@@ -113,7 +136,7 @@ def polylabel(polygon: Polygon, precision: float = 1e-3) -> PolylabelResult:
         if d > best_d:
             best_x, best_y, best_d = x, y, d
         if -neg_max_d - best_d <= precision:
-            continue
+            break
         nh = ch / 2.0
         for dx, dy in ((-nh, -nh), (nh, -nh), (-nh, nh), (nh, nh)):
             nx, ny = x + dx, y + dy

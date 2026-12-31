@@ -1,8 +1,6 @@
-"""Shared offline config parser, semver engine, and SARIF 2.1.0 reporter."""
+"""Shared offline config parser, semver engine, line-aware YAML loader, and SARIF 2.1.0 reporter (V2)."""
 from __future__ import annotations
 from dataclasses import dataclass, asdict
-import json
-import os
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -32,11 +30,23 @@ class Finding:
         return asdict(self)
 
 
+def extract_image_tag(image: str) -> Optional[str]:
+    """Safely extract tag from [registry:port/]repo[:tag][@sha256:digest].
+    Returns None if digest-only or untagged.
+    """
+    ref = image.strip().strip('"').strip("'")
+    if not ref:
+        return None
+    # Strip @digest first so ':' in @sha256:... never confuses tag parsing
+    ref_no_digest = ref.split("@", 1)[0]
+    last_seg = ref_no_digest.rsplit("/", 1)[-1]
+    if ":" not in last_seg:
+        return None
+    return last_seg.split(":", 1)[1].strip().lower()
+
+
 def parse_semver(tag: str) -> Optional[Tuple[int, int, int, str]]:
-    """Extract (major, minor, patch, suffix) from an image tag or version string."""
     t = tag.strip()
-    if "@" in t:
-        t = t.split("@", 1)[0]
     m = re.search(r"v?(\d+)\.(\d+)(?:\.(\d+))?([a-zA-Z0-9._-]*)?", t)
     if not m:
         return None
@@ -48,8 +58,7 @@ def is_weak_secret(val: str, min_len: int = 16) -> bool:
     if not s:
         return True
     if s.startswith("${") and s.endswith("}"):
-        # Check default fallback inside ${VAR:-default}
-        m = re.match(r"^\$\{[A-Za-z0-9_]+:-([^}]*)\}$", s)
+        m = re.match(r"^\$\{[A-Za-z0-9_]+(?::?-([^}]*))\}$", s)
         if m:
             s = m.group(1).strip()
         else:
@@ -58,6 +67,9 @@ def is_weak_secret(val: str, min_len: int = 16) -> bool:
     if low in WEAK_SECRETS or len(s) < min_len:
         return True
     if len(set(low)) <= 4:
+        return True
+    # Reject purely sequential / repeating numeric or alpha patterns
+    if (min_len >= 24 and low.isdigit()) or re.fullmatch(r"(0123456789|1234567890|abcdef0123456789)+", low):
         return True
     return False
 
@@ -77,31 +89,64 @@ def parse_env_file(path: Path) -> Dict[str, Tuple[str, int]]:
         k, v = line.split("=", 1)
         k = k.strip()
         v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        elif " #" in v:
-            v = v.split(" #", 1)[0].strip()
+        if v and v[0] in ("'", '"'):
+            q = v[0]
+            end = v.find(q, 1)
+            if end != -1:
+                v = v[1:end]
+        else:
+            if "#" in v:
+                v = v.split("#", 1)[0].strip()
         out[k] = (v, lineno)
     return out
 
 
-def extract_compose_services(path: Path) -> Tuple[Dict[str, Any], Dict[str, int]]:
+def load_yaml_with_lines(path: Path) -> Tuple[Dict[str, Any], Dict[str, int]]:
+    """Load YAML and collect exact 1-based start lines for dotted key paths."""
     if not path.is_file():
         return {}, {}
     text = path.read_text(encoding="utf-8", errors="replace")
     line_map: Dict[str, int] = {}
-    for idx, line in enumerate(text.splitlines(), start=1):
-        m = re.match(r"^\s{2}([A-Za-z0-9_.-]+):\s*$", line)
-        if m:
-            line_map[m.group(1)] = idx
+    try:
+        root = yaml.compose(text)
+    except Exception:
+        return {}, {}
+
+    def _walk(node: Any, prefix: str = ""):
+        if isinstance(node, yaml.MappingNode):
+            for k_node, v_node in node.value:
+                k = str(k_node.value)
+                full = f"{prefix}.{k}" if prefix else k
+                line_map.setdefault(full, k_node.start_mark.line + 1)
+                _walk(v_node, full)
+
+    if root is not None:
+        _walk(root)
     try:
         data = yaml.safe_load(text) or {}
     except Exception:
         return {}, line_map
-    if not isinstance(data, dict):
-        return {}, line_map
+    return (data if isinstance(data, dict) else {}), line_map
+
+
+def extract_compose_services(path: Path) -> Tuple[Dict[str, Any], Dict[str, int]]:
+    data, lmap = load_yaml_with_lines(path)
     services = data.get("services") or {}
-    return (services if isinstance(services, dict) else {}), line_map
+    svc_lines = {}
+    for k, v in lmap.items():
+        if k.startswith("services."):
+            svc_lines[k[len("services."):]] = v
+    return (services if isinstance(services, dict) else {}), svc_lines
+
+
+def compose_files_in(target: Path) -> List[Path]:
+    names = [
+        "docker-compose.yml", "docker-compose.yaml",
+        "compose.yml", "compose.yaml",
+        "docker-compose.override.yml", "docker-compose.override.yaml",
+        "compose.override.yml", "compose.override.yaml",
+    ]
+    return [target / n for n in names if (target / n).is_file()]
 
 
 def extract_service_env(svc: Dict[str, Any], base_dir: Path) -> Dict[str, str]:
@@ -134,19 +179,19 @@ def resolve_var(val: str, env_map: Dict[str, str]) -> str:
         if name in env_map and env_map[name] != "":
             return env_map[name]
         return default if default is not None else m.group(0)
-    return re.sub(r"\$\{([A-Za-z0-9_]+)(?::-([^}]*))?\}", _sub, val)
+    return re.sub(r"\$\{([A-Za-z0-9_]+)(?::?-([^}]*))?\}", _sub, val)
 
 
-def is_port_public(port_entry: Any) -> bool:
+def is_port_public(port_entry: Any, env_map: Optional[Dict[str, str]] = None) -> bool:
+    em = env_map or {}
     if isinstance(port_entry, dict):
-        ip = str(port_entry.get("host_ip", "")).strip()
+        ip = resolve_var(str(port_entry.get("host_ip", "")).strip(), em)
         return ip in ("", "0.0.0.0", "::", "[::]")
-    s = str(port_entry).strip().strip('"').strip("'")
+    s = resolve_var(str(port_entry).strip().strip('"').strip("'"), em)
     if s.startswith("127.0.0.1:") or s.startswith("[::1]:") or s.startswith("localhost:"):
         return False
     if s.startswith("0.0.0.0:") or s.startswith("[::]:") or s.startswith(":::"):
         return True
-    # Bare "8000:8000" or "8000" binds 0.0.0.0 by default in Docker
     return True
 
 
@@ -177,7 +222,7 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict[str, Any]:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules_seen.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules_seen.values())}},
             "results": results,
         }],
     }

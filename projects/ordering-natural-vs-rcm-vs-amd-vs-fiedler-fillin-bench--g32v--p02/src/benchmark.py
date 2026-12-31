@@ -1,4 +1,4 @@
-"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P02."""
+"""Multi-seed benchmark runner and 4-panel Matplotlib visualizer for P02 (V2)."""
 from __future__ import annotations
 import csv
 import json
@@ -21,9 +21,14 @@ ASSETS_DIR = ROOT / "assets"
 METHODS = [
     ("Natural", order_natural, "#7f7f7f"),
     ("RCM", order_rcm, "#1f77b4"),
-    ("MinDegree", order_min_degree, "#2ca02c"),
+    ("ExactMinDeg", order_min_degree, "#2ca02c"),
     ("Fiedler", order_fiedler, "#ff7f0e"),
 ]
+
+
+def _iqr(vals: list[float]):
+    q1, med, q3 = np.percentile(vals, [25, 50, 75])
+    return float(q1), float(med), float(q3)
 
 
 def run_benchmark(seeds: int = 8) -> dict:
@@ -41,15 +46,22 @@ def run_benchmark(seeds: int = 8) -> dict:
         for seed in range(seeds):
             adj = builder(2000 + seed)
             for m_name, fn, _ in METHODS:
-                t0 = time.perf_counter()
-                perm = fn(adj)
-                dt = (time.perf_counter() - t0) * 1000.0
+                # Warmup + 3-repeat median to remove sub-microsecond timer jitter
+                _ = fn(adj)
+                reps = 15 if m_name == "Natural" else 3
+                times = []
+                perm = []
+                for _ in range(reps):
+                    t0 = time.perf_counter()
+                    perm = fn(adj)
+                    times.append((time.perf_counter() - t0) * 1000.0)
+                dt = float(np.median(times))
                 metrics = evaluate_ordering(adj, perm)
                 rows.append({
                     "regime": reg_name,
                     "seed": seed,
                     "method": m_name,
-                    "order_ms": round(dt, 4),
+                    "order_ms": round(dt, 5),
                     **metrics,
                 })
 
@@ -63,12 +75,19 @@ def run_benchmark(seeds: int = 8) -> dict:
         summary["regimes"][reg_name] = {}
         for m_name, _, _ in METHODS:
             sub = [r for r in rows if r["regime"] == reg_name and r["method"] == m_name]
+            fr_q1, fr_m, fr_q3 = _iqr([r["fill_ratio"] for r in sub])
+            bw_q1, bw_m, bw_q3 = _iqr([r["bandwidth"] for r in sub])
+            fl_q1, fl_m, fl_q3 = _iqr([r["chol_flops"] for r in sub])
+            ms_q1, ms_m, ms_q3 = _iqr([r["order_ms"] for r in sub])
             summary["regimes"][reg_name][m_name] = {
-                "median_fill_ratio": round(float(np.median([r["fill_ratio"] for r in sub])), 4),
-                "median_chol_nnz": round(float(np.median([r["chol_nnz"] for r in sub])), 1),
-                "median_bandwidth": round(float(np.median([r["bandwidth"] for r in sub])), 1),
-                "median_envelope": round(float(np.median([r["envelope"] for r in sub])), 1),
-                "median_order_ms": round(float(np.median([r["order_ms"] for r in sub])), 3),
+                "median_fill_ratio": round(fr_m, 4),
+                "iqr_fill_ratio": [round(fr_q1, 4), round(fr_q3, 4)],
+                "median_bandwidth": round(bw_m, 1),
+                "iqr_bandwidth": [round(bw_q1, 1), round(bw_q3, 1)],
+                "median_chol_flops": round(fl_m, 1),
+                "iqr_chol_flops": [round(fl_q1, 1), round(fl_q3, 1)],
+                "median_order_ms": round(ms_m, 5),
+                "iqr_order_ms": [round(ms_q1, 5), round(ms_q3, 5)],
             }
 
     with open(RESULTS_DIR / "summary.json", "w") as f:
@@ -79,29 +98,38 @@ def run_benchmark(seeds: int = 8) -> dict:
 
 
 def _plot(summary: dict, regime_names: list[str]):
-    fig, axes = plt.subplots(2, 2, figsize=(13, 9.5), dpi=150)
-    fig.suptitle("Sparse SPD Matrix Orderings: Natural vs RCM vs MinDegree vs Fiedler (8 Seeds)", fontsize=14, fontweight="bold", y=0.98)
+    seeds = summary["seeds"]
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.8), dpi=150)
+    fig.suptitle(f"Sparse SPD Orderings: Natural vs RCM vs ExactMinDeg vs Fiedler ({seeds} Seeds, Median ± IQR)", fontsize=13.5, fontweight="bold", y=0.98)
     x = np.arange(len(regime_names))
     w_bar = 0.19
 
     panels = [
-        (axes[0, 0], "median_fill_ratio", "Fill-In Ratio nnz(L) / nnz(tril(A))", "A. Cholesky Symbolic Fill-In Ratio (Lower is Better)"),
-        (axes[0, 1], "median_bandwidth", "Matrix Bandwidth", "B. Matrix Bandwidth (Lower is Better)"),
-        (axes[1, 0], "median_envelope", "Matrix Envelope / Profile", "C. Envelope / Profile Size (Lower is Better)"),
-        (axes[1, 1], "median_order_ms", "Ordering Runtime (ms)", "D. Ordering Time Cost (ms)"),
+        (axes[0, 0], "median_fill_ratio", "iqr_fill_ratio", "Fill-In Ratio nnz(L)/nnz(tril(A))", "A. Cholesky Symbolic Fill-In Ratio (Lower is Better)", False),
+        (axes[0, 1], "median_bandwidth", "iqr_bandwidth", "Matrix Bandwidth", "B. Matrix Bandwidth (Lower is Better)", False),
+        (axes[1, 0], "median_chol_flops", "iqr_chol_flops", "Symbolic Cholesky FLOPs (log)", "C. Cholesky Factorization FLOPs (Lower is Better)", True),
+        (axes[1, 1], "median_order_ms", "iqr_order_ms", "Ordering Runtime (ms, log)", "D. Ordering Time Cost (Log Scale; Repeated-Run Median)", True),
     ]
-    for ax, key, ylabel, title in panels:
+    for ax, key, iqr_key, ylabel, title, use_log in panels:
         for i, (m_name, _, color) in enumerate(METHODS):
-            vals = [summary["regimes"][rg][m_name][key] for rg in regime_names]
-            ax.bar(x + (i - 1.5) * w_bar, vals, width=w_bar, label=m_name, color=color, alpha=0.9)
+            meds, lo, hi = [], [], []
+            for rg in regime_names:
+                m = summary["regimes"][rg][m_name][key]
+                q1, q3 = summary["regimes"][rg][m_name][iqr_key]
+                meds.append(m)
+                lo.append(max(m - q1, 0.0))
+                hi.append(max(q3 - m, 0.0))
+            ax.bar(x + (i - 1.5) * w_bar, meds, width=w_bar, yerr=[lo, hi], capsize=2.5, color=color, alpha=0.9, error_kw={"lw": 1.0})
+        if use_log:
+            ax.set_yscale("log")
         ax.set_xticks(x)
-        ax.set_xticklabels(regime_names, rotation=15, fontsize=9)
+        ax.set_xticklabels(regime_names, rotation=12, fontsize=9)
         ax.set_ylabel(ylabel)
         ax.set_title(title)
-        ax.grid(axis="y", alpha=0.3)
-    axes[0, 0].legend(fontsize=8, loc="upper right")
+        ax.grid(axis="y", which="both", alpha=0.25)
 
-    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    fig.legend([m[0] for m in METHODS], loc="upper center", bbox_to_anchor=(0.5, 0.945), ncol=4, frameon=True, fontsize=9.5)
+    plt.tight_layout(rect=[0, 0, 1, 0.91])
     fig.savefig(ASSETS_DIR / "benchmark.png", dpi=150)
     plt.close(fig)
 

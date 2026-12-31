@@ -13,13 +13,36 @@ let loopPath = [];
 
 function key(r, c) { return `${r},${c}`; }
 
+function getViolations() {
+  const adjErr = new Set(), clueErr = new Set();
+  for (const k of shaded) {
+    const [r, c] = k.split(",").map(Number);
+    for (const [dr, dc] of Object.values(DIRS)) {
+      if (shaded.has(key(r + dr, c + dc))) adjErr.add(k);
+    }
+  }
+  for (const [k, [cnt, d]] of Object.entries(puz.clues)) {
+    const [r0, c0] = k.split(",").map(Number);
+    const [dr, dc] = DIRS[d];
+    let s = 0;
+    for (let r = r0 + dr, c = c0 + dc; r >= 0 && r < puz.rows && c >= 0 && c < puz.cols; r += dr, c += dc) {
+      if (shaded.has(key(r, c))) s++;
+    }
+    if (s > cnt) clueErr.add(k);
+  }
+  return { adjErr, clueErr };
+}
+
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const cw = canvas.width / puz.cols, ch = canvas.height / puz.rows;
+  const { adjErr, clueErr } = getViolations();
   for (let r = 0; r < puz.rows; r++) {
     for (let c = 0; c < puz.cols; c++) {
       const k = key(r, c);
-      ctx.fillStyle = puz.clues[k] ? "#374151" : (shaded.has(k) ? "#0f172a" : "#1e293b");
+      if (puz.clues[k]) ctx.fillStyle = clueErr.has(k) ? "#7f1d1d" : "#374151";
+      else if (shaded.has(k)) ctx.fillStyle = adjErr.has(k) ? "#991b1b" : "#0f172a";
+      else ctx.fillStyle = "#1e293b";
       ctx.fillRect(c * cw, r * ch, cw, ch);
       ctx.strokeStyle = "#4b5563";
       ctx.strokeRect(c * cw, r * ch, cw, ch);
@@ -27,22 +50,18 @@ function draw() {
         const [cnt, d] = puz.clues[k];
         ctx.fillStyle = "#fbbf24";
         ctx.font = "bold 20px system-ui";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(`${cnt}${ARROWS[d]}`, (c + 0.5) * cw, (r + 0.5) * ch);
       }
     }
   }
   if (loopPath.length > 1) {
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
+    ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4; ctx.beginPath();
     loopPath.forEach(([r, c], i) => {
       const x = (c + 0.5) * cw, y = (r + 0.5) * ch;
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    ctx.closePath();
-    ctx.stroke();
+    ctx.closePath(); ctx.stroke();
   }
 }
 
@@ -57,17 +76,31 @@ function findCycle(cells) {
     if (nbrs.length < 2) return null;
     adj.set(k, nbrs);
   }
+  // BFS connectedness check
   const start = cells[0], sk = key(start[0], start[1]);
+  const seen = new Set([sk]), q = [start];
+  while (q.length) {
+    const u = q.shift();
+    for (const v of adj.get(key(u[0], u[1]))) {
+      const vk = key(v[0], v[1]);
+      if (!seen.has(vk)) { seen.add(vk); q.push(v); }
+    }
+  }
+  if (seen.size !== n) return null;
+
   const path = [start], vis = new Set([sk]);
   function dfs(u) {
     if (path.length === n) return adj.get(key(u[0], u[1])).some(([nr, nc]) => key(nr, nc) === sk);
-    for (const v of adj.get(key(u[0], u[1]))) {
+    const cands = adj.get(key(u[0], u[1])).filter(([nr, nc]) => !vis.has(key(nr, nc)));
+    cands.sort((a, b) =>
+      adj.get(key(a[0], a[1])).filter(w => !vis.has(key(w[0], w[1]))).length -
+      adj.get(key(b[0], b[1])).filter(w => !vis.has(key(w[0], w[1]))).length
+    );
+    for (const v of cands) {
       const vk = key(v[0], v[1]);
-      if (!vis.has(vk)) {
-        vis.add(vk); path.push(v);
-        if (dfs(v)) return true;
-        path.pop(); vis.delete(vk);
-      }
+      vis.add(vk); path.push(v);
+      if (dfs(v)) return true;
+      path.pop(); vis.delete(vk);
     }
     return false;
   }
@@ -125,15 +158,27 @@ function autoSolve() {
 
 canvas.addEventListener("click", (e) => {
   const rect = canvas.getBoundingClientRect();
-  const c = Math.floor(((e.clientX - rect.left) / rect.width) * puz.cols);
-  const r = Math.floor(((e.clientY - rect.top) / rect.height) * puz.rows);
+  const c = Math.max(0, Math.min(puz.cols - 1, Math.floor(((e.clientX - rect.left) / rect.width) * puz.cols)));
+  const r = Math.max(0, Math.min(puz.rows - 1, Math.floor(((e.clientY - rect.top) / rect.height) * puz.rows)));
   const k = key(r, c);
   if (puz.clues[k]) return;
   if (shaded.has(k)) shaded.delete(k); else shaded.add(k);
   loopPath = [];
+  const { adjErr, clueErr } = getViolations();
+  document.getElementById("msg").textContent = (adjErr.size || clueErr.size)
+    ? `Rule violation: ${adjErr.size} adjacent-shade error(s), ${clueErr.size} clue overflow(s).`
+    : `Shaded=${shaded.size} (no local violations).`;
   draw();
 });
 document.getElementById("btn-solve").onclick = autoSolve;
-document.getElementById("btn-reset").onclick = () => { shaded.clear(); loopPath = []; draw(); };
-document.getElementById("preset").onchange = (e) => { puz = PRESETS[Number(e.target.value)]; shaded.clear(); loopPath = []; draw(); };
+document.getElementById("btn-reset").onclick = () => {
+  shaded.clear(); loopPath = [];
+  document.getElementById("msg").textContent = "Board reset.";
+  draw();
+};
+document.getElementById("preset").onchange = (e) => {
+  puz = PRESETS[Number(e.target.value)]; shaded.clear(); loopPath = [];
+  document.getElementById("msg").textContent = "Loaded preset.";
+  draw();
+};
 draw();

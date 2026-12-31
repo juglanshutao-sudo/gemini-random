@@ -1,10 +1,13 @@
-"""Sparse SPD matrix ordering algorithms: Natural, RCM, Minimum Degree (AMD-style), Spectral Fiedler.
+"""Sparse SPD matrix ordering algorithms (V2 Hardened):
+Natural, Reverse Cuthill-McKee (RCM), Exact Minimum Degree (AMD-family), and Spectral Fiedler.
 
-Evaluates exact symbolic Cholesky fill-in nnz(L), bandwidth, and envelope/profile.
+V2 fixes (R1/R2/R3):
+- Safe n==0 handling in evaluate_ordering.
+- Sign-canonicalized Fiedler eigenvector for cross-platform deterministic permutations.
+- Added exact Cholesky factorization FLOPs proxy (sum_k |L_{>k,k}|^2) alongside fill-in ratio.
 """
 from __future__ import annotations
 from collections import deque
-import time
 from typing import Dict, List, Set, Tuple
 import numpy as np
 
@@ -24,7 +27,7 @@ def order_natural(adj: List[Set[int]]) -> List[int]:
 
 def _pseudo_peripheral_start(adj: List[Set[int]], comp: List[int]) -> int:
     start = min(comp, key=lambda u: (len(adj[u]), u))
-    for _ in range(4):
+    for _ in range(5):
         dist = {start: 0}
         q = deque([start])
         farthest = start
@@ -51,7 +54,6 @@ def order_rcm(adj: List[Set[int]]) -> List[int]:
     for i in range(n):
         if visited[i]:
             continue
-        # Discover connected component
         comp = []
         q = deque([i])
         seen_c = {i}
@@ -79,7 +81,7 @@ def order_rcm(adj: List[Set[int]]) -> List[int]:
 
 
 def order_min_degree(adj: List[Set[int]]) -> List[int]:
-    """Minimum Degree (AMD-style elimination graph) ordering."""
+    """Exact Minimum Degree (AMD-family) elimination graph ordering."""
     n = len(adj)
     g = [set(nbrs) for nbrs in adj]
     alive = set(range(n))
@@ -102,7 +104,7 @@ def order_min_degree(adj: List[Set[int]]) -> List[int]:
 
 
 def order_fiedler(adj: List[Set[int]]) -> List[int]:
-    """Spectral Fiedler ordering via second-smallest Laplacian eigenvector per component."""
+    """Spectral Fiedler ordering with sign-canonicalized second Laplacian eigenvector."""
     n = len(adj)
     visited = [False] * n
     perm: List[int] = []
@@ -119,9 +121,10 @@ def order_fiedler(adj: List[Set[int]]) -> List[int]:
                 if not visited[v]:
                     visited[v] = True
                     q.append(v)
+        comp.sort()
         k = len(comp)
         if k <= 2:
-            perm.extend(sorted(comp))
+            perm.extend(comp)
             continue
         loc = {u: idx for idx, u in enumerate(comp)}
         L = np.zeros((k, k), dtype=np.float64)
@@ -131,21 +134,28 @@ def order_fiedler(adj: List[Set[int]]) -> List[int]:
             for v in adj[u]:
                 L[iu, loc[v]] = -1.0
         _, vecs = np.linalg.eigh(L)
-        fiedler = vecs[:, 1]
+        fiedler = vecs[:, 1].copy()
+        # Sign canonicalization: make largest-magnitude entry positive
+        idx_max = int(np.argmax(np.abs(fiedler)))
+        if fiedler[idx_max] < 0:
+            fiedler = -fiedler
         order = np.argsort(fiedler, kind="mergesort")
         perm.extend(comp[idx] for idx in order)
     return perm
 
 
 def evaluate_ordering(adj: List[Set[int]], perm: List[int]) -> Dict[str, float]:
-    """Compute bandwidth, envelope/profile, and exact symbolic Cholesky nnz(L)."""
     n = len(adj)
-    assert len(perm) == n and len(set(perm)) == n
+    if n == 0:
+        if perm:
+            raise ValueError("Permutation must be empty for empty graph")
+        return {"bandwidth": 0, "envelope": 0, "orig_tril_nnz": 0, "chol_nnz": 0, "chol_flops": 0, "fill_ratio": 1.0}
+    if len(perm) != n or len(set(perm)) != n:
+        raise ValueError("Invalid permutation")
     inv = [0] * n
     for new_i, old_i in enumerate(perm):
         inv[old_i] = new_i
 
-    # Build permuted adjacency
     p_adj: List[Set[int]] = [set() for _ in range(n)]
     orig_tril_nnz = n
     bandwidth = 0
@@ -164,15 +174,17 @@ def evaluate_ordering(adj: List[Set[int]], perm: List[int]) -> Dict[str, float]:
                     min_nbr = v
         envelope += (u - min_nbr)
 
-    # Exact symbolic Cholesky elimination
     elim = [set(s) for s in p_adj]
     chol_nnz = n
+    chol_flops = 0
     for k in range(n):
         hi = sorted(v for v in elim[k] if v > k)
-        chol_nnz += len(hi)
-        for i_idx in range(len(hi)):
+        deg = len(hi)
+        chol_nnz += deg
+        chol_flops += deg * (deg + 1)
+        for i_idx in range(deg):
             u = hi[i_idx]
-            for j_idx in range(i_idx + 1, len(hi)):
+            for j_idx in range(i_idx + 1, deg):
                 v = hi[j_idx]
                 elim[u].add(v)
                 elim[v].add(u)
@@ -183,6 +195,7 @@ def evaluate_ordering(adj: List[Set[int]], perm: List[int]) -> Dict[str, float]:
         "envelope": int(envelope),
         "orig_tril_nnz": int(orig_tril_nnz),
         "chol_nnz": int(chol_nnz),
+        "chol_flops": int(chol_flops),
         "fill_ratio": round(fill_ratio, 4),
     }
 
@@ -202,7 +215,6 @@ def graph_grid_chords(m: int, chords: int, seed: int) -> List[Set[int]]:
         u, v = int(rng.integers(0, n)), int(rng.integers(0, n))
         if u != v:
             edges.append((u, v))
-    # Randomly permute input labels so Natural ordering is non-trivial
     p = rng.permutation(n)
     edges = [(int(p[u]), int(p[v])) for u, v in edges]
     return adj_from_edges(n, edges)

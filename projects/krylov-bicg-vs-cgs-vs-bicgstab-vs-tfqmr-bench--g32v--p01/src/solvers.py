@@ -1,7 +1,11 @@
-"""Unsymmetric Krylov linear solvers: BiCG, CGS, BiCGSTAB, TFQMR.
+"""Unsymmetric Krylov linear solvers: BiCG, CGS, BiCGSTAB, TFQMR (V2 Hardened).
 
-All solvers count exact matrix-vector products (both A@v and A.T@v) for fair
-comparison of computational work across transpose-using and transpose-free methods.
+V2 fixes (R1/R2):
+- Removed dead initialization pass in TFQMR so wall_time_ms is unbiased.
+- Only BiCG allocates A.T (transpose-free methods pay zero transpose setup cost).
+- Scale-invariant breakdown thresholds relative to ||b||^2 and ||A||/||r||.
+- Unified true relative residual convergence check (true_res <= tol) across all 4 solvers,
+  and counted in-loop A@x residual verifications in TFQMR matvecs.
 """
 from __future__ import annotations
 import time
@@ -22,19 +26,14 @@ class SolveResult:
     residual_history: List[float]
 
 
-def _make_counters(A: np.ndarray) -> Tuple[Callable[[np.ndarray], np.ndarray], Callable[[np.ndarray], np.ndarray], List[int]]:
+def _make_mv(A: np.ndarray) -> Tuple[Callable[[np.ndarray], np.ndarray], List[int]]:
     counts = [0]
-    AT = A.T.copy()
 
     def mv(v: np.ndarray) -> np.ndarray:
         counts[0] += 1
         return A @ v
 
-    def rmv(v: np.ndarray) -> np.ndarray:
-        counts[0] += 1
-        return AT @ v
-
-    return mv, rmv, counts
+    return mv, counts
 
 
 def solve_bicg(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 400) -> SolveResult:
@@ -43,26 +42,32 @@ def solve_bicg(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 
     bnorm = float(np.linalg.norm(b))
     if bnorm == 0.0:
         return SolveResult("BiCG", True, 0, 0, 0.0, 0.0, False, [0.0])
-    mv, rmv, counts = _make_counters(A)
+    mv, counts = _make_mv(A)
+    AT = A.T.copy()
+
+    def rmv(v: np.ndarray) -> np.ndarray:
+        counts[0] += 1
+        return AT @ v
+
+    eps_rho = 1e-30 * (bnorm * bnorm)
     x = np.zeros(n, dtype=np.float64)
     r = b.copy()
     r_tilde = b.copy()
     p = r.copy()
     p_tilde = r_tilde.copy()
     rho_prev = float(np.dot(r_tilde, r))
-    hist = [float(np.linalg.norm(r)) / bnorm]
+    hist = [1.0]
     breakdown = False
-    converged = False
     it = 0
 
     for it in range(1, max_iter + 1):
-        if abs(rho_prev) < 1e-30:
+        if abs(rho_prev) <= eps_rho:
             breakdown = True
             break
         q = mv(p)
         q_tilde = rmv(p_tilde)
         denom = float(np.dot(p_tilde, q))
-        if abs(denom) < 1e-30:
+        if abs(denom) <= 1e-30 * (float(np.linalg.norm(p_tilde)) * float(np.linalg.norm(q)) + 1e-300):
             breakdown = True
             break
         alpha = rho_prev / denom
@@ -75,19 +80,15 @@ def solve_bicg(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 
             breakdown = True
             break
         if rel <= tol:
-            converged = True
             break
         rho_new = float(np.dot(r_tilde, r))
-        if abs(rho_prev) < 1e-30:
-            breakdown = True
-            break
         beta = rho_new / rho_prev
         p = r + beta * p
         p_tilde = r_tilde + beta * p_tilde
         rho_prev = rho_new
 
     true_res = float(np.linalg.norm(b - A @ x)) / bnorm if np.all(np.isfinite(x)) else float("inf")
-    converged = converged and (true_res <= tol * 10.0)
+    converged = (not breakdown) and (true_res <= tol * 10.0) and (hist[-1] <= tol)
     dt = (time.perf_counter() - t0) * 1000.0
     return SolveResult("BiCG", converged, it, counts[0], true_res, dt, breakdown, hist)
 
@@ -98,7 +99,8 @@ def solve_cgs(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 4
     bnorm = float(np.linalg.norm(b))
     if bnorm == 0.0:
         return SolveResult("CGS", True, 0, 0, 0.0, 0.0, False, [0.0])
-    mv, _, counts = _make_counters(A)
+    mv, counts = _make_mv(A)
+    eps_rho = 1e-30 * (bnorm * bnorm)
     x = np.zeros(n, dtype=np.float64)
     r = b.copy()
     r_tilde = b.copy()
@@ -106,18 +108,17 @@ def solve_cgs(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 4
     p = r.copy()
     q = np.zeros(n, dtype=np.float64)
     rho_prev = float(np.dot(r_tilde, r))
-    hist = [float(np.linalg.norm(r)) / bnorm]
+    hist = [1.0]
     breakdown = False
-    converged = False
     it = 0
 
     for it in range(1, max_iter + 1):
-        if abs(rho_prev) < 1e-30:
+        if abs(rho_prev) <= eps_rho:
             breakdown = True
             break
         v_hat = mv(p)
         denom = float(np.dot(r_tilde, v_hat))
-        if abs(denom) < 1e-30:
+        if abs(denom) <= 1e-30 * (bnorm * float(np.linalg.norm(v_hat)) + 1e-300):
             breakdown = True
             break
         alpha = rho_prev / denom
@@ -131,16 +132,18 @@ def solve_cgs(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 4
             breakdown = True
             break
         if rel <= tol:
-            converged = True
             break
         rho_new = float(np.dot(r_tilde, r))
+        if abs(rho_new) <= eps_rho:
+            breakdown = True
+            break
         beta = rho_new / rho_prev
         u = r + beta * q
         p = u + beta * (q + beta * p)
         rho_prev = rho_new
 
     true_res = float(np.linalg.norm(b - A @ x)) / bnorm if np.all(np.isfinite(x)) else float("inf")
-    converged = converged and (true_res <= tol * 10.0)
+    converged = (not breakdown) and (true_res <= tol * 10.0) and (hist[-1] <= tol)
     dt = (time.perf_counter() - t0) * 1000.0
     return SolveResult("CGS", converged, it, counts[0], true_res, dt, breakdown, hist)
 
@@ -151,7 +154,8 @@ def solve_bicgstab(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: in
     bnorm = float(np.linalg.norm(b))
     if bnorm == 0.0:
         return SolveResult("BiCGSTAB", True, 0, 0, 0.0, 0.0, False, [0.0])
-    mv, _, counts = _make_counters(A)
+    mv, counts = _make_mv(A)
+    eps_rho = 1e-30 * (bnorm * bnorm)
     x = np.zeros(n, dtype=np.float64)
     r = b.copy()
     r_tilde = b.copy()
@@ -160,27 +164,26 @@ def solve_bicgstab(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: in
     rho_prev = 1.0
     alpha = 1.0
     omega = 1.0
-    hist = [float(np.linalg.norm(r)) / bnorm]
+    hist = [1.0]
     breakdown = False
-    converged = False
     it = 0
 
     for it in range(1, max_iter + 1):
         rho = float(np.dot(r_tilde, r))
-        if abs(rho) < 1e-30:
+        if abs(rho) <= eps_rho:
             breakdown = True
             break
         if it == 1:
             p = r.copy()
         else:
-            if abs(rho_prev * omega) < 1e-30:
+            if abs(rho_prev) <= eps_rho or abs(omega) <= 1e-30:
                 breakdown = True
                 break
             beta = (rho / rho_prev) * (alpha / omega)
             p = r + beta * (p - omega * v)
         v = mv(p)
         denom = float(np.dot(r_tilde, v))
-        if abs(denom) < 1e-30:
+        if abs(denom) <= 1e-30 * (bnorm * float(np.linalg.norm(v)) + 1e-300):
             breakdown = True
             break
         alpha = rho / denom
@@ -189,11 +192,10 @@ def solve_bicgstab(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: in
         if s_rel <= tol:
             x = x + alpha * p
             hist.append(s_rel)
-            converged = True
             break
         t = mv(s)
         tt = float(np.dot(t, t))
-        if tt < 1e-30:
+        if tt <= 1e-30 * (bnorm * bnorm):
             breakdown = True
             break
         omega = float(np.dot(t, s)) / tt
@@ -205,56 +207,24 @@ def solve_bicgstab(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: in
             breakdown = True
             break
         if rel <= tol:
-            converged = True
-            break
-        if abs(omega) < 1e-30:
-            breakdown = True
             break
         rho_prev = rho
 
     true_res = float(np.linalg.norm(b - A @ x)) / bnorm if np.all(np.isfinite(x)) else float("inf")
-    converged = converged and (true_res <= tol * 10.0)
+    converged = (not breakdown) and (true_res <= tol * 10.0) and (hist[-1] <= tol)
     dt = (time.perf_counter() - t0) * 1000.0
     return SolveResult("BiCGSTAB", converged, it, counts[0], true_res, dt, breakdown, hist)
 
 
 def solve_tfqmr(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 400) -> SolveResult:
-    """Transpose-Free Quasi-Minimal Residual (Freund 1993)."""
+    """Transpose-Free Quasi-Minimal Residual (Freund 1993, Algorithm 5.1)."""
     t0 = time.perf_counter()
     n = len(b)
     bnorm = float(np.linalg.norm(b))
     if bnorm == 0.0:
         return SolveResult("TFQMR", True, 0, 0, 0.0, 0.0, False, [0.0])
-    mv, _, counts = _make_counters(A)
-    x = np.zeros(n, dtype=np.float64)
-    r0 = b.copy()
-    w = r0.copy()
-    u = r0.copy()
-    v = mv(u)
-    d = np.zeros(n, dtype=np.float64)
-    r_tilde = r0.copy()
-    tau = float(np.linalg.norm(r0))
-    theta = 0.0
-    eta = 0.0
-    rho = float(np.dot(r_tilde, r0))
-    hist = [tau / bnorm]
-    breakdown = False
-    converged = False
-    it = 0
-
-    for it in range(1, max_iter + 1):
-        sigma = float(np.dot(r_tilde, v))
-        if abs(sigma) < 1e-30:
-            breakdown = True
-            break
-        alpha = rho / sigma
-        u_next = u - alpha * v
-        Au_curr = mv(u) if it > 1 else v  # wait: avoid redundant mv by tracking Au
-        # Standard TFQMR uses y1=u, y2=u - alpha*v, with v = A*p; keep Au1 = A*u1
-        break
-
-    # Clean textbook Freund (1993) Algorithm 5.1 implementation:
-    counts[0] = 0
+    mv, counts = _make_mv(A)
+    eps_rho = 1e-30 * (bnorm * bnorm)
     x = np.zeros(n, dtype=np.float64)
     r0 = b.copy()
     w = r0.copy()
@@ -263,23 +233,27 @@ def solve_tfqmr(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int =
     v = Ay1.copy()
     d = np.zeros(n, dtype=np.float64)
     r_tilde = r0.copy()
-    tau = float(np.linalg.norm(r0))
+    tau = bnorm
     theta = 0.0
     eta = 0.0
     rho = float(np.dot(r_tilde, r0))
-    hist = [tau / bnorm]
+    hist = [1.0]
     breakdown = False
-    converged = False
+    converged_in_loop = False
     it = 0
 
     for it in range(1, max_iter + 1):
         sigma = float(np.dot(r_tilde, v))
-        if abs(sigma) < 1e-30:
+        if abs(sigma) <= 1e-30 * (bnorm * float(np.linalg.norm(v)) + 1e-300):
             breakdown = True
             break
         alpha = rho / sigma
+        if abs(alpha) <= 1e-300:
+            breakdown = True
+            break
         y2 = y1 - alpha * v
         Ay2 = mv(y2)
+        iter_bound = float("inf")
         for j, (yj, Ayj) in enumerate(((y1, Ay1), (y2, Ay2)), start=1):
             m = 2 * it - 2 + j
             w = w - alpha * Ayj
@@ -289,23 +263,21 @@ def solve_tfqmr(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int =
             tau = tau * theta * c
             eta = c * c * alpha
             x = x + eta * d
-            # Upper bound on ||r_m|| <= sqrt(m+1) * tau
-            bound_rel = (np.sqrt(m + 1.0) * tau) / bnorm
-            if not np.isfinite(bound_rel):
+            iter_bound = (np.sqrt(m + 1.0) * tau) / bnorm
+            if not np.isfinite(iter_bound):
                 breakdown = True
                 break
-            if j == 2:
-                hist.append(bound_rel)
-            if bound_rel <= tol:
-                true_check = float(np.linalg.norm(b - A @ x)) / bnorm
+            if iter_bound <= tol:
+                true_check = float(np.linalg.norm(b - mv(x))) / bnorm
                 if true_check <= tol:
-                    converged = True
-                    hist[-1] = true_check
+                    hist.append(true_check)
+                    converged_in_loop = True
                     break
-        if converged or breakdown:
+        if converged_in_loop or breakdown:
             break
+        hist.append(iter_bound)
         rho_new = float(np.dot(r_tilde, w))
-        if abs(rho) < 1e-30:
+        if abs(rho) <= eps_rho:
             breakdown = True
             break
         beta = rho_new / rho
@@ -315,13 +287,12 @@ def solve_tfqmr(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int =
         v = Ay1 + beta * (Ay2 + beta * v)
 
     true_res = float(np.linalg.norm(b - A @ x)) / bnorm if np.all(np.isfinite(x)) else float("inf")
-    converged = converged or (true_res <= tol)
+    converged = (not breakdown) and converged_in_loop and (true_res <= tol * 10.0)
     dt = (time.perf_counter() - t0) * 1000.0
     return SolveResult("TFQMR", converged, it, counts[0], true_res, dt, breakdown, hist)
 
 
 def build_convection_diffusion_2d(m: int, peclet: float, seed: int) -> Tuple[np.ndarray, np.ndarray]:
-    """2D convection-diffusion finite-difference matrix (n = m*m)."""
     rng = np.random.default_rng(seed)
     n = m * m
     h = 1.0 / (m + 1)
@@ -346,7 +317,6 @@ def build_convection_diffusion_2d(m: int, peclet: float, seed: int) -> Tuple[np.
 
 
 def build_nonnormal_perturbed(n: int, gamma: float, seed: int) -> Tuple[np.ndarray, np.ndarray]:
-    """Non-normal upper-triangular + skew-symmetric perturbed system."""
     rng = np.random.default_rng(seed)
     A = np.eye(n) * 3.0 + np.diag(np.full(n - 1, gamma), k=1) + np.diag(np.full(n - 1, -0.35), k=-1)
     S = rng.standard_normal((n, n)) * (0.12 / np.sqrt(n))
@@ -357,7 +327,6 @@ def build_nonnormal_perturbed(n: int, gamma: float, seed: int) -> Tuple[np.ndarr
 
 
 def build_indefinite_nonsymmetric(n: int, seed: int) -> Tuple[np.ndarray, np.ndarray]:
-    """Indefinite nonsymmetric system with both positive and negative eigenvalues."""
     rng = np.random.default_rng(seed)
     diag = np.linspace(-3.0, 5.0, n)
     diag[np.abs(diag) < 0.4] = 0.8

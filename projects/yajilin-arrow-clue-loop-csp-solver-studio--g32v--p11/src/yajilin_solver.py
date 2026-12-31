@@ -1,11 +1,4 @@
-"""Exact Yajilin puzzle CSP solver and validator.
-
-Rules:
-1. Clue cells cannot be shaded and are not visited by the loop.
-2. Each clue (count, dir) specifies the exact number of shaded cells in that direction.
-3. No two shaded cells share an orthogonal edge.
-4. All remaining unshaded, non-clue cells are visited by a single closed, non-branching orthogonal loop.
-"""
+"""Exact Yajilin puzzle CSP solver and strict validator (V2 Hardened)."""
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple
@@ -18,6 +11,15 @@ class YajilinPuzzle:
     rows: int
     cols: int
     clues: Dict[Tuple[int, int], Tuple[int, str]]
+
+    def __post_init__(self):
+        if self.rows < 2 or self.cols < 2:
+            raise ValueError("Grid must be at least 2x2")
+        for (r, c), (cnt, d) in self.clues.items():
+            if not (0 <= r < self.rows and 0 <= c < self.cols):
+                raise ValueError(f"Clue ({r},{c}) out of bounds")
+            if cnt < 0 or d not in DIRS:
+                raise ValueError(f"Invalid clue {(cnt, d)}")
 
 
 def _ray_cells(puz: YajilinPuzzle, r: int, c: int, d: str) -> List[Tuple[int, int]]:
@@ -33,7 +35,6 @@ def _ray_cells(puz: YajilinPuzzle, r: int, c: int, d: str) -> List[Tuple[int, in
 
 
 def _find_hamiltonian_cycle(cells: Set[Tuple[int, int]]) -> Optional[List[Tuple[int, int]]]:
-    """Find a single closed orthogonal cycle visiting every cell in `cells` exactly once."""
     n = len(cells)
     if n < 4 or n % 2 != 0:
         return None
@@ -43,7 +44,6 @@ def _find_hamiltonian_cycle(cells: Set[Tuple[int, int]]) -> Optional[List[Tuple[
         if len(nbrs) < 2:
             return None
         adj[(r, c)] = nbrs
-    # Connectedness check
     start = min(cells)
     seen = {start}
     stack = [start]
@@ -62,7 +62,6 @@ def _find_hamiltonian_cycle(cells: Set[Tuple[int, int]]) -> Optional[List[Tuple[
     def dfs(u: Tuple[int, int]) -> bool:
         if len(path) == n:
             return start in adj[u]
-        # Warnsdorff-like ordering: prefer neighbors with fewer unvisited neighbors
         cands = [v for v in adj[u] if v not in visited]
         cands.sort(key=lambda v: sum(1 for w in adj[v] if w not in visited))
         for v in cands:
@@ -78,7 +77,6 @@ def _find_hamiltonian_cycle(cells: Set[Tuple[int, int]]) -> Optional[List[Tuple[
 
 
 def solve_yajilin(puz: YajilinPuzzle) -> Optional[Tuple[Set[Tuple[int, int]], List[Tuple[int, int]]]]:
-    """Backtracking CSP over shaded cells with clue-count & no-adjacency pruning + single-loop check."""
     free_cells = [(r, c) for r in range(puz.rows) for c in range(puz.cols) if (r, c) not in puz.clues]
     clue_rays = {pos: (_ray_cells(puz, pos[0], pos[1], d), cnt) for pos, (cnt, d) in puz.clues.items()}
     cell_to_clues: Dict[Tuple[int, int], List[Tuple[int, int]]] = {cell: [] for cell in free_cells}
@@ -89,38 +87,41 @@ def solve_yajilin(puz: YajilinPuzzle) -> Optional[Tuple[Set[Tuple[int, int]], Li
     shaded: Set[Tuple[int, int]] = set()
     decided: Set[Tuple[int, int]] = set()
 
-    def clues_consistent() -> bool:
-        for cpos, (ray, target) in clue_rays.items():
+    def clues_ok_for(cell: Tuple[int, int]) -> bool:
+        for cpos in cell_to_clues[cell]:
+            ray, target = clue_rays[cpos]
             cur = sum(1 for rc in ray if rc in shaded)
             rem = sum(1 for rc in ray if rc not in decided)
             if cur > target or cur + rem < target:
                 return False
         return True
 
+    def all_clues_ok() -> bool:
+        for ray, target in clue_rays.values():
+            if sum(1 for rc in ray if rc in shaded) != target:
+                return False
+        return True
+
     def backtrack(idx: int) -> Optional[Tuple[Set[Tuple[int, int]], List[Tuple[int, int]]]]:
         if idx == len(free_cells):
-            if not clues_consistent():
+            if not all_clues_ok():
                 return None
             loop_cells = set(free_cells) - shaded
             cyc = _find_hamiltonian_cycle(loop_cells)
-            if cyc is not None:
-                return set(shaded), cyc
-            return None
+            return (set(shaded), cyc) if cyc is not None else None
 
         cell = free_cells[idx]
         r, c = cell
         decided.add(cell)
 
-        # Try unshaded first, then shaded (if no adjacent shaded)
-        if clues_consistent():
+        if clues_ok_for(cell):
             res = backtrack(idx + 1)
             if res is not None:
                 return res
 
-        has_adj_shaded = any((r + dr, c + dc) in shaded for dr, dc in DIRS.values())
-        if not has_adj_shaded:
+        if not any((r + dr, c + dc) in shaded for dr, dc in DIRS.values()):
             shaded.add(cell)
-            if clues_consistent():
+            if clues_ok_for(cell):
                 res = backtrack(idx + 1)
                 if res is not None:
                     return res
@@ -133,17 +134,18 @@ def solve_yajilin(puz: YajilinPuzzle) -> Optional[Tuple[Set[Tuple[int, int]], Li
 
 
 def validate_solution(puz: YajilinPuzzle, shaded: Set[Tuple[int, int]], loop: List[Tuple[int, int]]) -> bool:
-    for cell in shaded:
-        if cell in puz.clues:
+    for r, c in shaded:
+        if not (0 <= r < puz.rows and 0 <= c < puz.cols):
             return False
-        r, c = cell
+        if (r, c) in puz.clues:
+            return False
         if any((r + dr, c + dc) in shaded for dr, dc in DIRS.values()):
             return False
     for (r, c), (cnt, d) in puz.clues.items():
         if sum(1 for rc in _ray_cells(puz, r, c, d) if rc in shaded) != cnt:
             return False
     expected_loop = {(r, c) for r in range(puz.rows) for c in range(puz.cols)} - set(puz.clues) - shaded
-    if set(loop) != expected_loop or len(loop) != len(expected_loop):
+    if len(loop) < 4 or set(loop) != expected_loop or len(loop) != len(expected_loop):
         return False
     for i in range(len(loop)):
         r1, c1 = loop[i]
