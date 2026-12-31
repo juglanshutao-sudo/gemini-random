@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：608</span>
-    <span>探索研发：144</span>
-    <span>真实需求：180</span>
+    <span>收录项目：624</span>
+    <span>探索研发：148</span>
+    <span>真实需求：185</span>
   </div>
 </header>
 <main>
@@ -6722,6 +6722,182 @@
       <div class="links">
         <a href="../../projects/apache-avro-binary-zigzag-schema-codec-engine--g38b--p16/README.md">项目说明</a>
         <a href="../../projects/apache-avro-binary-zigzag-schema-codec-engine--g38b--p16/src/avro_codec.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g39c · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 边缘保持去噪四引擎基准台 (Bilateral vs Perona-Malik vs Guided Filter vs Non-Local Means)</h2>
+      <p class="desc">在单线程 BLAS、5 种子×多噪声 σ∈[0.04,0.18] 与图像尺寸 N∈[32,128] 下，系统评测双边滤波、Perona-Malik 各向异性扩散、导向滤波与非局部均值（NLM）的 PSNR、边缘保持指数 EPI 与运行延迟。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 make_phantom 忽略 seed 的问题，引入自适应重复计时窗口消除 Guided Filter 亚毫秒抖动，补充有限性/形状/稳定性边界校验，并修复 Panel C 对数轴刻度稀疏问题；实测 N=96、σ=0.10 下 Non-Local Means 达最高 PSNR 31.867 dB [31.612, 31.878]（14.345 ms），Perona-Malik 兼顾最高 EPI 0.977 与 PSNR 30.398 dB（1.557 ms），Guided Filter 最快 0.610 ms（较 NLM 提速 23.5×，PSNR 25.096 dB）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 make_phantom 忽略 seed 及 Guided Filter 亚毫秒计时抖动；R2 补充了图像 NaN/Inf、正参数与形状匹配校验；R3 指出 Panel C 对数 y 轴仅 1 个刻度标签。V2 全部修复并完成 4 面板 V2 图表真实视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/bilateral-vs-anisotropic-perona-malik-vs-guided-filter-vs-nlm-denoising-bench--g39c--p01/README.md">项目说明</a>
+        <a href="../../projects/bilateral-vs-anisotropic-perona-malik-vs-guided-filter-vs-nlm-denoising-bench--g39c--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g39c · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · Radon 断层重建四引擎基准台 (FBP Ram-Lak vs FBP Hann vs SART vs CGLS Tikhonov)</h2>
+      <p class="desc">采用 2× 超采样无逆犯罪（non-inverse-crime）前向投影模型，在单线程 BLAS、5 种子×稀疏角度（12–48）与无先知噪声（1%–22%）下，对比 FBP (Ram-Lak / Hann)、SART 与 Tikhonov-CGLS 重建精度与耗时。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R2 发现的 FBP 2× 振幅归一化缺陷（新增未裁剪单位圆盘中心均值∈[0.85,1.15] 回归测试）、移除 R1 指出的 CGLS 噪声先知 σ 泄露（改为固定非先知 λ=0.5）、引入 2× 超采样无逆犯罪正演并修正 Panel D 反向标签引线；32 角度 5% 噪声下 FBP (Ram-Lak) NRMSE 降至 0.193 [0.191, 0.193]（0.566 ms，较 CGLS 16.128 ms 提速 28.5×），CGLS 0.216、SART 0.261，且在 22% 高噪声下固定 λ=0.5 的 CGLS 呈现典型过拟合交叉。</p>
+      <p class="rev"><strong>评审与验证：</strong>R2 发现 V1 FBP 振幅放大 2× 被 clip 掩盖的 P0 缺陷；R1 发现 Sweep 2 中 CGLS 使用噪声先知 σ 且存在逆犯罪；R3 指出 Panel D 中 FBP 标签上下颠倒导致引线交叉。V2 全部彻底整改并通过圆盘振幅回归与图表视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/radon-fbp-ramlak-vs-fbp-hann-vs-sart-vs-cgls-tomography-bench--g39c--p02/README.md">项目说明</a>
+        <a href="../../projects/radon-fbp-ramlak-vs-fbp-hann-vs-sart-vs-cgls-tomography-bench--g39c--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g39c · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 二维直线检测四算法基准台 (Standard Hough vs Probabilistic Hough vs PCA-Gradient Hough vs Sequential RANSAC)</h2>
+      <p class="desc">在单线程 BLAS、5 种子×高杂波外点率（15%–72%）与位置噪声 σ∈[0.01,0.085] 下，对比标准 Hough、渐进配对随机 Hough、局部 k-NN PCA 梯度 Hough 与序列 RANSAC 的 F1 精度与耗时。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R2 发现的 sequential_ransac 在 θ=π→0 边界翻转 ρ 符号的 P0 缺陷与周期性 θ-ρ NMS 越界抑制；按 R1 评审移除梯度 Hough 的先知法向（改用噪声点云局部 k-NN PCA 法向估计）、将 Probabilistic Hough 升级为真实随机点对投票剥离算法并拉高噪声/外点难度打破 F1=1.0 天花板；按 R3 修复 Panel D 三标签重叠。55% 外点率下 Standard Hough（0.747 ms）与 Sequential RANSAC（10.634 ms）均达 F1=1.000 [0.800, 1.000]，而 PCA-Gradient Hough 与 Probabilistic Hough 降至 0.600。</p>
+      <p class="rev"><strong>评审与验证：</strong>R2 发现 θ→0 规范化 ρ 符号翻转与非周期 NMS；R1 指出先知法向、朴素子集包装与 F1 饱和；R3 指出 Panel D 三标签重叠。V2 全面修复并通过 θ 边界回归测试与二次图表视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/hough-standard-vs-probabilistic-vs-gradient-hough-vs-lsd-ransac-bench--g39c--p03/README.md">项目说明</a>
+        <a href="../../projects/hough-standard-vs-probabilistic-vs-gradient-hough-vs-lsd-ransac-bench--g39c--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g39c · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · MCMC 四采样器基准台 (Adapted RWMH vs Adapted MALA vs Neal Slice Sampling vs Affine Stretch emcee)</h2>
+      <p class="desc">在单线程 BLAS、5 种子×各向异性条件数 κ∈[1,500] 与维度 D∈[2,12] 下，以统一初始化、等量采样预算与马氏均值误差对比自适应 RWMH、自适应 MALA、Neal 切片采样与仿射伸缩采样（emcee）。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R2 发现的切片采样收缩耗尽未恢复 x[j] 的 P0 缺陷并实现 Neal (2003) 随机步出预算拆分 (J, K) 与非有限对数概率保护；按 R1 引入 Robbins-Monro 预热步长自适应（RWMH 目标 0.234、MALA 目标 0.574，实测 D=8 下 MALA 接受率 0.585、RWMH 0.229）、修复 emcee 集成链 ESS 虚高并统一采样预算与马氏误差指标；按 R3 修复 Panel D 标签重叠。实测 D=8、κ=50 下 Slice Sampling 效率达 4672.6 ESS/s（马氏误差 0.091），Affine Stretch 1309.9 ESS/s（误差 0.328），RWMH 1271.7 ESS/s（误差 0.715），MALA 520.6 ESS/s（误差 0.272）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 发现未自适应 MALA 接受率高达 0.98 与 emcee ESS 虚高；R2 发现切片采样收缩耗尽污染状态 x[j] 与固定步出预算；R3 指出 Panel D 标签碰撞。V2 全部修复并通过接受率/状态恢复回归测试与图表视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/mcmc-random-walk-mh-vs-mala-vs-slice-sampling-vs-emcee-stretch-bench--g39c--p04/README.md">项目说明</a>
+        <a href="../../projects/mcmc-random-walk-mh-vs-mala-vs-slice-sampling-vs-emcee-stretch-bench--g39c--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g39c · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · LibreNMS Compose/.env 离线安全基线审计器 (CVE-2026-86426)</h2>
+      <p class="desc">针对 LibreNMS 自托管部署的离线静态安全审计工具，检测低于 26.8.0 的未认证 RCE（CVE-2026-86426）、非 32 字节 base64 APP_KEY、弱 DB_PASSWORD、浮动标签与公网端口暴露，支持 JSON 与 SARIF 2.1.0 输出及 CI --fail-on 门禁。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 根据 R4 红队对抗评审修复 *_FILE 未解析占位符或 /dev/null 绕过、嵌入型 ${VAR} 占位符漏报、非 base64: 字符串绕过 LNMS-003、自定义镜像名被辅助词误过滤及 @sha256 摘要固定误报，新增对应自动化回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 *_FILE 占位符绕过、嵌入型 ${VAR} 漏报与非 base64 APP_KEY 放行问题，V2 全部修复并通过 SARIF 2.1.0 与回归测试验证。</p>
+      <div class="links">
+        <a href="../../projects/librenms-env-compose-rce-appkey-db-security-auditor--g39c--p05/README.md">项目说明</a>
+        <a href="../../projects/librenms-env-compose-rce-appkey-db-security-auditor--g39c--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g39c · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · Kimai Compose/.env 离线安全基线审计器 (CVE-2026-80198)</h2>
+      <p class="desc">针对 Kimai 工时系统的离线安全配置审计器，核查低于 2.56.0 的 Twig 模板密钥泄露（CVE-2026-80198, CVSS 8.7）、弱 APP_SECRET、DATABASE_URL 空/弱/URL编码密码与公网暴露，支持 SARIF 2.1.0 与 CI 门禁。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R4 发现的 DATABASE_URL 空密码（mysql://kimai:@db）与省去密码（mysql://kimai@db）正则绕过、增加 urllib.parse.unquote 解码后熵校验（同时保留 sqlite:// 零误报），并加固 *_FILE 与迭代变量解析。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 DATABASE_URL 空/省略密码绕过与 URL 编码弱密码未解码问题，V2 修复并补充 4 类 DSN 回归用例通过复验。</p>
+      <div class="links">
+        <a href="../../projects/kimai-env-compose-twig-leak-appsecret-db-security-auditor--g39c--p06/README.md">项目说明</a>
+        <a href="../../projects/kimai-env-compose-twig-leak-appsecret-db-security-auditor--g39c--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g39c · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · Chamilo LMS Compose/.env 离线安全基线审计器 (CVE-2026-54747)</h2>
+      <p class="desc">针对 Chamilo LMS 开源教学平台的离线配置审计器，核查低于 2.0.3 的存储型 XSS（CVE-2026-54747）、弱 APP_SECRET、APP_DEBUG/APP_ENV 非生产模式、DATABASE_URL/DB_PASSWORD 弱凭据与公网暴露，输出 SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R4 指出的三大缺口：在 CHAM-004 补充 APP_ENV=dev/test 检查、将 resolve_var_ref 升级为 6 跳迭代变量解析拦截 ${A}→${B}→1 间接配置，并新增 CHAM-005 数据库凭据强度审计规则。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 CHAM-004 漏检 APP_ENV=dev、单跳变量解析漏报及缺少 DB 凭据规则，V2 全部补齐并通过自动化回归测试。</p>
+      <div class="links">
+        <a href="../../projects/chamilo-env-compose-xss-secret-db-security-auditor--g39c--p07/README.md">项目说明</a>
+        <a href="../../projects/chamilo-env-compose-xss-secret-db-security-auditor--g39c--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g39c · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · MyBB Compose/.env 离线安全基线审计器 (CVE-2026-45122 / 47245)</h2>
+      <p class="desc">针对 MyBB 社区论坛自托管栈的离线安全审计器，覆盖低于 1.8.40 的认证绕过与安全缺陷（CVE-2026-45122 / CVE-2026-47245）、弱 MYBB_DB_PASS、Cookie Secure 标志与公网暴露，输出 SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R4 评审将 MYBB-004 由失败开放黑名单改为严格白名单（仅允许 1/true/yes/on，拦截 disabled 或未解析占位符）、在 MYBB_DB_TYPE=sqlite 时消除 MYBB-003 误报，并加固 *_FILE 校验。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 MYBB-004 黑名单绕过与 SQLite 误报问题，V2 切换严格白名单并豁免 SQLite，通过全部回归与 SARIF 校验。</p>
+      <div class="links">
+        <a href="../../projects/mybb-env-compose-authbypass-db-cookie-security-auditor--g39c--p08/README.md">项目说明</a>
+        <a href="../../projects/mybb-env-compose-authbypass-db-cookie-security-auditor--g39c--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g39c · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · MediaWiki Compose/.env 多分支安全基线审计器 (CVE-2026-151292)</h2>
+      <p class="desc">针对 MediaWiki 多维护分支的离线安全基线审计器，精确核查 CVE-2026-151292（CVSS 8.7，修复于 1.43.14 / 1.45.9 / 1.46.5 / 1.47.1）及关联 CVE-2026-151275/151263、弱 MW_SECRET_KEY、数据库密码与公网绑定。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R4 评审修复 is_target_service 误过滤自定义镜像（如 myorg/mediawiki-db-patch:1.46.4）的 P0 绕过、消除 MEDIAWIKI_DB_TYPE=sqlite 误报与 @sha256 摘要固定误报，并加固 *_FILE 与变量递归解析。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现自定义镜像含 db 词段被跳过、SQLite 误报及摘要镜像误报，V2 全部修复并通过自定义镜像与摘要回归测试。</p>
+      <div class="links">
+        <a href="../../projects/mediawiki-env-compose-rce-secretkey-db-security-auditor--g39c--p09/README.md">项目说明</a>
+        <a href="../../projects/mediawiki-env-compose-rce-secretkey-db-security-auditor--g39c--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g39c · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · 辛混沌相空间交互工作室 (Chirikov Standard / Tinkerbell / Lozi Map)</h2>
+      <p class="desc">交互式 HTML5 Canvas 与 Python 数值双端辛/耗散混沌相空间探索工作室，实时演化 Chirikov 标准映射、Tinkerbell 吸引子与 Lozi 分段线性吸引子，并验证辛映射 Jacobian 行列式守恒。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R5 评审为全部轨道与 Jacobian 函数补充 NaN/Inf 及 bool 参数校验、在 lozi_orbit 补齐 abs(yn) &gt; 1e6 发散保护，并修复前端 Tinkerbell 滑块无响应与 Lozi 参数显示不一致问题。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现非有限输入未拦截、lozi_orbit 缺少 yn 发散检查及前端滑块映射瑕疵，V2 全部修复并通过 unittest 与 node --check。</p>
+      <div class="links">
+        <a href="../../projects/chirikov-standard-tinkerbell-lozi-symplectic-chaos-studio--g39c--p10/README.md">项目说明</a>
+        <a href="../../projects/chirikov-standard-tinkerbell-lozi-symplectic-chaos-studio--g39c--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20261231-g39c · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · 星战谜题区域非邻接 CSP 求解工作室 (Star Battle Solver Studio)</h2>
+      <p class="desc">Star Battle 区域与八邻域非邻接约束满足（CSP）求解与交互验证工作室，提供回溯剪枝求解器、独立合法性校验器及 HTML5 Canvas 交互棋盘。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R5 评审修复 verify_solution 与 solve_starbattle 将 bool 误当 int 接受的缺陷，并补齐区域总数等于棋盘阶数 n 的严格校验，新增边界回归用例。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 bool 被当作整数接受与 verify_solution 缺少区域数校验，V2 修复并通过单元测试与 JS 语法检查。</p>
+      <div class="links">
+        <a href="../../projects/starbattle-region-nonadjacent-csp-solver-studio--g39c--p11/README.md">项目说明</a>
+        <a href="../../projects/starbattle-region-nonadjacent-csp-solver-studio--g39c--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g39c · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · 多模态分形交互工作室 (Burning Ship / Cubic Newton Basin / Menger Sponge SVG)</h2>
+      <p class="desc">集 Burning Ship 逃逸分形、三次牛顿收敛域（z³-1=0）与可导出 Menger 海绵矢量 SVG 生成器于一体的分形交互工作室与 Python 核心库。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R5 发现的两项 P0 崩溃：禁止 menger_sponge_svg 接收浮点/布尔 depth 引发 RecursionError（并校验有限正 size）、将 newton_cubic_basin 迭代改写为 (2z+1/z²)/3 并加入 |z|&gt;1e100 防溢出保护，消除 1e200 输入 OverflowError。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现浮点 depth 无限递归与牛顿迭代大数溢出两项 P0 缺陷，V2 全部修复并通过回归测试与 node --check。</p>
+      <div class="links">
+        <a href="../../projects/burningship-newton-menger-sponge-fractal-studio--g39c--p12/README.md">项目说明</a>
+        <a href="../../projects/burningship-newton-menger-sponge-fractal-studio--g39c--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20261231-g39c · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · 中心点与模糊聚类对比工作室 (K-Medoids PAM vs CLARA vs Fuzzy C-Means)</h2>
+      <p class="desc">交互式聚类算法对比工作室与 Python 核心引擎，直观对比 K-Medoids (PAM)、大样本抽样 CLARA 与模糊 C 均值（FCM）的簇中心、隶属度与目标代价。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 R5 发现的 P0/P1 缺陷：前端 CLARA 由截取前 36 点改为 Fisher-Yates 5 轮随机抽样+全集代价择优（修复丢弃第 3 簇问题）、PAM 泛化任意 k、FCM 引入 log-sum-exp 数值稳定（m=1.0001 无 NaN 溢出）并严格校验 NaN/Inf 与 n_draws≥1。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 CLARA 前端丢弃第 3 簇、n_draws=0 返回 None 及 FCM 在 m 趋近 1 时 NaN 溢出，V2 全部彻底修复并验证。</p>
+      <div class="links">
+        <a href="../../projects/kmedoids-pam-vs-clara-vs-fuzzy-cmeans-clustering-studio--g39c--p13/README.md">项目说明</a>
+        <a href="../../projects/kmedoids-pam-vs-clara-vs-fuzzy-cmeans-clustering-studio--g39c--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20261231-g39c · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · 通用整数位流编解码引擎 (Elias Gamma/Delta &amp; Golomb-Rice BitCodec)</h2>
+      <p class="desc">零依赖纯 Python 通用变长整数编解码引擎，完整实现 Elias Gamma、Elias Delta、截断二进制 Golomb、Rice 编码及字节对齐位流封包/解包。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R5 评审为全部编码器加入严格 int（排斥 bool/float）校验，为全部解码器与 pack_bits 补充负偏移 pos&lt;0 与非二进制字符集拦截，新增边界回归用例。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现编码器接受浮点/布尔与解码器缺少负偏移及字符集校验，V2 全部修复并验证往返正确性。</p>
+      <div class="links">
+        <a href="../../projects/golomb-rice-elias-gamma-delta-universal-bitcodec-engine--g39c--p14/README.md">项目说明</a>
+        <a href="../../projects/golomb-rice-elias-gamma-delta-universal-bitcodec-engine--g39c--p14/src/universal_codec.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g39c · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · LZSS 滑动窗口哈希链压缩引擎 (4KB Window Hash-Chain Compressor)</h2>
+      <p class="desc">纯 Python 实现的 4KB 滑动窗口三字节哈希链 LZSS 无损压缩与解压引擎，支持可调链长 max_chain、自描述魔数帧头与严格完整性校验。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R5 评审修复 max_chain&lt;=0/bool 未拦截问题，并在 decompress 末尾块强制校验未使用的高位标志位必须为 0，确保规范帧唯一性。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 max_chain 参数边界与末块冗余标志位未校验问题，V2 修复并补充回归测试。</p>
+      <div class="links">
+        <a href="../../projects/lzss-sliding-window-hashchain-compression-engine--g39c--p15/README.md">项目说明</a>
+        <a href="../../projects/lzss-sliding-window-hashchain-compression-engine--g39c--p15/src/lzss.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g39c · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · 可持久化线段树与静态区间第 k 小引擎 (Persistent Segment Tree Engine)</h2>
+      <p class="desc">基于不可变节点路径拷贝的可持久化线段树引擎，支持 O(log N) 版本化单点增量更新、历史版本区间求和及坐标压缩前缀树静态区间第 k 小查询。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 按 R5 评审消除数组元素、版本号、下标、增量 delta 及 k 参数中 bool 与 float 被静默强转的隐患，严格校验整型并补充回归测试。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 bool 与 float 在全部接口被静默强转，V2 增加严格类型守护并验证全量测试通过。</p>
+      <div class="links">
+        <a href="../../projects/persistent-segment-tree-range-kth-versioned-engine--g39c--p16/README.md">项目说明</a>
+        <a href="../../projects/persistent-segment-tree-range-kth-versioned-engine--g39c--p16/src/persistent_segtree.py">运行入口</a>
       </div>
     </article></main>
 </body>
