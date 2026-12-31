@@ -1,0 +1,28 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P03",
+  "slug": "lstsq-normal-eq-vs-cgs-vs-mgs-vs-householder-qr-bench--g31u--p03",
+  "name": "Ill-Conditioned Least Squares & QR Stability Benchmark (Normal Eq vs CGS vs MGS vs Householder QR)",
+  "title": "Ill-Conditioned Least Squares & QR Stability Benchmark (Normal Eq vs CGS vs MGS vs Householder QR)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "Numerical stability benchmark comparing Normal Equations (Cholesky), Classical Gram-Schmidt (CGS), Unaugmented MGS (Qᵀb), Björck Augmented MGS ([A|b]), and Householder QR across Well-Conditioned, Vandermonde, Läuchli (ε=1e-7), Hilbert Tall, and κ∈[10¹, 10¹¹] sweeps.",
+  "core_mechanism": "Honest Cholesky failure reporting (no silent SVD fallback), Björck augmented MGS vs unaugmented MGS separation on inconsistent least squares (`r=1e-4`), scale-relative rank thresholds, and measured `np.linalg.cond(A)` annotations.",
+  "references": [
+    "https://github.com/fastai/numerical-linear-algebra/blob/master/nbs/8.%20Implementing%20QR%20Factorization.ipynb",
+    "https://github.com/tensorflow/probability/blob/master/tensorflow_probability/python/math/gram_schmidt.py",
+    "https://github.com/alectois/QR-factorization-methods-comparison",
+    "https://github.com/denizd1/numethods"
+  ],
+  "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "verified_v1_and_v2_matplotlib_png",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Removed silent SVD fallback in Normal Eq (honest NaN + `Chol FAIL` annotation); added Björck Augmented MGS (`[A|b]`) alongside Unaugmented MGS (`Qᵀb`); matched `r=1e-4` residual across regimes and κ-sweep; fixed scale-relative thresholds for `1e-16` matrices and `m<n` guard; added measured κ labels, ±SD bands, ε_mach line, and O(κε)/O(κ²εr) reference slopes."
+}
