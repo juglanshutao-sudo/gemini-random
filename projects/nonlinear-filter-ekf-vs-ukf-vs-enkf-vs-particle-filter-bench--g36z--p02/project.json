@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g36z",
+  "slot": "P02",
+  "slug": "nonlinear-filter-ekf-vs-ukf-vs-enkf-vs-particle-filter-bench--g36z--p02",
+  "name": "非线性距离-方位角滤波四引擎基准台 (EKF vs UKF vs EnKF vs SIR Particle Filter)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、6 种子×3 重复与高/中/低三档非线性测距-测向噪声下，对比 EKF、UKF、EnKF (M=80) 与 SIR Particle Filter (N=400) 的位置 RMSE、NEES 一致性（理想值 d=4.0）与 80 步总耗时。",
+  "core_mechanism": "V2 修复 SIR 粒子滤波非重采样步丢弃先验权重与 UKF 负中心权重破坏圆均值的问题，用确定性 RNG 替代加盐 hash(label)；高噪声下 EKF/UKF 位置 RMSE 为 1.431m/1.439m 且 NEES 贴近 4.36/4.30（耗时 4.81ms/5.65ms），EnKF/SIR 分别耗时 18.00ms/15.45ms。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/hukenovs/chaospy"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 hash(label) 跨进程随机化问题；R2 指出 SIR 非重采样步权重丢失、UKF 负中心权重破坏方位角圆均值及 EnKF m<=1 校验缺失；R3 指出 Panel D 标签重叠。V2 全部修复并复验通过。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

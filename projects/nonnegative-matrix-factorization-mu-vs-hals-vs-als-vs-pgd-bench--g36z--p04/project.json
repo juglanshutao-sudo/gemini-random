@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g36z",
+  "slot": "P04",
+  "slug": "nonnegative-matrix-factorization-mu-vs-hals-vs-als-vs-pgd-bench--g36z--p04",
+  "name": "非负矩阵分解四求解器基准台 (MU vs HALS vs Projected ALS vs PGD)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×5 重复与纯求解计时（移除循环内误差评估开销）下，对比 Multiplicative Updates (MU)、HALS、Projected ALS 与 Projected Gradient Descent (PGD) 在 120×90 矩阵 r∈{4, 8, 16} 下的收敛曲线、最终重构误差与纯耗时。",
+  "core_mechanism": "V2 将 rel_err 误差历史记录与纯求解计时彻底解耦（消除 V1 25–63% 测量污染）并修复全零矩阵下 PGD 步长除零溢出；r=16 下 Projected ALS 以 7.71ms 达到最低重构误差 0.0079，HALS 为 0.0150 (13.21ms)，MU 最快 (3.22ms) 但误差停滞于 0.0834。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/JustGlowing/minisom/"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 V1 在计时循环内调用 rel_err() 占 25–63% 耗时；R2 指出全零输入 X 导致 PGD 溢出至 2.2e13；R3 指出 Panel D 标注裁切及二次视觉复验中发现 Projected ALS/HALS 标签重叠。V2 全部修复并二次视觉复验通过。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

@@ -125,11 +125,11 @@ def plot(records, conv_r8, out_path):
     ax = axes[1, 1]
     offsets = {
         "Multiplicative (MU)": (10, -14),
-        "HALS (Coord. Descent)": (-12, -20),
-        "Projected ALS": (10, 6),
+        "HALS (Coord. Descent)": (-6, 24),
+        "Projected ALS": (-10, -4),
         "Projected Grad. (PGD)": (0, -18),
     }
-    aligns = {"Multiplicative (MU)": "left", "HALS (Coord. Descent)": "right", "Projected ALS": "left", "Projected Grad. (PGD)": "center"}
+    aligns = {"Multiplicative (MU)": "left", "HALS (Coord. Descent)": "right", "Projected ALS": "right", "Projected Grad. (PGD)": "center"}
     for name, (c, mk, _) in styles.items():
         sub = [rec for rec in records if rec["rank"] == 16 and rec["solver"] == name]
         xs = [rec["time_ms"] for rec in sub]; ys = [rec["final_err"] for rec in sub]
