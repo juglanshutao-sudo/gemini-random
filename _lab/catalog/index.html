@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：576</span>
-    <span>探索研发：136</span>
-    <span>真实需求：170</span>
+    <span>收录项目：592</span>
+    <span>探索研发：140</span>
+    <span>真实需求：175</span>
   </div>
 </header>
 <main>
@@ -6370,6 +6370,182 @@
       <div class="links">
         <a href="../../projects/rlp-ethereum-yellowpaper-canonical-wire-codec-engine--g36z--p16/README.md">项目说明</a>
         <a href="../../projects/rlp-ethereum-yellowpaper-canonical-wire-codec-engine--g36z--p16/src/rlp_codec.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g37a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 连续代数黎卡提方程四求解器基准台 (Hamiltonian Schur vs Matrix Sign vs Kleinman-Newton vs SDA Doubling)</h2>
+      <p class="desc">在单线程 BLAS、5 种子×多重复计时与可控谱展宽 scale∈[1, 100]、状态维数 n∈[8, 32] 下，系统对比 Hamiltonian Schur、Matrix Sign Function、Kleinman-Newton 与 Structure-Preserving Doubling (SDA) 求解 CARE 的速度、后向归一化残差与帕累托前沿。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 移除 SDA 计时循环中冗余的 A_k 矩阵求逆、为 Kleinman-Newton 增加 Hurwitz 稳定性前置校验与奇异保护、为 Matrix Sign 增加虚轴特征值奇异校验，并修复 Panel D 标签越界；实测 n=32 下 SDA Doubling 仅 0.468±0.010 ms（残差 2.70e-16），较 Hamiltonian Schur（1.061 ms）提速 2.27×、较 Kleinman-Newton（1.902 ms）提速 4.06×，且在 scale=100 病态谱下残差 5.01e-16 优于 Schur（3.08e-15）约 6×。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 SDA 计时路径存在无用 A_k 矩阵求逆死代码；R2 指出 Kleinman-Newton 对非 Hurwitz 矩阵可能收敛至非稳定支且缺少奇异保护；R3 指出 Panel D 中 Kleinman-Newton 标签溢出右边框。V2 全部修复，新增稳定性与虚轴奇异单测并完成 4 面板 V2 图表视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/care-riccati-sign-function-vs-kleinman-newton-vs-schur-vs-doubling-bench--g37a--p01/README.md">项目说明</a>
+        <a href="../../projects/care-riccati-sign-function-vs-kleinman-newton-vs-schur-vs-doubling-bench--g37a--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g37a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · 离散小波滤波器组四族基准台 (Haar vs db4 vs sym4 vs coif2 压缩与 BayesShrink 去噪)</h2>
+      <p class="desc">基于 4 级 Mallat 周期正交 DWT 滤波器组，在单线程 BLAS 与 5 随机信号种子下对比 Haar (db1)、Daubechies-4 (db4)、Symlet-4 (sym4) 与 Coiflet-2 (coif2) 的 Top-k 稀疏压缩 PSNR、BayesShrink 去噪 SNR 增益与往返变换延迟。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修正函数命名为 bayesshrink_denoise、预计算 QMF 滤波器对消除热路径开销、移除 compress 扫描中的 0.0 伪哨兵、使测试信号随 seed 真实变化、补齐 levels/n/keep_ratio 前置参数校验并消除 Panel D 中 Symlet-4 与 Coiflet-2 标签重叠；实测 Top-10% 保留率下 Symlet-4（37.80±2.94 dB）与 db4（37.73±3.40 dB）领先 Haar（20.80±0.36 dB）+17.0 dB，N=2048 BayesShrink 去噪下 Coiflet-2 达 +10.61±1.24 dB（0.380 ms），db4/sym4 约 +10.45 dB（0.266–0.269 ms）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 visushrink_denoise 实为 BayesShrink、compress 含 0.0 哨兵、seed 未驱动信号变化及重复计算 QMF；R2 指出缺少 levels/n/keep_ratio 前置校验与零信号 PSNR 除零风险；R3 指出 Panel D 中 Symlet-4 与 Coiflet-2 标签直接重叠。V2 全部修复并重跑基准通过视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/dwt-wavelet-haar-vs-db4-vs-sym4-vs-coif2-compression-denoise-bench--g37a--p02/README.md">项目说明</a>
+        <a href="../../projects/dwt-wavelet-haar-vs-db4-vs-sym4-vs-coif2-compression-denoise-bench--g37a--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g37a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 二维修正 Helmholtz 几何多重网格基准台 (V-Cycle vs W-Cycle vs FMG vs Optimal RB-SOR)</h2>
+      <p class="desc">在 17×17 至 129×129 二维网格与单线程 BLAS 下，对比几何多重网格 V-Cycle、W-Cycle、Full Multigrid (FMG) 与最优松弛因子红黑 SOR 求解修正 Helmholtz 方程的网格无关收敛性、相对残差与加速比。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 预缓存红黑棋盘格掩码消除平滑器重复分配、对齐 SOR 与多重网格残差检测口径、禁止负参数 sigma&lt;0 与非 2^k+1 网格输入并修复 4 处 \times 渲染为 NimesN 的排版缺陷；实测 129×129 网格下 FMG 仅需 5 周期 / 17.58±0.37 ms（相对残差 3.07e-09），较 Optimal RB-SOR（454 次迭代 / 203.65±4.16 ms）加速 11.58×，MG V-Cycle（7 周期 / 19.98 ms）加速 10.19×。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 rb_gs_smooth 每步重分配 np.indices 掩码且 SOR 残差检测周期不对称；R2 指出 sigma&lt;0 导致数值发散 NaN 及非 2^k+1 网格崩溃；R3 指出 \times 误转义为 NimesN 与 Panel D x 轴刻度稀疏。V2 全部修复并重跑基准通过 4 面板视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/multigrid-vcycle-vs-wcycle-vs-fmg-vs-sor-2d-helmholtz-bench--g37a--p03/README.md">项目说明</a>
+        <a href="../../projects/multigrid-vcycle-vs-wcycle-vs-fmg-vs-sor-2d-helmholtz-bench--g37a--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20261231-g37a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · 自适应数值求积四引擎基准台 (Adaptive Simpson vs Romberg vs Gauss-Kronrod G7/K15 vs Nested Fejér-II)</h2>
+      <p class="desc">跨 5 组参数化随机种子与三类典型被积函数族（Runge 尖峰、代数端点奇异 √x·ln(1+x)、高频衰减振荡），对比 Adaptive Simpson、Romberg、Gauss-Kronrod (G7/K15) 与嵌套 Fejér Type-II 在 tol∈[1e-4, 1e-12] 下的求值次数、绝对误差与延迟。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 将 Fejér Type-II 升级为真正复用旧节点的嵌套倍增求积（减少约 2× 函数求值）、采用堆驱动优先级队列替换 O(k) 线性扫描、引入 5 种子参数化被积函数族、补充 tol&lt;=0 校验并优化 Panel D 引线防遮挡；实测 tol=1e-12 振荡族下 Fejér-II 仅 63 次求值（0.028 ms，误差 1.01e-16）完胜 Adaptive Simpson（7,553 次 / 1.690 ms），而端点奇异族下 Gauss-Kronrod 以 285 次求值（0.091 ms，误差 2.66e-15）居首，Romberg 退化至 16,385 次求值。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 指出 V1 单一确定性被积函数无种子方差且堆管理为 O(k) 扫描；R2 指出缺少 tol&lt;=0 校验且 Fejér-II 未复用嵌套节点导致约 2× 冗余求值；R3 指出 Panel D 中 Gauss-Kronrod 标签与数据点碰撞。V2 全部修复并完成视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/adaptive-quadrature-simpson-vs-romberg-vs-gauss-kronrod-vs-fejer-bench--g37a--p04/README.md">项目说明</a>
+        <a href="../../projects/adaptive-quadrature-simpson-vs-romberg-vs-gauss-kronrod-vs-fejer-bench--g37a--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g37a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · Snipe-IT 自托管部署离线安全审计器 (CVE-2026-145645 / 145625 / 161547 / APP_KEY)</h2>
+      <p class="desc">针对 Snipe-IT 资产管理系统 2026 年高危漏洞（CVE-2026-145645 API 越权、CVE-2026-145625 存储型 CSSi、CVE-2026-161547 clone_image_from_id 越权），离线静态审计 compose.yaml/docker-compose.yml 与 .env 配置，输出文本/JSON/SARIF 2.1.0 报告及 CI --fail-on 退出码。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 支持 compose.yaml/compose.yml 自动发现、env_file 加载、YAML 映射/流式语法防 base64 等号误切、预发布版本号精确比较、未解析长 ${VAR} 与低熵重复密钥识别、非应用数据库边车防误报及独立 if 规则避免 SNIPE-003 被 elif 掩盖。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现硬编码 docker-compose.yml 遗漏 compose.yaml、YAML 映射语法切分 base64 等号误报、elif 掩盖 SNIPE-003、未解析长 ${VAR} 绕过弱密钥检测与边车库误报。V2 全部修复并新增红队回归单测通过。</p>
+      <div class="links">
+        <a href="../../projects/snipe-it-env-compose-authz-cssi-appkey-security-auditor--g37a--p05/README.md">项目说明</a>
+        <a href="../../projects/snipe-it-env-compose-authz-cssi-appkey-security-auditor--g37a--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g37a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · PeerTube 自托管部署离线安全审计器 (CVE-2026-73211 SQLi / CVE-2026-57167 XSS / Secret)</h2>
+      <p class="desc">针对 PeerTube 联邦视频平台 2026 年漏洞（CVE-2026-73211 &lt;8.1.6 ActivityPub SQL 注入、CVE-2026-57167 &lt;8.2.2 JSON-LD 存储型 XSS），离线审计 Compose 与环境变量中的镜像版本、PEERTUBE_SECRET 强度、明文 HTTP 及公网端口暴露，支持 SARIF 2.1.0 输出。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 统一升级解析内核支持 compose.yaml/env_file/流式 YAML、${TAG} 镜像标签变量展开、预发布版本受影响判定、低熵与未解析 ${VAR} 密钥拦截、Postgres/Redis 边车服务隔离及 SARIF tool.driver.rules 元数据补全。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 peertube-postgres 边车服务误报、env_file 未读取、预发布标签绕过与 SARIF 缺少 driver.rules。V2 全部修复并通过红队回归测试与 SARIF 2.1.0 实测验证。</p>
+      <div class="links">
+        <a href="../../projects/peertube-env-compose-sqli-jsonld-xss-secret-security-auditor--g37a--p06/README.md">项目说明</a>
+        <a href="../../projects/peertube-env-compose-sqli-jsonld-xss-secret-security-auditor--g37a--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g37a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · Matomo 自托管部署离线安全审计器 (CVE-2026-78850 SSRF / Trusted Hosts / TLS)</h2>
+      <p class="desc">针对 Matomo 自托管统计平台 CVE-2026-78850（&lt;=5.11.2 SiteContentDetector/SitesManager SSRF），离线静态审计 Compose、.env 与 config.ini.php 中的版本基线、trusted_hosts 通配符、force_ssl 与数据库弱口令，输出 SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 semver_le 忽略预发布号导致 matomo:5.11.3-rc.1 绕过漏洞判定的关键缺陷，支持 compose.yaml、env_file、流式 YAML 与精确 .env 行号归因，同时校验 127.0.0.0/8 环回段防端口误报。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 matomo:5.11.3-rc.1 预发布镜像绕过 CVE-2026-78850 判定、compose.yaml 未识别及低熵密码绕过。V2 全部修复并通过红队回归测试。</p>
+      <div class="links">
+        <a href="../../projects/matomo-env-compose-ssrf-trusted-hosts-tls-security-auditor--g37a--p07/README.md">项目说明</a>
+        <a href="../../projects/matomo-env-compose-ssrf-trusted-hosts-tls-security-auditor--g37a--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g37a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · GLPI 自托管部署离线安全审计器 (CVE-2026-133468 认证绕过 / DB 暴露 / Debug)</h2>
+      <p class="desc">针对 GLPI IT 运维与资产平台高危漏洞 CVE-2026-133468（影响 0.71–11.0.11 及 12.0.0 服务端变量认证绕过），离线审计 Compose 与环境变量中的双分支受影响版本区间、高危代理认证头、弱数据库口令与公网端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 支持 compose.yaml/env_file/流式 YAML、${TAG} 镜像变量展开、11.0.12-rc.1/12.0.1-rc.1 预发布版本判定、高熵与未解析 ${VAR} 口令检测以及 SARIF 2.1.0 rules 元数据。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 compose.yaml 遗漏、env_file 未加载、未解析 ${VAR} 绕过弱口令检测与边车服务误报。V2 全部修复并通过红队回归测试。</p>
+      <div class="links">
+        <a href="../../projects/glpi-env-compose-servervar-auth-bypass-db-security-auditor--g37a--p08/README.md">项目说明</a>
+        <a href="../../projects/glpi-env-compose-servervar-auth-bypass-db-security-auditor--g37a--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="C">
+      <div class="meta"><span class="badge cat">20261231-g37a · C</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · Cacti 网络监控离线安全审计器 (CVE-2026-39899 未认证路径遍历 / DB / 端口)</h2>
+      <p class="desc">针对 Cacti 网络监控平台 CVE-2026-39899（&lt;=1.2.30 package_import.php 未认证路径遍历，1.2.31 修复），离线审计 Compose 与 .env 配置中的受影响版本、默认/弱数据库凭据、明文初始化密钥与公网数据库端口暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 semver_le 对 cacti:1.2.31-rc.1 预发布版的绕过漏洞，支持 compose.yaml、env_file、YAML 流式数组/映射、127.0.0.0/8 环回段识别与 SARIF 2.1.0 标准规则元数据。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 cacti:1.2.31-rc.1 预发布镜像绕过、env_file 忽略与低熵 8 位重复口令漏报。V2 全部修复并通过红队回归与 SARIF 验证。</p>
+      <div class="links">
+        <a href="../../projects/cacti-env-compose-path-traversal-db-port-security-auditor--g37a--p09/README.md">项目说明</a>
+        <a href="../../projects/cacti-env-compose-path-traversal-db-port-security-auditor--g37a--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g37a · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · 奇异吸引子三维混沌工作室 (Thomas / Rabinovich-Fabrikant / Sprott-B / Dadras)</h2>
+      <p class="desc">集 Python RK4 数值积分、Benettin 最大李雅普诺夫指数估计与 HTML5 Canvas 实时三维旋转投影于一体的混沌吸引子工作室，支持 Thomas、Rabinovich-Fabrikant、Sprott-B 与 Dadras 四类奇异吸引子。</p>
+      <p class="mech"><strong>核心机制：</strong>采用经典四阶龙格-库塔积分器与实时 3D 欧拉旋转/景深着色彩带渲染；V2 补充 steps&lt;=0、dt&lt;=0、非有限初值/参数与系统名校验，并在前端支持实时参数调节与视角交互。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出 integrate_trajectory 缺少 steps&lt;=0、dt&lt;=0 与 NaN/Inf 输入校验。V2 补齐全部边界校验并新增验证单元测试通过。</p>
+      <div class="links">
+        <a href="../../projects/thomas-rabinovich-fabrikant-sprott-chaotic-attractor-studio--g37a--p10/README.md">项目说明</a>
+        <a href="../../projects/thomas-rabinovich-fabrikant-sprott-chaotic-attractor-studio--g37a--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20261231-g37a · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · Shingoki 黑白珍珠单回路约束求解与互动谜题工作室</h2>
+      <p class="desc">实现经典 Nikoli Shingoki（白珠直穿、黑珠直角转弯且两侧直线段长度之和等于数字）单回路约束满足求解器、解验证器与可点击画线的 HTML5 Canvas 交互谜题界面。</p>
+      <p class="mech"><strong>核心机制：</strong>基于回溯剪枝与连通单回路校验实现完整 CSP 求解器；V2 修复 verify_solution 对重复反向边 (u,v)/(v,u) 的漏检缺陷，规范化无向边键与 straight_len 计算，并增加非法珠子颜色与越界坐标校验。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现重复反向边绕过 verify_solution 校验（P0）及 straight_len 未归一化、未拒绝非法珠子颜色。V2 全面修复并新增回归单测验证通过。</p>
+      <div class="links">
+        <a href="../../projects/shingoki-pearl-loop-length-csp-solver-studio--g37a--p11/README.md">项目说明</a>
+        <a href="../../projects/shingoki-pearl-loop-length-csp-solver-studio--g37a--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20261231-g37a · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · 分形织布机工作室 (Vicsek 十字 / Sierpinski 地毯 / Lévy C 曲线 + SVG 导出)</h2>
+      <p class="desc">支持 Vicsek 分形、Sierpinski 地毯与 Lévy C 曲线的实时 Canvas 分形渲染器与 Python 几何生成/豪斯多夫维数计算/SVG 矢量导出引擎。</p>
+      <p class="mech"><strong>核心机制：</strong>精确计算自相似分形的豪斯多夫维数（Vicsek log5/log3、Sierpinski log8/log3、Lévy C 边界维数）并生成迭代几何体；V2 修正前端 Lévy C 曲线深度循环错配（对齐 2^d 步迭代）并补齐 Python `export_svg` 矢量导出功能。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现前端 Lévy C 曲线迭代次数 `k&lt;d*2` 与真实深度不匹配且缺少 `export_svg` 导出函数。V2 全部修复并通过单元测试与 `node --check` 复验。</p>
+      <div class="links">
+        <a href="../../projects/vicsek-sierpinski-carpet-levy-c-fractal-loom--g37a--p12/README.md">项目说明</a>
+        <a href="../../projects/vicsek-sierpinski-carpet-levy-c-fractal-loom--g37a--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20261231-g37a · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · K-Means++ 与层次聚类三联动对比工作室 (Single / Complete / Ward Linkage)</h2>
+      <p class="desc">面向各向异性拉长簇与多形状分布，实时对比 K-Means++ 与层次凝聚聚类（Single / Complete / Ward Linkage）的划分边界、树状合并过程与最优标签对齐准确率。</p>
+      <p class="mech"><strong>核心机制：</strong>实现纯 Python/JS K-Means++ 与三种凝聚联动算法；V2 修复 `clustering_accuracy` 对非 0 起始真实标签与负预测标签（如噪声簇 -1）的索引错误，并用 SciPy 匈牙利算法（`linear_sum_assignment`）替换 O(k!) 排列枚举以避免 k&gt;8 阶乘爆炸。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 `clustering_accuracy` 对非 0 起始标签与负数预测簇崩溃（P0）且 k&gt;8 时 O(k!) 组合爆炸（P1）。V2 改用标签重映射 + 匈牙利算法解决并补充单测通过。</p>
+      <div class="links">
+        <a href="../../projects/kmeans-vs-hierarchical-single-complete-ward-linkage-studio--g37a--p13/README.md">项目说明</a>
+        <a href="../../projects/kmeans-vs-hierarchical-single-complete-ward-linkage-studio--g37a--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20261231-g37a · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · Gusfield Z 算法精确模式匹配与字符串周期/边界引擎</h2>
+      <p class="desc">基于 Dan Gusfield 线性时间 Z-Box 算法实现 O(n+m) 精确多模式匹配、全量出现位置检索、最小周期判定与全部真前后缀边界（borders）分析引擎。</p>
+      <p class="mech"><strong>核心机制：</strong>采用显式 [l, r] Z-Box 维护线性扫描并复用 `None` 哨兵替代普通字符避免分隔符碰撞；V2 补充严格 `str` 类型检查与随机串对照朴素算法的压力验证。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出缺少非 `str` 输入类型校验及分隔符哨兵安全隐患。V2 改用元组 `None` 哨兵并新增严格类型校验与随机回归单测通过。</p>
+      <div class="links">
+        <a href="../../projects/z-algorithm-gusfield-exact-pattern-periodicity-engine--g37a--p14/README.md">项目说明</a>
+        <a href="../../projects/z-algorithm-gusfield-exact-pattern-periodicity-engine--g37a--p14/src/z_engine.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g37a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · 斐波那契堆与 d-叉堆 Decrease-Key 优先队列双引擎</h2>
+      <p class="desc">实现支持 O(1) 均摊 `decrease_key`、级联剪枝（cascading cut）的斐波那契堆与缓存友好索引式 d-叉堆双优先队列引擎，适用于稠密图 Dijkstra 等高频降键场景。</p>
+      <p class="mech"><strong>核心机制：</strong>维护双向循环根链表与度数表合并，并与句柄化 d-叉堆同接口对齐；V2 修复 `FibonacciHeap.decrease_key` 接受已弹出或跨堆节点导致结构破坏的 P0 漏洞，并拒绝 `NaN` 键值。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 `FibonacciHeap.decrease_key` 接受已弹出或外源节点破坏堆不变式（P0）及未拦截 `NaN` 键（P1）。V2 引入句柄归属与存活标记及 `math.isnan` 拦截，单测复验通过。</p>
+      <div class="links">
+        <a href="../../projects/fibonacci-heap-vs-d-ary-heap-decrease-key-pq-engine--g37a--p15/README.md">项目说明</a>
+        <a href="../../projects/fibonacci-heap-vs-d-ary-heap-decrease-key-pq-engine--g37a--p15/src/pq_engines.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20261231-g37a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · Protobuf Wire Format (Varint / ZigZag / Length-Delimited) 编解码引擎</h2>
+      <p class="desc">零依赖纯 Python 实现 Protocol Buffers 二进制 Wire Format 核心编解码器，涵盖无符号 64-bit Varint、有符号 ZigZag 映射、Fixed32/64 与 Length-Delimited 字段打包与流式解包。</p>
+      <p class="mech"><strong>核心机制：</strong>严格遵循 Protobuf 二进制线缆规范实现字段标签与类型编解码；V2 拦截 Python `bool` 伪装为 `int`（P0）、拒绝超过 10 字节或非规范尾零过长 Varint 编码（P1）并对 `zigzag_decode` 施加 64 位无符号边界校验。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 `bool` 被当作 `int` 静默编码（P0）、非规范过长 Varint 未拒绝与 `zigzag_decode` 无上界校验（P1）。V2 全部修复并补充边界单测通过。</p>
+      <div class="links">
+        <a href="../../projects/protobuf-varint-zigzag-wire-codec-engine--g37a--p16/README.md">项目说明</a>
+        <a href="../../projects/protobuf-varint-zigzag-wire-codec-engine--g37a--p16/src/proto_wire.py">运行入口</a>
       </div>
     </article></main>
 </body>
