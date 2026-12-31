@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "reservoir-alg-l-vs-alg-r-heap-sample-lab--gem56b8--p12",
+  "batch_id": "20261231-gem-56b8",
+  "name": "蓄水池抽样 Algorithm L (几何跳跃) vs Algorithm R 与最小堆优先抽样探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 3 类流式抽样工况 × 12 种子上对比 Li (1994) Algorithm L、Vitter Algorithm R 与最小堆优先抽样。官方结论：有条件成立（大流小样本 n=50k, k=100 上 Alg L 仅 1,891.2 次 PRNG 调用，较 Alg R 49,900 次减少 96.2% [t=-2343.68]；中等样本 k=2,500 仍节省 52.8% [t=-408.75]；但高采样比 n=500, k=250 上因每次跳跃需多次随机抽取，Alg L 511.8 次显著反超 Alg R 250.0 次 [t=+67.44]）。",
+  "references": [
+    {
+      "title": "Li, K.-H. (1994) — Reservoir-Sampling Algorithms of Time Complexity O(n(1 + log(N/n))), ACM TOMS 20(4)",
+      "url": "https://doi.org/10.1145/198429.198435"
+    },
+    {
+      "title": "Vitter, J. S. (1985) — Random Sampling with a Reservoir, ACM TOMS 11(1)",
+      "url": "https://doi.org/10.1145/3147.3165"
+    },
+    {
+      "title": "Efraimidis, P. S. & Spirakis, P. G. (2006) — Weighted Random Sampling with a Reservoir, Information Processing Letters 97(5)",
+      "url": "https://doi.org/10.1016/j.ipl.2005.11.003"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 880 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 A/B/C 意见：将 math.log(1.0 - w) 升级为数值更稳健的 math.log1p(-w) 并增加 w>=1.0 与 k>=n 边界早退护栏，说明 PRNG 调用次数指标口径，复跑 12 种子完全复现。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

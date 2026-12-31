@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "linkwarden-env-bookmark-sec-auditor--gem56b8--p07",
+  "batch_id": "20261231-gem-56b8",
+  "name": "Linkwarden 自托管书签归档服务 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_linkwarden.py",
+  "summary": "零依赖 Python CLI，离线审计 Linkwarden .env 的 7 类安全配置（弱 NEXTAUTH_SECRET、明文 HTTP NEXTAUTH_URL、未禁用公开注册、弱数据库密码、远程库缺少/禁用 TLS sslmode、弱 MEILI_MASTER_KEY、IGNORE_HTTPS_ERRORS），自测通过（7/0）。",
+  "references": [
+    {
+      "title": "Linkwarden Documentation — Self-Hosting & Environment Variables",
+      "url": "https://docs.linkwarden.app/self-hosting/installation"
+    },
+    {
+      "title": "NextAuth.js Documentation — Deployment & NEXTAUTH_SECRET",
+      "url": "https://next-auth.js.org/configuration/options#secret"
+    },
+    {
+      "title": "PostgreSQL Documentation — SSL Support (sslmode)",
+      "url": "https://www.postgresql.org/docs/current/libpq-ssl.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 880 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 意见：远程 DATABASE_URL 未显式指定 require/verify-ca/verify-full sslmode 时同样告警、为 urlparse 增加异常捕获防止未编码口令崩溃并规范 export 空白解析，自测通过（7/0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Linkwarden 官方自托管部署指南强调必须替换默认 VERY_SENSITIVE_SECRET、关闭公开注册（NEXT_PUBLIC_DISABLE_REGISTRATION=true）、加固远程 PostgreSQL SSL 与 Meilisearch 主密钥及禁止忽略归档 TLS 错误。"
+}

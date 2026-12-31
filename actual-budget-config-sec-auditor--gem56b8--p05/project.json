@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "actual-budget-config-sec-auditor--gem56b8--p05",
+  "batch_id": "20261231-gem-56b8",
+  "name": "Actual Budget 自托管记账服务 config.json/.env 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_actual_budget.py",
+  "summary": "零依赖 Python CLI，同时支持 Actual Budget 的 config.json（含数组与嵌套对象）与 .env 离线安全审计，覆盖 7 类核心风险（非回环无 HTTPS、通配代理、明文/弱密钥 OpenID、超大上传限制、无保护 Header 登录、生产 DEBUG）。",
+  "references": [
+    {
+      "title": "Actual Budget Documentation — Server Configuration & HTTPS",
+      "url": "https://actualbudget.org/docs/config/"
+    },
+    {
+      "title": "Actual Budget Documentation — OpenID & Header Authentication",
+      "url": "https://actualbudget.org/docs/config/oauth-auth"
+    },
+    {
+      "title": "OWASP Authentication Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 880 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 的 FAIL 整改意见：彻底修复 JSON 数组型 trustedProxies 与 allowedLoginMethods 解析、要求 https 对象含非空 key/cert、支持嵌套 openId 对象、修正大小写不敏感 DEBUG 判定与转义引号/.env 制表符 export 解析，新增 JSON 回归自测全部通过（env=7, json=5, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Actual Budget 官方自托管文档与社区安全公告明确警告非回环无 TLS 暴露、trustedProxies 通配叠加 Header 认证绕过、明文 OpenID 发现地址/弱密钥及过高上传限制带来的安全与 DoS 风险。"
+}
