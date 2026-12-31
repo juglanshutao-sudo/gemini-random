@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Viviani's Window 维维亚尼窗三维空间曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Viviani's Window 维维亚尼窗三维空间曲线交互工作室</h1>
+<div class="sub">球面 x² + y² + z² = a² 与圆柱 (x − a/2)² + y² = (a/2)² 的空间交线：r(t) = (a(1+cos t)/2, a·sin t/2, a·sin(t/2))</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setView(35, 25, 1.0)">经典等轴测</button>
+      <button onclick="setView(0, 0, 1.0)">XZ 正视</button>
+      <button onclick="setView(90, 0, 1.0)">YZ 8字侧视</button>
+    </div>
+    <div><label>球半径 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>方位角 yaw (deg) <span id="vy">35</span></label><input id="sy" type="range" min="-180" max="180" step="1" value="35"></div>
+    <div><label>俯仰角 pitch (deg) <span id="vp">25</span></label><input id="sp" type="range" min="-85" max="85" step="1" value="25"></div>
+    <div><label>参数探针 t (deg) <span id="vt">90</span></label><input id="st" type="range" min="0" max="720" step="2" value="90"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function vivianiPt(t, a) {
+  return [0.5 * a * (1 + Math.cos(t)), 0.5 * a * Math.sin(t), a * Math.sin(0.5 * t)];
+}
+
+function vivianiResiduals(t, a) {
+  const [x, y, z] = vivianiPt(t, a);
+  const rSphere = Math.abs(x * x + y * y + z * z - a * a);
+  const rCyl = Math.abs((x - 0.5 * a) * (x - 0.5 * a) + y * y - 0.25 * a * a);
+  return { rSphere, rCyl };
+}
+
+function vivianiCurvatureTorsion(t, a) {
+  // Exact analytical derivatives of r(t) = (a/2)(1+cos t, sin t, 2 sin(t/2))
+  const s = Math.sin(t), c = Math.cos(t), sh = Math.sin(0.5 * t), ch = Math.cos(0.5 * t);
+  const d1 = [-0.5 * a * s, 0.5 * a * c, 0.5 * a * ch];
+  const d2 = [-0.5 * a * c, -0.5 * a * s, -0.25 * a * sh];
+  const d3 = [0.5 * a * s, -0.5 * a * c, -0.125 * a * ch];
+  const cross = [
+    d1[1] * d2[2] - d1[2] * d2[1],
+    d1[2] * d2[0] - d1[0] * d2[2],
+    d1[0] * d2[1] - d1[1] * d2[0],
+  ];
+  const c2 = cross[0] ** 2 + cross[1] ** 2 + cross[2] ** 2;
+  const sp = Math.hypot(d1[0], d1[1], d1[2]);
+  const kappa = Math.sqrt(c2) / (sp ** 3);
+  const det = cross[0] * d3[0] + cross[1] * d3[1] + cross[2] * d3[2];
+  const tau = c2 > 1e-18 ? det / c2 : 0;
+  return { kappa, tau, speed: sp };
+}
+
+function arcLengthSimpson(a, N = 2000) {
+  // Total closed loop t in [0, 4*pi]: speed(t) = (a/2)*sqrt(1 + cos^2(t/2))
+  const h = (4 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const sp = 0.5 * a * Math.sqrt(1 + Math.cos(0.5 * t) ** 2);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * sp;
+  }
+  return (h / 3) * sum;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sy = document.getElementById("sy"), sp = document.getElementById("sp"), st = document.getElementById("st");
+const va = document.getElementById("va"), vy = document.getElementById("vy"), vp = document.getElementById("vp"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setView(y, p, a) { sy.value = y; sp.value = p; sa.value = a; draw(); }
+
+function project(pt, yaw, pitch, scale, cx, cy) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp_ = Math.sin(pitch);
+  const x1 = pt[0] * cyw - pt[1] * syw;
+  const y1 = pt[0] * syw + pt[1] * cyw;
+  const z1 = pt[2];
+  const y2 = y1 * cp - z1 * sp_;
+  const z2 = y1 * sp_ + z1 * cp;
+  return [cx + x1 * scale, cy - z2 * scale, y2];
+}
+
+function draw() {
+  const a = parseFloat(sa.value), yaw = parseFloat(sy.value) * Math.PI / 180, pitch = parseFloat(sp.value) * Math.PI / 180;
+  const t0 = parseFloat(st.value) * Math.PI / 180;
+  va.textContent = a.toFixed(2); vy.textContent = sy.value; vp.textContent = sp.value; vt.textContent = st.value;
+  const W = cv.width, H = cv.height, cx = W * 0.48, cy = H * 0.5, scale = 185 / Math.max(0.8, a);
+  ctx.clearRect(0, 0, W, H);
+
+  // Reference wireframe sphere equator & meridian
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let lat = -60; lat <= 60; lat += 30) {
+    const ph = lat * Math.PI / 180, r = a * Math.cos(ph), z = a * Math.sin(ph);
+    ctx.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const th = (2 * Math.PI * i) / 72;
+      const [px, py] = project([r * Math.cos(th), r * Math.sin(th), z], yaw, pitch, scale, cx, cy);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  // Viviani curve t in [0, 4*pi]
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  let maxSph = 0, maxCyl = 0;
+  for (let i = 0; i <= 600; i++) {
+    const t = (4 * Math.PI * i) / 600;
+    const pt = vivianiPt(t, a);
+    const r = vivianiResiduals(t, a);
+    if (r.rSphere > maxSph) maxSph = r.rSphere;
+    if (r.rCyl > maxCyl) maxCyl = r.rCyl;
+    const [px, py] = project(pt, yaw, pitch, scale, cx, cy);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Double point at (a, 0, 0)
+  const [dpx, dpy] = project([a, 0, 0], yaw, pitch, scale, cx, cy);
+  ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(dpx, dpy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  // Probe point
+  const p0 = vivianiPt(t0, a);
+  const [ppx, ppy] = project(p0, yaw, pitch, scale, cx, cy);
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const kt = vivianiCurvatureTorsion(t0, a);
+  const L = arcLengthSimpson(a);
+  met.textContent =
+    `球半径 a = ${a.toFixed(2)}
+` +
+    `探针 r(t₀) = (${p0.map(v => v.toFixed(3)).join(", ")})
+` +
+    `解析曲率 κ(t₀) = ${kt.kappa.toFixed(5)}
+` +
+    `解析挠率 τ(t₀) = ${kt.tau.toFixed(5)}
+` +
+    `全闭环弧长 L = ${L.toFixed(5)} (≈ 7.6404·a)
+` +
+    `最大球面残差: ${maxSph.toExponential(2)}
+` +
+    `最大圆柱残差: ${maxCyl.toExponential(2)}`;
+}
+[sa, sy, sp, st].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

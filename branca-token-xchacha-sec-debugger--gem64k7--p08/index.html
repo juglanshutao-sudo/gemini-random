@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Branca Token (v0xBA / XChaCha20-Poly1305) 离线结构与安全审计器</title>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --ink:#e5e7eb; --muted:#9ca3af; --accent:#38bdf8; --ok:#34d399; --warn:#fbbf24; --err:#fb7185; --border:#1f2937; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:24px 16px; display:flex; justify-content:center; }
+  .wrap { max-width:860px; width:100%; background:var(--card); border:1px solid var(--border); border-radius:14px; padding:24px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
+  .sub { color:var(--muted); font-size:0.88rem; margin-bottom:16px; }
+  textarea, input { width:100%; background:#030712; color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.88rem; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; align-items:center; }
+  button { background:#1e293b; color:var(--ink); border:1px solid var(--border); border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:14px; }
+  .kv { background:#030712; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:0.85rem; word-break:break-all; }
+  .kv .k { color:var(--muted); font-size:0.78rem; margin-bottom:4px; }
+  .finding { margin-top:8px; padding:10px; border-radius:8px; font-size:0.86rem; border-left:4px solid var(--accent); background:#030712; }
+  .finding.CRITICAL, .finding.HIGH { border-left-color:var(--err); }
+  .finding.MEDIUM { border-left-color:var(--warn); }
+  .finding.OK { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Branca Token (v0xBA / XChaCha20-Poly1305) 离线结构与安全审计器</h1>
+  <div class="sub">完全离线解析 Branca Base62 二进制帧：[Version 1B = 0xBA] || [Timestamp 4B BE] || [Nonce 24B] || [Ciphertext NB] || [Poly1305 Tag 16B]，零密钥外泄，支持 TTL 过期、时钟偏移与 Nonce 熵值审计。</div>
+  <textarea id="tokenInput" rows="3" placeholder="粘贴 Base62 Branca Token..."></textarea>
+  <div class="row">
+    <label style="font-size:0.85rem;color:var(--muted);">TTL(秒): <input id="ttlInput" type="number" value="3600" style="width:110px;display:inline-block;" /></label>
+    <button id="inspectBtn">解析与审计</button>
+    <button id="sampleOkBtn">生成合规样本</button>
+    <button id="sampleBadBtn">生成缺陷样本(零Nonce+过期)</button>
+  </div>
+  <div id="fields" class="grid"></div>
+  <div id="findings"></div>
+</div>
+<script>
+function escHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+const BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const BASE62_MAP = new Map(BASE62.split("").map((ch, idx) => [ch, BigInt(idx)]));
+
+function base62Encode(bytes) {
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  let num = 0n;
+  for (const b of bytes) num = (num << 8n) + BigInt(b);
+  let out = "";
+  while (num > 0n) {
+    out = BASE62[Number(num % 62n)] + out;
+    num /= 62n;
+  }
+  return "0".repeat(zeros) + out;
+}
+
+function base62Decode(str) {
+  const s = (str || "").trim();
+  if (!s) throw new Error("Empty token string");
+  let zeros = 0;
+  while (zeros < s.length && s[zeros] === "0") zeros++;
+  let num = 0n;
+  for (const ch of s) {
+    if (!BASE62_MAP.has(ch)) throw new Error(`Invalid Base62 character: '${ch}'`);
+    num = num * 62n + BASE62_MAP.get(ch);
+  }
+  const bytes = [];
+  while (num > 0n) {
+    bytes.push(Number(num & 0xffn));
+    num >>= 8n;
+  }
+  bytes.reverse();
+  const out = new Uint8Array(zeros + bytes.length);
+  out.set(bytes, zeros);
+  return out;
+}
+
+function toHex(u8) {
+  return Array.from(u8, b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function shannonEntropy(u8) {
+  if (!u8.length) return 0;
+  const freq = new Array(256).fill(0);
+  for (const b of u8) freq[b]++;
+  let H = 0;
+  for (const c of freq) {
+    if (c > 0) {
+      const p = c / u8.length;
+      H -= p * Math.log2(p);
+    }
+  }
+  return H;
+}
+
+function inspectBranca(tokenStr, ttlSec = 3600, nowSec = Math.floor(Date.now() / 1000)) {
+  const raw = base62Decode(tokenStr);
+  const findings = [];
+  if (raw.length < 45) {
+    findings.push({ severity: "CRITICAL", id: "BRN-001", msg: `Frame too short (${raw.length} bytes < 45-byte minimum: 1+4+24+16).` });
+    return { validStructure: false, rawLen: raw.length, findings };
+  }
+  const version = raw[0];
+  const ts = ((raw[1] << 24) >>> 0) + (raw[2] << 16) + (raw[3] << 8) + raw[4];
+  const nonce = raw.slice(5, 29);
+  const ciphertext = raw.slice(29, raw.length - 16);
+  const tag = raw.slice(raw.length - 16);
+
+  if (version !== 0xba) {
+    findings.push({ severity: "CRITICAL", id: "BRN-002", msg: `Unexpected version byte 0x${version.toString(16)} (spec requires 0xBA).` });
+  }
+  const age = nowSec - ts;
+  if (age > ttlSec) {
+    findings.push({ severity: "HIGH", id: "BRN-003", msg: `Token expired: age ${age}s exceeds TTL ${ttlSec}s.` });
+  } else if (age < -300) {
+    findings.push({ severity: "HIGH", id: "BRN-004", msg: `Future timestamp skew detected (${-age}s ahead of clock).` });
+  }
+  const nonZeroNonce = nonce.filter(b => b !== 0).length;
+  const nonceH = shannonEntropy(nonce);
+  if (nonZeroNonce === 0) {
+    findings.push({ severity: "CRITICAL", id: "BRN-005", msg: "All-zero 192-bit XChaCha20 nonce detected (catastrophic keystream reuse risk)." });
+  } else if (nonceH < 3.0) {
+    findings.push({ severity: "MEDIUM", id: "BRN-006", msg: `Low nonce byte entropy (${nonceH.toFixed(2)} bits/byte). Verify CSPRNG source.` });
+  }
+  if (ciphertext.length === 0) {
+    findings.push({ severity: "MEDIUM", id: "BRN-007", msg: "Empty ciphertext payload (0 bytes)." });
+  }
+  if (tag.every(b => b === 0)) {
+    findings.push({ severity: "CRITICAL", id: "BRN-008", msg: "All-zero Poly1305 authentication tag (unauthenticated/corrupted token)." });
+  }
+  return {
+    validStructure: version === 0xba && raw.length >= 45,
+    rawLen: raw.length,
+    versionHex: "0x" + version.toString(16).toUpperCase(),
+    timestamp: ts,
+    isoTime: new Date(ts * 1000).toISOString(),
+    ageSec: age,
+    nonceHex: toHex(nonce),
+    nonceEntropy: nonceH,
+    ciphertextLen: ciphertext.length,
+    tagHex: toHex(tag),
+    findings
+  };
+}
+
+function buildSample(good = true, nowSec = Math.floor(Date.now() / 1000)) {
+  const ts = good ? nowSec - 120 : nowSec - 86400;
+  const payloadLen = 24;
+  const buf = new Uint8Array(1 + 4 + 24 + payloadLen + 16);
+  buf[0] = 0xba;
+  buf[1] = (ts >>> 24) & 0xff;
+  buf[2] = (ts >>> 16) & 0xff;
+  buf[3] = (ts >>> 8) & 0xff;
+  buf[4] = ts & 0xff;
+  for (let i = 0; i < 24; i++) buf[5 + i] = good ? ((i * 73 + 19) & 0xff) : 0;
+  for (let i = 0; i < payloadLen; i++) buf[29 + i] = (i * 37 + 11) & 0xff;
+  for (let i = 0; i < 16; i++) buf[29 + payloadLen + i] = good ? ((i * 53 + 7) & 0xff) : 0;
+  return base62Encode(buf);
+}
+
+function renderAudit() {
+  const token = document.getElementById("tokenInput").value;
+  const rawTtl = Number(document.getElementById("ttlInput").value); const ttl = Number.isFinite(rawTtl) && rawTtl >= 0 ? rawTtl : 3600;
+  const fieldsEl = document.getElementById("fields");
+  const findEl = document.getElementById("findings");
+  try {
+    const res = inspectBranca(token, ttl);
+    fieldsEl.innerHTML = res.validStructure ? `
+      <div class="kv"><div class="k">Version</div>${res.versionHex} (spec 0xBA)</div>
+      <div class="kv"><div class="k">Timestamp (UTC)</div>${res.timestamp} (${res.isoTime})</div>
+      <div class="kv"><div class="k">Total / Ciphertext Bytes</div>${res.rawLen} B / ${res.ciphertextLen} B</div>
+      <div class="kv"><div class="k">Nonce Entropy</div>${res.nonceEntropy.toFixed(2)} bits/byte</div>
+      <div class="kv"><div class="k">24-byte Nonce (hex)</div>${res.nonceHex}</div>
+      <div class="kv"><div class="k">16-byte Poly1305 Tag (hex)</div>${res.tagHex}</div>
+    ` : `<div class="kv"><div class="k">Decoded Bytes</div>${res.rawLen} B</div>`;
+    if (!res.findings.length) {
+      findEl.innerHTML = `<div class="finding OK"><strong>PASS</strong> — 结构完整、版本 0xBA 正确、未过期且 Nonce/Tag 无异常。</div>`;
+    } else {
+      findEl.innerHTML = res.findings.map(f => `<div class="finding ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong> — ${escHtml(f.msg)}</div>`).join("");
+    }
+  } catch (err) {
+    fieldsEl.innerHTML = "";
+    findEl.innerHTML = `<div class="finding CRITICAL"><strong>解析失败</strong> — ${escHtml(err.message)}</div>`;
+  }
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("inspectBtn").onclick = renderAudit;
+  document.getElementById("sampleOkBtn").onclick = () => {
+    document.getElementById("tokenInput").value = buildSample(true);
+    renderAudit();
+  };
+  document.getElementById("sampleBadBtn").onclick = () => {
+    document.getElementById("tokenInput").value = buildSample(false);
+    renderAudit();
+  };
+  document.getElementById("tokenInput").value = buildSample(true);
+  renderAudit();
+}
+</script>
+</body>
+</html>

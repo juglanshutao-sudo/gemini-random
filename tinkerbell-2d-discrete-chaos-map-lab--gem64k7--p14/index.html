@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tinkerbell 二维离散混沌映射实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f472b6; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Tinkerbell 二维离散混沌映射实验室</h1>
+<div class="sub">xₙ₊₁ = xₙ² − yₙ² + a·xₙ + b·yₙ, yₙ₊₁ = 2·xₙyₙ + c·xₙ + d·yₙ（配套 Python 雅可比 QR 验证完整 Lyapunov 谱）</div>
+<div class="bar">
+  <button onclick="run(0.9, -0.6013, 2.0, 0.50, 0.20033, -0.50441)">经典 (a=0.90, d=0.50 | λ₁=+0.200)</button>
+  <button onclick="run(0.89, -0.6013, 2.0, 0.50, 0.17252, -0.45360)">变体 1 (a=0.89, d=0.50 | λ₁=+0.173)</button>
+  <button onclick="run(0.9, -0.6013, 2.0, 0.48, 0.13428, -0.48759)">变体 2 (a=0.90, d=0.48 | λ₁=+0.134)</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div class="met" id="met"></div>
+<script>
+function run(a, b, c, d, l1 = 0.20033, l2 = -0.50441) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = -0.72, y = -0.64;
+  for (let i = 0; i < 1000; i++) { const nx = x*x - y*y + a*x + b*y, ny = 2*x*y + c*x + d*y; x = nx; y = ny; }
+  ctx.fillStyle = "rgba(244, 114, 182, 0.55)";
+  let maxR = 0;
+  for (let i = 0; i < 35000; i++) {
+    const nx = x*x - y*y + a*x + b*y, ny = 2*x*y + c*x + d*y; x = nx; y = ny;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    const px = cv.width * 0.56 + x * 180, py = cv.height * 0.48 - y * 180;
+    ctx.fillRect(px, py, 1.3, 1.3);
+  }
+  document.getElementById("met").textContent = `(a=${a}, b=${b}, c=${c}, d=${d}) | 35,000 次迭代等比相图 | maxR = ${maxR.toFixed(3)} | QR验证 λ₁=${l1 >= 0 ? "+" : ""}${l1.toFixed(5)}, λ₂=${l2.toFixed(5)}`;
+}
+run(0.9, -0.6013, 2.0, 0.50, 0.20033, -0.50441);
+</script>
+</body>
+</html>

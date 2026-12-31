@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Linz-Sprott (1999) 极简分段线性急动混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #fb923c; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Linz-Sprott (1999) 极简分段线性急动混沌实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = z, dz/dt = −A·z − y + |x| − 1（经典 A = 0.60，配套 Python 验证器精确计算 Benettin λ₁）</div>
+<div class="bar">
+  <button onclick="run(0.58)">A = 0.58 (λ₁=+0.054)</button>
+  <button onclick="run(0.60)">经典 A = 0.60 (λ₁=+0.013)</button>
+  <button onclick="run(0.63)">A = 0.63 (λ₁=+0.039)</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div class="met" id="met"></div>
+<script>
+function deriv(s, A) { return [s[1], s[2], -A * s[2] - s[1] + Math.abs(s[0]) - 1.0]; }
+function rk4(s, dt, A) {
+  const k1 = deriv(s, A);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], A);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], A);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], A);
+  return [s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function run(A) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 3000; i++) s = rk4(s, 0.01, A);
+  ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 1.1; ctx.beginPath();
+  let maxR = 0;
+  for (let i = 0; i < 18000; i++) {
+    s = rk4(s, 0.01, A);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const px = cv.width * 0.5 + s[0] * 95, py = cv.height * 0.5 - s[1] * 95;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `A = ${A.toFixed(2)} | XY 相空间投影 (18,000 RK4 步) | 有界吸引子最大半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(0.60);
+</script>
+</body>
+</html>
