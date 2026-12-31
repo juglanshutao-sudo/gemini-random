@@ -1,126 +1,163 @@
+"""Edge-preserving denoising algorithms (V2 hardened & validated)."""
+from __future__ import annotations
+import math
 import numpy as np
-from scipy.ndimage import uniform_filter
 
 
-def make_phantom(n: int = 64, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-    """Generate a piecewise-smooth 2D phantom with sharp geometric edges and an edge mask."""
+def _validate_image(img: np.ndarray, name: str = "img") -> np.ndarray:
+    arr = np.asarray(img, dtype=np.float64)
+    if arr.ndim != 2 or arr.size == 0:
+        raise ValueError(f"{name} must be a non-empty 2D array")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError(f"{name} must contain only finite values")
+    return arr
+
+
+def _validate_pos_float(val: float, name: str) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return float(val)
+
+
+def _validate_pos_int(val: int, name: str) -> int:
+    if isinstance(val, bool) or not isinstance(val, int) or val < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return int(val)
+
+
+def make_phantom(n: int = 64, seed: int = 0) -> np.ndarray:
+    """Piecewise-smooth geometric phantom with seed-dependent layout & texture."""
+    n = _validate_pos_int(n, "n")
+    if n < 8:
+        raise ValueError("n must be >= 8")
+    rng = np.random.default_rng(int(seed))
     y, x = np.mgrid[0:n, 0:n] / float(n)
     img = np.full((n, n), 0.15, dtype=np.float64)
-    # Disk + rotated rectangle + smooth Gaussian hill inside disk
-    disk = ((x - 0.35) ** 2 + (y - 0.40) ** 2) <= 0.22 ** 2
-    img[disk] = 0.75 + 0.15 * np.sin(6.0 * (x[disk] - 0.35))
-    rect = (x >= 0.55) & (x <= 0.85) & (y >= 0.20) & (y <= 0.78)
-    img[rect] = 0.50
-    inner = ((x - 0.70) ** 2 + (y - 0.50) ** 2) <= 0.10 ** 2
-    img[inner] = 0.92
-    # True gradient magnitude mask for edge-preservation index
-    gx = np.abs(np.diff(img, axis=1, prepend=img[:, :1]))
-    gy = np.abs(np.diff(img, axis=0, prepend=img[:1, :]))
-    edge_mask = (gx + gy) > 0.08
-    return img, edge_mask
+    # Seed-perturbed square & disk so each seed evaluates a distinct instance
+    dx1, dy1 = rng.uniform(-0.04, 0.04, size=2)
+    dx2, dy2 = rng.uniform(-0.04, 0.04, size=2)
+    phase = rng.uniform(0.0, 2.0 * np.pi)
+    img[(x > 0.12 + dx1) & (x < 0.48 + dx1) & (y > 0.15 + dy1) & (y < 0.55 + dy1)] = 0.85
+    mask_c = (x - (0.70 + dx2)) ** 2 + (y - (0.65 + dy2)) ** 2 < 0.18 ** 2
+    img[mask_c] = 0.65
+    # Fine diagonal stripe texture in bottom-left
+    stripe_mask = (x > 0.10) & (x < 0.45) & (y > 0.65) & (y < 0.90)
+    img[stripe_mask] = 0.35 + 0.25 * np.sin(24.0 * (x[stripe_mask] + y[stripe_mask]) + phase)
+    # Thin bright bar
+    img[(np.abs(y - (0.28 + dy2 * 0.5)) < 0.025) & (x > 0.55) & (x < 0.92)] = 0.95
+    return np.clip(img, 0.0, 1.0)
 
 
-def psnr(clean: np.ndarray, est: np.ndarray) -> float:
-    mse = float(np.mean((clean - est) ** 2))
-    if mse <= 1e-15:
-        return 100.0
+def psnr(clean: np.ndarray, recon: np.ndarray) -> float:
+    c = _validate_image(clean, "clean")
+    r = _validate_image(recon, "recon")
+    if c.shape != r.shape:
+        raise ValueError(f"clean shape {c.shape} != recon shape {r.shape}")
+    mse = float(np.mean((c - r) ** 2))
+    if mse <= 1e-12:
+        return 60.0
     return float(10.0 * np.log10(1.0 / mse))
 
 
-def edge_preservation_index(clean: np.ndarray, est: np.ndarray, edge_mask: np.ndarray) -> float:
-    """Gradient magnitude retention ratio on true edges (1.0 = perfect, <1 = over-smoothed)."""
-    gx_c = np.diff(clean, axis=1, prepend=clean[:, :1])
-    gy_c = np.diff(clean, axis=0, prepend=clean[:1, :])
-    gx_e = np.diff(est, axis=1, prepend=est[:, :1])
-    gy_e = np.diff(est, axis=0, prepend=est[:1, :])
-    gc = np.hypot(gx_c, gy_c)[edge_mask]
-    ge = np.hypot(gx_e, gy_e)[edge_mask]
-    if gc.size == 0 or np.linalg.norm(gc) < 1e-12 or np.linalg.norm(ge) < 1e-12:
-        return 0.0
-    corr = float(np.dot(gc, ge) / (np.linalg.norm(gc) * np.linalg.norm(ge)))
-    ratio = float(min(np.mean(ge) / (np.mean(gc) + 1e-12), np.mean(gc) / (np.mean(ge) + 1e-12)))
-    return float(0.5 * (max(0.0, corr) + ratio))
+def edge_preservation_index(clean: np.ndarray, recon: np.ndarray) -> float:
+    c = _validate_image(clean, "clean")
+    r = _validate_image(recon, "recon")
+    if c.shape != r.shape:
+        raise ValueError(f"clean shape {c.shape} != recon shape {r.shape}")
+    gx_c, gy_c = np.diff(c, axis=1), np.diff(c, axis=0)
+    gx_r, gy_r = np.diff(r, axis=1), np.diff(r, axis=0)
+    g_c = np.concatenate([gx_c.ravel(), gy_c.ravel()])
+    g_r = np.concatenate([gx_r.ravel(), gy_r.ravel()])
+    num = float(np.dot(g_c, g_r))
+    den = float(np.linalg.norm(g_c) * np.linalg.norm(g_r) + 1e-12)
+    return float(np.clip(num / den, 0.0, 1.0))
 
 
-def bilateral_filter(img: np.ndarray, radius: int = 3, sigma_s: float = 2.0, sigma_r: float = 0.18) -> np.ndarray:
-    img = np.asarray(img, dtype=np.float64)
-    if img.ndim != 2 or radius < 1 or sigma_s <= 0 or sigma_r <= 0:
-        raise ValueError("Invalid bilateral filter parameters")
-    pad = np.pad(img, radius, mode="reflect")
-    h, w = img.shape
-    num = np.zeros_like(img)
-    den = np.zeros_like(img)
-    inv_2s2 = 0.5 / (sigma_s * sigma_s)
-    inv_2r2 = 0.5 / (sigma_r * sigma_r)
+def bilateral_filter(img: np.ndarray, radius: int = 3, sigma_s: float = 2.0, sigma_r: float = 0.15) -> np.ndarray:
+    arr = _validate_image(img)
+    radius = _validate_pos_int(radius, "radius")
+    sigma_s = _validate_pos_float(sigma_s, "sigma_s")
+    sigma_r = _validate_pos_float(sigma_r, "sigma_r")
+    h, w = arr.shape
+    pad = np.pad(arr, radius, mode="reflect")
+    num = np.zeros_like(arr)
+    den = np.zeros_like(arr)
+    inv_2ss = 1.0 / (2.0 * sigma_s * sigma_s)
+    inv_2sr = 1.0 / (2.0 * sigma_r * sigma_r)
     for dy in range(-radius, radius + 1):
         for dx in range(-radius, radius + 1):
-            ws = np.exp(-(dx * dx + dy * dy) * inv_2s2)
-            patch = pad[radius + dy : radius + dy + h, radius + dx : radius + dx + w]
-            diff = patch - img
-            wt = ws * np.exp(-(diff * diff) * inv_2r2)
-            num += wt * patch
+            ws = math.exp(-(dx * dx + dy * dy) * inv_2ss)
+            shifted = pad[radius + dy : radius + dy + h, radius + dx : radius + dx + w]
+            wr = np.exp(-((shifted - arr) ** 2) * inv_2sr)
+            wt = ws * wr
+            num += wt * shifted
             den += wt
     return num / np.maximum(den, 1e-12)
 
 
-def perona_malik_diffusion(img: np.ndarray, n_iter: int = 12, kappa: float = 0.15, gamma: float = 0.18) -> np.ndarray:
-    u = np.asarray(img, dtype=np.float64).copy()
-    if u.ndim != 2 or n_iter < 1 or kappa <= 0 or not (0 < gamma <= 0.25):
-        raise ValueError("Invalid Perona-Malik parameters")
+def perona_malik_diffusion(img: np.ndarray, n_iter: int = 12, kappa: float = 0.12, gamma: float = 0.2) -> np.ndarray:
+    arr = _validate_image(img)
+    n_iter = _validate_pos_int(n_iter, "n_iter")
+    kappa = _validate_pos_float(kappa, "kappa")
+    gamma = _validate_pos_float(gamma, "gamma")
+    if gamma > 0.25:
+        raise ValueError("gamma must be <= 0.25 for 2D explicit stability")
+    u = arr.copy()
     inv_k2 = 1.0 / (kappa * kappa)
     for _ in range(n_iter):
-        dN = np.zeros_like(u); dN[1:, :] = u[:-1, :] - u[1:, :]
-        dS = np.zeros_like(u); dS[:-1, :] = u[1:, :] - u[:-1, :]
-        dW = np.zeros_like(u); dW[:, 1:] = u[:, :-1] - u[:, 1:]
-        dE = np.zeros_like(u); dE[:, :-1] = u[:, 1:] - u[:, :-1]
-        cN = 1.0 / (1.0 + dN * dN * inv_k2)
-        cS = 1.0 / (1.0 + dS * dS * inv_k2)
-        cW = 1.0 / (1.0 + dW * dW * inv_k2)
-        cE = 1.0 / (1.0 + dE * dE * inv_k2)
-        u += gamma * (cN * dN + cS * dS + cW * dW + cE * dE)
+        p = np.pad(u, 1, mode="edge")
+        dN = p[:-2, 1:-1] - u
+        dS = p[2:, 1:-1] - u
+        dW = p[1:-1, :-2] - u
+        dE = p[1:-1, 2:] - u
+        cN = 1.0 / (1.0 + (dN * dN) * inv_k2)
+        cS = 1.0 / (1.0 + (dS * dS) * inv_k2)
+        cW = 1.0 / (1.0 + (dW * dW) * inv_k2)
+        cE = 1.0 / (1.0 + (dE * dE) * inv_k2)
+        u = u + gamma * (cN * dN + cS * dS + cW * dW + cE * dE)
     return u
 
 
-def guided_filter(img: np.ndarray, radius: int = 3, eps: float = 0.025) -> np.ndarray:
-    I = np.asarray(img, dtype=np.float64)
-    if I.ndim != 2 or radius < 1 or eps <= 0:
-        raise ValueError("Invalid guided filter parameters")
-    size = 2 * radius + 1
-    mean_I = uniform_filter(I, size=size, mode="reflect")
-    corr_I = uniform_filter(I * I, size=size, mode="reflect")
-    var_I = np.maximum(corr_I - mean_I * mean_I, 0.0)
+def _box_mean(img: np.ndarray, r: int) -> np.ndarray:
+    h, w = img.shape
+    p = np.pad(img, r, mode="reflect")
+    cs = np.cumsum(np.pad(p, ((1, 0), (0, 0)), mode="constant"), axis=0)
+    vert = cs[2 * r + 1 :, :] - cs[: -(2 * r + 1), :]
+    cs2 = np.cumsum(np.pad(vert, ((0, 0), (1, 0)), mode="constant"), axis=1)
+    horiz = cs2[:, 2 * r + 1 :] - cs2[:, : -(2 * r + 1)]
+    return horiz / float((2 * r + 1) ** 2)
+
+
+def guided_filter(img: np.ndarray, radius: int = 3, eps: float = 0.015) -> np.ndarray:
+    arr = _validate_image(img)
+    radius = _validate_pos_int(radius, "radius")
+    eps = _validate_pos_float(eps, "eps")
+    mean_I = _box_mean(arr, radius)
+    mean_II = _box_mean(arr * arr, radius)
+    var_I = np.maximum(mean_II - mean_I * mean_I, 0.0)
     a = var_I / (var_I + eps)
     b = mean_I - a * mean_I
-    mean_a = uniform_filter(a, size=size, mode="reflect")
-    mean_b = uniform_filter(b, size=size, mode="reflect")
-    return mean_a * I + mean_b
+    mean_a = _box_mean(a, radius)
+    mean_b = _box_mean(b, radius)
+    return mean_a * arr + mean_b
 
 
-def nlm_filter(img: np.ndarray, patch_radius: int = 1, search_radius: int = 4, h_param: float = 0.14) -> np.ndarray:
-    """Vectorized 2D Non-Local Means using integral/box patch distances."""
-    I = np.asarray(img, dtype=np.float64)
-    if I.ndim != 2 or patch_radius < 1 or search_radius < 1 or h_param <= 0:
-        raise ValueError("Invalid NLM parameters")
-    h, w = I.shape
-    pad_I = np.pad(I, search_radius, mode="reflect")
-    psize = 2 * patch_radius + 1
+def nlm_filter(img: np.ndarray, search_radius: int = 4, patch_radius: int = 1, h_param: float = 0.12) -> np.ndarray:
+    arr = _validate_image(img)
+    search_radius = _validate_pos_int(search_radius, "search_radius")
+    patch_radius = _validate_pos_int(patch_radius, "patch_radius")
+    h_param = _validate_pos_float(h_param, "h_param")
+    H, W = arr.shape
+    pad = np.pad(arr, search_radius, mode="reflect")
+    num = np.zeros_like(arr)
+    den = np.zeros_like(arr)
     inv_h2 = 1.0 / (h_param * h_param)
-    num = np.zeros_like(I)
-    den = np.zeros_like(I)
-    max_w = np.zeros_like(I)
     for dy in range(-search_radius, search_radius + 1):
         for dx in range(-search_radius, search_radius + 1):
-            if dx == 0 and dy == 0:
-                continue
-            shifted = pad_I[search_radius + dy : search_radius + dy + h, search_radius + dx : search_radius + dx + w]
-            sq_diff = (I - shifted) ** 2
-            patch_dist = uniform_filter(sq_diff, size=psize, mode="reflect")
-            wt = np.exp(-patch_dist * inv_h2)
-            num += wt * shifted
-            den += wt
-            max_w = np.maximum(max_w, wt)
-    # Center pixel gets max neighbor weight (Buades et al. 2005)
-    c_w = np.maximum(max_w, 1e-6)
-    num += c_w * I
-    den += c_w
+            shifted = pad[search_radius + dy : search_radius + dy + H, search_radius + dx : search_radius + dx + W]
+            diff2 = (arr - shifted) ** 2
+            patch_dist = _box_mean(diff2, patch_radius)
+            w = np.exp(-patch_dist * inv_h2)
+            num += w * shifted
+            den += w
     return num / np.maximum(den, 1e-12)

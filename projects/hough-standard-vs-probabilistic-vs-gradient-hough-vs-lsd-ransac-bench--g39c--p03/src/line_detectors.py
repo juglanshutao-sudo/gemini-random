@@ -1,174 +1,307 @@
+"""2D Line Detection: Standard Hough, Progressive Randomized Hough, PCA-Gradient Hough, Sequential RANSAC (V2)."""
+from __future__ import annotations
+import math
 import numpy as np
 
 
-def generate_line_scene(n_lines: int = 4, pts_per_line: int = 80, outlier_ratio: float = 0.3,
-                        noise_std: float = 0.8, size: float = 100.0, seed: int = 0):
-    """Generate 2D edge points with normal orientations along K ground-truth lines plus uniform outliers."""
-    rng = np.random.default_rng(seed)
-    gt_lines = []
-    pts = []
-    normals = []
-    # Well-separated angles and offsets
-    base_thetas = np.linspace(0.15, np.pi - 0.15, n_lines, endpoint=False)
-    for i in range(n_lines):
-        th = float(base_thetas[i] + rng.uniform(-0.08, 0.08))
-        rho = float(rng.uniform(-0.32 * size, 0.32 * size))
-        gt_lines.append((rho, th))
-        # Points along line: x cos th + y sin th = rho
-        t = rng.uniform(-0.45 * size, 0.45 * size, size=pts_per_line)
-        x = rho * np.cos(th) - t * np.sin(th) + rng.normal(0.0, noise_std, size=pts_per_line)
-        y = rho * np.sin(th) + t * np.cos(th) + rng.normal(0.0, noise_std, size=pts_per_line)
-        pts.append(np.column_stack([x, y]))
-        # Noisy edge normal orientation
-        n_th = th + rng.normal(0.0, 0.06, size=pts_per_line)
-        normals.append(n_th)
-    inliers = np.vstack(pts)
-    inlier_norms = np.concatenate(normals)
-    n_out = int(len(inliers) * outlier_ratio / max(1e-6, 1.0 - outlier_ratio))
+def canonicalize_line(theta: float, rho: float) -> tuple[float, float]:
+    """Canonicalize (theta, rho) so theta in [0, pi) with consistent normal orientation."""
+    th = float(theta) % (2.0 * math.pi)
+    rh = float(rho)
+    if th >= math.pi:
+        th -= math.pi
+        rh = -rh
+    # Guard floating-point wrap right at pi -> 0
+    if abs(th - math.pi) < 1e-12:
+        th = 0.0
+        rh = -rh
+    return th, rh
+
+
+def make_line_scene(
+    n_lines: int = 5,
+    pts_per_line: int = 40,
+    noise_sigma: float = 0.02,
+    outlier_ratio: float = 0.3,
+    seed: int = 0,
+) -> tuple[np.ndarray, list[tuple[float, float]]]:
+    if isinstance(n_lines, bool) or not isinstance(n_lines, int) or n_lines < 1:
+        raise ValueError("n_lines must be int >= 1")
+    if not (0.0 <= outlier_ratio < 1.0):
+        raise ValueError("outlier_ratio must be in [0, 1)")
+    if noise_sigma < 0.0 or not math.isfinite(noise_sigma):
+        raise ValueError("noise_sigma must be finite >= 0")
+    rng = np.random.default_rng(int(seed))
+    gt_lines: list[tuple[float, float]] = []
+    pts_list = []
+    for k in range(n_lines):
+        th = float((k + 0.5) * math.pi / n_lines + rng.uniform(-0.08, 0.08))
+        rh = float(rng.uniform(-0.65, 0.65))
+        th, rh = canonicalize_line(th, rh)
+        gt_lines.append((th, rh))
+        ct, st = math.cos(th), math.sin(th)
+        ts = rng.uniform(-0.85, 0.85, size=pts_per_line)
+        xs = rh * ct - ts * st + rng.normal(0.0, noise_sigma, size=pts_per_line)
+        ys = rh * st + ts * ct + rng.normal(0.0, noise_sigma, size=pts_per_line)
+        pts_list.append(np.column_stack([xs, ys]))
+    inliers = np.vstack(pts_list)
+    n_out = int(round(len(inliers) * outlier_ratio / max(1e-9, 1.0 - outlier_ratio)))
     if n_out > 0:
-        out_pts = rng.uniform(-0.5 * size, 0.5 * size, size=(n_out, 2))
-        out_norms = rng.uniform(0.0, np.pi, size=n_out)
-        all_pts = np.vstack([inliers, out_pts])
-        all_norms = np.concatenate([inlier_norms, out_norms])
+        outliers = rng.uniform(-1.1, 1.1, size=(n_out, 2))
+        pts = np.vstack([inliers, outliers])
     else:
-        all_pts, all_norms = inliers, inlier_norms
-    perm = rng.permutation(len(all_pts))
-    return all_pts[perm], all_norms[perm], gt_lines
+        pts = inliers
+    return pts, gt_lines
 
 
-def _extract_peaks(acc: np.ndarray, rhos: np.ndarray, thetas: np.ndarray, k: int,
-                   nms_rho: int = 4, nms_th: int = 4) -> list[tuple[float, float]]:
+def _extract_peaks_periodic(
+    acc: np.ndarray,
+    thetas: np.ndarray,
+    rhos: np.ndarray,
+    top_k: int = 5,
+    nms_t: int = 5,
+    nms_r: int = 5,
+) -> list[tuple[float, float]]:
+    """Greedy peak extraction with periodic wrap across theta=0/pi (reflecting rho -> -rho)."""
     work = acc.copy()
-    peaks = []
-    nr, nt = work.shape
-    for _ in range(k):
+    nt, nr = work.shape
+    peaks: list[tuple[float, float]] = []
+    for _ in range(top_k):
         idx = int(np.argmax(work))
         if work.flat[idx] <= 0:
             break
-        ri, ti = divmod(idx, nt)
-        peaks.append((float(rhos[ri]), float(thetas[ti])))
-        r0, r1 = max(0, ri - nms_rho), min(nr, ri + nms_rho + 1)
-        t0, t1 = max(0, ti - nms_th), min(nt, ti + nms_th + 1)
-        work[r0:r1, t0:t1] = 0
+        ti, ri = divmod(idx, nr)
+        peaks.append(canonicalize_line(float(thetas[ti]), float(rhos[ri])))
+        for dt in range(-nms_t, nms_t + 1):
+            t2 = ti + dt
+            if 0 <= t2 < nt:
+                r_center = ri
+            else:
+                # Wrap across theta=0/pi boundary: rho flips sign -> index nr - 1 - ri
+                t2 = t2 % nt
+                r_center = (nr - 1) - ri
+            r0 = max(0, r_center - nms_r)
+            r1 = min(nr, r_center + nms_r + 1)
+            work[t2, r0:r1] = 0.0
     return peaks
 
 
-def standard_hough(pts: np.ndarray, k: int, n_theta: int = 180, n_rho: int = 160, rho_max: float = 80.0):
-    thetas = np.linspace(0.0, np.pi, n_theta, endpoint=False)
+def standard_hough(
+    pts: np.ndarray,
+    n_theta: int = 90,
+    n_rho: int = 90,
+    rho_max: float = 1.6,
+    top_k: int = 5,
+) -> list[tuple[float, float]]:
+    if rho_max <= 0.0 or n_rho < 2 or n_theta < 2:
+        raise ValueError("invalid Hough grid parameters")
+    thetas = np.linspace(0.0, math.pi, n_theta, endpoint=False)
     rhos = np.linspace(-rho_max, rho_max, n_rho)
     cos_t, sin_t = np.cos(thetas), np.sin(thetas)
-    # Vectorized voting: (N, n_theta)
+    # Vectorized voting
     r_vals = pts[:, 0:1] * cos_t[None, :] + pts[:, 1:2] * sin_t[None, :]
-    r_idx = np.rint((r_vals + rho_max) * ((n_rho - 1) / (2.0 * rho_max))).astype(np.int64)
-    acc = np.zeros((n_rho, n_theta), dtype=np.int32)
+    r_idx = np.rint((r_vals + rho_max) * (n_rho - 1) / (2.0 * rho_max)).astype(int)
     valid = (r_idx >= 0) & (r_idx < n_rho)
-    cols = np.broadcast_to(np.arange(n_theta)[None, :], r_idx.shape)
-    np.add.at(acc, (r_idx[valid], cols[valid]), 1)
-    return _extract_peaks(acc, rhos, thetas, k)
+    acc = np.zeros((n_theta, n_rho), dtype=np.float64)
+    for ti in range(n_theta):
+        v = valid[:, ti]
+        if np.any(v):
+            np.add.at(acc[ti], r_idx[v, ti], 1.0)
+    return _extract_peaks_periodic(acc, thetas, rhos, top_k=top_k)
 
 
-def probabilistic_hough(pts: np.ndarray, k: int, sample_frac: float = 0.35, n_theta: int = 180,
-                        n_rho: int = 160, rho_max: float = 80.0, seed: int = 0):
-    rng = np.random.default_rng(seed)
-    m = max(k * 6, int(len(pts) * sample_frac))
-    idx = rng.choice(len(pts), size=min(m, len(pts)), replace=False)
-    return standard_hough(pts[idx], k, n_theta=n_theta, n_rho=n_rho, rho_max=rho_max)
-
-
-def gradient_hough(pts: np.ndarray, normals: np.ndarray, k: int, n_theta: int = 180,
-                   n_rho: int = 160, rho_max: float = 80.0, half_win: int = 3):
-    """Gradient-guided Hough: each point votes only within +-half_win bins of its edge normal."""
-    thetas = np.linspace(0.0, np.pi, n_theta, endpoint=False)
+def progressive_probabilistic_hough(
+    pts: np.ndarray,
+    n_theta: int = 90,
+    n_rho: int = 90,
+    rho_max: float = 1.6,
+    top_k: int = 5,
+    pair_samples: int = 1200,
+    inlier_thresh: float = 0.045,
+    seed: int = 0,
+) -> list[tuple[float, float]]:
+    """Randomized Pair-Voting Hough (RHT-style): sample point pairs, vote their exact line, peel inliers."""
+    if rho_max <= 0.0 or n_rho < 2 or n_theta < 2:
+        raise ValueError("invalid Hough grid parameters")
+    rng = np.random.default_rng(int(seed))
+    remaining = pts.copy()
+    detected: list[tuple[float, float]] = []
+    thetas = np.linspace(0.0, math.pi, n_theta, endpoint=False)
     rhos = np.linspace(-rho_max, rho_max, n_rho)
-    acc = np.zeros((n_rho, n_theta), dtype=np.int32)
-    t_center = np.rint((normals % np.pi) * (n_theta / np.pi)).astype(np.int64) % n_theta
-    offsets = np.arange(-half_win, half_win + 1)
-    t_idx = (t_center[:, None] + offsets[None, :]) % n_theta
-    cos_t = np.cos(thetas[t_idx])
-    sin_t = np.sin(thetas[t_idx])
-    r_vals = pts[:, 0:1] * cos_t + pts[:, 1:2] * sin_t
-    r_idx = np.rint((r_vals + rho_max) * ((n_rho - 1) / (2.0 * rho_max))).astype(np.int64)
-    valid = (r_idx >= 0) & (r_idx < n_rho)
-    np.add.at(acc, (r_idx[valid], t_idx[valid]), 1)
-    return _extract_peaks(acc, rhos, thetas, k)
-
-
-def sequential_ransac(pts: np.ndarray, k: int, inlier_thresh: float = 2.2,
-                      n_trials: int = 180, seed: int = 0):
-    """Sequential Multi-Line RANSAC with least-squares TLS refitting."""
-    rng = np.random.default_rng(seed)
-    rem = pts.copy()
-    found = []
-    for _ in range(k):
-        n = len(rem)
-        if n < 6:
+    for _ in range(top_k):
+        m = len(remaining)
+        if m < 6:
             break
-        i1 = rng.integers(0, n, size=n_trials)
-        i2 = rng.integers(0, n, size=n_trials)
-        diff = rem[i2] - rem[i1]
-        norm = np.hypot(diff[:, 0], diff[:, 1])
-        ok = norm > 1e-6
+        n_pairs = min(pair_samples, m * (m - 1) // 2)
+        i1 = rng.integers(0, m, size=n_pairs)
+        i2 = (i1 + rng.integers(1, m, size=n_pairs)) % m
+        diff = remaining[i2] - remaining[i1]
+        dnorm = np.hypot(diff[:, 0], diff[:, 1])
+        ok = dnorm > 0.08
         if not np.any(ok):
             break
-        # Normal vector (-dy, dx) / norm
-        nx = -diff[ok, 1] / norm[ok]
-        ny = diff[ok, 0] / norm[ok]
-        # Canonicalize angle to [0, pi)
-        flip = ny < 0
-        nx = np.where(flip, -nx, nx)
-        ny = np.where(flip, -ny, ny)
-        rho = rem[i1[ok], 0] * nx + rem[i1[ok], 1] * ny
-        # Count inliers for all trials via matrix multiply
-        dists = np.abs(rem @ np.vstack([nx, ny]) - rho[None, :])
-        counts = np.sum(dists <= inlier_thresh, axis=0)
-        best = int(np.argmax(counts))
-        if counts[best] < 5:
+        nx = -diff[ok, 1] / dnorm[ok]
+        ny = diff[ok, 0] / dnorm[ok]
+        th = np.arctan2(ny, nx) % (2.0 * math.pi)
+        rh = remaining[i1[ok], 0] * nx + remaining[i1[ok], 1] * ny
+        flip = th >= math.pi
+        th = np.where(flip, th - math.pi, th)
+        rh = np.where(flip, -rh, rh)
+        ti = np.clip((th / math.pi * n_theta).astype(int), 0, n_theta - 1)
+        ri = np.rint((rh + rho_max) * (n_rho - 1) / (2.0 * rho_max)).astype(int)
+        v = (ri >= 0) & (ri < n_rho)
+        if not np.any(v):
             break
-        inlier_mask = dists[:, best] <= inlier_thresh
-        inliers = rem[inlier_mask]
-        # PCA / TLS refit on inliers
-        mu = np.mean(inliers, axis=0)
-        centered = inliers - mu
-        _, _, vt = np.linalg.svd(centered, full_matrices=False)
-        nvec = vt[-1]
-        if nvec[1] < 0 or (nvec[1] == 0 and nvec[0] < 0):
-            nvec = -nvec
-        th = float(np.arctan2(nvec[1], nvec[0]) % np.pi)
+        acc = np.zeros((n_theta, n_rho), dtype=np.float64)
+        np.add.at(acc, (ti[v], ri[v]), 1.0)
+        best = _extract_peaks_periodic(acc, thetas, rhos, top_k=1)
+        if not best:
+            break
+        bth, brh = best[0]
+        # Refine on inliers & peel
+        dist = np.abs(remaining[:, 0] * math.cos(bth) + remaining[:, 1] * math.sin(bth) - brh)
+        inl = dist < inlier_thresh
+        if int(np.sum(inl)) >= 4:
+            sub = remaining[inl]
+            mu = sub.mean(axis=0)
+            _, _, vt = np.linalg.svd(sub - mu, full_matrices=False)
+            nvec = np.array([-vt[0, 1], vt[0, 0]])
+            th_r, rh_r = canonicalize_line(math.atan2(nvec[1], nvec[0]), float(np.dot(mu, nvec)))
+            detected.append((th_r, rh_r))
+            remaining = remaining[~inl]
+        else:
+            detected.append((bth, brh))
+            break
+    return detected
+
+
+def estimate_local_normals_pca(pts: np.ndarray, k: int = 8) -> np.ndarray:
+    """Estimate noisy point normals via local k-NN PCA (no oracle ground truth)."""
+    n = len(pts)
+    k_eff = min(max(3, k), n)
+    d2 = np.sum((pts[:, None, :] - pts[None, :, :]) ** 2, axis=2)
+    nbrs = np.argpartition(d2, k_eff - 1, axis=1)[:, :k_eff]
+    normals = np.zeros(n, dtype=np.float64)
+    for i in range(n):
+        sub = pts[nbrs[i]]
+        c = sub - sub.mean(axis=0)
+        cov = c.T @ c
+        evals, evecs = np.linalg.eigh(cov)
+        # Smallest eigenvector is local normal
+        nv = evecs[:, 0]
+        normals[i] = math.atan2(nv[1], nv[0]) % math.pi
+    return normals
+
+
+def gradient_hough(
+    pts: np.ndarray,
+    n_theta: int = 90,
+    n_rho: int = 90,
+    rho_max: float = 1.6,
+    top_k: int = 5,
+    angle_window: int = 3,
+) -> list[tuple[float, float]]:
+    """Gradient-guided Hough using local k-NN PCA normals estimated solely from noisy edge points."""
+    if rho_max <= 0.0 or n_rho < 2 or n_theta < 2:
+        raise ValueError("invalid Hough grid parameters")
+    est_normals = estimate_local_normals_pca(pts, k=8)
+    thetas = np.linspace(0.0, math.pi, n_theta, endpoint=False)
+    rhos = np.linspace(-rho_max, rho_max, n_rho)
+    acc = np.zeros((n_theta, n_rho), dtype=np.float64)
+    base_ti = np.rint(est_normals / math.pi * n_theta).astype(int) % n_theta
+    for dt in range(-angle_window, angle_window + 1):
+        ti = (base_ti + dt) % n_theta
+        ct = np.cos(thetas[ti])
+        st = np.sin(thetas[ti])
+        r_val = pts[:, 0] * ct + pts[:, 1] * st
+        ri = np.rint((r_val + rho_max) * (n_rho - 1) / (2.0 * rho_max)).astype(int)
+        v = (ri >= 0) & (ri < n_rho)
+        np.add.at(acc, (ti[v], ri[v]), 1.0)
+    return _extract_peaks_periodic(acc, thetas, rhos, top_k=top_k)
+
+
+def sequential_ransac(
+    pts: np.ndarray,
+    top_k: int = 5,
+    n_iter: int = 180,
+    inlier_thresh: float = 0.045,
+    seed: int = 0,
+) -> list[tuple[float, float]]:
+    """Sequential RANSAC with SVD refit and sign-safe canonicalization (fixes R2 P0 wrap bug)."""
+    rng = np.random.default_rng(int(seed))
+    remaining = pts.copy()
+    lines: list[tuple[float, float]] = []
+    for _ in range(top_k):
+        m = len(remaining)
+        if m < 4:
+            break
+        best_inliers = None
+        best_cnt = 0
+        for _ in range(n_iter):
+            i, j = rng.choice(m, size=2, replace=False)
+            d = remaining[j] - remaining[i]
+            dn = float(np.hypot(d[0], d[1]))
+            if dn < 1e-6:
+                continue
+            nvec = np.array([-d[1] / dn, d[0] / dn])
+            rh = float(np.dot(remaining[i], nvec))
+            dist = np.abs(remaining @ nvec - rh)
+            inl = dist < inlier_thresh
+            cnt = int(np.sum(inl))
+            if cnt > best_cnt:
+                best_cnt = cnt
+                best_inliers = inl
+        if best_inliers is None or best_cnt < 4:
+            break
+        sub = remaining[best_inliers]
+        mu = sub.mean(axis=0)
+        _, _, vt = np.linalg.svd(sub - mu, full_matrices=False)
+        nvec = np.array([-vt[0, 1], vt[0, 0]])
+        th = math.atan2(nvec[1], nvec[0])
         rh = float(np.dot(mu, nvec))
-        found.append((rh, th))
-        rem = rem[~inlier_mask]
-    return found
+        th, rh = canonicalize_line(th, rh)
+        # Re-verify projection with canonical normal vector so rho sign is exact at theta=0
+        cvec = np.array([math.cos(th), math.sin(th)])
+        rh = float(np.dot(mu, cvec))
+        lines.append((th, rh))
+        remaining = remaining[~best_inliers]
+    return lines
 
 
-def match_lines_f1(gt: list[tuple[float, float]], est: list[tuple[float, float]],
-                   rho_tol: float = 4.0, theta_tol_deg: float = 5.0) -> tuple[float, float]:
-    """Greedy bipartite matching returning (F1, mean angular error in degrees)."""
-    if not gt or not est:
-        return 0.0, 90.0
+def evaluate_lines(
+    gt: list[tuple[float, float]],
+    pred: list[tuple[float, float]],
+    th_tol: float = 0.08,
+    rho_tol: float = 0.07,
+) -> tuple[float, float]:
+    """Return (F1 score, mean angular error in rad of matched lines)."""
+    if not pred:
+        return 0.0, float("nan")
     used = set()
-    matched = 0
-    ang_errs = []
-    for gr, gt_th in gt:
-        best_j, best_cost, best_ang = -1, 1e9, 90.0
-        for j, (er, et) in enumerate(est):
+    errs = []
+    tp = 0
+    for gth, grh in gt:
+        best_j, best_e = None, 1e9
+        for j, (pth, prh) in enumerate(pred):
             if j in used:
                 continue
-            dth = abs(gt_th - et)
-            if dth > np.pi / 2.0:
-                dth = np.pi - dth
-                dr = abs(gr + er)
+            # Account for periodic wrap across theta=0/pi with rho -> -rho
+            d1_th = abs(gth - pth)
+            d1_rh = abs(grh - prh)
+            d2_th = math.pi - d1_th
+            d2_rh = abs(grh + prh)
+            if d1_th <= d2_th:
+                dth, drh = d1_th, d1_rh
             else:
-                dr = abs(gr - er)
-            deg = float(np.rad2deg(dth))
-            if dr <= rho_tol and deg <= theta_tol_deg:
-                cost = dr + deg
-                if cost < best_cost:
-                    best_cost, best_j, best_ang = cost, j, deg
-        if best_j >= 0:
+                dth, drh = d2_th, d2_rh
+            if dth <= th_tol and drh <= rho_tol and dth < best_e:
+                best_e = dth
+                best_j = j
+        if best_j is not None:
             used.add(best_j)
-            matched += 1
-            ang_errs.append(best_ang)
-    prec = matched / len(est)
-    rec = matched / len(gt)
-    f1 = 2 * prec * rec / (prec + rec) if (prec + rec) > 0 else 0.0
-    return float(f1), float(np.mean(ang_errs)) if ang_errs else 90.0
+            tp += 1
+            errs.append(best_e)
+    prec = tp / float(len(pred))
+    rec = tp / float(len(gt))
+    f1 = 2.0 * prec * rec / (prec + rec) if (prec + rec) > 0 else 0.0
+    return f1, (float(np.mean(errs)) if errs else float("nan"))

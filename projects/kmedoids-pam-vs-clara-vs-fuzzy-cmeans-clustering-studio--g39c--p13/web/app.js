@@ -1,104 +1,136 @@
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const algoSel = document.getElementById("algo");
-const infoEl = document.getElementById("info");
-const colors = ["#38bdf8", "#f472b6", "#34d399", "#fbbf24"];
-let pts = [];
+(() => {
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  const algoEl = document.getElementById("algo");
+  const mEl = document.getElementById("mval");
+  const colors = ["#38bdf8", "#f472b6", "#4ade80", "#facc15"];
+  const pts = [];
 
-function genPoints() {
-  pts = [];
-  const centers = [[160, 140], [430, 130], [300, 310]];
-  for (const [cx, cy] of centers) {
-    for (let i = 0; i < 32; i++) {
-      pts.push([cx + (Math.random() - 0.5) * 110, cy + (Math.random() - 0.5) * 110]);
-    }
-  }
-}
-
-function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
-
-function runPAM(data, k) {
-  let meds = [0, Math.floor(data.length / 3), Math.floor((2 * data.length) / 3)];
-  let labels = new Array(data.length).fill(0);
-  for (let it = 0; it < 20; it++) {
-    for (let i = 0; i < data.length; i++) {
-      let best = 0, bd = Infinity;
-      for (let c = 0; c < k; c++) { const d = dist(data[i], data[meds[c]]); if (d < bd) { bd = d; best = c; } }
-      labels[i] = best;
-    }
-    let changed = false;
-    for (let c = 0; c < k; c++) {
-      const members = [];
-      for (let i = 0; i < data.length; i++) if (labels[i] === c) members.push(i);
-      if (!members.length) continue;
-      let bestM = meds[c], bestS = Infinity;
-      for (const cand of members) {
-        let s = 0;
-        for (const o of members) s += dist(data[cand], data[o]);
-        if (s < bestS) { bestS = s; bestM = cand; }
+  function genPoints() {
+    pts.length = 0;
+    const centers = [[160, 150], [420, 160], [290, 340]];
+    let s = 42;
+    const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    for (const [cx, cy] of centers) {
+      for (let i = 0; i < 32; i++) {
+        const a = rand() * 2 * Math.PI;
+        const r = Math.sqrt(-2 * Math.log(Math.max(rand(), 1e-6))) * 34;
+        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
       }
-      if (bestM !== meds[c]) { meds[c] = bestM; changed = true; }
-    }
-    if (!changed) break;
-  }
-  return { labels, centers: meds.map((i) => data[i]) };
-}
-
-function runFCM(data, k) {
-  const n = data.length;
-  let U = Array.from({ length: n }, () => {
-    const r = Array.from({ length: k }, () => Math.random() + 0.1);
-    const s = r.reduce((a, b) => a + b, 0);
-    return r.map((v) => v / s);
-  });
-  let centers = Array.from({ length: k }, () => [0, 0]);
-  for (let it = 0; it < 30; it++) {
-    for (let c = 0; c < k; c++) {
-      let sx = 0, sy = 0, sw = 0;
-      for (let i = 0; i < n; i++) { const w = U[i][c] * U[i][c]; sx += w * data[i][0]; sy += w * data[i][1]; sw += w; }
-      centers[c] = [sx / (sw || 1), sy / (sw || 1)];
-    }
-    for (let i = 0; i < n; i++) {
-      const inv = centers.map((ctr) => 1 / Math.max(1e-6, dist(data[i], ctr) ** 2));
-      const s = inv.reduce((a, b) => a + b, 0);
-      U[i] = inv.map((v) => v / s);
     }
   }
-  const labels = U.map((row) => row.indexOf(Math.max(...row)));
-  return { labels, centers };
-}
 
-function render() {
-  ctx.fillStyle = "#020617";
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  const algo = algoSel.value;
-  let res;
-  if (algo === "pam") res = runPAM(pts, 3);
-  else if (algo === "clara") {
-    const sub = pts.slice(0, 36);
-    const subRes = runPAM(sub, 3);
-    const labels = pts.map((p) => {
-      let b = 0, bd = Infinity;
-      subRes.centers.forEach((c, idx) => { const d = dist(p, c); if (d < bd) { bd = d; b = idx; } });
-      return b;
+  function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]); }
+
+  function runPAM(data, k) {
+    const n = data.length;
+    const meds = [];
+    for (let i = 0; i < k; i++) meds.push(Math.floor((i * n) / k));
+    const assign = (ms) => data.map((p) => {
+      let bi = 0, bd = 1e9;
+      for (let j = 0; j < ms.length; j++) { const d = dist(p, data[ms[j]]); if (d < bd) { bd = d; bi = j; } }
+      return [bi, bd];
     });
-    res = { labels, centers: subRes.centers };
-  } else res = runFCM(pts, 3);
+    for (let it = 0; it < 12; it++) {
+      let cur = assign(meds).reduce((a, b) => a + b[1], 0);
+      let imp = false;
+      for (let j = 0; j < k; j++) {
+        for (let c = 0; c < n; c++) {
+          if (meds.includes(c)) continue;
+          const tr = meds.slice(); tr[j] = c;
+          const cost = assign(tr).reduce((a, b) => a + b[1], 0);
+          if (cost + 1e-6 < cur) { meds[j] = c; cur = cost; imp = true; }
+        }
+      }
+      if (!imp) break;
+    }
+    return { centers: meds.map((i) => data[i]), labels: assign(meds).map((x) => x[0]) };
+  }
 
-  pts.forEach((p, i) => {
-    ctx.fillStyle = colors[res.labels[i] % colors.length];
-    ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2); ctx.fill();
-  });
-  res.centers.forEach((c, idx) => {
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 2.5;
-    ctx.fillStyle = colors[idx % colors.length];
-    ctx.beginPath(); ctx.arc(c[0], c[1], 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  });
-  infoEl.textContent = `Algorithm: ${algo.toUpperCase()} · ${pts.length} points · 3 clusters`;
-}
+  function runCLARA(data, k, sampleSize = 36, nDraws = 5) {
+    // Fisher-Yates random sampling across nDraws, picking lowest full-dataset cost (R5 P0 fix)
+    let seed = 1337;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    let best = null, bestCost = Infinity;
+    for (let d = 0; d < nDraws; d++) {
+      const idx = Array.from({ length: data.length }, (_, i) => i);
+      for (let i = idx.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [idx[i], idx[j]] = [idx[j], idx[i]];
+      }
+      const sub = idx.slice(0, Math.min(sampleSize, data.length)).map((i) => data[i]);
+      const res = runPAM(sub, k);
+      let totalCost = 0;
+      const labels = data.map((p) => {
+        let bi = 0, bd = 1e9;
+        res.centers.forEach((c, ci) => { const dd = dist(p, c); if (dd < bd) { bd = dd; bi = ci; } });
+        totalCost += bd;
+        return bi;
+      });
+      if (totalCost < bestCost) {
+        bestCost = totalCost;
+        best = { centers: res.centers, labels };
+      }
+    }
+    return best;
+  }
 
-document.getElementById("run").addEventListener("click", render);
-document.getElementById("regen").addEventListener("click", () => { genPoints(); render(); });
-algoSel.addEventListener("change", render);
-genPoints();
-render();
+  function runFCM(data, k, m) {
+    const n = data.length;
+    let U = data.map((_, i) => Array.from({ length: k }, (_, j) => (i % k === j ? 0.7 : 0.3 / (k - 1))));
+    let centers = Array.from({ length: k }, (_, j) => data[Math.floor((j * n) / k)].slice());
+    const exp = 2 / (m - 1);
+    for (let it = 0; it < 25; it++) {
+      for (let j = 0; j < k; j++) {
+        let sx = 0, sy = 0, sw = 0;
+        for (let i = 0; i < n; i++) { const w = Math.pow(U[i][j], m); sx += w * data[i][0]; sy += w * data[i][1]; sw += w; }
+        if (sw > 1e-9) centers[j] = [sx / sw, sy / sw];
+      }
+      let maxDiff = 0;
+      const U2 = data.map((p, i) => {
+        const logW = centers.map((c) => -exp * Math.log(Math.max(dist(p, c), 1e-6)));
+        const mx = Math.max(...logW);
+        const ws = logW.map((v) => Math.exp(v - mx));
+        const s = ws.reduce((a, b) => a + b, 0);
+        return ws.map((w, j) => {
+          const v = w / s;
+          maxDiff = Math.max(maxDiff, Math.abs(v - U[i][j]));
+          return v;
+        });
+      });
+      U = U2;
+      if (maxDiff < 1e-4) break;
+    }
+    return { centers, U };
+  }
+
+  function draw() {
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    const algo = algoEl.value;
+    const m = parseFloat(mEl.value);
+    if (algo === "fcm") {
+      const { centers, U } = runFCM(pts, 3, m);
+      pts.forEach((p, i) => {
+        const bi = U[i].indexOf(Math.max(...U[i]));
+        ctx.globalAlpha = 0.35 + 0.65 * U[i][bi];
+        ctx.fillStyle = colors[bi];
+        ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 2 * Math.PI); ctx.fill();
+      });
+      ctx.globalAlpha = 1.0;
+      centers.forEach((c) => { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.strokeRect(c[0] - 6, c[1] - 6, 12, 12); });
+    } else {
+      const res = algo === "pam" ? runPAM(pts, 3) : runCLARA(pts, 3);
+      pts.forEach((p, i) => {
+        ctx.fillStyle = colors[res.labels[i]];
+        ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, 2 * Math.PI); ctx.fill();
+      });
+      res.centers.forEach((c) => { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5; ctx.strokeRect(c[0] - 6, c[1] - 6, 12, 12); });
+    }
+  }
+
+  genPoints();
+  algoEl.addEventListener("change", draw);
+  mEl.addEventListener("input", draw);
+  draw();
+})();

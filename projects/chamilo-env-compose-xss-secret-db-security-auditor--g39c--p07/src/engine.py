@@ -72,14 +72,46 @@ def parse_env_file(path: str, label: str = ".env") -> Dict[str, Tuple[str, str, 
     return env
 
 
-def resolve_var_ref(val: str, env_map: Dict[str, Tuple[str, str, int]]) -> str:
-    def _sub(m):
-        name = m.group(1)
-        default = m.group(2)
-        if name in env_map and env_map[name][0] != "":
-            return env_map[name][0]
-        return default if default is not None else m.group(0)
-    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(?::-|-)([^}]*))?\}", _sub, val)
+def resolve_var_ref(val: str, env_map: Dict[str, Tuple[str, str, int]], max_hops: int = 6) -> str:
+    cur = val
+    for _ in range(max_hops):
+        def _sub(m):
+            name = m.group(1)
+            op = m.group(2)
+            arg = m.group(3)
+            present = name in env_map
+            raw = env_map[name][0] if present else ""
+            if op in (":+", "+"):
+                if (op == ":+" and raw != "") or (op == "+" and present):
+                    return arg or ""
+                return ""
+            if op in (":?", "?"):
+                if (op == ":?" and raw != "") or (op == "?" and present):
+                    return raw
+                return m.group(0)
+            if present and raw != "":
+                return raw
+            if op in (":-", "-") and arg is not None:
+                return arg
+            return m.group(0)
+        nxt = re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:-|:-|\+|:?\+|:\?|\?|-)([^}]*))?\}", _sub, cur)
+        if nxt == cur:
+            break
+        cur = nxt
+    return cur
+
+
+def has_valid_secret_file(svc_env: Dict[str, Tuple[str, str, int]], key: str) -> bool:
+    """Return True only if <key> resolves to a plausible non-empty secret file path (not ${...} or /dev/null)."""
+    raw = svc_env.get(key, ("", "", 0))[0]
+    if not raw:
+        return False
+    val = resolve_var_ref(raw, svc_env).strip()
+    if not val or re.search(r"\$\{[^}]+\}", val):
+        return False
+    if val in ("/dev/null", "/dev/zero", "none", "null", "-"):
+        return False
+    return True
 
 
 def parse_compose_services(target_dir: str, compose_name: str) -> Dict[str, dict]:
@@ -233,21 +265,29 @@ def load_service_env(target_dir: str, base_env: Dict[str, Tuple[str, str, int]],
     return merged
 
 
-AUX_SIDECAR_TOKENS = (
-    "exporter", "metrics", "backup", "dump", "init", "wait", "migrate",
-    "db", "database", "mariadb", "mysql", "postgres", "postgresql",
-    "redis", "memcached", "valkey",
+AUX_SIDECAR_SUFFIXES = (
+    "exporter", "metrics", "backup", "dump", "cron", "worker",
+    "mariadb", "mysql", "postgres", "postgresql", "redis", "memcached", "valkey",
+)
+AUX_SIDECAR_EXACT = (
+    "db", "database", "init", "wait", "migrate", "mariadb", "mysql",
+    "postgres", "postgresql", "redis", "memcached", "valkey", "nginx", "caddy", "traefik",
 )
 
 def is_target_service(svc_name: str, img: str, keyword: str) -> bool:
     img_low = (img or "").lower()
     repo = img_low.split("@", 1)[0].split(":", 1)[0].rsplit("/", 1)[-1]
     tokens = [t for t in re.split(r"[-_.]+", repo) if t]
-    if any(t in AUX_SIDECAR_TOKENS for t in tokens):
+    if repo in AUX_SIDECAR_EXACT:
+        return False
+    if tokens and tokens[-1] in AUX_SIDECAR_SUFFIXES:
         return False
     if keyword in repo:
+        # Exclude dedicated sidecar suffixes like librenms-exporter or kimai-db
+        if tokens and tokens[-1] in ("db", "database", "exporter", "metrics", "backup", "dump"):
+            return False
         return True
-    if any(sc in tokens for sc in SIDECAR_IMAGES):
+    if any(sc in tokens for sc in SIDECAR_IMAGES) or any(t in AUX_SIDECAR_EXACT for t in tokens):
         return False
     if keyword in img_low:
         return True
@@ -259,10 +299,11 @@ def is_target_service(svc_name: str, img: str, keyword: str) -> bool:
 def parse_image_tag(image: str) -> Tuple[str, Optional[Tuple[int, int, int, bool]]]:
     if not image:
         return "", None
+    has_digest = bool(re.search(r"@sha256:[0-9a-fA-F]{64}$", image.strip()))
     no_digest = image.split("@", 1)[0]
     last_part = no_digest.rsplit("/", 1)[-1]
     if ":" not in last_part:
-        return "latest", None
+        return ("@sha256" if has_digest else "latest"), None
     tag = last_part.split(":", 1)[1].strip()
     m = re.match(r"^v?(\d+)\.(\d+)(?:\.(\d+))?(.*)$", tag)
     if not m:
@@ -321,23 +362,26 @@ def shannon_entropy(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
-def is_weak_secret(val: str, min_len: int = 32, require_b64_bytes: int = 0) -> bool:
+def is_weak_secret(val: str, min_len: int = 32, require_b64_bytes: int = 0, strict_b64: bool = False) -> bool:
     v = val.strip()
-    if re.match(r"^\$\{[^}]+\}$", v):
-        return True  # Unresolved env var placeholder
+    if re.search(r"\$\{[^}]+\}", v):
+        return True  # Unresolved env var placeholder (full or embedded)
     if v.lower() in WEAK_SECRETS:
         return True
-    if require_b64_bytes > 0 and v.startswith("base64:"):
-        b64 = v[len("base64:"):]
-        try:
-            decoded = base64.b64decode(b64, validate=True)
-            if len(decoded) < require_b64_bytes:
+    if require_b64_bytes > 0:
+        if v.startswith("base64:"):
+            b64 = v[len("base64:"):]
+            try:
+                decoded = base64.b64decode(b64, validate=True)
+                if len(decoded) < require_b64_bytes:
+                    return True
+            except Exception:
                 return True
-        except Exception:
+            if shannon_entropy(b64) < 3.5:
+                return True
+            return False
+        if strict_b64:
             return True
-        if shannon_entropy(b64) < 3.5:
-            return True
-        return False
     if len(v) < min_len:
         return True
     if len(set(v)) < 8 or shannon_entropy(v) < 3.5:

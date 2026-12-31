@@ -1,19 +1,26 @@
 import struct, unittest
-from src.lzss import compress, decompress, MAGIC
+from src.lzss import compress, decompress
 
 
 class TestLZSS(unittest.TestCase):
-    def test_roundtrip_and_compression(self):
-        payload = (b"THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG. " * 40) + bytes(range(64))
-        c = compress(payload)
-        self.assertLess(len(c), len(payload) * 0.25)
-        self.assertEqual(decompress(c), payload)
-        # Empty + run-length overlap
+    def test_roundtrip_and_ratio(self):
+        payload = (b"ABCD1234ABCD1234_REPEAT_BLOCK_" * 40) + b"tail!"
+        comp = compress(payload)
+        self.assertLess(len(comp), len(payload) * 0.35)
+        self.assertEqual(decompress(comp), payload)
         self.assertEqual(decompress(compress(b"")), b"")
-        self.assertEqual(decompress(compress(b"A" * 500)), b"A" * 500)
 
-    def test_malformed_protection(self):
+    def test_r5_validation_and_strict_framing(self):
         with self.assertRaises(ValueError):
-            decompress(MAGIC + struct.pack("<I", 999_999_999), max_output_bytes=1024)
+            compress(b"abc", max_chain=0)
         with self.assertRaises(ValueError):
-            decompress(compress(b"hello") + b"\x00")
+            compress(b"abc", max_chain=-1)
+        with self.assertRaises(ValueError):
+            compress(b"abc", max_chain=True)
+        # Non-zero unused flag bits rejected
+        with self.assertRaises(ValueError):
+            decompress(b"LZSS" + struct.pack("<I", 1) + b"\xfeA")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,176 +1,164 @@
-import csv, gc, json, os, time
+"""Single-threaded V2 benchmark for P03 2D Line Detectors."""
+from __future__ import annotations
+import gc, json, os, time
+from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from src.line_detectors import (
-    generate_line_scene, standard_hough, probabilistic_hough,
-    gradient_hough, sequential_ransac, match_lines_f1,
+
+from line_detectors import (
+    make_line_scene, standard_hough, progressive_probabilistic_hough,
+    gradient_hough, sequential_ransac, evaluate_lines,
 )
 
-PALETTE = {
-    "Standard Hough": ("#0072B2", "o", "-"),
-    "Probabilistic Hough": ("#D55E00", "s", "--"),
-    "Gradient Hough": ("#009E73", "^", "-."),
-    "Sequential RANSAC": ("#CC79A7", "D", ":"),
-}
+METHODS = [
+    ("Standard Hough", "#1f77b4", "o"),
+    ("Probabilistic Hough", "#ff7f0e", "s"),
+    ("Gradient Hough (PCA)", "#2ca02c", "^"),
+    ("Sequential RANSAC", "#d62728", "D"),
+]
 
 
-def timed_call(fn, repeats=3):
-    fn()
-    times = []
-    out = None
-    for _ in range(repeats):
-        gc.collect()
+def _run_method(name: str, pts: np.ndarray, seed: int):
+    def _call():
+        if name == "Standard Hough":
+            return standard_hough(pts, top_k=5)
+        if name == "Probabilistic Hough":
+            return progressive_probabilistic_hough(pts, top_k=5, seed=seed)
+        if name == "Gradient Hough (PCA)":
+            return gradient_hough(pts, top_k=5)
+        return sequential_ransac(pts, top_k=5, seed=seed)
+
+    _ = _call()
+    gc.collect()
+    gc.disable()
+    try:
         t0 = time.perf_counter()
-        out = fn()
-        times.append((time.perf_counter() - t0) * 1000.0)
-    return out, float(np.median(times))
+        out = _call()
+        dt = time.perf_counter() - t0
+        reps = max(2, min(12, int(0.006 / max(dt, 1e-6))))
+        t1 = time.perf_counter()
+        for _ in range(reps):
+            out = _call()
+        ms = (time.perf_counter() - t1) * 1000.0 / reps
+    finally:
+        gc.enable()
+    return out, ms
 
 
-def run_benchmark():
-    os.makedirs("data", exist_ok=True)
-    os.makedirs("assets", exist_ok=True)
-    seeds = [11, 22, 33, 44, 55]
+def run_benchmark() -> dict:
+    seeds = [0, 1, 2, 3, 4]
     records = []
 
-    # Sweep 1: Outlier ratio at K=5 lines
-    for eta in [0.1, 0.3, 0.5, 0.7]:
+    # Sweep 1: Outlier ratio (harder range to break F1=1.0 ceiling)
+    for out_r in [0.15, 0.35, 0.55, 0.72]:
         for seed in seeds:
-            pts, norms, gt = generate_line_scene(n_lines=5, pts_per_line=70, outlier_ratio=eta, seed=seed + int(eta * 100))
-            solvers = {
-                "Standard Hough": lambda p=pts: standard_hough(p, 5),
-                "Probabilistic Hough": lambda p=pts, sd=seed: probabilistic_hough(p, 5, sample_frac=0.35, seed=sd),
-                "Gradient Hough": lambda p=pts, nm=norms: gradient_hough(p, nm, 5, half_win=3),
-                "Sequential RANSAC": lambda p=pts, sd=seed: sequential_ransac(p, 5, inlier_thresh=2.2, n_trials=220, seed=sd),
-            }
-            for name, fn in solvers.items():
-                est, t_ms = timed_call(fn, repeats=3)
-                f1, ang_err = match_lines_f1(gt, est)
+            pts, gt = make_line_scene(5, 36, noise_sigma=0.028, outlier_ratio=out_r, seed=100 + seed)
+            for name, _, _ in METHODS:
+                pred, ms = _run_method(name, pts, seed)
+                f1, ang_err = evaluate_lines(gt, pred)
                 records.append({
-                    "sweep": "outlier", "k": 5, "outlier_ratio": eta, "n_pts": len(pts), "seed": seed,
-                    "solver": name, "time_ms": t_ms, "f1": f1, "ang_err_deg": ang_err,
+                    "sweep": "outlier", "param": out_r, "seed": seed, "method": name,
+                    "f1": f1, "ang_err": ang_err if np.isfinite(ang_err) else 0.15, "time_ms": ms,
                 })
 
-    # Sweep 2: Number of lines K at outlier_ratio=0.35
-    for k in [2, 4, 6, 8]:
+    # Sweep 2: Positional noise sigma (outlier_ratio=0.40)
+    for sg in [0.01, 0.03, 0.055, 0.085]:
         for seed in seeds:
-            pts, norms, gt = generate_line_scene(n_lines=k, pts_per_line=70, outlier_ratio=0.35, seed=seed + k * 31)
-            solvers = {
-                "Standard Hough": lambda p=pts, kk=k: standard_hough(p, kk),
-                "Probabilistic Hough": lambda p=pts, kk=k, sd=seed: probabilistic_hough(p, kk, sample_frac=0.35, seed=sd),
-                "Gradient Hough": lambda p=pts, nm=norms, kk=k: gradient_hough(p, nm, kk, half_win=3),
-                "Sequential RANSAC": lambda p=pts, kk=k, sd=seed: sequential_ransac(p, kk, inlier_thresh=2.2, n_trials=220, seed=sd),
-            }
-            for name, fn in solvers.items():
-                est, t_ms = timed_call(fn, repeats=3)
-                f1, ang_err = match_lines_f1(gt, est)
+            pts, gt = make_line_scene(5, 36, noise_sigma=sg, outlier_ratio=0.40, seed=200 + seed)
+            for name, _, _ in METHODS:
+                pred, ms = _run_method(name, pts, seed)
+                f1, ang_err = evaluate_lines(gt, pred)
                 records.append({
-                    "sweep": "lines", "k": k, "outlier_ratio": 0.35, "n_pts": len(pts), "seed": seed,
-                    "solver": name, "time_ms": t_ms, "f1": f1, "ang_err_deg": ang_err,
+                    "sweep": "noise", "param": sg, "seed": seed, "method": name,
+                    "f1": f1, "ang_err": ang_err if np.isfinite(ang_err) else 0.15, "time_ms": ms,
                 })
 
-    with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
-        json.dump(records, f, indent=2)
-    with open("data/benchmark_raw.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(records[0].keys()))
-        w.writeheader()
-        w.writerows(records)
-
-    plot_results(records)
-    print(f"P03 Hough vs RANSAC benchmark complete: {len(records)} records")
+    out_dir = Path(__file__).resolve().parent.parent
+    (out_dir / "data").mkdir(exist_ok=True)
+    (out_dir / "assets").mkdir(exist_ok=True)
+    payload = {"meta": {"seeds": seeds, "threads": os.environ.get("OPENBLAS_NUM_THREADS", "1")}, "records": records}
+    (out_dir / "data/benchmark_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    plot_results(records, out_dir / "assets/benchmark.png")
+    return payload
 
 
-def _qstats(vals):
-    a = np.asarray(vals, dtype=float)
-    q25, med, q75 = np.percentile(a, [25, 50, 75])
-    return med, max(0.0, med - q25), max(0.0, q75 - med)
+def _agg(records, sweep, method, metric):
+    params = sorted({r["param"] for r in records if r["sweep"] == sweep})
+    med, lo, hi = [], [], []
+    for p in params:
+        vals = [r[metric] for r in records if r["sweep"] == sweep and r["method"] == method and r["param"] == p]
+        q25, q50, q75 = np.percentile(vals, [25, 50, 75])
+        med.append(q50); lo.append(q50 - q25); hi.append(q75 - q50)
+    return params, np.array(med), np.array([lo, hi])
 
 
-def plot_results(records):
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=160)
-    fig.suptitle("2D Multi-Line Detection Benchmark (Hough Family vs RANSAC) — Median [Q25, Q75] (5 Seeds)", fontsize=14, fontweight="bold", y=0.98)
-    solvers = list(PALETTE.keys())
+def plot_results(records, out_path: Path):
+    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
+    fig, axes = plt.subplots(2, 2, figsize=(12.4, 8.6), dpi=160)
+    fig.suptitle("2D Line Detection: Standard vs Probabilistic vs PCA-Gradient Hough vs Sequential RANSAC (V2, Median [Q25, Q75], 5 Seeds)", fontsize=10.5, fontweight="bold")
 
-    # Panel A: F1 vs Outlier Ratio
     ax = axes[0, 0]
-    etas = [0.1, 0.3, 0.5, 0.7]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for et in etas:
-            m, l, h = _qstats([r["f1"] for r in records if r["sweep"] == "outlier" and r["outlier_ratio"] == et and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(etas, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
-    ax.set_title("A. Line Recovery F1 vs Outlier Ratio (K = 5)")
-    ax.set_xlabel("Uniform Outlier Ratio η")
-    ax.set_ylabel("F1 Score (higher better)")
-    ax.set_xticks(etas)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "outlier", name, "f1")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
+    ax.set_title("A. Detection F1 vs Clutter Outlier Ratio (sigma=0.028)")
+    ax.set_xlabel("Outlier Ratio")
+    ax.set_ylabel("Line Detection F1 (higher is better)")
     ax.set_ylim(-0.05, 1.08)
-    ax.grid(True, alpha=0.3)
+    ax.grid(alpha=0.25)
+    ax.legend(frameon=False, fontsize=8)
 
-    # Panel B: Angular Error vs Outlier Ratio
     ax = axes[0, 1]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for et in etas:
-            m, l, h = _qstats([r["ang_err_deg"] for r in records if r["sweep"] == "outlier" and r["outlier_ratio"] == et and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(etas, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
-    ax.set_title("B. Mean Angular Error (°) vs Outlier Ratio")
-    ax.set_xlabel("Uniform Outlier Ratio η")
-    ax.set_ylabel("Angular Error (deg, lower better)")
-    ax.set_xticks(etas)
-    ax.grid(True, alpha=0.3)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "noise", name, "f1")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
+    ax.set_title("B. Detection F1 vs Positional Noise (40% Outliers)")
+    ax.set_xlabel("Point Noise Std (sigma)")
+    ax.set_ylabel("Line Detection F1 (higher is better)")
+    ax.set_ylim(-0.05, 1.08)
+    ax.grid(alpha=0.25)
 
-    # Panel C: Wall Time vs Line Count K
     ax = axes[1, 0]
-    ks = [2, 4, 6, 8]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for k in ks:
-            m, l, h = _qstats([r["time_ms"] for r in records if r["sweep"] == "lines" and r["k"] == k and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(ks, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "outlier", name, "time_ms")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
     ax.set_yscale("log")
-    ax.set_title("C. Wall-Time Scaling vs Ground-Truth Line Count K")
-    ax.set_xlabel("Number of Lines K (η = 0.35)")
-    ax.set_ylabel("Wall Time (ms, log)")
-    ax.set_xticks(ks)
-    ax.grid(True, alpha=0.3)
+    ax.set_title("C. Runtime Scaling vs Outlier Ratio")
+    ax.set_xlabel("Outlier Ratio")
+    ax.set_ylabel("Runtime (ms, log scale)")
+    ax.grid(alpha=0.25, which="both")
 
-    # Panel D: Pareto at K=5, outlier_ratio=0.5
+    # Panel D: Pareto F1 vs Runtime at 55% outliers — collision-free offsets (R3 P0 fix)
     ax = axes[1, 1]
     offsets = {
-        "Gradient Hough": (14, -18),
-        "Probabilistic Hough": (14, 14),
-        "Standard Hough": (-96, -20),
-        "Sequential RANSAC": (-108, 12),
+        "Standard Hough": (14, 10),
+        "Probabilistic Hough": (-26, -36),
+        "Gradient Hough (PCA)": (-104, -22),
+        "Sequential RANSAC": (-118, -22),
     }
-    for s in solvers:
-        c, mk, _ = PALETTE[s]
-        pts = [r for r in records if r["sweep"] == "outlier" and r["outlier_ratio"] == 0.5 and r["solver"] == s]
-        xs = [r["time_ms"] for r in pts]
-        ys = [r["ang_err_deg"] for r in pts]
-        ax.scatter(xs, ys, color=c, marker=mk, s=55, alpha=0.85)
-        mx, my = float(np.median(xs)), float(np.median(ys))
-        dx, dy = offsets[s]
-        ax.annotate(s, (mx, my), xytext=(dx, dy), textcoords="offset points",
-                    color=c, fontweight="bold", fontsize=9.5,
-                    arrowprops=dict(arrowstyle="-", color=c, lw=0.9, alpha=0.75))
+    for name, col, mk in METHODS:
+        sub = [r for r in records if r["sweep"] == "outlier" and r["param"] == 0.55 and r["method"] == name]
+        ts = [r["time_ms"] for r in sub]
+        f1s = [r["f1"] for r in sub]
+        ax.scatter(ts, f1s, color=col, marker=mk, alpha=0.55, s=36)
+        mx, my = float(np.median(ts)), float(np.median(f1s))
+        ax.scatter([mx], [my], color=col, marker=mk, s=90, edgecolor="black", lw=0.8, zorder=5)
+        ox, oy = offsets[name]
+        ax.annotate(name, (mx, my), xytext=(ox, oy), textcoords="offset points",
+                    fontsize=8, fontweight="bold", color=col,
+                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, alpha=0.7))
     ax.set_xscale("log")
-    ax.margins(x=0.25, y=0.22)
-    ax.set_title("D. Speed vs Angular Accuracy Pareto (K = 5, η = 0.5)")
-    ax.set_xlabel("Wall Time (ms, log)")
-    ax.set_ylabel("Angular Error (deg, lower better)")
-    ax.grid(True, alpha=0.3)
+    ax.set_ylim(-0.05, 1.15)
+    ax.margins(x=0.28)
+    ax.set_title("D. Accuracy-Speed Pareto (55% Outliers, sigma=0.028)")
+    ax.set_xlabel("Runtime (ms, log scale)")
+    ax.set_ylabel("Line Detection F1")
+    ax.grid(alpha=0.25, which="both")
 
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.935), ncol=4, frameon=True, fontsize=10)
-    plt.tight_layout(rect=[0, 0, 1, 0.90])
-    plt.savefig("assets/benchmark.png", dpi=160)
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.savefig(out_path, dpi=160)
     plt.close(fig)
 
 

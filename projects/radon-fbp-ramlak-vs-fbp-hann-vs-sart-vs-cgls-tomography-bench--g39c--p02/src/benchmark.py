@@ -1,181 +1,177 @@
-import csv, gc, json, os, time
+"""Single-threaded V2 benchmark for P02 Radon Tomography Reconstruction."""
+from __future__ import annotations
+import gc, json, os, time
+from pathlib import Path
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from src.tomography import (
-    make_shepp_phantom, build_radon_matrix,
-    fbp_reconstruct, sart_reconstruct, cgls_reconstruct, rmse, pearson_corr,
+
+from tomography import (
+    radon_matrix, radon_forward_oversampled,
+    fbp_reconstruct, sart_reconstruct, cgls_reconstruct, nrmse,
 )
 
-PALETTE = {
-    "FBP (Ram-Lak)": ("#D55E00", "o", "-"),
-    "FBP (Hann)": ("#0072B2", "s", "--"),
-    "SART (25 iter)": ("#009E73", "^", "-."),
-    "CGLS (Tikhonov)": ("#CC79A7", "D", ":"),
-}
+METHODS = [
+    ("FBP (Ram-Lak)", "#1f77b4", "o"),
+    ("FBP (Hann)", "#ff7f0e", "s"),
+    ("SART", "#2ca02c", "^"),
+    ("CGLS (Tikhonov)", "#d62728", "D"),
+]
 
 
-def timed_call(fn, repeats=3):
-    fn()
-    times = []
-    out = None
-    for _ in range(repeats):
-        gc.collect()
+def _run_method(name: str, A: np.ndarray, sino: np.ndarray, angles: np.ndarray, n: int):
+    # Note: CGLS uses fixed non-oracle lam=0.5 across all noise levels (R1 P0 fix)
+    def _call():
+        if name == "FBP (Ram-Lak)":
+            return fbp_reconstruct(sino, angles, "ram-lak")
+        if name == "FBP (Hann)":
+            return fbp_reconstruct(sino, angles, "hann")
+        if name == "SART":
+            return sart_reconstruct(A, sino, n, n_iter=25, omega=0.8)
+        return cgls_reconstruct(A, sino, n, n_iter=20, lam=0.5)
+
+    _ = _call()
+    gc.collect()
+    gc.disable()
+    try:
         t0 = time.perf_counter()
-        out = fn()
-        times.append((time.perf_counter() - t0) * 1000.0)
-    return out, float(np.median(times))
+        out = _call()
+        dt = time.perf_counter() - t0
+        reps = max(2, min(15, int(0.008 / max(dt, 1e-6))))
+        t1 = time.perf_counter()
+        for _ in range(reps):
+            out = _call()
+        ms = (time.perf_counter() - t1) * 1000.0 / reps
+    finally:
+        gc.enable()
+    return out, ms
 
 
-def run_benchmark():
-    os.makedirs("data", exist_ok=True)
-    os.makedirs("assets", exist_ok=True)
-    n = 40
-    phantom = make_shepp_phantom(n)
-    seeds = [11, 22, 33, 44, 55]
+def run_benchmark() -> dict:
+    seeds = [0, 1, 2, 3, 4]
+    n = 32
     records = []
 
-    # Sweep 1: Projection angles at sinogram noise sigma=0.35
-    for n_ang in [18, 36, 72, 120]:
-        A = build_radon_matrix(n, n_ang)
-        clean_sino = (A @ phantom.ravel()).reshape(n_ang, n)
+    # Sweep 1: Sparse-view angles (noise=0.05)
+    for n_ang in [12, 20, 32, 48]:
+        A, _ = radon_matrix(n, n_ang)
         for seed in seeds:
-            rng = np.random.default_rng(seed + n_ang * 13)
-            sino = clean_sino + rng.normal(0.0, 0.35, size=clean_sino.shape)
-            solvers = {
-                "FBP (Ram-Lak)": lambda s=sino, M=A: fbp_reconstruct(s, M, n, window="ramlak"),
-                "FBP (Hann)": lambda s=sino, M=A: fbp_reconstruct(s, M, n, window="hann"),
-                "SART (25 iter)": lambda s=sino, M=A: sart_reconstruct(s, M, n, n_iter=25, omega=0.8),
-                "CGLS (Tikhonov)": lambda s=sino, M=A: cgls_reconstruct(s, M, n, n_iter=18, lam=0.8),
-            }
-            for name, fn in solvers.items():
-                rec, t_ms = timed_call(fn, repeats=3)
+            clean, sino0, angles = radon_forward_oversampled(n, n_ang, seed=seed, oversample=2)
+            rng = np.random.default_rng(3000 + seed * 19 + n_ang)
+            sino = sino0 + rng.normal(0.0, 0.05 * np.std(sino0), sino0.shape)
+            for name, _, _ in METHODS:
+                recon, ms = _run_method(name, A, sino, angles, n)
                 records.append({
-                    "sweep": "angles", "n": n, "n_angles": n_ang, "sigma": 0.35, "seed": seed,
-                    "solver": name, "time_ms": t_ms, "rmse": rmse(phantom, rec), "corr": pearson_corr(phantom, rec),
+                    "sweep": "angles", "param": n_ang, "seed": seed, "method": name,
+                    "nrmse": nrmse(clean, recon), "time_ms": ms,
                 })
 
-    # Sweep 2: Sinogram noise at n_angles=60
-    A60 = build_radon_matrix(n, 60)
-    clean_sino60 = (A60 @ phantom.ravel()).reshape(60, n)
-    for sigma in [0.05, 0.25, 0.60, 1.10]:
+    # Sweep 2: Sinogram noise level (n_angles=32, non-oracle regularization)
+    A32, _ = radon_matrix(n, 32)
+    for rel_sg in [0.01, 0.05, 0.12, 0.22]:
         for seed in seeds:
-            rng = np.random.default_rng(seed + int(sigma * 1000))
-            sino = clean_sino60 + rng.normal(0.0, sigma, size=clean_sino60.shape)
-            solvers = {
-                "FBP (Ram-Lak)": lambda s=sino: fbp_reconstruct(s, A60, n, window="ramlak"),
-                "FBP (Hann)": lambda s=sino: fbp_reconstruct(s, A60, n, window="hann"),
-                "SART (25 iter)": lambda s=sino: sart_reconstruct(s, A60, n, n_iter=25, omega=0.8),
-                "CGLS (Tikhonov)": lambda s=sino, sg=sigma: cgls_reconstruct(s, A60, n, n_iter=18, lam=max(0.2, 2.0 * sg * sg)),
-            }
-            for name, fn in solvers.items():
-                rec, t_ms = timed_call(fn, repeats=3)
+            clean, sino0, angles = radon_forward_oversampled(n, 32, seed=seed, oversample=2)
+            rng = np.random.default_rng(4000 + seed * 23 + int(rel_sg * 1000))
+            sino = sino0 + rng.normal(0.0, rel_sg * np.std(sino0), sino0.shape)
+            for name, _, _ in METHODS:
+                recon, ms = _run_method(name, A32, sino, angles, n)
                 records.append({
-                    "sweep": "noise", "n": n, "n_angles": 60, "sigma": sigma, "seed": seed,
-                    "solver": name, "time_ms": t_ms, "rmse": rmse(phantom, rec), "corr": pearson_corr(phantom, rec),
+                    "sweep": "noise", "param": rel_sg, "seed": seed, "method": name,
+                    "nrmse": nrmse(clean, recon), "time_ms": ms,
                 })
 
-    with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
-        json.dump(records, f, indent=2)
-    with open("data/benchmark_raw.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(records[0].keys()))
-        w.writeheader()
-        w.writerows(records)
-
-    plot_results(records)
-    print(f"P02 Radon Tomography benchmark complete: {len(records)} records")
+    out_dir = Path(__file__).resolve().parent.parent
+    (out_dir / "data").mkdir(exist_ok=True)
+    (out_dir / "assets").mkdir(exist_ok=True)
+    payload = {"meta": {"seeds": seeds, "n": n, "oversample": 2, "threads": os.environ.get("OPENBLAS_NUM_THREADS", "1")}, "records": records}
+    (out_dir / "data/benchmark_results.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    plot_results(records, out_dir / "assets/benchmark.png")
+    return payload
 
 
-def _qstats(vals):
-    a = np.asarray(vals, dtype=float)
-    q25, med, q75 = np.percentile(a, [25, 50, 75])
-    return med, max(0.0, med - q25), max(0.0, q75 - med)
+def _agg(records, sweep, method, metric):
+    params = sorted({r["param"] for r in records if r["sweep"] == sweep})
+    med, lo, hi = [], [], []
+    for p in params:
+        vals = [r[metric] for r in records if r["sweep"] == sweep and r["method"] == method and r["param"] == p]
+        q25, q50, q75 = np.percentile(vals, [25, 50, 75])
+        med.append(q50); lo.append(q50 - q25); hi.append(q75 - q50)
+    return params, np.array(med), np.array([lo, hi])
 
 
-def plot_results(records):
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=160)
-    fig.suptitle("2D Tomographic Reconstruction Benchmark (40×40 Phantom) — Median [Q25, Q75] (5 Seeds)", fontsize=14, fontweight="bold", y=0.98)
-    solvers = list(PALETTE.keys())
+def plot_results(records, out_path: Path):
+    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
+    fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.6), dpi=160)
+    fig.suptitle("Radon Tomography: FBP (Ram-Lak / Hann) vs SART vs CGLS (V2 Non-Inverse-Crime, Median [Q25, Q75], 5 Seeds)", fontsize=10.5, fontweight="bold")
 
-    # Panel A: RMSE vs Projection Angles
     ax = axes[0, 0]
-    angs = [18, 36, 72, 120]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for na in angs:
-            m, l, h = _qstats([r["rmse"] for r in records if r["sweep"] == "angles" and r["n_angles"] == na and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(angs, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
-    ax.set_title("A. Reconstruction RMSE vs Projection Angles (σ = 0.35)")
-    ax.set_xlabel("Number of Projection Angles Nθ")
-    ax.set_ylabel("Phantom RMSE (lower better)")
-    ax.set_xticks(angs)
-    ax.grid(True, alpha=0.3)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "angles", name, "nrmse")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
+    ax.set_title("A. Sparse-View NRMSE vs Projection Angles (5% Noise)")
+    ax.set_xlabel("Number of Projection Angles")
+    ax.set_ylabel("NRMSE (lower is better)")
+    ax.grid(alpha=0.25)
+    ax.legend(frameon=False, fontsize=8)
 
-    # Panel B: RMSE vs Sinogram Noise
     ax = axes[0, 1]
-    sigmas = [0.05, 0.25, 0.60, 1.10]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for sg in sigmas:
-            m, l, h = _qstats([r["rmse"] for r in records if r["sweep"] == "noise" and r["sigma"] == sg and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(sigmas, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
-    ax.set_title("B. Noise Robustness: RMSE vs Sinogram Noise (Nθ = 60)")
-    ax.set_xlabel("Sinogram Additive Noise σ")
-    ax.set_ylabel("Phantom RMSE (lower better)")
-    ax.set_xticks(sigmas)
-    ax.grid(True, alpha=0.3)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "noise", name, "nrmse")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
+    ax.set_title("B. Noise Robustness (32 Angles, Fixed Non-Oracle lam=0.5)")
+    ax.set_xlabel("Relative Sinogram Noise Std")
+    ax.set_ylabel("NRMSE (lower is better)")
+    ax.grid(alpha=0.25)
 
-    # Panel C: Runtime vs Projection Angles
     ax = axes[1, 0]
-    for s in solvers:
-        c, mk, ls = PALETTE[s]
-        meds, lo, hi = [], [], []
-        for na in angs:
-            m, l, h = _qstats([r["time_ms"] for r in records if r["sweep"] == "angles" and r["n_angles"] == na and r["solver"] == s])
-            meds.append(m); lo.append(l); hi.append(h)
-        ax.errorbar(angs, meds, yerr=[lo, hi], label=s, color=c, marker=mk, linestyle=ls, lw=2.0, capsize=3)
+    for name, col, mk in METHODS:
+        xs, y, err = _agg(records, "angles", name, "time_ms")
+        ax.errorbar(xs, y, yerr=err, label=name, color=col, marker=mk, capsize=3, lw=1.8)
     ax.set_yscale("log")
-    ax.set_title("C. Reconstruction Wall Time vs Projection Angles")
-    ax.set_xlabel("Number of Projection Angles Nθ")
-    ax.set_ylabel("Wall Time (ms, log)")
-    ax.set_xticks(angs)
-    ax.grid(True, alpha=0.3)
+    ax.set_title("C. Reconstruction Runtime vs Projection Angles")
+    ax.set_xlabel("Number of Projection Angles")
+    ax.set_ylabel("Runtime (ms, log scale)")
+    ax.grid(alpha=0.25, which="both")
 
-    # Panel D: Pareto at N_theta=72, sigma=0.35
+    # Panel D: Pareto NRMSE vs Runtime at 32 angles, 5% noise — fixed R3 label offsets!
     ax = axes[1, 1]
     offsets = {
         "FBP (Ram-Lak)": (14, 14),
         "FBP (Hann)": (14, -18),
-        "CGLS (Tikhonov)": (-98, 16),
-        "SART (25 iter)": (-92, -20),
+        "CGLS (Tikhonov)": (-110, -18),
+        "SART": (-72, 16),
     }
-    for s in solvers:
-        c, mk, _ = PALETTE[s]
-        pts = [r for r in records if r["sweep"] == "angles" and r["n_angles"] == 72 and r["solver"] == s]
-        xs = [r["time_ms"] for r in pts]
-        ys = [r["rmse"] for r in pts]
-        ax.scatter(xs, ys, color=c, marker=mk, s=55, alpha=0.85)
-        mx, my = float(np.median(xs)), float(np.median(ys))
-        dx, dy = offsets[s]
-        ax.annotate(s, (mx, my), xytext=(dx, dy), textcoords="offset points",
-                    color=c, fontweight="bold", fontsize=9.5,
-                    arrowprops=dict(arrowstyle="-", color=c, lw=0.9, alpha=0.75))
-    ax.set_xscale("log")
-    ax.margins(x=0.24, y=0.20)
-    ax.set_title("D. Speed vs Accuracy Pareto (Nθ = 72, σ = 0.35)")
-    ax.set_xlabel("Wall Time (ms, log)")
-    ax.set_ylabel("Phantom RMSE (lower better)")
-    ax.grid(True, alpha=0.3)
+    # Check actual vertical order of Ram-Lak vs Hann dynamically so leaders NEVER cross
+    sub_rl = [r["nrmse"] for r in records if r["sweep"] == "angles" and r["param"] == 32 and r["method"] == "FBP (Ram-Lak)"]
+    sub_hn = [r["nrmse"] for r in records if r["sweep"] == "angles" and r["param"] == 32 and r["method"] == "FBP (Hann)"]
+    if np.median(sub_rl) < np.median(sub_hn):
+        offsets["FBP (Ram-Lak)"] = (14, -18)
+        offsets["FBP (Hann)"] = (14, 16)
+    else:
+        offsets["FBP (Ram-Lak)"] = (14, 16)
+        offsets["FBP (Hann)"] = (14, -18)
 
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.935), ncol=4, frameon=True, fontsize=10)
-    plt.tight_layout(rect=[0, 0, 1, 0.90])
-    plt.savefig("assets/benchmark.png", dpi=160)
+    for name, col, mk in METHODS:
+        sub = [r for r in records if r["sweep"] == "angles" and r["param"] == 32 and r["method"] == name]
+        ts = [r["time_ms"] for r in sub]
+        es = [r["nrmse"] for r in sub]
+        ax.scatter(ts, es, color=col, marker=mk, alpha=0.55, s=36)
+        mx, my = float(np.median(ts)), float(np.median(es))
+        ax.scatter([mx], [my], color=col, marker=mk, s=90, edgecolor="black", lw=0.8, zorder=5)
+        ox, oy = offsets[name]
+        ax.annotate(name, (mx, my), xytext=(ox, oy), textcoords="offset points",
+                    fontsize=8, fontweight="bold", color=col,
+                    arrowprops=dict(arrowstyle="-", color=col, lw=0.8, alpha=0.7))
+    ax.set_xscale("log")
+    ax.margins(x=0.25, y=0.22)
+    ax.set_title("D. Accuracy-Speed Pareto (32 Angles, 5% Noise)")
+    ax.set_xlabel("Runtime (ms, log scale)")
+    ax.set_ylabel("NRMSE (lower is better)")
+    ax.grid(alpha=0.25, which="both")
+
+    fig.tight_layout(rect=[0, 0, 1, 0.96])
+    fig.savefig(out_path, dpi=160)
     plt.close(fig)
 
 
