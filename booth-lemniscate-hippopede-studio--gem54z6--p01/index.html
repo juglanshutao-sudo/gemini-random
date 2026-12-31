@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booth 伯努利广义双纽线与 Proclus 河马曲线交互工作室</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --bd:#30363d; --tx:#e6edf3; --mut:#8b949e; --acc:#58a6ff; --hi:#f78166; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--tx); padding:18px; }
+  .wrap { max-width:980px; margin:0 auto; display:grid; grid-template-columns:310px 1fr; gap:16px; }
+  @media(max-width:800px){ .wrap{ grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px; }
+  h1 { font-size:1.25rem; margin:0 0 6px; }
+  .sub { font-size:0.84rem; color:var(--mut); margin:0 0 12px; }
+  label { display:flex; justify-content:space-between; font-size:0.84rem; margin:10px 0 4px; }
+  input[type=range] { width:100%; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  button { background:#21262d; color:var(--tx); border:1px solid var(--bd); border-radius:6px; padding:5px 9px; cursor:pointer; font-size:0.8rem; }
+  canvas { width:100%; height:460px; background:#090d12; border:1px solid var(--bd); border-radius:8px; display:block; }
+  .stat { font-family:ui-monospace,monospace; font-size:0.82rem; background:#0d1117; border:1px solid var(--bd); border-radius:6px; padding:9px; margin-top:10px; line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Booth 双纽线 / Hippopede</h1>
+    <p class="sub">极坐标方程：$r^2(\theta) = c\cos^2\theta + d\sin^2\theta$（等价 $(x^2+y^2)^2 = cx^2 + dy^2$）。</p>
+    <label>参数 c <span id="vc">2.00</span></label>
+    <input id="sc" type="range" min="0.5" max="4.0" step="0.05" value="2.00">
+    <label>参数 d <span id="vd">-1.00</span></label>
+    <input id="sd" type="range" min="-3.0" max="3.0" step="0.05" value="-1.00">
+    <label>采样角 θ (度) <span id="vt">15°</span></label>
+    <input id="st" type="range" min="-44" max="44" step="1" value="15">
+    <div class="btns">
+      <button id="pBern">Bernoulli 双纽线 (d=-c)</button>
+      <button id="pHyp">双曲 Booth (d&lt;0)</button>
+      <button id="pEll">椭圆 Booth (0&lt;d&lt;c)</button>
+      <button id="pCirc">双圆退化 (d=0)</button>
+    </div>
+    <div class="stat" id="metrics"></div>
+  </div>
+  <div class="card">
+    <canvas id="cv" width="640" height="460"></canvas>
+  </div>
+</div>
+<script>
+"use strict";
+function rJet(th, c, d) {
+  const ct = Math.cos(th), st = Math.sin(th);
+  const f = c * ct * ct + d * st * st;
+  if (f <= 1e-12) return null;
+  const r = Math.sqrt(f);
+  const f1 = (d - c) * Math.sin(2 * th);
+  const f2 = 2 * (d - c) * Math.cos(2 * th);
+  const rp = f1 / (2 * r);
+  const rpp = (f2 - 2 * rp * rp) / (2 * r);
+  const kappa = Math.abs(r * r + 2 * rp * rp - r * rpp) / Math.pow(r * r + rp * rp, 1.5);
+  return { r, rp, rpp, kappa, x: r * ct, y: r * st };
+}
+
+function areaSimpson(c, d, N = 800) {
+  // Polar area = 2 * int_{0}^{thMax} (1/2) r^2 dth * 2 (4 quadrants) = 2 * int_0^{thMax} r^2 dth
+  const thMax = d >= 0 ? Math.PI / 2 : Math.atan(Math.sqrt(-c / d));
+  const h = thMax / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = i * h;
+    const f = Math.max(0, c * Math.cos(th) ** 2 + d * Math.sin(th) ** 2);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * f;
+  }
+  return 2 * (h / 3) * sum;
+}
+
+function exactArea(c, d) {
+  if (d >= 0) return Math.PI * (c + d) / 2;
+  const th0 = Math.atan(Math.sqrt(-c / d));
+  return (c + d) * th0 + Math.sqrt(-c * d);
+}
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  const sc = document.getElementById("sc"), sd = document.getElementById("sd"), st = document.getElementById("st");
+  function draw() {
+    const c = parseFloat(sc.value), d = parseFloat(sd.value), th = parseFloat(st.value) * Math.PI / 180;
+    document.getElementById("vc").textContent = c.toFixed(2);
+    document.getElementById("vd").textContent = d.toFixed(2);
+    document.getElementById("vt").textContent = st.value + "°";
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const cx = cv.width / 2, cy = cv.height / 2, scPx = 110;
+    ctx.strokeStyle = "#21262d"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(cv.width, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, cv.height); ctx.stroke();
+
+    ctx.strokeStyle = "#58a6ff"; ctx.lineWidth = 2.2;
+    let pen = false;
+    ctx.beginPath();
+    for (let i = 0; i <= 1440; i++) {
+      const a = (i / 1440) * Math.PI * 2;
+      const f = c * Math.cos(a) ** 2 + d * Math.sin(a) ** 2;
+      if (f > 1e-9) {
+        const r = Math.sqrt(f);
+        const px = cx + r * Math.cos(a) * scPx, py = cy - r * Math.sin(a) * scPx;
+        if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+      } else { pen = false; }
+    }
+    ctx.stroke();
+
+    const j = rJet(th, c, d);
+    if (j) {
+      ctx.fillStyle = "#f78166";
+      ctx.beginPath(); ctx.arc(cx + j.x * scPx, cy - j.y * scPx, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    const aSimp = areaSimpson(c, d, 800), aEx = exactArea(c, d);
+    const relErr = Math.abs(aSimp - aEx) / Math.max(1e-12, aEx) * 100;
+    const regime = d < 0 ? "双曲型 (8 字双叶)" : (d === 0 ? "退化双圆" : (d < c / 2 ? "椭圆凹腰型" : "凸卵/圆型"));
+    document.getElementById("metrics").innerHTML =
+      `拓扑分支: ${regime}<br>` +
+      `解析面积: ${aEx.toFixed(6)}<br>` +
+      `Simpson(N=800): ${aSimp.toFixed(6)} (误差 ${relErr.toExponential(2)}%)<br>` +
+      `采样点曲率 κ(θ): ${j ? j.kappa.toFixed(6) : "超出定义域"}`;
+  }
+  sc.oninput = sd.oninput = st.oninput = draw;
+  document.getElementById("pBern").onclick = () => { sc.value = 2.0; sd.value = -2.0; draw(); };
+  document.getElementById("pHyp").onclick = () => { sc.value = 2.5; sd.value = -0.8; draw(); };
+  document.getElementById("pEll").onclick = () => { sc.value = 2.5; sd.value = 0.6; draw(); };
+  document.getElementById("pCirc").onclick = () => { sc.value = 2.0; sd.value = 0.0; draw(); };
+  draw();
+}
+</script>
+</body>
+</html>

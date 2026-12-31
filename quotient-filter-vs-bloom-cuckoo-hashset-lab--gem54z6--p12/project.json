@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "quotient-filter-vs-bloom-cuckoo-hashset-lab--gem54z6--p12",
+  "batch_id": "20261231-gem-54z6",
+  "name": "Quotient Filter 商过滤器 vs Bloom、Cuckoo 与 HashSet 探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在等空间 2,816 B（m=2048 槽）下跨 α=0.70、α=0.90 高负载与 50% 删除-重插扰动 3 工况 × 12 种子对比 Quotient Filter (r=8)、Bloom Filter、等空间 Cuckoo Filter (b=4, r=11) 与 Python HashSet (217.6 KB)。官方结论：有条件成立（QF 全程 0 假阴性，删除后已删键 FPR 仅 0.27% 远优于不可删除的 Bloom 100% [t=-1224.14]；但高负载 α=0.90 下线性探测簇合并导致平均探针步数由 5.23 暴增 11.1× 至 57.83 [t=+8.622, sig=True]，且静态 α=0.70 FPR 0.25% 略高于 Bloom 0.15%）。",
+  "references": [
+    {
+      "title": "Bender, M. A. et al. (2012) — Don't Thrash: How to Cache Your Hash on Flash (Quotient Filter), PVLDB 5(11)",
+      "url": "https://doi.org/10.14778/2350229.2350275"
+    },
+    {
+      "title": "Fan, B. et al. (2014) — Cuckoo Filter: Practically Better Than Bloom, ACM CoNEXT",
+      "url": "https://doi.org/10.1145/2674005.2674994"
+    },
+    {
+      "title": "Bloom, B. H. (1970) — Space/Time Trade-offs in Hash Coding with Allowable Errors, CACM 13(7)",
+      "url": "https://doi.org/10.1145/362686.362692"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 848 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 A/B/C 意见：将 Cuckoo Filter 指纹宽度由 8 位调整为 11 位以严格对齐 2,816 字节等空间预算（α=0.70 FPR 由 2.11% 修正为公平的 0.30%），在 Panel 2 补全 ±1 std 误差线并将 Panel 1/2 标签全部锚定于误差帽之上，复跑 12 种子并视觉复验零遮挡。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}
