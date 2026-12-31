@@ -1,4 +1,4 @@
-"""Halvorsen & Aizawa 3D Strange Attractor RK4 Integrator + Lyapunov Estimator."""
+"""Halvorsen & Aizawa 3D Strange Attractor RK4 Integrator + Lyapunov Estimator (V2 hardened)."""
 from __future__ import annotations
 import argparse
 import json
@@ -24,7 +24,12 @@ def aizawa_deriv(x: float, y: float, z: float, a: float = 0.95, b: float = 0.7, 
 
 
 def rk4_step(system: str, state: Tuple[float, float, float], dt: float, param_a: float) -> Tuple[float, float, float]:
-    fn = (lambda x, y, z: halvorsen_deriv(x, y, z, param_a)) if system == "halvorsen" else (lambda x, y, z: aizawa_deriv(x, y, z, a=param_a))
+    if system == "halvorsen":
+        fn = lambda x, y, z: halvorsen_deriv(x, y, z, param_a)
+    elif system == "aizawa":
+        fn = lambda x, y, z: aizawa_deriv(x, y, z, a=param_a)
+    else:
+        raise ValueError(f"Unknown system: {system}")
     x, y, z = state
     k1 = fn(x, y, z)
     k2 = fn(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2])
@@ -54,6 +59,8 @@ def integrate(system: str = "halvorsen", steps: int = 3000, dt: float = 0.005, p
 
 
 def estimate_lyapunov(system: str = "halvorsen", steps: int = 4000, dt: float = 0.005) -> float:
+    if system not in ("halvorsen", "aizawa"):
+        raise ValueError(f"Unknown system: {system}")
     if steps <= 0 or dt <= 0.0:
         raise ValueError("steps and dt must be positive")
     a = 1.4 if system == "halvorsen" else 0.95
@@ -61,17 +68,19 @@ def estimate_lyapunov(system: str = "halvorsen", steps: int = 4000, dt: float = 
     eps = 1e-7
     s2 = (s1[0] + eps, s1[1], s1[2])
     acc = 0.0
+    done = 0
     for _ in range(steps):
         s1 = rk4_step(system, s1, dt, a)
         s2 = rk4_step(system, s2, dt, a)
         dx, dy, dz = s2[0] - s1[0], s2[1] - s1[1], s2[2] - s1[2]
         dist = math.sqrt(dx * dx + dy * dy + dz * dz)
-        if dist <= 0.0:
-            continue
+        if not math.isfinite(dist) or dist <= 0.0:
+            break
         acc += math.log(dist / eps)
         scale = eps / dist
         s2 = (s1[0] + dx * scale, s1[1] + dy * scale, s1[2] + dz * scale)
-    return acc / (steps * dt)
+        done += 1
+    return acc / (done * dt) if done > 0 else float("nan")
 
 
 if __name__ == "__main__":

@@ -1,13 +1,19 @@
-"""QR Factorization 4-Method Engine: CGS, MGS, Givens Rotations, Householder Reflections."""
+"""QR Factorization 4-Method Engine (V2: explicit thin-QR m>=n validation & LAPACK reference)."""
 from __future__ import annotations
 import math
 from typing import Tuple
 import numpy as np
 
 
-def qr_cgs(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Classical Gram-Schmidt (CGS)."""
+def _validate_tall_or_square(A: np.ndarray) -> np.ndarray:
     A = np.asarray(A, dtype=np.float64)
+    if A.ndim != 2 or A.shape[0] < A.shape[1] or A.shape[1] == 0:
+        raise ValueError(f"Thin QR requires 2D matrix with m >= n >= 1, got {A.shape}")
+    return A
+
+
+def qr_cgs(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    A = _validate_tall_or_square(A)
     m, n = A.shape
     Q = np.zeros((m, n), dtype=np.float64)
     R = np.zeros((n, n), dtype=np.float64)
@@ -25,8 +31,7 @@ def qr_cgs(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def qr_mgs(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Modified Gram-Schmidt (MGS)."""
-    A = np.asarray(A, dtype=np.float64)
+    A = _validate_tall_or_square(A)
     m, n = A.shape
     V = A.copy()
     Q = np.zeros((m, n), dtype=np.float64)
@@ -44,8 +49,7 @@ def qr_mgs(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def qr_givens(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Givens Rotations QR factorization."""
-    A = np.asarray(A, dtype=np.float64)
+    A = _validate_tall_or_square(A)
     m, n = A.shape
     R = A.copy()
     Q = np.eye(m, dtype=np.float64)
@@ -58,13 +62,11 @@ def qr_givens(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
             r = math.hypot(a, b)
             c = a / r
             s = -b / r
-            # Apply rotation to rows i-1, i of R[:, j:]
             r1 = R[i - 1, j:].copy()
             r2 = R[i, j:].copy()
             R[i - 1, j:] = c * r1 - s * r2
             R[i, j:] = s * r1 + c * r2
             R[i, j] = 0.0
-            # Accumulate Q[:, i-1:i+1]
             q1 = Q[:, i - 1].copy()
             q2 = Q[:, i].copy()
             Q[:, i - 1] = c * q1 - s * q2
@@ -73,12 +75,11 @@ def qr_givens(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
 
 
 def qr_householder(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-    """Householder Reflections QR factorization."""
-    A = np.asarray(A, dtype=np.float64)
+    A = _validate_tall_or_square(A)
     m, n = A.shape
     R = A.copy()
     Q = np.eye(m, dtype=np.float64)
-    for k in range(min(m, n)):
+    for k in range(n):
         x = R[k:, k]
         norm_x = float(np.linalg.norm(x))
         if norm_x == 0.0:
@@ -93,6 +94,11 @@ def qr_householder(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         R[k:, k:] -= 2.0 * np.outer(v, v @ R[k:, k:])
         Q[:, k:] -= 2.0 * np.outer(Q[:, k:] @ v, v)
     return Q[:, :n], R[:n, :n]
+
+
+def qr_lapack(A: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    A = _validate_tall_or_square(A)
+    return np.linalg.qr(A, mode="reduced")
 
 
 SOLVERS = {

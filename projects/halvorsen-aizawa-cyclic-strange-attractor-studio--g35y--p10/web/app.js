@@ -1,5 +1,9 @@
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const sysEl = document.getElementById("sys"), aEl = document.getElementById("paramA"), yawEl = document.getElementById("yaw"), statsEl = document.getElementById("stats");
+function syncBounds() {
+  if (sysEl.value === "halvorsen") { aEl.min = "1.2"; aEl.max = "1.9"; aEl.value = "1.4"; }
+  else { aEl.min = "0.8"; aEl.max = "1.1"; aEl.value = "0.95"; }
+}
 function deriv(sys, x, y, z, a) {
   if (sys === "halvorsen") return [-a*x - 4*y - 4*z - y*y, -a*y - 4*z - 4*x - z*z, -a*z - 4*x - 4*y - x*x];
   const b=0.7, c=0.6, d=3.5, e=0.25, f=0.1;
@@ -16,7 +20,12 @@ function render() {
   const sys = sysEl.value, a = parseFloat(aEl.value), yaw = parseFloat(yawEl.value), dt = 0.005, N = 5000;
   let s = sys === "halvorsen" ? [-1.48, -1.51, 2.04] : [0.1, 0, 0];
   const pts = [];
-  for (let i = 0; i < N; i++) { s = stepRK4(sys, s, dt, a); if (!Number.isFinite(s[0])) break; pts.push(s); }
+  let diverged = false;
+  for (let i = 0; i < N; i++) {
+    s = stepRK4(sys, s, dt, a);
+    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1]) || !Number.isFinite(s[2])) { diverged = true; break; }
+    pts.push(s);
+  }
   ctx.fillStyle = "#090d12"; ctx.fillRect(0, 0, cv.width, cv.height);
   const scale = sys === "halvorsen" ? 26 : 165, cy = Math.cos(yaw), sy = Math.sin(yaw);
   for (let i = 1; i < pts.length; i++) {
@@ -26,8 +35,8 @@ function render() {
     ctx.strokeStyle = `hsl(${(i / pts.length) * 240 + 170}, 85%, 60%)`; ctx.lineWidth = 1.1;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
   }
-  statsEl.textContent = `System=${sys} | a=${a.toFixed(2)} | pts=${pts.length}`;
+  statsEl.textContent = `System=${sys} | a=${a.toFixed(2)} | pts=${pts.length}${diverged ? " (diverged)" : ""}`;
 }
-sysEl.onchange = () => { aEl.value = sysEl.value === "halvorsen" ? "1.4" : "0.95"; render(); };
+sysEl.onchange = () => { syncBounds(); render(); };
 aEl.oninput = render; yawEl.oninput = render; document.getElementById("rerender").onclick = render;
-render();
+syncBounds(); render();

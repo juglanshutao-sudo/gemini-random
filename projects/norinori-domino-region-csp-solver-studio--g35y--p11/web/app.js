@@ -4,9 +4,12 @@ const PRESETS = {
 };
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const presetEl = document.getElementById("preset"), statusEl = document.getElementById("status");
-let regions = PRESETS.classic_4x4, shaded = Array.from({length:4}, () => Array(4).fill(0));
+let regions = PRESETS.classic_4x4;
+function makeEmpty(reg) { return Array.from({length: reg.length}, () => Array(reg[0].length).fill(0)); }
+function cellSize(reg) { return Math.floor(Math.min(cv.width / reg[0].length, cv.height / reg.length)); }
+let shaded = makeEmpty(regions);
 function draw() {
-  const H = regions.length, W = regions[0].length, cell = Math.floor(Math.min(cv.width, cv.height) / W);
+  const H = regions.length, W = regions[0].length, cell = cellSize(regions);
   ctx.fillStyle = "#090d12"; ctx.fillRect(0, 0, cv.width, cv.height);
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     ctx.fillStyle = shaded[r][c] ? "#58a6ff" : "#161b22";
@@ -29,8 +32,9 @@ function validate(reg, sh) {
   }
   return true;
 }
-function solveJS(reg) {
-  const H = reg.length, W = reg[0].length, sh = Array.from({length:H},()=>Array(W).fill(0)), asg = Array.from({length:H},()=>Array(W).fill(false));
+function solveJS(reg, maxNodes = 100000) {
+  const H = reg.length, W = reg[0].length, sh = makeEmpty(reg), asg = Array.from({length:H},()=>Array(W).fill(false));
+  let nodes = 0;
   function ok() {
     const cnt = {}, unk = {};
     for (let r=0;r<H;r++) for (let c=0;c<W;c++) { const id=reg[r][c]; cnt[id]=(cnt[id]||0)+sh[r][c]; unk[id]=(unk[id]||0)+(asg[r][c]?0:1); }
@@ -43,6 +47,7 @@ function solveJS(reg) {
     return true;
   }
   function dfs(i) {
+    if (++nodes > maxNodes) return false;
     if (i === H*W) return validate(reg, sh);
     const r = Math.floor(i/W), c = i%W; asg[r][c] = true;
     for (const v of [1, 0]) { sh[r][c] = v; if (ok() && dfs(i+1)) return true; }
@@ -51,12 +56,12 @@ function solveJS(reg) {
   return dfs(0) ? sh : null;
 }
 cv.onclick = (e) => {
-  const rect = cv.getBoundingClientRect(), cell = Math.floor(cv.width / regions[0].length);
+  const rect = cv.getBoundingClientRect(), cell = cellSize(regions);
   const c = Math.floor(((e.clientX - rect.left) * (cv.width / rect.width)) / cell);
   const r = Math.floor(((e.clientY - rect.top) * (cv.height / rect.height)) / cell);
   if (r>=0 && r<regions.length && c>=0 && c<regions[0].length) { shaded[r][c] ^= 1; draw(); statusEl.textContent = validate(regions, shaded) ? "Solved!" : "In progress"; }
 };
-presetEl.onchange = () => { regions = PRESETS[presetEl.value]; shaded = Array.from({length:4},()=>Array(4).fill(0)); draw(); statusEl.textContent = "Loaded preset"; };
+presetEl.onchange = () => { regions = PRESETS[presetEl.value]; shaded = makeEmpty(regions); draw(); statusEl.textContent = "Loaded preset"; };
 document.getElementById("solve").onclick = () => { const s = solveJS(regions); if (s) { shaded = s; draw(); statusEl.textContent = "Solved by CSP!"; } else statusEl.textContent = "No solution"; };
-document.getElementById("clear").onclick = () => { shaded = Array.from({length:4},()=>Array(4).fill(0)); draw(); statusEl.textContent = "Cleared"; };
+document.getElementById("clear").onclick = () => { shaded = makeEmpty(regions); draw(); statusEl.textContent = "Cleared"; };
 draw();

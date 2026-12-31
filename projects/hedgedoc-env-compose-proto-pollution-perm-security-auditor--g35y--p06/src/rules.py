@@ -1,9 +1,10 @@
-"""HedgeDoc offline security audit rules (CVE-2026-134794 proto pollution, CVE-2026-102927 perm, session secret, SSL)."""
+"""HedgeDoc offline security audit rules (V2: unpinned tag detection + long-syntax ports)."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Tuple
 from src.engine import (
-    Finding, is_public_port, is_weak_secret, parse_compose_file, parse_env_file, semver_lt, split_image_ref,
+    Finding, is_floating_tag, is_public_port, is_weak_secret, parse_compose_file, parse_env_file,
+    semver_lt, split_image_ref,
 )
 
 TOOL_NAME = "hedgedoc-security-auditor"
@@ -24,18 +25,24 @@ def audit_directory(target: Path) -> List[Finding]:
             for k, (v, ln) in ienv.items():
                 env_map[k] = (v, ln, str(p))
             for img, ln in imgs:
-                repo, tag = split_image_ref(img)
+                repo, tag, has_dig = split_image_ref(img)
                 if "hedgedoc" in repo.lower():
-                    if semver_lt(tag, (1, 11, 1)) is True:
+                    if is_floating_tag(tag, has_dig):
                         findings.append(Finding(
-                            "HDOC-001", "MEDIUM", "HedgeDoc vulnerable to CVE-2026-102927 (WebSocket permission validation)",
-                            str(p), ln, f"image={img} (< 1.11.1)", "Upgrade HedgeDoc to >= 1.12.1.", "CVE-2026-102927"
+                            "HDOC-000", "MEDIUM", "Unpinned/floating HedgeDoc image tag", str(p), ln,
+                            f"image={img}", "Pin HedgeDoc to >= 1.12.1 (or immutable @sha256 digest).", "CVE-2026-134794"
                         ))
-                    if semver_lt(tag, (1, 12, 1)) is True:
-                        findings.append(Finding(
-                            "HDOC-002", "HIGH", "HedgeDoc vulnerable to CVE-2026-134794 (Prototype Pollution)",
-                            str(p), ln, f"image={img} (< 1.12.1)", "Upgrade HedgeDoc to >= 1.12.1.", "CVE-2026-134794"
-                        ))
+                    else:
+                        if semver_lt(tag, (1, 11, 1)) is True:
+                            findings.append(Finding(
+                                "HDOC-001", "MEDIUM", "HedgeDoc vulnerable to CVE-2026-102927 (WebSocket permission validation)",
+                                str(p), ln, f"image={img} (< 1.11.1)", "Upgrade HedgeDoc to >= 1.12.1.", "CVE-2026-102927"
+                            ))
+                        if semver_lt(tag, (1, 12, 1)) is True:
+                            findings.append(Finding(
+                                "HDOC-002", "HIGH", "HedgeDoc vulnerable to CVE-2026-134794 (Prototype Pollution)",
+                                str(p), ln, f"image={img} (< 1.12.1)", "Upgrade HedgeDoc to >= 1.12.1.", "CVE-2026-134794"
+                            ))
             for ps, ln in ports:
                 if is_public_port(ps):
                     findings.append(Finding(

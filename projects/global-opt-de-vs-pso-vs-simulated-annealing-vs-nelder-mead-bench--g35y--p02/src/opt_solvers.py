@@ -1,7 +1,7 @@
-"""Global Multimodal Function Optimization 4-Solver Engine (Fixed FE Budget)."""
+"""Global Multimodal Function Optimization 4-Solver Engine (V2: exact (fe, best) traces & strict FE budget)."""
 from __future__ import annotations
 import math
-from typing import Callable, Dict, Tuple
+from typing import Callable, Dict, List, Tuple
 import numpy as np
 
 
@@ -17,6 +17,8 @@ def ackley(x: np.ndarray) -> float:
 
 
 def rosenbrock(x: np.ndarray) -> float:
+    if x.size < 2:
+        raise ValueError("Rosenbrock requires dim >= 2")
     return float(np.sum(100.0 * (x[1:] - x[:-1] ** 2) ** 2 + (1.0 - x[:-1]) ** 2))
 
 
@@ -33,14 +35,23 @@ PROBLEMS: Dict[str, Tuple[Callable[[np.ndarray], float], float, float]] = {
 }
 
 
-def solve_de(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, np.ndarray]:
+def solve_de(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, List[Tuple[int, float]], int]:
     rng = np.random.default_rng(seed)
     pop_size = max(12, min(40, 6 * dim))
     pop = rng.uniform(lo, hi, size=(pop_size, dim))
-    fit = np.array([fn(ind) for ind in pop], dtype=np.float64)
-    fe = pop_size
-    best = float(np.min(fit))
-    trace = [best]
+    fit = np.full(pop_size, np.inf, dtype=np.float64)
+    fe = 0
+    best = float("inf")
+    trace: List[Tuple[int, float]] = []
+    for i in range(pop_size):
+        if fe >= budget:
+            break
+        val = fn(pop[i]); fe += 1
+        fit[i] = val
+        if val < best:
+            best = float(val)
+        if fe == 1 or fe % max(1, pop_size // 2) == 0:
+            trace.append((fe, best))
     F, CR = 0.7, 0.85
     while fe < budget:
         for i in range(pop_size):
@@ -53,30 +64,36 @@ def solve_de(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tupl
             mask = rng.random(dim) < CR
             mask[j_rand] = True
             trial = np.where(mask, mutant, pop[i])
-            t_fit = fn(trial)
-            fe += 1
+            t_fit = fn(trial); fe += 1
             if t_fit <= fit[i]:
-                pop[i] = trial
-                fit[i] = t_fit
+                pop[i] = trial; fit[i] = t_fit
                 if t_fit < best:
                     best = float(t_fit)
-        trace.append(best)
-    return best, np.array(trace, dtype=np.float64)
+        trace.append((fe, best))
+    return best, trace, fe
 
 
-def solve_pso(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, np.ndarray]:
+def solve_pso(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, List[Tuple[int, float]], int]:
     rng = np.random.default_rng(seed)
     n_part = max(12, min(40, 6 * dim))
     pos = rng.uniform(lo, hi, size=(n_part, dim))
     span = hi - lo
     vel = rng.uniform(-0.1 * span, 0.1 * span, size=(n_part, dim))
     pbest = pos.copy()
-    pfit = np.array([fn(p) for p in pos], dtype=np.float64)
-    g_idx = int(np.argmin(pfit))
-    gbest = pbest[g_idx].copy()
-    gfit = float(pfit[g_idx])
-    fe = n_part
-    trace = [gfit]
+    pfit = np.full(n_part, np.inf, dtype=np.float64)
+    gbest = pos[0].copy()
+    gfit = float("inf")
+    fe = 0
+    trace: List[Tuple[int, float]] = []
+    for i in range(n_part):
+        if fe >= budget:
+            break
+        val = fn(pos[i]); fe += 1
+        pfit[i] = val
+        if val < gfit:
+            gfit = float(val); gbest = pos[i].copy()
+        if fe == 1 or fe % max(1, n_part // 2) == 0:
+            trace.append((fe, gfit))
     c1, c2 = 1.5, 1.5
     max_iters = max(1, (budget - fe) // n_part)
     it = 0
@@ -90,19 +107,16 @@ def solve_pso(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tup
         for i in range(n_part):
             if fe >= budget:
                 break
-            val = fn(pos[i])
-            fe += 1
+            val = fn(pos[i]); fe += 1
             if val < pfit[i]:
-                pfit[i] = val
-                pbest[i] = pos[i].copy()
+                pfit[i] = val; pbest[i] = pos[i].copy()
                 if val < gfit:
-                    gfit = float(val)
-                    gbest = pos[i].copy()
-        trace.append(gfit)
-    return gfit, np.array(trace, dtype=np.float64)
+                    gfit = float(val); gbest = pos[i].copy()
+        trace.append((fe, gfit))
+    return gfit, trace, fe
 
 
-def solve_sa(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, np.ndarray]:
+def solve_sa(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, List[Tuple[int, float]], int]:
     rng = np.random.default_rng(seed)
     x = rng.uniform(lo, hi, size=dim)
     fx = fn(x)
@@ -110,55 +124,58 @@ def solve_sa(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tupl
     fe = 1
     span = hi - lo
     t0 = max(1.0, abs(fx) * 0.5)
-    trace = [best]
+    trace: List[Tuple[int, float]] = [(1, best)]
     stride = max(1, budget // 80)
     while fe < budget:
         frac = fe / budget
         temp = max(1e-6, t0 * ((1e-4) ** frac))
         step_scale = span * 0.25 * (1.0 - 0.92 * frac)
         cand = np.clip(x + rng.normal(0.0, step_scale, size=dim), lo, hi)
-        fc = fn(cand)
-        fe += 1
+        fc = fn(cand); fe += 1
         diff = fc - fx
         if diff <= 0.0 or rng.random() < math.exp(-min(diff / temp, 50.0)):
             x, fx = cand, fc
             if fx < best:
                 best = float(fx)
-        if fe % stride == 0:
-            trace.append(best)
-    return best, np.array(trace, dtype=np.float64)
+        if fe % stride == 0 or fe == budget:
+            trace.append((fe, best))
+    return best, trace, fe
 
 
-def solve_multistart_nm(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, np.ndarray]:
+def solve_multistart_nm(fn, dim: int, lo: float, hi: float, budget: int, seed: int) -> Tuple[float, List[Tuple[int, float]], int]:
     rng = np.random.default_rng(seed)
     best = float("inf")
     fe = 0
-    trace = []
+    trace: List[Tuple[int, float]] = []
     span = hi - lo
+    stride = max(1, budget // 80)
     while fe < budget:
         x0 = rng.uniform(lo, hi, size=dim)
         simplex = np.zeros((dim + 1, dim), dtype=np.float64)
         simplex[0] = x0
         for j in range(dim):
             pt = x0.copy()
-            pt[j] = np.clip(pt[j] + 0.12 * span, lo, hi)
-            simplex[j + 1] = pt
-        fvals = np.empty(dim + 1, dtype=np.float64)
+            step = 0.12 * span
+            pt[j] = pt[j] + step if pt[j] + step <= hi else pt[j] - step
+            simplex[j + 1] = np.clip(pt, lo, hi)
+        fvals = np.full(dim + 1, np.inf, dtype=np.float64)
+        inited = 0
         for j in range(dim + 1):
             if fe >= budget:
-                fvals[j] = best
-            else:
-                fvals[j] = fn(simplex[j])
-                fe += 1
-                if fvals[j] < best:
-                    best = float(fvals[j])
+                break
+            fvals[j] = fn(simplex[j]); fe += 1; inited += 1
+            if fvals[j] < best:
+                best = float(fvals[j])
+            if fe == 1 or fe % stride == 0:
+                trace.append((fe, best))
+        if inited < dim + 1:
+            break
         local_budget = min(budget - fe, 80 * dim)
         used = 0
         while used < local_budget and fe < budget:
             order = np.argsort(fvals)
-            simplex = simplex[order]
-            fvals = fvals[order]
-            if float(np.max(np.abs(simplex[-1] - simplex[0]))) < 1e-6:
+            simplex = simplex[order]; fvals = fvals[order]
+            if float(np.max(np.abs(simplex - simplex[0]))) < 1e-6:
                 break
             centroid = np.mean(simplex[:-1], axis=0)
             xr = np.clip(centroid + (centroid - simplex[-1]), lo, hi)
@@ -191,8 +208,9 @@ def solve_multistart_nm(fn, dim: int, lo: float, hi: float, budget: int, seed: i
                         fvals[j] = fn(simplex[j]); fe += 1; used += 1
                         if fvals[j] < best:
                             best = float(fvals[j])
-        trace.append(best)
-    return best, np.array(trace, dtype=np.float64)
+            if fe % stride == 0 or fe == budget:
+                trace.append((fe, best))
+    return best, trace, fe
 
 
 SOLVERS = {

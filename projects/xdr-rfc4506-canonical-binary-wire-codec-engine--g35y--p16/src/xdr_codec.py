@@ -1,10 +1,10 @@
-"""XDR (RFC 4506 External Data Representation) Strict 4-Byte-Aligned Binary Wire Codec."""
+"""XDR (RFC 4506) Strict 4-Byte-Aligned Binary Wire Codec (V2: canonical -0.0, finite checks, float/uhyper, expect_eof)."""
 from __future__ import annotations
 import argparse
 import json
 import math
 import struct
-from typing import Any, List, Tuple
+from typing import Any, List
 
 
 class XDRError(ValueError):
@@ -37,15 +37,27 @@ class XDRPacker:
             raise XDRError(f"int64 out of range: {v}")
         self._buf.extend(struct.pack(">q", v))
 
+    def pack_uhyper(self, v: int) -> None:
+        if not isinstance(v, int) or isinstance(v, bool) or not (0 <= v <= 2**64 - 1):
+            raise XDRError(f"uint64 out of range: {v}")
+        self._buf.extend(struct.pack(">Q", v))
+
     def pack_bool(self, v: bool) -> None:
         if not isinstance(v, bool):
             raise XDRError("Expected bool")
         self.pack_uint(1 if v else 0)
 
+    def pack_float(self, v: float) -> None:
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(float(v)):
+            raise XDRError(f"Non-finite float: {v}")
+        fv = 0.0 if float(v) == 0.0 else float(v)
+        self._buf.extend(struct.pack(">f", fv))
+
     def pack_double(self, v: float) -> None:
         if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(float(v)):
             raise XDRError(f"Non-finite double: {v}")
-        self._buf.extend(struct.pack(">d", float(v)))
+        dv = 0.0 if float(v) == 0.0 else float(v)
+        self._buf.extend(struct.pack(">d", dv))
 
     def pack_opaque(self, data: bytes) -> None:
         if not isinstance(data, (bytes, bytearray)):
@@ -75,6 +87,10 @@ class XDRUnpacker:
     def remaining(self) -> int:
         return len(self._data) - self._pos
 
+    def expect_eof(self) -> None:
+        if self.remaining != 0:
+            raise XDRError(f"Unexpected {self.remaining} trailing byte(s) in XDR stream")
+
     def _take(self, n: int) -> bytes:
         if n < 0 or self._pos + n > len(self._data):
             raise XDRError("Truncated XDR stream")
@@ -91,14 +107,26 @@ class XDRUnpacker:
     def unpack_hyper(self) -> int:
         return struct.unpack(">q", self._take(8))[0]
 
+    def unpack_uhyper(self) -> int:
+        return struct.unpack(">Q", self._take(8))[0]
+
     def unpack_bool(self) -> bool:
         v = self.unpack_uint()
         if v not in (0, 1):
             raise XDRError(f"Non-canonical XDR boolean: {v}")
         return v == 1
 
+    def unpack_float(self) -> float:
+        v = struct.unpack(">f", self._take(4))[0]
+        if not math.isfinite(v):
+            raise XDRError("Non-finite float in XDR stream")
+        return v
+
     def unpack_double(self) -> float:
-        return struct.unpack(">d", self._take(8))[0]
+        v = struct.unpack(">d", self._take(8))[0]
+        if not math.isfinite(v):
+            raise XDRError("Non-finite double in XDR stream")
+        return v
 
     def unpack_opaque(self, max_len: int = 16 * 1024 * 1024) -> bytes:
         ln = self.unpack_uint()
@@ -132,4 +160,6 @@ if __name__ == "__main__":
     p.pack_int(-42); p.pack_bool(True); p.pack_string(args.text)
     raw = p.get_bytes()
     u = XDRUnpacker(raw)
-    print(json.dumps({"bytes": len(raw), "int": u.unpack_int(), "bool": u.unpack_bool(), "text": u.unpack_string(), "remaining": u.remaining}))
+    res = {"bytes": len(raw), "int": u.unpack_int(), "bool": u.unpack_bool(), "text": u.unpack_string()}
+    u.expect_eof()
+    print(json.dumps(res))

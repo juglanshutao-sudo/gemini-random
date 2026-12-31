@@ -1,4 +1,4 @@
-"""Classical MDS (Torgerson) vs SMACOF Stress-Majorization MDS 2D Embedding Engine."""
+"""Classical MDS vs SMACOF Stress-Majorization MDS 2D Embedding Engine (V2 hardened)."""
 from __future__ import annotations
 import argparse
 import json
@@ -7,22 +7,31 @@ from typing import Tuple
 import numpy as np
 
 
+def _validate_dist_matrix(D: np.ndarray) -> np.ndarray:
+    D = np.asarray(D, dtype=np.float64)
+    if D.ndim != 2 or D.shape[0] != D.shape[1] or D.shape[0] < 2:
+        raise ValueError(f"Distance matrix D must be 2D square with n >= 2, got {D.shape}")
+    return D
+
+
 def pairwise_distances(X: np.ndarray) -> np.ndarray:
     diff = X[:, None, :] - X[None, :, :]
     return np.sqrt(np.maximum(np.sum(diff * diff, axis=-1), 0.0))
 
 
 def kruskal_stress1(D: np.ndarray, Z: np.ndarray) -> float:
+    D = _validate_dist_matrix(D)
     Dz = pairwise_distances(Z)
-    num = float(np.sum((D - Dz) ** 2))
     den = float(np.sum(D ** 2))
-    return math.sqrt(num / max(den, 1e-15))
+    if den <= 1e-15:
+        return 0.0
+    num = float(np.sum((D - Dz) ** 2))
+    return math.sqrt(num / den)
 
 
 def classical_mds(D: np.ndarray, n_components: int = 2) -> np.ndarray:
+    D = _validate_dist_matrix(D)
     n = D.shape[0]
-    if n < 2:
-        raise ValueError("Need at least 2 points for MDS")
     D2 = D ** 2
     J = np.eye(n) - np.ones((n, n)) / n
     B = -0.5 * (J @ D2 @ J)
@@ -33,9 +42,10 @@ def classical_mds(D: np.ndarray, n_components: int = 2) -> np.ndarray:
 
 
 def smacof_mds(D: np.ndarray, n_components: int = 2, max_iter: int = 120, tol: float = 1e-6, seed: int = 42) -> Tuple[np.ndarray, list]:
+    D = _validate_dist_matrix(D)
     n = D.shape[0]
-    if n < 2:
-        raise ValueError("Need at least 2 points for MDS")
+    if float(np.sum(D ** 2)) <= 1e-15:
+        return np.zeros((n, n_components), dtype=np.float64), [0.0]
     rng = np.random.default_rng(seed)
     Z = rng.standard_normal((n, n_components))
     history = [kruskal_stress1(D, Z)]

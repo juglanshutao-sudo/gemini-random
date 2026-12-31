@@ -1,16 +1,24 @@
-"""Manacher O(N) Longest Palindrome & Eertree (Palindromic Tree) Distinct Palindrome Automaton."""
+"""Manacher O(N) Longest Palindrome & Eertree Automaton (V2: sentinel-collision-free)."""
 from __future__ import annotations
 import argparse
 import json
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
+_BOS = object()
+_EOS = object()
+_SEP = object()
+
 
 def manacher_longest(s: str) -> Tuple[int, int, str]:
-    """Return (start, length, substring) of the longest palindromic substring in O(N)."""
+    """Return (start, length, substring) of the longest palindromic substring in O(N) for ANY Unicode string."""
     if not s:
         return 0, 0, ""
-    t = "^#" + "#".join(s) + "#$"
+    t: list = [_BOS, _SEP]
+    for ch in s:
+        t.append(ch)
+        t.append(_SEP)
+    t.append(_EOS)
     n = len(t)
     p = [0] * n
     center = right = 0
@@ -38,18 +46,19 @@ class EertreeNode:
 
 
 class Eertree:
-    """Online Palindromic Tree (Eertree) counting all distinct palindromes and exact frequencies in O(N)."""
     def __init__(self, text: str = "") -> None:
         self.s: List[str] = []
         self.nodes: List[EertreeNode] = [
-            EertreeNode(length=-1, link=0),  # node 0: imaginary odd root
-            EertreeNode(length=0, link=0),   # node 1: even root
+            EertreeNode(length=-1, link=0),
+            EertreeNode(length=0, link=0),
         ]
         self.last = 1
         for ch in text:
             self.add_char(ch)
 
     def add_char(self, ch: str) -> None:
+        if not isinstance(ch, str) or len(ch) != 1:
+            raise ValueError("add_char expects a single character")
         pos = len(self.s)
         self.s.append(ch)
         cur = self.last

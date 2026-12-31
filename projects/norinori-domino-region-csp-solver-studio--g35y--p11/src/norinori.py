@@ -1,12 +1,24 @@
-"""Norinori (Nikoli 2-per-region isolated domino shading) exact validator & backtracking CSP solver."""
+"""Norinori exact validator & backtracking CSP solver (V2: grid dimension validation)."""
 from __future__ import annotations
 import argparse
 from collections import deque
 from typing import Dict, List, Optional, Tuple
 
 
+def _check_rect(grid: List[List[int]]) -> Tuple[bool, int, int]:
+    if not grid or not grid[0]:
+        return False, 0, 0
+    w = len(grid[0])
+    if any(len(row) != w for row in grid):
+        return False, 0, 0
+    return True, len(grid), w
+
+
 def validate_norinori(regions: List[List[int]], shaded: List[List[int]]) -> Tuple[bool, str]:
-    H, W = len(regions), len(regions[0])
+    ok_r, H, W = _check_rect(regions)
+    ok_s, Hs, Ws = _check_rect(shaded)
+    if not ok_r or not ok_s or H != Hs or W != Ws:
+        return False, "Grid must be non-empty rectangular and matching dimensions"
     reg_counts: Dict[int, int] = {}
     for r in range(H):
         for c in range(W):
@@ -33,12 +45,14 @@ def validate_norinori(regions: List[List[int]], shaded: List[List[int]]) -> Tupl
                             visited[nr][nc] = True
                             q.append((nr, nc))
                 if size != 2:
-                    return False, f"Shaded connected component at ({r},{c}) has size {size} (must be 2x1/1x2 domino)"
+                    return False, f"Shaded component at ({r},{c}) has size {size} (expected 2)"
     return True, "Valid Norinori solution"
 
 
 def solve_norinori(regions: List[List[int]], max_nodes: int = 100000) -> Optional[List[List[int]]]:
-    H, W = len(regions), len(regions[0])
+    ok_r, H, W = _check_rect(regions)
+    if not ok_r:
+        raise ValueError("regions must be a non-empty rectangular 2D grid")
     reg_cells: Dict[int, List[Tuple[int, int]]] = {}
     for r in range(H):
         for c in range(W):
@@ -49,7 +63,7 @@ def solve_norinori(regions: List[List[int]], max_nodes: int = 100000) -> Optiona
     nodes = [0]
 
     def feasible() -> bool:
-        for reg, clist in reg_cells.items():
+        for clist in reg_cells.values():
             s = sum(1 for r, c in clist if shaded[r][c])
             u = sum(1 for r, c in clist if not assigned[r][c])
             if s > 2 or s + u < 2:
@@ -57,8 +71,7 @@ def solve_norinori(regions: List[List[int]], max_nodes: int = 100000) -> Optiona
         for r in range(H):
             for c in range(W):
                 if shaded[r][c]:
-                    adj_s = 0
-                    adj_u = 0
+                    adj_s = adj_u = 0
                     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                         nr, nc = r + dr, c + dc
                         if 0 <= nr < H and 0 <= nc < W:
@@ -91,18 +104,8 @@ def solve_norinori(regions: List[List[int]], max_nodes: int = 100000) -> Optiona
 
 
 PRESETS: Dict[str, List[List[int]]] = {
-    "classic_4x4": [
-        [0, 0, 1, 1],
-        [0, 0, 1, 1],
-        [2, 2, 3, 3],
-        [2, 2, 3, 3],
-    ],
-    "quad_4x4": [
-        [0, 0, 0, 1],
-        [0, 2, 1, 1],
-        [2, 2, 3, 1],
-        [2, 3, 3, 3],
-    ],
+    "classic_4x4": [[0, 0, 1, 1], [0, 0, 1, 1], [2, 2, 3, 3], [2, 2, 3, 3]],
+    "quad_4x4": [[0, 0, 0, 1], [0, 2, 1, 1], [2, 2, 3, 1], [2, 3, 3, 3]],
 }
 
 
@@ -114,5 +117,3 @@ if __name__ == "__main__":
     if sol:
         for row in sol:
             print(row)
-    else:
-        print("No solution found.")
