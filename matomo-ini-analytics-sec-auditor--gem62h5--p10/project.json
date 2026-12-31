@@ -1,0 +1,48 @@
+{
+  "slot": "P10",
+  "project_id": "matomo-ini-analytics-sec-auditor--gem62h5--p10",
+  "batch_id": "20261231-gem-62h5",
+  "name": "Matomo config.ini.php 生产安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试器",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_matomo.py",
+  "summary": "针对开源网站分析平台 Matomo 的 config.ini.php 离线安全审计 CLI，覆盖 force_ssl、trusted_hosts[]、salt 熵值、数据库密码与 SSL、Debug 开关、screen 日志输出泄露与 DEBUG 日志级别等 11 类规则。内置自测实测 secure=0、vulnerable=11。",
+  "references": [
+    {
+      "title": "Matomo Official Documentation — Security Best Practices",
+      "url": "https://matomo.org/faq/how-to/faq_18254/"
+    },
+    {
+      "title": "Matomo GitHub Repository — matomo-org/matomo (global.ini.php)",
+      "url": "https://github.com/matomo-org/matomo/blob/5.x-dev/config/global.ini.php"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — Logging & Error Handling",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 976 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX：指出节头后含行内 ;/# 注释时无法识别节名、MATOMO-010（screen 日志输出）误报 log_level 行号而非 screen 所在行号、trusted_hosts[] 含端口（如 localhost:8080）时绕过非生产主机检测。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 修复全部 3 项解析与报告缺陷：支持节头行内注释、精确记录 screen 条目行号、剥离端口后再比对非生产主机；回归测试确认 MATOMO-003@L2 与 MATOMO-010@L6，--self-test 11/11 通过。"
+    }
+  ],
+  "official_verdict": null
+}

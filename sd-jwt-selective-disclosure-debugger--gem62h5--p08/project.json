@@ -1,0 +1,48 @@
+{
+  "slot": "P08",
+  "project_id": "sd-jwt-selective-disclosure-debugger--gem62h5--p08",
+  "batch_id": "20261231-gem-62h5",
+  "name": "RFC 9901 SD-JWT 选择性披露离线调试与校验器",
+  "category": "C",
+  "category_name": "C · 真实需求安全配置审计与协议调试器",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "零依赖浏览器端 RFC 9901 SD-JWT（Selective Disclosure JWT）离线解析、SHA-256 摘要校验、递归声明重构与 Key Binding JWT (KB-JWT) sd_hash 校验器。内置纯 JS SHA-256（7 组边界向量与 Node crypto 逐字节一致）与严格 Base64URL 尾比特检查，可拦截篡改/孤立披露、重复盐值、保留字注入与声明碰撞。",
+  "references": [
+    {
+      "title": "IETF RFC 9901 — Selective Disclosure for JSON Web Tokens (SD-JWT)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9901"
+    },
+    {
+      "title": "IETF RFC 7515 — JSON Web Signature (JWS)",
+      "url": "https://www.rfc-editor.org/rfc/rfc7515"
+    },
+    {
+      "title": "NIST FIPS 180-4 — Secure Hash Standard (SHA-256)",
+      "url": "https://csrc.nist.gov/publications/detail/fips/180/4/final"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 976 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 NEEDS_FIX：指出 reconstruct 中若 _sd 先于同名明文键出现会漏报声明碰撞、KB-JWT 未拒绝 alg=none 或缺失 RFC 9901 §4.3 必选字段（iat/aud/nonce）、连续分隔符 ~~ 被 filter(Boolean) 静默丢弃、parseJwtSegment 未校验 header/payload 为普通 JSON 对象。"
+    },
+    {
+      "stage": "V3",
+      "summary": "V3 完整修复上述全部 4 项安全校验缺陷，并通过 Node VM 专项回归套件验证：合法预设通过、~~ 空段报错、逆序声明碰撞拦截、KB-JWT alg=none 与缺失 iat/aud/nonce 全部精准报错。"
+    }
+  ],
+  "official_verdict": null
+}

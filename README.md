@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 976 / 976，探索 244，真实需求 305）
+## 作品总览（已完成 992 / 992，探索 248，真实需求 310）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -987,3 +987,19 @@
 | P14 | `Sprott Case G 极简三维混沌系统相图与李雅普诺夫实验室` | B (B · 唯一解离散逻辑谜题与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-g-minimal-chaos-lab--gem61g4--p14/` |
 | P15 | `黄金分割搜索 vs 三分法/斐波那契/9点网格缩放 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `golden-section-vs-ternary-fib-grid-opt-lab--gem61g4--p15/` |
 | P16 | `Fenwick 2D Binary Indexed Tree 二维树状数组单点更新与子矩阵求和引擎` | E (E · 高性能算法与数据结构微引擎) | 常规 | V3 | 已完成 | 1 | `fenwick-2d-bit-range-engine--gem61g4--p16/` |
+| P01 | `Watt's Curve 三杆六次代数连杆曲线交互工作室` | A (A · 数学曲线、混沌动力学与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `watts-curve-sextic-linkage-studio--gem62h5--p01/` |
+| P02 | `Bowditch / Lissajous 谐波相位曲线与高精度弧长实验室` | A (A · 数学曲线、混沌动力学与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `bowditch-harmonic-phase-curve-studio--gem62h5--p02/` |
+| P03 | `Nondango 4×4 圆圈区域唯一解逻辑谜题实验室` | B (B · 逻辑谜题与唯一解约束求解实验室) | 常规 | V3 | 已完成 | 1 | `nondango-4x4-circle-region-puzzle-lab--gem62h5--p03/` |
+| P04 | `Akichi 4×4 最大连通白区逻辑谜题实验室` | B (B · 逻辑谜题与唯一解约束求解实验室) | 常规 | V3 | 已完成 | 1 | `akichi-4x4-max-open-area-puzzle-lab--gem62h5--p04/` |
+| P05 | `Shlink 短链服务 .env 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `shlink-env-urlshortener-sec-auditor--gem62h5--p05/` |
+| P06 | `Memos 知识库 .env 与 Go MySQL DSN 安全审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `memos-env-notes-sec-auditor--gem62h5--p06/` |
+| P07 | `Grist 自托管协作表格 .env 安全审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `grist-env-spreadsheet-sec-auditor--gem62h5--p07/` |
+| P08 | `RFC 9901 SD-JWT 选择性披露离线调试与校验器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `sd-jwt-selective-disclosure-debugger--gem62h5--p08/` |
+| P09 | `Liu (2004) 二次非线性混沌吸引子与 Lyapunov 指数实验室` | A (A · 数学曲线、混沌动力学与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `liu-2004-quadratic-chaos-lab--gem62h5--p09/` |
+| P10 | `Matomo config.ini.php 生产安全配置审计器` | C (C · 真实需求安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `matomo-ini-analytics-sec-auditor--gem62h5--p10/` |
+| P11 | `Galloping Merge vs Two-Way/Binary/SqrtJump 有序归并 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `galloping-merge-vs-twoway-binmerge-lab--gem62h5--p11/` |
+| P12 | `Welford 在线方差 vs Naive/Shifted/Two-Pass 灾难性相消 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `welford-vs-naive-shifted-twopass-var-lab--gem62h5--p12/` |
+| P13 | `Fibonacci 通用编码 vs Elias Gamma/Delta/LEB128 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `fibonacci-coding-vs-elias-varint-lab--gem62h5--p13/` |
+| P14 | `Elwakil-Kennedy (2001) 分段线性双涡卷混沌振荡器实验室` | A (A · 数学曲线、混沌动力学与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `elwakil-kennedy-2001-chaos-lab--gem62h5--p14/` |
+| P15 | `分段埃氏筛 vs 经典全量筛/Miller-Rabin/Wheel-6 区间素数 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `segmented-sieve-vs-classic-wheel-prime-lab--gem62h5--p15/` |
+| P16 | `Radix Heap 单调优先队列内核与 Dijkstra 最短路对比引擎` | E (E · 算法数据结构与高性能内核引擎) | 常规 | V3 | 已完成 | 1 | `radix-heap-monotone-pq-engine--gem62h5--p16/` |

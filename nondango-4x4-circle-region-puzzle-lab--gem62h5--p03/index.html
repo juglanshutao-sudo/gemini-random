@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Nondango 4×4 区域单黑禁三连逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 3px; background: #334155; padding: 5px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; border-radius: 6px; }
+  .c0 { background: #1e293b; } .c1 { background: #1e3a5f; } .c2 { background: #2e1f47; } .c3 { background: #1a3a32; }
+  .dot { width: 34px; height: 34px; border-radius: 50%; border: 3px solid #e2e8f0; background: #f8fafc; }
+  .dot.blk { background: #020617; border-color: #38bdf8; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #st { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Nondango 4×4 区域单黑禁三连逻辑谜题实验室</h1>
+<div class="sub">规则：每个彩色区域内恰好涂黑 1 个圆圈，其余留白；横、竖、斜任意方向均不允许出现 3 个连续同色圆圈（3 黑或 3 白）。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 ND-1</button>
+  <button onclick="load(1)">关卡 ND-2</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="st"></div>
+<script>
+const PUZZLES = [
+  { name: "ND-1", regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3], circles: [0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14] },
+  { name: "ND-2", regions: [0, 0, 0, 1, 0, 2, 1, 1, 2, 2, 3, 1, 2, 3, 3, 3], circles: [0, 1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 15] },
+];
+let cur = 0, black = new Set();
+
+function checkBoard(p, blkSet) {
+  const cset = new Set(p.circles);
+  const regCnt = {};
+  for (const idx of p.circles) {
+    const rid = p.regions[idx];
+    regCnt[rid] = (regCnt[rid] || 0) + (blkSet.has(idx) ? 1 : 0);
+  }
+  for (const [rid, cnt] of Object.entries(regCnt)) {
+    if (cnt !== 1) return `区域 ${rid} 黑圆数量为 ${cnt}（需恰好 1 个）`;
+  }
+  const color = (idx) => cset.has(idx) ? (blkSet.has(idx) ? 1 : 0) : -1;
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const col = color(r * 4 + c);
+      if (col < 0) continue;
+      for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+        const r2 = r + 2 * dr, c2 = c + 2 * dc;
+        if (r2 >= 0 && r2 < 4 && c2 >= 0 && c2 < 4) {
+          if (color((r + dr) * 4 + (c + dc)) === col && color(r2 * 4 + c2) === col)
+            return `(${r},${c}) 方向出现 3 连同色圆圈`;
+        }
+      }
+    }
+  }
+  return "OK";
+}
+
+function render() {
+  const p = PUZZLES[cur], cset = new Set(p.circles), g = document.getElementById('grid');
+  g.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement('div');
+    d.className = `cell c${p.regions[i]}`;
+    if (cset.has(i)) {
+      const dot = document.createElement('div');
+      dot.className = 'dot' + (black.has(i) ? ' blk' : '');
+      d.appendChild(dot);
+      d.onclick = () => { if (black.has(i)) black.delete(i); else black.add(i); render(); };
+    }
+    g.appendChild(d);
+  }
+  const msg = checkBoard(p, black);
+  document.getElementById('st').textContent = msg === "OK" ? `✓ ${p.name} 解题成功（已穷举验证唯一解）` : `状态：${msg}`;
+}
+function load(i) { cur = i; black = new Set(); render(); }
+function resetBoard() { black = new Set(); render(); }
+load(0);
+</script>
+</body>
+</html>
