@@ -1,6 +1,7 @@
 """Gap-sequence & elementary in-place sorts: Shell (Ciura), Shell (Knuth), Comb Sort (1.3), Cocktail Shaker."""
 from __future__ import annotations
 
+import math
 from typing import Sequence
 
 CIURA_BASE = (1, 4, 10, 23, 57, 132, 301, 701, 1750)
@@ -54,7 +55,7 @@ def shell_sort_knuth(data: Sequence[int]) -> list[int]:
 
 def comb_sort(data: Sequence[int], shrink: float = 1.3) -> list[int]:
     """Comb Sort with shrink factor 1.3 eliminating turtle elements."""
-    if isinstance(shrink, bool) or shrink <= 1.0:
+    if isinstance(shrink, bool) or not isinstance(shrink, (int, float)) or not math.isfinite(shrink) or shrink <= 1.0:
         raise ValueError("shrink must be > 1.0")
     a = list(data)
     n = len(a)

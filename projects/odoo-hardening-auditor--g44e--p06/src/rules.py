@@ -61,7 +61,7 @@ def audit_directory(target_dir: Path) -> List[Finding]:
         for svc in parse_compose_services(cf):
             findings.extend(_audit_env_map(svc.env, rel))
             img = svc.image.lower()
-            if "postgres" in img:
+            if "odoo" not in img and "postgres" in img:
                 for port_spec, ln in svc.ports:
                     if is_public_bind(port_spec):
                         findings.append(Finding(

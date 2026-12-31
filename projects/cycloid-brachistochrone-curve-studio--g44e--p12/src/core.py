@@ -1,4 +1,4 @@
-"""Cycloid Brachistochrone solver (Newton-Raphson) & descent time comparison across curve families."""
+"""Cycloid Brachistochrone solver (Bisection) & descent time comparison across curve families."""
 from __future__ import annotations
 
 import math
@@ -58,6 +58,8 @@ def numerical_curve_time(points: list[tuple[float, float]], g: float = G_DEFAULT
     g = _check_pos_finite(g, "g")
     if len(points) < 2:
         raise ValueError("points must contain at least 2 vertices")
+    if abs(points[0][1]) > 1e-12:
+        raise ValueError("curve must start at rest height y=0")
     total_t = 0.0
     for i in range(len(points) - 1):
         x0, y0 = points[i]

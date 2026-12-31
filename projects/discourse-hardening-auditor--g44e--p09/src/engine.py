@@ -110,7 +110,8 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
         stripped = raw.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        indent = len(raw) - len(raw.lstrip(" "))
+        raw_exp = raw.expandtabs(2)
+        indent = len(raw_exp) - len(raw_exp.lstrip(" "))
         clean_header = _strip_inline_comment(stripped)
         if indent == 0:
             if clean_header == "services:":
@@ -149,13 +150,17 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
             section = "environment"
         elif clean_header.endswith(":") and not stripped.startswith("-"):
             section = None
-        elif section == "ports" and stripped.startswith("-"):
-            port_val = _strip_inline_comment(stripped[1:].strip())
-            cur.ports.append((port_val, ln))
+        elif section == "ports":
+            if stripped.startswith("-"):
+                port_val = _strip_inline_comment(stripped[1:].strip())
+                if not port_val.startswith(("target:", "published:", "protocol:", "mode:")):
+                    cur.ports.append((port_val, ln))
+            elif stripped.startswith("host_ip:"):
+                hip = _strip_inline_comment(stripped.split(":", 1)[1]).strip()
+                cur.ports.append((f"{hip}:0:0", ln))
         elif section == "environment":
             if stripped.startswith("-"):
-                item = stripped[1:].strip()
-                # Split on '=' FIRST so quoted values like - KEY="true" parse cleanly (R4 P0 fix)
+                item = _strip_matching_quotes(stripped[1:].strip())
                 if "=" in item:
                     k, v = item.split("=", 1)
                     cur.env[_strip_matching_quotes(k.strip())] = (_strip_inline_comment(v), ln)
@@ -182,7 +187,7 @@ def parse_image_tag(image: str) -> str:
 
 
 def is_mutable_tag(tag: str, digest: str = "") -> bool:
-    if digest.startswith("sha256:"):
+    if re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
         return False
     t = tag.strip().lower()
     if t in ("", "latest", "stable", "edge", "alpine", "apache", "fpm"):
@@ -262,6 +267,7 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict:
                 "id": f.rule_id,
                 "name": f.rule_id,
                 "shortDescription": {"text": f.title},
+                "defaultConfiguration": {"level": SARIF_LEVEL.get(f.severity, "warning")},
                 "help": {"text": f.remediation},
                 "properties": {
                     "security-severity": SEVERITY_SCORE.get(f.severity, "5.0"),
@@ -276,6 +282,7 @@ def to_sarif(tool_name: str, findings: List[Finding]) -> Dict:
             "ruleIndex": rules_map[f.rule_id],
             "level": SARIF_LEVEL.get(f.severity, "warning"),
             "message": {"text": f"{f.message} Remediation: {f.remediation}"},
+            "partialFingerprints": {"primaryLocationLineHash": f"{f.rule_id}:{f.file}:{f.line}"},
             "locations": [{
                 "physicalLocation": {
                     "artifactLocation": {"uri": f.file.replace("\\", "/")},

@@ -51,7 +51,8 @@
   function drawScene(tracks, dx, dy, tSim) {
     ctx.clearRect(0, 0, cv.width, cv.height);
     const pad = 45;
-    const scale = Math.min((cv.width - 2 * pad) / dx, (cv.height - 2 * pad) / Math.max(dy, 1.5 * dy));
+    const maxY = Math.max(dy, ...tracks.flatMap((tr) => tr.pts.map((p) => p[1])));
+    const scale = Math.min((cv.width - 2 * pad) / dx, (cv.height - 2 * pad) / maxY);
     const mapX = (x) => pad + x * scale;
     const mapY = (y) => pad + y * scale;
 
@@ -67,7 +68,11 @@
       // Interpolate ball position at tSim
       let idx = 0;
       while (idx < tr.ts.length - 1 && tr.ts[idx + 1] < tSim) idx++;
-      const [bx, by] = tr.pts[Math.min(idx, tr.pts.length - 1)];
+      const nextIdx = Math.min(idx + 1, tr.pts.length - 1);
+      const dtSeg = Math.max(1e-9, tr.ts[nextIdx] - tr.ts[idx]);
+      const alpha = Math.max(0, Math.min(1, (tSim - tr.ts[idx]) / dtSeg));
+      const bx = tr.pts[idx][0] + alpha * (tr.pts[nextIdx][0] - tr.pts[idx][0]);
+      const by = tr.pts[idx][1] + alpha * (tr.pts[nextIdx][1] - tr.pts[idx][1]);
       ctx.fillStyle = tr.color;
       ctx.beginPath(); ctx.arc(mapX(bx), mapY(by), 8, 0, Math.PI * 2); ctx.fill();
     });

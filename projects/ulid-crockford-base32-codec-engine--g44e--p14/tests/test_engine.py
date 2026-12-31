@@ -44,5 +44,14 @@ class TestULIDCodec(unittest.TestCase):
         self.assertEqual(len(set(ids)), 50)
 
 
+    def test_backward_clock_drift_and_strict_hyphens(self):
+        gen = MonotonicULIDGenerator()
+        u1 = gen.generate(1750000000000)
+        u2 = gen.generate(1749999999999)  # backward clock step
+        self.assertGreater(u2, u1)
+        with self.assertRaises(ValueError):
+            decode_ulid("----" + u1 + "----")
+
+
 if __name__ == "__main__":
     unittest.main()

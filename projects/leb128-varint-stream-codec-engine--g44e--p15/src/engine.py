@@ -24,6 +24,8 @@ def decode_uleb128(data: bytes | bytearray, offset: int = 0, max_bits: int | Non
     """Decode unsigned LEB128 from data[offset:], returning (value, next_offset)."""
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError("offset must be a non-negative int")
+    if max_bits is not None and (isinstance(max_bits, bool) or not isinstance(max_bits, int) or max_bits < 1):
+        raise ValueError("max_bits must be an int >= 1")
     result = 0
     shift = 0
     pos = offset
@@ -68,6 +70,8 @@ def decode_sleb128(data: bytes | bytearray, offset: int = 0, max_bits: int | Non
     """Decode signed LEB128 from data[offset:], returning (value, next_offset)."""
     if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
         raise ValueError("offset must be a non-negative int")
+    if max_bits is not None and (isinstance(max_bits, bool) or not isinstance(max_bits, int) or max_bits < 1):
+        raise ValueError("max_bits must be an int >= 1")
     result = 0
     shift = 0
     pos = offset
@@ -77,6 +81,8 @@ def decode_sleb128(data: bytes | bytearray, offset: int = 0, max_bits: int | Non
             raise ValueError("truncated SLEB128 stream")
         b = data[pos]
         pos += 1
+        if max_bits is not None and shift >= max_bits:
+            raise OverflowError(f"SLEB128 exceeds {max_bits}-bit limit")
         low = b & 0x7F
         result |= low << shift
         shift += 7
@@ -98,11 +104,11 @@ def encode_stream(values: list[int], signed: bool = False) -> bytes:
     return b"".join(fn(v) for v in values)
 
 
-def decode_stream(data: bytes, signed: bool = False, max_bits: int | None = 64) -> list[int]:
+def decode_stream(data: bytes, signed: bool = False, max_bits: int | None = 64, reject_overlong: bool = True) -> list[int]:
     fn = decode_sleb128 if signed else decode_uleb128
     out: list[int] = []
     pos = 0
     while pos < len(data):
-        val, pos = fn(data, pos, max_bits=max_bits)
+        val, pos = fn(data, pos, max_bits=max_bits, reject_overlong=reject_overlong)
         out.append(val)
     return out

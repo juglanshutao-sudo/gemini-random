@@ -18,7 +18,7 @@ def exact_area(a: float, b: float, n: float) -> float:
     a = _check_pos_finite(a, "a")
     b = _check_pos_finite(b, "b")
     n = _check_pos_finite(n, "n")
-    return 4.0 * a * b * (math.gamma(1.0 + 1.0 / n) ** 2) / math.gamma(1.0 + 2.0 / n)
+    return 4.0 * a * b * math.exp(2.0 * math.lgamma(1.0 + 1.0 / n) - math.lgamma(1.0 + 2.0 / n))
 
 
 def sample_curve(a: float, b: float, n: float, num_points: int = 360) -> list[tuple[float, float]]:
@@ -65,7 +65,7 @@ def perimeter_approx(a: float, b: float, n: float, num_points: int = 720) -> flo
 
 
 def curvature_at_diagonal(a: float, b: float, n: float) -> float:
-    """Exact signed curvature magnitude at the symmetric diagonal point (t = pi/4) for a == b == r."""
+    """Exact signed curvature magnitude at the symmetric diagonal point (t = pi/4) for general semi-axes a, b > 0."""
     a = _check_pos_finite(a, "a")
     b = _check_pos_finite(b, "b")
     n = _check_pos_finite(n, "n")

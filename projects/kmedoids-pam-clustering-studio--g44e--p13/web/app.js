@@ -9,7 +9,23 @@
   let pts = [];
 
   function dist(a, b, m) {
-    return m === "l1" ? Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) : Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (m === "l1") return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+    if (m === "cosine") {
+      const na = Math.hypot(a[0], a[1]), nb = Math.hypot(b[0], b[1]);
+      if (na === 0 || nb === 0) return 1;
+      return 1 - Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1]) / (na * nb)));
+    }
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+  function drawStar(cx, cy, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 === 0 ? r : r * 0.45;
+      const ang = (Math.PI / 5) * i - Math.PI / 2;
+      if (i === 0) ctx.moveTo(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
+      else ctx.lineTo(cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad);
+    }
+    ctx.closePath();
   }
 
   function genBlobs() {
@@ -82,12 +98,27 @@
       ctx.fillStyle = COLORS[res.labels[i] % COLORS.length];
       ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
     });
+    // Draw K-Means centroids (white crosses) for each cluster
+    for (let c = 0; c < k; c++) {
+      const members = pts.filter((_, i) => res.labels[i] === c);
+      if (members.length) {
+        const mx = members.reduce((s, p) => s + p[0], 0) / members.length;
+        const my = members.reduce((s, p) => s + p[1], 0) / members.length;
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(mx - 7, my - 7); ctx.lineTo(mx + 7, my + 7);
+        ctx.moveTo(mx + 7, my - 7); ctx.lineTo(mx - 7, my + 7);
+        ctx.stroke();
+      }
+    }
+    // Draw PAM medoids as stars
     res.meds.forEach((mi, idx) => {
       const [x, y] = pts[mi];
       ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2;
       ctx.fillStyle = COLORS[idx % COLORS.length];
-      ctx.beginPath(); ctx.arc(x, y, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      drawStar(x, y, 11); ctx.fill(); ctx.stroke();
     });
     stats.innerHTML =
       `Points: ${pts.length}<br>` +

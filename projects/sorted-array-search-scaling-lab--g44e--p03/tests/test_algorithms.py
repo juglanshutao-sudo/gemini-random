@@ -1,4 +1,4 @@
-"""Unit tests for P03 Sorted-Array Search algorithms."""
+"""V2 unit tests for P03 Sorted-Array Search algorithms (including float arrays & targets)."""
 import unittest
 
 from src.algorithms import (
@@ -17,6 +17,14 @@ class TestSortedSearch(unittest.TestCase):
                 self.assertEqual(fn(arr, val), idx)
             for missing in (-5, 0, 3, 24, 90, 100):
                 self.assertEqual(fn(arr, missing), -1)
+
+    def test_float_targets_and_arrays(self):
+        f_arr = [1.0, 2.5, 5.0, 7.5, 10.0]
+        for fn in (binary_search, interpolation_search, exponential_search, jump_search):
+            self.assertEqual(fn([1, 5, 9], 5.0), 1)
+            self.assertEqual(fn([1, 5, 9], 5.5), -1)
+            self.assertEqual(fn(f_arr, 7.5), 3)
+            self.assertEqual(fn(f_arr, 6.0), -1)
 
     def test_edge_arrays(self):
         for fn in (binary_search, interpolation_search, exponential_search, jump_search):

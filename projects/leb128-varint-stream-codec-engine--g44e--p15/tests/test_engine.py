@@ -36,5 +36,13 @@ class TestLEB128(unittest.TestCase):
             encode_uleb128(True)
 
 
+    def test_v2_sleb_streaming_overflow_and_max_bits_validation(self):
+        with self.assertRaises(OverflowError):
+            decode_sleb128(bytes([0x80] * 12 + [0x00]), max_bits=64)
+        with self.assertRaises(ValueError):
+            decode_sleb128(bytes([0x00]), max_bits=0)
+        self.assertEqual(decode_stream(bytes([0x81, 0x00]), signed=False, reject_overlong=False), [1])
+
+
 if __name__ == "__main__":
     unittest.main()

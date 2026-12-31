@@ -1,4 +1,4 @@
-"""Single-threaded reproducible benchmark for GCD algorithms across bit lengths."""
+"""V2 single-threaded reproducible benchmark for GCD algorithms using CPU process_time."""
 from __future__ import annotations
 
 import os
@@ -29,10 +29,10 @@ from src.algorithms import (
 )
 
 PALETTE = {
-    "Euclidean Modulo": ("#0072B2", "o", "-"),
-    "Binary GCD (Stein)": ("#E69F00", "s", "--"),
-    "Lehmer Big-Int GCD": ("#009E73", "^", "-."),
-    "Extended Euclidean": ("#CC79A7", "D", ":"),
+    "Euclidean Modulo": ("#0072B2", "o", "-", 4),
+    "Binary GCD (Stein)": ("#E69F00", "s", "--", 5),
+    "Lehmer Big-Int GCD": ("#009E73", "^", "-.", 6),
+    "Extended Euclidean": ("#CC79A7", "D", ":", 3),
 }
 
 
@@ -45,7 +45,6 @@ def _gen_pairs(bits: int, count: int, seed: int, regime: str) -> list[tuple[int,
         for _ in range(count):
             pairs.append((rng.randint(lo, hi), rng.randint(lo, hi)))
     else:
-        # Worst-case Fibonacci-like pairs near target bit length
         f0, f1 = 1, 1
         while f1.bit_length() < bits:
             f0, f1 = f1, f0 + f1
@@ -55,16 +54,30 @@ def _gen_pairs(bits: int, count: int, seed: int, regime: str) -> list[tuple[int,
     return pairs
 
 
-def _time_batch(fn, pairs: list[tuple[int, int]], repeats: int = 9, target_ms: float = 2.0) -> dict:
-    # Adaptive inner loop so each repeat takes >= target_ms
+def _time_batch(fn, pairs: list[tuple[int, int]], repeats: int = 11, target_ms: float = 15.0) -> dict:
+    # Explicit warmup
+    sink = 0
+    for a, b in pairs[:4]:
+        sink ^= fn(a, b)
+
+    # Calibrate iters using median of 3 GC-disabled CPU-time probes
     iters = 1
-    while True:
-        t0 = time.perf_counter()
-        for _ in range(iters):
-            for a, b in pairs:
-                fn(a, b)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        if dt_ms >= target_ms or iters >= 512:
+    while iters < 2048:
+        probes = []
+        for _ in range(3):
+            gc.collect()
+            was_en = gc.isenabled()
+            gc.disable()
+            try:
+                t0 = time.process_time()
+                for _ in range(iters):
+                    for a, b in pairs:
+                        sink ^= fn(a, b)
+                probes.append((time.process_time() - t0) * 1000.0)
+            finally:
+                if was_en:
+                    gc.enable()
+        if statistics.median(probes) >= target_ms:
             break
         iters *= 2
 
@@ -72,16 +85,16 @@ def _time_batch(fn, pairs: list[tuple[int, int]], repeats: int = 9, target_ms: f
     total_calls = iters * len(pairs)
     for _ in range(repeats):
         gc.collect()
-        was_enabled = gc.isenabled()
+        was_en = gc.isenabled()
         gc.disable()
         try:
-            t0 = time.perf_counter()
+            t0 = time.process_time()
             for _ in range(iters):
                 for a, b in pairs:
-                    fn(a, b)
-            elapsed_us = (time.perf_counter() - t0) * 1e6 / total_calls
+                    sink ^= fn(a, b)
+            elapsed_us = (time.process_time() - t0) * 1e6 / total_calls
         finally:
-            if was_enabled:
+            if was_en:
                 gc.enable()
         samples_us.append(elapsed_us)
 
@@ -97,6 +110,7 @@ def _time_batch(fn, pairs: list[tuple[int, int]], repeats: int = 9, target_ms: f
         "min_us": round(samples_us[0], 4),
         "max_us": round(samples_us[-1], 4),
         "iters": iters,
+        "checksum_bit": sink & 1,
     }
 
 
@@ -112,8 +126,11 @@ def run_benchmark() -> dict:
         "meta": {
             "python": platform.python_version(),
             "platform": platform.platform(),
+            "clock": "time.process_time",
+            "clock_resolution_s": time.get_clock_info("process_time").resolution,
             "single_threaded": True,
-            "repeats": 9,
+            "repeats": 11,
+            "target_ms": 15.0,
             "bit_sizes": bit_sizes,
         },
         "regimes": {},
@@ -123,7 +140,6 @@ def run_benchmark() -> dict:
         regime_data = {name: [] for name, _ in algos}
         for b in bit_sizes:
             pairs = _gen_pairs(b, count=24 if b <= 1024 else 12, seed=4401 + b, regime=regime)
-            # Cross-verify exact equality against math.gcd + Bezout identity
             for a, c in pairs[:4]:
                 ref = math.gcd(a, c)
                 g, x, y = extended_gcd(a, c)
@@ -138,50 +154,49 @@ def run_benchmark() -> dict:
         results["regimes"][regime] = regime_data
 
     root = Path(__file__).resolve().parent.parent
-    data_dir = root / "data"
-    assets_dir = root / "assets"
-    data_dir.mkdir(parents=True, exist_ok=True)
-    assets_dir.mkdir(parents=True, exist_ok=True)
-
-    with open(data_dir / "benchmark_results.json", "w", encoding="utf-8") as f:
+    (root / "data").mkdir(parents=True, exist_ok=True)
+    (root / "assets").mkdir(parents=True, exist_ok=True)
+    with open(root / "data" / "benchmark_results.json", "w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
-
-    _plot(results, assets_dir / "benchmark.png")
+    _plot(results, root / "assets" / "benchmark.png")
     return results
 
 
 def _plot(results: dict, out_path: Path) -> None:
     bits = results["meta"]["bit_sizes"]
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.2), dpi=160, sharey=False)
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.0), dpi=160, sharey=True)
     titles = [
         ("random", "Uniform Random Big-Int Pairs"),
         ("fibonacci_worst", "Worst-Case Fibonacci-Like Pairs"),
     ]
-    for ax, (reg_key, title) in zip(axes, titles):
+    for idx, (ax, (reg_key, title)) in enumerate(zip(axes, titles)):
         reg = results["regimes"][reg_key]
-        for name, (color, marker, ls) in PALETTE.items():
+        for name, (color, marker, ls, zo) in PALETTE.items():
             rows = reg[name]
             med = [r["median_us"] for r in rows]
             p25 = [r["p25_us"] for r in rows]
             p75 = [r["p75_us"] for r in rows]
             ax.plot(bits, med, label=name, color=color, marker=marker, linestyle=ls,
-                    linewidth=2.0, markersize=6, markerfacecolor="white" if ls == "--" else color)
-            ax.fill_between(bits, p25, p75, color=color, alpha=0.14)
+                    linewidth=2.0, markersize=6, zorder=zo,
+                    markerfacecolor="white" if ls == "--" else color)
+            ax.fill_between(bits, p25, p75, color=color, alpha=0.14, zorder=zo - 2)
         ax.set_xscale("log", base=2)
         ax.set_yscale("log")
         ax.set_xticks(bits)
         ax.set_xticklabels([str(b) for b in bits], fontsize=9)
         ax.set_xlabel("Operand Bit Length (bits)", fontsize=10)
-        ax.set_ylabel(r"Median Time per GCD ($\mu$s, log scale)", fontsize=10)
+        if idx == 0:
+            ax.set_ylabel(r"Median CPU Time per GCD ($\mu$s, log scale)", fontsize=10)
         ax.set_title(title, fontsize=11, fontweight="bold")
-        ax.grid(True, which="major", linestyle=":", alpha=0.5)
+        ax.grid(True, which="major", linestyle=":", alpha=0.55)
+        ax.grid(True, which="minor", linestyle=":", alpha=0.22)
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False,
-               bbox_to_anchor=(0.5, 0.99), fontsize=9.5)
-    fig.suptitle("Pure-Python GCD Algorithm Scaling (Median & IQR Shaded Bands)",
-                 fontsize=13, fontweight="bold", y=1.05)
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
+               bbox_to_anchor=(0.5, 0.955), fontsize=9.5)
+    fig.suptitle("Pure-Python GCD Algorithm Scaling (CPU Time Median & IQR)",
+                 fontsize=13, fontweight="bold", y=1.01)
+    fig.tight_layout(rect=[0, 0, 1, 0.89])
     fig.savefig(out_path, bbox_inches="tight", dpi=160)
     plt.close(fig)
 

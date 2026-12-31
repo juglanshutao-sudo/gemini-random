@@ -51,7 +51,7 @@ def decode_ulid(ulid_str: str) -> tuple[int, int]:
     """Decode canonical or Crockford-aliased 26-char ULID to (timestamp_ms, randomness)."""
     if not isinstance(ulid_str, str):
         raise TypeError("ulid_str must be a str")
-    clean = ulid_str.replace("-", "")
+    clean = ulid_str
     if len(clean) != 26:
         raise ValueError(f"ULID must be 26 characters (got {len(clean)})")
     # First character cannot exceed '7' (top 2 bits of 50-bit timestamp encoding must be 0)
@@ -88,7 +88,7 @@ def uuid_to_ulid(u: uuid.UUID) -> str:
 
 
 class MonotonicULIDGenerator:
-    """Thread-local monotonic ULID generator guaranteeing strict lexicographical ordering within the same ms."""
+    """Stateful monotonic ULID generator guaranteeing strict lexicographical ordering within the same ms."""
 
     def __init__(self) -> None:
         self._last_ts = -1
@@ -98,7 +98,7 @@ class MonotonicULIDGenerator:
         ts = int(time.time() * 1000) if timestamp_ms is None else timestamp_ms
         if isinstance(ts, bool) or not isinstance(ts, int) or not (0 <= ts <= MAX_TIMESTAMP_MS):
             raise ValueError("timestamp_ms out of 48-bit range")
-        if ts == self._last_ts:
+        if ts <= self._last_ts:
             if self._last_rnd >= MAX_RANDOMNESS:
                 raise OverflowError("monotonic 80-bit randomness overflow within same millisecond")
             self._last_rnd += 1

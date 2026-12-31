@@ -19,7 +19,7 @@ def beatty_cold_positions(max_k: int) -> set[tuple[int, int]]:
     max_k = _validate_nonneg_int(max_k, "max_k")
     out: set[tuple[int, int]] = set()
     for k in range(max_k + 1):
-        a = int(math.floor(k * PHI))
+        a = (k + math.isqrt(5 * k * k)) // 2
         b = a + k
         out.add((a, b))
         out.add((b, a))
@@ -32,7 +32,7 @@ def is_cold_position(a: int, b: int) -> bool:
     b = _validate_nonneg_int(b, "b")
     lo, hi = (a, b) if a <= b else (b, a)
     k = hi - lo
-    return lo == int(math.floor(k * PHI))
+    return lo == (k + math.isqrt(5 * k * k)) // 2
 
 
 def sprague_grundy_table(limit: int) -> list[list[int]]:

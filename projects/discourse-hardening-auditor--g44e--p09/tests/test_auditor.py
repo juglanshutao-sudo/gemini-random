@@ -27,5 +27,26 @@ class TestDiscourseAuditor(unittest.TestCase):
         self.assertEqual(main([str(ROOT / "missing_dir")]), 1)
 
 
+
+    def test_v2_adversarial_regressions(self):
+        import tempfile
+        from src.engine import is_mutable_tag
+        self.assertTrue(is_mutable_tag("latest", "sha256:bad"))
+        self.assertFalse(is_mutable_tag("latest", "sha256:" + "a" * 64))
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "docker-compose.yml"
+            p.write_text(
+                "services:\n"
+                "  app:\n"
+                "    image: myorg/discourse-postgres:2026.0.5\n"
+                "    environment:\n"
+                '      - "DISCOURSE_DB_PASSWORD=discourse"\n',
+                encoding="utf-8",
+            )
+            ids = {f.rule_id for f in audit_directory(Path(td))}
+            self.assertIn("DISC-CVE-001", ids)
+            self.assertGreaterEqual(len(ids), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

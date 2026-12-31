@@ -18,18 +18,19 @@ except ImportError:
 
 
 def _is_xo_vulnerable(tag: str) -> bool:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(-(?:rc|beta|alpha)[\w.-]*)?", tag, re.I)
     if not m:
         return False
-    ver = tuple(int(x) for x in m.groups())
+    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    is_pre = bool(m.group(4))
     if ver[0] < 6:
         return True
     if ver[0] == 6 and ver[1] < 9:
         return True
     if ver[0] == 6 and ver[1] == 9:
-        return ver < (6, 9, 2)
+        return ver < (6, 9, 2) or (ver == (6, 9, 2) and is_pre)
     if ver[0] == 6 and ver[1] == 10:
-        return ver < (6, 10, 1)
+        return ver < (6, 10, 1) or (ver == (6, 10, 1) and is_pre)
     return False
 
 
@@ -62,7 +63,7 @@ def audit_directory(target_dir: Path) -> List[Finding]:
         for svc in parse_compose_services(cf):
             findings.extend(_audit_env_map(svc.env, rel))
             name_img = f"{svc.name} {svc.image}".lower()
-            if "redis" in svc.image.lower():
+            if not any(k in name_img for k in ("xen-orchestra", "xo-server")) and "redis" in svc.image.lower():
                 for port_spec, ln in svc.ports:
                     if is_public_bind(port_spec):
                         findings.append(Finding(
@@ -71,7 +72,7 @@ def audit_directory(target_dir: Path) -> List[Finding]:
                             rel, ln, "Bind Redis strictly to internal bridge or 127.0.0.1.",
                         ))
                 continue
-            if any(k in name_img for k in ("xen-orchestra", "xo-server", "xoa")):
+            if any(k in name_img for k in ("xen-orchestra", "xo-server")):
                 tag, has_digest = parse_image_ref(svc.image)
                 if is_mutable_tag(tag, has_digest):
                     findings.append(Finding(

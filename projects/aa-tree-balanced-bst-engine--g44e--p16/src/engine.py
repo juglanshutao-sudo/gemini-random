@@ -174,31 +174,29 @@ class AATree:
         return best
 
     def verify_invariants(self) -> bool:
-        """Verify all 5 Arne Andersson AA-tree structural & BST ordering invariants."""
+        """Verify all 5 Arne Andersson AA-tree structural & strict BST ordering invariants (safe under python -O)."""
         keys: list[Any] = []
+        def _req(cond: bool, msg: str) -> None:
+            if not cond:
+                raise ValueError(msg)
         def _check(n: Optional[_Node]) -> None:
             if n is None:
                 return
-            # 1. Every leaf has level 1
             if n.left is None and n.right is None:
-                assert n.level == 1, f"leaf {n.key} has level {n.level}"
-            # 2. Left child level is strictly less than parent level
+                _req(n.level == 1, f"leaf {n.key} has level {n.level}")
             if n.left is not None:
-                assert n.left.level == n.level - 1, f"left child invariant violated at {n.key}"
-            # 3. Right child level is equal or 1 less than parent level
+                _req(n.left.level == n.level - 1, f"left child invariant violated at {n.key}")
             if n.right is not None:
-                assert n.right.level in (n.level, n.level - 1), f"right child invariant violated at {n.key}"
-                # 4. Right grandchild level is strictly less than parent level
+                _req(n.right.level in (n.level, n.level - 1), f"right child invariant violated at {n.key}")
                 if n.right.right is not None:
-                    assert n.right.right.level < n.level, f"right grandchild invariant violated at {n.key}"
-            # 5. Every node of level > 1 has two children
+                    _req(n.right.right.level < n.level, f"right grandchild invariant violated at {n.key}")
             if n.level > 1:
-                assert n.left is not None and n.right is not None, f"level>1 node {n.key} missing child"
+                _req(n.left is not None and n.right is not None, f"level>1 node {n.key} missing child")
             _check(n.left)
             keys.append(n.key)
             _check(n.right)
 
         _check(self._root)
-        assert len(keys) == self._size
-        assert keys == sorted(keys)
+        _req(len(keys) == self._size, "size mismatch")
+        _req(all(a < b for a, b in zip(keys, keys[1:])), "strict BST ordering violated")
         return True

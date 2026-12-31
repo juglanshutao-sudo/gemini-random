@@ -35,5 +35,19 @@ class TestAATree(unittest.TestCase):
         self.assertEqual(len(tree), 80)
 
 
+    def test_v2_empty_and_boundary_queries(self):
+        tree = AATree()
+        self.assertIsNone(tree.get(1))
+        self.assertIsNone(tree.predecessor(1))
+        self.assertIsNone(tree.successor(1))
+        self.assertEqual(tree.range_query(10, 5), [])
+        self.assertTrue(tree.verify_invariants())
+        for k in range(1, 60):
+            tree.insert(k, k)
+        self.assertIsNone(tree.predecessor(1))
+        self.assertIsNone(tree.successor(59))
+        self.assertTrue(tree.verify_invariants())
+
+
 if __name__ == "__main__":
     unittest.main()

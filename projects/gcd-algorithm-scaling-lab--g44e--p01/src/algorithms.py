@@ -55,7 +55,7 @@ def gcd_lehmer(a: int, b: int, word_bits: int = 30) -> int:
         b_hat = b >> shift
         u0, v0, u1, v1 = 1, 0, 0, 1
         while True:
-            if (b_hat + u1) == 0 or (b_hat + v1) == 0:
+            if (b_hat + u1) <= 0 or (b_hat + v1) <= 0:
                 break
             q1 = (a_hat + u0) // (b_hat + u1)
             q2 = (a_hat + v0) // (b_hat + v1)

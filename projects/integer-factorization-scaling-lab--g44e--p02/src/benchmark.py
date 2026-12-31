@@ -1,4 +1,4 @@
-"""Single-threaded reproducible benchmark for Integer Factorization algorithms."""
+"""V2 single-threaded reproducible benchmark for Integer Factorization using CPU process_time."""
 from __future__ import annotations
 
 import os
@@ -28,10 +28,10 @@ from src.algorithms import (
 )
 
 PALETTE = {
-    "Trial Division (6k+-1)": ("#0072B2", "o", "-"),
-    "Fermat Diff-of-Squares": ("#E69F00", "s", "--"),
-    "Pollard Rho (Floyd)": ("#009E73", "^", "-."),
-    "Pollard Rho (Brent Batch)": ("#CC79A7", "D", ":"),
+    r"Trial Division ($6k\pm 1$)": ("#0072B2", "o", "-", 4),
+    "Fermat Diff-of-Squares": ("#E69F00", "s", "--", 5),
+    "Pollard Rho (Floyd)": ("#009E73", "^", "-.", 6),
+    "Pollard Rho (Brent Batch)": ("#CC79A7", "D", ":", 7),
 }
 
 
@@ -63,15 +63,28 @@ def _gen_semiprimes(bits: int, count: int, seed: int, regime: str) -> list[tuple
     return out
 
 
-def _time_batch(fn, items: list[tuple[int, int, int]], repeats: int = 7, target_ms: float = 2.0) -> dict:
+def _time_batch(fn, items: list[tuple[int, int, int]], repeats: int = 9, target_ms: float = 15.0) -> dict:
+    sink = 0
+    for n, _, _ in items[:2]:
+        sink ^= fn(n, skip_primality_check=True)[0]
+
     iters = 1
-    while True:
-        t0 = time.perf_counter()
-        for _ in range(iters):
-            for n, _, _ in items:
-                fn(n)
-        dt_ms = (time.perf_counter() - t0) * 1000.0
-        if dt_ms >= target_ms or iters >= 128:
+    while iters < 512:
+        probes = []
+        for _ in range(3):
+            gc.collect()
+            was_en = gc.isenabled()
+            gc.disable()
+            try:
+                t0 = time.process_time()
+                for _ in range(iters):
+                    for n, _, _ in items:
+                        sink ^= fn(n, skip_primality_check=True)[0]
+                probes.append((time.process_time() - t0) * 1000.0)
+            finally:
+                if was_en:
+                    gc.enable()
+        if statistics.median(probes) >= target_ms:
             break
         iters *= 2
 
@@ -79,16 +92,16 @@ def _time_batch(fn, items: list[tuple[int, int, int]], repeats: int = 7, target_
     total = iters * len(items)
     for _ in range(repeats):
         gc.collect()
-        was_enabled = gc.isenabled()
+        was_en = gc.isenabled()
         gc.disable()
         try:
-            t0 = time.perf_counter()
+            t0 = time.process_time()
             for _ in range(iters):
                 for n, _, _ in items:
-                    fn(n)
-            elapsed_ms = (time.perf_counter() - t0) * 1000.0 / total
+                    sink ^= fn(n, skip_primality_check=True)[0]
+            elapsed_ms = (time.process_time() - t0) * 1000.0 / total
         finally:
-            if was_enabled:
+            if was_en:
                 gc.enable()
         samples_ms.append(elapsed_ms)
 
@@ -104,43 +117,48 @@ def _time_batch(fn, items: list[tuple[int, int, int]], repeats: int = 7, target_
         "min_ms": round(samples_ms[0], 5),
         "max_ms": round(samples_ms[-1], 5),
         "iters": iters,
+        "checksum_bit": sink & 1,
     }
 
 
 def run_benchmark() -> dict:
-    # Balanced semiprimes: 20..44 bits (Trial & Fermat capped where intractable, Pollard scales smoothly to 48)
-    bal_bits = [20, 24, 28, 32, 36, 40, 44]
-    close_bits = [20, 24, 28, 32, 36, 40, 44]
+    bit_sizes = [20, 24, 28, 32, 36, 40, 44]
     algos = [
-        ("Trial Division (6k+-1)", factor_trial_6k, 40),
-        ("Fermat Diff-of-Squares", factor_fermat, 32),  # on balanced, cap at 32; on close_factors, runs all!
-        ("Pollard Rho (Floyd)", factor_pollard_floyd, 44),
-        ("Pollard Rho (Brent Batch)", factor_pollard_brent, 44),
+        (r"Trial Division ($6k\pm 1$)", factor_trial_6k, 40, 40),
+        ("Fermat Diff-of-Squares", factor_fermat, 32, 44),
+        ("Pollard Rho (Floyd)", factor_pollard_floyd, 44, 44),
+        ("Pollard Rho (Brent Batch)", factor_pollard_brent, 44, 44),
     ]
     results = {
         "meta": {
             "python": platform.python_version(),
             "platform": platform.platform(),
+            "clock": "time.process_time",
+            "clock_resolution_s": time.get_clock_info("process_time").resolution,
             "single_threaded": True,
-            "repeats": 7,
-            "bit_sizes": bal_bits,
+            "skip_primality_check_on_known_composites": True,
+            "repeats": 9,
+            "target_ms": 15.0,
+            "bit_sizes": bit_sizes,
+            "caps_bits": {
+                "balanced_semiprime": {"Trial Division": 40, "Fermat": 32},
+                "close_factors": {"Trial Division": 40},
+            },
         },
         "regimes": {},
     }
 
-    for regime, bit_list in (("balanced_semiprime", bal_bits), ("close_factors", close_bits)):
-        reg_data = {name: [] for name, _, _ in algos}
-        for b in bit_list:
-            items = _gen_semiprimes(b, count=6 if b <= 36 else 4, seed=4402 + b, regime=regime)
-            for name, fn, max_bal_b in algos:
-                if regime == "balanced_semiprime" and b > max_bal_b:
+    for regime in ("balanced_semiprime", "close_factors"):
+        reg_data = {name: [] for name, _, _, _ in algos}
+        for b in bit_sizes:
+            items = _gen_semiprimes(b, count=10 if b <= 36 else 6, seed=4402 + b, regime=regime)
+            for name, fn, cap_bal, cap_close in algos:
+                cap = cap_bal if regime == "balanced_semiprime" else cap_close
+                if b > cap:
                     continue
-                if regime == "close_factors" and name == "Trial Division (6k+-1)" and b > 40:
-                    continue
-                # Verify correctness on all items
                 for n, p_exp, q_exp in items:
-                    p, q = fn(n)
-                    assert p * q == n and sorted((p, q)) == [p_exp, q_exp], f"{name} failed on {n}"
+                    p, q = fn(n, skip_primality_check=True)
+                    assert p * q == n and sorted((p, q)) == [p_exp, q_exp]
                 stats = _time_batch(fn, items)
                 stats["bits"] = b
                 reg_data[name].append(stats)
@@ -156,15 +174,15 @@ def run_benchmark() -> dict:
 
 
 def _plot(results: dict, out_path: Path) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.2), dpi=160)
+    fig, axes = plt.subplots(1, 2, figsize=(12.2, 5.0), dpi=160, sharey=True)
     titles = [
-        ("balanced_semiprime", "Balanced Random Semiprimes (p, q ~ N^(1/2))"),
-        ("close_factors", "Close-Factor Semiprimes (|p - q| <= 64)"),
+        ("balanced_semiprime", r"Balanced Semiprimes ($p, q \sim \sqrt{N}$)"),
+        ("close_factors", r"Close-Factor Semiprimes ($|p - q| \le 64$)"),
     ]
     all_bits = results["meta"]["bit_sizes"]
-    for ax, (reg_key, title) in zip(axes, titles):
+    for idx, (ax, (reg_key, title)) in enumerate(zip(axes, titles)):
         reg = results["regimes"][reg_key]
-        for name, (color, marker, ls) in PALETTE.items():
+        for name, (color, marker, ls, zo) in PALETTE.items():
             rows = reg[name]
             if not rows:
                 continue
@@ -173,22 +191,32 @@ def _plot(results: dict, out_path: Path) -> None:
             p25 = [r["p25_ms"] for r in rows]
             p75 = [r["p75_ms"] for r in rows]
             ax.plot(xs, med, label=name, color=color, marker=marker, linestyle=ls,
-                    linewidth=2.0, markersize=6, markerfacecolor="white" if ls == "--" else color)
-            ax.fill_between(xs, p25, p75, color=color, alpha=0.14)
+                    linewidth=2.0, markersize=6, zorder=zo,
+                    markerfacecolor="white" if ls == "--" else color)
+            ax.fill_between(xs, p25, p75, color=color, alpha=0.14, zorder=zo - 2)
         ax.set_yscale("log")
         ax.set_xticks(all_bits)
         ax.set_xticklabels([str(b) for b in all_bits], fontsize=9)
         ax.set_xlabel("Semiprime Bit Length (bits)", fontsize=10)
-        ax.set_ylabel("Median Time per Factorization (ms, log scale)", fontsize=10)
+        if idx == 0:
+            ax.set_ylabel("Median CPU Time per Factorization (ms, log)", fontsize=10)
+            ax.text(0.03, 0.96, "Capped: Fermat <=32b, Trial <=40b", transform=ax.transAxes,
+                    fontsize=8.2, va="top", color="#475569",
+                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#cbd5e1", alpha=0.88))
+        else:
+            ax.text(0.03, 0.96, "Capped: Trial <=40b", transform=ax.transAxes,
+                    fontsize=8.2, va="top", color="#475569",
+                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#cbd5e1", alpha=0.88))
         ax.set_title(title, fontsize=11, fontweight="bold")
-        ax.grid(True, which="major", linestyle=":", alpha=0.5)
+        ax.grid(True, which="major", linestyle=":", alpha=0.55)
+        ax.grid(True, which="minor", linestyle=":", alpha=0.22)
 
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False,
-               bbox_to_anchor=(0.5, 0.99), fontsize=9.2)
-    fig.suptitle("Integer Factorization Scaling Across Semiprime Regimes (Median & IQR)",
-                 fontsize=13, fontweight="bold", y=1.05)
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
+               bbox_to_anchor=(0.5, 0.955), fontsize=9.0)
+    fig.suptitle("Integer Factorization Scaling Across Semiprime Regimes (CPU Median & IQR)",
+                 fontsize=13, fontweight="bold", y=1.01)
+    fig.tight_layout(rect=[0, 0, 1, 0.89])
     fig.savefig(out_path, bbox_inches="tight", dpi=160)
     plt.close(fig)
 
@@ -200,4 +228,4 @@ if __name__ == "__main__":
         for name, rows in res["regimes"][reg].items():
             if rows:
                 r = rows[-1]
-                print(f"  {name:26s} ({r['bits']}b): {r['median_ms']:8.4f} ms")
+                print(f"  {name:30s} ({r['bits']}b): {r['median_ms']:8.5f} ms (IQR {r['iqr_ms']:.5f})")

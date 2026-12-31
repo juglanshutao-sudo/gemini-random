@@ -18,24 +18,25 @@ except ImportError:
 
 
 def _is_drupal_vulnerable(tag: str) -> bool:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(-(?:rc|beta|alpha)[\w.-]*)?", tag, re.I)
     if not m:
         return False
-    ver = tuple(int(x) for x in m.groups())
+    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    is_pre = bool(m.group(4))
     if ver[0] < 10:
         return True
     if ver[0] == 10:
-        return ver < (10, 6, 24)
+        return ver < (10, 6, 24) or (ver == (10, 6, 24) and is_pre)
     if ver[0] == 11:
         if ver[1] < 4:
             return True
         if ver[1] == 4:
-            return ver < (11, 4, 15)
+            return ver < (11, 4, 15) or (ver == (11, 4, 15) and is_pre)
         if ver[1] == 5:
-            return ver < (11, 5, 1)
+            return ver < (11, 5, 1) or (ver == (11, 5, 1) and is_pre)
         return False
     if ver[0] == 12:
-        return ver < (12, 0, 1)
+        return ver < (12, 0, 1) or (ver == (12, 0, 1) and is_pre)
     return False
 
 
@@ -76,7 +77,7 @@ def audit_directory(target_dir: Path) -> List[Finding]:
         for svc in parse_compose_services(cf):
             findings.extend(_audit_env_map(svc.env, rel))
             img = svc.image.lower()
-            if "xwiki" not in img and any(k in img for k in ("mysql", "mariadb", "postgres")):
+            if "drupal" not in img and any(k in img for k in ("mysql", "mariadb", "postgres")):
                 for port_spec, ln in svc.ports:
                     if is_public_bind(port_spec):
                         findings.append(Finding(

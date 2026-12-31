@@ -18,18 +18,19 @@ except ImportError:
 
 
 def _is_xwiki_vulnerable(tag: str) -> bool:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(-(?:rc|beta|alpha)[\w.-]*)?", tag, re.I)
     if not m:
         return False
-    ver = tuple(int(x) for x in m.groups())
+    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    is_pre = bool(m.group(4))
     if ver[0] < 16:
         return True
     if ver[0] == 16:
-        return ver < (16, 10, 18)
+        return ver < (16, 10, 18) or (ver == (16, 10, 18) and is_pre)
     if ver[0] == 17:
-        return ver < (17, 10, 9)
+        return ver < (17, 10, 9) or (ver == (17, 10, 9) and is_pre)
     if ver[0] == 18:
-        return ver < (18, 4, 0)
+        return ver < (18, 4, 0) or (ver == (18, 4, 0) and is_pre)
     return False
 
 
@@ -38,7 +39,7 @@ def _audit_env_map(env: Dict[str, Tuple[str, int]], rel: str) -> List[Finding]:
     if "OIDC_AUTHENTICATOR_VERSION" in env:
         val, ln = env["OIDC_AUTHENTICATOR_VERSION"]
         m = re.search(r"(\d+)\.(\d+)\.(\d+)", val)
-        if m and tuple(int(x) for x in m.groups()) < (2, 26, 0):
+        if m and (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) < (2, 26, 0):
             out.append(Finding(
                 "XWIKI-OIDC-001", "CRITICAL", "XWiki OIDC Authenticator vulnerable to signature auth bypass",
                 f"OIDC_AUTHENTICATOR_VERSION={val} is < 2.26.0 (CVE-2026-160938, CVSS 9.3).",

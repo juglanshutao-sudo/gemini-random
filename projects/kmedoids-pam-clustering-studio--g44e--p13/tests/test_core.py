@@ -30,5 +30,10 @@ class TestPAMClustering(unittest.TestCase):
             pam_cluster([(float("nan"), 1.0)], k=1)
 
 
+    def test_duplicate_points_no_crash(self):
+        res = pam_cluster([(0.0, 0.0)] * 5, k=3, metric="l2")
+        self.assertEqual(res["silhouette"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -35,5 +35,12 @@ class TestWythoff(unittest.TestCase):
             is_cold_position(-1, 2)
 
 
+    def test_large_k_exact_integer_beatty(self):
+        k = 10**15
+        a_exact = (k + __import__("math").isqrt(5 * k * k)) // 2
+        self.assertTrue(is_cold_position(a_exact, a_exact + k))
+        self.assertFalse(is_cold_position(a_exact + 1, a_exact + 1 + k))
+
+
 if __name__ == "__main__":
     unittest.main()

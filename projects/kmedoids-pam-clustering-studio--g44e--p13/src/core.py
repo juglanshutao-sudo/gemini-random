@@ -134,6 +134,8 @@ def silhouette_score(d: list[list[float]], labels: list[int], k: int) -> float:
     for i, c in enumerate(labels):
         clusters[c].append(i)
     scores = []
+    if sum(1 for cl in clusters if cl) < 2:
+        return 0.0
     for i in range(n):
         ci = labels[i]
         own = clusters[ci]

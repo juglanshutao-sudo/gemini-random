@@ -39,7 +39,7 @@ def interpolation_search(arr: Sequence[int], target: int) -> int:
         denom = arr[hi] - arr[lo]
         if denom == 0:
             return lo if arr[lo] == target else -1
-        pos = lo + ((target - arr[lo]) * (hi - lo)) // denom
+        pos = int(lo + ((target - arr[lo]) * (hi - lo)) // denom)
         if pos < lo:
             pos = lo
         elif pos > hi:

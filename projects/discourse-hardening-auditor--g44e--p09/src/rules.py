@@ -18,21 +18,24 @@ except ImportError:
 
 
 def _is_discourse_vulnerable(tag: str) -> bool:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", tag)
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(-(?:rc|beta|alpha)[\w.-]*)?", tag, re.I)
     if not m:
         return False
-    ver = tuple(int(x) for x in m.groups())
+    ver = (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0))
+    is_pre = bool(m.group(4))
     if ver[0] < 2026:
         return True
     if ver[0] == 2026:
+        if ver[1] == 0:
+            return True
         if ver[1] == 1:
-            return ver < (2026, 1, 6)
+            return ver < (2026, 1, 6) or (ver == (2026, 1, 6) and is_pre)
         if ver[1] in (2, 3, 4):
             return True
         if ver[1] == 5:
-            return ver < (2026, 5, 2)
+            return ver < (2026, 5, 2) or (ver == (2026, 5, 2) and is_pre)
         if ver[1] == 6:
-            return ver < (2026, 6, 1)
+            return ver < (2026, 6, 1) or (ver == (2026, 6, 1) and is_pre)
         return False
     return False
 
@@ -73,7 +76,7 @@ def audit_directory(target_dir: Path) -> List[Finding]:
         for svc in parse_compose_services(cf):
             findings.extend(_audit_env_map(svc.env, rel))
             img = svc.image.lower()
-            if any(k in img for k in ("postgres", "redis")):
+            if "discourse" not in img and any(k in img for k in ("postgres", "redis")):
                 for port_spec, ln in svc.ports:
                     if is_public_bind(port_spec):
                         findings.append(Finding(
