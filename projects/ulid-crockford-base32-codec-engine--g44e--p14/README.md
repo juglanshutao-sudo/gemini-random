@@ -1,7 +1,7 @@
 # ULID 与 Crockford Base32 128-bit 编解码引擎
 
 - **批次与槽位**：`20270101-g44e` / `P14`（分类 `E`）
-- **入口文件**：`src/ulid_codec.py`
+- **入口文件**：`src/engine.py`
 - **阶段与状态**：`V3` / `completed_local_pending_remote_push`
 - **评审覆盖**：1 independent adversarial reviewer (R5 Interactive/Systems QA)
 - **视觉检查状态**：`not_applicable_library_engine`
