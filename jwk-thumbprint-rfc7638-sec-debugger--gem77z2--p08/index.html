@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JWK &amp; RFC 7638 Thumbprint Offline Security Debugger</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin: 0 0 8px; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 16px; }
+  textarea { width: 100%; height: 180px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 12px; font-family: ui-monospace, monospace; font-size: 13px; box-sizing: border-box; }
+  .bar { display: flex; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  button.sec { background: #334155; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-top: 12px; }
+  .mono { font-family: ui-monospace, monospace; word-break: break-all; color: #a5f3fc; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; margin-right: 6px; }
+  .CRITICAL { background: #991b1b; color: #fecaca; }
+  .HIGH { background: #9a3412; color: #fed7aa; }
+  .MEDIUM { background: #854d0e; color: #fef08a; }
+  .LOW { background: #1e3a8a; color: #bfdbfe; }
+  .OK { background: #166534; color: #bbf7d0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>JWK &amp; RFC 7638 Thumbprint Offline Security Debugger</h1>
+  <div class="sub">100% local in-browser canonicalization, pure-JS SHA-256 RFC 7638 thumbprint, and JWKS leak/weak-key audit. Zero network calls.</div>
+  <textarea id="jwkIn"></textarea>
+  <div class="bar">
+    <button onclick="runAudit()">Compute Thumbprint &amp; Audit</button>
+    <button class="sec" onclick="loadRfcVector()">Load RFC 7638 RSA Vector</button>
+    <button class="sec" onclick="loadLeakyEc()">Load Leaky EC Private Key</button>
+  </div>
+  <div class="card">
+    <div><strong>RFC 7638 SHA-256 Thumbprint (base64url):</strong></div>
+    <div id="tpOut" class="mono" style="margin-top:6px;">—</div>
+    <div style="margin-top:10px;"><strong>Canonical Required-Member JSON:</strong></div>
+    <div id="canonOut" class="mono" style="margin-top:4px;font-size:12px;">—</div>
+  </div>
+  <div class="card">
+    <div><strong>Security Findings:</strong></div>
+    <div id="findingsOut" style="margin-top:8px;">—</div>
+  </div>
+</div>
+<script>
+// Pure-JS SHA-256 (works offline without SubtleCrypto HTTPS restriction)
+function sha256Bytes(str) {
+  const bytes = new TextEncoder().encode(str);
+  const K = new Uint32Array([
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ]);
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+  const bitLen = bytes.length * 8;
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+  dv.setUint32(paddedLen - 4, bitLen >>> 0, false);
+  const W = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) W[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(W[i-15], 7) ^ rotr(W[i-15], 18) ^ (W[i-15] >>> 3);
+      const s1 = rotr(W[i-2], 17) ^ rotr(W[i-2], 19) ^ (W[i-2] >>> 10);
+      W[i] = (W[i-16] + s0 + W[i-7] + s1) >>> 0;
+    }
+    let [a,b,c,d,e,f,g,h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+    H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+  }
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  for (let i = 0; i < 8; i++) odv.setUint32(i * 4, H[i], false);
+  return out;
+}
+
+function b64urlEncode(u8) {
+  let bin = "";
+  for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+const REQ = { RSA: ["e","kty","n"], EC: ["crv","kty","x","y"], OKP: ["crv","kty","x"], oct: ["k","kty"] };
+const PRIV = ["d","p","q","dp","dq","qi","oth","k"];
+
+function computeJwkAudit(jwk) {
+  if (!jwk || typeof jwk !== "object" || Array.isArray(jwk)) {
+    throw new Error("Input must be a JSON object");
+  }
+  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const req = hasOwn(REQ, jwk.kty) ? REQ[jwk.kty] : null;
+  if (!req) throw new Error("Unsupported or missing kty: " + jwk.kty);
+  const ordered = {};
+  for (const k of [...req].sort()) {
+    if (!hasOwn(jwk, k) || typeof jwk[k] !== "string" || !jwk[k]) throw new Error("Missing required RFC 7638 member: " + k);
+    ordered[k] = jwk[k];
+  }
+  const canon = JSON.stringify(ordered);
+  const tp = b64urlEncode(sha256Bytes(canon));
+  const findings = [];
+  const leaked = PRIV.filter(k => hasOwn(jwk, k));
+  if (leaked.length) findings.push({sev: "CRITICAL", msg: "Private/secret material present: " + leaked.join(", ")});
+  if (String(jwk.alg || "").toLowerCase() === "none") findings.push({sev: "CRITICAL", msg: "alg='none' disables signature verification."});
+  if (jwk.kty === "RSA") {
+    const raw = jwk.n.replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Math.floor(raw.length * 3 / 4);
+    if (bytes * 8 < 2048) findings.push({sev: "HIGH", msg: "Weak RSA modulus (~" + (bytes * 8) + " bits < 2048)."});
+  }
+  if (hasOwn(jwk, "use") && hasOwn(jwk, "key_ops")) findings.push({sev: "MEDIUM", msg: "Both 'use' and 'key_ops' set (RFC 7517 §4.3 caution)."});
+  if (!hasOwn(jwk, "kid") || typeof jwk.kid !== "string" || !jwk.kid.trim()) findings.push({sev: "LOW", msg: "Missing 'kid'; consider using the RFC 7638 thumbprint."});
+  return { canon, tp, findings };
+}
+
+function esc(s) { return String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]); }
+
+function runAudit() {
+  try {
+    const jwk = JSON.parse(document.getElementById("jwkIn").value);
+    const res = computeJwkAudit(jwk);
+    document.getElementById("tpOut").textContent = res.tp;
+    document.getElementById("canonOut").textContent = res.canon;
+    document.getElementById("findingsOut").innerHTML = res.findings.length
+      ? res.findings.map(f => `<div style="margin:6px 0;"><span class="badge ${f.sev}">${f.sev}</span>${esc(f.msg)}</div>`).join("")
+      : '<span class="badge OK">PASS</span>No security issues detected.';
+  } catch (e) {
+    document.getElementById("tpOut").textContent = "Error: " + e.message;
+    document.getElementById("canonOut").textContent = "—";
+    document.getElementById("findingsOut").textContent = "";
+  }
+}
+
+function loadRfcVector() {
+  document.getElementById("jwkIn").value = JSON.stringify({
+    kty: "RSA",
+    n: "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+    e: "AQAB",
+    alg: "RS256",
+    kid: "2011-04-29"
+  }, null, 2);
+  runAudit();
+}
+
+function loadLeakyEc() {
+  document.getElementById("jwkIn").value = JSON.stringify({
+    kty: "EC", crv: "P-256",
+    x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+    y: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+    d: "jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI",
+    alg: "none"
+  }, null, 2);
+  runAudit();
+}
+
+if (typeof document !== "undefined") loadRfcVector();
+</script>
+</body>
+</html>

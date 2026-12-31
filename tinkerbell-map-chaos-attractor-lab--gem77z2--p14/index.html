@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tinkerbell Map 二维二次混沌吸引子与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f472b6; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Tinkerbell Map 二维二次混沌吸引子与 Lyapunov 实验室</h1>
+<div class="sub">离散二次映射：xₙ₊₁ = xₙ² − yₙ² + axₙ + byₙ，yₙ₊₁ = 2xₙyₙ + cxₙ + dyₙ</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <button onclick="setP(0.9, -0.6013, 2.0, 0.50)">经典 (b=−0.6013, d=0.50)</button>
+    <button onclick="setP(0.88, -0.6013, 2.0, 0.50)">微扰 (a=0.88, d=0.50)</button>
+    <button onclick="setP(0.9, -0.6013, 2.0, 0.48)">微扰 (b=−0.6013, d=0.48)</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), met = document.getElementById('met');
+function setP(a, b, c, d) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = -0.72, y = -0.64, vx = 1, vy = 0, s = 0, maxR = 0;
+  for (let i = 0; i < 1000; i++) { const nx = x*x - y*y + a*x + b*y; y = 2*x*y + c*x + d*y; x = nx; if (!Number.isFinite(x) || !Number.isFinite(y)) break; }
+  ctx.fillStyle = '#f472b6';
+  const N = 25000;
+  for (let i = 0; i < N; i++) {
+    const nvx = (2*x + a)*vx + (-2*y + b)*vy, nvy = (2*y + c)*vx + (2*x + d)*vy;
+    const norm = Math.hypot(nvx, nvy);
+    s += Math.log(norm); vx = nvx / norm; vy = nvy / norm;
+    const nx = x*x - y*y + a*x + b*y; y = 2*x*y + c*x + d*y; x = nx;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) break;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    ctx.fillRect(cv.width * 0.62 + x * 240, cv.height * 0.46 - y * 210, 1.3, 1.3);
+  }
+  met.textContent = `参数: a=${a}, b=${b}, c=${c}, d=${d}
+迭代点数: ${N}
+最大 Lyapunov 指数 λ₁ = ${(s / N).toFixed(5)}
+吸引子半径 maxR = ${maxR.toFixed(4)}`;
+}
+setP(0.9, -0.6013, 2.0, 0.50);
+</script>
+</body>
+</html>

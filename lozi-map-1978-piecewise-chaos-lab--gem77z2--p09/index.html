@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lozi Map (1978) 分段线性二维混沌映射与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Lozi Map (1978) 分段线性二维混沌映射与 Lyapunov 实验室</h1>
+<div class="sub">离散迭代映射：xₙ₊₁ = 1 − a|xₙ| + yₙ，yₙ₊₁ = b·xₙ（Misiurewicz 1980 严格证明存在奇异吸引子）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <button onclick="setP(1.7, 0.5)">经典 (a=1.7, b=0.5)</button>
+    <button onclick="setP(1.4, 0.3)">温和 (a=1.4, b=0.3)</button>
+    <button onclick="setP(1.6, 0.5)">强拉伸 (a=1.6, b=0.5)</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), met = document.getElementById('met');
+function setP(a, b) {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = 0.1, y = 0.1, vx = 1, vy = 0, s = 0, maxR = 0;
+  for (let i = 0; i < 1000; i++) { const nx = 1 - a * Math.abs(x) + y; y = b * x; x = nx; }
+  ctx.fillStyle = '#38bdf8';
+  const N = 25000;
+  for (let i = 0; i < N; i++) {
+    const sgn = x >= 0 ? 1 : -1;
+    const nvx = -a * sgn * vx + vy, nvy = b * vx;
+    const norm = Math.hypot(nvx, nvy);
+    s += Math.log(norm); vx = nvx / norm; vy = nvy / norm;
+    const nx = 1 - a * Math.abs(x) + y; y = b * x; x = nx;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    ctx.fillRect(cv.width * 0.52 + x * 170, cv.height * 0.5 - y * 280, 1.3, 1.3);
+  }
+  met.textContent = `参数: a=${a}, b=${b}
+迭代点数: ${N}
+最大 Lyapunov 指数 λ₁ = ${(s / N).toFixed(5)}
+吸引子半径 maxR = ${maxR.toFixed(4)}`;
+}
+setP(1.7, 0.5);
+</script>
+</body>
+</html>

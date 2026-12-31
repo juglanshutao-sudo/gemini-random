@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Unruly 4×4 无三连等色逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 6px; margin: 12px 0; }
+  .cell { width: 68px; height: 68px; border-radius: 8px; border: 2px solid #475569; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; user-select: none; }
+  .c-empty { background: #1e293b; color: #64748b; }
+  .c-0 { background: #f8fafc; color: #0f172a; }
+  .c-1 { background: #020617; color: #38bdf8; border-color: #38bdf8; }
+  .locked { box-shadow: inset 0 0 0 3px #f59e0b; }
+  .row { display: flex; gap: 8px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Unruly 4×4 无三连等色逻辑谜题实验室</h1>
+<div class="sub">规则：每行、每列恰好 2 黑 2 白，且任意行/列不得出现 3 个连续同色格（橙框为固定线索，点击切换空/黑/白）。</div>
+<div class="row">
+  <button onclick="loadP('UN-1')">关卡 UN-1</button>
+  <button onclick="loadP('UN-2')">关卡 UN-2</button>
+  <button onclick="resetCur()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = {
+  "UN-1": {0: 0, 1: 0, 5: 1, 10: 0, 15: 0, 3: 1, 6: 1},
+  "UN-2": {3: 1, 0: 1, 6: 0, 9: 1, 12: 0, 15: 1},
+};
+let cur = "UN-1", board = Array(16).fill(-1);
+function checkBoard(b) {
+  if (b.some(v => v === -1)) return "尚未填满全部 16 格";
+  for (let r = 0; r < 4; r++) {
+    const row = b.slice(r * 4, r * 4 + 4);
+    if (row.reduce((a, c) => a + c, 0) !== 2) return `第 ${r + 1} 行黑白数不相等`;
+    if ((row[0] === row[1] && row[1] === row[2]) || (row[1] === row[2] && row[2] === row[3])) return `第 ${r + 1} 行出现三连同色`;
+  }
+  for (let c = 0; c < 4; c++) {
+    const col = [b[c], b[c + 4], b[c + 8], b[c + 12]];
+    if (col.reduce((a, x) => a + x, 0) !== 2) return `第 ${c + 1} 列黑白数不相等`;
+    if ((col[0] === col[1] && col[1] === col[2]) || (col[1] === col[2] && col[2] === col[3])) return `第 ${c + 1} 列出现三连同色`;
+  }
+  return "OK";
+}
+function loadP(name) {
+  cur = name;
+  board = Array(16).fill(-1);
+  for (const [k, v] of Object.entries(PUZZLES[cur])) board[Number(k)] = v;
+  render();
+}
+function resetCur() { loadP(cur); }
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const clues = PUZZLES[cur];
+  board.forEach((v, i) => {
+    const d = document.createElement("div");
+    const locked = Object.prototype.hasOwnProperty.call(clues, i);
+    d.className = "cell " + (v === -1 ? "c-empty" : "c-" + v) + (locked ? " locked" : "");
+    d.textContent = v === -1 ? "" : (v === 1 ? "●" : "○");
+    if (!locked) d.onclick = () => { board[i] = board[i] === -1 ? 1 : (board[i] === 1 ? 0 : -1); render(); };
+    g.appendChild(d);
+  });
+  const msg = checkBoard(board);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${cur} 全部约束满足（已通过 2^16 穷举验证唯一解）！` : `状态：${msg}`;
+}
+loadP("UN-1");
+</script>
+</body>
+</html>

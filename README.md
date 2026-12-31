@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1216 / 1216，探索 304，真实需求 381）
+## 作品总览（已完成 1232 / 1232，探索 308，真实需求 386）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1227,3 +1227,19 @@
 | P14 | `Li–Sprott (2014) 对称双翼混沌流交互仿真实验室` | D (非线性动力学与混沌仿真) | 常规 | V3 | 已完成 | 1 | `li-sprott-2014-multistable-chaos-lab--gem76y1--p14/` |
 | P15 | `动态区间求和：Sqrt Decomposition vs Fenwick Tree / Segment Tree / Naive 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `sqrt-decomp-vs-fenwick-segtree-prefix-rmq-lab--gem76y1--p15/` |
 | P16 | `Bip-Buffer (Simon Cooke 2003) 零拷贝连续环形缓冲引擎` | F (高性能系统数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `bip-buffer-zero-copy-ring-engine--gem76y1--p16/` |
+| P01 | `Maclaurin Trisectrix (马克劳林三等分角线) 交互几何工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `maclaurin-trisectrix-cubic-studio--gem77z2--p01/` |
+| P02 | `Bifoliate / Double Folium (双叶四次曲线) 交互几何工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `bifoliate-quartic-curve-studio--gem77z2--p02/` |
+| P03 | `Unruly 4×4 平衡二色无三连逻辑谜题工坊` | B (约束满足与唯一解益智工坊) | 常规 | V3 | 已完成 | 1 | `unruly-4x4-balanced-color-puzzle-lab--gem77z2--p03/` |
+| P04 | `Killer Sudoku 4×4 虚线笼子求和约束益智工坊` | B (约束满足与唯一解益智工坊) | 常规 | V3 | 已完成 | 1 | `killer-sudoku-4x4-cage-sum-puzzle-lab--gem77z2--p04/` |
+| P05 | `InvenTree config.yaml / .env 自托管库存系统配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `inventree-config-inventory-sec-auditor--gem77z2--p05/` |
+| P06 | `Wekan .env 自托管看板平台配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `wekan-env-kanban-sec-auditor--gem77z2--p06/` |
+| P07 | `Chibisafe .env 自托管文件托管库配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `chibisafe-env-filevault-sec-auditor--gem77z2--p07/` |
+| P08 | `RFC 7638 JWK Thumbprint 规范序列化与密钥安全调试器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `jwk-thumbprint-rfc7638-sec-debugger--gem77z2--p08/` |
+| P09 | `Lozi Map (1978) 分段线性二维混沌吸引子交互实验室` | D (非线性动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `lozi-map-1978-piecewise-chaos-lab--gem77z2--p09/` |
+| P10 | `Koel .env 自托管音乐流媒体服务配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `koel-env-music-stream-sec-auditor--gem77z2--p10/` |
+| P11 | `最小生成树算法：Prim (Binary Heap) vs Kruskal (Union-Find) / Borůvka 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `prim-vs-kruskal-boruvka-mst-lab--gem77z2--p11/` |
+| P12 | `非线性求根：Illinois 改进试位法 vs Regula Falsi / Bisection / Secant 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `regula-falsi-vs-illinois-bisection-secant-root-lab--gem77z2--p12/` |
+| P13 | `多项式求值：Estrin 并行树方案 vs Horner 法 / 朴素幂次求值探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `estrin-vs-horner-naive-poly-eval-lab--gem77z2--p13/` |
+| P14 | `Tinkerbell Map 二维多项式奇异吸引子交互混沌实验室` | D (非线性动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `tinkerbell-map-chaos-attractor-lab--gem77z2--p14/` |
+| P15 | `熵编码对比：Canonical Huffman vs Fixed-Bit / Shannon-Fano / RLE 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `canonical-huffman-vs-fixed-shannon-fano-rle-lab--gem77z2--p15/` |
+| P16 | `Okasaki Banker's Queue 持久化不可变 FIFO 队列引擎` | F (高性能算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `bankers-queue-persistent-fifo-engine--gem77z2--p16/` |
