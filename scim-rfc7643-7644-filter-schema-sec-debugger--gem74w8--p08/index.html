@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>SCIM 2.0 (RFC 7643/7644) 过滤表达式与资源 Schema 离线安全调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 18px; display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; max-width: 860px; text-align: center; }
+  .box { width: 100%; max-width: 880px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  textarea, input[type=text] { width: 100%; background: #020617; color: #e2e8f0; border: 1px solid #475569; border-radius: 8px; padding: 9px; font-family: ui-monospace, monospace; font-size: 0.82rem; box-sizing: border-box; }
+  textarea { min-height: 120px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.83rem; }
+  button.sec { background: #334155; }
+  .item { padding: 8px 10px; border-radius: 6px; font-size: 0.84rem; margin-bottom: 6px; }
+  .err { background: rgba(239,68,68,0.16); border-left: 4px solid #ef4444; }
+  .warn { background: rgba(245,158,11,0.16); border-left: 4px solid #f59e0b; }
+  .ok { background: rgba(16,185,129,0.16); border-left: 4px solid #10b981; }
+</style>
+</head>
+<body>
+<h1>SCIM 2.0 (RFC 7643/7644) 过滤表达式与资源 Schema 离线安全调试器</h1>
+<div class="sub">纯本地审计 SCIM 2.0 Filter 语法（RFC 7644 §3.4.2.2：括号配平、嵌套深度 DoS、操作符白名单、注入载荷）与 User/Group JSON 资源（RFC 7643：必需 schemas URN、password 只写字段回显泄漏、明文 HTTP meta.location/$ref）。</div>
+<div class="box">
+  <div class="row">
+    <button onclick="loadSample('good')">加载合规样本</button>
+    <button class="sec" onclick="loadSample('bad')">加载多漏洞样本</button>
+    <button onclick="render()">重新审计</button>
+  </div>
+  <label>SCIM Filter 表达式（RFC 7644 §3.4.2.2）</label>
+  <input id="fltIn" type="text" spellcheck="false">
+  <label>SCIM Resource JSON（RFC 7643）</label>
+  <textarea id="resIn" spellcheck="false"></textarea>
+  <div id="out"></div>
+</div>
+<script>
+const SCIM_OPS = new Set(["eq", "ne", "co", "sw", "ew", "pr", "gt", "ge", "lt", "le"]);
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function validateFilterTokens(expr, errors, contextLabel) {
+  const stripped = expr.replace(/"(?:\\.|[^"\\])*"/g, '"STR"').replace(/[()]/g, " ");
+  const toks = stripped.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < toks.length; i++) {
+    const tl = toks[i].toLowerCase();
+    if (["and", "or", "not"].includes(tl)) continue;
+    if (i + 1 >= toks.length) {
+      errors.push(`Incomplete SCIM expression in ${contextLabel}: bare attribute '${toks[i]}' missing operator.`);
+      break;
+    }
+    const op = toks[i + 1].toLowerCase();
+    if (["and", "or", "not"].includes(op)) {
+      errors.push(`Incomplete SCIM expression in ${contextLabel}: attribute '${toks[i]}' followed by logical operator '${toks[i + 1]}'.`);
+      continue;
+    }
+    if (!SCIM_OPS.has(op)) {
+      errors.push(`Invalid SCIM comparison operator '${toks[i + 1]}' after attribute '${toks[i]}' in ${contextLabel}.`);
+    }
+    if (op === "pr") {
+      i += 1;
+    } else {
+      if (i + 2 >= toks.length || ["and", "or", "not"].includes(toks[i + 2].toLowerCase())) {
+        errors.push(`Missing comparison value after '${toks[i]} ${toks[i + 1]}' in ${contextLabel}.`);
+        i += 1;
+      } else {
+        i += 2;
+      }
+    }
+  }
+}
+
+function auditScimFilter(expr) {
+  const errors = [], warns = [];
+  const s = String(expr || "").trim();
+  if (!s) return { errors, warns };
+  if (s.length > 512) warns.push(`Filter length (${s.length}) exceeds 512 chars; enforce query length limits against DoS.`);
+  let depth = 0, maxDepth = 0, brDepth = 0, inStr = false, esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (esc) { esc = false; continue; }
+    if (ch === "\\") { esc = true; continue; }
+    if (ch === '"') { inStr = !inStr; continue; }
+    if (!inStr) {
+      if (ch === "(") { depth++; if (depth > maxDepth) maxDepth = depth; }
+      else if (ch === ")") { depth--; if (depth < 0) errors.push("Unbalanced ')' in SCIM filter."); }
+      else if (ch === "[") { brDepth++; }
+      else if (ch === "]") { brDepth--; if (brDepth < 0) errors.push("Unbalanced ']' in SCIM valuePath."); }
+    }
+  }
+  if (inStr) errors.push("Unterminated double-quoted string in SCIM filter.");
+  if (depth !== 0) errors.push(`Unbalanced parentheses in SCIM filter (depth=${depth}).`);
+  if (brDepth !== 0) errors.push(`Unbalanced brackets in SCIM valuePath (depth=${brDepth}).`);
+  if (maxDepth > 5) warns.push(`Excessive filter nesting depth (${maxDepth} > 5) risks parser/query DoS.`);
+
+  // Check SQL/NoSQL injection payloads without false positives on valid quoted apostrophes (e.g., "O'Brien")
+  const outsideQuotes = s.replace(/"(?:\\.|[^"\\])*"/g, '"STR"');
+  if (/(\$where\b|\$ne\b|;\s*(drop|select|union|delete|insert|update)\b|\b(or|and)\s+1\s*=\s*1\b|--\s*$|'\s*(or|and)\s+)/i.test(s) || /'/.test(outsideQuotes)) {
+    errors.push("Potential SQL/NoSQL injection payload detected inside SCIM filter.");
+  }
+
+  // RFC 7644 §3.4.2.2 valuePath support: validate inner subfilter and reduce attr[sub] -> attr pr
+  const topLevel = s.replace(/([A-Za-z0-9_.:-]+)\[([^\[\]]+)\]/g, (m, attr, sub) => {
+    validateFilterTokens(sub, errors, `valuePath '${attr}[...]'`);
+    return `${attr} pr`;
+  });
+  validateFilterTokens(topLevel, errors, "filter");
+  return { errors, warns };
+}
+
+function auditScimResource(jsonText) {
+  const errors = [], warns = [];
+  let obj = null;
+  try {
+    obj = JSON.parse(String(jsonText || ""));
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) throw new Error("Root must be JSON object");
+  } catch (e) {
+    errors.push(`Invalid SCIM JSON resource: ${e.message}`);
+    return { errors, warns };
+  }
+  if (!Array.isArray(obj.schemas) || obj.schemas.length === 0) {
+    errors.push("RFC 7643 §3.1 requires non-empty 'schemas' URN array.");
+  } else if (!obj.schemas.some(u => typeof u === "string" && u.startsWith("urn:ietf:params:scim:schemas:"))) {
+    warns.push("No standard 'urn:ietf:params:scim:schemas:*' URN found in 'schemas'.");
+  }
+  if (Object.prototype.hasOwnProperty.call(obj, "password")) {
+    errors.push("RFC 7643 §4.1.1 violation: 'password' is writeOnly (returned: never) and MUST NOT appear in responses!");
+  }
+  if (obj.meta && typeof obj.meta.location === "string" && obj.meta.location.trim().toLowerCase().startsWith("http://")) {
+    errors.push(`Plaintext HTTP meta.location ('${obj.meta.location}') violates RFC 7644 §2 TLS requirement.`);
+  }
+  for (const relKey of ["groups", "members"]) {
+    if (Array.isArray(obj[relKey])) {
+      for (const item of obj[relKey]) {
+        if (item && typeof item.$ref === "string" && item.$ref.trim().toLowerCase().startsWith("http://")) {
+          errors.push(`Plaintext HTTP ${relKey} $ref ('${item.$ref}') exposes SCIM links without TLS.`);
+        }
+      }
+    }
+  }
+  const isUser = Array.isArray(obj.schemas) && obj.schemas.includes("urn:ietf:params:scim:schemas:core:2.0:User");
+  if (isUser && (typeof obj.userName !== "string" || !obj.userName.trim())) {
+    errors.push("RFC 7643 §4.1 requires a non-empty string 'userName' for core User resources.");
+  } else if ("userName" in obj && typeof obj.userName !== "string") {
+    errors.push("Attribute 'userName' must be a string.");
+  }
+  return { errors, warns };
+}
+
+function auditAll(flt, jsonText) {
+  const f = auditScimFilter(flt), r = auditScimResource(jsonText);
+  return { errors: [...f.errors, ...r.errors], warns: [...f.warns, ...r.warns] };
+}
+
+function loadSample(kind) {
+  if (kind === "good") {
+    document.getElementById("fltIn").value = 'userName eq "alice@example.com" and active eq true';
+    document.getElementById("resIn").value = JSON.stringify({
+      schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"],
+      id: "2819c223-7f76-453a-919d-413861904646",
+      userName: "alice@example.com",
+      active: true,
+      meta: { resourceType: "User", location: "https://idp.example.com/scim/v2/Users/2819c223" }
+    }, null, 2);
+  } else {
+    document.getElementById("fltIn").value = '((((((userName LIKE "admin\' OR 1=1; DROP TABLE users--"))))))';
+    document.getElementById("resIn").value = JSON.stringify({
+      schemas: [],
+      id: "1",
+      userName: "admin",
+      password: "LeakedPassword123!",
+      meta: { location: "http://idp.example.com/scim/v2/Users/1" },
+      groups: [{ value: "g1", $ref: "http://idp.example.com/scim/v2/Groups/g1" }]
+    }, null, 2);
+  }
+  render();
+}
+
+function render() {
+  const res = auditAll(document.getElementById("fltIn").value, document.getElementById("resIn").value);
+  const out = document.getElementById("out");
+  if (!res.errors.length && !res.warns.length) {
+    out.innerHTML = '<div class="item ok">✓ SCIM 2.0 (RFC 7643/7644) 过滤表达式与资源 Schema 审计全部通过（0 错误，0 警告）。</div>';
+  } else {
+    out.innerHTML =
+      res.errors.map(e => `<div class="item err"><strong>ERROR:</strong> ${escHtml(e)}</div>`).join("") +
+      res.warns.map(w => `<div class="item warn"><strong>WARN:</strong> ${escHtml(w)}</div>`).join("");
+  }
+}
+loadSample("good");
+</script>
+</body>
+</html>

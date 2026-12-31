@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "particle-swarm-vs-de-nelder-mead-random-opt-lab--gem74w8--p15",
+  "batch_id": "20270101-gem-74w8",
+  "name": "Particle Swarm Optimization (PSO) vs DE / Nelder-Mead / Random Search 黑盒优化探索实验",
+  "category": "D",
+  "category_name": "D · 探索性算法与系统科学基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "12 种子等函数评估预算（D=6, FE=2,400, df=11, t_crit=2.201）连续黑盒优化探索实验：PSO 在 R1 平移球面（<1e-6 vs DE 1.0e-5 / NM <1e-6 / Random 4.925, t=-3.159/-2.535/-12.841）与 R3 多峰 Rastrigin（3.736 vs DE 16.643 / NM 9.286 / Random 30.363, t=-9.438/-3.440/-20.252）下显著优于全部 3 基线；但在 R2 狭谷 Rosenbrock 下多重启单纯形 Nelder-Mead 显著胜出（0.198 vs PSO 1.908, t=+3.688）。官方结论：有条件成立（2/3 工况全胜）。",
+  "references": [
+    {
+      "title": "Kennedy, J. & Eberhart, R. (1995) — Particle Swarm Optimization, Proc. IEEE ICNN",
+      "url": "https://ieeexplore.ieee.org/document/488968"
+    },
+    {
+      "title": "Storn, R. & Price, K. (1997) — Differential Evolution – A Simple and Efficient Heuristic, J. Global Optimization 11(4)",
+      "url": "https://link.springer.com/article/10.1023/A:1008202821328"
+    },
+    {
+      "title": "Nelder, J. A. & Mead, R. (1965) — A Simplex Method for Function Minimization, The Computer Journal 7(4)",
+      "url": "https://academic.oup.com/comjnl/article/7/4/308/354237"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,168 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（A: PASS_WITH_MINOR; B: PASS; C: NEEDS_FIX）：评审员 C 发现关键统计计数缺陷——R1_Shifted_Sphere 中 PSO 相对 Nelder-Mead 的微小显著优势（mean_diff=-1.11e-7, t=-2.535）在 5 位小数舍入后变为 -0.0 导致 mean_diff_obj < 0 判假，使 regimes_pso_won_all 被误计为 1/3 而非真实 2/3；另指出 Nelder-Mead 反射/扩张/收缩点写入 simplex[-1] 前未做箱约束截断。"
+    },
+    {
+      "stage": "V3",
+      "summary": "修复 paired_t_test 微小差值保留 10 位小数并将胜出判据改为 t_stat < -T_CRIT_DF11 且 significant_p05，同时在 Nelder-Mead 反射/扩张/收缩阶段对 xr/xe/xc 执行箱约束截断，并在图标题补齐 df=11, t_crit=2.201；重跑 12 种子实测 regimes_pso_won_all=2/3 并完成图表视觉验收。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

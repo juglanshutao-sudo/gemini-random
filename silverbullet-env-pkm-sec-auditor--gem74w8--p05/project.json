@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "silverbullet-env-pkm-sec-auditor--gem74w8--p05",
+  "batch_id": "20270101-gem-74w8",
+  "name": "SilverBullet 自托管 PKM (.env) 离线安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议离线安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_silverbullet.py",
+  "summary": "针对自托管知识库 SilverBullet 的离线 .env 安全审计 CLI，覆盖公网绑定无认证、弱 SB_USER 密码、短 SB_AUTH_TOKEN、公网开启 SB_SHELL_BACKEND=local 宿主机命令执行、关闭登录锁定、Unsafe HTML 存储型 XSS 及调试日志等 7 条规则。",
+  "references": [
+    {
+      "title": "SilverBullet Docs — Configuration & Environment Variables",
+      "url": "https://silverbullet.md/Install/Configuration"
+    },
+    {
+      "title": "SilverBullet GitHub Repository",
+      "url": "https://github.com/silverbulletmd/silverbullet"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — Authentication & Shell Injection",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,168 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR：指出 parse_env 对单引号内反斜杠做了转义、未剥离多空格/Tab 行内注释，且未对 SB_HOSTNAME='[::1]' 去除方括号导致 IPv6 回环误报。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重构 parse_env 保持单引号字面语义并仅在双引号内处理转义，使用正则剥离行内注释，并在主机名判定中剥离方括号（strip('[]')），自测与边界回归全部通过（insecure=6, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "SilverBullet 作为开源自托管 Markdown 知识库，默认支持本地 Shell 后端与可选认证；自托管用户常将其直接监听 0.0.0.0 且未关闭 SB_SHELL_BACKEND=local 或使用弱口令，导致笔记泄露甚至宿主机远程命令执行。"
+}

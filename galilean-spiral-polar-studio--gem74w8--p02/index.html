@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Galilean Spiral 伽利略螺线极坐标动力学工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Galilean Spiral 伽利略螺线极坐标动力学工作室</h1>
+<div class="sub">极坐标方程：r(θ) = b·θ² − a（匀速转动参考系中的自由落体轨迹，支持解析曲率与 Simpson 弧长核验）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.12, 0.8, 3.2)">经典偏移 a=0.8</button>
+      <button onclick="setPreset(0.08, 0.0, 4.0)">纯二次 a=0</button>
+      <button onclick="setPreset(0.15, 1.5, 2.5)">强回环 a=1.5</button>
+    </div>
+    <div>
+      <label>加速度因子 b <span id="vb">0.12</span></label>
+      <input id="sb" type="range" min="0.04" max="0.25" step="0.01" value="0.12">
+    </div>
+    <div>
+      <label>偏移参数 a <span id="va">0.80</span></label>
+      <input id="sa" type="range" min="0.0" max="2.0" step="0.1" value="0.8">
+    </div>
+    <div>
+      <label>探针极角 θ₀ (rad) <span id="vt">3.20</span></label>
+      <input id="st" type="range" min="0.2" max="7.5" step="0.1" value="3.2">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Galilean spiral: r(theta) = b * theta^2 - a, r'(theta) = 2*b*theta, r''(theta) = 2*b
+function galileanR(th, b, a) { return b * th * th - a; }
+
+function analyticalCurvature(th, b, a) {
+  const r = b * th * th - a;
+  const rp = 2 * b * th;
+  const rpp = 2 * b;
+  const num = Math.abs(r * r + 2 * rp * rp - r * rpp);
+  const den = Math.pow(r * r + rp * rp, 1.5);
+  return den > 1e-12 ? num / den : 0;
+}
+
+function fdCurvature(th, b, a) {
+  const h = 1e-5;
+  const r = galileanR(th, b, a);
+  const rp = (galileanR(th + h, b, a) - galileanR(th - h, b, a)) / (2 * h);
+  const rpp = (galileanR(th + h, b, a) - 2 * r + galileanR(th - h, b, a)) / (h * h);
+  const den = Math.pow(r * r + rp * rp, 1.5);
+  return den > 1e-12 ? Math.abs(r * r + 2 * rp * rp - r * rpp) / den : 0;
+}
+
+// Arc length from 0 to thMax via Simpson's rule: int_0^T sqrt(r^2 + (r')^2) dtheta
+function arcLengthSimpson(thMax, b, a, n = 1200) {
+  const h = thMax / n;
+  const f = (t) => {
+    const r = b * t * t - a, rp = 2 * b * t;
+    return Math.hypot(r, rp);
+  };
+  let s = f(0) + f(thMax);
+  for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return s * h / 3;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sb = document.getElementById("sb"), sa = document.getElementById("sa"), st = document.getElementById("st");
+const vb = document.getElementById("vb"), va = document.getElementById("va"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(b, a, t) { sb.value = b; sa.value = a; st.value = t; draw(); }
+
+function draw() {
+  const b = parseFloat(sb.value), a = parseFloat(sa.value), th0 = parseFloat(st.value);
+  vb.textContent = b.toFixed(2); va.textContent = a.toFixed(2); vt.textContent = th0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 42, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -7; g <= 7; g += 1) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot symmetric branches theta in [-8.0, 8.0]
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  for (let i = -1200; i <= 1200; i++) {
+    const th = 8.0 * i / 1200;
+    const r = galileanR(th, b, a);
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (i === -1200) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const r0 = galileanR(th0, b, a);
+  const [px, py] = toPx(r0 * Math.cos(th0), r0 * Math.sin(th0));
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+  const kA = analyticalCurvature(th0, b, a);
+  const kF = fdCurvature(th0, b, a);
+  const L1 = arcLengthSimpson(th0, b, a, 1200);
+  const L2 = arcLengthSimpson(th0, b, a, 2400);
+  met.textContent =
+    `b = ${b.toFixed(2)}, a = ${a.toFixed(2)}\n` +
+    `探针 θ₀ = ${th0.toFixed(2)} rad, r = ${r0.toFixed(4)}\n` +
+    `解析曲率 κ = ${kA.toFixed(6)}\n` +
+    `|κ_解析 − κ_差分| = ${Math.abs(kA - kF).toExponential(2)}\n` +
+    `弧长 L(0→θ₀) = ${L2.toFixed(5)}\n` +
+    `Simpson 网格收敛差 = ${Math.abs(L2 - L1).toExponential(2)}`;
+}
+
+sb.addEventListener("input", draw); sa.addEventListener("input", draw); st.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

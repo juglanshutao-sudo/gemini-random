@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case Q (1994) 混沌流相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Sprott Case Q (1994) 混沌流相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx/dt = −z, dy/dt = x − y, dz/dt = a·x + y² + 0.5z（经典混沌参数 a = 3.1，内置 RK4 相空间与 Benettin λ₁ 实时估计）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setA(3.08)">a = 3.08</button>
+      <button onclick="setA(3.1)">经典 a = 3.1</button>
+      <button onclick="setA(3.15)">a = 3.15</button>
+    </div>
+    <div>
+      <label>分岔参数 a <span id="va">3.10</span></label>
+      <input id="sa" type="range" min="3.08" max="3.25" step="0.01" value="3.1" style="width:100%">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, a) { return [-s[2], s[0] - s[1], a * s[0] + s[1] * s[1] + 0.5 * s[2]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), va = document.getElementById("va"), met = document.getElementById("met");
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = parseFloat(sa.value); va.textContent = a.toFixed(2);
+  let s = [0.1, 0.1, 0.1], dt = 0.01;
+  for (let i = 0; i < 2000; i++) s = rk4(s, dt, a);
+  let sp = [s[0] + 1e-7, s[1], s[2]], acc = 0, cnt = 0, maxR = 0;
+  const pts = [];
+  for (let i = 1; i <= 8000; i++) {
+    s = rk4(s, dt, a); sp = rk4(sp, dt, a);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    if (i % 10 === 0) {
+      const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+      if (d > 0) { acc += Math.log(d / 1e-7); cnt++; sp = [s[0]+1e-7*(sp[0]-s[0])/d, s[1]+1e-7*(sp[1]-s[1])/d, s[2]+1e-7*(sp[2]-s[2])/d]; }
+    }
+    pts.push(s);
+  }
+  const lam1 = cnt ? acc / (cnt * 10 * dt) : 0;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = cv.width * 0.52 + pts[i][0] * 38, py = cv.height * 0.55 - pts[i][2] * 32;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `参数 a = ${a.toFixed(2)}\n投影面: (x, z)\n最大半径 maxR = ${maxR.toFixed(3)}\n在线 Benettin λ₁ ≈ ${lam1.toFixed(4)}`;
+}
+sa.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

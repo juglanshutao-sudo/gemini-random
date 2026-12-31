@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sectrix of Maclaurin 麦克劳林等分角线极坐标工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Sectrix of Maclaurin 麦克劳林等分角线极坐标工作室</h1>
+<div class="sub">极坐标方程：r(θ) = a · sin(qθ) / sin((q−1)θ)（当 q = 3 时退化为经典三等分角线；极点外角 φ = qθ）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.2, 3.0, 22)">三等分角 q=3</button>
+      <button onclick="setPreset(1.2, 2.0, 28)">二等分 q=2</button>
+      <button onclick="setPreset(1.1, 4.0, 18)">四等分 q=4</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.20</span></label>
+      <input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.2">
+    </div>
+    <div>
+      <label>等分阶数 q <span id="vq">3.00</span></label>
+      <input id="sq" type="range" min="1.5" max="5.0" step="0.25" value="3.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">22</span></label>
+      <input id="st" type="range" min="-55" max="55" step="1" value="22">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Sectrix of Maclaurin: r(theta) = a * sin(q * theta) / sin((q - 1) * theta)
+// Limit as theta -> 0: r(0) = a * q / (q - 1)
+function sectrixR(theta, a, q) {
+  const denom = Math.sin((q - 1) * theta);
+  if (Math.abs(denom) < 1e-9) {
+    if (Math.abs(theta) < 1e-7) return a * q / (q - 1);
+    return NaN;
+  }
+  return a * Math.sin(q * theta) / denom;
+}
+
+// Central finite-difference polar derivatives (h = 1e-5) r'(theta), r''(theta) for exact curvature
+function sectrixDerivs(theta, a, q) {
+  const h = 1e-5;
+  const r0 = sectrixR(theta, a, q);
+  const rp = (sectrixR(theta + h, a, q) - sectrixR(theta - h, a, q)) / (2 * h);
+  const rpp = (sectrixR(theta + h, a, q) - 2 * r0 + sectrixR(theta - h, a, q)) / (h * h);
+  return { r0, rp, rpp };
+}
+
+function polarCurvature(theta, a, q) {
+  const { r0, rp, rpp } = sectrixDerivs(theta, a, q);
+  if (!Number.isFinite(r0) || !Number.isFinite(rp) || !Number.isFinite(rpp)) return NaN;
+  const num = Math.abs(r0 * r0 + 2 * rp * rp - r0 * rpp);
+  const den = Math.pow(r0 * r0 + rp * rp, 1.5);
+  return den > 1e-12 ? num / den : 0;
+}
+
+// Verify angle-section property: point P=(r cos t, r sin t) seen from A=(a, 0) has angle phi = q * theta
+function angleSectionResidual(theta, a, q) {
+  const r = sectrixR(theta, a, q);
+  if (!Number.isFinite(r)) return NaN;
+  const x = r * Math.cos(theta), y = r * Math.sin(theta);
+  const phiMeasured = Math.atan2(y, x - a);
+  const phiTarget = Math.atan2(Math.sin(q * theta), Math.cos(q * theta));
+  let diff = phiMeasured - phiTarget;
+  while (diff > Math.PI / 2) diff -= Math.PI;
+  while (diff < -Math.PI / 2) diff += Math.PI;
+  return Math.abs(diff);
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sq = document.getElementById("sq"), st = document.getElementById("st");
+const va = document.getElementById("va"), vq = document.getElementById("vq"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(a, q, deg) { sa.value = a; sq.value = q; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), q = parseFloat(sq.value), deg = parseFloat(st.value);
+  const th0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vq.textContent = q.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 95, cx = W * 0.42, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -4; g <= 5; g += 1) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot main branch |theta| < pi / (q - 1)
+  const tMax = Math.min(Math.PI * 0.92 / (q - 1), Math.PI * 0.85);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let pen = false;
+  for (let i = -900; i <= 900; i++) {
+    const th = tMax * i / 900;
+    const r = sectrixR(th, a, q);
+    if (!Number.isFinite(r) || Math.abs(r) > 6.5) { pen = false; continue; }
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Mark pole O=(0,0) and pivot A=(a,0)
+  ctx.fillStyle = "#fbbf24";
+  for (const [x, y] of [[0, 0], [a, 0]]) {
+    const [px, py] = toPx(x, y);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const r0 = sectrixR(th0, a, q);
+  let info = "探针位于渐近奇点";
+  if (Number.isFinite(r0) && Math.abs(r0) < 20) {
+    const x0 = r0 * Math.cos(th0), y0 = r0 * Math.sin(th0);
+    const [px, py] = toPx(x0, y0), [ax, ay] = toPx(a, 0);
+    ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.moveTo(ax, ay); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const kap = polarCurvature(th0, a, q);
+    const angErr = angleSectionResidual(th0, a, q);
+    info = `r(θ₀) = ${r0.toFixed(5)}\n坐标 = (${x0.toFixed(4)}, ${y0.toFixed(4)})\n外角 φ = qθ₀ = ${(q * deg).toFixed(1)}°\n等分角误差 |Δφ| = ${angErr.toExponential(2)} rad\n极坐标曲率 κ = ${kap.toFixed(5)}`;
+  }
+  met.textContent = `a = ${a.toFixed(2)}, q = ${q.toFixed(2)}\n顶点 r(0) = ${(a * q / (q - 1)).toFixed(4)}\n${info}`;
+}
+
+sa.addEventListener("input", draw); sq.addEventListener("input", draw); st.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

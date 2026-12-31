@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1168 / 1168，探索 292，真实需求 366）
+## 作品总览（已完成 1184 / 1184，探索 296，真实需求 371）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1179,3 +1179,19 @@
 | P14 | `Forced Brusselator (1968) 受迫化学振荡器混沌与相空间实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `brusselator-forced-chemical-chaos-lab--gem73v7--p14/` |
 | P15 | `Even-Rodeh 通用整数编码 vs Levenshtein / Elias Gamma / Delta 码长探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `even-rodeh-vs-levenshtein-elias-gamma-delta-lab--gem73v7--p15/` |
 | P16 | `B-Tree (阶数 t) 有序索引引擎与全不变量模糊测试库` | E (E · 经典数据结构、算法引擎与工程测试库) | 常规 | V3 | 已完成 | 1 | `b-tree-order-t-ordered-index-engine--gem73v7--p16/` |
+| P01 | `Maclaurin Sectrix (麦克劳林三等分角线) 极坐标与三等分角几何实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `maclaurin-sectrix-polar-studio--gem74w8--p01/` |
+| P02 | `Galilean Spiral (伽利略螺线) 极坐标与自由落体轨迹实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `galilean-spiral-polar-studio--gem74w8--p02/` |
+| P03 | `Minarism 4×4 不等号与差值约束谜题实验室（唯一解验证）` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `minarism-4x4-inequality-diff-puzzle-lab--gem74w8--p03/` |
+| P04 | `Tren 4×4 滑块轨距逻辑谜题实验室（唯一解验证）` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `tren-4x4-sliding-block-puzzle-lab--gem74w8--p04/` |
+| P05 | `SilverBullet 自托管 PKM (.env) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `silverbullet-env-pkm-sec-auditor--gem74w8--p05/` |
+| P06 | `Homebox 自托管资产清单 (.env) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `homebox-env-inventory-sec-auditor--gem74w8--p06/` |
+| P07 | `Dozzle 实时 Docker 日志平台 (.env) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `dozzle-env-docker-logs-sec-auditor--gem74w8--p07/` |
+| P08 | `SCIM 2.0 (RFC 7643/7644) 过滤表达式与资源 Schema 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `scim-rfc7643-7644-filter-schema-sec-debugger--gem74w8--p08/` |
+| P09 | `Sprott Case Q 极简三维混沌吸引子与 Benettin λ₁ 实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-q-minimal-chaos-lab--gem74w8--p09/` |
+| P10 | `Pocket ID 自托管 Passkey OIDC (.env) 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `pocket-id-env-oidc-sec-auditor--gem74w8--p10/` |
+| P11 | `Counting Sort vs Bucket / LSD Radix / Quicksort 多值域分布探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `counting-sort-vs-bucket-radix-quicksort-lab--gem74w8--p11/` |
+| P12 | `Simulated Annealing vs Hill Climbing / Tabu Search / Random 2-opt TSP 探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `simulated-annealing-vs-hillclimb-tabu-random-tsp-lab--gem74w8--p12/` |
+| P13 | `Multiplicative Weights (Hedge) vs FTRL-L2 / FTL / Uniform 在线专家遗憾探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `multiplicative-weights-vs-ftrl-ftl-uniform-experts-lab--gem74w8--p13/` |
+| P14 | `Sprott Case R 极简三维混沌吸引子与 Benettin λ₁ 实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-r-minimal-chaos-lab--gem74w8--p14/` |
+| P15 | `Particle Swarm Optimization (PSO) vs DE / Nelder-Mead / Random Search 黑盒优化探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `particle-swarm-vs-de-nelder-mead-random-opt-lab--gem74w8--p15/` |
+| P16 | `Rendezvous (HRW) 加权一致性哈希与 Top-K 副本路由引擎` | E (E · 分布式系统与核心算法工程引擎) | 常规 | V3 | 已完成 | 1 | `rendezvous-hrw-consistent-hash-engine--gem74w8--p16/` |

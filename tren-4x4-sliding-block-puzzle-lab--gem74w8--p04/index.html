@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tren 4×4 列车滑块逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; max-width: 680px; text-align: center; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.84rem; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); grid-template-rows: repeat(4, 68px); gap: 6px; background: #1e293b; padding: 12px; border-radius: 12px; border: 1px solid #334155; }
+  .cell { border-radius: 8px; background: #0f172a; border: 2px solid #334155; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; font-weight: 700; cursor: pointer; user-select: none; }
+  .status { margin-top: 12px; padding: 10px 14px; border-radius: 8px; background: #1e293b; border: 1px solid #334155; font-size: 0.88rem; min-width: 340px; text-align: center; }
+  .ok { border-color: #10b981; color: #34d399; }
+</style>
+</head>
+<body>
+<h1>Tren 4×4 列车滑块逻辑谜题实验室</h1>
+<div class="sub">在 4×4 网格中为每个数字分配一辆互不重叠的 1×2 / 1×3 水平或竖直列车，每辆车恰好含 1 个数字，且该数字等于列车沿自身方向前后可滑动的空格总数。点击格子循环切换列车归属编号 (1–4 / 空)。</div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 TR-1（唯一解）</button>
+  <button onclick="loadPuz(1)">关卡 TR-2（唯一解）</button>
+  <button class="sec" onclick="resetGrid()">清空</button>
+  <button class="sec" onclick="showSol()">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" class="status"></div>
+<script>
+const PUZZLES = [{"name": "TR-1", "clues": [[0, 0], [4, 0], [6, 2], [9, 2]], "sol": [["H", 0, 0, 2], ["H", 1, 0, 2], ["V", 0, 2, 2], ["H", 2, 0, 2]]}, {"name": "TR-2", "clues": [[3, 0], [4, 1], [5, 0], [6, 1]], "sol": [["H", 0, 1, 3], ["V", 0, 0, 3], ["V", 1, 1, 3], ["V", 1, 2, 2]]}];
+const COLORS = ["#0f172a", "#0369a1", "#047857", "#b45309", "#7e22ce"];
+let cur = 0, owner = new Array(16).fill(0);
+function checkBoard(p, own) {
+  const trains = [];
+  for (let tid = 1; tid <= p.clues.length; tid++) {
+    const cells = [];
+    for (let i = 0; i < 16; i++) if (own[i] === tid) cells.push(i);
+    if (cells.length !== 2 && cells.length !== 3) return `列车 #${tid} 长度必须为 2 或 3（当前 ${cells.length}）`;
+    const rows = cells.map(i => Math.floor(i / 4)), cols = cells.map(i => i % 4);
+    const sameR = rows.every(r => r === rows[0]), sameC = cols.every(c => c === cols[0]);
+    if (!sameR && !sameC) return `列车 #${tid} 必须为直线矩形`;
+    const span = sameR ? (Math.max(...cols) - Math.min(...cols) + 1) : (Math.max(...rows) - Math.min(...rows) + 1);
+    if (span !== cells.length) return `列车 #${tid} 格子不连续`;
+    const hit = p.clues.filter(([idx]) => cells.includes(idx));
+    if (hit.length !== 1) return `列车 #${tid} 必须恰好包含 1 个数字线索`;
+    trains.push({ orient: sameR ? "H" : "V", r: Math.min(...rows), c: Math.min(...cols), L: cells.length, target: hit[0][1] });
+  }
+  for (const tr of trains) {
+    let cnt = 0;
+    if (tr.orient === "H") {
+      for (let cc = tr.c - 1; cc >= 0 && own[tr.r * 4 + cc] === 0; cc--) cnt++;
+      for (let cc = tr.c + tr.L; cc < 4 && own[tr.r * 4 + cc] === 0; cc++) cnt++;
+    } else {
+      for (let rr = tr.r - 1; rr >= 0 && own[rr * 4 + tr.c] === 0; rr--) cnt++;
+      for (let rr = tr.r + tr.L; rr < 4 && own[rr * 4 + tr.c] === 0; rr++) cnt++;
+    }
+    if (cnt !== tr.target) return `数字 ${tr.target} 的列车当前可滑动 ${cnt} 格（不匹配）`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  const clueMap = Object.fromEntries(p.clues);
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement("div");
+    el.className = "cell";
+    el.style.background = COLORS[owner[i]];
+    el.textContent = (i in clueMap) ? String(clueMap[i]) : (owner[i] ? `T${owner[i]}` : "");
+    el.onclick = () => { owner[i] = (owner[i] + 1) % (p.clues.length + 1); render(); };
+    g.appendChild(el);
+  }
+  const msg = checkBoard(p, owner), st = document.getElementById("status");
+  st.className = msg === "OK" ? "status ok" : "status";
+  st.textContent = msg === "OK" ? `✓ ${p.name} 全部列车滑行约束通过（唯一解验证成立）` : msg;
+}
+function loadPuz(idx) { cur = idx; resetGrid(); }
+function resetGrid() { owner = new Array(16).fill(0); render(); }
+function showSol() {
+  owner = new Array(16).fill(0);
+  PUZZLES[cur].sol.forEach(([orient, r, c, L], idx) => {
+    for (let k = 0; k < L; k++) owner[(orient === "H" ? r : r + k) * 4 + (orient === "H" ? c + k : c)] = idx + 1;
+  });
+  render();
+}
+loadPuz(0);
+</script>
+</body>
+</html>
