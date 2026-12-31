@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g35y",
+  "slot": "P09",
+  "slug": "dokuwiki-env-compose-object-injection-xss-security-auditor--g35y--p09",
+  "name": "DokuWiki 自托管部署离线安全审计器 (CVE-2026-113356 / CVE-2026-150202)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "针对 DokuWiki（CVE-2026-113356 PHP 反序列化对象注入 < 2026-07-14c 与 CVE-2026-150202 反射型 XSS < 2026-07-14d），离线审计 Compose/Env 与 conf/local.php 中的日期版号、useacl、phpok 与 securecookie 危险配置。",
+  "core_mechanism": "V2 支持 PHP 布尔字面量（false/true 与 0/1 等价识别）、剥离块注释与行尾注释防误报、检测浮动标签与 Compose 长语法端口，并精确比较日期+字母补丁版号。",
+  "references": [
+    "https://github.com/advisories/GHSA-9xhj-2fcr-x9j8",
+    "https://feedly.com/cve/CVE-2026-150202",
+    "https://github.com/dokuwiki/dokuwiki/releases/tag/release-2026-07-14c"
+  ],
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-9xhj-2fcr-x9j8",
+    "https://feedly.com/cve/CVE-2026-150202"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Red-Team)",
+  "review_summary": "R4 发现 V1 漏报 $conf['useacl']=false / phpok=true 等 PHP 布尔写法，且注释内代码会触发误报。V2 增加完整 PHP 布尔与注释剥离支持及浮动标签检测。",
+  "visual_verification": "not_applicable_cli_auditor",
+  "tests_passed": true
+}
