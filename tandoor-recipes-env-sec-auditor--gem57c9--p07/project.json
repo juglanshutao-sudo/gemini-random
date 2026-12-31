@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "tandoor-recipes-env-sec-auditor--gem57c9--p07",
+  "batch_id": "20261231-gem-57c9",
+  "name": "Tandoor Recipes 自托管食谱平台 .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_tandoor.py",
+  "summary": "零依赖 Python CLI，离线审计 Tandoor Recipes（Django）`.env` 配置（10 条规则 `TDR-001`~`TDR-010`），覆盖缺失/弱 SECRET_KEY、DEBUG=1、通配 ALLOWED_HOSTS、弱 PostgreSQL 密码与远程库无 TLS、HTTP/畸形 CSRF_TRUSTED_ORIGINS、GUNICORN_MEDIA、开放注册、SOCIAL_DEFAULT_ACCESS 与 REMOTE_USER_AUTH 风险。",
+  "references": [
+    {
+      "title": "Tandoor Recipes Docs — System Configuration & Environment Variables",
+      "url": "https://docs.tandoor.dev/system/configuration/"
+    },
+    {
+      "title": "Django Documentation — Deployment Security Checklist",
+      "url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+    },
+    {
+      "title": "OWASP Cross-Site Request Forgery Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 896 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 建议：修复带尾随注释的引号 `.env` 解析并补齐 `CSRF_TRUSTED_ORIGINS` 的 `p.hostname` 畸形 URL 校验，复跑自测全通过（`bad_rules=10, good_score=100`）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Tandoor Recipes 官方生产部署手册与 Django 安全检查清单明确要求关闭 DEBUG、收紧 ALLOWED_HOSTS/CSRF_TRUSTED_ORIGINS、强化数据库口令与 SSL 并谨慎配置开放注册与社交登录默认权限。"
+}

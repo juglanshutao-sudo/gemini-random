@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mochinyoro 4×4 White-Rectangle Stream Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:780px; width:100%; background:var(--panel); border-radius:14px; padding:20px; box-shadow:0 12px 32px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; align-items:center; }
+  button, select { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.88rem; }
+  button:hover { background:#475569; }
+  .board { display:grid; grid-template-columns:repeat(4,72px); grid-template-rows:repeat(4,72px); margin:12px auto; width:288px; background:#fff; border:3px solid #020617; }
+  .cell { display:flex; align-items:center; justify-content:center; font-weight:800; font-size:1.25rem; cursor:pointer; user-select:none; color:#0f172a; background:#f8fafc; border:1px solid #94a3b8; }
+  .cell.clue { background:#e0f2fe; color:#0369a1; cursor:not-allowed; }
+  .cell.black { background:#0f172a; color:#f8fafc; }
+  .status { margin-top:12px; padding:10px 12px; border-radius:8px; background:#0f172a; font-size:.88rem; line-height:1.5; }
+  .ok { color:var(--ok); }
+  .bad { color:var(--bad); }
+  ul.rules { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:.84rem; line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Mochinyoro 4×4 白矩形连溪逻辑实验室</h1>
+  <p class="sub">Nikoli Mochikoro × Nurikabe 融合谜题：所有白格岛屿必须为矩形且至多含 1 个面积线索数字，所有黑格形成单一正交连通块且不得出现 2×2 黑块。</p>
+  <div class="bar">
+    <select id="puzzleSelect"></select>
+    <button id="checkBtn">校验规则</button>
+    <button id="solveBtn">穷举求解 (验证唯一解)</button>
+    <button id="resetBtn">重置</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status" class="status">点击非数字格切换黑/白，或点击“穷举求解”展示唯一解。</div>
+  <ul class="rules">
+    <li>带数字的格子必须为白格，数字等于其所在白色矩形岛屿的面积。</li>
+    <li>每个白色连通块必须是完整矩形，且至多包含 1 个数字线索（无数字的白色矩形允许存在）。</li>
+    <li>所有黑格必须正交连通为单一“溪流”。</li>
+    <li>盘面任意位置不得出现 2×2 的全黑方块。</li>
+  </ul>
+</div>
+<script>
+const PUZZLES = [
+  {
+    id: 'Mochi-Quad-Rect',
+    name: '谜题 1：四岛矩形溪 (1,2,2,4)',
+    clues: { '0,0': 4, '0,3': 2, '3,0': 1, '3,2': 2 }
+  },
+  {
+    id: 'Mochi-Penta-Stream',
+    name: '谜题 2：五岛细溪 (1,1,1,1,2)',
+    clues: { '0,3': 1, '1,0': 1, '3,0': 1, '3,2': 2 }
+  }
+];
+
+function validateMochinyoro(grid, puzzle) {
+  const errors = [];
+  // 1. Clues cannot be black
+  for (const [k] of Object.entries(puzzle.clues)) {
+    const [r, c] = k.split(',').map(Number);
+    if (grid[r][c] === 1) errors.push(`数字格 (${r},${c}) 不能涂黑`);
+  }
+  // 2. No 2x2 black block
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      if (grid[r][c] && grid[r+1][c] && grid[r][c+1] && grid[r+1][c+1]) {
+        errors.push(`出现 2×2 黑块于 (${r},${c})`);
+      }
+    }
+  }
+  // 3. All black cells orthogonally connected
+  const blacks = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] === 1) blacks.push([r, c]);
+  if (blacks.length === 0) {
+    errors.push('必须存在连通黑格');
+  } else {
+    const vis = new Set([`${blacks[0][0]},${blacks[0][1]}`]);
+    const q = [blacks[0]];
+    while (q.length) {
+      const [r, c] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        const key = `${nr},${nc}`;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 1 && !vis.has(key)) {
+          vis.add(key); q.push([nr, nc]);
+        }
+      }
+    }
+    if (vis.size !== blacks.length) errors.push(`黑格未连通 (${vis.size}/${blacks.length})`);
+  }
+  // 4. Every white component is a rectangle with at most 1 clue matching its area
+  const wvis = new Set();
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const k = `${r},${c}`;
+      if (grid[r][c] === 0 && !wvis.has(k)) {
+        const comp = [];
+        const q = [[r, c]];
+        wvis.add(k);
+        while (q.length) {
+          const [cr, cc] = q.shift();
+          comp.push([cr, cc]);
+          for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            const nr = cr + dr, nc = cc + dc;
+            const nk = `${nr},${nc}`;
+            if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 0 && !wvis.has(nk)) {
+              wvis.add(nk); q.push([nr, nc]);
+            }
+          }
+        }
+        let rmin = 4, rmax = -1, cmin = 4, cmax = -1;
+        const hits = [];
+        for (const [cr, cc] of comp) {
+          if (cr < rmin) rmin = cr;
+          if (cr > rmax) rmax = cr;
+          if (cc < cmin) cmin = cc;
+          if (cc > cmax) cmax = cc;
+          const ck = `${cr},${cc}`;
+          if (ck in puzzle.clues) hits.push(puzzle.clues[ck]);
+        }
+        const rectArea = (rmax - rmin + 1) * (cmax - cmin + 1);
+        if (rectArea !== comp.length) errors.push(`(${r},${c}) 所在白岛不是矩形`);
+        if (hits.length > 1) errors.push(`(${r},${c}) 所在白岛包含 ${hits.length} 个数字线索`);
+        if (hits.length === 1 && comp.length !== hits[0]) {
+          errors.push(`(${r},${c}) 所在白岛面积应为 ${hits[0]}，当前 ${comp.length}`);
+        }
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function solveMochinyoro(puzzle) {
+  const sols = [];
+  for (let mask = 0; mask < (1 << 16); mask++) {
+    const g = Array.from({ length: 4 }, (_, r) =>
+      Array.from({ length: 4 }, (_, c) => (mask >> (r * 4 + c)) & 1)
+    );
+    if (validateMochinyoro(g, puzzle).valid) sols.push(g);
+  }
+  return sols;
+}
+
+if (typeof document !== 'undefined') {
+  let curIdx = 0;
+  let state = Array.from({ length: 4 }, () => Array(4).fill(0));
+  const sel = document.getElementById('puzzleSelect');
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+
+  PUZZLES.forEach((p, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = p.name;
+    sel.appendChild(opt);
+  });
+
+  function render() {
+    const p = PUZZLES[curIdx];
+    boardEl.innerHTML = '';
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const k = `${r},${c}`;
+        const isClue = k in p.clues;
+        const div = document.createElement('div');
+        div.className = 'cell' + (isClue ? ' clue' : (state[r][c] ? ' black' : ''));
+        if (isClue) div.textContent = p.clues[k];
+        else div.onclick = () => { state[r][c] ^= 1; render(); };
+        boardEl.appendChild(div);
+      }
+    }
+  }
+
+  sel.onchange = () => {
+    curIdx = Number(sel.value);
+    state = Array.from({ length: 4 }, () => Array(4).fill(0));
+    statusEl.textContent = '已切换谜题。';
+    render();
+  };
+  document.getElementById('resetBtn').onclick = () => {
+    state = Array.from({ length: 4 }, () => Array(4).fill(0));
+    statusEl.textContent = '盘面已重置。';
+    render();
+  };
+  document.getElementById('checkBtn').onclick = () => {
+    const res = validateMochinyoro(state, PUZZLES[curIdx]);
+    statusEl.innerHTML = res.valid
+      ? '<span class="ok">✔ 全部 Mochinyoro 规则通过！</span>'
+      : '<span class="bad">✘ 存在冲突：</span>' + res.errors.slice(0, 4).join('；');
+  };
+  document.getElementById('solveBtn').onclick = () => {
+    const sols = solveMochinyoro(PUZZLES[curIdx]);
+    if (sols.length > 0) {
+      state = sols[0].map(row => row.slice());
+      render();
+      statusEl.innerHTML = `<span class="ok">✔ 穷举验证完成：解总数 = ${sols.length}${sols.length === 1 ? '（唯一解）' : '（多解）'}。</span>`;
+    }
+  };
+  render();
+}
+</script>
+</body>
+</html>
