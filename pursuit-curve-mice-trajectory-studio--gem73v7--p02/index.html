@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pursuit Curve 追逐曲线与正多边形追踪轨迹工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Pursuit Curve 追逐曲线与正多边形追踪轨迹工作室</h1>
+<div class="sub">正 n 边形对称追逐问题（Mice Problem）：每质点以恒速 v 追逐相邻顶点，精确解析总路程 L = s / (1 − cos(2π/n))</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(3, 1.0)">正三角形 n=3</button>
+      <button onclick="setPreset(4, 1.0)">正方形 n=4</button>
+      <button onclick="setPreset(6, 1.0)">正六边形 n=6</button>
+    </div>
+    <div><label>追逐者数量 n <span id="vn">4</span></label><input id="sn" type="range" min="3" max="10" step="1" value="4"></div>
+    <div><label>外接圆半径 R <span id="vr">1.00</span></label><input id="sr" type="range" min="0.5" max="2.0" step="0.1" value="1.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact analytical total pursuit path length for regular n-gon of circumradius R:
+// side length s = 2*R*sin(pi/n); closing speed = 1 - cos(2*pi/n) = 2*sin^2(pi/n) => L = R / sin(pi/n)
+function exactPursuitLength(n, R) {
+  return R / Math.sin(Math.PI / n);
+}
+
+// RK4 numerical simulation of symmetric n-bug pursuit (unit speed v=1)
+function simulatePursuit(n, R, dt = 0.002) {
+  let pts = [];
+  for (let k = 0; k < n; k++) {
+    const ang = (2 * Math.PI * k) / n;
+    pts.push([R * Math.cos(ang), R * Math.sin(ang)]);
+  }
+  const trails = pts.map(p => [[p[0], p[1]]]);
+  const deriv = state => state.map((p, i) => {
+    const q = state[(i + 1) % n];
+    const dx = q[0] - p[0], dy = q[1] - p[1];
+    const d = Math.hypot(dx, dy);
+    return d < 1e-12 ? [0, 0] : [dx / d, dy / d];
+  });
+  let dist = 0, steps = 0;
+  const maxSteps = Math.ceil(exactPursuitLength(n, R) / dt) + 50;
+  while (steps < maxSteps) {
+    const rNow = Math.hypot(pts[0][0], pts[0][1]);
+    if (rNow < 1e-5) break;
+    const h = Math.min(dt, rNow / Math.sin(Math.PI / n));
+    const k1 = deriv(pts);
+    const p2 = pts.map((p, i) => [p[0] + 0.5 * h * k1[i][0], p[1] + 0.5 * h * k1[i][1]]);
+    const k2 = deriv(p2);
+    const p3 = pts.map((p, i) => [p[0] + 0.5 * h * k2[i][0], p[1] + 0.5 * h * k2[i][1]]);
+    const k3 = deriv(p3);
+    const p4 = pts.map((p, i) => [p[0] + h * k3[i][0], p[1] + h * k3[i][1]]);
+    const k4 = deriv(p4);
+    const nextPts = pts.map((p, i) => [
+      p[0] + (h / 6) * (k1[i][0] + 2 * k2[i][0] + 2 * k3[i][0] + k4[i][0]),
+      p[1] + (h / 6) * (k1[i][1] + 2 * k2[i][1] + 2 * k3[i][1] + k4[i][1]),
+    ]);
+    dist += Math.hypot(nextPts[0][0] - pts[0][0], nextPts[0][1] - pts[0][1]);
+    pts = nextPts;
+    steps++;
+    if (steps % 4 === 0) {
+      for (let i = 0; i < n; i++) trails[i].push([pts[i][0], pts[i][1]]);
+    }
+  }
+  return { trails, dist, finalR: Math.hypot(pts[0][0], pts[0][1]) };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sn = document.getElementById("sn"), sr = document.getElementById("sr");
+const vn = document.getElementById("vn"), vr = document.getElementById("vr"), met = document.getElementById("met");
+const PALETTE = ["#38bdf8", "#a78bfa", "#34d399", "#fbbf24", "#f43f5e", "#fb923c", "#22d3ee", "#e879f9", "#a3e635", "#f87171"];
+
+function setPreset(n, R) { sn.value = n; sr.value = R; draw(); }
+
+function draw() {
+  const n = parseInt(sn.value, 10), R = parseFloat(sr.value);
+  vn.textContent = n; vr.textContent = R.toFixed(2);
+  const sim = simulatePursuit(n, R);
+  const L_ex = exactPursuitLength(n, R);
+  const relErr = Math.abs(sim.dist - L_ex) / L_ex;
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  const scale = (Math.min(W, H) * 0.43) / R;
+  ctx.clearRect(0, 0, W, H);
+  // Draw initial polygon
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1.2; ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const p = sim.trails[i % n][0];
+    const px = cx + p[0] * scale, py = cy - p[1] * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  // Draw spiral pursuit trails
+  sim.trails.forEach((tr, idx) => {
+    ctx.strokeStyle = PALETTE[idx % PALETTE.length]; ctx.lineWidth = 2; ctx.beginPath();
+    tr.forEach((p, j) => {
+      const px = cx + p[0] * scale, py = cy - p[1] * scale;
+      if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  });
+  const side = 2 * R * Math.sin(Math.PI / n);
+  met.textContent =
+    `正 ${n} 边形边长 s = ${side.toFixed(5)}\n` +
+    `解析总路程 L = R/sin(π/n) = ${L_ex.toFixed(6)}\n` +
+    `RK4 数值路程 = ${sim.dist.toFixed(6)}\n` +
+    `路程相对误差 = ${relErr.toExponential(2)}\n` +
+    `终点残余半径 = ${sim.finalR.toExponential(2)}`;
+}
+sn.addEventListener("input", draw); sr.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Numbrix 4×4 哈密顿路径数字连线谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; max-width: 640px; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 66px); gap: 5px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 66px; height: 66px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; border-radius: 6px; background: #f8fafc; color: #0f172a; }
+  .given { background: #d1fae5; color: #065f46; }
+  input.num { width: 52px; height: 52px; text-align: center; font-size: 1.25rem; font-weight: 700; border: none; background: transparent; color: #0f172a; outline: none; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { margin-top: 12px; font-size: 0.92rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Numbrix 4×4 哈密顿路径数字连线谜题实验室</h1>
+<div class="sub">规则：将 1–16 不重复填入 4×4 棋盘，使任意相邻数字 k 与 k+1 在上下左右正交相邻，形成完整的哈密顿路径。</div>
+<div class="row">
+  <button onclick="loadPuzzle('NB-1')">关卡 NB-1</button>
+  <button onclick="loadPuzzle('NB-2')">关卡 NB-2</button>
+  <button onclick="loadPuzzle(curKey)">重置当前</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = {
+  "NB-1": [[1, 0, 0, 16], [4, 0, 14, 0], [0, 0, 9, 12], [0, 7, 0, 0]],
+  "NB-2": [[1, 0, 0, 4], [0, 13, 0, 0], [0, 16, 0, 0], [10, 0, 0, 7]]
+};
+let curKey = "NB-1", board = [], fixed = [];
+
+function checkNumbrix(g) {
+  const pos = new Map();
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const v = g[r][c];
+    if (!Number.isInteger(v) || v < 1 || v > 16) return "请填入 1–16 的完整整数";
+    if (pos.has(v)) return `数字 ${v} 重复出现`;
+    pos.set(v, [r, c]);
+  }
+  for (let v = 1; v < 16; v++) {
+    const [r1, c1] = pos.get(v), [r2, c2] = pos.get(v + 1);
+    if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return `数字 ${v} 与 ${v + 1} 未正交相邻`;
+  }
+  return "OK";
+}
+
+function loadPuzzle(k) {
+  curKey = k;
+  board = PUZZLES[k].map(r => r.slice());
+  fixed = PUZZLES[k].map(r => r.map(v => v > 0));
+  render();
+}
+function render() {
+  const el = document.getElementById("grid"); el.innerHTML = "";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const cell = document.createElement("div");
+    if (fixed[r][c]) { cell.className = "cell given"; cell.textContent = board[r][c]; }
+    else {
+      cell.className = "cell";
+      const inp = document.createElement("input");
+      inp.className = "num"; inp.type = "number"; inp.min = 1; inp.max = 16;
+      inp.value = board[r][c] || "";
+      inp.onchange = () => { board[r][c] = parseInt(inp.value, 10) || 0; updateMsg(); };
+      cell.appendChild(inp);
+    }
+    el.appendChild(cell);
+  }
+  updateMsg();
+}
+function updateMsg() {
+  const res = checkNumbrix(board);
+  document.getElementById("msg").textContent = res === "OK" ? "✓ 恭喜完成 Numbrix 哈密顿路径（唯一解）！" : `状态：${res}`;
+}
+loadPuzzle("NB-1");
+</script>
+</body>
+</html>

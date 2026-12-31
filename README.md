@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1152 / 1152，探索 288，真实需求 361）
+## 作品总览（已完成 1168 / 1168，探索 292，真实需求 366）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1163,3 +1163,19 @@
 | P14 | `Sprott Case S (1994) 极简混沌系统相空间与 Lyapunov 实验室` | A (A · 数学几何可视化、动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-s-minimal-chaos-lab--gem72u6--p14/` |
 | P15 | `Johnson 全源最短路 vs Floyd-Warshall 与重复 Bellman-Ford 负权图探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `johnson-apsp-vs-floyd-warshall-repeated-dijkstra-lab--gem72u6--p15/` |
 | P16 | `域隔离 SHA-256 Merkle 树与 O(log n) 包含性证明引擎` | E (E · 密码学数据结构与可验证工程引擎) | 常规 | V3 | 已完成 | 1 | `merkle-tree-inclusion-proof-engine--gem72u6--p16/` |
+| P01 | `Archimedean Spiral (阿基米德螺线) 极坐标与解析弧长实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `archimedean-spiral-polar-studio--gem73v7--p01/` |
+| P02 | `Pursuit Curve (正 n 边形追逐曲线 / Mice Problem) 轨迹实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `pursuit-curve-mice-trajectory-studio--gem73v7--p02/` |
+| P03 | `Str8ts 4×4 连续数字舱室逻辑谜题与唯一解验证实验室` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `str8ts-4x4-compartment-puzzle-lab--gem73v7--p03/` |
+| P04 | `Numbrix 4×4 正交哈密顿路径逻辑谜题与唯一解实验室` | B (B · 组合逻辑谜题与唯一解求解器实验室) | 常规 | V3 | 已完成 | 1 | `numbrix-4x4-hamiltonian-path-puzzle-lab--gem73v7--p04/` |
+| P05 | `Home Assistant (configuration.yaml) IoT 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `homeassistant-yaml-iot-sec-auditor--gem73v7--p05/` |
+| P06 | `Zigbee2MQTT (configuration.yaml) 离线安全配置审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `zigbee2mqtt-yaml-iot-sec-auditor--gem73v7--p06/` |
+| P07 | `Pi-hole v6 (pihole.toml) DNS 与管理面离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `pihole-toml-dns-sec-auditor--gem73v7--p07/` |
+| P08 | `JWS (RFC 7515) Compact Serialization 离线签名安全调试器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `jws-rfc7515-compact-sig-sec-debugger--gem73v7--p08/` |
+| P09 | `Forced Van der Pol (1927) 受迫弛豫振子混沌与李雅普诺夫实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `vanderpol-forced-oscillator-chaos-lab--gem73v7--p09/` |
+| P10 | `Seafile (seahub_settings.py) 自托管私有云 AST 离线安全审计器` | C (C · 自托管配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `seafile-conf-cloud-sec-auditor--gem73v7--p10/` |
+| P11 | `Yaroslavskiy 双轴快排 vs 单轴快排 / 归并 / 堆排多分布比较计数探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `dual-pivot-quicksort-vs-classic-mergesort-heapsort-lab--gem73v7--p11/` |
+| P12 | `Flajolet-Martin (PCSA) vs Linear Counting 与 KMV 等内存基数估计探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `fm-sketch-vs-linear-counting-exact-distinct-lab--gem73v7--p12/` |
+| P13 | `BNDM 位并行字符串匹配 vs BMH / KMP / Naive 字符探测数探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `bndm-bitparallel-vs-kmp-bmh-naive-string-lab--gem73v7--p13/` |
+| P14 | `Forced Brusselator (1968) 受迫化学振荡器混沌与相空间实验室` | A (A · 交互几何、混沌动力学与可视化实验室) | 常规 | V3 | 已完成 | 1 | `brusselator-forced-chemical-chaos-lab--gem73v7--p14/` |
+| P15 | `Even-Rodeh 通用整数编码 vs Levenshtein / Elias Gamma / Delta 码长探索实验` | D (D · 探索性算法与系统科学基准实验) | 探索 | V3 | 已完成 | 3 | `even-rodeh-vs-levenshtein-elias-gamma-delta-lab--gem73v7--p15/` |
+| P16 | `B-Tree (阶数 t) 有序索引引擎与全不变量模糊测试库` | E (E · 经典数据结构、算法引擎与工程测试库) | 常规 | V3 | 已完成 | 1 | `b-tree-order-t-ordered-index-engine--gem73v7--p16/` |

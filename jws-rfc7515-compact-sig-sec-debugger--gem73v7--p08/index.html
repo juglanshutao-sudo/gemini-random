@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>JWS (RFC 7515) Compact Signature Security Debugger</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; color: #1e293b; background: #f8fafc; }
+  h1 { font-size: 1.45rem; margin-bottom: 6px; }
+  textarea { width: 100%; height: 96px; font-family: ui-monospace, monospace; font-size: 13px; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; box-sizing: border-box; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  button { padding: 7px 12px; border: 1px solid #94a3b8; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  button.primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 12px; }
+  .sev-CRITICAL { color: #b91c1c; font-weight: 700; }
+  .sev-HIGH { color: #c2410c; font-weight: 700; }
+  .sev-MEDIUM { color: #a16207; font-weight: 700; }
+  .sev-OK { color: #15803d; font-weight: 700; }
+  pre { background: #f1f5f9; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<h1>JWS (RFC 7515) Compact Signature Security Debugger</h1>
+<p>100% 离线解析 JWS Compact Serialization（<code>header.payload.signature</code>），检测 <code>alg:none</code>、算法混淆、<code>jku/x5u</code> SSRF、内联 <code>jwk/x5c</code>、<code>kid</code> 注入与 <code>crit</code> 未受支持扩展。</p>
+<div class="bar">
+  <button class="primary" onclick="runAudit()">执行安全审计</button>
+  <button onclick="loadPreset('none')">示例：alg=none 绕过</button>
+  <button onclick="loadPreset('ssrf')">示例：jku/kid 注入</button>
+  <button onclick="loadPreset('safe')">示例：合规 EdDSA</button>
+</div>
+<textarea id="tokenInput" placeholder="粘贴 JWS Compact Token (header.payload.signature)..."></textarea>
+<div id="output"></div>
+<script>
+const SUPPORTED_CRIT = new Set(["b64", "exp", "iat"]);
+
+function b64urlDecodeToBytes(seg) {
+  if (!/^[A-Za-z0-9_-]*$/.test(seg)) throw new Error("非法 Base64URL 字符（含填充 '=' 或非 URL 安全字符）");
+  if (seg.length % 4 === 1) throw new Error("非法 Base64URL 长度（mod 4 == 1）");
+  const pad = (4 - (seg.length % 4)) % 4;
+  const b64 = seg.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(pad);
+  let bytes, reenc;
+  if (typeof Buffer !== "undefined") {
+    const buf = Buffer.from(b64, "base64");
+    bytes = new Uint8Array(buf);
+    reenc = buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } else {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    reenc = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  if (reenc !== seg) throw new Error("非规范 Base64URL 编码（尾部存在非零填充比特）");
+  return bytes;
+}
+
+function b64urlDecodeToStr(seg) {
+  const bytes = b64urlDecodeToBytes(seg);
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(bytes).toString("utf8");
+  }
+  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+}
+
+function b64urlEncodeStr(str) {
+  let b64;
+  if (typeof Buffer !== "undefined") {
+    b64 = Buffer.from(str, "utf8").toString("base64");
+  } else {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    for (const b of bytes) bin += String.fromCharCode(b);
+    b64 = btoa(bin);
+  }
+  return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function auditJws(compactToken) {
+  const findings = [];
+  const trimmed = String(compactToken || "").trim();
+  const parts = trimmed.split(".");
+  if (parts.length !== 3) {
+    findings.push({ rule: "JWS-001", severity: "CRITICAL", message: `JWS Compact Serialization 必须包含 3 段，当前为 ${parts.length} 段。` });
+    return { header: null, payload: null, signatureLen: 0, findings };
+  }
+  let header = null;
+  try {
+    header = JSON.parse(b64urlDecodeToStr(parts[0]));
+    if (!header || typeof header !== "object" || Array.isArray(header)) throw new Error("Header 非 JSON 对象");
+  } catch (e) {
+    findings.push({ rule: "JWS-002", severity: "CRITICAL", message: `Protected Header 解析失败：${e.message}` });
+    return { header: null, payload: null, signatureLen: parts[2].length, findings };
+  }
+
+  let payloadText = "";
+  try {
+    payloadText = b64urlDecodeToStr(parts[1]);
+  } catch (e) {
+    findings.push({ rule: "JWS-003", severity: "HIGH", message: `Payload Base64URL 解码失败：${e.message}` });
+  }
+
+  const alg = String(header.alg || "");
+  if (!alg) {
+    findings.push({ rule: "JWS-004", severity: "CRITICAL", message: "Protected Header 缺少必需字段 `alg` (RFC 7515 §4.1.1)。" });
+  } else if (alg.toLowerCase() === "none") {
+    findings.push({ rule: "JWS-005", severity: "CRITICAL", message: "检测到 `alg: \"none\"`（无签名明文令牌），必须在服务端白名单中严格拒绝。" });
+  } else if (/^HS(256|384|512)$/.test(alg)) {
+    findings.push({ rule: "JWS-006", severity: "MEDIUM", message: `对称 HMAC 算法 (${alg}) 需防范与 RSA/ECDSA 公钥混用导致的算法混淆攻击 (CVE-2015-9235)。` });
+  }
+
+  if (!parts[2] || parts[2].length < 16) {
+    findings.push({ rule: "JWS-007", severity: "CRITICAL", message: "签名段为空或过短，令牌未经有效密码学签名。" });
+  } else if (!/^[A-Za-z0-9_-]+$/.test(parts[2])) {
+    findings.push({ rule: "JWS-007", severity: "HIGH", message: "签名段包含非法 Base64URL 字符。" });
+  }
+
+  for (const field of ["jku", "x5u"]) {
+    if (header[field] !== undefined) {
+      findings.push({ rule: "JWS-008", severity: "HIGH", message: `Header 包含远程密钥 URL \`${field}\` (${header[field]})，若未限制可信域名将导致 SSRF 与伪造密钥注入。` });
+    }
+  }
+  for (const field of ["jwk", "x5c"]) {
+    if (header[field] !== undefined) {
+      findings.push({ rule: "JWS-009", severity: "HIGH", message: `Header 内嵌公钥/证书链 \`${field}\`，服务端不得直接信任令牌自带密钥。` });
+    }
+  }
+  if (typeof header.kid === "string") {
+    if (/^\/|\.\.[\\/]|['";`|]|\/etc\/|select\s+/i.test(header.kid)) {
+      findings.push({ rule: "JWS-010", severity: "CRITICAL", message: `Header \`kid\` 含有绝对路径/路径穿越/SQL/命令注入特征：${header.kid}` });
+    }
+  }
+  if (header.crit !== undefined) {
+    if (!Array.isArray(header.crit) || header.crit.length === 0) {
+      findings.push({ rule: "JWS-011", severity: "HIGH", message: "Header `crit` 必须为非空数组 (RFC 7515 §4.1.11)。" });
+    } else {
+      const unsupported = header.crit.filter(c => typeof c !== "string" || !SUPPORTED_CRIT.has(c));
+      const missingInHeader = header.crit.filter(c => typeof c === "string" && !(c in header));
+      if (unsupported.length > 0) {
+        findings.push({ rule: "JWS-011", severity: "HIGH", message: `Header \`crit\` 声明了不受支持的必须理解扩展：${unsupported.join(", ")} (RFC 7515 §4.1.11 要求拒绝)。` });
+      }
+      if (missingInHeader.length > 0) {
+        findings.push({ rule: "JWS-011", severity: "HIGH", message: `Header \`crit\` 声明的扩展未出现在 Header 中：${missingInHeader.join(", ")} (RFC 7515 §4.1.11)。` });
+      }
+    }
+  }
+  return { header, payload: payloadText, signatureLen: parts[2].length, findings };
+}
+
+const PRESETS = {
+  none: b64urlEncodeStr(JSON.stringify({ alg: "none", typ: "JWT" })) + "." + b64urlEncodeStr(JSON.stringify({ sub: "admin", role: "superuser" })) + ".",
+  ssrf: b64urlEncodeStr(JSON.stringify({ alg: "RS256", jku: "http://169.254.169.254/jwks.json", kid: "../../etc/passwd", jwk: { kty: "RSA" }, crit: ["x-custom-ext"] })) + "." + b64urlEncodeStr(JSON.stringify({ sub: "u1" })) + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  safe: b64urlEncodeStr(JSON.stringify({ alg: "EdDSA", typ: "JWT", kid: "key-2026-01" })) + "." + b64urlEncodeStr(JSON.stringify({ sub: "u42", iat: 1767139200 })) + ".f2J8kL9mN0pQ1rS2tU3vW4xY5zA6bC7dE8fG9hI0jK1lM2nO3pQ4rS5tU6vW7xY8zA9bC0dE1fG2hI3jK4lM5w"
+};
+
+function loadPreset(k) {
+  if (typeof document !== "undefined") {
+    document.getElementById("tokenInput").value = PRESETS[k];
+    runAudit();
+  }
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function runAudit() {
+  if (typeof document === "undefined") return;
+  const res = auditJws(document.getElementById("tokenInput").value);
+  const out = document.getElementById("output");
+  const list = res.findings.length === 0
+    ? '<p class="sev-OK">PASS：未发现 JWS Header / 算法安全风险。</p>'
+    : res.findings.map(f => `<p><span class="sev-${f.severity}">[${f.severity}] ${f.rule}</span> — ${escapeHtml(f.message)}</p>`).join("");
+  out.innerHTML = `<div class="card"><h3>审计结论 (${res.findings.length} 项)</h3>${list}</div>`
+    + `<div class="card"><h3>Protected Header</h3><pre>${escapeHtml(JSON.stringify(res.header, null, 2))}</pre>`
+    + `<h3>Payload</h3><pre>${escapeHtml(res.payload || "")}</pre></div>`;
+}
+
+if (typeof document !== "undefined") loadPreset("none");
+</script>
+</body>
+</html>
