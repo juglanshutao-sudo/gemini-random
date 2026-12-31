@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Kiss Curve 吻合六次双尖点参数曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #f472b6; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Kiss Curve 吻合六次双尖点参数曲线工作室</h1>
+<div class="sub">参数方程：x(t) = a·cos(t), y(t) = b·sin³(t) ⇔ 隐式六次方程 a⁶y² = b²(a² − x²)³（精确闭合面积 A = 3πab/4）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 1.5, 0.9)">经典 (2.0, 1.5)</button>
+      <button onclick="setPreset(2.5, 1.0, 0.6)">扁长 (2.5, 1.0)</button>
+      <button onclick="setPreset(1.6, 2.2, 1.2)">高拱 (1.6, 2.2)</button>
+    </div>
+    <div><label>半宽 a <span id="va">2.00</span></label><input id="sa" type="range" min="0.8" max="2.8" step="0.1" value="2.0"></div>
+    <div><label>半高 b <span id="vb">1.50</span></label><input id="sb" type="range" min="0.5" max="2.5" step="0.1" value="1.5"></div>
+    <div><label>探针角 t (rad) <span id="vt">0.90</span></label><input id="st" type="range" min="0.1" max="3.04" step="0.02" value="0.90"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function kissPt(t, a, b) {
+  const s = Math.sin(t);
+  return { x: a * Math.cos(t), y: b * s * s * s };
+}
+function implicitResidual(x, y, a, b) {
+  const d = a * a - x * x;
+  return Math.pow(a, 6) * y * y - b * b * d * d * d;
+}
+function exactArea(a, b) { return (3 * Math.PI * a * b) / 4; }
+function simpsonArea(a, b, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const y = b * Math.pow(Math.sin(t), 3);
+    const dx = -a * Math.sin(t);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * (-y * dx);
+  }
+  return sum * h / 3;
+}
+function analyticCurvature(t, a, b) {
+  const s = Math.sin(t), c = Math.cos(t);
+  const xp = -a * s, xpp = -a * c;
+  const yp = 3 * b * s * s * c, ypp = 3 * b * (2 * s * c * c - s * s * s);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return den < 1e-12 ? 0 : Math.abs(xp * ypp - yp * xpp) / den;
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), st = document.getElementById("st");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vt = document.getElementById("vt"), met = document.getElementById("met");
+function setPreset(a, b, t) { sa.value = a; sb.value = b; st.value = t; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 95;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const t = (i / 720) * 2 * Math.PI;
+    const p = kissPt(t, a, b);
+    const px = cx + p.x * sc, py = cy - p.y * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = "#f472b6"; ctx.lineWidth = 2.4; ctx.stroke();
+  // Mark two cusps at (+-a, 0)
+  ctx.fillStyle = "#fbbf24";
+  for (const sx of [-a, a]) { ctx.beginPath(); ctx.arc(cx + sx * sc, cy, 4.5, 0, Math.PI * 2); ctx.fill(); }
+  const pt = kissPt(t0, a, b);
+  ctx.fillStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(cx + pt.x * sc, cy - pt.y * sc, 5.5, 0, Math.PI * 2); ctx.fill();
+  const aEx = exactArea(a, b), aSim = simpsonArea(a, b);
+  const relErr = Math.abs(aSim - aEx) / aEx;
+  const res = Math.abs(implicitResidual(pt.x, pt.y, a, b));
+  const kap = analyticCurvature(t0, a, b);
+  met.textContent = `解析面积 3πab/4 = ${aEx.toFixed(6)}\nSimpson 积分面积 = ${aSim.toFixed(6)}\n面积相对误差 = ${relErr.toExponential(2)}\n探针 (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)})\n隐式残差 |F| = ${res.toExponential(2)}\n解析曲率 κ = ${kap.toFixed(5)}`;
+}
+sa.addEventListener("input", draw); sb.addEventListener("input", draw); st.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hidato 4×4 王步连续数字链谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 6px; margin-bottom: 14px; }
+  .cell { width: 68px; height: 68px; background: #1e293b; border: 2px solid #334155; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; cursor: pointer; user-select: none; }
+  .cell.clue { background: #0c4a6e; border-color: #38bdf8; color: #e0f2fe; cursor: default; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Hidato 4×4 王步连续数字链谜题实验室</h1>
+<div class="sub">填入 1–16 不重复数字，使任意相邻数字 k 与 k+1 处于 8 邻域（含斜邻）内；点击空格递增数字（右键清零）。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 HD-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 HD-2 (唯一解)</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { name: "HD-1", clues: { 0: 1, 5: 3, 3: 5, 6: 7, 11: 9, 8: 15, 12: 16 } },
+  { name: "HD-2", clues: { 0: 1, 4: 2, 8: 3, 9: 5, 1: 7, 6: 9, 13: 11, 15: 13, 7: 15, 3: 16 } }
+];
+let cur = 0, board = new Array(16).fill(0);
+function checkBoard(b, clues) {
+  for (const [k, v] of Object.entries(clues)) if (b[Number(k)] !== v) return "提示格被破坏";
+  const pos = new Map();
+  for (let i = 0; i < 16; i++) {
+    if (b[i] < 1 || b[i] > 16) return "仍有空格未填";
+    if (pos.has(b[i])) return `数字 ${b[i]} 重复`;
+    pos.set(b[i], i);
+  }
+  for (let n = 1; n < 16; n++) {
+    const p1 = pos.get(n), p2 = pos.get(n + 1);
+    const dr = Math.abs(Math.floor(p1 / 4) - Math.floor(p2 / 4));
+    const dc = Math.abs((p1 % 4) - (p2 % 4));
+    if (Math.max(dr, dc) !== 1) return `数字 ${n} 与 ${n + 1} 不满足 8 邻域王步相连`;
+  }
+  return "OK";
+}
+function loadPuzzle(idx) {
+  cur = idx; board = new Array(16).fill(0);
+  for (const [k, v] of Object.entries(PUZZLES[cur].clues)) board[Number(k)] = v;
+  render();
+}
+function resetBoard() { loadPuzzle(cur); }
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const clues = PUZZLES[cur].clues;
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const isClue = Object.prototype.hasOwnProperty.call(clues, i);
+    d.className = "cell" + (isClue ? " clue" : "");
+    d.textContent = board[i] ? String(board[i]) : "";
+    if (!isClue) {
+      d.onclick = () => { board[i] = (board[i] % 16) + 1; render(); };
+      d.oncontextmenu = e => { e.preventDefault(); board[i] = 0; render(); };
+    }
+    g.appendChild(d);
+  }
+  const msg = checkBoard(board, clues);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${PUZZLES[cur].name} 通关！（严格唯一解）` : `状态：${msg}`;
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pentopia 4×4 箭头最近黑格逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #a78bfa; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; max-width: 680px; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 6px; margin-bottom: 14px; }
+  .cell { width: 68px; height: 68px; background: #1e293b; border: 2px solid #334155; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; font-weight: 700; cursor: pointer; user-select: none; }
+  .cell.black { background: #020617; border-color: #a78bfa; color: #a78bfa; }
+  .cell.clue { background: #312e81; border-color: #818cf8; color: #e0e7ff; cursor: default; }
+  .row { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Pentopia 4×4 箭头最近黑格逻辑谜题实验室</h1>
+<div class="sub">点击空白格涂黑；规则：黑格不能在提示格上、黑格正交互不相邻；每个提示格的箭头标出沿上下左右四射线观察到的全部最近黑格方向。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 PT-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 PT-2 (唯一解)</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const ARROWS = { U: "↑", D: "↓", L: "←", R: "→" };
+const DIRS = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
+const PUZZLES = [
+  { name: "PT-1", clues: { 0: "R", 2: "DL", 4: "D", 5: "RU", 10: "U", 12: "U", 14: "R" } },
+  { name: "PT-2", clues: { 0: "D", 1: "R", 5: "DL", 6: "U", 10: "L", 11: "D", 13: "U" } }
+];
+let cur = 0, black = new Set();
+function checkBoard(blk, clues) {
+  if (blk.size === 0) return "请涂黑至少 1 个格子";
+  for (const i of blk) {
+    if (Object.prototype.hasOwnProperty.call(clues, i)) return "提示格不可涂黑";
+    const r = Math.floor(i / 4), c = i % 4;
+    if (c + 1 < 4 && blk.has(i + 1)) return "存在正交相邻黑格";
+    if (r + 1 < 4 && blk.has(i + 4)) return "存在正交相邻黑格";
+  }
+  for (const [k, req] of Object.entries(clues)) {
+    const pos = Number(k), r = Math.floor(pos / 4), c = pos % 4;
+    let bestD = 99, best = new Set();
+    for (const [dn, [dr, dc]] of Object.entries(DIRS)) {
+      for (let s = 1; s < 4; s++) {
+        const nr = r + dr * s, nc = c + dc * s;
+        if (nr < 0 || nr >= 4 || nc < 0 || nc >= 4) break;
+        if (blk.has(nr * 4 + nc)) {
+          if (s < bestD) { bestD = s; best = new Set([dn]); }
+          else if (s === bestD) best.add(dn);
+          break;
+        }
+      }
+    }
+    const reqSet = new Set(req.split(""));
+    if (best.size !== reqSet.size || [...reqSet].some(d => !best.has(d))) return `提示格 #${pos} 最近黑格方向不匹配`;
+  }
+  return "OK";
+}
+function loadPuzzle(idx) { cur = idx; black = new Set(); render(); }
+function resetBoard() { black = new Set(); render(); }
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const clues = PUZZLES[cur].clues;
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const isClue = Object.prototype.hasOwnProperty.call(clues, i);
+    d.className = "cell" + (isClue ? " clue" : (black.has(i) ? " black" : ""));
+    d.textContent = isClue ? clues[i].split("").map(c => ARROWS[c]).join("") : (black.has(i) ? "■" : "");
+    if (!isClue) d.onclick = () => { if (black.has(i)) black.delete(i); else black.add(i); render(); };
+    g.appendChild(d);
+  }
+  const msg = checkBoard(black, clues);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${PUZZLES[cur].name} 通关！（严格唯一解）` : `状态：${msg}`;
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>

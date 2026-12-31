@@ -1,0 +1,122 @@
+{
+  "experiment": "jump-consistent-vs-rendezvous-ring-mod-hash-lab--gem58d1--p13",
+  "seeds": [
+    1301,
+    1302,
+    1303,
+    1304,
+    1305,
+    1306,
+    1307,
+    1308,
+    1309,
+    1310,
+    1311,
+    1312
+  ],
+  "n_keys": 20000,
+  "k_init": 16,
+  "vnodes": 150,
+  "summary": {
+    "JumpHash": {
+      "cv_pct": {
+        "mean": 2.88,
+        "std": 0.378
+      },
+      "add_move_pct": {
+        "mean": 5.95,
+        "std": 0.199
+      },
+      "mid_rem_move_pct": {
+        "mean": 68.371,
+        "std": 0.287
+      },
+      "ms_20k": {
+        "mean": 15.206,
+        "std": 0.379
+      }
+    },
+    "Rendezvous": {
+      "cv_pct": {
+        "mean": 2.467,
+        "std": 0.397
+      },
+      "add_move_pct": {
+        "mean": 5.895,
+        "std": 0.247
+      },
+      "mid_rem_move_pct": {
+        "mean": 6.249,
+        "std": 0.113
+      },
+      "ms_20k": {
+        "mean": 86.27,
+        "std": 1.999
+      }
+    },
+    "VnodeRing": {
+      "cv_pct": {
+        "mean": 7.983,
+        "std": 0.83
+      },
+      "add_move_pct": {
+        "mean": 5.298,
+        "std": 0.2
+      },
+      "mid_rem_move_pct": {
+        "mean": 6.149,
+        "std": 0.168
+      },
+      "ms_20k": {
+        "mean": 4.432,
+        "std": 0.3
+      }
+    },
+    "Modulo": {
+      "cv_pct": {
+        "mean": 2.519,
+        "std": 0.491
+      },
+      "add_move_pct": {
+        "mean": 94.045,
+        "std": 0.193
+      },
+      "mid_rem_move_pct": {
+        "mean": 93.863,
+        "std": 0.191
+      },
+      "ms_20k": {
+        "mean": 0.459,
+        "std": 0.029
+      }
+    }
+  },
+  "paired_t_tests": {
+    "cv_jump_vs_ring": {
+      "mean_diff": -5.1029,
+      "t_stat": -18.1968,
+      "df": 11,
+      "significant": true
+    },
+    "ms_jump_vs_rendezvous": {
+      "mean_diff": -71.0643,
+      "t_stat": -143.8798,
+      "df": 11,
+      "significant": true
+    },
+    "mid_rem_jump_vs_rendezvous": {
+      "mean_diff": 62.1217,
+      "t_stat": 730.2245,
+      "df": 11,
+      "significant": true
+    },
+    "add_jump_vs_modulo": {
+      "mean_diff": -88.0942,
+      "t_stat": -1156.0224,
+      "df": 11,
+      "significant": true
+    }
+  },
+  "verdict": "有条件成立",
+  "verdict_reason": "JumpHash beats VnodeRing on balance CV (2.88% vs 7.983%, t=-18.1968) and beats Rendezvous on runtime (15.206ms vs 86.27ms), with optimal 16->17 movement (5.95%), but fails on arbitrary middle-node removal (68.371% remapped vs Rendezvous 6.249%). Note: in CPython, C-accelerated bisect makes VnodeRing (4.432ms) faster than pure-Python JumpHash (15.206ms)."
+}

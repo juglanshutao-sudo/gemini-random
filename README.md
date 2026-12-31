@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 912 / 912，探索 228，真实需求 285）
+## 作品总览（已完成 928 / 928，探索 232，真实需求 290）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -923,3 +923,19 @@
 | P14 | `Sprott Case D 极简三维混沌吸引子与 Lyapunov 指数实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-d-minimal-chaos-lab--gem57c9--p14/` |
 | P15 | `Crochemore-Perrin Two-Way vs BMH、KMP 与 Naive 精确字符串匹配探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `twoway-crochemore-vs-bm-galil-kmp-lab--gem57c9--p15/` |
 | P16 | `纯 Python 零依赖 2-3 平衡多路搜索树引擎（含全不变量校验与模糊测试）` | E (E · 零依赖算法引擎与数据结构内核) | 常规 | V3 | 已完成 | 1 | `two-three-balanced-tree-engine--gem57c9--p16/` |
+| P01 | `Temple H. Fay 蝴蝶超越极坐标曲线交互工作室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `butterfly-curve-temple-fay-studio--gem58d1--p01/` |
+| P02 | `Kiss Curve 亲吻六次尖点曲线参数与隐式解析工作室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `kiss-curve-quartic-cusp-studio--gem58d1--p02/` |
+| P03 | `Hidato 4×4 国王步连续数字路径逻辑谜题与唯一解实验室` | B (B · 逻辑谜题交互实验室与唯一解穷举验证器) | 常规 | V3 | 已完成 | 1 | `hidato-4x4-king-path-puzzle-lab--gem58d1--p03/` |
+| P04 | `Pentopia 4×4 箭头视线逻辑谜题与唯一解验证实验室` | B (B · 逻辑谜题交互实验室与唯一解穷举验证器) | 常规 | V3 | 已完成 | 1 | `pentopia-4x4-arrow-sight-puzzle-lab--gem58d1--p04/` |
+| P05 | `PhotoPrism 自托管相册服务 .env 安全审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `photoprism-env-photo-sec-auditor--gem58d1--p05/` |
+| P06 | `Wiki.js 自托管知识库 config.yml 安全审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `wikijs-yml-knowledge-sec-auditor--gem58d1--p06/` |
+| P07 | `Kanboard 自托管看板 config.php 安全审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `kanboard-php-kanban-sec-auditor--gem58d1--p07/` |
+| P08 | `W3C Subresource Integrity (SRI) 哈希生成与离线安全审计调试器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `sri-integrity-hash-sec-debugger--gem58d1--p08/` |
+| P09 | `Hénon 二维离散混沌映射奇异吸引子与 Lyapunov 谱实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `henon-map-2d-strange-attractor-lab--gem58d1--p09/` |
+| P10 | `Open WebUI 自托管大模型前端 .env 安全审计器` | C (C · 自托管配置与前端安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `openwebui-env-llm-sec-auditor--gem58d1--p10/` |
+| P11 | `自组织链表在线启发式：MTF vs Transpose、FreqCount 与 Static 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `self-organizing-list-mtf-transpose-fc-lab--gem58d1--p11/` |
+| P12 | `等内存 1,024 字节基数估计：Linear Counting vs HyperLogLog、KMV 与 ExactSet 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `linear-counting-vs-hll-kmv-exact-card-lab--gem58d1--p12/` |
+| P13 | `分布式一致哈希：Jump Consistent Hash vs Rendezvous、Vnode Ring 与 Modulo 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `jump-consistent-vs-rendezvous-ring-mod-hash-lab--gem58d1--p13/` |
+| P14 | `Ikeda 光学谐振腔二维混沌映射与 Lyapunov 谱实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `ikeda-map-optical-cavity-chaos-lab--gem58d1--p14/` |
+| P15 | `原地排序比较次数实证：Comb Sort (1.3+Rule11) vs Ciura Shellsort、Heapsort 与 Quicksort 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `comb-sort-vs-shellsort-heapsort-quicksort-lab--gem58d1--p15/` |
+| P16 | `纯 Python 零依赖 Donald Knuth Dancing Links (DLX / Algorithm X) 精确覆盖引擎` | E (E · 零依赖经典算法与数据结构核心引擎) | 常规 | V3 | 已完成 | 1 | `dancing-links-dlx-exactcover-engine--gem58d1--p16/` |

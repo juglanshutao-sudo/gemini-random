@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ikeda Map (1979) 光学谐振腔双稳态混沌与 Lyapunov 谱实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f59e0b; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Ikeda Map (1979) 光学谐振腔双稳态混沌与 Lyapunov 谱实验室</h1>
+<div class="sub">tₙ = 0.4 − 6/(1+xₙ²+yₙ²), xₙ₊₁ = 1 + u(xₙcos tₙ − yₙsin tₙ), yₙ₊₁ = u(xₙsin tₙ + yₙcos tₙ)（恒等式 λ₁+λ₂ = 2·ln u）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="run(0.88)">u=0.88</button>
+      <button onclick="run(0.90)">经典 u=0.90</button>
+      <button onclick="run(0.89)">u=0.89</button>
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), met = document.getElementById("met");
+function run(u) {
+  let x = 0.1, y = 0.1;
+  for (let i = 0; i < 1000; i++) {
+    const t = 0.4 - 6 / (1 + x * x + y * y), ct = Math.cos(t), st = Math.sin(t);
+    const nx = 1 + u * (x * ct - y * st); y = u * (x * st + y * ct); x = nx;
+  }
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#f59e0b";
+  let q1x = 1, q1y = 0, q2x = 0, q2y = 1, s1 = 0, s2 = 0, maxR = 0;
+  const N = 15000;
+  for (let i = 0; i < N; i++) {
+    const d = 1 + x * x + y * y, t = 0.4 - 6 / d, ct = Math.cos(t), st = Math.sin(t);
+    const dtDx = 12 * x / (d * d), dtDy = 12 * y / (d * d);
+    const aT = -x * st - y * ct, bT = x * ct - y * st;
+    const j11 = u * (ct + aT * dtDx), j12 = u * (-st + aT * dtDy);
+    const j21 = u * (st + bT * dtDx), j22 = u * (ct + bT * dtDy);
+    const v1x = j11 * q1x + j12 * q1y, v1y = j21 * q1x + j22 * q1y;
+    const v2x = j11 * q2x + j12 * q2y, v2y = j21 * q2x + j22 * q2y;
+    const r11 = Math.hypot(v1x, v1y); q1x = v1x / r11; q1y = v1y / r11;
+    const p = v2x * q1x + v2y * q1y, u2x = v2x - p * q1x, u2y = v2y - p * q1y;
+    const r22 = Math.hypot(u2x, u2y); q2x = u2x / r22; q2y = u2y / r22;
+    s1 += Math.log(r11); s2 += Math.log(r22);
+    const nx = 1 + u * bT; y = u * (x * st + y * ct); x = nx;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    const px = W * 0.42 + x * 130, py = H * 0.62 - y * 130;
+    ctx.fillRect(px, py, 1.3, 1.3);
+  }
+  const l1 = s1 / N, l2 = s2 / N, err = Math.abs((l1 + l2) - 2 * Math.log(u));
+  met.textContent = `参数: u = ${u.toFixed(2)}\nλ₁ = ${l1 >= 0 ? "+" : ""}${l1.toFixed(5)}\nλ₂ = ${l2.toFixed(5)}\n谱和守恒误差 |λ₁+λ₂−2ln u| = ${err.toExponential(2)}\n最大半径 maxR = ${maxR.toFixed(4)}`;
+}
+run(0.90);
+</script>
+</body>
+</html>
