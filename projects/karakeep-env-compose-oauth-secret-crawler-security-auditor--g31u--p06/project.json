@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P06",
+  "slug": "karakeep-env-compose-oauth-secret-crawler-security-auditor--g31u--p06",
+  "name": "Karakeep Docker Compose & .env Offline Security Auditor (CVE-2026-75774 / GHSA-g3wj-5278-jq3m)",
+  "title": "Karakeep Docker Compose & .env Offline Security Auditor (CVE-2026-75774 / GHSA-g3wj-5278-jq3m)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline static security auditor for Karakeep self-hosted deployments covering CVE-2026-75774 (<= v0.32.0 OAuth Sign-In improper authentication), NEXTAUTH_SECRET entropy, open signups, dangerous OAuth email account linking, and crawler internal-hostname SSRF exposure.",
+  "core_mechanism": "Hardened Compose/.env static analyzer with SARIF 2.1.0 reporting, truthy-boolean normalization (`true/1/yes`), independent `CRAWLER_ALLOWED_INTERNAL_HOSTNAMES` SSRF detection, and container privilege checks.",
+  "references": [
+    "https://github.com/advisories/ghsa-g3wj-5278-jq3m",
+    "https://github.com/karakeep-app/karakeep",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Decoupled `SSRF-001` (`CRAWLER_ALLOWED_INTERNAL_HOSTNAMES`) from adblocker flag; normalized truthy values (`1`/`yes`/`true`) with inline-comment stripping; added repeating-pattern/Shannon entropy secret check, `nightly`/`dev` floating tag detection, and long-syntax port/volume parsing."
+}

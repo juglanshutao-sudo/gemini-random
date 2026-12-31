@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P02",
+  "slug": "linsolve-jacobi-vs-gauss-seidel-vs-sor-vs-ssor-bench--g31u--p02",
+  "name": "Stationary Iterative Linear Solvers Benchmark (Jacobi vs Gauss-Seidel vs SOR vs SSOR)",
+  "title": "Stationary Iterative Linear Solvers Benchmark (Jacobi vs Gauss-Seidel vs SOR vs SSOR)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "BLAS-equalized, work-normalized benchmark comparing Jacobi, Gauss-Seidel, Young-optimal SOR (ω*), and tuned SSOR across 2D Poisson, Anisotropic 2D (1:8), Dense Diagonally Dominant SPD, and 1D Tridiagonal regimes.",
+  "core_mechanism": "Matrix-splitting `scipy.linalg.solve_triangular` implementations for GS/SOR/SSOR (eliminating Python-loop vs BLAS timing bias), equivalent-sweep normalization (SSOR = 2 sweeps/iter), spectral-radius validation, and full convergence traces to tol=1e-8.",
+  "references": [
+    "https://github.com/awnonbhowmik/Jacobi-Gauss-Seidel-and-SOR-Method",
+    "https://github.com/nickklos10/cot-4500-as4",
+    "https://github.com/Jakuska/laplace_equation"
+  ],
+  "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "verified_v1_and_v2_matplotlib_png",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Replaced Python-loop GS/SOR/SSOR with BLAS-backed `solve_triangular` (reversing V1's false Jacobi wall-clock advantage); normalized all plots to equivalent sweeps (SSOR=2/iter) with dedicated SSOR ω tuning; added zero-diagonal, Ostrowski-Reich (0,2), and spectral-radius guards; raised cap=800 with dashed cap line, full Panel A traces, and log-scale Panel D."
+}

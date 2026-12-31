@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P07",
+  "slug": "infisical-env-compose-sso-encryption-secret-security-auditor--g31u--p07",
+  "name": "Infisical Docker Compose & .env Offline Security Auditor (CVE-2026-158560 / GHSA-mqcr-52qj-hhv9)",
+  "title": "Infisical Docker Compose & .env Offline Security Auditor (CVE-2026-158560 / GHSA-mqcr-52qj-hhv9)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline static security auditor for Infisical self-hosted deployments covering CVE-2026-158560 (<= v0.161.0 `oauth2Login` improper authentication, fixed in 0.161.1), strict hex ENCRYPTION_KEY & AUTH_SECRET validation, plaintext SITE_URL, and container hardening.",
+  "core_mechanism": "Static Compose/.env auditor enforcing strict 32/64-char hex `ENCRYPTION_KEY` format + Shannon entropy, digest-pin awareness, IPv6 loopback range handling, and SARIF 2.1.0 CI gating.",
+  "references": [
+    "https://github.com/advisories/GHSA-mqcr-52qj-hhv9",
+    "https://github.com/infisical/infisical",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Added strict hex (`^[0-9a-fA-F]{32|64}$`) + Shannon entropy validation on `ENCRYPTION_KEY`; fixed `@sha256:` digest-only false positive and `[::1]:8080-8081:8080-8081` IPv6 port-range false positive; added inline-comment stripping and `privileged`/`cap_add` checks."
+}
