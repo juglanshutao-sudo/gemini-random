@@ -1,5 +1,5 @@
 import struct
-from typing import Dict, List, Tuple, Union
+from typing import List, Tuple, Union
 
 WIRE_VARINT = 0
 WIRE_I64 = 1
@@ -7,7 +7,13 @@ WIRE_LEN = 2
 WIRE_I32 = 5
 
 
+def _require_int(v, name: str):
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise TypeError(f"{name} must be int (not bool), got {type(v).__name__}")
+
+
 def zigzag_encode(n: int, bits: int = 64) -> int:
+    _require_int(n, "n")
     if bits not in (32, 64):
         raise ValueError("bits must be 32 or 64")
     lo, hi = -(1 << (bits - 1)), (1 << (bits - 1)) - 1
@@ -17,12 +23,14 @@ def zigzag_encode(n: int, bits: int = 64) -> int:
 
 
 def zigzag_decode(u: int) -> int:
-    if u < 0:
-        raise ValueError("Unsigned value expected")
+    _require_int(u, "u")
+    if u < 0 or u >= (1 << 64):
+        raise ValueError("Unsigned 64-bit value expected")
     return (u >> 1) ^ -(u & 1)
 
 
 def encode_varint(u: int) -> bytes:
+    _require_int(u, "u")
     if u < 0 or u >= (1 << 64):
         raise ValueError("Varint must be in [0, 2^64 - 1]")
     out = bytearray()
@@ -45,6 +53,8 @@ def decode_varint(buf: bytes, offset: int = 0) -> Tuple[int, int]:
         pos += 1
         res |= (b & 0x7F) << shift
         if not (b & 0x80):
+            if shift > 0 and b == 0:
+                raise ValueError("Overlong non-canonical varint")
             if res >= (1 << 64):
                 raise ValueError("Varint overflow (>64 bits)")
             return res, pos
@@ -57,19 +67,27 @@ def decode_varint(buf: bytes, offset: int = 0) -> Tuple[int, int]:
 def encode_fields(fields: List[Tuple[int, int, Union[int, float, bytes]]]) -> bytes:
     out = bytearray()
     for fnum, wtype, val in fields:
+        _require_int(fnum, "fnum")
         if fnum <= 0 or fnum >= (1 << 29):
             raise ValueError(f"Invalid field number: {fnum}")
         out.extend(encode_varint((fnum << 3) | wtype))
         if wtype == WIRE_VARINT:
-            out.extend(encode_varint(int(val)))
+            _require_int(val, "varint value")
+            out.extend(encode_varint(val))
         elif wtype == WIRE_I64:
-            out.extend(struct.pack("<Q", int(val)) if isinstance(val, int) else struct.pack("<d", float(val)))
+            if isinstance(val, bool):
+                raise TypeError("I64 value must not be bool")
+            out.extend(struct.pack("<Q", val) if isinstance(val, int) else struct.pack("<d", float(val)))
         elif wtype == WIRE_LEN:
+            if isinstance(val, str):
+                raise TypeError("LEN value must be bytes-like")
             raw = val if isinstance(val, (bytes, bytearray)) else bytes(val)
             out.extend(encode_varint(len(raw)))
             out.extend(raw)
         elif wtype == WIRE_I32:
-            out.extend(struct.pack("<I", int(val)) if isinstance(val, int) else struct.pack("<f", float(val)))
+            if isinstance(val, bool):
+                raise TypeError("I32 value must not be bool")
+            out.extend(struct.pack("<I", val) if isinstance(val, int) else struct.pack("<f", float(val)))
         else:
             raise ValueError(f"Unsupported wire type: {wtype}")
     return bytes(out)

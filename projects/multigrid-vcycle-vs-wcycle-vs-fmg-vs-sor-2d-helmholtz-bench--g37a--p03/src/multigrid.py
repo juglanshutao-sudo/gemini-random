@@ -1,8 +1,32 @@
 import numpy as np
 
+_RB_MASK_CACHE = {}
+
+
+def _get_rb_masks(nx: int, ny: int):
+    key = (nx, ny)
+    if key not in _RB_MASK_CACHE:
+        ii, jj = np.indices((nx - 2, ny - 2))
+        red = ((ii + jj) % 2) == 0
+        _RB_MASK_CACHE[key] = (red, ~red)
+    return _RB_MASK_CACHE[key]
+
+
+def _validate_mg_inputs(f: np.ndarray, h: float, sigma: float):
+    if sigma < 0.0:
+        raise ValueError("sigma must be >= 0 for SPD shifted-Laplacian multigrid")
+    if h <= 0.0:
+        raise ValueError("Grid spacing h must be > 0")
+    if f.ndim != 2 or f.shape[0] != f.shape[1]:
+        raise ValueError("Multigrid requires a square 2D grid")
+    n = f.shape[0]
+    if (n - 1) & (n - 2) != 0 or n < 5:
+        raise ValueError("Grid size n must be 2^k + 1 >= 5")
+
 
 def make_helmholtz_2d(n: int, sigma: float = 4.0, seed: int = 42):
-    # n must be 2^k + 1 (grid includes Dirichlet 0 boundaries)
+    if sigma < 0.0:
+        raise ValueError("sigma must be >= 0")
     if (n - 1) & (n - 2) != 0 or n < 5:
         raise ValueError("Grid size n must be 2^k + 1 >= 5")
     h = 1.0 / (n - 1)
@@ -32,10 +56,9 @@ def residual_2d(u: np.ndarray, f: np.ndarray, h: float, sigma: float) -> np.ndar
 def rb_gs_smooth(u: np.ndarray, f: np.ndarray, h: float, sigma: float, steps: int = 2, omega: float = 1.0):
     inv_h2 = 1.0 / (h * h)
     denom = 4.0 * inv_h2 + sigma
-    n = u.shape[0]
-    ii, jj = np.indices((n - 2, n - 2))
-    red = ((ii + jj) % 2) == 0
-    black = ~red
+    if abs(denom) < 1e-15:
+        raise ValueError("Degenerate diagonal stencil coefficient")
+    red, black = _get_rb_masks(u.shape[0], u.shape[1])
     inner = u[1:-1, 1:-1]
     rhs = f[1:-1, 1:-1]
     for _ in range(steps):
@@ -86,8 +109,10 @@ def mg_cycle(u: np.ndarray, f: np.ndarray, h: float, sigma: float, gamma: int = 
 
 
 def solve_vcycle(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_iter: int = 40):
+    _validate_mg_inputs(f, h, sigma)
     u = np.zeros_like(f)
     r0 = max(float(np.linalg.norm(f)), 1e-15)
+    rel = 0.0
     for it in range(1, max_iter + 1):
         mg_cycle(u, f, h, sigma, gamma=1)
         rel = float(np.linalg.norm(residual_2d(u, f, h, sigma)) / r0)
@@ -97,8 +122,10 @@ def solve_vcycle(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_i
 
 
 def solve_wcycle(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_iter: int = 40):
+    _validate_mg_inputs(f, h, sigma)
     u = np.zeros_like(f)
     r0 = max(float(np.linalg.norm(f)), 1e-15)
+    rel = 0.0
     for it in range(1, max_iter + 1):
         mg_cycle(u, f, h, sigma, gamma=2)
         rel = float(np.linalg.norm(residual_2d(u, f, h, sigma)) / r0)
@@ -111,7 +138,7 @@ def _fmg_init(f: np.ndarray, h: float, sigma: float) -> np.ndarray:
     n = f.shape[0]
     if n <= 5:
         u = np.zeros_like(f)
-        rb_gs_smooth(u, f, h, sigma, steps=30, omega=1.0)
+        rb_gs_smooth(u, f, h, sigma, steps=25, omega=1.0)
         return u
     fc = restrict_full_weight(f)
     uc = _fmg_init(fc, 2.0 * h, sigma)
@@ -121,6 +148,7 @@ def _fmg_init(f: np.ndarray, h: float, sigma: float) -> np.ndarray:
 
 
 def solve_fmg(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_iter: int = 40):
+    _validate_mg_inputs(f, h, sigma)
     u = _fmg_init(f, h, sigma)
     r0 = max(float(np.linalg.norm(f)), 1e-15)
     rel = float(np.linalg.norm(residual_2d(u, f, h, sigma)) / r0)
@@ -135,19 +163,18 @@ def solve_fmg(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_iter
 
 
 def solve_rb_sor(f: np.ndarray, h: float, sigma: float, tol: float = 1e-8, max_iter: int = 1200):
-    n = f.shape[0]
-    # Optimal SOR relaxation factor for 2D Poisson
-    rho_j = np.cos(np.pi * h)
+    _validate_mg_inputs(f, h, sigma)
+    # Exact Helmholtz-adjusted Jacobi spectral radius: 4 cos(pi*h) / (4 + sigma*h^2)
+    rho_j = (4.0 * np.cos(np.pi * h)) / (4.0 + sigma * h * h)
     omega = 2.0 / (1.0 + np.sqrt(max(1.0 - rho_j * rho_j, 1e-12)))
     u = np.zeros_like(f)
     r0 = max(float(np.linalg.norm(f)), 1e-15)
     rel = 1.0
     for it in range(1, max_iter + 1):
         rb_gs_smooth(u, f, h, sigma, steps=1, omega=omega)
-        if it % 5 == 0 or it == max_iter:
-            rel = float(np.linalg.norm(residual_2d(u, f, h, sigma)) / r0)
-            if rel <= tol:
-                return u, it, rel
+        rel = float(np.linalg.norm(residual_2d(u, f, h, sigma)) / r0)
+        if rel <= tol:
+            return u, it, rel
     return u, max_iter, rel
 
 

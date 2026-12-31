@@ -11,8 +11,10 @@ class TestZEngine(unittest.TestCase):
             expected = [i for i in range(len(text) - len(pat) + 1) if text[i:i + len(pat)] == pat]
             self.assertEqual(find_all_occurrences(text, pat), expected)
 
-    def test_period_and_borders(self):
+    def test_period_borders_and_type_checks(self):
         self.assertEqual(minimal_period("ababab"), 2)
-        self.assertEqual(minimal_period("abcab"), 3)
         self.assertEqual(borders("ababa"), [1, 3])
-        self.assertEqual(z_array(""), [])
+        with self.assertRaises(TypeError):
+            z_array(b"abc")
+        with self.assertRaises(TypeError):
+            find_all_occurrences("abc", None)

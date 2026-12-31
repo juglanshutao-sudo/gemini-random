@@ -3,12 +3,12 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from src.wavelets import FILTERS, wavedec, waverec, make_signal, topk_compress, visushrink_denoise
+from src.wavelets import FILTERS, wavedec, waverec, make_signal, topk_compress, bayesshrink_denoise
 
 SEEDS = [11, 23, 37, 53, 71]
 SIZES = [256, 512, 1024, 2048]
 KEEP_RATIOS = [0.05, 0.10, 0.20, 0.35]
-REPEATS = 5
+REPEATS = 7
 
 
 def run_benchmark():
@@ -17,14 +17,13 @@ def run_benchmark():
     rng = np.random.default_rng(2026)
 
     for n in SIZES:
-        sig = make_signal(n, "mixed")
         for seed in SEEDS:
-            srng = np.random.default_rng(seed)
+            sig = make_signal(n, "mixed", seed=seed)
+            srng = np.random.default_rng(seed + 1000)
             noisy = sig + 0.18 * srng.standard_normal(n)
             order = list(names)
             rng.shuffle(order)
             for name in order:
-                # Warmup
                 c = wavedec(noisy, name, levels=4)
                 waverec(c, name)
                 times = []
@@ -38,25 +37,26 @@ def run_benchmark():
                     times.append((t1 - t0) * 1000.0)
                 pr_err = float(np.linalg.norm(noisy - rec) / np.linalg.norm(noisy))
                 _, psnr10 = topk_compress(sig, name, keep_ratio=0.10, levels=4)
-                den = visushrink_denoise(noisy, name, levels=4)
+                den = bayesshrink_denoise(noisy, name, levels=4)
                 snr_in = 10.0 * np.log10(np.sum(sig ** 2) / np.sum((noisy - sig) ** 2))
                 snr_out = 10.0 * np.log10(np.sum(sig ** 2) / max(np.sum((den - sig) ** 2), 1e-18))
                 records.append({
                     "sweep": "size", "n": n, "keep_ratio": 0.10, "seed": seed, "wavelet": name,
-                    "time_ms": float(np.median(times)), "pr_err": pr_err, "psnr_db": psnr10,
-                    "snr_gain_db": float(snr_out - snr_in),
+                    "time_ms": float(np.median(times)), "time_iqr_ms": float(np.percentile(times, 75) - np.percentile(times, 25)),
+                    "pr_err": pr_err, "psnr_db": psnr10, "snr_gain_db": float(snr_out - snr_in),
                 })
 
-    sig1024 = make_signal(1024, "mixed")
     for kr in KEEP_RATIOS:
         for seed in SEEDS:
-            srng = np.random.default_rng(seed)
-            s_pert = sig1024 + 0.01 * srng.standard_normal(1024)
-            for name in names:
-                _, psnr = topk_compress(s_pert, name, keep_ratio=kr, levels=4)
+            sig = make_signal(1024, "mixed", seed=seed)
+            order = list(names)
+            rng.shuffle(order)
+            for name in order:
+                topk_compress(sig, name, keep_ratio=kr, levels=4)  # warmup
+                _, psnr = topk_compress(sig, name, keep_ratio=kr, levels=4)
                 records.append({
                     "sweep": "compress", "n": 1024, "keep_ratio": kr, "seed": seed, "wavelet": name,
-                    "time_ms": 0.0, "pr_err": 0.0, "psnr_db": psnr, "snr_gain_db": 0.0,
+                    "time_ms": None, "time_iqr_ms": None, "pr_err": None, "psnr_db": psnr, "snr_gain_db": None,
                 })
 
     os.makedirs("data", exist_ok=True)
@@ -65,12 +65,14 @@ def run_benchmark():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "numpy": np.__version__,
+        "matplotlib": matplotlib.__version__,
         "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"),
         "seeds": SEEDS,
         "sizes": SIZES,
         "keep_ratios": KEEP_RATIOS,
         "repeats": REPEATS,
         "levels": 4,
+        "denoiser": "BayesShrink",
     }
     with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
         json.dump({"metadata": meta, "records": records}, f, indent=2)
@@ -80,7 +82,7 @@ def run_benchmark():
         w.writerows(records)
 
     plot_results(records)
-    print(f"P02 DWT Wavelet benchmark complete: {len(records)} records")
+    print(f"P02 DWT Wavelet V2 benchmark complete: {len(records)} records")
 
 
 def med_iqr(vals):
@@ -99,7 +101,6 @@ def plot_results(records):
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.8), dpi=160)
     fig.suptitle("Discrete Wavelet Filter-Bank Benchmark (4-Level Mallat DWT) — Median ± IQR (5 Seeds)", fontsize=13, fontweight="bold", y=0.98)
 
-    # Panel A: Compression PSNR vs Keep Ratio
     ax = axes[0, 0]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
@@ -113,7 +114,6 @@ def plot_results(records):
     ax.set_title("A. Top-k Sparse Approximation PSNR ($N = 1024$)")
     ax.grid(True, alpha=0.25)
 
-    # Panel B: VisuShrink Denoising SNR Gain vs N
     ax = axes[0, 1]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
@@ -127,10 +127,9 @@ def plot_results(records):
     ax.set_xticklabels([str(n) for n in SIZES])
     ax.set_xlabel("Signal Length $N$")
     ax.set_ylabel("Denoising SNR Gain (dB)")
-    ax.set_title("B. VisuShrink Denoising SNR Gain ($\sigma = 0.18$)")
+    ax.set_title(r"B. BayesShrink Denoising SNR Gain ($\sigma = 0.18$)")
     ax.grid(True, alpha=0.25)
 
-    # Panel C: DWT+IDWT Wall Time vs N
     ax = axes[1, 0]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
@@ -148,15 +147,14 @@ def plot_results(records):
     ax.set_title("C. Mallat 4-Level Transform Latency Scaling")
     ax.grid(True, alpha=0.25)
 
-    # Panel D: Pareto (N=2048: Time vs Denoising Gain)
     ax = axes[1, 1]
     offsets = {
         "Haar (db1)": (10, 8),
-        "Daubechies-4 (db4)": (-8, -18),
-        "Symlet-4 (sym4)": (10, 10),
-        "Coiflet-2 (coif2)": (-10, 10),
+        "Daubechies-4 (db4)": (-12, -20),
+        "Symlet-4 (sym4)": (0, 16),
+        "Coiflet-2 (coif2)": (0, -22),
     }
-    aligns = {"Haar (db1)": "left", "Daubechies-4 (db4)": "right", "Symlet-4 (sym4)": "left", "Coiflet-2 (coif2)": "right"}
+    aligns = {"Haar (db1)": "left", "Daubechies-4 (db4)": "right", "Symlet-4 (sym4)": "center", "Coiflet-2 (coif2)": "center"}
     for name, (c, m, _) in styles.items():
         rs = [r for r in records if r["sweep"] == "size" and r["n"] == 2048 and r["wavelet"] == name]
         xs = [r["time_ms"] for r in rs]
@@ -164,7 +162,7 @@ def plot_results(records):
         ax.scatter(xs, ys, color=c, marker=m, s=50, alpha=0.85)
         dx, dy = offsets[name]
         ax.annotate(name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points", ha=aligns[name], fontsize=8.5, fontweight="bold", color=c)
-    ax.margins(x=0.22, y=0.24)
+    ax.margins(x=0.22, y=0.28)
     ax.set_xlabel("Round-Trip Time (ms)")
     ax.set_ylabel("Denoising SNR Gain (dB)")
     ax.set_title("D. Latency vs Denoising Quality Pareto ($N = 2048$)")

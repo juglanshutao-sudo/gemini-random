@@ -2,9 +2,13 @@ import math
 from typing import List, Tuple
 
 
+def _check_depth(depth: int, hi: int):
+    if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0 or depth > hi:
+        raise ValueError(f"depth must be an integer in [0, {hi}]")
+
+
 def levy_c_points(depth: int) -> List[Tuple[float, float]]:
-    if depth < 0 or depth > 14:
-        raise ValueError("depth must be in [0, 14]")
+    _check_depth(depth, 14)
     pts = [(0.0, 0.0), (1.0, 0.0)]
     for _ in range(depth):
         nxt = [pts[0]]
@@ -18,8 +22,7 @@ def levy_c_points(depth: int) -> List[Tuple[float, float]]:
 
 
 def vicsek_squares(depth: int) -> List[Tuple[float, float, float]]:
-    if depth < 0 or depth > 5:
-        raise ValueError("depth must be in [0, 5]")
+    _check_depth(depth, 5)
     sqs = [(0.0, 0.0, 1.0)]
     for _ in range(depth):
         nxt = []
@@ -32,8 +35,7 @@ def vicsek_squares(depth: int) -> List[Tuple[float, float, float]]:
 
 
 def sierpinski_carpet_squares(depth: int) -> List[Tuple[float, float, float]]:
-    if depth < 0 or depth > 4:
-        raise ValueError("depth must be in [0, 4]")
+    _check_depth(depth, 4)
     sqs = [(0.0, 0.0, 1.0)]
     for _ in range(depth):
         nxt = []
@@ -56,3 +58,14 @@ def hausdorff_dimension(family: str) -> float:
     if family == "levy":
         return 2.0
     raise ValueError(f"Unknown fractal family: {family}")
+
+
+def export_svg(family: str, depth: int, size: int = 500) -> str:
+    if family == "levy":
+        pts = levy_c_points(depth)
+        coords = " ".join(f"{(0.25 + 0.5 * x) * size:.2f},{(0.65 - 0.5 * y) * size:.2f}" for x, y in pts)
+        return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}"><polyline fill="none" stroke="#38bdf8" stroke-width="1.5" points="{coords}"/></svg>'
+    sqs = vicsek_squares(depth) if family == "vicsek" else sierpinski_carpet_squares(depth)
+    color = "#34d399" if family == "vicsek" else "#f472b6"
+    rects = "".join(f'<rect x="{x*size:.2f}" y="{y*size:.2f}" width="{s*size:.2f}" height="{s*size:.2f}" fill="{color}"/>' for x, y, s in sqs)
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">{rects}</svg>'

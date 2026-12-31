@@ -5,7 +5,7 @@ function draw() {
   const f = fam.value, d = Number(dep.value);
   if (f === "levy") {
     let pts = [[180, 380], [420, 380]];
-    for (let k=0;k<d*2;k++) {
+    for (let k=0;k<d;k++) {
       const nxt = [pts[0]];
       for (let i=0;i<pts.length-1;i++) {
         const [x1,y1]=pts[i], [x2,y2]=pts[i+1];

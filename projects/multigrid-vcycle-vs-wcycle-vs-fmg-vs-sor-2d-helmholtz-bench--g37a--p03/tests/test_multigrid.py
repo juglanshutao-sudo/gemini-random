@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from src.multigrid import SOLVERS, make_helmholtz_2d
+from src.multigrid import SOLVERS, make_helmholtz_2d, solve_vcycle
 
 
 class TestMultigrid(unittest.TestCase):
@@ -12,10 +12,10 @@ class TestMultigrid(unittest.TestCase):
             l2_err = float(np.linalg.norm(u - u_ex) / np.linalg.norm(u_ex))
             self.assertLess(l2_err, 5e-3, f"{name} discretization error too high: {l2_err}")
 
-    def test_invalid_grid_raises(self):
+    def test_invalid_inputs_rejected(self):
         with self.assertRaises(ValueError):
             make_helmholtz_2d(30)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        with self.assertRaises(ValueError):
+            make_helmholtz_2d(17, sigma=-10.0)
+        with self.assertRaises(ValueError):
+            solve_vcycle(np.zeros((17, 33)), 1.0 / 16.0, 4.0)

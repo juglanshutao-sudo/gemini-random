@@ -1,9 +1,5 @@
 from typing import Dict, List, Optional, Set, Tuple
 
-# Grid vertices: (r, c) in [0..rows] x [0..cols]
-# Clues at vertices: (r, c) -> (color: 'W'|'B', length_sum: int)
-# Edges: normalized tuple ((r1, c1), (r2, c2)) with (r1, c1) < (r2, c2)
-
 
 def norm_edge(u: Tuple[int, int], v: Tuple[int, int]):
     return (u, v) if u < v else (v, u)
@@ -21,21 +17,21 @@ def all_grid_edges(rows: int, cols: int) -> List[Tuple[Tuple[int, int], Tuple[in
 
 
 def verify_solution(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str, int]], edges: Set[Tuple[Tuple[int, int], Tuple[int, int]]]) -> bool:
-    if not edges:
+    if rows < 1 or cols < 1 or not edges:
         return False
     valid_edges = set(all_grid_edges(rows, cols))
+    norm_edges: Set[Tuple[Tuple[int, int], Tuple[int, int]]] = set()
     adj: Dict[Tuple[int, int], List[Tuple[int, int]]] = {}
     for e in edges:
         ne = norm_edge(e[0], e[1])
-        if ne not in valid_edges:
+        if ne not in valid_edges or ne in norm_edges:
             return False
+        norm_edges.add(ne)
         adj.setdefault(ne[0], []).append(ne[1])
         adj.setdefault(ne[1], []).append(ne[0])
 
-    # Every touched vertex must have degree 2 (single simple loop check)
     if any(len(nbs) != 2 for nbs in adj.values()):
         return False
-    # Check single connected component
     start = next(iter(adj))
     seen = {start}
     stack = [start]
@@ -48,14 +44,13 @@ def verify_solution(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str
     if len(seen) != len(adj):
         return False
 
-    # Check Shingoki pearl clues
     def straight_len(v, d):
         dr, dc = d
         cur = v
         cnt = 0
         while True:
             nxt = (cur[0] + dr, cur[1] + dc)
-            if norm_edge(cur, nxt) in edges:
+            if norm_edge(cur, nxt) in norm_edges:
                 cnt += 1
                 cur = nxt
             else:
@@ -63,7 +58,7 @@ def verify_solution(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str
         return cnt
 
     for v, (color, target) in clues.items():
-        if target < 2 or v not in adj:
+        if color not in ("W", "B") or target < 2 or v not in adj:
             return False
         n1, n2 = adj[v]
         d1 = (n1[0] - v[0], n1[1] - v[1])
@@ -79,6 +74,8 @@ def verify_solution(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str
 
 
 def solve_shingoki(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str, int]]) -> Optional[Set[Tuple[Tuple[int, int], Tuple[int, int]]]]:
+    if rows < 1 or cols < 1:
+        raise ValueError("rows and cols must be >= 1")
     for v, (col, val) in clues.items():
         if col not in ("W", "B") or val < 2 or not (0 <= v[0] <= rows and 0 <= v[1] <= cols):
             raise ValueError(f"Invalid clue at {v}: {(col, val)}")
@@ -97,7 +94,6 @@ def solve_shingoki(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str,
         u, v = e
         rem_deg[u] -= 1
         rem_deg[v] -= 1
-        # Try including edge
         du, dv = deg.get(u, 0), deg.get(v, 0)
         if du < 2 and dv < 2:
             deg[u] = du + 1
@@ -114,7 +110,6 @@ def solve_shingoki(rows: int, cols: int, clues: Dict[Tuple[int, int], Tuple[str,
             chosen.remove(e)
             deg[u] = du
             deg[v] = dv
-        # Try excluding edge
         ok = True
         for w in (u, v):
             dw = deg.get(w, 0)

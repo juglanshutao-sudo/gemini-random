@@ -3,10 +3,12 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from src.quadrature import SOLVERS, PROBLEMS
+from src.quadrature import SOLVERS, make_problem
 
+FAMILIES = ["Runge Peak", "Oscillatory", "Endpoint Sqrt"]
+SEEDS = [11, 23, 37, 53, 71]
 TOLS = [1e-4, 1e-7, 1e-10, 1e-12]
-REPEATS = 5
+REPEATS = 7
 
 
 def run_benchmark():
@@ -14,28 +16,30 @@ def run_benchmark():
     names = list(SOLVERS.keys())
     rng = np.random.default_rng(2026)
 
-    for pname, (fn_int, a, b, exact) in PROBLEMS.items():
-        for tol in TOLS:
-            order = list(names)
-            rng.shuffle(order)
-            for sname in order:
-                solver = SOLVERS[sname]
-                solver(fn_int, a, b, tol=tol)  # warmup
-                times = []
-                val, ev = 0.0, 0
-                for _ in range(REPEATS):
-                    gc.disable()
-                    t0 = time.perf_counter()
-                    val, ev = solver(fn_int, a, b, tol=tol)
-                    t1 = time.perf_counter()
-                    gc.enable()
-                    times.append((t1 - t0) * 1000.0)
-                abs_err = abs(val - exact)
-                records.append({
-                    "problem": pname, "tol": tol, "solver": sname,
-                    "time_ms": float(np.median(times)), "time_iqr_ms": float(np.percentile(times, 75) - np.percentile(times, 25)),
-                    "evals": int(ev), "abs_err": float(abs_err),
-                })
+    for fam in FAMILIES:
+        for seed in SEEDS:
+            fn_int, a, b, exact = make_problem(fam, seed=seed)
+            for tol in TOLS:
+                order = list(names)
+                rng.shuffle(order)
+                for sname in order:
+                    solver = SOLVERS[sname]
+                    solver(fn_int, a, b, tol=tol)
+                    times = []
+                    val, ev = 0.0, 0
+                    for _ in range(REPEATS):
+                        gc.disable()
+                        t0 = time.perf_counter()
+                        val, ev = solver(fn_int, a, b, tol=tol)
+                        t1 = time.perf_counter()
+                        gc.enable()
+                        times.append((t1 - t0) * 1000.0)
+                    records.append({
+                        "problem": fam, "seed": seed, "tol": tol, "solver": sname,
+                        "time_ms": float(np.median(times)),
+                        "time_iqr_ms": float(np.percentile(times, 75) - np.percentile(times, 25)),
+                        "evals": int(ev), "abs_err": float(abs(val - exact)),
+                    })
 
     os.makedirs("data", exist_ok=True)
     os.makedirs("assets", exist_ok=True)
@@ -43,10 +47,13 @@ def run_benchmark():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "numpy": np.__version__,
+        "matplotlib": matplotlib.__version__,
         "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"),
+        "seeds": SEEDS,
         "tols": TOLS,
         "repeats": REPEATS,
-        "problems": list(PROBLEMS.keys()),
+        "problems": FAMILIES,
+        "fejer2_nested_reuse": True,
     }
     with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
         json.dump({"metadata": meta, "records": records}, f, indent=2)
@@ -56,7 +63,13 @@ def run_benchmark():
         w.writerows(records)
 
     plot_results(records)
-    print(f"P04 Quadrature benchmark complete: {len(records)} records")
+    print(f"P04 Quadrature V2 benchmark complete: {len(records)} records")
+
+
+def med_iqr(vals):
+    a = np.asarray(vals, dtype=float)
+    q25, q50, q75 = np.percentile(a, [25, 50, 75])
+    return q50, max(0.0, q50 - q25), max(0.0, q75 - q50)
 
 
 def plot_results(records):
@@ -67,71 +80,80 @@ def plot_results(records):
         "Fejer Type-II": ("#009E73", "D", ":"),
     }
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.8), dpi=160)
-    fig.suptitle("Numerical Quadrature Four-Engine Benchmark — Median of 5 Repeats", fontsize=13, fontweight="bold", y=0.98)
+    fig.suptitle("Numerical Quadrature Four-Engine Benchmark — Median ± IQR (5 Parameter Seeds)", fontsize=13, fontweight="bold", y=0.98)
 
-    # Panel A: Runge Peak Evals vs Tolerance
     ax = axes[0, 0]
     for name, (c, m, ls) in styles.items():
-        ys = [r["evals"] for r in records if r["problem"] == "Runge Peak" and r["solver"] == name]
-        ax.plot(TOLS, ys, color=c, marker=m, ls=ls, lw=2, label=name)
+        ms, lo, hi = [], [], []
+        for tol in TOLS:
+            vals = [r["evals"] for r in records if r["problem"] == "Runge Peak" and r["tol"] == tol and r["solver"] == name]
+            med, l, h = med_iqr(vals)
+            ms.append(med); lo.append(min(l, med * 0.8)); hi.append(h)
+        ax.errorbar(TOLS, ms, yerr=[lo, hi], color=c, marker=m, ls=ls, lw=2, capsize=3, label=name)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.invert_xaxis()
     ax.set_xlabel("Target Tolerance ε (log, tighter →)")
     ax.set_ylabel("Function Evaluations (log)")
-    ax.set_title("A. Evaluations vs Tolerance (Runge Peak)")
+    ax.set_title("A. Evaluations vs Tolerance (Runge Peak Family)")
     ax.grid(True, alpha=0.25)
 
-    # Panel B: Endpoint Sqrt Singularity Error vs Evals
     ax = axes[0, 1]
     for name, (c, m, ls) in styles.items():
-        rs = [r for r in records if r["problem"] == "Endpoint Sqrt" and r["solver"] == name]
-        xs = [r["evals"] for r in rs]
-        ys = [max(r["abs_err"], 1e-16) for r in rs]
+        xs, ys = [], []
+        for tol in TOLS:
+            rs = [r for r in records if r["problem"] == "Endpoint Sqrt" and r["tol"] == tol and r["solver"] == name]
+            xs.append(float(np.median([r["evals"] for r in rs])))
+            ys.append(max(float(np.median([r["abs_err"] for r in rs])), 1e-16))
         ax.plot(xs, ys, color=c, marker=m, ls=ls, lw=2)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel("Function Evaluations (log)")
-    ax.set_ylabel("Absolute Error (log)")
+    ax.set_xlabel("Median Function Evaluations (log)")
+    ax.set_ylabel("Median Absolute Error (log)")
     ax.set_title("B. Algebraic Endpoint Singularity (√x·ln(1+x))")
     ax.grid(True, alpha=0.25)
 
-    # Panel C: Oscillatory Wall Time vs Tolerance
     ax = axes[1, 0]
     for name, (c, m, ls) in styles.items():
-        rs = [r for r in records if r["problem"] == "Oscillatory" and r["solver"] == name]
-        ys = [r["time_ms"] for r in rs]
-        ax.plot(TOLS, ys, color=c, marker=m, ls=ls, lw=2)
+        ms, lo, hi = [], [], []
+        for tol in TOLS:
+            vals = [r["time_ms"] for r in records if r["problem"] == "Oscillatory" and r["tol"] == tol and r["solver"] == name]
+            med, l, h = med_iqr(vals)
+            ms.append(med); lo.append(min(l, med * 0.8)); hi.append(h)
+        ax.errorbar(TOLS, ms, yerr=[lo, hi], color=c, marker=m, ls=ls, lw=2, capsize=3)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.invert_xaxis()
     ax.set_xlabel("Target Tolerance ε (log, tighter →)")
     ax.set_ylabel("Wall Time (ms, log)")
-    ax.set_title("C. Wall Time on Oscillatory Integrand ($e^{-0.5x}\cos 12x$)")
+    ax.set_title(r"C. Wall Time on Oscillatory Family ($e^{-0.5x}\cos \omega x$)")
     ax.grid(True, alpha=0.25)
 
-    # Panel D: Pareto at tol=1e-10 across problems (mean evals vs max err)
     ax = axes[1, 1]
     offsets = {
-        "Adaptive Simpson": (-10, -14),
-        "Romberg": (-10, 12),
-        "Gauss-Kronrod (G7/K15)": (10, 12),
-        "Fejer Type-II": (10, -14),
+        "Adaptive Simpson": (10, -16),
+        "Romberg": (-10, 14),
+        "Gauss-Kronrod (G7/K15)": (-12, -16),
+        "Fejer Type-II": (14, 14),
     }
-    aligns = {"Adaptive Simpson": "right", "Romberg": "right", "Gauss-Kronrod (G7/K15)": "left", "Fejer Type-II": "left"}
+    aligns = {"Adaptive Simpson": "left", "Romberg": "right", "Gauss-Kronrod (G7/K15)": "right", "Fejer Type-II": "left"}
     for name, (c, m, _) in styles.items():
         rs = [r for r in records if r["tol"] == 1e-10 and r["solver"] == name]
         xs = [r["evals"] for r in rs]
         ys = [max(r["abs_err"], 1e-16) for r in rs]
-        ax.scatter(xs, ys, color=c, marker=m, s=55, alpha=0.85)
+        ax.scatter(xs, ys, color=c, marker=m, s=42, alpha=0.75)
         dx, dy = offsets[name]
-        ax.annotate(name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points", ha=aligns[name], fontsize=8.5, fontweight="bold", color=c)
+        ax.annotate(
+            name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points",
+            ha=aligns[name], fontsize=8.5, fontweight="bold", color=c,
+            arrowprops=dict(arrowstyle="-", color=c, alpha=0.55, lw=0.9),
+        )
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.margins(x=0.25, y=0.28)
+    ax.margins(x=0.28, y=0.30)
     ax.set_xlabel("Function Evaluations (log)")
     ax.set_ylabel("Absolute Error (log)")
-    ax.set_title("D. Evals vs Achieved Error ($ε = 10^{-10}$, All 3 Integrands)")
+    ax.set_title("D. Evals vs Achieved Error (ε = $10^{-10}$, All 3 Families)")
     ax.grid(True, alpha=0.25)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()

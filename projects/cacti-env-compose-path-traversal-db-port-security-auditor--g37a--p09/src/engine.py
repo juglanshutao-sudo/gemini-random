@@ -1,6 +1,10 @@
+import base64
+import ipaddress
 import json
+import math
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass, asdict
 from typing import Dict, List, Optional, Tuple
 
@@ -9,6 +13,8 @@ WEAK_SECRETS = {
     "", "changeme", "secret", "password", "admin", "default", "replace_me",
     "your_secret_key", "supersecret", "123456", "test", "example", "insecure",
 }
+SIDECAR_IMAGES = ("mariadb", "mysql", "postgres", "redis", "memcached", "valkey", "nginx", "caddy", "traefik", "haproxy")
+COMPOSE_CANDIDATES = ("compose.yaml", "compose.yml", "docker-compose.yaml", "docker-compose.yml")
 
 
 @dataclass
@@ -20,6 +26,13 @@ class Finding:
     file: str
     line: int
     remediation: str
+
+
+def find_compose_file(target_dir: str) -> Optional[str]:
+    for name in COMPOSE_CANDIDATES:
+        if os.path.isfile(os.path.join(target_dir, name)):
+            return name
+    return None
 
 
 def strip_inline_comment(val: str) -> str:
@@ -43,8 +56,8 @@ def unquote(val: str) -> str:
     return v
 
 
-def parse_env_file(path: str) -> Dict[str, Tuple[str, int]]:
-    env: Dict[str, Tuple[str, int]] = {}
+def parse_env_file(path: str, label: str = ".env") -> Dict[str, Tuple[str, str, int]]:
+    env: Dict[str, Tuple[str, str, int]] = {}
     if not os.path.isfile(path):
         return env
     with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -55,21 +68,22 @@ def parse_env_file(path: str) -> Dict[str, Tuple[str, int]]:
             if line.startswith("export "):
                 line = line[7:].strip()
             k, v = line.split("=", 1)
-            env[k.strip()] = (unquote(v), idx)
+            env[k.strip()] = (unquote(v), label, idx)
     return env
 
 
-def resolve_var_ref(val: str, env_map: Dict[str, Tuple[str, int]]) -> str:
+def resolve_var_ref(val: str, env_map: Dict[str, Tuple[str, str, int]]) -> str:
     def _sub(m):
         name = m.group(1)
         default = m.group(2)
         if name in env_map and env_map[name][0] != "":
             return env_map[name][0]
         return default if default is not None else m.group(0)
-    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}", _sub, val)
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-?([^}]*))?\}", _sub, val)
 
 
-def parse_compose_services(path: str) -> Dict[str, dict]:
+def parse_compose_services(target_dir: str, compose_name: str) -> Dict[str, dict]:
+    path = os.path.join(target_dir, compose_name)
     services: Dict[str, dict] = {}
     if not os.path.isfile(path):
         return services
@@ -108,7 +122,7 @@ def parse_compose_services(path: str) -> Dict[str, dict]:
             cur_svc = stripped[:-1].strip()
             services[cur_svc] = {
                 "image": None, "image_line": lineno,
-                "env": {}, "ports": [], "command": [], "command_line": lineno,
+                "env": {}, "env_files": [], "ports": [], "command": [], "command_line": lineno,
             }
             cur_section = None
             continue
@@ -121,12 +135,42 @@ def parse_compose_services(path: str) -> Dict[str, dict]:
         if stripped.startswith("image:"):
             services[cur_svc]["image"] = unquote(stripped.split(":", 1)[1])
             services[cur_svc]["image_line"] = lineno
+        elif stripped.startswith("env_file:"):
+            rest = strip_inline_comment(stripped.split(":", 1)[1]).strip()
+            if rest.startswith("[") and rest.endswith("]"):
+                for p in rest[1:-1].split(","):
+                    if p.strip():
+                        services[cur_svc]["env_files"].append(unquote(p))
+            elif rest:
+                services[cur_svc]["env_files"].append(unquote(rest))
+            else:
+                cur_section = "env_file"
+                sec_indent = indent
         elif stripped.startswith("environment:"):
-            cur_section = "environment"
-            sec_indent = indent
+            rest = strip_inline_comment(stripped.split(":", 1)[1]).strip()
+            if rest.startswith("{") and rest.endswith("}"):
+                for part in rest[1:-1].split(","):
+                    if ":" in part:
+                        k, v = part.split(":", 1)
+                        services[cur_svc]["env"][unquote(k)] = (unquote(v), compose_name, lineno)
+            elif rest.startswith("[") and rest.endswith("]"):
+                for part in rest[1:-1].split(","):
+                    item = unquote(part)
+                    if "=" in item:
+                        k, v = item.split("=", 1)
+                        services[cur_svc]["env"][k.strip()] = (unquote(v), compose_name, lineno)
+            else:
+                cur_section = "environment"
+                sec_indent = indent
         elif stripped.startswith("ports:"):
-            cur_section = "ports"
-            sec_indent = indent
+            rest = strip_inline_comment(stripped.split(":", 1)[1]).strip()
+            if rest.startswith("[") and rest.endswith("]"):
+                for part in rest[1:-1].split(","):
+                    if part.strip():
+                        services[cur_svc]["ports"].append({"raw": unquote(part), "line": lineno})
+            else:
+                cur_section = "ports"
+                sec_indent = indent
         elif stripped.startswith("command:") or stripped.startswith("entrypoint:"):
             rest = strip_inline_comment(stripped.split(":", 1)[1]).strip()
             services[cur_svc]["command_line"] = lineno
@@ -138,14 +182,25 @@ def parse_compose_services(path: str) -> Dict[str, dict]:
             else:
                 cur_section = "command"
                 sec_indent = indent
+        elif cur_section == "env_file":
+            if stripped.startswith("-"):
+                item = stripped[1:].strip()
+                if item.startswith("path:"):
+                    services[cur_svc]["env_files"].append(unquote(item.split(":", 1)[1]))
+                else:
+                    services[cur_svc]["env_files"].append(unquote(item))
+            elif stripped.startswith("path:"):
+                services[cur_svc]["env_files"].append(unquote(stripped.split(":", 1)[1]))
         elif cur_section == "environment":
-            item = stripped[1:].strip() if stripped.startswith("-") else stripped
-            if "=" in item:
-                k, v = item.split("=", 1)
-                services[cur_svc]["env"][k.strip()] = (unquote(v), lineno)
-            elif ":" in item:
-                k, v = item.split(":", 1)
-                services[cur_svc]["env"][k.strip()] = (unquote(v), lineno)
+            if stripped.startswith("-"):
+                item = stripped[1:].strip()
+                if "=" in item:
+                    k, v = item.split("=", 1)
+                    services[cur_svc]["env"][k.strip()] = (unquote(v), compose_name, lineno)
+            elif ":" in stripped:
+                # YAML mapping syntax: ALWAYS split on : first so base64 '=' in value is preserved!
+                k, v = stripped.split(":", 1)
+                services[cur_svc]["env"][k.strip()] = (unquote(v), compose_name, lineno)
         elif cur_section == "command":
             if stripped.startswith("-"):
                 services[cur_svc]["command"].append(unquote(stripped[1:].strip()))
@@ -153,7 +208,7 @@ def parse_compose_services(path: str) -> Dict[str, dict]:
             if stripped.startswith("-"):
                 flush_port()
                 item = stripped[1:].strip()
-                if ":" in item and not item.startswith(("target:", "published:", "host_ip:", "protocol:", "mode:")):
+                if not item.startswith(("target:", "published:", "host_ip:", "protocol:", "mode:")):
                     services[cur_svc]["ports"].append({"raw": unquote(item), "line": lineno})
                 else:
                     cur_port_obj = {"line": lineno}
@@ -167,10 +222,32 @@ def parse_compose_services(path: str) -> Dict[str, dict]:
     return services
 
 
+def load_service_env(target_dir: str, base_env: Dict[str, Tuple[str, str, int]], svc: dict) -> Dict[str, Tuple[str, str, int]]:
+    merged = dict(base_env)
+    real_base = os.path.realpath(target_dir)
+    for rel in svc.get("env_files", []):
+        cand = os.path.realpath(os.path.join(target_dir, rel))
+        if cand.startswith(real_base + os.sep) and os.path.isfile(cand):
+            merged.update(parse_env_file(cand, label=rel))
+    merged.update(svc.get("env", {}))
+    return merged
+
+
+def is_target_service(svc_name: str, img: str, keyword: str) -> bool:
+    img_low = (img or "").lower()
+    repo = img_low.split("@", 1)[0].split(":", 1)[0].rsplit("/", 1)[-1]
+    if any(sc in repo for sc in SIDECAR_IMAGES):
+        return False
+    if keyword in img_low:
+        return True
+    if not img_low and keyword in svc_name.lower():
+        return True
+    return False
+
+
 def parse_image_tag(image: str) -> Tuple[str, Optional[Tuple[int, int, int, bool]]]:
     if not image:
         return "", None
-    # Strip @sha256:... digest before inspecting tag
     no_digest = image.split("@", 1)[0]
     last_part = no_digest.rsplit("/", 1)[-1]
     if ":" not in last_part:
@@ -196,43 +273,82 @@ def semver_lt(ver: Tuple[int, int, int, bool], target: Tuple[int, int, int]) -> 
     return False
 
 
-def semver_le(ver: Tuple[int, int, int, bool], target: Tuple[int, int, int]) -> bool:
-    maj, mino, pat, _ = ver
-    return (maj, mino, pat) <= target
+def _is_loopback_host(host: str) -> bool:
+    h = host.strip().strip("[]").lower()
+    if h == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_loopback
+    except ValueError:
+        return False
 
 
 def is_public_port(port_entry: dict) -> Optional[str]:
     if "raw" in port_entry:
         raw = port_entry["raw"]
-        if raw.startswith(("127.0.0.1:", "localhost:", "[::1]:")):
-            return None
+        parts = raw.split(":")
+        if len(parts) >= 3:
+            host = ":".join(parts[:-2])
+            if _is_loopback_host(host):
+                return None
         return raw
     host_ip = port_entry.get("host_ip", "")
-    if host_ip in ("127.0.0.1", "localhost", "::1"):
+    if host_ip and _is_loopback_host(host_ip):
         return None
     pub = port_entry.get("published", "")
     tgt = port_entry.get("target", "")
-    return f"{host_ip}:{pub}->{tgt}" if host_ip else f"{pub}->{tgt}"
+    if pub and tgt:
+        return f"{host_ip}:{pub}->{tgt}" if host_ip else f"{pub}->{tgt}"
+    return pub or tgt or "exposed"
 
 
-def is_weak_secret(val: str, min_len: int = 32) -> bool:
+def shannon_entropy(s: str) -> float:
+    if not s:
+        return 0.0
+    counts = Counter(s)
+    n = len(s)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def is_weak_secret(val: str, min_len: int = 32, require_b64_bytes: int = 0) -> bool:
     v = val.strip()
+    if re.match(r"^\$\{[^}]+\}$", v):
+        return True  # Unresolved env var placeholder
     if v.lower() in WEAK_SECRETS:
         return True
+    if require_b64_bytes > 0 and v.startswith("base64:"):
+        b64 = v[len("base64:"):]
+        try:
+            decoded = base64.b64decode(b64, validate=True)
+            if len(decoded) < require_b64_bytes:
+                return True
+        except Exception:
+            return True
+        if shannon_entropy(b64) < 3.5:
+            return True
+        return False
     if len(v) < min_len:
         return True
-    if len(set(v)) < 8:
+    if len(set(v)) < 8 or shannon_entropy(v) < 3.5:
         return True
     return False
 
 
 def to_sarif(tool_name: str, findings: List[Finding]) -> dict:
     lvl = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
+    rules_map = {}
+    for f in findings:
+        if f.rule_id not in rules_map:
+            rules_map[f.rule_id] = {
+                "id": f.rule_id,
+                "shortDescription": {"text": f.title},
+                "help": {"text": f.remediation},
+            }
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "1.1.0", "rules": list(rules_map.values())}},
             "results": [{
                 "ruleId": f.rule_id,
                 "level": lvl.get(f.severity, "warning"),

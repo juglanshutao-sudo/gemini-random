@@ -1,7 +1,7 @@
+import heapq
 import math
 import numpy as np
 
-# Exact Gauss-Kronrod G7/K15 nodes & weights on [-1, 1]
 _GK15_X = np.array([
     0.0,
     0.20778495500789847, 0.40584515137739717, 0.58608723546769113,
@@ -17,9 +17,18 @@ _GK15_WG = np.array([
     0.0, 0.38183005050511894, 0.0,
     0.27970539148927667, 0.0, 0.12948496616886969, 0.0,
 ])
+_FEJER2_CACHE = {}
+
+
+def _check_tol(tol: float):
+    if not math.isfinite(tol) or tol <= 0.0:
+        raise ValueError("tol must be finite and > 0")
 
 
 def quad_adaptive_simpson(f, a: float, b: float, tol: float = 1e-10, max_depth: int = 24):
+    _check_tol(tol)
+    if a == b:
+        return 0.0, 0
     evals = 0
 
     def ev(x):
@@ -49,6 +58,9 @@ def quad_adaptive_simpson(f, a: float, b: float, tol: float = 1e-10, max_depth: 
 
 
 def quad_romberg(f, a: float, b: float, tol: float = 1e-10, max_level: int = 14):
+    _check_tol(tol)
+    if a == b:
+        return 0.0, 0
     R = np.zeros((max_level + 1, max_level + 1), dtype=np.float64)
     h = b - a
     R[0, 0] = 0.5 * h * (float(f(a)) + float(f(b)))
@@ -70,6 +82,9 @@ def quad_romberg(f, a: float, b: float, tol: float = 1e-10, max_level: int = 14)
 
 
 def quad_gauss_kronrod(f, a: float, b: float, tol: float = 1e-10, max_sub: int = 512):
+    _check_tol(tol)
+    if a == b:
+        return 0.0, 0
     evals = 0
 
     def gk15(lo, hi):
@@ -92,70 +107,92 @@ def quad_gauss_kronrod(f, a: float, b: float, tol: float = 1e-10, max_sub: int =
         return val_k, abs(val_k - val_g)
 
     v0, e0 = gk15(a, b)
-    # List of [err, lo, hi, val]
-    intervals = [[e0, a, b, v0]]
+    # Max-heap via negative error
+    heap = [(-e0, a, b, v0)]
     total_val = v0
     total_err = e0
-    while total_err > tol and len(intervals) < max_sub:
-        idx = max(range(len(intervals)), key=lambda i: intervals[i][0])
-        err, lo, hi, val = intervals.pop(idx)
+    while total_err > tol and len(heap) < max_sub:
+        neg_err, lo, hi, val = heapq.heappop(heap)
+        err = -neg_err
         mid = 0.5 * (lo + hi)
         vl, el = gk15(lo, mid)
         vr, er = gk15(mid, hi)
         total_val += (vl + vr - val)
         total_err += (el + er - err)
-        intervals.append([el, lo, mid, vl])
-        intervals.append([er, mid, hi, vr])
+        heapq.heappush(heap, (-el, lo, mid, vl))
+        heapq.heappush(heap, (-er, mid, hi, vr))
     return float(total_val), evals
 
 
 def _fejer2_weights(n: int):
-    # Open Fejer Type-II nodes on (-1, 1): x_k = cos(k*pi/(n+1)), k=1..n
-    k = np.arange(1, n + 1)
-    theta = k * np.pi / (n + 1)
-    x = np.cos(theta)
-    w = np.zeros(n, dtype=np.float64)
-    m = (n + 1) // 2
-    for j in range(1, m + 1):
-        w += (2.0 / (2 * j - 1)) * np.sin((2 * j - 1) * theta)
-    w *= (2.0 / (n + 1)) * np.sin(theta)
-    return x, w
+    if n not in _FEJER2_CACHE:
+        k = np.arange(1, n + 1)
+        theta = k * np.pi / (n + 1)
+        x = np.cos(theta)
+        w = np.zeros(n, dtype=np.float64)
+        m = (n + 1) // 2
+        for j in range(1, m + 1):
+            w += (2.0 / (2 * j - 1)) * np.sin((2 * j - 1) * theta)
+        w *= (2.0 / (n + 1)) * np.sin(theta)
+        _FEJER2_CACHE[n] = (x, w)
+    return _FEJER2_CACHE[n]
 
 
 def quad_fejer2(f, a: float, b: float, tol: float = 1e-10, max_order: int = 511):
+    _check_tol(tol)
+    if max_order < 7:
+        raise ValueError("max_order must be >= 7")
+    if a == b:
+        return 0.0, 0
     mid = 0.5 * (a + b)
     half = 0.5 * (b - a)
-    evals = 0
-    prev = None
     n = 7
-    while n <= max_order:
-        x, w = _fejer2_weights(n)
-        pts = mid + half * x
-        vals = np.array([float(f(p)) for p in pts])
-        evals += n
-        cur = float(half * np.dot(w, vals))
-        if prev is not None and abs(cur - prev) <= tol:
+    x, w = _fejer2_weights(n)
+    vals = np.array([float(f(mid + half * p)) for p in x])
+    evals = n
+    prev = float(half * np.dot(w, vals))
+    while 2 * n + 1 <= max_order:
+        n_next = 2 * n + 1
+        x_next, w_next = _fejer2_weights(n_next)
+        # Nested Fejer-II reuse: previous n nodes sit at odd indices 1, 3, 5, ...
+        new_vals = np.empty(n_next, dtype=np.float64)
+        new_vals[1::2] = vals
+        even_pts = mid + half * x_next[0::2]
+        new_vals[0::2] = np.array([float(f(p)) for p in even_pts])
+        evals += len(even_pts)
+        cur = float(half * np.dot(w_next, new_vals))
+        if abs(cur - prev) <= tol:
             return cur, evals
         prev = cur
-        n = 2 * n + 1
+        vals = new_vals
+        n = n_next
     return float(prev), evals
 
 
+def make_problem(family: str, seed: int = 11):
+    rng = np.random.default_rng(seed)
+    if family == "Runge Peak":
+        c = float(rng.uniform(16.0, 36.0))
+        sc = math.sqrt(c)
+        return (lambda x, c=c: 1.0 / (1.0 + c * x * x)), -1.0, 1.0, 2.0 * math.atan(sc) / sc
+    if family == "Oscillatory":
+        w = float(rng.uniform(9.0, 15.0))
+        d = 0.5
+        exact = (d - math.exp(-2.0 * d) * (d * math.cos(2.0 * w) - w * math.sin(2.0 * w))) / (d * d + w * w)
+        return (lambda x, w=w, d=d: math.exp(-d * x) * math.cos(w * x)), 0.0, 2.0, exact
+    if family == "Endpoint Sqrt":
+        # int_0^1 sqrt(x) * ln(1 + a*x) dx for a=1 (exact closed form) scaled by smooth factor
+        scale = float(rng.uniform(0.8, 1.4))
+        exact = scale * ((2.0 / 3.0) * math.log(2.0) + 8.0 / 9.0 - math.pi / 3.0)
+        return (lambda x, s=scale: s * math.sqrt(x) * math.log(1.0 + x)), 0.0, 1.0, exact
+    raise ValueError(f"Unknown problem family: {family}")
+
+
 PROBLEMS = {
-    "Runge Peak": (lambda x: 1.0 / (1.0 + 25.0 * x * x), -1.0, 1.0, 2.0 * math.atan(5.0) / 5.0),
-    "Oscillatory": (lambda x: math.exp(-0.5 * x) * math.cos(12.0 * x), 0.0, 2.0, (0.5 - math.exp(-1.0) * (0.5 * math.cos(24.0) - 12.0 * math.sin(24.0))) / 144.25),
-    "Endpoint Sqrt": (lambda x: math.sqrt(x) * math.log(1.0 + x), 0.0, 1.0, (4.0 / 3.0) * math.log(2.0) - 4.0 / 9.0 + (2.0 / 3.0) * (2.0 - math.pi / 2.0) * 0.0),
+    "Runge Peak": make_problem("Runge Peak", seed=11),
+    "Oscillatory": make_problem("Oscillatory", seed=11),
+    "Endpoint Sqrt": make_problem("Endpoint Sqrt", seed=11),
 }
-# Exact integral for sqrt(x)*log(1+x) on [0,1]: (2/3)*log(2) - 4/9 + 2/3*(2 - pi/2)? Let's compute exact closed form:
-# int_0^1 sqrt(x) ln(1+x) dx = [2/3 x^(3/2) ln(1+x)]_0^1 - 2/3 int_0^1 x^(3/2)/(1+x) dx
-# Let x=t^2: int_0^1 2 t^4/(1+t^2) dt = 2 int_0^1 (t^2 - 1 + 1/(1+t^2)) dt = 2*(1/3 - 1 + pi/4) = -4/3 + pi/2
-# So exact = (2/3)*ln(2) - (2/3)*(-4/3 + pi/2) = (2/3)*ln(2) + 8/9 - pi/3
-PROBLEMS["Endpoint Sqrt"] = (
-    lambda x: math.sqrt(x) * math.log(1.0 + x),
-    0.0,
-    1.0,
-    (2.0 / 3.0) * math.log(2.0) + 8.0 / 9.0 - math.pi / 3.0,
-)
 
 SOLVERS = {
     "Adaptive Simpson": quad_adaptive_simpson,

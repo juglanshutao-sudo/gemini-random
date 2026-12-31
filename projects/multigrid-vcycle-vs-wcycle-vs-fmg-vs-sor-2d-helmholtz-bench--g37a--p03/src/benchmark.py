@@ -3,11 +3,12 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FixedLocator, FixedFormatter
 from src.multigrid import SOLVERS, make_helmholtz_2d
 
 SEEDS = [11, 23, 37, 53, 71]
 SIZES = [17, 33, 65, 129]
-REPEATS = 3
+REPEATS = 5
 
 
 def run_benchmark():
@@ -22,7 +23,7 @@ def run_benchmark():
             rng.shuffle(order)
             for name in order:
                 fn = SOLVERS[name]
-                fn(f, h, sigma)  # warmup
+                fn(f, h, sigma)
                 times = []
                 u, iters, rel = None, 0, 0.0
                 for _ in range(REPEATS):
@@ -35,8 +36,8 @@ def run_benchmark():
                 l2_err = float(np.linalg.norm(u - u_ex) / np.linalg.norm(u_ex))
                 records.append({
                     "n": n, "unknowns": (n - 2) ** 2, "seed": seed, "solver": name,
-                    "time_ms": float(np.median(times)), "iters": int(iters),
-                    "rel_residual": rel, "l2_err": l2_err,
+                    "time_ms": float(np.median(times)), "time_iqr_ms": float(np.percentile(times, 75) - np.percentile(times, 25)),
+                    "iters": int(iters), "rel_residual": rel, "l2_err": l2_err,
                 })
 
     os.makedirs("data", exist_ok=True)
@@ -45,12 +46,14 @@ def run_benchmark():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "numpy": np.__version__,
+        "matplotlib": matplotlib.__version__,
         "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"),
         "seeds": SEEDS,
         "sizes": SIZES,
         "repeats": REPEATS,
         "sigma": 4.0,
         "tol": 1e-8,
+        "residual_check_cadence": "every_cycle_or_iteration",
     }
     with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
         json.dump({"metadata": meta, "records": records}, f, indent=2)
@@ -60,7 +63,7 @@ def run_benchmark():
         w.writerows(records)
 
     plot_results(records)
-    print(f"P03 Multigrid benchmark complete: {len(records)} records")
+    print(f"P03 Multigrid V2 benchmark complete: {len(records)} records")
 
 
 def med_iqr(vals):
@@ -79,7 +82,6 @@ def plot_results(records):
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.8), dpi=160)
     fig.suptitle("2D Modified Helmholtz Geometric Multigrid Benchmark — Median ± IQR (5 Seeds)", fontsize=13, fontweight="bold", y=0.98)
 
-    # Panel A: Wall time vs Grid Size N
     ax = axes[0, 0]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
@@ -92,26 +94,28 @@ def plot_results(records):
     ax.set_yscale("log")
     ax.set_xticks(SIZES)
     ax.set_xticklabels([f"{n}×{n}" for n in SIZES])
-    ax.set_xlabel("Grid Resolution $N \times N$")
+    ax.set_xlabel("Grid Resolution N × N")
     ax.set_ylabel("Wall Time to $10^{-8}$ (ms, log)")
     ax.set_title("A. Solve Time Scaling ($O(N^2)$ MG vs $O(N^3)$ SOR)")
     ax.grid(True, alpha=0.25)
 
-    # Panel B: Iterations vs Grid Size N
     ax = axes[0, 1]
     for name, (c, m, ls) in styles.items():
-        ms = [np.median([r["iters"] for r in records if r["n"] == n and r["solver"] == name]) for n in SIZES]
-        ax.plot(SIZES, ms, color=c, marker=m, ls=ls, lw=2)
+        ms, lo, hi = [], [], []
+        for n in SIZES:
+            vals = [r["iters"] for r in records if r["n"] == n and r["solver"] == name]
+            med, l, h = med_iqr(vals)
+            ms.append(med); lo.append(l); hi.append(h)
+        ax.errorbar(SIZES, ms, yerr=[lo, hi], color=c, marker=m, ls=ls, lw=2, capsize=3)
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     ax.set_xticks(SIZES)
     ax.set_xticklabels([f"{n}×{n}" for n in SIZES])
-    ax.set_xlabel("Grid Resolution $N \times N$")
+    ax.set_xlabel("Grid Resolution N × N")
     ax.set_ylabel("Cycles / Iterations (log)")
     ax.set_title("B. Grid-Independent MG Cycles vs Growing SOR Iters")
     ax.grid(True, alpha=0.25)
 
-    # Panel C: Paired Speedup Over Optimal RB-SOR
     ax = axes[1, 0]
     for name, (c, m, ls) in styles.items():
         if name == "Optimal RB-SOR":
@@ -130,18 +134,17 @@ def plot_results(records):
     ax.set_xscale("log", base=2)
     ax.set_xticks(SIZES)
     ax.set_xticklabels([f"{n}×{n}" for n in SIZES])
-    ax.set_xlabel("Grid Resolution $N \times N$")
+    ax.set_xlabel("Grid Resolution N × N")
     ax.set_ylabel("Speedup Over RB-SOR (×)")
     ax.set_title("C. Paired Speedup Over Optimal RB-SOR")
     ax.grid(True, alpha=0.25)
 
-    # Panel D: Pareto at N=129 (Time vs Residual)
     ax = axes[1, 1]
     offsets = {
         "MG V-Cycle": (10, -14),
         "MG W-Cycle": (10, 10),
-        "Full Multigrid (FMG)": (10, 10),
-        "Optimal RB-SOR": (-10, 10),
+        "Full Multigrid (FMG)": (10, 12),
+        "Optimal RB-SOR": (-10, 12),
     }
     aligns = {"MG V-Cycle": "left", "MG W-Cycle": "left", "Full Multigrid (FMG)": "left", "Optimal RB-SOR": "right"}
     for name, (c, m, _) in styles.items():
@@ -154,9 +157,11 @@ def plot_results(records):
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.margins(x=0.24, y=0.28)
+    ax.xaxis.set_major_locator(FixedLocator([20, 40, 80, 160, 320]))
+    ax.xaxis.set_major_formatter(FixedFormatter(["20", "40", "80", "160", "320"]))
     ax.set_xlabel("Wall Time (ms, log)")
     ax.set_ylabel("Final Relative Residual (log)")
-    ax.set_title("D. Speed vs Residual Pareto ($129 \times 129$ Grid)")
+    ax.set_title("D. Speed vs Residual Pareto (129 × 129 Grid)")
     ax.grid(True, alpha=0.25)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()

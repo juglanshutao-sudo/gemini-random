@@ -39,8 +39,12 @@ def rk4_step(f, s, dt):
 def integrate_trajectory(name: str, steps: int = 1000, dt: float = None):
     if name not in SYSTEMS:
         raise ValueError(f"Unknown system: {name}")
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
+        raise ValueError("steps must be a positive integer")
     f, s0, default_dt = SYSTEMS[name]
     dt = default_dt if dt is None else float(dt)
+    if not math.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and > 0")
     traj = np.zeros((steps + 1, 3), dtype=np.float64)
     traj[0] = s0
     for i in range(steps):
@@ -49,8 +53,12 @@ def integrate_trajectory(name: str, steps: int = 1000, dt: float = None):
 
 
 def estimate_lyapunov(name: str, steps: int = 1500, eps: float = 1e-7) -> float:
-    if eps <= 0.0:
-        raise ValueError("eps must be strictly positive")
+    if name not in SYSTEMS:
+        raise ValueError(f"Unknown system: {name}")
+    if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
+        raise ValueError("steps must be a positive integer")
+    if not math.isfinite(eps) or eps <= 0.0:
+        raise ValueError("eps must be finite and > 0")
     f, s0, dt = SYSTEMS[name]
     s1 = s0.copy()
     s2 = s0 + np.array([eps, 0.0, 0.0])

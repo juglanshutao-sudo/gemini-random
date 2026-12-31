@@ -1,5 +1,5 @@
-from itertools import permutations
 import numpy as np
+from scipy.optimize import linear_sum_assignment
 
 
 def make_anisotropic_blobs(n_per_cluster: int = 35, seed: int = 42):
@@ -78,10 +78,15 @@ def kmeans_pp(X: np.ndarray, k: int, seed: int = 42, iters: int = 40) -> np.ndar
 
 
 def clustering_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    classes = sorted(set(int(v) for v in y_true))
-    k = len(classes)
-    best = 0.0
-    for perm in permutations(range(k)):
-        mapped = np.array([perm[int(p)] if int(p) < k else -1 for p in y_pred])
-        best = max(best, float(np.mean(mapped == y_true)))
-    return best
+    yt = np.asarray(y_true)
+    yp = np.asarray(y_pred)
+    if len(yt) != len(yp):
+        raise ValueError("y_true and y_pred must have equal length")
+    if len(yt) == 0:
+        return 0.0
+    true_vals, yt_idx = np.unique(yt, return_inverse=True)
+    pred_vals, yp_idx = np.unique(yp, return_inverse=True)
+    cm = np.zeros((len(true_vals), len(pred_vals)), dtype=np.int64)
+    np.add.at(cm, (yt_idx, yp_idx), 1)
+    r_ind, c_ind = linear_sum_assignment(-cm)
+    return float(cm[r_ind, c_ind].sum() / len(yt))

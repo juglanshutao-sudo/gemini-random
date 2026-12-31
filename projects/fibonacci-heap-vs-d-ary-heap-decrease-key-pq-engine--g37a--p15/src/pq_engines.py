@@ -3,9 +3,9 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 class _FibNode:
-    __slots__ = ("key", "val", "degree", "mark", "parent", "child", "left", "right")
+    __slots__ = ("key", "val", "degree", "mark", "parent", "child", "left", "right", "owner", "active")
 
-    def __init__(self, key: float, val: Any):
+    def __init__(self, key: float, val: Any, owner: "FibonacciHeap"):
         self.key = key
         self.val = val
         self.degree = 0
@@ -14,6 +14,8 @@ class _FibNode:
         self.child: Optional["_FibNode"] = None
         self.left = self
         self.right = self
+        self.owner = owner
+        self.active = True
 
 
 class FibonacciHeap:
@@ -42,7 +44,9 @@ class FibonacciHeap:
         node.right.left = node.left
 
     def push(self, key: float, val: Any = None) -> _FibNode:
-        node = _FibNode(key, val)
+        if math.isnan(key):
+            raise ValueError("key must not be NaN")
+        node = _FibNode(key, val, self)
         self._add_root(node)
         self.n += 1
         return node
@@ -63,6 +67,8 @@ class FibonacciHeap:
                 c.parent = None
                 self._add_root(c)
         self._remove_from_list(z)
+        z.active = False
+        z.parent = z.child = None
         if z is z.right:
             self.min_node = None
         else:
@@ -116,6 +122,10 @@ class FibonacciHeap:
                 self._add_root(node)
 
     def decrease_key(self, x: _FibNode, new_key: float):
+        if not x.active or x.owner is not self:
+            raise ValueError("Node is not active in this FibonacciHeap")
+        if math.isnan(new_key):
+            raise ValueError("new_key must not be NaN")
         if new_key > x.key:
             raise ValueError("new_key must be <= current key")
         x.key = new_key
@@ -149,8 +159,8 @@ class FibonacciHeap:
 
 class DaryHeap:
     def __init__(self, d: int = 4):
-        if d < 2:
-            raise ValueError("d must be >= 2")
+        if isinstance(d, bool) or not isinstance(d, int) or d < 2:
+            raise ValueError("d must be an integer >= 2")
         self.d = d
         self._heap: List[List[Any]] = []
         self._pos: Dict[Any, int] = {}
@@ -186,6 +196,8 @@ class DaryHeap:
             i = best
 
     def push(self, key: float, val: Any):
+        if math.isnan(key):
+            raise ValueError("key must not be NaN")
         if val in self._pos:
             raise ValueError(f"Duplicate item {val}")
         idx = len(self._heap)
@@ -194,6 +206,8 @@ class DaryHeap:
         self._sift_up(idx)
 
     def decrease_key(self, val: Any, new_key: float):
+        if math.isnan(new_key):
+            raise ValueError("new_key must not be NaN")
         idx = self._pos[val]
         if new_key > self._heap[idx][0]:
             raise ValueError("new_key must be <= current key")

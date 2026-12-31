@@ -1,14 +1,12 @@
 import numpy as np
-from scipy.linalg import schur, solve_continuous_lyapunov, ordqz
+from scipy.linalg import schur, solve_continuous_lyapunov
 
 
 def make_care_problem(n: int, scale: float = 1.0, seed: int = 42):
     rng = np.random.default_rng(seed)
-    # Construct Hurwitz A with controlled spectrum spread
     Q_orth, _ = np.linalg.qr(rng.standard_normal((n, n)))
     eigs = -np.geomspace(0.5, 0.5 * scale, n)
     A = Q_orth @ np.diag(eigs) @ Q_orth.T + 0.15 * (rng.standard_normal((n, n)) - rng.standard_normal((n, n))) / np.sqrt(n)
-    # Ensure strictly Hurwitz
     max_re = float(np.max(np.real(np.linalg.eigvals(A))))
     if max_re >= -0.1:
         A -= (max_re + 0.5) * np.eye(n)
@@ -26,8 +24,14 @@ def make_care_problem(n: int, scale: float = 1.0, seed: int = 42):
 
 def care_residual(A: np.ndarray, G: np.ndarray, Q: np.ndarray, X: np.ndarray) -> float:
     R_mat = A.T @ X + X @ A - X @ G @ X + Q
-    denom = max(float(np.linalg.norm(Q, "fro")), 1e-15)
-    return float(np.linalg.norm(R_mat, "fro") / denom)
+    # Standard backward-error normalization
+    denom = float(
+        np.linalg.norm(A.T @ X, "fro")
+        + np.linalg.norm(X @ A, "fro")
+        + np.linalg.norm(X @ G @ X, "fro")
+        + np.linalg.norm(Q, "fro")
+    )
+    return float(np.linalg.norm(R_mat, "fro") / max(denom, 1.0))
 
 
 def solve_care_schur(A: np.ndarray, G: np.ndarray, Q: np.ndarray) -> np.ndarray:
@@ -46,10 +50,14 @@ def solve_care_sign(A: np.ndarray, G: np.ndarray, Q: np.ndarray, max_iter: int =
     n = A.shape[0]
     Z = np.block([[A, -G], [-Q, -A.T]]).astype(np.float64)
     for _ in range(max_iter):
-        # Determinant-scaled Newton sign iteration
         sign_det, logabsdet = np.linalg.slogdet(Z)
-        c = np.exp(logabsdet / (2 * n)) if np.isfinite(logabsdet) and logabsdet > -500 else 1.0
-        Z_inv = np.linalg.inv(Z)
+        if sign_det == 0 or not np.isfinite(logabsdet):
+            raise ValueError("Hamiltonian matrix is singular (imaginary-axis eigenvalues)")
+        c = np.exp(logabsdet / (2 * n)) if logabsdet > -500 else 1.0
+        try:
+            Z_inv = np.linalg.inv(Z)
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("Hamiltonian matrix is singular during sign iteration") from exc
         Z_next = 0.5 * (Z / c + c * Z_inv)
         if np.linalg.norm(Z_next - Z, "fro") <= tol * max(1.0, np.linalg.norm(Z_next, "fro")):
             Z = Z_next
@@ -59,7 +67,6 @@ def solve_care_sign(A: np.ndarray, G: np.ndarray, Q: np.ndarray, max_iter: int =
     W12 = Z[:n, n:]
     W21 = Z[n:, :n]
     W22 = Z[n:, n:] + np.eye(n)
-    # Solve [W12; W22] X = -[W11; W21] via least squares
     M = np.vstack([W12, W22])
     rhs = -np.vstack([W11, W21])
     X, _, _, _ = np.linalg.lstsq(M, rhs, rcond=None)
@@ -67,8 +74,9 @@ def solve_care_sign(A: np.ndarray, G: np.ndarray, Q: np.ndarray, max_iter: int =
 
 
 def solve_care_kleinman(A: np.ndarray, G: np.ndarray, Q: np.ndarray, max_iter: int = 30, tol: float = 1e-12) -> np.ndarray:
+    if float(np.max(np.real(np.linalg.eigvals(A)))) >= 0.0:
+        raise ValueError("Kleinman-Newton with X0=0 requires strictly Hurwitz open-loop matrix A")
     n = A.shape[0]
-    # Initial stabilizing X0 = 0 works when A is Hurwitz
     X = np.zeros((n, n), dtype=np.float64)
     for _ in range(max_iter):
         Acl = A - G @ X
@@ -76,21 +84,27 @@ def solve_care_kleinman(A: np.ndarray, G: np.ndarray, Q: np.ndarray, max_iter: i
         X_next = solve_continuous_lyapunov(Acl.T, rhs)
         X_next = 0.5 * (X_next + X_next.T)
         if np.linalg.norm(X_next - X, "fro") <= tol * max(1.0, np.linalg.norm(X_next, "fro")):
-            return X_next
+            X = X_next
+            break
         X = X_next
+    if float(np.max(np.real(np.linalg.eigvals(A - G @ X)))) >= 0.0:
+        raise ValueError("Kleinman-Newton failed to produce a stabilizing closed-loop solution")
     return X
 
 
-def solve_care_sda(A: np.ndarray, G: np.ndarray, Q: np.ndarray, gamma: float = 2.0, max_iter: int = 40, tol: float = 1e-12) -> np.ndarray:
+def solve_care_sda(A: np.ndarray, G: np.ndarray, Q: np.ndarray, gamma: float = None, max_iter: int = 40, tol: float = 1e-12) -> np.ndarray:
     n = A.shape[0]
     I = np.eye(n)
+    if gamma is None:
+        # Scale-aware Cayley parameter based on Frobenius norm of A
+        gamma = max(1.0, float(np.linalg.norm(A, "fro") / np.sqrt(n)))
     Ag = A - gamma * I
-    Ag_inv = np.linalg.inv(Ag)
-    # Cayley transform to discrete-time doubling initial matrices
-    A_k = I + 2.0 * gamma * np.linalg.inv(Ag + G @ np.linalg.solve(Ag.T, Q))
-    # Standard Chu-Fan-Lin (2004) SDA initialization for CARE
-    W = Ag.T + Q @ Ag_inv @ G
-    W_inv = np.linalg.inv(W)
+    try:
+        Ag_inv = np.linalg.inv(Ag)
+        W = Ag.T + Q @ Ag_inv @ G
+        W_inv = np.linalg.inv(W)
+    except np.linalg.LinAlgError as exc:
+        raise ValueError(f"Singular Cayley transform matrix at gamma={gamma}") from exc
     Ak = I + 2.0 * gamma * (Ag_inv - Ag_inv @ G @ W_inv @ Q @ Ag_inv)
     Gk = 2.0 * gamma * (Ag_inv @ G @ W_inv)
     Hk = 2.0 * gamma * (W_inv @ Q @ Ag_inv)

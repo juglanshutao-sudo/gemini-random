@@ -15,11 +15,13 @@ class TestProtoWire(unittest.TestCase):
             self.assertEqual(dec, u)
             self.assertEqual(pos, len(raw))
 
-    def test_fields_roundtrip_and_errors(self):
+    def test_fields_roundtrip_and_strict_rejections(self):
         msg = [(1, WIRE_VARINT, 150), (2, WIRE_LEN, b"testing"), (3, WIRE_I32, 0xDEADBEEF), (4, WIRE_I64, 0x0102030405060708)]
         wire = encode_fields(msg)
         self.assertEqual(decode_fields(memoryview(wire)), msg)
         with self.assertRaises(TypeError):
-            decode_fields("abc")
+            encode_varint(True)
         with self.assertRaises(ValueError):
-            decode_fields(b"\x80")
+            decode_varint(b"\x80\x00")
+        with self.assertRaises(ValueError):
+            zigzag_decode(1 << 64)

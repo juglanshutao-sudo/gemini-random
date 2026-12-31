@@ -1,5 +1,6 @@
 import csv, gc, json, os, platform, time
 import numpy as np
+import scipy
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -8,7 +9,7 @@ from src.care_solvers import SOLVERS, make_care_problem, care_residual
 SEEDS = [11, 23, 37, 53, 71]
 SIZES = [8, 16, 24, 32]
 SCALES = [1.0, 10.0, 100.0]
-REPEATS = 5
+REPEATS = 7
 
 
 def time_solver(fn, A, G, Q):
@@ -22,7 +23,7 @@ def time_solver(fn, A, G, Q):
         t1 = time.perf_counter()
         gc.enable()
         times.append((t1 - t0) * 1000.0)
-    return float(np.median(times)), care_residual(A, G, Q, X)
+    return float(np.median(times)), float(np.percentile(times, 75) - np.percentile(times, 25)), care_residual(A, G, Q, X)
 
 
 def run_benchmark():
@@ -36,8 +37,8 @@ def run_benchmark():
             order = list(names)
             rng.shuffle(order)
             for name in order:
-                t_ms, res = time_solver(SOLVERS[name], A, G, Q)
-                records.append({"sweep": "size", "n": n, "scale": 10.0, "seed": seed, "solver": name, "time_ms": t_ms, "residual": res})
+                t_ms, t_iqr, res = time_solver(SOLVERS[name], A, G, Q)
+                records.append({"sweep": "size", "n": n, "scale": 10.0, "seed": seed, "solver": name, "time_ms": t_ms, "time_iqr_ms": t_iqr, "residual": res})
 
     for sc in SCALES:
         for seed in SEEDS:
@@ -45,8 +46,8 @@ def run_benchmark():
             order = list(names)
             rng.shuffle(order)
             for name in order:
-                t_ms, res = time_solver(SOLVERS[name], A, G, Q)
-                records.append({"sweep": "scale", "n": 24, "scale": sc, "seed": seed, "solver": name, "time_ms": t_ms, "residual": res})
+                t_ms, t_iqr, res = time_solver(SOLVERS[name], A, G, Q)
+                records.append({"sweep": "scale", "n": 24, "scale": sc, "seed": seed, "solver": name, "time_ms": t_ms, "time_iqr_ms": t_iqr, "residual": res})
 
     os.makedirs("data", exist_ok=True)
     os.makedirs("assets", exist_ok=True)
@@ -54,11 +55,15 @@ def run_benchmark():
         "python": platform.python_version(),
         "platform": platform.platform(),
         "numpy": np.__version__,
+        "scipy": scipy.__version__,
+        "matplotlib": matplotlib.__version__,
         "openblas_threads": os.environ.get("OPENBLAS_NUM_THREADS", "unset"),
         "seeds": SEEDS,
         "sizes": SIZES,
         "scales": SCALES,
         "repeats": REPEATS,
+        "sda_gamma": "adaptive ||A||_F / sqrt(n)",
+        "residual_norm": "backward_error",
     }
     with open("data/benchmark_results.json", "w", encoding="utf-8") as f:
         json.dump({"metadata": meta, "records": records}, f, indent=2)
@@ -68,7 +73,7 @@ def run_benchmark():
         w.writerows(records)
 
     plot_results(records)
-    print(f"P01 CARE benchmark complete: {len(records)} records")
+    print(f"P01 CARE V2 benchmark complete: {len(records)} records")
 
 
 def med_iqr(vals):
@@ -87,7 +92,6 @@ def plot_results(records):
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.8), dpi=160)
     fig.suptitle("Continuous Algebraic Riccati Equation (CARE) Benchmark — Median ± IQR (5 Seeds)", fontsize=13, fontweight="bold", y=0.98)
 
-    # Panel A: Wall time vs Dimension N
     ax = axes[0, 0]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
@@ -103,23 +107,21 @@ def plot_results(records):
     ax.set_title("A. Wall-Time Scaling vs Dimension $n$ (Scale = 10)")
     ax.grid(True, alpha=0.25)
 
-    # Panel B: Residual vs Scale (n=24)
     ax = axes[0, 1]
     for name, (c, m, ls) in styles.items():
         ms, lo, hi = [], [], []
         for sc in SCALES:
-            vals = [max(r["residual"], 1e-16) for r in records if r["sweep"] == "scale" and r["scale"] == sc and r["solver"] == name]
+            vals = [max(r["residual"], 1e-17) for r in records if r["sweep"] == "scale" and r["scale"] == sc and r["solver"] == name]
             med, l, h = med_iqr(vals)
             ms.append(med); lo.append(min(l, med * 0.8)); hi.append(h)
         ax.errorbar(SCALES, ms, yerr=[lo, hi], color=c, marker=m, ls=ls, lw=2, capsize=3)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlabel("Spectrum Spread Scale (log)")
-    ax.set_ylabel("Normalized Residual (log)")
+    ax.set_ylabel("Backward-Error Residual (log)")
     ax.set_title("B. Normalized Riccati Residual vs Conditioning ($n = 24$)")
     ax.grid(True, alpha=0.25)
 
-    # Panel C: Paired Speedup vs Hamiltonian Schur
     ax = axes[1, 0]
     for name, (c, m, ls) in styles.items():
         if name == "Hamiltonian Schur":
@@ -141,27 +143,26 @@ def plot_results(records):
     ax.set_title("C. Paired Speedup Relative to Hamiltonian Schur")
     ax.grid(True, alpha=0.25)
 
-    # Panel D: Pareto (n=24, scale=100)
     ax = axes[1, 1]
     offsets = {
         "Hamiltonian Schur": (10, 12),
-        "Matrix Sign": (-10, 14),
-        "Kleinman-Newton": (10, -16),
-        "SDA Doubling": (-10, -16),
+        "Matrix Sign": (10, -14),
+        "Kleinman-Newton": (-10, 14),
+        "SDA Doubling": (10, -16),
     }
-    aligns = {"Hamiltonian Schur": "left", "Matrix Sign": "right", "Kleinman-Newton": "left", "SDA Doubling": "right"}
+    aligns = {"Hamiltonian Schur": "left", "Matrix Sign": "left", "Kleinman-Newton": "right", "SDA Doubling": "left"}
     for name, (c, m, _) in styles.items():
         rs = [r for r in records if r["sweep"] == "scale" and r["scale"] == 100.0 and r["solver"] == name]
         xs = [r["time_ms"] for r in rs]
-        ys = [max(r["residual"], 1e-16) for r in rs]
+        ys = [max(r["residual"], 1e-17) for r in rs]
         ax.scatter(xs, ys, color=c, marker=m, s=50, alpha=0.85)
         dx, dy = offsets[name]
         ax.annotate(name, (np.median(xs), np.median(ys)), xytext=(dx, dy), textcoords="offset points", ha=aligns[name], fontsize=8.5, fontweight="bold", color=c)
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.margins(x=0.22, y=0.28)
+    ax.margins(x=0.25, y=0.28)
     ax.set_xlabel("Wall Time (ms, log)")
-    ax.set_ylabel("Normalized Residual (log)")
+    ax.set_ylabel("Backward-Error Residual (log)")
     ax.set_title("D. Speed vs Residual Pareto ($n = 24$, Scale = 100)")
     ax.grid(True, alpha=0.25)
 

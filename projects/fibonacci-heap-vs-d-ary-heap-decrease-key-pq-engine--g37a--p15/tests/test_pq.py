@@ -12,7 +12,6 @@ class TestMeldableDecreaseKeyPQ(unittest.TestCase):
                 if u != v and rng.random() < 0.25:
                     adj[u].append((v, rng.uniform(1.0, 20.0)))
 
-        # Reference heapq Dijkstra
         dist_ref = [float("inf")] * n
         dist_ref[0] = 0.0
         pq = [(0.0, 0)]
@@ -25,7 +24,6 @@ class TestMeldableDecreaseKeyPQ(unittest.TestCase):
                     dist_ref[v] = d + w
                     heapq.heappush(pq, (dist_ref[v], v))
 
-        # FibonacciHeap Dijkstra
         fh = FibonacciHeap()
         nodes = {i: fh.push(0.0 if i == 0 else float("inf"), i) for i in range(n)}
         dist_f = [float("inf")] * n
@@ -37,7 +35,6 @@ class TestMeldableDecreaseKeyPQ(unittest.TestCase):
                     dist_f[v] = d + w
                     fh.decrease_key(nodes[v], dist_f[v])
 
-        # DaryHeap Dijkstra
         dh = DaryHeap(d=4)
         for i in range(n):
             dh.push(0.0 if i == 0 else float("inf"), i)
@@ -53,3 +50,15 @@ class TestMeldableDecreaseKeyPQ(unittest.TestCase):
         for i in range(n):
             self.assertAlmostEqual(dist_f[i], dist_ref[i], places=10)
             self.assertAlmostEqual(dist_d[i], dist_ref[i], places=10)
+
+    def test_popped_foreign_and_nan_guards(self):
+        h1, h2 = FibonacciHeap(), FibonacciHeap()
+        n1 = h1.push(10.0, "a")
+        h1.pop()
+        with self.assertRaises(ValueError):
+            h1.decrease_key(n1, 1.0)
+        n2 = h1.push(5.0, "b")
+        with self.assertRaises(ValueError):
+            h2.decrease_key(n2, 1.0)
+        with self.assertRaises(ValueError):
+            h1.decrease_key(n2, float("nan"))
