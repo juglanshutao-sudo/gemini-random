@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mackey-Glass (1977) 时滞混沌微分方程 (DDE) 实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:20px; margin:0 0 6px; color:#38bdf8; }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:12px; text-align:center; }
+  .panel { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; background:#1e293b; padding:10px 16px; border-radius:10px; border:1px solid #334155; font-size:13px; }
+  label { display:flex; align-items:center; gap:6px; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .metrics { margin-top:10px; font-size:13px; color:#cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Mackey-Glass (1977) 时滞混沌微分方程 (DDE) 实验室</h1>
+<div class="sub">dx/dt = β·x(t−τ)/(1 + x(t−τ)ⁿ) − γ·x(t)（β=0.2, γ=0.1, n=10），经典生理造血反馈时滞吸引子与延迟嵌入相图</div>
+<div class="panel">
+  <label>时滞 τ: <input id="tau" type="range" min="10" max="32" step="1" value="17" oninput="run()"><span id="tauV">17</span></label>
+  <label>β: <input id="beta" type="range" min="0.15" max="0.30" step="0.01" value="0.20" oninput="run()"><span id="betaV">0.20</span></label>
+  <label>非线性阶数 n: <input id="nn" type="range" min="6" max="12" step="1" value="10" oninput="run()"><span id="nnV">10</span></label>
+</div>
+<div class="row">
+  <canvas id="phase" width="380" height="340"></canvas>
+  <canvas id="series" width="420" height="340"></canvas>
+</div>
+<div id="met" class="metrics"></div>
+<script>
+function simulate(tau, beta, n) {
+  const gamma = 0.1, dt = 0.2;
+  const delaySteps = Math.round(tau / dt);
+  const total = 3500;
+  const x = new Float64Array(total + delaySteps + 1);
+  for (let i = 0; i <= delaySteps; i++) x[i] = 1.2;
+  function rhs(xc, xd) { return beta * xd / (1 + Math.pow(xd, n)) - gamma * xc; }
+  for (let i = delaySteps; i < total + delaySteps; i++) {
+    const xd = x[i - delaySteps];
+    const xc = x[i];
+    const k1 = rhs(xc, xd);
+    const k2 = rhs(xc + 0.5 * dt * k1, xd);
+    const k3 = rhs(xc + 0.5 * dt * k2, xd);
+    const k4 = rhs(xc + dt * k3, xd);
+    x[i + 1] = xc + (dt / 6) * (k1 + 2 * k2 + 2 * k3 + k4);
+  }
+  return { x, delaySteps, total };
+}
+
+function run() {
+  const tau = Number(document.getElementById("tau").value);
+  const beta = Number(document.getElementById("beta").value);
+  const n = Number(document.getElementById("nn").value);
+  document.getElementById("tauV").textContent = tau;
+  document.getElementById("betaV").textContent = beta.toFixed(2);
+  document.getElementById("nnV").textContent = n;
+
+  const { x, delaySteps, total } = simulate(tau, beta, n);
+  const start = delaySteps + 1000;
+  let mn = 1e9, mx = -1e9;
+  for (let i = start; i < total + delaySteps; i++) {
+    if (x[i] < mn) mn = x[i];
+    if (x[i] > mx) mx = x[i];
+  }
+  const span = Math.max(1e-4, mx - mn);
+
+  // Phase portrait: x(t) vs x(t - tau)
+  const pc = document.getElementById("phase").getContext("2d");
+  pc.clearRect(0, 0, 380, 340);
+  pc.strokeStyle = "#38bdf8"; pc.lineWidth = 1.1;
+  pc.beginPath();
+  for (let i = start; i < total + delaySteps; i++) {
+    const px = 30 + ((x[i] - mn) / span) * 320;
+    const py = 310 - ((x[i - delaySteps] - mn) / span) * 280;
+    if (i === start) pc.moveTo(px, py); else pc.lineTo(px, py);
+  }
+  pc.stroke();
+  pc.fillStyle = "#94a3b8"; pc.font = "12px system-ui";
+  pc.fillText("延迟嵌入相空间: x(t) vs x(t−τ)", 14, 20);
+
+  // Time series
+  const sc = document.getElementById("series").getContext("2d");
+  sc.clearRect(0, 0, 420, 340);
+  sc.strokeStyle = "#4ade80"; sc.lineWidth = 1.3;
+  sc.beginPath();
+  const win = 1200;
+  for (let k = 0; k < win; k++) {
+    const idx = total + delaySteps - win + k;
+    const sx = 20 + (k / win) * 380;
+    const sy = 310 - ((x[idx] - mn) / span) * 270;
+    if (k === 0) sc.moveTo(sx, sy); else sc.lineTo(sx, sy);
+  }
+  sc.stroke();
+  sc.fillStyle = "#94a3b8"; sc.font = "12px system-ui";
+  sc.fillText("时间序列 x(t)（稳态窗口）", 14, 20);
+
+  const regime = tau < 14 ? "周期/拟周期吸引子" : (tau >= 17 ? "混沌吸引子 (λ₁ > 0)" : "倍周期分岔过渡区");
+  document.getElementById("met").textContent = `稳态值域: [${mn.toFixed(4)}, ${mx.toFixed(4)}] | 当前动力学状态: ${regime}`;
+}
+run();
+</script>
+</body>
+</html>

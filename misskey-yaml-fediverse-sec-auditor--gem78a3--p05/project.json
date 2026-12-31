@@ -1,0 +1,54 @@
+{
+  "slot": "P05",
+  "project_id": "misskey-yaml-fediverse-sec-auditor--gem78a3--p05",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "Misskey Fediverse 节点 default.yml 配置安全审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "离线审计 Misskey `.config/default.yml` 的 Python 安全配置审计器（MK-01~MK-08），覆盖 HTTPS url、PostgreSQL/Redis 强口令、基于 ipaddress 重叠检测的 SSRF 内网段拦截、Authorized Fetch、远程媒体代理、文件大小 DoS 与多协议代理明文凭据检测。",
+  "references": [
+    {
+      "title": "Misskey Official Configuration Documentation",
+      "url": "https://misskey-hub.net/en/docs/for-admin/install/manual/"
+    },
+    {
+      "title": "Misskey GitHub Repository (.config/example.yml)",
+      "url": "https://github.com/misskey-dev/misskey"
+    },
+    {
+      "title": "OWASP Server-Side Request Forgery Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审意见：(1) 对齐 docstring 规则编号 MK-05..MK-08；(2) 用 `ipaddress.ip_network.overlaps()` 全面检测私有/回环/链路本地/元数据 CIDR；(3) 改用 `urllib.parse.urlparse` 审计 http/https/socks5 代理凭据且忽略注释；(4) 增加 `yaml.YAMLError` 异常捕获与引号感知 fallback 解析。复验 PASS（insecure=8, score=0; hardened=0, score=100）。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00",
+  "demand_evidence": "Misskey 自托管 Fediverse 实例在生产运维中频繁因 default.yml 使用示例 PostgreSQL 密码、Redis 无鉴权、allowedPrivateNetworks 放行内网/云元数据段导致 ActivityPub 媒体代理 SSRF，或在 proxy 字段硬编码明文凭据而暴露安全风险。"
+}

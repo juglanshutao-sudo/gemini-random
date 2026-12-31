@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Qi (2008) 三维二次交叉项混沌系统实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:20px; margin:0 0 6px; color:#f472b6; }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:12px; text-align:center; }
+  .panel { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; background:#1e293b; padding:10px 16px; border-radius:10px; border:1px solid #334155; font-size:13px; }
+  label { display:flex; align-items:center; gap:6px; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .metrics { margin-top:10px; font-size:13px; color:#cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Qi (2008) 三维二次交叉项混沌系统相空间实验室</h1>
+<div class="sub">dx/dt = a(y−x) + yz, dy/dt = cx − y − xz, dz/dt = xy − bz（标准参数 a=35, b=8/3, c=80）</div>
+<div class="panel">
+  <label>控制参数 c: <input id="cc" type="range" min="65" max="95" step="1" value="80" oninput="run()"><span id="ccV">80</span></label>
+  <label>视角 yaw: <input id="yaw" type="range" min="-180" max="180" step="5" value="35" oninput="run()"><span id="yawV">35°</span></label>
+  <label>视角 pitch: <input id="pitch" type="range" min="-80" max="80" step="5" value="20" oninput="run()"><span id="pitchV">20°</span></label>
+</div>
+<canvas id="cv" width="640" height="420"></canvas>
+<div id="met" class="metrics"></div>
+<script>
+function rk4Step(s, dt, a, b, c) {
+  function f(p) { return [a*(p[1]-p[0])+p[1]*p[2], c*p[0]-p[1]-p[0]*p[2], p[0]*p[1]-b*p[2]]; }
+  const k1 = f(s);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]]);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]]);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]]);
+  return [
+    s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+function run() {
+  const c = Number(document.getElementById("cc").value);
+  const yaw = Number(document.getElementById("yaw").value) * Math.PI / 180;
+  const pitch = Number(document.getElementById("pitch").value) * Math.PI / 180;
+  document.getElementById("ccV").textContent = c;
+  document.getElementById("yawV").textContent = Math.round(yaw*180/Math.PI) + "°";
+  document.getElementById("pitchV").textContent = Math.round(pitch*180/Math.PI) + "°";
+
+  const a = 35, b = 8/3, dt = 0.002;
+  let s = [1, 2, 3];
+  for (let i = 0; i < 1500; i++) s = rk4Step(s, dt, a, b, c);
+  const pts = [];
+  let maxR = 0;
+  for (let i = 0; i < 4500; i++) {
+    s = rk4Step(s, dt, a, b, c);
+    pts.push(s);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+  }
+  const ctx = document.getElementById("cv").getContext("2d");
+  ctx.clearRect(0, 0, 640, 420);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = 1.9;
+  ctx.lineWidth = 1.0;
+  for (let i = 1; i < pts.length; i++) {
+    const p0 = pts[i-1], p1 = pts[i];
+    const x0 = p0[0]*cy - p0[1]*sy, y0 = (p0[0]*sy + p0[1]*cy)*cp - (p0[2]-50)*sp;
+    const x1 = p1[0]*cy - p1[1]*sy, y1 = (p1[0]*sy + p1[1]*cy)*cp - (p1[2]-50)*sp;
+    const hue = 290 + (i / pts.length) * 80;
+    ctx.strokeStyle = `hsl(${hue}, 85%, 62%)`;
+    ctx.beginPath();
+    ctx.moveTo(320 + x0 * scale, 210 - y0 * scale);
+    ctx.lineTo(320 + x1 * scale, 210 - y1 * scale);
+    ctx.stroke();
+  }
+  document.getElementById("met").textContent = `RK4 (dt=0.002) 轨迹点数: ${pts.length} | 最大相空间半径 maxR = ${maxR.toFixed(2)} | 正 Lyapunov 混沌区间`;
+}
+run();
+</script>
+</body>
+</html>

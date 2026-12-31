@@ -1,0 +1,54 @@
+{
+  "slot": "P06",
+  "project_id": "frigate-yaml-nvr-sec-auditor--gem78a3--p06",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "Frigate 自托管 AI NVR config.yml 安全配置审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "离线审计 Frigate NVR `config.yml` 的 Python 安全配置审计器（FR-01~FR-07），检测未开启认证、cookie_secure 缺失、cameras 与 go2rtc 全量流 URL（rtsp/rtsps/http/https/onvif）明文凭据、MQTT 明文密码与 tls_insecure 风险及录像留存期过长问题。",
+  "references": [
+    {
+      "title": "Frigate NVR Official Configuration & Authentication Docs",
+      "url": "https://docs.frigate.video/configuration/authentication/"
+    },
+    {
+      "title": "Frigate NVR GitHub Repository",
+      "url": "https://github.com/blakeblackshear/frigate"
+    },
+    {
+      "title": "OWASP IoT Security Verification Standard (ISVS)",
+      "url": "https://owasp.org/www-project-iot-security-verification-standard/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审意见：(1) 增加 `yaml.YAMLError` 安全捕获；(2) 使用 `urllib.parse` + 严格 `^{FRIGATE_[A-Z0-9_]+}$` 占位符校验覆盖 rtsp/rtsps/http/https/onvif 并全量收集受影响摄像头与 go2rtc 流（移除提前 break）；(3) 补齐 `mqtt.tls_insecure: true` 与 `auth.cookie_secure is not True` 规则。复验 PASS（insecure=7, score=0; hardened=0, score=100）。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00",
+  "demand_evidence": "Frigate AI NVR 广泛用于家庭与中小企业自托管安防监控，真实配置中极易遗漏开启内置 auth.enabled、在 cameras/go2rtc 流 URL 中明文写入 RTSP/ONVIF 密码、关闭 MQTT TLS 校验或设置过长录像保留期导致磁盘耗尽。"
+}

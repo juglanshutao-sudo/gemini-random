@@ -1,0 +1,116 @@
+{
+  "experiment": "P11 Bottom-k (KMV) vs HyperLogLog vs Linear Counting vs Exact (256B budget)",
+  "hypothesis": "在同等 256 字节内存预算下，Bottom-k (KMV, k=32) 在 500/5000/50000 基数流上的平均绝对百分比误差 (MAPE) 显著低于 HyperLogLog (m=256)。",
+  "failure_criterion": "若 KMV 在全部测试基数区间均未能显著优于 HLL（即没有任何区间满足 mean_diff < 0 且 t < -2.201, df=11），且 HLL 误差显著更低，则主假设已否证。",
+  "methodology_note": "HLL 本实验采用 1-byte/register (m=256, 256B)；若采用工业级 6-bit 紧凑打包 HLL，同 256B 预算可容纳更多寄存器使误差进一步下降；Exact HashSet 计时反映 CPython 内置 set() 的 C 层吞吐，仅供参考。",
+  "verdict": "已否证",
+  "kmv_significant_wins": 0,
+  "hll_significant_wins": 2,
+  "regimes": {
+    "small_N500": {
+      "n_distinct": 500,
+      "stream_len": 3000,
+      "summary": {
+        "KMV": {
+          "mape_pct": 10.791,
+          "mape_sd": 10.607,
+          "mean_ms": 0.221
+        },
+        "HLL": {
+          "mape_pct": 6.338,
+          "mape_sd": 4.77,
+          "mean_ms": 0.441
+        },
+        "LC": {
+          "mape_pct": 1.357,
+          "mape_sd": 0.767,
+          "mean_ms": 0.305
+        },
+        "Exact": {
+          "mape_pct": 0.0,
+          "mape_sd": 0.0,
+          "mean_ms": 0.057
+        }
+      },
+      "paired_t_kmv_minus_hll_ape": {
+        "mean_diff_pct": 4.454,
+        "sd_diff_pct": 11.254,
+        "t_stat": 1.371,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": false,
+        "kmv_better": false
+      }
+    },
+    "medium_N5000": {
+      "n_distinct": 5000,
+      "stream_len": 20000,
+      "summary": {
+        "KMV": {
+          "mape_pct": 14.703,
+          "mape_sd": 7.001,
+          "mean_ms": 1.18
+        },
+        "HLL": {
+          "mape_pct": 4.235,
+          "mape_sd": 4.121,
+          "mean_ms": 2.806
+        },
+        "LC": {
+          "mape_pct": 2.321,
+          "mape_sd": 1.762,
+          "mean_ms": 1.91
+        },
+        "Exact": {
+          "mape_pct": 0.0,
+          "mape_sd": 0.0,
+          "mean_ms": 0.777
+        }
+      },
+      "paired_t_kmv_minus_hll_ape": {
+        "mean_diff_pct": 10.468,
+        "sd_diff_pct": 7.291,
+        "t_stat": 4.974,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "kmv_better": false
+      }
+    },
+    "large_N50000": {
+      "n_distinct": 50000,
+      "stream_len": 120000,
+      "summary": {
+        "KMV": {
+          "mape_pct": 19.117,
+          "mape_sd": 7.788,
+          "mean_ms": 7.08
+        },
+        "HLL": {
+          "mape_pct": 3.682,
+          "mape_sd": 3.003,
+          "mean_ms": 17.157
+        },
+        "LC": {
+          "mape_pct": 68.77,
+          "mape_sd": 0.0,
+          "mean_ms": 11.431
+        },
+        "Exact": {
+          "mape_pct": 0.0,
+          "mape_sd": 0.0,
+          "mean_ms": 9.264
+        }
+      },
+      "paired_t_kmv_minus_hll_ape": {
+        "mean_diff_pct": 15.435,
+        "sd_diff_pct": 9.178,
+        "t_stat": 5.825,
+        "df": 11,
+        "t_crit": 2.201,
+        "significant": true,
+        "kmv_better": false
+      }
+    }
+  }
+}

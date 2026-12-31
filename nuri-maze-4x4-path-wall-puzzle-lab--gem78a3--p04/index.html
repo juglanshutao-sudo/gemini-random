@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nuri-Maze 4×4 迷宫涂黑唯一通路谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { font-size:20px; margin:0 0 6px; color:#a78bfa; }
+  .sub { font-size:13px; color:#94a3b8; margin-bottom:14px; text-align:center; max-width:620px; }
+  .bar { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; justify-content:center; }
+  button { background:#1e293b; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:7px 13px; cursor:pointer; font-size:13px; }
+  button.active, button:hover { background:#7c3aed; border-color:#a78bfa; color:#fff; }
+  .grid { display:grid; grid-template-columns:repeat(4,82px); gap:4px; background:#334155; padding:6px; border-radius:10px; }
+  .cell { width:82px; height:82px; background:#f8fafc; color:#0f172a; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:700; border-radius:6px; cursor:pointer; user-select:none; }
+  .cell.black { background:#0f172a; color:#475569; }
+  .cell.path { background:#dbeafe; color:#1d4ed8; }
+  .cell.fixed { cursor:not-allowed; }
+  .status { margin-top:12px; font-size:14px; padding:8px 14px; border-radius:8px; background:#1e293b; border:1px solid #334155; min-width:340px; text-align:center; }
+  .ok { color:#4ade80; border-color:#16a34a; }
+  .warn { color:#fbbf24; }
+</style>
+</head>
+<body>
+<h1>Nuri-Maze 4×4 迷宫涂黑唯一通路谜题</h1>
+<div class="sub">点击空白格切换涂黑/留白：所有白格必须构成一棵无环连通树（无 2×2 全白或全黑块）；S 到 G 的唯一路径必须经过全部 ○ 且绝不经过任何 ×。</div>
+<div class="bar">
+  <button id="b0" class="active" onclick="loadPz(0)">关卡 NM-1 (唯一解)</button>
+  <button id="b1" onclick="loadPz(1)">关卡 NM-2 (唯一解)</button>
+  <button onclick="clearBoard()">重置棋盘</button>
+  <button onclick="showSol()">显示验证解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="st" class="status">点击空白格开始涂黑迷宫墙壁</div>
+<script>
+const PUZZLES = [
+  { name:"NM-1", s:0, g:12, o:[1,2,10], x:[5,8], blacks:[4,6,9,15] },
+  { name:"NM-2", s:3, g:12, o:[5,7], x:[0,10,13], blacks:[1,2,9,11,14,15] }
+];
+let cur = 0;
+let blacks = new Set();
+
+function isFixed(pz, u) {
+  return u === pz.s || u === pz.g || pz.o.includes(u) || pz.x.includes(u);
+}
+function loadPz(i) {
+  cur = i; blacks.clear();
+  document.getElementById("b0").className = i === 0 ? "active" : "";
+  document.getElementById("b1").className = i === 1 ? "active" : "";
+  render();
+}
+function clearBoard() { blacks.clear(); render(); }
+function showSol() { blacks = new Set(PUZZLES[cur].blacks); render(); }
+
+function checkBoard() {
+  const pz = PUZZLES[cur];
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      let b = 0;
+      for (const dr of [0,1]) for (const dc of [0,1]) if (blacks.has((r+dr)*4+(c+dc))) b++;
+      if (b === 0) return {ok:false, path:new Set(), msg:`存在 2×2 全白块 (${r},${c})`};
+      if (b === 4) return {ok:false, path:new Set(), msg:`存在 2×2 全黑块 (${r},${c})`};
+    }
+  }
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (!blacks.has(i)) whites.push(i);
+  const seen = new Set([pz.s]);
+  const parent = {[pz.s]: -1};
+  const q = [pz.s];
+  let edges = 0;
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u/4), c = u%4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r+dr, nc = c+dc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4) {
+        const v = nr*4+nc;
+        if (!blacks.has(v)) {
+          edges++;
+          if (!seen.has(v)) { seen.add(v); parent[v] = u; q.push(v); }
+        }
+      }
+    }
+  }
+  if (seen.size !== whites.length) return {ok:false, path:new Set(), msg:`白格未全部连通（已连通 ${seen.size}/${whites.length}）`};
+  if (edges / 2 !== whites.length - 1) return {ok:false, path:new Set(), msg:`白格存在回路（非树结构），S→G 通路不唯一`};
+  const path = new Set();
+  let u = pz.g;
+  while (u !== -1) { path.add(u); u = parent[u]; }
+  for (const o of pz.o) if (!path.has(o)) return {ok:false, path, msg:`S→G 唯一路径未经过必需点 ○`};
+  for (const x of pz.x) if (path.has(x)) return {ok:false, path, msg:`S→G 唯一路径误经过禁行点 ×`};
+  return {ok:true, path, msg:`恭喜！${pz.name} 唯一解校验通过（黑格 ${blacks.size} 个，路径长 ${path.size} 格）`};
+}
+
+function render() {
+  const pz = PUZZLES[cur];
+  const res = checkBoard();
+  const g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const fixed = isFixed(pz, i);
+    d.className = "cell" + (blacks.has(i) ? " black" : (res.path.has(i) ? " path" : "")) + (fixed ? " fixed" : "");
+    if (i === pz.s) d.textContent = "S";
+    else if (i === pz.g) d.textContent = "G";
+    else if (pz.o.includes(i)) d.textContent = "○";
+    else if (pz.x.includes(i)) d.textContent = "×";
+    if (!fixed) d.onclick = () => { if (blacks.has(i)) blacks.delete(i); else blacks.add(i); render(); };
+    g.appendChild(d);
+  }
+  const st = document.getElementById("st");
+  st.textContent = res.msg;
+  st.className = "status " + (res.ok ? "ok" : "warn");
+}
+render();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1232 / 1232，探索 308，真实需求 386）
+## 作品总览（已完成 1248 / 1248，探索 312，真实需求 391）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1243,3 +1243,19 @@
 | P14 | `Tinkerbell Map 二维多项式奇异吸引子交互混沌实验室` | D (非线性动力系统与混沌实验室) | 常规 | V3 | 已完成 | 1 | `tinkerbell-map-chaos-attractor-lab--gem77z2--p14/` |
 | P15 | `熵编码对比：Canonical Huffman vs Fixed-Bit / Shannon-Fano / RLE 探索实验` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `canonical-huffman-vs-fixed-shannon-fano-rle-lab--gem77z2--p15/` |
 | P16 | `Okasaki Banker's Queue 持久化不可变 FIFO 队列引擎` | F (高性能算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `bankers-queue-persistent-fifo-engine--gem77z2--p16/` |
+| P01 | `圆镜焦散线 (Catacaustic of a Circle — 心脏线与肾脏线) 交互光学工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `catacaustic-circle-reflection-studio--gem78a3--p01/` |
+| P02 | `椭圆蒙日圆 / 正交切线轨迹 (Orthoptic / Director Circle) 交互几何工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `orthoptic-ellipse-monge-circle-studio--gem78a3--p02/` |
+| P03 | `Kuroshiro (黑白棋子回路) 4×4 逻辑谜题实验室` | B (组合逻辑谜题与求解验证) | 常规 | V3 | 已完成 | 1 | `kuroshiro-4x4-bw-loop-puzzle-lab--gem78a3--p03/` |
+| P04 | `Nuri-Maze (涂黑迷宫) 4×4 唯一路径逻辑谜题实验室` | B (组合逻辑谜题与求解验证) | 常规 | V3 | 已完成 | 1 | `nuri-maze-4x4-path-wall-puzzle-lab--gem78a3--p04/` |
+| P05 | `Misskey Fediverse 节点 default.yml 配置安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `misskey-yaml-fediverse-sec-auditor--gem78a3--p05/` |
+| P06 | `Frigate 自托管 AI NVR config.yml 安全配置审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `frigate-yaml-nvr-sec-auditor--gem78a3--p06/` |
+| P07 | `Pixelfed 自托管图片联邦平台 .env 安全配置审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `pixelfed-env-fediverse-sec-auditor--gem78a3--p07/` |
+| P08 | `OpenSSH 证书 (PROTOCOL.certkeys) 离线结构解析与安全审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `ssh-cert-openssh-sec-debugger--gem78a3--p08/` |
+| P09 | `Mackey-Glass 时滞微分方程 (DDE) 混沌吸引子与 Lyapunov 实验室` | D (非线性动力学与科学仿真) | 常规 | V3 | 已完成 | 1 | `mackey-glass-delay-chaos-lab--gem78a3--p09/` |
+| P10 | `Matrix Synapse homeserver.yaml 自托管通信安全配置审计器` | C (自托管与DevSecOps配置安全审计) | 需求 | V3 | 已完成 | 1 | `synapse-yaml-matrix-sec-auditor--gem78a3--p10/` |
+| P11 | `等内存基数估计探索实验：Bottom-k (KMV) vs HyperLogLog / Linear Counting / Exact` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `bottomk-kmv-vs-hll-linearcounting-exact-lab--gem78a3--p11/` |
+| P12 | `倒排索引整数压缩探索实验：Simple-8b vs LEB128 Varint / BitPack128 / Raw-32` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `simple8b-vs-varint-bitpacking-raw32-lab--gem78a3--p12/` |
+| P13 | `压缩位图集合交集探索实验：WAH vs RoaringLite / Dense Bitset / Sorted Array` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `wah-bitmap-vs-roaring-dense-set-ops-lab--gem78a3--p13/` |
+| P14 | `Qi (2008) 四翼混沌吸引子 (Four-Wing Chaotic System) 3D 交互仿真实验室` | D (非线性动力学与科学仿真) | 常规 | V3 | 已完成 | 1 | `qi-2008-four-wing-chaos-lab--gem78a3--p14/` |
+| P15 | `块压缩算法探索实验：LZ4-Style Hash-Match vs RLE / Static Huffman / Raw` | E (探索研发与统计基准实验) | 探索 | V3 | 已完成 | 3 | `lz4-vs-rle-huffman-raw-block-comp-lab--gem78a3--p15/` |
+| P16 | `B+ 树 (B+ Tree) 顺序叶链表与范围扫描索引引擎` | F (核心数据结构与存储引擎算法) | 常规 | V3 | 已完成 | 1 | `b-plus-tree-range-index-engine--gem78a3--p16/` |

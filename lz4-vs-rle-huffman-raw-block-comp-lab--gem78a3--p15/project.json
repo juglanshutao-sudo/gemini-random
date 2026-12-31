@@ -1,0 +1,53 @@
+{
+  "slot": "P15",
+  "project_id": "lz4-vs-rle-huffman-raw-block-comp-lab--gem78a3--p15",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "块压缩算法探索实验：LZ4-Style Hash-Match vs RLE / Static Huffman / Raw",
+  "category": "E",
+  "category_name": "探索研发与统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "summary": "12 种子（4001–4012，16KB 块）无损块压缩对比实验。LZ4-Lite 在结构化 JSON 日志上压缩体积比显著低于静态 Huffman（0.1844 vs 0.6155, t=-541.753）且解压更快（0.638ms vs 4.196ms, t=-95.644）；在稀疏传感器零游程上 RLE 体积最小（0.0159）；在随机高熵块上三类压缩器均高于 Raw（1.0079 / 1.9919 / 1.0315 > 1.0），主假设「成立」。",
+  "references": [
+    {
+      "title": "LZ4 Block Format Description — Official Specification",
+      "url": "https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md"
+    },
+    {
+      "title": "Huffman, D. A. (1952) A Method for the Construction of Minimum-Redundancy Codes — Proc. IRE",
+      "url": "https://ieeexplore.ieee.org/document/4051119"
+    },
+    {
+      "title": "Salomon, D. — Data Compression: The Complete Reference (Springer)",
+      "url": "https://link.springer.com/book/10.1007/978-1-84628-603-2"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应三名独立评审意见：(1) 修正 docstring 32KB→16KB；(2) 修复单符号输入 `huffman_compress` 返回值类型契约；(3) 将 `RLE > 1.0` 纳入 `rand_expands` 判定；(4) 对齐 `lz4_lite_compress` 匹配上界 `mlen < 131` 并增加解码偏移越界防护；(5) 补充纯 Python 位串 Huffman 解码上界说明。复跑 12 种子实验并视觉复查图表，维持「成立」。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00"
+}

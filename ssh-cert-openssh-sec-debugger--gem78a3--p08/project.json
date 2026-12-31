@@ -1,0 +1,54 @@
+{
+  "slot": "P08",
+  "project_id": "ssh-cert-openssh-sec-debugger--gem78a3--p08",
+  "batch_id": "20270101-gem-78a3",
+  "tag": "gem78a3",
+  "name": "OpenSSH 证书 (PROTOCOL.certkeys) 离线结构解析与安全审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "100% 浏览器本地离线解码 `ssh-ed25519-cert-v01@openssh.com` 二进制 Wire Format 的交互式安全审计器（SSH-01~SSH-06），覆盖空/特权 Principals、永久/倒置/过长有效期、危险转发 Extensions 与通配 source-address 审计。",
+  "references": [
+    {
+      "title": "OpenSSH PROTOCOL.certkeys Specification",
+      "url": "https://cvsweb.openbsd.org/src/usr.bin/ssh/PROTOCOL.certkeys?rev=HEAD"
+    },
+    {
+      "title": "OpenSSH ssh-keygen(1) Manual — Certificates",
+      "url": "https://man.openbsd.org/ssh-keygen#CERTIFICATES"
+    },
+    {
+      "title": "Smallstep — If you're not using SSH certificates you're doing SSH wrong",
+      "url": "https://smallstep.com/blog/use-ssh-certificates/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表视觉检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审高危安全意见：(1) 新增 `escHtml()` 对全部动态渲染字段（keyId、principals、criticalOptions、extensions、报错信息）严格转义，彻底消除 DOM XSS；(2) `makeReader()` 全面增加 Wire 长度越界与截断保护；(3) 扩展 SSH-04 倒置有效期、SSH-05 `permit-port-forwarding`/`permit-X11-forwarding` 与 SSH-06 通配 `0.0.0.0/0`/`::/0` 检测。Node VM 复验全通过。"
+    }
+  ],
+  "completed_at": "2027-01-01T05:25:00+09:00",
+  "demand_evidence": "企业采用 OpenSSH CA 短生命周期证书替代静态 authorized_keys 时，若签发脚本遗漏 principals（空列表即通配任意系统用户）、设置 forever 有效期或开启 permit-agent-forwarding/permit-port-forwarding，将造成严重横向移动风险。"
+}
