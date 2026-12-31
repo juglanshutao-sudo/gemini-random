@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case S (1994) 极简混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f472b6; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+  #met { font-family: ui-monospace, monospace; font-size: 0.84rem; background: #1e293b; padding: 8px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Sprott Case S (1994) 极简混沌系统相空间实验室</h1>
+<div class="sub">dx/dt = −x − ay, dy/dt = x + z², dz/dt = 1 + x（经典参数 a = 4.00；含实时 Benettin 最大 Lyapunov 指数估算与发散保护）</div>
+<div class="bar">
+  <button onclick="setA(3.80)">a = 3.80</button>
+  <button onclick="setA(4.00)">经典 a = 4.00</button>
+  <button onclick="setA(4.20)">a = 4.20</button>
+  <label>a = <span id="va">4.00</span> <input id="sa" type="range" min="3.60" max="4.40" step="0.05" value="4.00"></label>
+</div>
+<canvas id="cv" width="680" height="460"></canvas>
+<div id="met" style="margin-top:10px;"></div>
+<script>
+function deriv([x, y, z], a) { return [-x - a * y, x + z * z, 1 + x]; }
+function rk4(s, a, dt) {
+  const k1 = deriv(s, a);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), a);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), a);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), a);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sa = document.getElementById('sa'), va = document.getElementById('va'), met = document.getElementById('met');
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = +sa.value; va.textContent = a.toFixed(2);
+  let s = [0.1, 0.1, 0.1], dt = 0.01, diverged = false;
+  for (let i = 0; i < 2000; i++) {
+    s = rk4(s, a, dt);
+    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1]) || !Number.isFinite(s[2]) || Math.hypot(s[0], s[1], s[2]) > 50) {
+      diverged = true;
+      break;
+    }
+  }
+  const eps = 1e-7; let sp = [s[0] + eps, s[1], s[2]], acc = 0, maxR = 0, validSteps = 0;
+  const pts = [];
+  if (!diverged) {
+    for (let i = 0; i < 9000; i++) {
+      s = rk4(s, a, dt); sp = rk4(sp, a, dt);
+      const r = Math.hypot(s[0], s[1], s[2]);
+      if (!Number.isFinite(r) || r > 50) { diverged = true; break; }
+      if (r > maxR) maxR = r;
+      const d = Math.hypot(sp[0] - s[0], sp[1] - s[1], sp[2] - s[2]);
+      if (!Number.isFinite(d) || d <= 0) {
+        sp = [s[0] + eps, s[1], s[2]];
+        continue;
+      }
+      acc += Math.log(d / eps);
+      validSteps++;
+      sp = [s[0] + eps * (sp[0] - s[0]) / d, s[1] + eps * (sp[1] - s[1]) / d, s[2] + eps * (sp[2] - s[2]) / d];
+      pts.push([s[0], s[2]]);
+    }
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (pts.length > 1) {
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 0.9; ctx.beginPath();
+    pts.forEach(([x, z], idx) => {
+      const px = cv.width * 0.55 + x * 62, py = cv.height * 0.55 - z * 75;
+      if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  }
+  if (diverged || validSteps === 0) {
+    met.textContent = `Sprott Case S (a=${a.toFixed(2)}) | 轨线已触发发散保护 (r > 50 或非有限值)，请回调参数至 [3.80, 4.20]`;
+  } else {
+    const lam1 = acc / (validSteps * dt);
+    met.textContent = `Sprott Case S (a=${a.toFixed(2)}) | X–Z 相空间投影 | 估算 λ₁ = ${lam1 >= 0 ? '+' : ''}${lam1.toFixed(4)} | maxR = ${maxR.toFixed(3)}`;
+  }
+}
+sa.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

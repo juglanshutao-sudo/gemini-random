@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trident of Newton 牛顿三叉戟三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trident of Newton 牛顿三叉戟三次曲线交互工作室</h1>
+<div class="sub">隐式三次方程：xy = cx³ + dx² + ex + f ⇔ y = cx² + dx + e + f/x（渐近抛物线 y = cx²+dx+e 与垂直渐近线 x = 0）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.6, 0.0, -1.2, 1.0)">经典三叉戟</button>
+      <button onclick="setPreset(0.5, 0.5, -0.5, -1.2)">反向双支</button>
+      <button onclick="setPreset(0.8, -0.4, 0.2, 0.6)">紧缩抛物渐近</button>
+    </div>
+    <div><label>c (三次项系数) <span id="vc">0.60</span></label><input id="sc" type="range" min="0.2" max="1.2" step="0.05" value="0.6"></div>
+    <div><label>d (二次项系数) <span id="vd">0.00</span></label><input id="sd" type="range" min="-1.0" max="1.0" step="0.05" value="0.0"></div>
+    <div><label>e (一次项系数) <span id="ve">-1.20</span></label><input id="se" type="range" min="-2.0" max="2.0" step="0.1" value="-1.2"></div>
+    <div><label>f (双曲奇异系数) <span id="vf">1.00</span></label><input id="sf" type="range" min="-2.0" max="2.0" step="0.1" value="1.0"></div>
+    <div><label>探针横坐标 x₀ <span id="vx">1.20</span></label><input id="sx" type="range" min="-3.0" max="3.0" step="0.05" value="1.2"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Trident of Newton: F(x,y) = x*y - (c*x^3 + d*x^2 + e*x + f) = 0
+function tridentY(x, c, d, e, f) {
+  return c * x * x + d * x + e + f / x;
+}
+function implicitF(x, y, c, d, e, f) {
+  return x * y - (c * x * x * x + d * x * x + e * x + f);
+}
+function exactCurvature(x, c, d, e, f) {
+  // y' = 2cx + d - f/x^2, y'' = 2c + 2f/x^3
+  const yp = 2 * c * x + d - f / (x * x);
+  const ypp = 2 * c + (2 * f) / (x * x * x);
+  return Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+}
+function numericCurvature(x, c, d, e, f) {
+  const h = 1e-5;
+  const ym = tridentY(x - h, c, d, e, f);
+  const y0 = tridentY(x, c, d, e, f);
+  const yp = tridentY(x + h, c, d, e, f);
+  const d1 = (yp - ym) / (2 * h);
+  const d2 = (yp - 2 * y0 + ym) / (h * h);
+  return Math.abs(d2) / Math.pow(1 + d1 * d1, 1.5);
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sc = document.getElementById('sc'), sd = document.getElementById('sd'), se = document.getElementById('se'), sf = document.getElementById('sf'), sx = document.getElementById('sx');
+const vc = document.getElementById('vc'), vd = document.getElementById('vd'), ve = document.getElementById('ve'), vf = document.getElementById('vf'), vx = document.getElementById('vx'), met = document.getElementById('met');
+function setPreset(c, d, e, f) { sc.value = c; sd.value = d; se.value = e; sf.value = f; draw(); }
+function draw() {
+  const c = +sc.value, d = +sd.value, e = +se.value, f = +sf.value;
+  let x0 = +sx.value; if (Math.abs(x0) < 0.08) x0 = x0 >= 0 ? 0.1 : -0.1;
+  vc.textContent = c.toFixed(2); vd.textContent = d.toFixed(2); ve.textContent = e.toFixed(2); vf.textContent = f.toFixed(2); vx.textContent = x0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 58, cx = W * 0.5, cy = H * 0.55;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  // Axes
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Asymptotic parabola y = c x^2 + d x + e
+  ctx.strokeStyle = '#64748b'; ctx.setLineDash([5, 5]); ctx.beginPath();
+  let started = false;
+  for (let i = -500; i <= 500; i++) {
+    const x = i * 0.012, y = c * x * x + d * x + e;
+    const [px, py] = toPx(x, y);
+    if (py >= -20 && py <= H + 20) { if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); }
+    else started = false;
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+  // Two branches x < 0 and x > 0
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  for (const [lo, hi] of [[-5.5, -0.04], [0.04, 5.5]]) {
+    ctx.beginPath(); started = false;
+    for (let i = 0; i <= 600; i++) {
+      const x = lo + (hi - lo) * i / 600, y = tridentY(x, c, d, e, f);
+      const [px, py] = toPx(x, y);
+      if (py >= -20 && py <= H + 20) { if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py); }
+      else started = false;
+    }
+    ctx.stroke();
+  }
+  const y0 = tridentY(x0, c, d, e, f);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const res = Math.abs(implicitF(x0, y0, c, d, e, f));
+  const ke = exactCurvature(x0, c, d, e, f), kn = numericCurvature(x0, c, d, e, f);
+  met.textContent = `探针 (${x0.toFixed(2)}, ${y0.toFixed(4)})
+隐式残差 |F(x₀,y₀)| = ${res.toExponential(2)}
+解析曲率 κ = ${ke.toFixed(6)}
+数值曲率 κₙ = ${kn.toFixed(6)}
+曲率误差 |κ−κₙ| = ${Math.abs(ke - kn).toExponential(2)}
+渐近抛物线偏离 f/x₀ = ${(f / x0).toFixed(4)}`;
+}
+for (const el of [sc, sd, se, sf, sx]) el.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

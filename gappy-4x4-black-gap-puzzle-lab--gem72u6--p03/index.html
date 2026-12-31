@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Gappy 4×4 间距涂黑逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .grid { display: grid; grid-template-columns: 44px repeat(4, 62px); gap: 4px; background: #1e293b; padding: 12px; border-radius: 10px; }
+  .clue { display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fbbf24; font-size: 1.05rem; }
+  .cell { width: 62px; height: 62px; background: #f8fafc; border-radius: 6px; cursor: pointer; border: 2px solid #475569; }
+  .cell.black { background: #0f172a; border-color: #38bdf8; }
+  .bar { display: flex; gap: 8px; margin: 14px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.9rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Gappy 4×4 间距涂黑逻辑谜题实验室</h1>
+<div class="sub">规则：每行每列恰好涂黑 2 格；行列外侧数字表示该行/列两枚黑格之间相隔的白格数量（0 表示紧邻，2 表示分居两端）。两道内置关卡经 2¹⁶ 全空间穷举均严格唯一解。</div>
+<div class="bar">
+  <button onclick="load(0)">关卡 GP-1</button>
+  <button onclick="load(1)">关卡 GP-2</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="board"></div>
+<div id="status" style="margin-top:12px;"></div>
+<script>
+const PUZZLES = [
+  { name: "GP-1", rg: [1, 0, 1, 0], cg: [0, 2, 0, 0] },
+  { name: "GP-2", rg: [0, 2, 0, 0], cg: [1, 0, 1, 0] },
+];
+let cur = 0, state = Array(16).fill(0);
+function checkBoard(st, p) {
+  for (let r = 0; r < 4; r++) {
+    const cols = [];
+    for (let c = 0; c < 4; c++) if (st[r * 4 + c]) cols.push(c);
+    if (cols.length !== 2) return `第 ${r + 1} 行黑格数=${cols.length} (需为 2)`;
+    if (cols[1] - cols[0] - 1 !== p.rg[r]) return `第 ${r + 1} 行间距=${cols[1] - cols[0] - 1} (需为 ${p.rg[r]})`;
+  }
+  for (let c = 0; c < 4; c++) {
+    const rows = [];
+    for (let r = 0; r < 4; r++) if (st[r * 4 + c]) rows.push(r);
+    if (rows.length !== 2) return `第 ${c + 1} 列黑格数=${rows.length} (需为 2)`;
+    if (rows[1] - rows[0] - 1 !== p.cg[c]) return `第 ${c + 1} 列间距=${rows[1] - rows[0] - 1} (需为 ${p.cg[c]})`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], bd = document.getElementById("board");
+  bd.innerHTML = "";
+  const corner = document.createElement("div"); corner.className = "clue"; corner.textContent = p.name; bd.appendChild(corner);
+  for (let c = 0; c < 4; c++) { const d = document.createElement("div"); d.className = "clue"; d.textContent = p.cg[c]; bd.appendChild(d); }
+  for (let r = 0; r < 4; r++) {
+    const rc = document.createElement("div"); rc.className = "clue"; rc.textContent = p.rg[r]; bd.appendChild(rc);
+    for (let c = 0; c < 4; c++) {
+      const idx = r * 4 + c, cell = document.createElement("div");
+      cell.className = "cell" + (state[idx] ? " black" : "");
+      cell.onclick = () => { state[idx] ^= 1; render(); };
+      bd.appendChild(cell);
+    }
+  }
+  const msg = checkBoard(state, p);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ 恭喜通关 ${p.name}（唯一解）` : `校验中：${msg}`;
+}
+function load(i) { cur = i; state = Array(16).fill(0); render(); }
+function resetBoard() { state = Array(16).fill(0); render(); }
+load(0);
+</script>
+</body>
+</html>

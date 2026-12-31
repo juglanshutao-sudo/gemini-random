@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case O (1994) 极简混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+  #met { font-family: ui-monospace, monospace; font-size: 0.84rem; background: #1e293b; padding: 8px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Sprott Case O (1994) 极简混沌系统相空间实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = x − z, dz/dt = x + xz + ay（经典参数 a = 2.70；含实时 Benettin 最大 Lyapunov 指数估算）</div>
+<div class="bar">
+  <button onclick="setA(2.65)">a = 2.65</button>
+  <button onclick="setA(2.68)">a = 2.68</button>
+  <button onclick="setA(2.70)">经典 a = 2.70</button>
+  <label>a = <span id="va">2.70</span> <input id="sa" type="range" min="2.64" max="2.72" step="0.01" value="2.70"></label>
+</div>
+<canvas id="cv" width="680" height="460"></canvas>
+<div id="met" style="margin-top:10px;"></div>
+<script>
+function deriv([x, y, z], a) { return [y, x - z, x + x * z + a * y]; }
+function rk4(s, a, dt) {
+  const k1 = deriv(s, a);
+  const k2 = deriv(s.map((v, i) => v + 0.5 * dt * k1[i]), a);
+  const k3 = deriv(s.map((v, i) => v + 0.5 * dt * k2[i]), a);
+  const k4 = deriv(s.map((v, i) => v + dt * k3[i]), a);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sa = document.getElementById('sa'), va = document.getElementById('va'), met = document.getElementById('met');
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = +sa.value; va.textContent = a.toFixed(2);
+  let s = [0.1, 0.1, 0.1], dt = 0.01, diverged = false;
+  for (let i = 0; i < 2000; i++) {
+    s = rk4(s, a, dt);
+    if (!Number.isFinite(s[0]) || Math.hypot(s[0], s[1], s[2]) > 50) { diverged = true; break; }
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (diverged) {
+    met.textContent = `Sprott Case O (a=${a.toFixed(2)}) | 轨迹发散（超出有界吸引盆）`;
+    return;
+  }
+  const eps = 1e-7; let sp = [s[0] + eps, s[1], s[2]], acc = 0, maxR = 0, steps = 0;
+  const pts = [];
+  for (let i = 0; i < 9000; i++) {
+    s = rk4(s, a, dt); sp = rk4(sp, a, dt);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(r) || r > 50) { diverged = true; break; }
+    if (r > maxR) maxR = r;
+    const d = Math.hypot(sp[0] - s[0], sp[1] - s[1], sp[2] - s[2]);
+    if (!Number.isFinite(d) || d <= 0) { diverged = true; break; }
+    acc += Math.log(d / eps);
+    sp = [s[0] + eps * (sp[0] - s[0]) / d, s[1] + eps * (sp[1] - s[1]) / d, s[2] + eps * (sp[2] - s[2]) / d];
+    pts.push([s[0], s[2]]);
+    steps++;
+  }
+  const lam1 = steps > 0 ? acc / (steps * dt) : 0;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 0.9; ctx.beginPath();
+  pts.forEach(([x, z], idx) => {
+    const px = cv.width * 0.5 + x * 95, py = cv.height * 0.55 - z * 75;
+    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  met.textContent = diverged
+    ? `Sprott Case O (a=${a.toFixed(2)}) | 轨迹发散（已安全截断于 ${steps} 步）`
+    : `Sprott Case O (a=${a.toFixed(2)}) | X–Z 相空间投影 | 估算 λ₁ = ${lam1 >= 0 ? '+' : ''}${lam1.toFixed(4)} | maxR = ${maxR.toFixed(3)}`;
+}
+sa.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

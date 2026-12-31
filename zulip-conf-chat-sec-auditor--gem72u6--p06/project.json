@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "zulip-conf-chat-sec-auditor--gem72u6--p06",
+  "batch_id": "20261231-gem-72u6",
+  "name": "Zulip 自托管团队聊天 (settings.py / zulip.conf) AST 离线安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议离线安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_zulip.py",
+  "summary": "基于 Python AST 与 INI 解析的零代码执行 Zulip 安全审计工具，静态检测 DEBUG=True、ALLOWED_HOSTS 通配符、DevAuthBackend（含 += 增量赋值）、弱 SECRET_KEY、明文 EXTERNAL_HOST、SMTP TLS/SSL 缺失、远程 PostgreSQL SSL、开放组织注册与限流/2FA 关闭。",
+  "references": [
+    {
+      "title": "Zulip Docs — Production Settings & Security",
+      "url": "https://zulip.readthedocs.io/en/latest/production/settings.html"
+    },
+    {
+      "title": "Django Deployment Checklist — Security Settings",
+      "url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+    },
+    {
+      "title": "Python Standard Library — ast (Abstract Syntax Trees)",
+      "url": "https://docs.python.org/3/library/ast.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,136 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_FIXES：指出仅遍历顶层 Assign 会漏检 AnnAssign/AugAssign（如 AUTHENTICATION_BACKENDS += (...)）、EMAIL_USE_TLS 省略时未按 Django 默认 False 告警、协议与主机名判断未做大小写归一化及主程序缺少解析异常捕获。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改用 ast.walk 支持 Assign/AnnAssign/AugAssign 及表达式字符串回退检测 DevAuthBackend，修正 ZUL-006 对省略 TLS 的告警逻辑，统一大小写/IPv6 处理并增加解析异常退出码 2，自测全通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Zulip 生产部署运维中，管理员常在 /etc/zulip/settings.py 调试后遗留 DevAuthBackend 或遗漏 EMAIL_USE_TLS（Django 默认 False），引发无密码登录或明文邮件凭证泄露。"
+}

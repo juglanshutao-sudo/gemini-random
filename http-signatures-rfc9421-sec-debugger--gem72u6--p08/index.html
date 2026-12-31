@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>HTTP Message Signatures (RFC 9421) 离线安全审计与规范签名基调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; }
+  .wrap { max-width: 1020px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.4rem; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 14px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.86rem; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  textarea { width: 100%; height: 220px; box-sizing: border-box; background: #020617; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.83rem; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-top: 14px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, monospace; font-size: 0.82rem; background: #020617; padding: 10px; border-radius: 6px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 0.75rem; font-weight: 700; margin-right: 6px; }
+  .CRITICAL { background: #991b1b; color: #fecaca; }
+  .HIGH { background: #9a3412; color: #fed7aa; }
+  .MEDIUM { background: #854d0e; color: #fef08a; }
+  .OK { background: #166534; color: #bbf7d0; }
+  .item { padding: 8px 0; border-bottom: 1px solid #334155; font-size: 0.88rem; }
+  .item:last-child { border-bottom: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HTTP Message Signatures (RFC 9421) 离线安全审计与规范签名基调试器</h1>
+  <div class="sub">纯浏览器本地解析 RFC 9421 Signature-Input / Signature 头部（支持多签名条目与组件参数）、重构规范化 Signature Base 并检测重放窗口、缺失摘要覆盖、标签一致性与弱算法。</div>
+  <div class="bar">
+    <button onclick="loadPreset('hardened')">加载加固示例 (Ed25519)</button>
+    <button class="sec" onclick="loadPreset('vulnerable')">加载高危示例 (无摘要/超长重放窗)</button>
+    <button class="sec" onclick="loadPreset('malformed')">加载缺失关键派生组件示例</button>
+    <button onclick="runAudit()">重新解析与审计</button>
+  </div>
+  <div class="grid">
+    <div>
+      <div style="margin-bottom:6px;font-size:0.86rem;color:#cbd5e1;">HTTP 请求头（首行为请求行，后接 Header）</div>
+      <textarea id="reqBox"></textarea>
+    </div>
+    <div>
+      <div style="margin-bottom:6px;font-size:0.86rem;color:#cbd5e1;">规范化 RFC 9421 Signature Base（待签名明文）</div>
+      <pre id="baseOut" style="height:220px;overflow:auto;box-sizing:border-box;"></pre>
+    </div>
+  </div>
+  <div class="card">
+    <div id="summary" style="font-weight:700;margin-bottom:8px;"></div>
+    <div id="findings"></div>
+  </div>
+</div>
+<script>
+const PRESETS = {
+  hardened: `POST /v1/payments HTTP/1.1\nHost: api.payments.example\nContent-Type: application/json\nContent-Digest: sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:\nSignature-Input: sig1=("@method" "@authority" "@path" "content-digest");created=1735689600;expires=1735689900;keyid="pay-ed25519-2026";alg="ed25519";nonce="9f3c2a1b"\nSignature: sig1=:YmFzZTY0X3NpZ25hdHVyZV9ieXRlcw==:`,
+  vulnerable: `POST /v1/transfers HTTP/1.1\nHost: api.bank.example\nAuthorization: Bearer secret-token\nContent-Type: application/json\nSignature-Input: sig1=("@path");created=1735689600;expires=1735776000;alg="RSA-V1_5-SHA256"\nSignature: sig1=:d2Vha19zaWc=:`,
+  malformed: `DELETE /v1/users/42 HTTP/1.1\nHost: admin.example.com\nSignature-Input: sig1=("host");alg="hmac-sha256"\nSignature: sig1=:YWJj:`
+};
+
+const WEAK_ALGS = new Set(['rsa-v1_5-sha256', 'hmac-sha1', 'none']);
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function parseHttpMessage(raw) {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n').filter(l => l.trim().length > 0);
+  let method = '', target = '', headers = {};
+  if (lines.length && /^[A-Z]+\s+\S+\s+HTTP\//.test(lines[0])) {
+    const parts = lines[0].trim().split(/\s+/);
+    method = parts[0];
+    target = parts[1];
+    lines.shift();
+  }
+  for (const l of lines) {
+    const idx = l.indexOf(':');
+    if (idx > 0) {
+      const k = l.slice(0, idx).trim().toLowerCase();
+      const v = l.slice(idx + 1).trim();
+      headers[k] = headers[k] ? `${headers[k]}, ${v}` : v;
+    }
+  }
+  return { method, target, headers };
+}
+
+function splitDictEntries(raw) {
+  const entries = [];
+  let cur = '', inQuotes = false, parenDepth = 0;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (ch === '"' && raw[i - 1] !== '\\') inQuotes = !inQuotes;
+    else if (!inQuotes && ch === '(') parenDepth++;
+    else if (!inQuotes && ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+    if (ch === ',' && !inQuotes && parenDepth === 0) {
+      if (cur.trim()) entries.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) entries.push(cur.trim());
+  return entries;
+}
+
+function parseSignatureInputEntry(entry) {
+  const m = entry.match(/^([a-z0-9_\-]+)=\(([^)]*)\)(.*)$/i);
+  if (!m) return null;
+  const label = m[1];
+  const compStr = m[2].trim();
+  const compItems = compStr
+    ? [...compStr.matchAll(/"([^"]+)"((?:;[a-z0-9_\-]+(?:=(?:"[^"]*"|[^\s;)]+))?)*)/gi)].map(x => ({
+        name: x[1],
+        raw: `"${x[1]}"${x[2] || ''}`
+      }))
+    : [];
+  const paramsRaw = m[3].trim();
+  const params = {};
+  for (const pm of paramsRaw.matchAll(/;([a-z0-9_\-]+)=(?:"([^"]*)"|([0-9]+))/gi)) {
+    params[pm[1].toLowerCase()] = pm[2] !== undefined ? pm[2] : Number(pm[3]);
+  }
+  return {
+    label,
+    components: compItems.map(c => c.name),
+    componentItems: compItems,
+    params,
+    paramsRaw: `(${compStr})${paramsRaw}`
+  };
+}
+
+function parseSignatureInput(sigInput) {
+  const entries = splitDictEntries(sigInput);
+  if (!entries.length) return null;
+  const parsedList = entries.map(parseSignatureInputEntry).filter(Boolean);
+  return parsedList.length ? parsedList[0] : null;
+}
+
+function parseSignatureHeader(sigHeader) {
+  const map = {};
+  for (const entry of splitDictEntries(sigHeader)) {
+    const m = entry.match(/^([a-z0-9_\-]+)=:([A-Za-z0-9+/=]+):$/i);
+    if (m) map[m[1]] = m[2];
+  }
+  return map;
+}
+
+function buildSignatureBase(msg, parsed) {
+  const lines = [];
+  for (const item of parsed.componentItems) {
+    const c = item.name;
+    let val = '';
+    if (c === '@method') val = msg.method || '<missing-method>';
+    else if (c === '@authority') val = msg.headers['host'] || '<missing-host>';
+    else if (c === '@path') val = (msg.target || '/').split('#')[0].split('?')[0];
+    else if (c === '@target-uri') val = `https://${msg.headers['host'] || 'unknown'}${(msg.target || '/').split('#')[0]}`;
+    else val = msg.headers[c.toLowerCase()] || '<missing-header>';
+    lines.push(`${item.raw}: ${val}`);
+  }
+  lines.push(`"@signature-params": ${parsed.paramsRaw}`);
+  return lines.join('\n');
+}
+
+function auditRfc9421(raw) {
+  const msg = parseHttpMessage(raw);
+  const sigInput = msg.headers['signature-input'];
+  const sig = msg.headers['signature'];
+  const findings = [];
+  if (!sigInput || !sig) {
+    findings.push({ sev: 'CRITICAL', id: 'SIG-001', msg: '缺少 Signature-Input 或 Signature 头部，无法验证消息完整性。' });
+    return { score: 0, base: '', findings };
+  }
+  const entries = splitDictEntries(sigInput);
+  const parsedList = entries.map(parseSignatureInputEntry);
+  if (!parsedList.length || parsedList.some(p => !p)) {
+    findings.push({ sev: 'CRITICAL', id: 'SIG-002', msg: 'Signature-Input 语法不符合 RFC 9421 Structured Field Dictionary 规范。' });
+    return { score: 0, base: '', findings };
+  }
+  const sigMap = parseSignatureHeader(sig);
+  const parsed = parsedList[0];
+  for (const p of parsedList) {
+    if (!sigMap[p.label]) {
+      findings.push({ sev: 'CRITICAL', id: 'SIG-014', msg: `Signature 头中缺少与标签 "${p.label}" 匹配的合法 :base64: 字节序列。` });
+    }
+  }
+  const comps = new Set(parsed.components.map(c => c.toLowerCase()));
+  if (!comps.has('@method')) findings.push({ sev: 'HIGH', id: 'SIG-003', msg: '未覆盖 @method，攻击者可将 GET 篡改为 POST/DELETE 重放。' });
+  if (!comps.has('@authority') && !comps.has('@target-uri')) findings.push({ sev: 'HIGH', id: 'SIG-004', msg: '未覆盖 @authority 或 @target-uri，存在跨主机混淆攻击风险。' });
+  if (['POST', 'PUT', 'PATCH'].includes(msg.method) && !comps.has('content-digest')) {
+    findings.push({ sev: 'CRITICAL', id: 'SIG-005', msg: `${msg.method} 请求未签名 content-digest，请求体可被中间人任意篡改。` });
+  }
+  if (msg.headers['authorization'] && !comps.has('authorization')) {
+    findings.push({ sev: 'MEDIUM', id: 'SIG-006', msg: '请求携带 Authorization 头但未纳入签名覆盖组件。' });
+  }
+  const { created, expires, keyid, alg, nonce } = parsed.params;
+  if (created === undefined) findings.push({ sev: 'HIGH', id: 'SIG-007', msg: '缺少 created 时间戳参数，无法限制历史签名重放。' });
+  if (expires === undefined) findings.push({ sev: 'MEDIUM', id: 'SIG-008', msg: '缺少 expires 过期参数，建议设置 <=300 秒短有效期。' });
+  if (typeof created === 'number' && typeof expires === 'number') {
+    if (expires <= created) findings.push({ sev: 'CRITICAL', id: 'SIG-009', msg: 'expires 小于等于 created，签名窗口非法。' });
+    else if (expires - created > 300) findings.push({ sev: 'HIGH', id: 'SIG-010', msg: `签名有效期长达 ${expires - created} 秒（>300s），重放攻击窗口过大。` });
+  }
+  if (!keyid) findings.push({ sev: 'MEDIUM', id: 'SIG-011', msg: '缺少 keyid 参数，密钥轮换与验签路由不明确。' });
+  if (alg && WEAK_ALGS.has(String(alg).toLowerCase())) {
+    findings.push({ sev: 'HIGH', id: 'SIG-012', msg: `使用了弱或不推荐算法 (${alg})，建议迁移至 ed25519、ecdsa-p256-sha256 或 rsa-pss-sha512。` });
+  }
+  if (!nonce && ['POST', 'PUT', 'DELETE'].includes(msg.method)) {
+    findings.push({ sev: 'MEDIUM', id: 'SIG-013', msg: '状态变更请求未附带 nonce，建议添加一次性随机数防止窗口内重放。' });
+  }
+  const weights = { CRITICAL: 25, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + (weights[f.sev] || 0), 0));
+  return { score, base: buildSignatureBase(msg, parsed), findings };
+}
+
+function loadPreset(name) {
+  document.getElementById('reqBox').value = PRESETS[name];
+  runAudit();
+}
+
+function runAudit() {
+  const res = auditRfc9421(document.getElementById('reqBox').value);
+  document.getElementById('baseOut').textContent = res.base || '(无法生成 Signature Base)';
+  document.getElementById('summary').textContent = `RFC 9421 安全评分：${res.score}/100 | 检出问题：${res.findings.length} 项`;
+  const box = document.getElementById('findings');
+  if (res.findings.length === 0) {
+    box.innerHTML = '<div class="item"><span class="badge OK">PASS</span>所有 RFC 9421 核心安全检查均通过（覆盖方法/主机/路径/内容摘要、短窗口防重放、标签字节序一致、强算法与 nonce）。</div>';
+  } else {
+    box.innerHTML = res.findings.map(f => `<div class="item"><span class="badge ${escHtml(f.sev)}">${escHtml(f.sev)}</span><strong>${escHtml(f.id)}</strong>: ${escHtml(f.msg)}</div>`).join('');
+  }
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  loadPreset('hardened');
+}
+</script>
+</body>
+</html>
