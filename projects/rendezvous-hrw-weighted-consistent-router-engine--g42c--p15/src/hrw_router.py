@@ -28,9 +28,9 @@ class WeightedHRWRouter:
     def _score(key: str, node_id: str, weight: float) -> float:
         payload = node_id.encode("utf-8") + b"\x00" + key.encode("utf-8")
         digest = hashlib.blake2b(payload, digest_size=8).digest()
-        u = struct.unpack(">Q", digest)[0] / float(1 << 64)
-        # Exponential order statistic: -weight / ln(u) preserves exact proportionality
-        u = max(u, 1e-18)
+        # 53-bit strictly-open uniform u in (0, 1): prevents u == 0.0 and u == 1.0 (ZeroDivisionError)
+        val53 = struct.unpack(">Q", digest)[0] >> 11
+        u = (val53 + 0.5) / float(1 << 53)
         return -weight / math.log(u)
 
     def route(self, key: str, k: int = 1) -> list[str]:

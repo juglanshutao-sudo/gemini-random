@@ -1,3 +1,6 @@
+import random
+from dataclasses import dataclass
+
 ENGLISH_MASK = [
     "  OOO  ",
     "  OOO  ",
@@ -7,6 +10,13 @@ ENGLISH_MASK = [
     "  OOO  ",
     "  OOO  ",
 ]
+
+
+@dataclass
+class SearchResult:
+    solution: list | None
+    nodes: int
+    truncated: bool
 
 
 def parse_board(lines: list[str]) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
@@ -32,28 +42,41 @@ def legal_moves(valid: set[tuple[int, int]], pegs: set[tuple[int, int]]) -> list
     return moves
 
 
-def solve_peg_solitaire(valid: set[tuple[int, int]], start_pegs: set[tuple[int, int]], target_pegs: int = 1, max_nodes: int = 50000):
-    """DFS backtracking solver with transposition-table memoization."""
-    visited: set[frozenset[tuple[int, int]]] = set()
+def solve_peg_solitaire_detailed(
+    valid: set[tuple[int, int]],
+    start_pegs: set[tuple[int, int]],
+    target_pegs: int = 1,
+    max_nodes: int = 50000,
+) -> SearchResult:
+    """DFS backtracking solver with incremental 64-bit Zobrist transposition hashing."""
+    rng = random.Random(20270101)
+    zobrist = {cell: rng.getrandbits(64) for cell in sorted(valid)}
+    visited: set[int] = set()
     nodes = 0
+    truncated = False
 
-    def dfs(pegs: set[tuple[int, int]], path: list):
-        nonlocal nodes
+    h0 = 0
+    for p in start_pegs:
+        h0 ^= zobrist[p]
+
+    def dfs(pegs: set[tuple[int, int]], h: int, path: list):
+        nonlocal nodes, truncated
         if len(pegs) <= target_pegs:
             return path
         if nodes >= max_nodes:
+            truncated = True
             return None
-        key = frozenset(pegs)
-        if key in visited:
+        if h in visited:
             return None
-        visited.add(key)
+        visited.add(h)
         nodes += 1
         for mv in legal_moves(valid, pegs):
             src, mid, dst = mv
             pegs.remove(src)
             pegs.remove(mid)
             pegs.add(dst)
-            res = dfs(pegs, path + [mv])
+            nh = h ^ zobrist[src] ^ zobrist[mid] ^ zobrist[dst]
+            res = dfs(pegs, nh, path + [mv])
             if res is not None:
                 return res
             pegs.remove(dst)
@@ -61,4 +84,9 @@ def solve_peg_solitaire(valid: set[tuple[int, int]], start_pegs: set[tuple[int, 
             pegs.add(src)
         return None
 
-    return dfs(set(start_pegs), [])
+    sol = dfs(set(start_pegs), h0, [])
+    return SearchResult(solution=sol, nodes=nodes, truncated=truncated)
+
+
+def solve_peg_solitaire(valid: set[tuple[int, int]], start_pegs: set[tuple[int, int]], target_pegs: int = 1, max_nodes: int = 50000):
+    return solve_peg_solitaire_detailed(valid, start_pegs, target_pegs=target_pegs, max_nodes=max_nodes).solution

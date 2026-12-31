@@ -1,47 +1,61 @@
 import math
-import numpy as np
 
 
-def potential_and_field(x: float, y: float, charges: list[tuple[float, float, float]], eps: float = 1e-4) -> tuple[float, float, float]:
-    """Compute electrostatic potential V and field (Ex, Ey) for point charges (cx, cy, q)."""
-    if not charges:
-        return 0.0, 0.0, 0.0
+def electric_potential(charges: list[tuple[float, float, float]], x: float, y: float, eps: float = 0.05) -> float:
+    if eps <= 0.0 or not math.isfinite(eps):
+        raise ValueError("eps must be finite and > 0")
     v = 0.0
+    for cx, cy, q in charges:
+        r = math.hypot(x - cx, y - cy)
+        v += q / math.sqrt(r * r + eps * eps)
+    return v
+
+
+def electric_field(charges: list[tuple[float, float, float]], x: float, y: float, eps: float = 0.05) -> tuple[float, float]:
+    if eps <= 0.0 or not math.isfinite(eps):
+        raise ValueError("eps must be finite and > 0")
     ex = 0.0
     ey = 0.0
     for cx, cy, q in charges:
         dx = x - cx
         dy = y - cy
-        r2 = dx * dx + dy * dy + eps
-        r = math.sqrt(r2)
-        v += q / r
-        inv_r3 = q / (r2 * r)
+        r2 = dx * dx + dy * dy + eps * eps
+        inv_r3 = q / (r2 * math.sqrt(r2))
         ex += dx * inv_r3
         ey += dy * inv_r3
-    return v, ex, ey
+    return ex, ey
 
 
-def trace_streamline(x0: float, y0: float, charges: list[tuple[float, float, float]], step: float = 0.05, max_steps: int = 200, direction: int = 1) -> list[tuple[float, float]]:
-    """RK2 midpoint streamline integration along unit E-field."""
-    pts = [(float(x0), float(y0))]
-    x, y = float(x0), float(y0)
-    sgn = 1.0 if direction >= 0 else -1.0
+def trace_streamline(
+    charges: list[tuple[float, float, float]],
+    x0: float,
+    y0: float,
+    step: float = 0.05,
+    max_steps: int = 120,
+    direction: float = 1.0,
+    eps: float = 0.05,
+    bound: float = 10.0,
+) -> list[tuple[float, float]]:
+    if eps <= 0.0 or step <= 0.0 or max_steps < 0:
+        raise ValueError("eps > 0, step > 0, and max_steps >= 0 required")
+    pts = [(x0, y0)]
+    x, y = x0, y0
     for _ in range(max_steps):
-        _, ex, ey = potential_and_field(x, y, charges)
+        ex, ey = electric_field(charges, x, y, eps=eps)
         mag = math.hypot(ex, ey)
-        if mag < 1e-8:
+        if mag < 1e-9:
             break
-        mx = x + 0.5 * step * sgn * (ex / mag)
-        my = y + 0.5 * step * sgn * (ey / mag)
-        _, ex2, ey2 = potential_and_field(mx, my, charges)
+        dx1 = direction * step * ex / mag
+        dy1 = direction * step * ey / mag
+        ex2, ey2 = electric_field(charges, x + 0.5 * dx1, y + 0.5 * dy1, eps=eps)
         mag2 = math.hypot(ex2, ey2)
-        if mag2 < 1e-8:
+        if mag2 < 1e-9:
             break
-        x += step * sgn * (ex2 / mag2)
-        y += step * sgn * (ey2 / mag2)
+        x += direction * step * ex2 / mag2
+        y += direction * step * ey2 / mag2
+        if abs(x) > bound or abs(y) > bound:
+            break
         pts.append((x, y))
-        if abs(x) > 5.0 or abs(y) > 5.0:
-            break
-        if any(math.hypot(x - cx, y - cy) < 0.08 for cx, cy, _ in charges):
+        if any(math.hypot(x - cx, y - cy) < max(eps, 0.08) for cx, cy, _ in charges):
             break
     return pts

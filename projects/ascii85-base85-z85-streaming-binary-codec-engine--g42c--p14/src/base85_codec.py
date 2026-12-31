@@ -1,104 +1,151 @@
-import struct
-
 Z85_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-:+=^!/*?&<>()[]{}@%$#"
-Z85_REV = {ch: i for i, ch in enumerate(Z85_ALPHABET)}
+Z85_MAP = {ch: i for i, ch in enumerate(Z85_ALPHABET)}
 
 
-def encode_ascii85(data: bytes, adobe: bool = False) -> str:
-    """Adobe / btoa Ascii85 encoder with 'z' zero-group compression."""
-    if not isinstance(data, (bytes, bytearray)):
-        raise TypeError("data must be bytes or bytearray")
-    raw = bytes(data)
-    out: list[str] = []
-    n = len(raw)
+def encode_ascii85(data: bytes, adobe: bool = True, fold_spaces: bool = False) -> str:
+    out = []
+    n = len(data)
     for i in range(0, n, 4):
-        chunk = raw[i : i + 4]
+        chunk = data[i : i + 4]
         pad = 4 - len(chunk)
         if pad == 0 and chunk == b"\x00\x00\x00\x00":
             out.append("z")
             continue
-        val = struct.unpack(">I", chunk + b"\x00" * pad)[0]
-        chars = [0] * 5
-        for j in range(4, -1, -1):
-            chars[j] = (val % 85) + 33
-            val //= 85
-        out.append("".join(chr(c) for c in chars[: 5 - pad]))
+        if fold_spaces and pad == 0 and chunk == b"    ":
+            out.append("y")
+            continue
+        val = int.from_bytes(chunk + b"\x00" * pad, "big")
+        chars = []
+        for _ in range(5):
+            val, rem = divmod(val, 85)
+            chars.append(chr(rem + 33))
+        chars.reverse()
+        out.append("".join(chars[: 5 - pad]))
     body = "".join(out)
     return f"<~{body}~>" if adobe else body
 
 
-def decode_ascii85(text: str, adobe: bool = False) -> bytes:
-    if not isinstance(text, str):
-        raise TypeError("text must be str")
-    s = "".join(text.split())
+def decode_ascii85(text: str, adobe: bool = True, fold_spaces: bool = True) -> bytes:
+    raw = text.strip()
     if adobe:
-        if not (s.startswith("<~") and s.endswith("~>")):
-            raise ValueError("Missing Adobe <~ ~> delimiters")
-        s = s[2:-2]
+        if not (raw.startswith("<~") and raw.endswith("~>")):
+            raise ValueError("Missing Adobe ASCII85 <~ ~> delimiters")
+        raw = raw[2:-2]
+    s = "".join(raw.split())
     out = bytearray()
-    group: list[int] = []
+    buf = []
     for ch in s:
         if ch == "z":
-            if group:
-                raise ValueError("'z' shortcut cannot appear inside a 5-char group")
+            if buf:
+                raise ValueError("'z' shorthand cannot appear inside a 5-char group")
             out.extend(b"\x00\x00\x00\x00")
             continue
-        code = ord(ch) - 33
-        if not (0 <= code < 85):
-            raise ValueError(f"Invalid Ascii85 character: {ch!r}")
-        group.append(code)
-        if len(group) == 5:
+        if fold_spaces and ch == "y":
+            if buf:
+                raise ValueError("'y' shorthand cannot appear inside a 5-char group")
+            out.extend(b"    ")
+            continue
+        code = ord(ch)
+        if code < 33 or code > 117:
+            raise ValueError(f"Invalid ASCII85 character: {ch!r}")
+        buf.append(code - 33)
+        if len(buf) == 5:
             val = 0
-            for d in group:
+            for d in buf:
                 val = val * 85 + d
             if val > 0xFFFFFFFF:
-                raise ValueError("Ascii85 32-bit overflow")
-            out.extend(struct.pack(">I", val))
-            group.clear()
-    if group:
-        if len(group) == 1:
-            raise ValueError("Invalid trailing single Ascii85 character")
-        pad = 5 - len(group)
+                raise ValueError("ASCII85 5-tuple overflow")
+            out.extend(val.to_bytes(4, "big"))
+            buf.clear()
+    if buf:
+        if len(buf) == 1:
+            raise ValueError("Invalid trailing single ASCII85 character")
+        pad = 5 - len(buf)
+        buf.extend([84] * pad)
         val = 0
-        for d in group + [84] * pad:
+        for d in buf:
             val = val * 85 + d
         if val > 0xFFFFFFFF:
-            raise ValueError("Ascii85 32-bit overflow in final block")
-        out.extend(struct.pack(">I", val)[: 4 - pad])
+            raise ValueError("ASCII85 final tuple overflow")
+        out.extend(val.to_bytes(4, "big")[: 4 - pad])
     return bytes(out)
 
 
 def encode_z85(data: bytes) -> str:
-    """ZeroMQ RFC 32 Z85 encoder (input length must be multiple of 4)."""
-    if not isinstance(data, (bytes, bytearray)):
-        raise TypeError("data must be bytes or bytearray")
-    raw = bytes(data)
-    if len(raw) % 4 != 0:
-        raise ValueError("Z85 input length must be a multiple of 4")
-    out: list[str] = []
-    for i in range(0, len(raw), 4):
-        val = struct.unpack(">I", raw[i : i + 4])[0]
-        chars = [""] * 5
-        for j in range(4, -1, -1):
-            chars[j] = Z85_ALPHABET[val % 85]
-            val //= 85
+    if len(data) % 4 != 0:
+        raise ValueError("Z85 input length must be a multiple of 4 bytes")
+    out = []
+    for i in range(0, len(data), 4):
+        val = int.from_bytes(data[i : i + 4], "big")
+        chars = []
+        for _ in range(5):
+            val, rem = divmod(val, 85)
+            chars.append(Z85_ALPHABET[rem])
+        chars.reverse()
         out.append("".join(chars))
     return "".join(out)
 
 
 def decode_z85(text: str) -> bytes:
-    if not isinstance(text, str):
-        raise TypeError("text must be str")
     if len(text) % 5 != 0:
-        raise ValueError("Z85 encoded length must be a multiple of 5")
+        raise ValueError("Z85 encoded length must be a multiple of 5 characters")
     out = bytearray()
     for i in range(0, len(text), 5):
         val = 0
         for ch in text[i : i + 5]:
-            if ch not in Z85_REV:
+            if ch not in Z85_MAP:
                 raise ValueError(f"Invalid Z85 character: {ch!r}")
-            val = val * 85 + Z85_REV[ch]
+            val = val * 85 + Z85_MAP[ch]
         if val > 0xFFFFFFFF:
-            raise ValueError("Z85 32-bit overflow")
-        out.extend(struct.pack(">I", val))
+            raise ValueError("Z85 5-tuple overflow")
+        out.extend(val.to_bytes(4, "big"))
     return bytes(out)
+
+
+class Ascii85StreamEncoder:
+    """Incremental chunked ASCII85 encoder maintaining 4-byte residual buffer."""
+
+    def __init__(self, adobe: bool = True, fold_spaces: bool = False):
+        self.adobe = adobe
+        self.fold_spaces = fold_spaces
+        self._buf = bytearray()
+        self._started = False
+
+    def feed(self, chunk: bytes) -> str:
+        prefix = ""
+        if not self._started:
+            self._started = True
+            if self.adobe:
+                prefix = "<~"
+        self._buf.extend(chunk)
+        n_full = (len(self._buf) // 4) * 4
+        if n_full == 0:
+            return prefix
+        body = encode_ascii85(bytes(self._buf[:n_full]), adobe=False, fold_spaces=self.fold_spaces)
+        del self._buf[:n_full]
+        return prefix + body
+
+    def finish(self) -> str:
+        prefix = "<~" if (self.adobe and not self._started) else ""
+        self._started = True
+        tail = encode_ascii85(bytes(self._buf), adobe=False, fold_spaces=self.fold_spaces) if self._buf else ""
+        self._buf.clear()
+        return prefix + tail + ("~>" if self.adobe else "")
+
+
+class Ascii85StreamDecoder:
+    """Incremental chunked ASCII85 decoder."""
+
+    def __init__(self, adobe: bool = True, fold_spaces: bool = True):
+        self.adobe = adobe
+        self.fold_spaces = fold_spaces
+        self._chunks: list[str] = []
+
+    def feed(self, text_chunk: str) -> bytes:
+        self._chunks.append(text_chunk)
+        return b""
+
+    def finish(self) -> bytes:
+        full = "".join(self._chunks)
+        self._chunks.clear()
+        return decode_ascii85(full, adobe=self.adobe, fold_spaces=self.fold_spaces)

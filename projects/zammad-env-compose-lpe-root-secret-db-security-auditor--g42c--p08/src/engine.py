@@ -14,7 +14,7 @@ def _strip_inline_comment(val: str) -> str:
             in_double = not in_double
         elif ch == "#" and not in_single and not in_double:
             if i == 0 or val[i - 1].isspace():
-                return val[:i].rstrip()
+                return val[:i].strip()
     return val.strip()
 
 
@@ -81,7 +81,7 @@ def parse_compose_file(path: Path) -> dict[str, dict]:
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         indent = len(raw) - len(raw.lstrip(" "))
-        stripped = raw.strip()
+        stripped = _strip_inline_comment(raw.strip())
 
         if indent == 0:
             cur_svc = None
@@ -288,9 +288,10 @@ def to_sarif(tool_name: str, findings: list[dict]) -> dict:
                 "results": [
                     {
                         "ruleId": f["rule_id"],
+                    "ruleIndex": list(rules_seen.keys()).index(f["rule_id"]),
                         "level": sev_map.get(f["severity"], "warning"),
                         "message": {"text": f["message"]},
-                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": f["file"]}}}],
+                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": f["file"]}, "region": {"startLine": max(1, int(f.get("line", 1)))}}}],
                         "properties": {"severity": f["severity"], "service": f.get("service", "")},
                     }
                     for f in findings

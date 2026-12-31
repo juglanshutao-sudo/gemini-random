@@ -1,44 +1,78 @@
-const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), signEl = document.getElementById("sign");
-let charges = [[160, 240, 1], [320, 240, -1]];
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+let charges = [{ x: 160, y: 180, q: 1 }, { x: 320, y: 180, q: -1 }];
+
 function field(x, y) {
   let ex = 0, ey = 0;
-  for (const [cx, cy, q] of charges) {
-    const dx = x - cx, dy = y - cy, r2 = dx*dx + dy*dy + 16, r = Math.sqrt(r2);
-    ex += q * dx / (r2 * r); ey += q * dy / (r2 * r);
+  for (const c of charges) {
+    const dx = x - c.x, dy = y - c.y;
+    const r2 = dx * dx + dy * dy + 64;
+    const inv = c.q / (r2 * Math.sqrt(r2));
+    ex += dx * inv; ey += dy * inv;
   }
   return [ex, ey];
 }
+
+function potential(x, y) {
+  let v = 0;
+  for (const c of charges) {
+    const r = Math.hypot(x - c.x, y - c.y);
+    v += c.q / Math.sqrt(r * r + 64);
+  }
+  return v;
+}
+
 function draw() {
-  const dpr = window.devicePixelRatio || 1, W = 480;
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = W * dpr; cv.style.width = W + "px"; cv.style.height = W + "px"; }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#0b1120"; ctx.fillRect(0, 0, W, W);
-  ctx.strokeStyle = "rgba(56,189,248,0.65)"; ctx.lineWidth = 1.4;
-  for (const [cx, cy, q] of charges) {
-    const dir = q > 0 ? 1 : -1;
-    for (let k = 0; k < 14; k++) {
-      const ang = (k / 14) * Math.PI * 2;
-      let x = cx + 10 * Math.cos(ang), y = cy + 10 * Math.sin(ang);
-      ctx.beginPath(); ctx.moveTo(x, y);
-      for (let s = 0; s < 120; s++) {
-        const [ex, ey] = field(x, y), m = Math.hypot(ex, ey);
-        if (m < 1e-8) break;
-        x += dir * 4 * ex / m; y += dir * 4 * ey / m;
-        ctx.lineTo(x, y);
-        if (x < 0 || x > W || y < 0 || y > W) break;
+  ctx.fillStyle = "#020617";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  // Equipotential band visualization
+  const cell = 6;
+  for (let y = 0; y < cv.height; y += cell) {
+    for (let x = 0; x < cv.width; x += cell) {
+      const v = potential(x + 3, y + 3) * 120;
+      const band = Math.abs((v % 1.0 + 1.0) % 1.0 - 0.5);
+      if (band < 0.08) {
+        ctx.fillStyle = v > 0 ? "rgba(239,68,68,0.28)" : "rgba(59,130,246,0.28)";
+        ctx.fillRect(x, y, cell, cell);
       }
-      ctx.stroke();
     }
   }
-  for (const [cx, cy, q] of charges) {
-    ctx.fillStyle = q > 0 ? "#ef4444" : "#3b82f6";
-    ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill();
+  // RK2 streamlines with charge-proximity termination
+  for (const c of charges) {
+    const dir = c.q > 0 ? 1 : -1;
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2;
+      let x = c.x + Math.cos(ang) * 12, y = c.y + Math.sin(ang) * 12;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let s = 0; s < 140; s++) {
+        const [ex1, ey1] = field(x, y);
+        const m1 = Math.hypot(ex1, ey1);
+        if (m1 < 1e-9) break;
+        const mx = x + dir * 2.5 * ex1 / m1, my = y + dir * 2.5 * ey1 / m1;
+        const [ex2, ey2] = field(mx, my);
+        const m2 = Math.hypot(ex2, ey2);
+        if (m2 < 1e-9) break;
+        x += dir * 5 * ex2 / m2; y += dir * 5 * ey2 / m2;
+        if (x < 0 || x > cv.width || y < 0 || y > cv.height) break;
+        ctx.lineTo(x, y);
+        if (charges.some(o => o !== c && Math.hypot(x - o.x, y - o.y) < 10)) break;
+      }
+      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+  for (const c of charges) {
+    ctx.beginPath(); ctx.arc(c.x, c.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = c.q > 0 ? "#ef4444" : "#3b82f6"; ctx.fill();
   }
 }
-cv.onclick = (ev) => {
+
+cv.addEventListener("click", (e) => {
   const r = cv.getBoundingClientRect();
-  charges.push([(ev.clientX - r.left) * 480 / r.width, (ev.clientY - r.top) * 480 / r.height, +signEl.value]);
+  charges.push({ x: (e.clientX - r.left) * (cv.width / r.width), y: (e.clientY - r.top) * (cv.height / r.height), q: e.shiftKey ? -1 : 1 });
   draw();
-};
-document.getElementById("reset").onclick = () => { charges = [[160, 240, 1], [320, 240, -1]]; draw(); };
+});
+document.getElementById("reset").addEventListener("click", () => {
+  charges = [{ x: 160, y: 180, q: 1 }, { x: 320, y: 180, q: -1 }];
+  draw();
+});
 draw();

@@ -2,8 +2,12 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from src.engine import findings_to_json, to_sarif, should_fail
-from src.rules import audit_directory
+try:
+    from src.engine import findings_to_json, to_sarif, should_fail
+    from src.rules import audit_directory
+except ImportError:
+    from engine import findings_to_json, to_sarif, should_fail
+    from rules import audit_directory
 
 
 def main() -> None:
