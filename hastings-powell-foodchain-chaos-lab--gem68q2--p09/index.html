@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Hastings-Powell Three-Species Food-Chain Chaos Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--accent:#38bdf8;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:20px;display:flex;justify-content:center}
+  .wrap{max-width:980px;width:100%;display:grid;grid-template-columns:1fr 310px;gap:18px}
+  @media(max-width:820px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid #334155;border-radius:12px;padding:16px}
+  h1{font-size:18px;margin:0 0 6px} .sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+  canvas{width:100%;background:#020617;border-radius:10px;display:block}
+  label{display:flex;justify-content:space-between;font-size:12.5px;margin:10px 0 3px;color:#cbd5e1}
+  input[type=range]{width:100%}
+  .kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .box{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px 10px}
+  .box small{display:block;color:var(--muted);font-size:11px} .box b{font-size:15px;color:var(--accent)}
+  .eq{font-family:ui-monospace,monospace;font-size:11.5px;background:#0f172a;padding:10px;border-radius:8px;color:#cbd5e1;margin-top:12px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Hastings–Powell Food-Chain Chaos Lab (1991)</h1>
+    <p class="sub">3D teacup chaotic attractor (Prey x, Predator y, Top-Predator z) with RK4 + Benettin maximal Lyapunov exponent λ₁.</p>
+    <canvas id="plot" width="620" height="460"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="font-size:15px;margin:0 0 8px">Ecological Parameters</h2>
+    <label><span>b₁ (prey saturation)</span><span id="v_b1">3.00</span></label>
+    <input id="b1" type="range" min="2.20" max="3.40" step="0.05" value="3.00">
+    <label><span>b₂ (predator saturation)</span><span id="v_b2">2.00</span></label>
+    <input id="b2" type="range" min="1.40" max="2.60" step="0.05" value="2.00">
+    <label><span>View Yaw (°)</span><span id="v_yaw">38</span></label>
+    <input id="yaw" type="range" min="-180" max="180" step="2" value="38">
+    <label><span>View Pitch (°)</span><span id="v_pitch">24</span></label>
+    <input id="pitch" type="range" min="-70" max="70" step="2" value="24">
+    <div class="kpi">
+      <div class="box"><small>Max Lyapunov λ₁</small><b id="k_lyap">—</b></div>
+      <div class="box"><small>Peak Top-Predator z</small><b id="k_zmax">—</b></div>
+      <div class="box"><small>Transient Steps</small><b>12,000</b></div>
+      <div class="box"><small>Attractor Points</small><b>7,000</b></div>
+    </div>
+    <div class="eq">
+      dx/dt = x(1−x) − a₁xy/(1+b₁x)<br>
+      dy/dt = a₁xy/(1+b₁x) − a₂yz/(1+b₂y) − d₁y<br>
+      dz/dt = a₂yz/(1+b₂y) − d₂z<br>
+      a₁=5.0, a₂=0.1, d₁=0.4, d₂=0.01
+    </div>
+  </div>
+</div>
+<script>
+const A1 = 5.0, A2 = 0.1, D1 = 0.4, D2 = 0.01;
+function deriv(s, b1, b2) {
+  const [x, y, z] = s;
+  const f1 = (A1 * x) / (1 + b1 * x);
+  const f2 = (A2 * y) / (1 + b2 * y);
+  return [x * (1 - x) - f1 * y, f1 * y - f2 * z - D1 * y, f2 * z - D2 * z];
+}
+function rk4(s, dt, b1, b2) {
+  const k1 = deriv(s, b1, b2);
+  const s2 = [s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]];
+  const k2 = deriv(s2, b1, b2);
+  const s3 = [s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]];
+  const k3 = deriv(s3, b1, b2);
+  const s4 = [s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]];
+  const k4 = deriv(s4, b1, b2);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+function simulateHastingsPowell(b1 = 3.0, b2 = 2.0, dt = 0.25, nTrans = 12000, nSample = 14000) {
+  let s = [0.75, 0.25, 8.5];
+  for (let i = 0; i < nTrans; i++) s = rk4(s, dt, b1, b2);
+  let p = [s[0] + 1e-7, s[1], s[2]];
+  let lyapSum = 0, zMax = 0;
+  const pts = [];
+  for (let i = 0; i < nSample; i++) {
+    s = rk4(s, dt, b1, b2);
+    p = rk4(p, dt, b1, b2);
+    if (s[2] > zMax) zMax = s[2];
+    if (i % 2 === 0) pts.push(s);
+    const dx = p[0]-s[0], dy = p[1]-s[1], dz = p[2]-s[2];
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > 0) {
+      lyapSum += Math.log(dist / 1e-7);
+      const sc = 1e-7 / dist;
+      p = [s[0]+dx*sc, s[1]+dy*sc, s[2]+dz*sc];
+    }
+  }
+  return { pts, lyap: lyapSum / (nSample * dt), zMax };
+}
+function render() {
+  if (typeof document === "undefined") return;
+  const b1 = parseFloat(document.getElementById("b1").value);
+  const b2 = parseFloat(document.getElementById("b2").value);
+  const yaw = parseFloat(document.getElementById("yaw").value) * Math.PI / 180;
+  const pitch = parseFloat(document.getElementById("pitch").value) * Math.PI / 180;
+  document.getElementById("v_b1").textContent = b1.toFixed(2);
+  document.getElementById("v_b2").textContent = b2.toFixed(2);
+  document.getElementById("v_yaw").textContent = Math.round(yaw*180/Math.PI);
+  document.getElementById("v_pitch").textContent = Math.round(pitch*180/Math.PI);
+
+  const { pts, lyap, zMax } = simulateHastingsPowell(b1, b2);
+  document.getElementById("k_lyap").textContent = (lyap >= 0 ? "+" : "") + lyap.toFixed(5);
+  document.getElementById("k_zmax").textContent = zMax.toFixed(2);
+
+  const cvs = document.getElementById("plot"), ctx = cvs.getContext("2d");
+  ctx.clearRect(0, 0, cvs.width, cvs.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const proj = ([x, y, z]) => {
+    const nx = (x - 0.5) * 2.2, ny = (y - 0.25) * 3.0, nz = (z - 8.0) * 0.45;
+    const rx = nx * cy - ny * sy;
+    const ry = nx * sy + ny * cy;
+    const rz = nz * cp - ry * sp;
+    return [cvs.width * 0.5 + rx * 135, cvs.height * 0.52 - rz * 135];
+  };
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = proj(pts[i-1]);
+    const [x1, y1] = proj(pts[i]);
+    const hue = 190 + (pts[i][2] - 6) * 18;
+    ctx.strokeStyle = `hsla(${hue}, 85%, 60%, 0.48)`;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+}
+if (typeof document !== "undefined") {
+  ["b1","b2","yaw","pitch"].forEach(id => document.getElementById(id).addEventListener("input", render));
+  render();
+}
+</script>
+</body>
+</html>

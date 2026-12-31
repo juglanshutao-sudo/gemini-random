@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>OAuth 2.0 PAR (RFC 9126) Security Debugger</title>
+<style>
+  :root{--bg:#0b1120;--panel:#1e293b;--fg:#f1f5f9;--muted:#94a3b8;--crit:#ef4444;--high:#f97316;--med:#eab308;--ok:#22c55e;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,sans-serif;padding:20px;display:flex;justify-content:center}
+  .wrap{max-width:1040px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid #334155;border-radius:12px;padding:18px}
+  h1{font-size:19px;margin:0 0 6px} .sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  button{background:#334155;color:var(--fg);border:1px solid #475569;border-radius:8px;padding:7px 11px;cursor:pointer;font-size:12.5px}
+  button:hover{background:#475569} button.primary{background:#0284c7;border-color:#38bdf8}
+  textarea{width:100%;height:340px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:12px;font:12.5px/1.5 ui-monospace,monospace;resize:vertical}
+  .finding{background:#0f172a;border-left:4px solid var(--med);border-radius:6px;padding:10px 12px;margin-bottom:10px;font-size:13px}
+  .CRITICAL{border-left-color:var(--crit)} .HIGH{border-left-color:var(--high)} .MEDIUM{border-left-color:var(--med)}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700;margin-right:6px}
+  .b-CRITICAL{background:#7f1d1d;color:#fecaca} .b-HIGH{background:#7c2d12;color:#fed7aa} .b-MEDIUM{background:#713f12;color:#fef08a}
+  .pass{background:#052e16;border:1px solid #166534;color:#86efac;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>OAuth 2.0 PAR (RFC 9126) Security Debugger</h1>
+    <p class="sub">Inspect Pushed Authorization Request (PAR) payloads &amp; AS responses for RFC 9126 &amp; FAPI 2.0 security flaws.</p>
+    <div class="bar">
+      <button id="pVuln">Load Vulnerable PAR</button>
+      <button id="pHard">Load Hardened FAPI 2.0 PAR</button>
+      <button id="pNative">Load Native Loopback PAR</button>
+      <button id="btnAudit" class="primary">Run RFC 9126 Audit</button>
+    </div>
+    <textarea id="payload"></textarea>
+  </div>
+  <div class="card">
+    <h2 style="font-size:16px;margin:0 0 10px">Audit Findings</h2>
+    <div id="results"></div>
+  </div>
+</div>
+<script>
+const PRESETS = {
+  vuln: {
+    par_endpoint: "http://auth.example.com/as/par",
+    client_type: "confidential",
+    client_auth_method: "none",
+    request_params: {
+      client_id: "fin-app-01",
+      response_type: "token",
+      redirect_uri: "http://app.example.com/cb",
+      scope: "openid payments",
+      request_uri: "urn:ietf:params:oauth:request_uri:nested-forged",
+      code_challenge: "abc123",
+      code_challenge_method: "plain"
+    },
+    as_response: {
+      request_uri: "https://evil.example.com/req/123",
+      expires_in: 3600,
+      single_use: false
+    }
+  },
+  hard: {
+    par_endpoint: "https://auth.example.com/as/par",
+    client_type: "confidential",
+    client_auth_method: "private_key_jwt",
+    request_params: {
+      client_id: "fin-app-01",
+      response_type: "code",
+      redirect_uri: "https://app.example.com/oauth/callback",
+      scope: "openid payments",
+      state: "f8d9c7b6a5e4d3c2b1a09f8e7d6c5b4a",
+      nonce: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256"
+    },
+    as_response: {
+      request_uri: "urn:ietf:params:oauth:request_uri:6esc_11ACC5bwc014ltc14eY22c",
+      expires_in: 60,
+      single_use: true
+    }
+  },
+  native: {
+    par_endpoint: "https://auth.example.com/as/par",
+    client_type: "public",
+    client_auth_method: "none",
+    request_params: {
+      client_id: "cli-native-01",
+      response_type: "code",
+      redirect_uri: "http://127.0.0.1:49210/callback",
+      scope: "openid profile",
+      state: "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256"
+    },
+    as_response: {
+      request_uri: "urn:ietf:params:oauth:request_uri:7x9k2m4p8q1w5e3r6t0y",
+      expires_in: 90,
+      single_use: true
+    }
+  }
+};
+
+function isLoopbackHost(host) {
+  const h = (host || "").toLowerCase();
+  return h === "127.0.0.1" || h === "localhost" || h === "[::1]" || h === "::1";
+}
+
+function auditParTransaction(tx) {
+  const findings = [];
+  const params = tx.request_params || {};
+  const resp = tx.as_response || {};
+
+  // PAR-01: PAR endpoint must be HTTPS (RFC 9126 §2)
+  try {
+    const u = new URL(tx.par_endpoint || "");
+    if (u.protocol !== "https:") {
+      findings.push({ id:"PAR-01", severity:"CRITICAL", msg:"PAR endpoint must use HTTPS (RFC 9126 §2); cleartext exposes client credentials and authorization parameters." });
+    }
+  } catch {
+    findings.push({ id:"PAR-01", severity:"CRITICAL", msg:"par_endpoint is missing or not a valid URL." });
+  }
+
+  // PAR-02: Confidential client authentication required (RFC 9126 §2)
+  if ((tx.client_type || "confidential") === "confidential" && (!tx.client_auth_method || tx.client_auth_method === "none")) {
+    findings.push({ id:"PAR-02", severity:"CRITICAL", msg:"Confidential client called PAR endpoint without client authentication (client_auth_method='none')." });
+  }
+
+  // PAR-03: Nested request_uri forbidden in PAR payload (RFC 9126 §2.1)
+  if (params.request_uri) {
+    findings.push({ id:"PAR-03", severity:"CRITICAL", msg:"PAR request MUST NOT include a 'request_uri' parameter (RFC 9126 §2.1)." });
+  }
+
+  // PAR-04: response_type allowlist (RFC 9126 / FAPI 2.0)
+  const rt = String(params.response_type || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!["code", "code id_token"].includes(rt)) {
+    findings.push({ id:"PAR-04", severity:"HIGH", msg:`Insecure, unsupported, or missing response_type='${params.response_type || ""}' (allowed: 'code' or 'code id_token').` });
+  }
+
+  // PAR-05: PKCE S256 required
+  const ccm = String(params.code_challenge_method || "");
+  if (!params.code_challenge || ccm !== "S256") {
+    findings.push({ id:"PAR-05", severity:"HIGH", msg:`PKCE with code_challenge_method='S256' is required (got '${ccm || "none"}').` });
+  }
+
+  // PAR-06: redirect_uri HTTPS check (loopback allowed for native/public clients)
+  try {
+    const ru = new URL(params.redirect_uri || "");
+    if (ru.protocol !== "https:" && !(ru.protocol === "http:" && isLoopbackHost(ru.hostname))) {
+      findings.push({ id:"PAR-06", severity:"HIGH", msg:`redirect_uri '${params.redirect_uri}' uses non-HTTPS scheme on non-loopback host '${ru.hostname}'.` });
+    } else if (ru.protocol === "http:" && isLoopbackHost(ru.hostname) && (tx.client_type || "confidential") === "confidential") {
+      findings.push({ id:"PAR-06", severity:"MEDIUM", msg:`Confidential client uses cleartext loopback redirect_uri '${params.redirect_uri}' (loopback HTTP is intended for native/public clients per RFC 8252).` });
+    }
+  } catch {
+    findings.push({ id:"PAR-06", severity:"HIGH", msg:"redirect_uri is missing or malformed." });
+  }
+
+  // PAR-07: state entropy check (trimmed)
+  if (!params.state || String(params.state).trim().length < 16) {
+    findings.push({ id:"PAR-07", severity:"MEDIUM", msg:"Missing or short 'state' parameter (< 16 non-whitespace chars) weakens CSRF protection." });
+  }
+
+  // PAR-08: AS response request_uri format (RFC 9126 §2.2)
+  const ruri = String(resp.request_uri || "").trim();
+  if (!ruri.startsWith("urn:ietf:params:oauth:request_uri:") || ruri.length < 48) {
+    findings.push({ id:"PAR-08", severity:"HIGH", msg:"AS response request_uri must use the 'urn:ietf:params:oauth:request_uri:' prefix with high-entropy suffix (RFC 9126 §2.2)." });
+  }
+
+  // PAR-09: Short expires_in & single-use enforcement
+  if (typeof resp.expires_in !== "number" || resp.expires_in <= 0 || resp.expires_in > 600) {
+    findings.push({ id:"PAR-09", severity:"HIGH", msg:`AS response expires_in=${resp.expires_in}s exceeds safe PAR lifetime (recommend 60–90s, max <= 600s).` });
+  }
+  if (resp.single_use !== true) {
+    findings.push({ id:"PAR-10", severity:"HIGH", msg:"AS does not enforce single-use request_uri (single_use must be true per RFC 9126 §2.2)." });
+  }
+
+  return findings;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function runUI() {
+  if (typeof document === "undefined") return;
+  const out = document.getElementById("results");
+  try {
+    const obj = JSON.parse(document.getElementById("payload").value);
+    const findings = auditParTransaction(obj);
+    if (!findings.length) {
+      out.innerHTML = `<div class="pass"><b>PASS:</b> 0 RFC 9126 / FAPI 2.0 violations detected.</div>`;
+    } else {
+      out.innerHTML = findings.map(f =>
+        `<div class="finding ${escHtml(f.severity)}"><span class="badge b-${escHtml(f.severity)}">${escHtml(f.severity)}</span><b>${escHtml(f.id)}</b> — ${escHtml(f.msg)}</div>`
+      ).join("");
+    }
+  } catch (e) {
+    out.innerHTML = `<div class="finding CRITICAL"><b>JSON Parse Error:</b> ${escHtml(e.message)}</div>`;
+  }
+}
+
+if (typeof document !== "undefined") {
+  const ta = document.getElementById("payload");
+  const load = (k) => { ta.value = JSON.stringify(PRESETS[k], null, 2); runUI(); };
+  document.getElementById("pVuln").addEventListener("click", () => load("vuln"));
+  document.getElementById("pHard").addEventListener("click", () => load("hard"));
+  document.getElementById("pNative").addEventListener("click", () => load("native"));
+  document.getElementById("btnAudit").addEventListener("click", runUI);
+  load("vuln");
+}
+</script>
+</body>
+</html>

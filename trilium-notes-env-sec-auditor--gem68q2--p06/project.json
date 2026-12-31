@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "trilium-notes-env-sec-auditor--gem68q2--p06",
+  "batch_id": "20261231-gem-68q2",
+  "name": "Trilium Notes config.ini / .env 零依赖安全配置审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_trilium.py",
+  "summary": "面向 Trilium Notes 的零依赖 Python 安全审计 CLI，同时支持 INI（config.ini）与环境变量（.env）解析，覆盖无认证（TR-01）、全网卡明文监听（TR-02）、HTTPS 缺证书路径（TR-03）、通配反向代理信任（TR-04）、禁用备份（TR-05）、独立校验 ETAPI Token 与 Sync 密码强度（TR-06）及异常会话超时（TR-07）。",
+  "references": [
+    {
+      "title": "Trilium Notes / TriliumNext Official Configuration & Server Installation Docs",
+      "url": "https://github.com/TriliumNext/Notes"
+    },
+    {
+      "title": "Trilium Notes ETAPI Security & Authentication Documentation",
+      "url": "https://triliumnext.github.io/Docs/Wiki/etapi.html"
+    },
+    {
+      "title": "OWASP Session Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,072 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS WITH ISSUES：指出引号+行尾注释解析瑕疵；TR-06 通过 get_any 合并读取导致强 ETAPI Token 会掩盖弱 TRILIUM_SYNC_PASSWORD；self_test 未覆盖 TR-03 与 TR-06。"
+    },
+    {
+      "stage": "V3",
+      "summary": "修复引号感知解析器；TR-06 改为分别独立校验 TRILIUM_ETAPI_TOKEN 与 TRILIUM_SYNC_PASSWORD；在 self_test 中补齐 TR-03 与 TR-06 边缘用例并全部通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "个人知识库 Trilium Notes（含 TriliumNext）内置后端脚本执行与 ETAPI 接口，自托管部署中常见 noAuthentication=true、0.0.0.0 明文 HTTP 暴露、trustedReverseProxy=0.0.0.0/0 信任任意代理头、关闭自动备份及弱 ETAPI/Sync 密钥等高危配置，需要可集成进 CI 的离线审计工具。"
+}

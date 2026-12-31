@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Besace 鞍袋四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Besace (Saddlebag) 鞍袋四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：(c²y − bx²)² = a²x²(c² − x²)，x ∈ [−c, c]；精确闭合面积 A = (4/3)·a·c（与偏置 b 无关）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.2, 0.0, 1.5)">对称双叶 b=0</button>
+      <button onclick="setPreset(1.2, 0.8, 1.5)">经典鞍袋 b=0.8</button>
+      <button onclick="setPreset(1.0, 1.4, 1.6)">强弯鞍袋 b=1.4</button>
+    </div>
+    <div><label>纵幅参数 a <span id="va">1.20</span></label><input id="sa" type="range" min="0.4" max="2.0" step="0.05" value="1.2"></div>
+    <div><label>抛物弯度 b <span id="vb">0.80</span></label><input id="sb" type="range" min="-1.5" max="1.5" step="0.05" value="0.8"></div>
+    <div><label>半宽参数 c <span id="vc">1.50</span></label><input id="sc" type="range" min="0.6" max="2.2" step="0.05" value="1.5"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function implicitF(x, y, a, b, c) {
+  const lhs = c * c * y - b * x * x;
+  return lhs * lhs - a * a * x * x * (c * c - x * x);
+}
+function besaceBranches(x, a, b, c) {
+  const r2 = c * c - x * x;
+  if (r2 < -1e-12) return [];
+  const root = Math.sqrt(Math.max(0, r2));
+  const base = (b * x * x) / (c * c);
+  const delta = (a * Math.abs(x) * root) / (c * c);
+  return [base - delta, base + delta];
+}
+function exactArea(a, c) { return (4.0 / 3.0) * a * c; }
+function simpsonArea(a, c, N = 400) {
+  const h = (Math.PI / 2) / N;
+  const f = u => 4 * a * c * Math.sin(u) * Math.cos(u) * Math.cos(u);
+  let s = f(0) + f(Math.PI / 2);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return s * h / 3;
+}
+function maxResidual(a, b, c) {
+  let m = 0;
+  for (let i = -200; i <= 200; i++) {
+    const x = (i / 200) * c;
+    for (const y of besaceBranches(x, a, b, c)) m = Math.max(m, Math.abs(implicitF(x, y, a, b, c)));
+  }
+  return m;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sc = document.getElementById('sc');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vc = document.getElementById('vc'), met = document.getElementById('met');
+function setPreset(a, b, c) { sa.value = a; sb.value = b; sc.value = c; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), c = parseFloat(sc.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vc.textContent = c.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 115, cx = W * 0.5, cy = H * 0.55;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  const M = 720;
+  for (let i = 0; i <= M; i++) {
+    const t = (2 * Math.PI * i) / M;
+    const x = c * Math.sin(t);
+    const y = b * Math.sin(t) * Math.sin(t) + a * Math.sin(t) * Math.cos(t);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const [ox, oy] = toPx(0, 0);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(ox, oy, 4.5, 0, Math.PI * 2); ctx.fill();
+  const ae = exactArea(a, c), as = simpsonArea(a, c), rel = Math.abs(ae - as) / ae;
+  const mr = maxResidual(a, b, c);
+  met.textContent =
+    `精确面积 A = (4/3)ac = ${ae.toFixed(8)}\n` +
+    `Simpson 数值积分     = ${as.toFixed(8)}\n` +
+    `面积相对误差         = ${rel.toExponential(2)}\n` +
+    `最大隐式残差 |F|     = ${mr.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); sc.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
