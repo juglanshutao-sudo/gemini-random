@@ -169,6 +169,7 @@ def _plot(summary: dict, regime_names: list[str], sizes: list[int]):
         ax.loglog(sizes, ys, marker="o", label=f"{m_name} (m={slope:.2f})", color=color, linewidth=2.0)
         ax.fill_between(sizes, q1s, q3s, color=color, alpha=0.14)
     ax.set_xticks(sizes)
+    ax.xaxis.set_minor_formatter(plt.NullFormatter())
     ax.set_xticklabels([str(n) for n in sizes])
     ax.set_xlabel("Matrix Size N")
     ax.set_ylabel("Median Wall Time (ms)")
