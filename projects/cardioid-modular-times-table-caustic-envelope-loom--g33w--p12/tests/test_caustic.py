@@ -1,17 +1,17 @@
 import unittest
-from src.caustic import caustic_invariants, export_svg
+from src.caustic import generate_chords, caustic_invariants, export_svg
 
 
-class TestCausticLoom(unittest.TestCase):
-    def test_cardioid_and_nephroid_invariants(self):
-        c = caustic_invariants(120, 2.0)
-        self.assertEqual(c["cusps"], 1)
-        self.assertGreater(c["total_chord_length"], 100.0)
-        n = caustic_invariants(120, 3.0)
-        self.assertEqual(n["cusps"], 2)
-        svg = export_svg(60, 2.0)
-        self.assertIn("<svg", svg)
-        self.assertEqual(svg.count("<line"), 60)
+class TestCausticV2(unittest.TestCase):
+    def test_chords_invariants_and_guards(self):
+        self.assertEqual(len(generate_chords(100, 2.0)), 100)
+        self.assertEqual(caustic_invariants(2.0)["cusps"], 1.0)
+        self.assertEqual(caustic_invariants(0.0)["cusps"], 0.0)
+        self.assertIn("<svg", export_svg(40, 3.0))
+        with self.assertRaises(ValueError):
+            generate_chords(10, 2.0, radius=-5.0)
+        with self.assertRaises(ValueError):
+            generate_chords(10, float("nan"))
 
 
 if __name__ == "__main__":

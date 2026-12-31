@@ -1,18 +1,16 @@
 import unittest
-from src.hr_engine import HRParams, integrate_hr, detect_spikes_and_isi
+from src.hr_engine import HRParams, integrate_hr, extract_spike_metrics
 
 
-class TestHindmarshRose(unittest.TestCase):
-    def test_bursting_regime_produces_bimodal_isis(self):
-        ts, traj = integrate_hr(HRParams(I_ext=3.0, r=0.006), steps=15000, dt=0.02)
-        spikes, isis = detect_spikes_and_isi(ts, traj)
-        self.assertGreater(len(spikes), 8)
-        self.assertGreater(max(isis), 2.5 * min(isis))
-
-    def test_quiescent_regime_no_sustained_spikes(self):
-        ts, traj = integrate_hr(HRParams(I_ext=0.5), steps=4000, dt=0.02)
-        spikes, _ = detect_spikes_and_isi(ts[1000:], traj[1000:])
-        self.assertEqual(len(spikes), 0)
+class TestHRV2(unittest.TestCase):
+    def test_bursting_and_divergence_guards(self):
+        traj = integrate_hr(HRParams(I_ext=3.25), dt=0.02, steps=5000)
+        m = extract_spike_metrics(traj, dt=0.02)
+        self.assertGreaterEqual(m["spike_count"], 5)
+        with self.assertRaises(ValueError):
+            integrate_hr(HRParams(I_ext=100.0), dt=0.5, steps=50)
+        with self.assertRaises(ValueError):
+            extract_spike_metrics(traj, dt=0.02, thresh_hi=-0.5, thresh_lo=0.5)
 
 
 if __name__ == "__main__":

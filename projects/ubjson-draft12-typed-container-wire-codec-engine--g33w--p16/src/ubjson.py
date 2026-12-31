@@ -1,5 +1,4 @@
-"""Zero-dependency UBJSON Draft-12 binary wire codec with optimized typed containers ($T#N)."""
-from __future__ import annotations
+from decimal import Decimal, InvalidOperation
 import struct
 from typing import Any, Tuple
 
@@ -9,21 +8,21 @@ class UBJSONError(ValueError):
 
 
 def _encode_int(v: int) -> bytes:
-    if 0 <= v <= 255:
-        return b"U" + struct.pack(">B", v)
     if -128 <= v <= 127:
         return b"i" + struct.pack(">b", v)
+    if 0 <= v <= 255:
+        return b"U" + struct.pack(">B", v)
     if -32768 <= v <= 32767:
         return b"I" + struct.pack(">h", v)
     if -2147483648 <= v <= 2147483647:
         return b"l" + struct.pack(">i", v)
-    if -(1 << 63) <= v <= (1 << 63) - 1:
+    if -9223372036854775808 <= v <= 9223372036854775807:
         return b"L" + struct.pack(">q", v)
     s = str(v).encode("ascii")
     return b"H" + _encode_int(len(s)) + s
 
 
-def encode(obj: Any, optimize_arrays: bool = True) -> bytes:
+def encode(obj: Any) -> bytes:
     if obj is None:
         return b"Z"
     if isinstance(obj, bool):
@@ -32,131 +31,215 @@ def encode(obj: Any, optimize_arrays: bool = True) -> bytes:
         return _encode_int(obj)
     if isinstance(obj, float):
         return b"D" + struct.pack(">d", obj)
-    if isinstance(obj, (bytes, bytearray)):
-        return b"[$U#" + _encode_int(len(obj)) + bytes(obj)
+    if isinstance(obj, Decimal):
+        s = str(obj).encode("ascii")
+        return b"H" + _encode_int(len(s)) + s
     if isinstance(obj, str):
         b = obj.encode("utf-8")
         return b"S" + _encode_int(len(b)) + b
+    if isinstance(obj, (bytes, bytearray)):
+        return b"[$U#" + _encode_int(len(obj)) + bytes(obj)
     if isinstance(obj, list):
-        if optimize_arrays and len(obj) >= 4:
-            if all(type(x) is int and -2147483648 <= x <= 2147483647 for x in obj):
-                return b"[$l#" + _encode_int(len(obj)) + struct.pack(f">{len(obj)}i", *obj)
-            if all(type(x) is float for x in obj):
-                return b"[$D#" + _encode_int(len(obj)) + struct.pack(f">{len(obj)}d", *obj)
-        return b"[" + b"".join(encode(x, optimize_arrays) for x in obj) + b"]"
+        if obj and all(type(x) is int and 0 <= x <= 255 for x in obj):
+            return b"[$U#" + _encode_int(len(obj)) + bytes(obj)
+        return b"[" + b"".join(encode(x) for x in obj) + b"]"
     if isinstance(obj, dict):
         parts = [b"{"]
         for k, v in obj.items():
             if not isinstance(k, str):
-                raise UBJSONError("UBJSON object keys must be strings")
+                raise UBJSONError("Object keys must be strings.")
             kb = k.encode("utf-8")
-            parts.append(_encode_int(len(kb)) + kb + encode(v, optimize_arrays))
+            parts.append(_encode_int(len(kb)) + kb + encode(v))
         parts.append(b"}")
         return b"".join(parts)
     raise UBJSONError(f"Unsupported type: {type(obj).__name__}")
 
 
-def _read_value(buf: bytes, pos: int, marker: int) -> Tuple[Any, int]:
-    ch = chr(marker)
-    if ch == "Z":
+def _read_bytes(buf: bytes, pos: int, n: int) -> Tuple[bytes, int]:
+    if n < 0 or pos + n > len(buf):
+        raise UBJSONError("Unexpected end of UBJSON payload.")
+    return buf[pos : pos + n], pos + n
+
+
+def _read_marker(buf: bytes, pos: int) -> Tuple[str, int]:
+    while pos < len(buf) and chr(buf[pos]) == "N":
+        pos += 1
+    if pos >= len(buf):
+        raise UBJSONError("Unexpected EOF while reading marker.")
+    return chr(buf[pos]), pos + 1
+
+
+def _decode_typed(buf: bytes, pos: int, marker: str) -> Tuple[Any, int]:
+    if marker == "Z":
         return None, pos
-    if ch == "T":
+    if marker == "T":
         return True, pos
-    if ch == "F":
+    if marker == "F":
         return False, pos
-    if ch == "i":
-        return struct.unpack_from(">b", buf, pos)[0], pos + 1
-    if ch == "U":
-        return struct.unpack_from(">B", buf, pos)[0], pos + 1
-    if ch == "I":
-        return struct.unpack_from(">h", buf, pos)[0], pos + 2
-    if ch == "l":
-        return struct.unpack_from(">i", buf, pos)[0], pos + 4
-    if ch == "L":
-        return struct.unpack_from(">q", buf, pos)[0], pos + 8
-    if ch == "d":
-        return struct.unpack_from(">f", buf, pos)[0], pos + 4
-    if ch == "D":
-        return struct.unpack_from(">d", buf, pos)[0], pos + 8
-    if ch == "C":
-        return chr(buf[pos]), pos + 1
-    if ch in ("S", "H"):
+    if marker == "i":
+        raw, pos = _read_bytes(buf, pos, 1)
+        return struct.unpack(">b", raw)[0], pos
+    if marker == "U":
+        raw, pos = _read_bytes(buf, pos, 1)
+        return struct.unpack(">B", raw)[0], pos
+    if marker == "I":
+        raw, pos = _read_bytes(buf, pos, 2)
+        return struct.unpack(">h", raw)[0], pos
+    if marker == "l":
+        raw, pos = _read_bytes(buf, pos, 4)
+        return struct.unpack(">i", raw)[0], pos
+    if marker == "L":
+        raw, pos = _read_bytes(buf, pos, 8)
+        return struct.unpack(">q", raw)[0], pos
+    if marker == "d":
+        raw, pos = _read_bytes(buf, pos, 4)
+        return struct.unpack(">f", raw)[0], pos
+    if marker == "D":
+        raw, pos = _read_bytes(buf, pos, 8)
+        return struct.unpack(">d", raw)[0], pos
+    if marker == "C":
+        raw, pos = _read_bytes(buf, pos, 1)
+        try:
+            return raw.decode("ascii"), pos
+        except UnicodeDecodeError as exc:
+            raise UBJSONError("Invalid ASCII char marker.") from exc
+    if marker == "S":
         ln, pos = _decode_at(buf, pos)
-        if not isinstance(ln, int) or ln < 0 or pos + ln > len(buf):
-            raise UBJSONError("Invalid string/high-precision length")
-        raw = buf[pos : pos + ln].decode("utf-8")
-        return (int(raw) if ch == "H" and raw.lstrip("-").isdigit() else raw), pos + ln
-    if ch == "[":
+        if not isinstance(ln, int) or ln < 0:
+            raise UBJSONError("Invalid string length.")
+        raw, pos = _read_bytes(buf, pos, ln)
+        try:
+            return raw.decode("utf-8"), pos
+        except UnicodeDecodeError as exc:
+            raise UBJSONError("Invalid UTF-8 string.") from exc
+    if marker == "H":
+        ln, pos = _decode_at(buf, pos)
+        if not isinstance(ln, int) or ln < 0:
+            raise UBJSONError("Invalid high-precision number length.")
+        raw_b, pos = _read_bytes(buf, pos, ln)
+        try:
+            raw = raw_b.decode("ascii")
+            dec = Decimal(raw)
+        except (UnicodeDecodeError, InvalidOperation) as exc:
+            raise UBJSONError(f"Malformed high-precision number: {raw_b!r}") from exc
+        if dec == dec.to_integral_value() and "." not in raw and "e" not in raw.lower():
+            return int(dec), pos
+        return dec, pos
+    if marker == "[":
         return _decode_array(buf, pos)
-    if ch == "{":
+    if marker == "{":
         return _decode_object(buf, pos)
-    raise UBJSONError(f"Unknown UBJSON marker: {ch!r}")
+    raise UBJSONError(f"Unknown UBJSON marker: {marker!r}")
 
 
 def _decode_array(buf: bytes, pos: int) -> Tuple[Any, int]:
-    elem_type = None
-    count = None
-    if pos < len(buf) and buf[pos] == ord("$"):
-        pos += 1
-        elem_type = buf[pos]
-        pos += 1
-    if pos < len(buf) and buf[pos] == ord("#"):
-        pos += 1
-        count, pos = _decode_at(buf, pos)
+    if pos >= len(buf):
+        raise UBJSONError("Truncated array.")
+    m = chr(buf[pos])
+    if m == "$":
+        if pos + 2 >= len(buf):
+            raise UBJSONError("Truncated typed array header.")
+        t_marker = chr(buf[pos + 1])
+        pos += 2
+        if chr(buf[pos]) != "#":
+            raise UBJSONError("Typed container requires '#' count.")
+        count, pos = _decode_at(buf, pos + 1)
         if not isinstance(count, int) or count < 0:
-            raise UBJSONError("Invalid container count")
-    if elem_type is not None and count is None:
-        raise UBJSONError("Typed container ($) requires count (#)")
-    if elem_type == ord("U") and count is not None:
-        if pos + count > len(buf):
-            raise UBJSONError("Truncated uint8 byte array")
-        return bytes(buf[pos : pos + count]), pos + count
-    out = []
-    if count is not None:
+            raise UBJSONError("Invalid array count.")
+        if t_marker == "U":
+            raw, pos = _read_bytes(buf, pos, count)
+            return raw, pos
+        items = []
         for _ in range(count):
-            if elem_type is not None:
-                val, pos = _read_value(buf, pos, elem_type)
-            else:
-                val, pos = _decode_at(buf, pos)
-            out.append(val)
-        return out, pos
-    while pos < len(buf) and buf[pos] != ord("]"):
-        if buf[pos] == ord("N"):
+            val, pos = _decode_typed(buf, pos, t_marker)
+            items.append(val)
+        return items, pos
+    if m == "#":
+        count, pos = _decode_at(buf, pos + 1)
+        if not isinstance(count, int) or count < 0:
+            raise UBJSONError("Invalid array count.")
+        items = []
+        for _ in range(count):
+            val, pos = _decode_at(buf, pos)
+            items.append(val)
+        return items, pos
+    items = []
+    while True:
+        while pos < len(buf) and chr(buf[pos]) == "N":
             pos += 1
-            continue
+        if pos >= len(buf):
+            raise UBJSONError("Unterminated array.")
+        if chr(buf[pos]) == "]":
+            return items, pos + 1
         val, pos = _decode_at(buf, pos)
-        out.append(val)
-    if pos >= len(buf) or buf[pos] != ord("]"):
-        raise UBJSONError("Unterminated array")
-    return out, pos + 1
+        items.append(val)
+
+
+def _decode_key(buf: bytes, pos: int) -> Tuple[str, int]:
+    ln, pos = _decode_at(buf, pos)
+    if not isinstance(ln, int) or ln < 0:
+        raise UBJSONError("Invalid object key length.")
+    raw, pos = _read_bytes(buf, pos, ln)
+    try:
+        return raw.decode("utf-8"), pos
+    except UnicodeDecodeError as exc:
+        raise UBJSONError("Invalid UTF-8 object key.") from exc
 
 
 def _decode_object(buf: bytes, pos: int) -> Tuple[dict, int]:
+    if pos >= len(buf):
+        raise UBJSONError("Truncated object.")
+    m = chr(buf[pos])
+    if m == "$":
+        if pos + 2 >= len(buf):
+            raise UBJSONError("Truncated typed object header.")
+        t_marker = chr(buf[pos + 1])
+        pos += 2
+        if chr(buf[pos]) != "#":
+            raise UBJSONError("Typed object requires '#' count.")
+        count, pos = _decode_at(buf, pos + 1)
+        if not isinstance(count, int) or count < 0:
+            raise UBJSONError("Invalid object count.")
+        out = {}
+        for _ in range(count):
+            k, pos = _decode_key(buf, pos)
+            val, pos = _decode_typed(buf, pos, t_marker)
+            out[k] = val
+        return out, pos
+    if m == "#":
+        count, pos = _decode_at(buf, pos + 1)
+        if not isinstance(count, int) or count < 0:
+            raise UBJSONError("Invalid object count.")
+        out = {}
+        for _ in range(count):
+            k, pos = _decode_key(buf, pos)
+            val, pos = _decode_at(buf, pos)
+            out[k] = val
+        return out, pos
     out = {}
-    while pos < len(buf) and buf[pos] != ord("}"):
-        if buf[pos] == ord("N"):
+    while True:
+        while pos < len(buf) and chr(buf[pos]) == "N":
             pos += 1
-            continue
-        klen, pos = _decode_at(buf, pos)
-        if not isinstance(klen, int) or klen < 0 or pos + klen > len(buf):
-            raise UBJSONError("Invalid object key length")
-        key = buf[pos : pos + klen].decode("utf-8")
-        pos += klen
+        if pos >= len(buf):
+            raise UBJSONError("Unterminated object.")
+        if chr(buf[pos]) == "}":
+            return out, pos + 1
+        k, pos = _decode_key(buf, pos)
         val, pos = _decode_at(buf, pos)
-        out[key] = val
-    if pos >= len(buf) or buf[pos] != ord("}"):
-        raise UBJSONError("Unterminated object")
-    return out, pos + 1
+        out[k] = val
 
 
 def _decode_at(buf: bytes, pos: int) -> Tuple[Any, int]:
-    if pos >= len(buf):
-        raise UBJSONError("Unexpected EOF")
-    return _read_value(buf, pos + 1, buf[pos])
+    marker, pos = _read_marker(buf, pos)
+    return _decode_typed(buf, pos, marker)
 
 
 def decode(buf: bytes) -> Any:
-    val, pos = _decode_at(buf, 0)
+    if not isinstance(buf, (bytes, bytearray)):
+        raise UBJSONError("Input must be bytes.")
+    val, pos = _decode_at(bytes(buf), 0)
+    while pos < len(buf) and chr(buf[pos]) == "N":
+        pos += 1
     if pos != len(buf):
-        raise UBJSONError(f"Trailing bytes after UBJSON payload: {len(buf) - pos}")
+        raise UBJSONError(f"Trailing bytes at offset {pos}")
     return val

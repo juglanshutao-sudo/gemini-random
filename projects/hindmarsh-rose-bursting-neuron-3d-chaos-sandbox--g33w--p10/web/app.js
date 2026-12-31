@@ -1,74 +1,115 @@
-const c3d = document.getElementById("phase3d");
-const ctx3 = c3d.getContext("2d");
-const cts = document.getElementById("timeseries");
-const ctxT = cts.getContext("2d");
-const iSlider = document.getElementById("iext");
-const rSlider = document.getElementById("rval");
-const yawSlider = document.getElementById("yaw");
-const statsEl = document.getElementById("stats");
+const phaseC = document.getElementById("phase");
+const traceC = document.getElementById("trace");
+const pCtx = phaseC.getContext("2d");
+const tCtx = traceC.getContext("2d");
+const iSlider = document.getElementById("iSlider");
+const rSlider = document.getElementById("rSlider");
+const iVal = document.getElementById("iVal");
+const rVal = document.getElementById("rVal");
 
-let state = [-1.3, -7.5, 2.5];
-let trail = [];
+let x = -1.2, y = -6.0, z = 2.0;
+let I = 3.25, r = 0.006, running = true, diverged = false;
+let yaw = 0.5, pts = [], xHist = [], spikeTimes = [], simTime = 0, armed = true;
+const DT = 0.02;
+let lastFrame = performance.now();
+let accum = 0;
 
-function rhs(s, I, r) {
-  const [x, y, z] = s;
-  return [y - x * x * x + 3 * x * x - z + I, 1 - 5 * x * x - y, r * (4 * (x + 1.6) - z)];
+function reset() {
+  x = -1.2; y = -6.0; z = 2.0;
+  pts = []; xHist = []; spikeTimes = []; simTime = 0; armed = true; diverged = false;
 }
 
-function rk4Step(s, dt, I, r) {
-  const k1 = rhs(s, I, r);
-  const k2 = rhs([s[0] + 0.5 * dt * k1[0], s[1] + 0.5 * dt * k1[1], s[2] + 0.5 * dt * k1[2]], I, r);
-  const k3 = rhs([s[0] + 0.5 * dt * k2[0], s[1] + 0.5 * dt * k2[1], s[2] + 0.5 * dt * k2[2]], I, r);
-  const k4 = rhs([s[0] + dt * k3[0], s[1] + dt * k3[1], s[2] + dt * k3[2]], I, r);
+function rhs(vx, vy, vz) {
   return [
-    s[0] + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
-    s[1] + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
-    s[2] + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]),
+    vy - vx * vx * vx + 3 * vx * vx - vz + I,
+    1 - 5 * vx * vx - vy,
+    r * (4 * (vx + 1.6) - vz),
   ];
 }
 
-function render() {
-  const I = parseFloat(iSlider.value);
-  const r = parseFloat(rSlider.value);
-  const yaw = parseFloat(yawSlider.value);
-  document.getElementById("iextVal").textContent = I.toFixed(2);
-  document.getElementById("rValText").textContent = r.toFixed(3);
-  for (let i = 0; i < 8; i++) {
-    state = rk4Step(state, 0.025, I, r);
-    trail.push(state.slice());
-    if (trail.length > 1400) trail.shift();
+function stepRK4(dt) {
+  const k1 = rhs(x, y, z);
+  const k2 = rhs(x + 0.5 * dt * k1[0], y + 0.5 * dt * k1[1], z + 0.5 * dt * k1[2]);
+  const k3 = rhs(x + 0.5 * dt * k2[0], y + 0.5 * dt * k2[1], z + 0.5 * dt * k2[2]);
+  const k4 = rhs(x + dt * k3[0], y + dt * k3[1], z + dt * k3[2]);
+  const xn = x + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]);
+  const yn = y + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]);
+  const zn = z + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2]);
+  if (!Number.isFinite(xn) || !Number.isFinite(yn) || !Number.isFinite(zn) || Math.abs(xn) > 1e4) {
+    diverged = true;
+    running = false;
+    return;
   }
-  ctx3.fillStyle = "#090d12";
-  ctx3.fillRect(0, 0, c3d.width, c3d.height);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  ctx3.beginPath();
-  for (let i = 0; i < trail.length; i++) {
-    const [x, y, z] = trail[i];
-    const xr = x * cy - (z - 2.5) * sy;
-    const yr = (y + 4) * 0.25;
-    const px = c3d.width / 2 + xr * 75;
-    const py = c3d.height / 2 - yr * 60;
-    if (i === 0) ctx3.moveTo(px, py); else ctx3.lineTo(px, py);
-  }
-  ctx3.strokeStyle = "#58a6ff";
-  ctx3.lineWidth = 1.3;
-  ctx3.stroke();
-
-  ctxT.fillStyle = "#090d12";
-  ctxT.fillRect(0, 0, cts.width, cts.height);
-  ctxT.beginPath();
-  const n = Math.min(trail.length, 460);
-  const start = trail.length - n;
-  for (let i = 0; i < n; i++) {
-    const x = trail[start + i][0];
-    const py = cts.height * 0.55 - x * 70;
-    if (i === 0) ctxT.moveTo(i, py); else ctxT.lineTo(i, py);
-  }
-  ctxT.strokeStyle = "#3fb950";
-  ctxT.lineWidth = 1.5;
-  ctxT.stroke();
-  statsEl.textContent = `x=${state[0].toFixed(2)} y=${state[1].toFixed(2)} z=${state[2].toFixed(2)}`;
-  requestAnimationFrame(render);
+  x = xn; y = yn; z = zn;
+  simTime += dt;
+  if (armed && x >= 0.5) { spikeTimes.push(simTime); armed = false; if (spikeTimes.length > 200) spikeTimes.shift(); }
+  else if (!armed && x <= -0.2) { armed = true; }
+  pts.push([x, y, z]);
+  xHist.push(x);
+  if (pts.length > 2400) pts.shift();
+  if (xHist.length > 600) xHist.shift();
 }
-document.getElementById("resetBtn").onclick = () => { state = [-1.3, -7.5, 2.5]; trail = []; };
-requestAnimationFrame(render);
+
+function draw(now) {
+  const elapsed = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  if (running && !diverged) {
+    accum += elapsed * 8.0; // fixed-timestep accumulator independent of display Hz
+    let guard = 0;
+    while (accum >= DT && guard < 16) {
+      stepRK4(DT);
+      accum -= DT;
+      guard++;
+    }
+    yaw += elapsed * 0.25;
+  }
+  pCtx.fillStyle = "#0b1120";
+  pCtx.fillRect(0, 0, phaseC.width, phaseC.height);
+  const cx = phaseC.width / 2, cy = phaseC.height / 2;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+  pCtx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py, pz] = pts[i];
+    const rx = px * cosY + (pz - 2.5) * sinY;
+    const sx = cx + rx * 95;
+    const sy = cy - (py * 0.14 + 0.4) * 95;
+    if (i === 0) pCtx.moveTo(sx, sy); else pCtx.lineTo(sx, sy);
+  }
+  pCtx.strokeStyle = "#38bdf8";
+  pCtx.lineWidth = 1.4;
+  pCtx.stroke();
+  if (diverged) {
+    pCtx.fillStyle = "#ef4444";
+    pCtx.font = "bold 14px system-ui";
+    pCtx.fillText("Integration diverged — click Reset", 18, 28);
+  }
+
+  tCtx.fillStyle = "#0b1120";
+  tCtx.fillRect(0, 0, traceC.width, traceC.height);
+  tCtx.beginPath();
+  for (let i = 0; i < xHist.length; i++) {
+    const tx = (i / 600) * traceC.width;
+    const ty = traceC.height * 0.55 - xHist[i] * 70;
+    if (i === 0) tCtx.moveTo(tx, ty); else tCtx.lineTo(tx, ty);
+  }
+  tCtx.strokeStyle = "#f97316";
+  tCtx.lineWidth = 1.6;
+  tCtx.stroke();
+
+  let meanIsi = 0;
+  if (spikeTimes.length >= 2) {
+    let sum = 0;
+    for (let i = 1; i < spikeTimes.length; i++) sum += spikeTimes[i] - spikeTimes[i - 1];
+    meanIsi = sum / (spikeTimes.length - 1);
+  }
+  tCtx.fillStyle = "#94a3b8";
+  tCtx.font = "12px monospace";
+  tCtx.fillText(`Spikes: ${spikeTimes.length}  |  Mean ISI: ${meanIsi.toFixed(2)}  |  dt=${DT}`, 12, 20);
+  requestAnimationFrame(draw);
+}
+
+iSlider.oninput = () => { I = parseFloat(iSlider.value); iVal.textContent = I.toFixed(2); };
+rSlider.oninput = () => { r = parseFloat(rSlider.value); rVal.textContent = r.toFixed(3); };
+document.getElementById("toggle").onclick = () => { if (!diverged) running = !running; };
+document.getElementById("reset").onclick = reset;
+requestAnimationFrame(draw);
