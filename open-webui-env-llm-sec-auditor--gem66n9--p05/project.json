@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "open-webui-env-llm-sec-auditor--gem66n9--p05",
+  "batch_id": "20261231-gem-66n9",
+  "name": "Open WebUI .env 自托管 LLM 平台零依赖安全审计器",
+  "category": "C",
+  "category_name": "C · 真实需求安全审计、协议调试与工程工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_open_webui.py",
+  "summary": "面向开源自托管 AI 对话平台 Open WebUI 的零依赖 Python .env 静态安全审计 CLI，覆盖无鉴权暴露（OWUI-001）、弱/低熵 JWT 密钥（OWUI-002）、开放注册管理员提权（OWUI-003）、通配符 CORS（OWUI-004）、Cookie 安全标记与明文上游端点等 8 类规则，支持 JSON 输出与 --self-test。",
+  "references": [
+    {
+      "title": "Open WebUI Official Repository & Environment Configuration Docs",
+      "url": "https://github.com/open-webui/open-webui"
+    },
+    {
+      "title": "Open WebUI Documentation — Environment Variables Reference",
+      "url": "https://docs.openwebui.com/getting-started/env-configuration/"
+    },
+    {
+      "title": "OWASP LLM & Web Application Security Cheat Sheet Series",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,040 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评 PASS_WITH_MINOR_FIXES：建议 OWUI-004 对分号分隔 CORS 做 strip 处理、OWUI-002 增加字符熵检测、从 LOOPBACK_HOSTS 移除 0.0.0.0。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已全部落地评审员 B 的 3 项加固：移除 0.0.0.0 环回豁免、OWUI-002 增加 len(set(secret))<8 低熵检测、OWUI-004 改用分号拆分 strip 精确匹配，复跑 --self-test 通过（vuln=8, hardened=0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "自托管 LLM 前端 Open WebUI 在开源社区与企业内网部署中频繁出现 WEBUI_AUTH=false 无鉴权暴露、弱 WEBUI_SECRET_KEY、ENABLE_SIGNUP=true 配合 DEFAULT_USER_ROLE=admin 提权及 CORS_ALLOW_ORIGIN=* 通配符等高危误配，亟需离线零依赖部署前 .env 安全体检工具。"
+}

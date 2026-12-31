@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Loxodrome 球面恒向线微分几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #34d399; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Loxodrome (Rhumb Line) 球面恒向线微分几何工作室</h1>
+<div class="sub">等方位角 α 球面螺线：λ(φ) = tan(α)·ln(tan(π/4 + φ/2))，精确闭合弧长 L = R|φ₂−φ₁|·sec(α)，测地曲率 κ_g = (sin α·tan φ)/R</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 60, 0.5)">α=60° 经典航线</button>
+      <button onclick="setPreset(1.0, 78, 0.6)">α=78° 密绕螺线</button>
+      <button onclick="setPreset(1.0, 30, 0.4)">α=30° 陡升航线</button>
+    </div>
+    <div><label>球半径 R <span id="vr">1.00</span></label><input id="sr" type="range" min="0.5" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>恒定方位角 α (deg) <span id="va">60</span></label><input id="sa" type="range" min="10" max="84" step="1" value="60"></div>
+    <div><label>探针纬度 φ₀ (rad) <span id="vp">0.50</span></label><input id="sp" type="range" min="-1.2" max="1.2" step="0.02" value="0.50"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function loxodromeLon(phi, alpha) { return Math.tan(alpha) * Math.log(Math.tan(Math.PI / 4 + phi / 2)); }
+function loxodromePoint(phi, R, alpha) {
+  const lam = loxodromeLon(phi, alpha), cp = Math.cos(phi);
+  return [R * cp * Math.cos(lam), R * cp * Math.sin(lam), R * Math.sin(phi)];
+}
+function exactArcLength(R, alpha, phi1, phi2) { return R * Math.abs(phi2 - phi1) / Math.cos(alpha); }
+function simpsonArcLength(R, alpha, phi1, phi2, N = 1200) {
+  const h = (phi2 - phi1) / N, eps = 1e-6;
+  const speed = phi => {
+    const a = loxodromePoint(phi - eps, R, alpha), b = loxodromePoint(phi + eps, R, alpha);
+    return Math.hypot((b[0]-a[0])/(2*eps), (b[1]-a[1])/(2*eps), (b[2]-a[2])/(2*eps));
+  };
+  let s = speed(phi1) + speed(phi2);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * speed(phi1 + i * h);
+  return s * h / 3;
+}
+function exactGeodesicCurvature(phi, R, alpha) { return (Math.sin(alpha) * Math.tan(phi)) / R; }
+function bearingAt(phi, R, alpha) {
+  const eps = 1e-6, a = loxodromePoint(phi - eps, R, alpha), b = loxodromePoint(phi + eps, R, alpha);
+  const T = [(b[0]-a[0])/(2*eps), (b[1]-a[1])/(2*eps), (b[2]-a[2])/(2*eps)];
+  const Tn = Math.hypot(T[0], T[1], T[2]), lam = loxodromeLon(phi, alpha);
+  const ePhi = [-Math.sin(phi)*Math.cos(lam), -Math.sin(phi)*Math.sin(lam), Math.cos(phi)];
+  return Math.acos(Math.max(-1, Math.min(1, (T[0]*ePhi[0] + T[1]*ePhi[1] + T[2]*ePhi[2]) / Tn)));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sr = document.getElementById("sr"), sa = document.getElementById("sa"), sp = document.getElementById("sp");
+const vr = document.getElementById("vr"), va = document.getElementById("va"), vp = document.getElementById("vp"), met = document.getElementById("met");
+function setPreset(R, aDeg, phi) { sr.value = R; sa.value = aDeg; sp.value = phi; draw(); }
+function draw() {
+  const R = parseFloat(sr.value), aDeg = parseFloat(sa.value), alpha = aDeg * Math.PI / 180, phi0 = parseFloat(sp.value);
+  vr.textContent = R.toFixed(2); va.textContent = aDeg.toFixed(0); vp.textContent = phi0.toFixed(2);
+  const W = cv.width, H = cv.height, sc = 190 / Math.max(1, R * 0.8), yaw = 0.55, pitch = 0.35;
+  ctx.clearRect(0, 0, W, H);
+  const proj = ([x, y, z]) => {
+    const x1 = x * Math.cos(yaw) - y * Math.sin(yaw), y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
+    const z2 = z * Math.cos(pitch) - y1 * Math.sin(pitch);
+    return [W * 0.5 + x1 * sc, H * 0.5 - z2 * sc];
+  };
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, R * sc, 0, Math.PI * 2); ctx.stroke();
+  const phiMin = -1.35, phiMax = 1.35;
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.0; ctx.beginPath();
+  for (let i = 0; i <= 1400; i++) {
+    const [px, py] = proj(loxodromePoint(phiMin + (phiMax - phiMin) * i / 1400, R, alpha));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const [ppx, ppy] = proj(loxodromePoint(phi0, R, alpha));
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const lEx = exactArcLength(R, alpha, phiMin, phiMax), lNum = simpsonArcLength(R, alpha, phiMin, phiMax);
+  met.textContent = `解析弧长 L: ${lEx.toFixed(6)}
+Simpson 相对误差: ${(Math.abs(lEx-lNum)/lEx).toExponential(2)}
+测地曲率 κ_g(φ₀): ${exactGeodesicCurvature(phi0, R, alpha).toFixed(5)}
+方位角数值偏差: ${Math.abs(bearingAt(phi0, R, alpha)-alpha).toExponential(2)} rad`;
+}
+[sr, sa, sp].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "chimp-xor-vs-gorilla-delta-raw64-float-lab--gem66n9--p15",
+  "batch_id": "20261231-gem-66n9",
+  "name": "Chimp (N=1) XOR vs Gorilla XOR / Delta-Varint / Raw-64 浮点时序压缩 12 种子探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线算法实证实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "run_experiment.py",
+  "summary": "在 12 组随机种子（401..412，N=4,000 IoT 浮点遥测序列）与 100% IEEE-754 逐位无损往返断言下，对比 Chimp(N=1) XOR、Gorilla XOR、定点量化 Delta-Varint(1e-3) 与 Raw-64。实测无损 Chimp(N=1)（38.135 b/v, 1.678×）显著优于无损 Gorilla（40.957 b/v, t=-24.361）与 Raw-64（64.0 b/v, t=-291.244），但逊于定点量化 Delta-Varint（8.621 b/v, t=+362.725）。官方结论：有条件成立。",
+  "references": [
+    {
+      "title": "Liakos, P., Papakonstantinopoulou, K., & Kotidis, Y. (2022) — Chimp: Efficient Lossless Floating Point Compression for Time Series Databases, PVLDB 15(11), 3058–3070",
+      "url": "https://doi.org/10.14778/3551793.3551852"
+    },
+    {
+      "title": "Pelkonen, T. et al. (2015) — Gorilla: A Fast, Scalable, In-Memory Time Series Database, PVLDB 8(12), 1816–1827",
+      "url": "https://doi.org/10.14778/2824032.2824078"
+    },
+    {
+      "title": "IEEE Std 754-2019 — IEEE Standard for Floating-Point Arithmetic",
+      "url": "https://doi.org/10.1109/IEEESTD.2019.8766229"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 1,040 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（A/B/C）交叉评审均评 PASS_WITH_MINOR_FIXES：确认无损逐位往返验证与视觉图表无误，建议明确标注实现为 Chimp (N=1) 变体、为 delta_varint_bits 增加空输入守卫并报告实测最大量化误差。"
+    },
+    {
+      "stage": "V3",
+      "summary": "已明确标注 Chimp (N=1) 并同步更新图表标签、为 delta_varint_bits 补齐空输入守卫与最大量化误差度量（本遥测集为 0.0），重跑 12 种子并视觉复验 benchmark_plot.png 通过，结论保持「有条件成立」。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

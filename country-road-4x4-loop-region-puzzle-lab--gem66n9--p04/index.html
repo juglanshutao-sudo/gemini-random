@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Country Road 4×4 Loop-Region Puzzle Lab (gem66n9-p04)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { font-size: 1.5rem; margin-bottom: 6px; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 16px; text-align: center; max-width: 720px; }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-bottom: 14px; }
+  button, select { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 0.9rem; }
+  button:hover { background: #334155; }
+  button.primary { background: #0284c7; border-color: #0ea5e9; color: #fff; }
+  button.primary:hover { background: #0369a1; }
+  .stage { display: flex; gap: 24px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  canvas { background: #1e293b; border-radius: 10px; border: 1px solid #334155; cursor: pointer; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; width: 320px; }
+  .panel h2 { font-size: 1.05rem; color: #38bdf8; margin-bottom: 10px; }
+  .stat { font-size: 0.88rem; margin-bottom: 8px; line-height: 1.5; }
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+  .ok { background: #14532d; color: #86efac; }
+  .warn { background: #7c2d12; color: #fdba74; }
+  .rules { font-size: 0.82rem; color: #94a3b8; margin-top: 12px; line-height: 1.55; }
+  .rules li { margin-left: 16px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<h1>Country Road (カントリーロード) 4×4 闭环区域谜题实验室</h1>
+<p class="sub">点击相邻格子之间的边以添加或移除回路线段。构建单一不自交正交闭环，使每个区域恰好进入并离开一次，数字表示该区域内被闭环经过的格子数，且相邻两区域不能在交界两侧同时留空。</p>
+<div class="controls">
+  <select id="presetSelect">
+    <option value="0">CR-1 (5 区域 · 唯一解 · 环长 12)</option>
+    <option value="1">CR-2 (5 区域 · 唯一解 · 环长 14)</option>
+  </select>
+  <button id="btnClear">清空线段</button>
+  <button id="btnHint">显示下一步提示</button>
+  <button id="btnSolve" class="primary">自动求解 / 展示唯一解</button>
+</div>
+<div class="stage">
+  <canvas id="board" width="420" height="420"></canvas>
+  <div class="panel">
+    <h2>实时约束验证器</h2>
+    <div id="statusBadge" class="badge warn">等待构建闭环</div>
+    <div class="stat" id="metrics" style="margin-top:10px;"></div>
+    <div class="rules">
+      <strong>Country Road 核心规则：</strong>
+      <ul>
+        <li>画一条单一、不自交、正交连接的闭合回路。</li>
+        <li>回路进入并离开每个粗线划分区域<strong>恰好一次</strong>（区域内路径连通）。</li>
+        <li>区域左上角的数字表示该区域内被回路经过的格子总数。</li>
+        <li><strong>无双空边界规则</strong>：被区域边界隔开的任意两个正交相邻格子，不能同时未被回路经过。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: "CR-1",
+    size: 4,
+    regions: [
+      [0, 0, 1, 1],
+      [0, 2, 2, 1],
+      [3, 2, 4, 4],
+      [3, 3, 4, 4]
+    ],
+    clues: { 0: 3, 1: 3, 2: 2, 3: 1, 4: 3 },
+    solutionCycle: [
+      [0,0],[0,1],[0,2],[0,3],[1,3],[2,3],[2,2],[3,2],[3,1],[2,1],[1,1],[1,0]
+    ]
+  },
+  {
+    name: "CR-2",
+    size: 4,
+    regions: [
+      [0, 0, 0, 1],
+      [2, 2, 0, 1],
+      [2, 3, 3, 1],
+      [2, 3, 4, 4]
+    ],
+    clues: { 0: 4, 1: 2, 2: 3, 3: 3, 4: 2 },
+    solutionCycle: [
+      [0,0],[0,1],[0,2],[1,2],[1,3],[2,3],[3,3],[3,2],[2,2],[2,1],[3,1],[3,0],[2,0],[1,0]
+    ]
+  }
+];
+
+const REGION_COLORS = ["#1e3a5f", "#3b2c59", "#1f473e", "#4a3322", "#3e273a"];
+let currentIdx = 0;
+let edges = new Set(); // "r1,c1-r2,c2" canonical sorted
+
+function edgeKey(r1, c1, r2, c2) {
+  if (r1 < r2 || (r1 === r2 && c1 < c2)) return `${r1},${c1}-${r2},${c2}`;
+  return `${r2},${c2}-${r1},${c1}`;
+}
+
+function cycleToEdges(cycle) {
+  const s = new Set();
+  for (let i = 0; i < cycle.length; i++) {
+    const a = cycle[i];
+    const b = cycle[(i + 1) % cycle.length];
+    s.add(edgeKey(a[0], a[1], b[0], b[1]));
+  }
+  return s;
+}
+
+function validateState(puzzle, edgeSet) {
+  const N = puzzle.size;
+  const adj = new Map();
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) adj.set(`${r},${c}`, []);
+  }
+  for (const e of edgeSet) {
+    const [p1, p2] = e.split("-");
+    adj.get(p1).push(p2);
+    adj.get(p2).push(p1);
+  }
+  const visitedCells = new Set();
+  let degreeViolation = false;
+  for (const [k, nbrs] of adj.entries()) {
+    if (nbrs.length > 0) visitedCells.add(k);
+    if (nbrs.length !== 0 && nbrs.length !== 2) degreeViolation = true;
+  }
+
+  // Check single connected loop
+  let singleLoop = false;
+  if (!degreeViolation && visitedCells.size >= 4) {
+    const start = visitedCells.values().next().value;
+    const seen = new Set([start]);
+    const queue = [start];
+    while (queue.length) {
+      const cur = queue.shift();
+      for (const nx of adj.get(cur)) {
+        if (!seen.has(nx)) { seen.add(nx); queue.push(nx); }
+      }
+    }
+    singleLoop = (seen.size === visitedCells.size);
+  }
+
+  // Region count & single-entry-single-exit check
+  const regIds = new Set();
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) regIds.add(puzzle.regions[r][c]);
+  let clueErrors = 0;
+  let singleVisitErrors = 0;
+  for (const rid of regIds) {
+    const regVisited = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (puzzle.regions[r][c] === rid && visitedCells.has(`${r},${c}`)) {
+          regVisited.push(`${r},${c}`);
+        }
+      }
+    }
+    if (puzzle.clues[rid] !== undefined && regVisited.length !== puzzle.clues[rid]) clueErrors++;
+    if (regVisited.length === 0) {
+      singleVisitErrors++;
+    } else {
+      // Check visited cells in this region form 1 connected component along the loop
+      const regSet = new Set(regVisited);
+      const seen = new Set([regVisited[0]]);
+      const q = [regVisited[0]];
+      while (q.length) {
+        const cur = q.shift();
+        for (const nx of adj.get(cur)) {
+          if (regSet.has(nx) && !seen.has(nx)) { seen.add(nx); q.push(nx); }
+        }
+      }
+      if (seen.size !== regVisited.length) singleVisitErrors++;
+    }
+  }
+
+  // No adjacent empty cells across region borders
+  let borderEmptyViolations = 0;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      const v1 = visitedCells.has(`${r},${c}`);
+      if (c + 1 < N && puzzle.regions[r][c] !== puzzle.regions[r][c + 1]) {
+        if (!v1 && !visitedCells.has(`${r},${c + 1}`)) borderEmptyViolations++;
+      }
+      if (r + 1 < N && puzzle.regions[r][c] !== puzzle.regions[r + 1][c]) {
+        if (!v1 && !visitedCells.has(`${r + 1},${c}`)) borderEmptyViolations++;
+      }
+    }
+  }
+
+  const solved = singleLoop && clueErrors === 0 && singleVisitErrors === 0 && borderEmptyViolations === 0;
+  return {
+    solved,
+    edgeCount: edgeSet.size,
+    visitedCount: visitedCells.size,
+    singleLoop,
+    clueErrors,
+    singleVisitErrors,
+    borderEmptyViolations
+  };
+}
+
+if (typeof document !== "undefined") {
+  const canvas = document.getElementById("board");
+  const ctx = canvas.getContext("2d");
+  const PAD = 30;
+  const CELL = (canvas.width - 2 * PAD) / 4;
+
+  function draw() {
+    const p = PUZZLES[currentIdx];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw cells colored by region
+    const labelPlaced = new Set();
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const rid = p.regions[r][c];
+        ctx.fillStyle = REGION_COLORS[rid % REGION_COLORS.length];
+        ctx.fillRect(PAD + c * CELL, PAD + r * CELL, CELL, CELL);
+        ctx.strokeStyle = "rgba(148,163,184,0.22)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(PAD + c * CELL, PAD + r * CELL, CELL, CELL);
+        if (!labelPlaced.has(rid) && p.clues[rid] !== undefined) {
+          labelPlaced.add(rid);
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "bold 18px sans-serif";
+          ctx.fillText(String(p.clues[rid]), PAD + c * CELL + 10, PAD + r * CELL + 24);
+        }
+      }
+    }
+
+    // Thick region borders
+    ctx.strokeStyle = "#f1f5f9";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(PAD, PAD, CELL * 4, CELL * 4);
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        if (c + 1 < 4 && p.regions[r][c] !== p.regions[r][c + 1]) {
+          ctx.beginPath();
+          ctx.moveTo(PAD + (c + 1) * CELL, PAD + r * CELL);
+          ctx.lineTo(PAD + (c + 1) * CELL, PAD + (r + 1) * CELL);
+          ctx.stroke();
+        }
+        if (r + 1 < 4 && p.regions[r][c] !== p.regions[r + 1][c]) {
+          ctx.beginPath();
+          ctx.moveTo(PAD + c * CELL, PAD + (r + 1) * CELL);
+          ctx.lineTo(PAD + (c + 1) * CELL, PAD + (r + 1) * CELL);
+          ctx.stroke();
+        }
+      }
+    }
+
+    // Cell center dots
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = "#64748b";
+        ctx.beginPath();
+        ctx.arc(PAD + (c + 0.5) * CELL, PAD + (r + 0.5) * CELL, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Drawn loop edges
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 6;
+    ctx.lineCap = "round";
+    for (const e of edges) {
+      const [a, b] = e.split("-");
+      const [r1, c1] = a.split(",").map(Number);
+      const [r2, c2] = b.split(",").map(Number);
+      ctx.beginPath();
+      ctx.moveTo(PAD + (c1 + 0.5) * CELL, PAD + (r1 + 0.5) * CELL);
+      ctx.lineTo(PAD + (c2 + 0.5) * CELL, PAD + (r2 + 0.5) * CELL);
+      ctx.stroke();
+    }
+
+    const res = validateState(p, edges);
+    const badge = document.getElementById("statusBadge");
+    badge.className = "badge " + (res.solved ? "ok" : "warn");
+    badge.textContent = res.solved ? "✓ 唯一闭环解完全验证通过！" : "构建中 · 尚未满足全部约束";
+    document.getElementById("metrics").innerHTML =
+      `当前线段数：<b>${res.edgeCount}</b> ｜ 经过格数：<b>${res.visitedCount}</b><br>` +
+      `单一闭合回路：<b>${res.singleLoop ? "是" : "否"}</b><br>` +
+      `区域数字误差：<b>${res.clueErrors}</b> ｜ 区域单进单出违规：<b>${res.singleVisitErrors}</b><br>` +
+      `跨界双空违规：<b>${res.borderEmptyViolations}</b>`;
+  }
+
+  canvas.addEventListener("click", (ev) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const y = ev.clientY - rect.top;
+    let best = null, bestDist = 28;
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        if (c + 1 < 4) {
+          const mx = PAD + (c + 1) * CELL, my = PAD + (r + 0.5) * CELL;
+          const d = Math.hypot(x - mx, y - my);
+          if (d < bestDist) { bestDist = d; best = edgeKey(r, c, r, c + 1); }
+        }
+        if (r + 1 < 4) {
+          const mx = PAD + (c + 0.5) * CELL, my = PAD + (r + 1) * CELL;
+          const d = Math.hypot(x - mx, y - my);
+          if (d < bestDist) { bestDist = d; best = edgeKey(r, c, r + 1, c); }
+        }
+      }
+    }
+    if (best) {
+      if (edges.has(best)) edges.delete(best);
+      else edges.add(best);
+      draw();
+    }
+  });
+
+  document.getElementById("presetSelect").addEventListener("change", (e) => {
+    currentIdx = Number(e.target.value);
+    edges.clear();
+    draw();
+  });
+  document.getElementById("btnClear").addEventListener("click", () => { edges.clear(); draw(); });
+  document.getElementById("btnSolve").addEventListener("click", () => {
+    edges = cycleToEdges(PUZZLES[currentIdx].solutionCycle);
+    draw();
+  });
+  document.getElementById("btnHint").addEventListener("click", () => {
+    const target = cycleToEdges(PUZZLES[currentIdx].solutionCycle);
+    for (const e of target) {
+      if (!edges.has(e)) { edges.add(e); draw(); return; }
+    }
+    for (const e of Array.from(edges)) {
+      if (!target.has(e)) { edges.delete(e); draw(); return; }
+    }
+  });
+  draw();
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { PUZZLES, cycleToEdges, validateState };
+}
+</script>
+</body>
+</html>

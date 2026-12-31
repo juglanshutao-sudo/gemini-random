@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Clelia Curve 克莱利亚球面曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Clelia Curve 克莱利亚球面曲线交互工作室</h1>
+<div class="sub">球面参数方程：x = R·cos(mθ)cos(θ), y = R·cos(mθ)sin(θ), z = R·sin(mθ)（球面约束 x² + y² + z² = R²）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 2, 0.7)">m=2 经典双瓣</button>
+      <button onclick="setPreset(1.0, 4, 0.5)">m=4 四叶球面</button>
+      <button onclick="setPreset(1.0, 0.5, 1.0)">m=0.5 维维安尼族</button>
+    </div>
+    <div><label>球半径 R <span id="vr">1.00</span></label><input id="sr" type="range" min="0.5" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>频率比 m <span id="vm">2.00</span></label><input id="sm" type="range" min="0.5" max="6.0" step="0.5" value="2.0"></div>
+    <div><label>探针角 θ (rad) <span id="vt">0.70</span></label><input id="st" type="range" min="0" max="6.28" step="0.02" value="0.70"></div>
+    <div><label>视角方位 φ (deg) <span id="vp">35</span></label><input id="sp" type="range" min="0" max="360" step="5" value="35"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function cleliaPoint(t, R, m) {
+  const cm = Math.cos(m * t), sm = Math.sin(m * t);
+  const ct = Math.cos(t), st = Math.sin(t);
+  return [R * cm * ct, R * cm * st, R * sm];
+}
+function cleliaSpeed(t, R, m) {
+  const cm = Math.cos(m * t);
+  return R * Math.sqrt(m * m + cm * cm);
+}
+function simpsonArcLength(R, m, tMax, N = 2000) {
+  const h = tMax / N;
+  let s = cleliaSpeed(0, R, m) + cleliaSpeed(tMax, R, m);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * cleliaSpeed(i * h, R, m);
+  return s * h / 3;
+}
+function trapArcLength(R, m, tMax, N = 2000) {
+  const h = tMax / N;
+  let s = 0.5 * (cleliaSpeed(0, R, m) + cleliaSpeed(tMax, R, m));
+  for (let i = 1; i < N; i++) s += cleliaSpeed(i * h, R, m);
+  return s * h;
+}
+function frenetKappaTau(t, R, m) {
+  const h = 2e-3;
+  const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const norm = a => Math.sqrt(dot(a, a));
+  const p = u => cleliaPoint(u, R, m);
+  const r1 = sub(p(t + h), p(t - h)).map(v => v / (2 * h));
+  const r2 = [0, 1, 2].map(i => (p(t + h)[i] - 2 * p(t)[i] + p(t - h)[i]) / (h * h));
+  const r3 = [0, 1, 2].map(i => (p(t + 2*h)[i] - 2*p(t + h)[i] + 2*p(t - h)[i] - p(t - 2*h)[i]) / (2 * h * h * h));
+  const c = cross(r1, r2);
+  const cn = norm(c), r1n = norm(r1);
+  return { kappa: cn / Math.pow(r1n, 3), tau: cn > 1e-12 ? dot(c, r3) / (cn * cn) : 0 };
+}
+function maxSphereResidual(R, m) {
+  let mr = 0;
+  for (let i = 0; i <= 400; i++) {
+    const t = (2 * Math.PI * i) / 400;
+    const [x, y, z] = cleliaPoint(t, R, m);
+    mr = Math.max(mr, Math.abs(x*x + y*y + z*z - R*R));
+  }
+  return mr;
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sr = document.getElementById("sr"), sm = document.getElementById("sm"), st = document.getElementById("st"), sp = document.getElementById("sp");
+const vr = document.getElementById("vr"), vm = document.getElementById("vm"), vt = document.getElementById("vt"), vp = document.getElementById("vp"), met = document.getElementById("met");
+function setPreset(R, m, t) { sr.value = R; sm.value = m; st.value = t; draw(); }
+function draw() {
+  const R = parseFloat(sr.value), m = parseFloat(sm.value), t0 = parseFloat(st.value), yaw = parseFloat(sp.value) * Math.PI / 180;
+  vr.textContent = R.toFixed(2); vm.textContent = m.toFixed(2); vt.textContent = t0.toFixed(2); vp.textContent = Math.round(yaw * 180 / Math.PI);
+  const W = cv.width, H = cv.height, sc = 175 / Math.max(1, R * 0.75), pitch = 0.42;
+  ctx.clearRect(0, 0, W, H);
+  const proj = ([x, y, z]) => {
+    const x1 = x * Math.cos(yaw) - y * Math.sin(yaw);
+    const y1 = x * Math.sin(yaw) + y * Math.cos(yaw);
+    const z2 = z * Math.cos(pitch) - y1 * Math.sin(pitch);
+    return [W * 0.5 + x1 * sc, H * 0.5 - z2 * sc];
+  };
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(W * 0.5, H * 0.5, R * sc, 0, Math.PI * 2); ctx.stroke();
+  const tMax = (m === Math.floor(m)) ? 2 * Math.PI : 4 * Math.PI;
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= 1200; i++) {
+    const [px, py] = proj(cleliaPoint(tMax * i / 1200, R, m));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const [ppx, ppy] = proj(cleliaPoint(t0, R, m));
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const ls = simpsonArcLength(R, m, tMax), lt = trapArcLength(R, m, tMax);
+  const relErr = Math.abs(ls - lt) / Math.max(1e-12, ls);
+  const { kappa, tau } = frenetKappaTau(t0, R, m);
+  const mr = maxSphereResidual(R, m);
+  met.textContent = `周期 [0, ${(tMax/Math.PI).toFixed(0)}π] 弧长: ${ls.toFixed(6)}
+Simpson vs 梯形相对误差: ${relErr.toExponential(2)}
+曲率 κ(θ₀) = ${kappa.toFixed(4)} | 挠率 τ(θ₀) = ${tau.toFixed(4)}
+球面最大残差: ${mr.toExponential(2)}`;
+}
+[sr, sm, st, sp].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

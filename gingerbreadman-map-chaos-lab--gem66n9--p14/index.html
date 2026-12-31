@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Devaney Gingerbreadman Map 姜饼人混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #ec4899; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Devaney Gingerbreadman Map 姜饼人分段线性混沌实验室</h1>
+<div class="sub">保面积分段线性映射：x_{n+1} = 1 − y_n + |x_n|, y_{n+1} = x_n（|det J| ≡ 1，混沌海与规则六边形周期岛共存）</div>
+<div class="wrap">
+  <canvas id="cv" width="540" height="540"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setIC(-0.1, 0.0)">混沌海 (-0.1, 0.0)</button>
+      <button onclick="setIC(0.5, -0.3)">混沌海 (0.5, -0.3)</button>
+      <button onclick="setIC(1.0, 1.0)">固定点 (1.0, 1.0)</button>
+    </div>
+    <div><label>初值 x₀ = <span id="vx">-0.10</span></label><input id="sx" type="range" min="-2.5" max="4.5" step="0.05" value="-0.1" style="width:100%"></div>
+    <div><label>初值 y₀ = <span id="vy">0.00</span></label><input id="sy" type="range" min="-2.5" max="4.5" step="0.05" value="0.0" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function runGinger(x0, y0, steps = 15000) {
+  let x = x0, y = y0, vx = 1, vy = 0, sum = 0, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    const s = x >= 0 ? 1 : -1;
+    const nvx = s * vx - vy, nvy = vx, nrm = Math.hypot(nvx, nvy);
+    sum += Math.log(nrm); vx = nvx / nrm; vy = nvy / nrm;
+    const nx = 1 - y + Math.abs(x), ny = x; x = nx; y = ny;
+    maxR = Math.max(maxR, Math.hypot(x, y));
+    if (i < 12000) pts.push([x, y]);
+  }
+  return { pts, l1: sum / steps, maxR };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sx = document.getElementById("sx"), sy = document.getElementById("sy"), vx = document.getElementById("vx"), vy = document.getElementById("vy"), met = document.getElementById("met");
+function setIC(x, y) { sx.value = x; sy.value = y; draw(); }
+function draw() {
+  const x0 = parseFloat(sx.value), y0 = parseFloat(sy.value);
+  vx.textContent = x0.toFixed(2); vy.textContent = y0.toFixed(2);
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  const { pts, l1, maxR } = runGinger(x0, y0);
+  ctx.fillStyle = "#f472b6";
+  for (const [x, y] of pts) {
+    const px = (x + 4.5) / 13.5 * W, py = H - (y + 4.5) / 13.5 * H;
+    ctx.fillRect(px, py, 1.4, 1.4);
+  }
+  met.textContent = `初值 (${x0.toFixed(2)}, ${y0.toFixed(2)})
+最大 Lyapunov 指数 λ₁ ≈ ${l1 >= 0 ? "+" : ""}${l1.toFixed(5)}
+最大轨线半径 maxR = ${maxR.toFixed(3)}
+雅可比行列式 det(J) ≡ +1 (保面积)`;
+}
+sx.addEventListener("input", draw); sy.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>
