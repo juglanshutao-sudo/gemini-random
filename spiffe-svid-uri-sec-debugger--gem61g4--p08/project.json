@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "spiffe-svid-uri-sec-debugger--gem61g4--p08",
+  "batch_id": "20261231-gem-61g4",
+  "name": "SPIFFE ID 与 JWT-SVID 零信任身份离线安全调试器",
+  "category": "C",
+  "category_name": "C · 自托管基础设施与协议安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "纯前端零依赖 SPIFFE ID URI 与 JWT-SVID 离线审计工具，严格对照 CNCF SPIFFE 规范校验 2048 字节上限、小写 `spiffe://`、Trust Domain 语法与点号边界、路径穿越（`.`/`..`/`//`/尾斜杠），以及 JWT-SVID 非对称算法白名单、空签名拦截、`sub`/`aud`/`exp`/`iat`/`nbf` 校验。",
+  "references": [
+    {
+      "title": "CNCF SPIFFE Specification — The SPIFFE Identity and Verifiable Identity Document (SVID)",
+      "url": "https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md"
+    },
+    {
+      "title": "CNCF SPIFFE Specification — The JWT SPIFFE Verifiable Identity Document",
+      "url": "https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md"
+    },
+    {
+      "title": "RFC 7519 — JSON Web Token (JWT) Security Best Current Practices (RFC 8725)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8725"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 960 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评定 PASS_WITH_FIXES：指出当 `alg` 非 `none` 但 JWT 第三段签名为空（`hdr.pay.`）时未被拦截；Trust Domain 正则允许 `spiffe://..` 或首尾点号；建议补充 `nbf` 与未来 `iat` 时间窗检查。"
+    },
+    {
+      "stage": "V3",
+      "summary": "新增非 `none` 算法空签名段 `JWTSVID-003` 严重告警、收紧 Trust Domain 禁止首尾点及连续 `..`、新增 `JWTSVID-009` 检测未来 `nbf`/`iat`；经 Node VM 构造回归用例全部验证通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "云原生零信任架构（SPIRE / Istio / Envoy）落地过程中，开发者常因 `alg=none` 或空签名绕过、通配 `aud=*`、`..` 路径穿越或缺失 `exp`/`nbf` 窗口限制引发跨服务令牌重放与工作负载身份冒用。"
+}

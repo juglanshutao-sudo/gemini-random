@@ -1,0 +1,49 @@
+{
+  "slot": "P07",
+  "project_id": "owncast-yaml-stream-sec-auditor--gem61g4--p07",
+  "batch_id": "20261231-gem-61g4",
+  "name": "Owncast 自托管直播服务器 JSON/YAML 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管基础设施与协议安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "owncast_auditor.py",
+  "summary": "离线审计自托管直播平台 Owncast 的 JSON/YAML 导出配置，覆盖 9 条规则：streamKey 与 adminPassword 独立强度检测、customJavascript XSS/供应链面、externalActions 中 `javascript:`/`data:`/`vbscript:` 与明文 HTTP 链接、ActivityPub 联邦 HTTPS 约束、S3 明文与密钥、公开聊天反垃圾与监听地址暴露。",
+  "references": [
+    {
+      "title": "Owncast Official Documentation — Security & Configuration",
+      "url": "https://owncast.online/docs/configuration/"
+    },
+    {
+      "title": "Owncast GitHub Repository — Server Config & External Actions",
+      "url": "https://github.com/owncast/owncast"
+    },
+    {
+      "title": "OWASP Cross Site Scripting Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 960 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评定 PASS_WITH_FIXES（高优先）：发现 `parse_simple_yaml` 未将空字典 `{}` 转为列表导致 YAML 列表字典型 `externalActions` 被丢弃；建议同时独立审计 `streamKey` 与 `adminPassword`、扩展 `OWN-003` 检测 `data:`/`vbscript:`、忽略 `https://` 大小写并增加 CLI 解析异常处理。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重写 `parse_simple_yaml` 完整支持列表字典块解析，独立校验 `streamKey`/`adminPassword`，扩展 `OWN-003` 覆盖 `javascript:`/`data:`/`vbscript:` 并增加大小写不敏感与 CLI 异常处理；新增 YAML XSS 回归测试全部通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Owncast 运维实践中常见保留默认推流密钥 `abc123`、在 `externalActions` 或 `customJavascript` 注入危险脚本、以及公开目录列表（YP）搭配弱密钥导致直播间劫持与存储型 XSS。"
+}

@@ -1,0 +1,49 @@
+{
+  "slot": "P05",
+  "project_id": "firefly-iii-env-finance-sec-auditor--gem61g4--p05",
+  "batch_id": "20261231-gem-61g4",
+  "name": "Firefly III 自托管个人财务 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管基础设施与协议安全审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "firefly_auditor.py",
+  "summary": "针对自托管个人财务系统 Firefly III 的 `.env` 配置，离线检测 10 项高危配置（APP_DEBUG、APP_KEY 32 字节/base64 强度、TRUSTED_PROXIES=*、明文 APP_URL、COOKIE_SECURE 缺失/关闭、弱 DB_PASSWORD、弱 STATIC_CRON_TOKEN、ALLOW_WEBHOOKS SSRF 面、remote_user_guard 伪造风险、外部地图坐标泄露）。",
+  "references": [
+    {
+      "title": "Firefly III Official Documentation — Environment Variables (.env)",
+      "url": "https://docs.firefly-iii.org/how-to/firefly-iii/installation/docker/"
+    },
+    {
+      "title": "Firefly III GitHub Repository — .env.example Security Settings",
+      "url": "https://github.com/firefly-iii/firefly-iii/blob/main/.env.example"
+    },
+    {
+      "title": "OWASP Cheat Sheet Series — Session Management & Cryptographic Storage",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 960 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审员 B 评定 PASS_WITH_FIXES：建议 `FF3-002` 对 `base64:` 前缀真正解码并校验 32 字节长度与字节多样性、`FF3-005` 在 HTTPS 下缺省 `COOKIE_SECURE` 时告警、`FF3-009` 在 `remote_user_guard` 搭配通配/空 `TRUSTED_PROXIES` 时告警，并增加 CLI 文件读写异常处理。"
+    },
+    {
+      "stage": "V3",
+      "summary": "完整实现 `base64:` 32 字节解码校验、HTTPS 下缺省 `COOKIE_SECURE` 检出、`remote_user_guard` 代理约束检查与 CLI `OSError/UnicodeDecodeError` 优雅退出；自测与新增回归用例全部通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Firefly III 官方文档与 GitHub Issues/Discussions 中频繁出现因 Docker Compose 示例遗留默认 `SomeRandomStringOf32CharsExactly` 的 APP_KEY、`TRUSTED_PROXIES=*` 或 `remote_user_guard` 未锁代理导致财务数据加密失效或认证头伪造的真实运维事故。"
+}

@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "welzl-vs-ritter-bbox-enclosing-circle-lab--gem61g4--p12",
+  "batch_id": "20261231-gem-61g4",
+  "name": "Welzl 精确最小包围圆 vs Ritter/Centroid/BBox 启发式 12 种子探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线算法实证实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 12 种子 × 3 几何分布（uniform_square、anisotropic_gaussian、triangle_ring_outliers）上对照精确 Welzl 算法与 Ritter、Centroid、BBox 三种线性启发式。Welzl 仅在 triangle_ring_outliers 上显著降低包围圆面积 ≥5%（537.27 vs Ritter 702.02，1.306×，t=-23.11），而在 uniform_square（1.008×，t=-2.066 不显著）与 anisotropic_gaussian（1.00042×，t=-1.475 不显著）上 Ritter 已接近最优。官方结论：有条件成立（1/3 场景显著胜出）。",
+  "references": [
+    {
+      "title": "Welzl, E. (1991) — Smallest Enclosing Disks (Balls and Ellipsoids), LNCS 555:359–370",
+      "url": "https://link.springer.com/chapter/10.1007/BFb0038202"
+    },
+    {
+      "title": "Ritter, J. (1990) — An Efficient Bounding Sphere, Graphics Gems, Academic Press, pp. 301–303",
+      "url": "https://www.realtimerendering.com/resources/GraphicsGems/"
+    },
+    {
+      "title": "de Berg, M. et al. (2008) — Computational Geometry: Algorithms and Applications (3rd ed.), §4.7",
+      "url": "https://link.springer.com/book/10.1007/978-3-540-77974-2"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 960 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审员（A/B/C）完成交叉核验：评审员 B/C 均评 PASS（评审员 C 逐比特复现三场景面积比与 t 统计量至 0.000e+00，确认“有条件成立”结论诚实严谨、图表清晰）；评审员 A 评 PASS_WITH_FIXES，建议对空点集 `pts=[]` 增加 `ValueError` 防护。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 `welzl_iterative` 与 `ritter_circle` 入口增加空点集防呆校验，重跑 12 种子实验确认所有指标与“有条件成立”结论完全一致。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case F (1994) 极简混沌相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f97316; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Sprott Case F (1994) 极简混沌相空间实验室</h1>
+<div class="sub">dx/dt = y + z, dy/dt = −x + a·y, dz/dt = x² − z（经典混沌 a = 0.50，含实时相空间投影与 Benettin 最大 Lyapunov 估算）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="480"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="setA(0.47)">a=0.47</button>
+      <button onclick="setA(0.50)">经典 a=0.50</button>
+      <button onclick="setA(0.49)">a=0.49</button>
+    </div>
+    <label>参数 a: <span id="va">0.50</span><input id="sa" type="range" min="0.45" max="0.505" step="0.005" value="0.50" style="width:100%"></label>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, a) { return [s[1] + s[2], -s[0] + a * s[1], s[0] * s[0] - s[2]]; }
+function rk4(s, dt, a) {
+  const k1 = deriv(s, a);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), va = document.getElementById('va'), met = document.getElementById('met');
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = parseFloat(sa.value); va.textContent = a.toFixed(3);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [0.1, 0, 0]; const dt = 0.015;
+  for (let i = 0; i < 1500; i++) s = rk4(s, dt, a);
+  let sp = [s[0] + 1e-7, s[1], s[2]], acc = 0, maxR = 0;
+  ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 9000; i++) {
+    s = rk4(s, dt, a); sp = rk4(sp, dt, a);
+    const r = Math.hypot(s[0], s[1], s[2]); if (r > maxR) maxR = r;
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2], d = Math.hypot(dx, dy, dz);
+    acc += Math.log(d / 1e-7); sp = [s[0]+1e-7*dx/d, s[1]+1e-7*dy/d, s[2]+1e-7*dz/d];
+    const px = 300 + s[0] * 65, py = 280 - s[2] * 55;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `参数 a = ${a.toFixed(3)}
+相空间投影: (x, z)
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+实时估算 λ₁ ≈ ${(acc / (9000 * dt)).toFixed(4)}`;
+}
+sa.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

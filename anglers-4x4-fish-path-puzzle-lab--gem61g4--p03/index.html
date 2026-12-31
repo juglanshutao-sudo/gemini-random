@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Anglers 4×4 垂钓连线无交叉谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; }
+  .board { display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; background: #0f172a; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; font-weight: 700; font-size: 1.05rem; user-select: none; border: 2px solid transparent; }
+  .row { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  .status { margin-top: 10px; padding: 8px 14px; border-radius: 8px; background: #1e293b; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Anglers 4×4 垂钓连线无交叉谜题实验室</h1>
+<div class="sub">为每位垂钓者（数字=路径边长 L）分配不交叉的正交路径连接一条鱼，并恰好铺满 4×4 全部 16 格（已通过 Python 穷举验证严格唯一解）</div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 ANG-1</button>
+  <button onclick="loadPuz(1)">关卡 ANG-2</button>
+  <button onclick="showSol()">显示唯一解</button>
+  <button onclick="loadPuz(cur)">重置</button>
+</div>
+<div class="row" id="palette"></div>
+<div class="board" id="board"></div>
+<div class="status" id="st">点击垂钓者颜色后涂抹路径格</div>
+<script>
+const COLORS = ["#38bdf8", "#34d399", "#fbbf24", "#f472b6"];
+const PUZZLES = [{"id": "ANG-1", "anglers": [[0, 0, 4], [0, 3, 2], [1, 3, 3], [3, 0, 3]], "fish": [[2, 0], [1, 2], [2, 1], [3, 3]], "sol": [[[0, 0], [0, 1], [1, 1], [1, 0], [2, 0]], [[0, 3], [0, 2], [1, 2]], [[1, 3], [2, 3], [2, 2], [2, 1]], [[3, 0], [3, 1], [3, 2], [3, 3]]]}, {"id": "ANG-2", "anglers": [[0, 0, 5], [0, 1, 2], [1, 1, 3], [2, 2, 2]], "fish": [[2, 1], [0, 3], [2, 3], [3, 3]], "sol": [[[0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [2, 1]], [[0, 1], [0, 2], [0, 3]], [[1, 1], [1, 2], [1, 3], [2, 3]], [[2, 2], [3, 2], [3, 3]]]}];
+let cur = 0, activeColor = 0, owner = Array(16).fill(-1);
+
+function loadPuz(idx) {
+  cur = idx; owner = Array(16).fill(-1);
+  PUZZLES[cur].anglers.forEach(([r, c], i) => owner[r * 4 + c] = i);
+  render();
+}
+function showSol() {
+  owner = Array(16).fill(-1);
+  PUZZLES[cur].sol.forEach((path, i) => path.forEach(([r, c]) => owner[r * 4 + c] = i));
+  render();
+}
+function checkBoard() {
+  const p = PUZZLES[cur];
+  if (owner.includes(-1)) return "尚未铺满全部 16 格";
+  const fishMap = new Set(p.fish.map(([r, c]) => r * 4 + c));
+  for (let i = 0; i < p.anglers.length; i++) {
+    const [ar, ac, L] = p.anglers[i];
+    const cells = owner.map((v, idx) => v === i ? idx : -1).filter(x => x >= 0);
+    if (cells.length !== L + 1) return `垂钓者 #${i+1} 格数应为 ${L+1}，当前 ${cells.length}`;
+    const fishIn = cells.filter(idx => fishMap.has(idx));
+    if (fishIn.length !== 1) return `垂钓者 #${i+1} 必须恰好连接 1 条鱼`;
+    // Check simple path from angler to fish
+    const set = new Set(cells);
+    let degOk = true;
+    for (const idx of cells) {
+      const r = Math.floor(idx / 4), c = idx % 4;
+      const nb = [[r-1,c],[r+1,c],[r,c-1],[r,c+1]].filter(([nr,nc]) => nr>=0&&nr<4&&nc>=0&&nc<4&&set.has(nr*4+nc)).length;
+      const isEnd = (idx === ar*4+ac || idx === fishIn[0]);
+      if (isEnd ? nb !== 1 : nb !== 2) degOk = false;
+    }
+    if (!degOk) return `垂钓者 #${i+1} 路径不是简单无分叉路径`;
+    // BFS connectivity check: reject disconnected path + isolated cycle
+    const startIdx = ar * 4 + ac;
+    const vis = new Set([startIdx]);
+    const q = [startIdx];
+    while (q.length > 0) {
+      const u = q.shift();
+      const ur = Math.floor(u / 4), uc = u % 4;
+      for (const [nr, nc] of [[ur-1,uc],[ur+1,uc],[ur,uc-1],[ur,uc+1]]) {
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+          const v = nr * 4 + nc;
+          if (set.has(v) && !vis.has(v)) { vis.add(v); q.push(v); }
+        }
+      }
+    }
+    if (vis.size !== cells.length) return `垂钓者 #${i+1} 路径不连通（存在孤立环或断链）`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur];
+  const pal = document.getElementById("palette");
+  pal.innerHTML = p.anglers.map(([,,L], i) => `<button style="background:${COLORS[i]};color:#0f172a;outline:${activeColor===i?'3px solid #fff':'none'}" onclick="activeColor=${i};render()">垂钓者 #${i+1} (L=${L})</button>`).join("");
+  const b = document.getElementById("board"); b.innerHTML = "";
+  const aMap = new Map(p.anglers.map(([r,c,L], i) => [r*4+c, {i, L}]));
+  const fSet = new Set(p.fish.map(([r,c]) => r*4+c));
+  for (let idx = 0; idx < 16; idx++) {
+    const div = document.createElement("div"); div.className = "cell";
+    const ow = owner[idx];
+    if (ow >= 0) { div.style.background = COLORS[ow] + "33"; div.style.borderColor = COLORS[ow]; }
+    if (aMap.has(idx)) div.textContent = "🎣" + aMap.get(idx).L;
+    else if (fSet.has(idx)) div.textContent = "🐟";
+    else div.textContent = ow >= 0 ? `#${ow+1}` : "";
+    div.onclick = () => { if (!aMap.has(idx)) { owner[idx] = owner[idx] === activeColor ? -1 : activeColor; render(); } };
+    b.appendChild(div);
+  }
+  const res = checkBoard();
+  document.getElementById("st").textContent = res === "OK" ? `✓ 关卡 ${p.id} 全部满足约束（唯一解）！` : res;
+}
+loadPuz(0);
+</script>
+</body>
+</html>
