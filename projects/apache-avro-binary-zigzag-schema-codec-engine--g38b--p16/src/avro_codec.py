@@ -52,8 +52,12 @@ def encode_avro(schema, value) -> bytes:
         if schema == "long":
             return _enc_zigzag(value, 64)
         if schema == "float":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError("Expected numeric int/float for Avro float")
             return struct.pack("<f", float(value))
         if schema == "double":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError("Expected numeric int/float for Avro double")
             return struct.pack("<d", float(value))
         if schema == "bytes":
             if not isinstance(value, (bytes, bytearray)):
@@ -66,7 +70,7 @@ def encode_avro(schema, value) -> bytes:
             return _enc_zigzag(len(raw), 64) + raw
         raise ValueError(f"Unknown primitive schema: {schema}")
 
-    if isinstance(schema, list):  # union
+    if isinstance(schema, list):
         for idx, branch in enumerate(schema):
             try:
                 return _enc_zigzag(idx, 64) + encode_avro(branch, value)
@@ -77,9 +81,14 @@ def encode_avro(schema, value) -> bytes:
     if isinstance(schema, dict):
         t = schema.get("type")
         if t == "record":
+            if not isinstance(value, dict):
+                raise TypeError("Expected dict for record")
             out = bytearray()
             for field in schema["fields"]:
-                out.extend(encode_avro(field["type"], value[field["name"]]))
+                fname = field["name"]
+                if fname not in value:
+                    raise ValueError(f"Missing required record field: {fname}")
+                out.extend(encode_avro(field["type"], value[fname]))
             return bytes(out)
         if t == "array":
             if not isinstance(value, list):
@@ -106,8 +115,10 @@ def encode_avro(schema, value) -> bytes:
 
 
 def decode_avro(schema, buf: bytes, pos: int = 0):
+    if pos < 0 or pos > len(buf):
+        raise ValueError("Invalid starting position")
     val, new_pos = _decode_at(schema, buf, pos)
-    if pos == 0 and new_pos != len(buf):
+    if new_pos != len(buf):
         raise ValueError("Trailing bytes after Avro payload")
     return val
 
@@ -141,7 +152,10 @@ def _decode_at(schema, buf: bytes, pos: int):
             ln, pos = _dec_zigzag(buf, pos, 64)
             if ln < 0 or pos + ln > len(buf):
                 raise ValueError("Truncated string")
-            return buf[pos:pos + ln].decode("utf-8"), pos + ln
+            try:
+                return buf[pos:pos + ln].decode("utf-8"), pos + ln
+            except UnicodeDecodeError as exc:
+                raise ValueError("Invalid UTF-8 in Avro string") from exc
         raise ValueError(f"Unknown primitive schema: {schema}")
 
     if isinstance(schema, list):
@@ -163,9 +177,15 @@ def _decode_at(schema, buf: bytes, pos: int):
                 cnt, pos = _dec_zigzag(buf, pos, 64)
                 if cnt == 0:
                     break
+                if cnt == -(1 << 63):
+                    raise ValueError("Invalid INT64_MIN block count")
                 if cnt < 0:
                     cnt = -cnt
-                    _, pos = _dec_zigzag(buf, pos, 64)
+                    block_bytes, pos = _dec_zigzag(buf, pos, 64)
+                    if block_bytes < 0 or pos + block_bytes > len(buf):
+                        raise ValueError("Invalid Avro array block byte size")
+                if cnt > len(buf) - pos:
+                    raise ValueError("Avro array count exceeds remaining buffer")
                 for _ in range(cnt):
                     v, pos = _decode_at(schema["items"], buf, pos)
                     items.append(v)
@@ -176,9 +196,15 @@ def _decode_at(schema, buf: bytes, pos: int):
                 cnt, pos = _dec_zigzag(buf, pos, 64)
                 if cnt == 0:
                     break
+                if cnt == -(1 << 63):
+                    raise ValueError("Invalid INT64_MIN block count")
                 if cnt < 0:
                     cnt = -cnt
-                    _, pos = _dec_zigzag(buf, pos, 64)
+                    block_bytes, pos = _dec_zigzag(buf, pos, 64)
+                    if block_bytes < 0 or pos + block_bytes > len(buf):
+                        raise ValueError("Invalid Avro map block byte size")
+                if cnt > len(buf) - pos:
+                    raise ValueError("Avro map count exceeds remaining buffer")
                 for _ in range(cnt):
                     k, pos = _decode_at("string", buf, pos)
                     v, pos = _decode_at(schema["values"], buf, pos)

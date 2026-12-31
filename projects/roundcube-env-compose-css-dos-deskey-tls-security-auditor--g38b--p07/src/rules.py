@@ -35,7 +35,8 @@ def audit_directory(target_dir: str) -> List[Finding]:
 
         des_raw, des_file, des_line = svc_env.get("ROUNDCUBEMAIL_DES_KEY", ("", compose_name, svc["image_line"]))
         des_val = resolve_var_ref(des_raw, svc_env)
-        if is_weak_secret(des_val, min_len=24) or des_val == "rcmail-!24ByteDESkey*Str":
+        has_des_file = bool(svc_env.get("ROUNDCUBEMAIL_DES_KEY_FILE", ("", "", 0))[0])
+        if not has_des_file and (is_weak_secret(des_val, min_len=24) or des_val == "rcmail-!24ByteDESkey*Str"):
             findings.append(Finding(
                 "RCUBE-003", "CRITICAL", "Missing or Default ROUNDCUBEMAIL_DES_KEY",
                 f"Service '{svc_name}' has weak/default 24-char ROUNDCUBEMAIL_DES_KEY.",
@@ -44,7 +45,8 @@ def audit_directory(target_dir: str) -> List[Finding]:
 
         host_raw, h_file, h_line = svc_env.get("ROUNDCUBEMAIL_DEFAULT_HOST", ("", compose_name, svc["image_line"]))
         host_val = resolve_var_ref(host_raw, svc_env).lower()
-        if host_val and not (host_val.startswith("tls://") or host_val.startswith("ssl://")):
+        hosts = [h.strip() for h in host_val.split(",") if h.strip()]
+        if any(not (h.startswith("tls://") or h.startswith("ssl://")) for h in hosts):
             findings.append(Finding(
                 "RCUBE-004", "HIGH", "Unencrypted IMAP Backend (ROUNDCUBEMAIL_DEFAULT_HOST)",
                 f"Service '{svc_name}' connects to IMAP '{host_val}' without tls:// or ssl://.",

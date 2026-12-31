@@ -32,13 +32,15 @@ def iterate_ikeda(steps: int = 5000, u: float = 0.9, x0: float = 0.1, y0: float 
         ct, st = math.cos(t), math.sin(t)
         nx = 1.0 + u * (x * ct - y * st)
         ny = u * (x * st + y * ct)
+        if not (math.isfinite(nx) and math.isfinite(ny)) or abs(nx) > 1e9 or abs(ny) > 1e9:
+            raise ValueError("Ikeda orbit diverged")
         x, y = nx, ny
     return pts
 
 
 def integrate_arneodo(steps: int = 4000, dt: float = 0.01, a: float = -5.5, b: float = 3.5, c: float = -1.0) -> np.ndarray:
-    if steps <= 0 or dt <= 0.0 or not math.isfinite(dt):
-        raise ValueError("steps and dt must be finite positive")
+    if steps <= 0 or dt <= 0.0 or not all(math.isfinite(v) for v in (dt, a, b, c)):
+        raise ValueError("steps, dt, and parameters a,b,c must be finite (steps,dt > 0)")
     def f(s):
         x, y, z = s
         return np.array([y, z, -a * x - b * y - z + c * (x ** 3)], dtype=np.float64)
@@ -57,6 +59,8 @@ def integrate_arneodo(steps: int = 4000, dt: float = 0.01, a: float = -5.5, b: f
 
 
 def henon_lyapunov(a: float = 1.4, b: float = 0.3, steps: int = 4000) -> float:
+    if steps <= 0:
+        raise ValueError("steps must be > 0")
     pts = iterate_henon(steps + 200, a=a, b=b)
     v = np.array([1.0, 0.0], dtype=np.float64)
     acc = 0.0

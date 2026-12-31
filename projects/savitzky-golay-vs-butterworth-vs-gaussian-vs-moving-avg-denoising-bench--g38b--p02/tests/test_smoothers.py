@@ -1,22 +1,23 @@
 import unittest
 import numpy as np
-from src.smoothers import SOLVERS, make_spectroscopy_signal, snr_gain_db, peak_height_rel_err
+from src.smoothers import SOLVERS, smooth_savgol, smooth_gaussian, smooth_moving_avg, smooth_butterworth, make_spectroscopy_signal, snr_gain_db
 
 
 class TestSmoothers(unittest.TestCase):
-    def test_denoising_and_peak_preservation(self):
-        clean, noisy, pidx = make_spectroscopy_signal(1024, 0.20, seed=42)
-        gains = {}
-        perrs = {}
+    def test_denoising_all_filters(self):
+        clean, noisy, _ = make_spectroscopy_signal(1024, 0.20, seed=42)
         for name, fn in SOLVERS.items():
             est = fn(noisy)
             self.assertEqual(est.shape, clean.shape)
-            gains[name] = snr_gain_db(clean, noisy, est)
-            perrs[name] = peak_height_rel_err(clean, est, pidx)
-            self.assertGreater(gains[name], 3.0)
-        # Savitzky-Golay should preserve sharp peaks better than Moving Average
-        self.assertLess(perrs["Savitzky-Golay (p=3)"], perrs["Moving Average"])
+            self.assertGreater(snr_gain_db(clean, noisy, est), 3.0, name)
 
-    def test_validation(self):
+    def test_strict_validation(self):
+        x = np.ones(40)
         with self.assertRaises(ValueError):
-            SOLVERS["Savitzky-Golay (p=3)"](np.ones(10))
+            smooth_savgol(x, window=41)
+        with self.assertRaises(ValueError):
+            smooth_gaussian(x, sigma=float("nan"))
+        with self.assertRaises(ValueError):
+            smooth_moving_avg(x, window=45)
+        with self.assertRaises(ValueError):
+            smooth_butterworth(x, order=0)

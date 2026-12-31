@@ -1,3 +1,6 @@
+import math
+
+
 class RollbackDSU:
     def __init__(self, n: int):
         if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
@@ -35,7 +38,7 @@ class RollbackDSU:
         return len(self._history)
 
     def rollback(self, snap: int) -> None:
-        if snap < 0 or snap > len(self._history):
+        if isinstance(snap, bool) or not isinstance(snap, int) or snap < 0 or snap > len(self._history):
             raise ValueError("Invalid snapshot")
         while len(self._history) > snap:
             ra, rb = self._history.pop()
@@ -46,37 +49,48 @@ class RollbackDSU:
 
 
 class WeightedDSU:
-    '''Potential DSU maintaining pot[b] - pot[a] = weight.'''
+    '''Iterative Potential DSU maintaining pot[b] - pot[a] = weight.'''
     def __init__(self, n: int):
         if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
             raise ValueError("n must be positive int")
         self.n = n
         self.parent = list(range(n))
         self.rank = [0] * n
-        self.diff = [0.0] * n  # pot[x] - pot[parent[x]]
+        self.diff = [0.0] * n
+
+    def _check(self, x: int) -> None:
+        if isinstance(x, bool) or not isinstance(x, int) or not (0 <= x < self.n):
+            raise IndexError("Out of bounds or invalid index type")
 
     def find(self, x: int) -> tuple[int, float]:
-        if not (0 <= x < self.n):
-            raise IndexError("Out of bounds")
-        if self.parent[x] == x:
-            return x, 0.0
-        root, d = self.find(self.parent[x])
-        self.parent[x] = root
-        self.diff[x] += d
+        self._check(x)
+        path = []
+        cur = x
+        while self.parent[cur] != cur:
+            path.append(cur)
+            cur = self.parent[cur]
+        root = cur
+        acc = 0.0
+        for node in reversed(path):
+            acc += self.diff[node]
+            self.diff[node] = acc
+            self.parent[node] = root
         return root, self.diff[x]
 
     def relate(self, a: int, b: int, weight: float) -> bool:
-        '''Assert pot[b] - pot[a] == weight. Returns False on contradiction.'''
+        if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(float(weight)):
+            raise ValueError("weight must be a finite number")
+        w = float(weight)
         ra, da = self.find(a)
         rb, db = self.find(b)
         if ra == rb:
-            return abs((db - da) - weight) < 1e-9
+            return abs((db - da) - w) < 1e-9
         if self.rank[ra] < self.rank[rb]:
             self.parent[ra] = rb
-            self.diff[ra] = db - da - weight
+            self.diff[ra] = db - da - w
         else:
             self.parent[rb] = ra
-            self.diff[rb] = da - db + weight
+            self.diff[rb] = da - db + w
             if self.rank[ra] == self.rank[rb]:
                 self.rank[ra] += 1
         return True

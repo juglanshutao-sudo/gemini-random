@@ -24,6 +24,8 @@ def cantor_dust_hausdorff_dim() -> float:
 def smooth_escape_grid(width: int = 80, height: int = 60, max_iter: int = 64, mode: str = "mandelbrot", julia_c: complex = complex(-0.7, 0.27015)) -> np.ndarray:
     if width <= 0 or height <= 0 or max_iter <= 0:
         raise ValueError("width, height, max_iter must be > 0")
+    if not (math.isfinite(julia_c.real) and math.isfinite(julia_c.imag)):
+        raise ValueError("julia_c must be finite")
     xs = np.linspace(-2.0, 1.0 if mode == "mandelbrot" else 2.0, width)
     ys = np.linspace(-1.3, 1.3, height)
     X, Y = np.meshgrid(xs, ys)
@@ -40,9 +42,10 @@ def smooth_escape_grid(width: int = 80, height: int = 60, max_iter: int = 64, mo
     for k in range(max_iter):
         Z[active] = Z[active] ** 2 + C[active]
         mag = np.abs(Z)
-        escaped = active & (mag > 2.0)
+        escaped = active & (mag > 16.0)
         if np.any(escaped):
-            smooth[escaped] = k + 1.0 - np.log2(np.log2(np.maximum(mag[escaped], 2.0)))
+            val = k + 1.0 - np.log2(np.log2(np.maximum(mag[escaped], 16.0)))
+            smooth[escaped] = np.maximum(val, 0.0)
             active[escaped] = False
         if not np.any(active):
             break
@@ -50,6 +53,8 @@ def smooth_escape_grid(width: int = 80, height: int = 60, max_iter: int = 64, mo
 
 
 def export_cantor_svg(depth: int = 3, size: int = 400) -> str:
+    if size <= 0:
+        raise ValueError("size must be > 0")
     sq = cantor_dust_squares(depth)
     rects = "".join(
         f'<rect x="{x*size:.2f}" y="{y*size:.2f}" width="{s*size:.2f}" height="{s*size:.2f}" fill="#38bdf8"/>'

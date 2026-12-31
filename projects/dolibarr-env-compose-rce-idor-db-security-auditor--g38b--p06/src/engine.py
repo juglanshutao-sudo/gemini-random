@@ -79,7 +79,7 @@ def resolve_var_ref(val: str, env_map: Dict[str, Tuple[str, str, int]]) -> str:
         if name in env_map and env_map[name][0] != "":
             return env_map[name][0]
         return default if default is not None else m.group(0)
-    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-?([^}]*))?\}", _sub, val)
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(?::-|-)([^}]*))?\}", _sub, val)
 
 
 def parse_compose_services(target_dir: str, compose_name: str) -> Dict[str, dict]:
@@ -193,14 +193,14 @@ def parse_compose_services(target_dir: str, compose_name: str) -> Dict[str, dict
                 services[cur_svc]["env_files"].append(unquote(stripped.split(":", 1)[1]))
         elif cur_section == "environment":
             if stripped.startswith("-"):
-                item = stripped[1:].strip()
+                item = unquote(stripped[1:].strip())
                 if "=" in item:
                     k, v = item.split("=", 1)
-                    services[cur_svc]["env"][k.strip()] = (unquote(v), compose_name, lineno)
+                    services[cur_svc]["env"][unquote(k)] = (unquote(v), compose_name, lineno)
             elif ":" in stripped:
                 # YAML mapping syntax: ALWAYS split on : first so base64 '=' in value is preserved!
                 k, v = stripped.split(":", 1)
-                services[cur_svc]["env"][k.strip()] = (unquote(v), compose_name, lineno)
+                services[cur_svc]["env"][unquote(k)] = (unquote(v), compose_name, lineno)
         elif cur_section == "command":
             if stripped.startswith("-"):
                 services[cur_svc]["command"].append(unquote(stripped[1:].strip()))
@@ -208,7 +208,7 @@ def parse_compose_services(target_dir: str, compose_name: str) -> Dict[str, dict
             if stripped.startswith("-"):
                 flush_port()
                 item = stripped[1:].strip()
-                if not item.startswith(("target:", "published:", "host_ip:", "protocol:", "mode:")):
+                if not item.startswith(("target:", "published:", "host_ip:", "protocol:", "mode:", "name:", "app_protocol:")):
                     services[cur_svc]["ports"].append({"raw": unquote(item), "line": lineno})
                 else:
                     cur_port_obj = {"line": lineno}
@@ -233,10 +233,21 @@ def load_service_env(target_dir: str, base_env: Dict[str, Tuple[str, str, int]],
     return merged
 
 
+AUX_SIDECAR_TOKENS = (
+    "exporter", "metrics", "backup", "dump", "init", "wait", "migrate",
+    "db", "database", "mariadb", "mysql", "postgres", "postgresql",
+    "redis", "memcached", "valkey",
+)
+
 def is_target_service(svc_name: str, img: str, keyword: str) -> bool:
     img_low = (img or "").lower()
     repo = img_low.split("@", 1)[0].split(":", 1)[0].rsplit("/", 1)[-1]
-    if any(sc in repo for sc in SIDECAR_IMAGES):
+    tokens = [t for t in re.split(r"[-_.]+", repo) if t]
+    if any(t in AUX_SIDECAR_TOKENS for t in tokens):
+        return False
+    if keyword in repo:
+        return True
+    if any(sc in tokens for sc in SIDECAR_IMAGES):
         return False
     if keyword in img_low:
         return True
@@ -259,7 +270,7 @@ def parse_image_tag(image: str) -> Tuple[str, Optional[Tuple[int, int, int, bool
     maj, mino = int(m.group(1)), int(m.group(2))
     pat = int(m.group(3)) if m.group(3) is not None else 0
     suffix = m.group(4) or ""
-    is_pre = bool(re.search(r"(alpha|beta|rc|pre|dev|nightly)", suffix, re.I))
+    is_pre = bool(re.search(r"(?:^|[-_.])(alpha|beta|rc|pre|dev|nightly|snapshot|a\d+|b\d+|rc\d+)", suffix, re.I))
     return tag, (maj, mino, pat, is_pre)
 
 
@@ -330,6 +341,10 @@ def is_weak_secret(val: str, min_len: int = 32, require_b64_bytes: int = 0) -> b
     if len(v) < min_len:
         return True
     if len(set(v)) < 8 or shannon_entropy(v) < 3.5:
+        return True
+    vl = v.lower()
+    seq_steps = sum(1 for a, b in zip(vl, vl[1:]) if abs(ord(a) - ord(b)) <= 1)
+    if len(vl) >= 8 and (seq_steps / (len(vl) - 1)) >= 0.65:
         return True
     return False
 

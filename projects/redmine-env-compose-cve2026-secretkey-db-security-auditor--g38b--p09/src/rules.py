@@ -45,7 +45,8 @@ def audit_directory(target_dir: str) -> List[Finding]:
             ))
 
         sk_raw, sk_file, sk_line = svc_env.get("REDMINE_SECRET_KEY_BASE", ("", compose_name, svc["image_line"]))
-        if is_weak_secret(resolve_var_ref(sk_raw, svc_env), min_len=32):
+        has_sk_file = bool(svc_env.get("REDMINE_SECRET_KEY_BASE_FILE", ("", "", 0))[0])
+        if not has_sk_file and is_weak_secret(resolve_var_ref(sk_raw, svc_env), min_len=32):
             findings.append(Finding(
                 "REDM-003", "CRITICAL", "Missing or Weak REDMINE_SECRET_KEY_BASE",
                 f"Service '{svc_name}' has weak/missing REDMINE_SECRET_KEY_BASE.",
@@ -53,7 +54,9 @@ def audit_directory(target_dir: str) -> List[Finding]:
             ))
 
         db_pw, db_file, db_line = svc_env.get("REDMINE_DB_PASSWORD", ("", compose_name, svc["image_line"]))
-        if is_weak_secret(resolve_var_ref(db_pw, svc_env), min_len=16):
+        has_db_file = bool(svc_env.get("REDMINE_DB_PASSWORD_FILE", ("", "", 0))[0])
+        is_sqlite = bool(svc_env.get("REDMINE_DB_SQLITE", ("", "", 0))[0])
+        if not has_db_file and not is_sqlite and is_weak_secret(resolve_var_ref(db_pw, svc_env), min_len=16):
             findings.append(Finding(
                 "REDM-004", "CRITICAL", "Missing or Weak REDMINE_DB_PASSWORD",
                 f"Service '{svc_name}' has weak/missing REDMINE_DB_PASSWORD.",

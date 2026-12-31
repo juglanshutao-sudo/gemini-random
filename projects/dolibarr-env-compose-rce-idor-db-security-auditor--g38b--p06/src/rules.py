@@ -31,7 +31,7 @@ def audit_directory(target_dir: str) -> List[Finding]:
                 findings.append(Finding(
                     "DOLI-002", "CRITICAL", "Vulnerable to CVE-2026-37711 (actions_addupdatedelete RCE)",
                     f"Dolibarr tag '{tag}' is affected by CVE-2026-37711 remote code execution.",
-                    compose_name, svc["image_line"], "Upgrade Dolibarr to >= 24.0.2.",
+                    compose_name, svc["image_line"], "Upgrade Dolibarr 22.0.x to >= 22.0.5 or 24.x to >= 24.0.2.",
                 ))
             if semver_lt(ver, (23, 0, 5)) or (ver[0] == 24 and semver_lt(ver, (24, 0, 2))):
                 findings.append(Finding(
@@ -41,7 +41,8 @@ def audit_directory(target_dir: str) -> List[Finding]:
                 ))
 
         db_pw, db_file, db_line = svc_env.get("DOLI_DB_PASSWORD", ("", compose_name, svc["image_line"]))
-        if is_weak_secret(resolve_var_ref(db_pw, svc_env), min_len=16):
+        has_db_file = bool(svc_env.get("DOLI_DB_PASSWORD_FILE", ("", "", 0))[0])
+        if not has_db_file and is_weak_secret(resolve_var_ref(db_pw, svc_env), min_len=16):
             findings.append(Finding(
                 "DOLI-004", "CRITICAL", "Weak or Missing DOLI_DB_PASSWORD",
                 f"Service '{svc_name}' has weak/missing DOLI_DB_PASSWORD.",

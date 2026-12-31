@@ -15,6 +15,8 @@ def _validate_nnls(A: np.ndarray, b: np.ndarray):
 
 def solve_nnls_lawson_hanson(A: np.ndarray, b: np.ndarray) -> np.ndarray:
     A, b = _validate_nnls(A, b)
+    if A.shape[1] == 0:
+        return np.zeros(0, dtype=np.float64)
     x, _ = scipy_nnls(A, b)
     return x
 
@@ -23,6 +25,8 @@ def solve_nnls_fnnls(A: np.ndarray, b: np.ndarray, tol: float = 1e-10, max_iter:
     '''Bro & De Jong (1997) Fast NNLS operating on precomputed normal equations A^T A, A^T b.'''
     A, b = _validate_nnls(A, b)
     n = A.shape[1]
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
     AtA = A.T @ A
     Atb = A.T @ b
     P = np.zeros(n, dtype=bool)
@@ -44,8 +48,9 @@ def solve_nnls_fnnls(A: np.ndarray, b: np.ndarray, tol: float = 1e-10, max_iter:
                 x = s
                 break
             neg = idx[s[idx] <= 0.0]
-            alphas = x[neg] / (x[neg] - s[neg])
-            alpha = float(np.min(alphas))
+            denom = x[neg] - s[neg]
+            valid = np.abs(denom) > 1e-30
+            alpha = float(np.min(x[neg][valid] / denom[valid])) if np.any(valid) else 0.0
             x = x + alpha * (s - x)
             P[x <= 1e-14] = False
         w = Atb - AtA @ x
@@ -53,28 +58,30 @@ def solve_nnls_fnnls(A: np.ndarray, b: np.ndarray, tol: float = 1e-10, max_iter:
 
 
 def solve_nnls_fista(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: int = 2000) -> np.ndarray:
-    '''Nesterov accelerated projected gradient (FISTA) with adaptive restart.'''
+    '''Nesterov accelerated projected gradient (FISTA) with adaptive restart & random-init power iter.'''
     A, b = _validate_nnls(A, b)
+    n = A.shape[1]
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
     AtA = A.T @ A
     Atb = A.T @ b
-    # Spectral norm squared via power iteration
-    v = np.ones(A.shape[1], dtype=np.float64)
-    v /= np.linalg.norm(v)
-    for _ in range(12):
+    v = np.random.default_rng(0).standard_normal(n)
+    v /= max(float(np.linalg.norm(v)), 1e-12)
+    for _ in range(18):
         v = AtA @ v
-        nrm = np.linalg.norm(v)
-        if nrm > 0:
+        nrm = float(np.linalg.norm(v))
+        if nrm > 0.0:
             v /= nrm
     L = float(v @ (AtA @ v)) * 1.05 + 1e-12
     step = 1.0 / L
-    x = np.zeros(A.shape[1], dtype=np.float64)
+    x = np.zeros(n, dtype=np.float64)
     y = x.copy()
     t = 1.0
-    for k in range(max_iter):
+    for _ in range(max_iter):
         grad = AtA @ y - Atb
         x_next = np.maximum(y - step * grad, 0.0)
         dx = x_next - x
-        if np.linalg.norm(dx) <= tol * (1.0 + np.linalg.norm(x)):
+        if float(np.linalg.norm(dx)) <= tol * (1.0 + float(np.linalg.norm(x))):
             x = x_next
             break
         if float(np.dot(y - x_next, dx)) > 0.0:
@@ -92,6 +99,8 @@ def solve_nnls_admm(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: i
     '''ADMM with cached Cholesky factorization of (A^T A + rho I).'''
     A, b = _validate_nnls(A, b)
     n = A.shape[1]
+    if n == 0:
+        return np.zeros(0, dtype=np.float64)
     AtA = A.T @ A
     Atb = A.T @ b
     rho = max(float(np.trace(AtA)) / max(n, 1) * 0.25, 1e-3)
@@ -105,16 +114,17 @@ def solve_nnls_admm(A: np.ndarray, b: np.ndarray, tol: float = 1e-8, max_iter: i
         r_pri = float(np.linalg.norm(x - z_next))
         r_dual = float(rho * np.linalg.norm(z_next - z))
         z = z_next
-        if r_pri <= tol * (1.0 + np.linalg.norm(z)) and r_dual <= tol * (1.0 + rho * np.linalg.norm(u)):
+        if r_pri <= tol * (1.0 + float(np.linalg.norm(z))) and r_dual <= tol * (1.0 + rho * float(np.linalg.norm(u))):
             break
     return z
 
 
-def make_nnls_problem(m: int, n: int, sparsity: float, kappa: float, seed: int):
+def make_nnls_problem(m: int, n: int, sparsity: float, kappa_ata: float, seed: int):
+    '''Constructs A with cond(A^T A) = kappa_ata (i.e. cond(A) = sqrt(kappa_ata)).'''
     rng = np.random.default_rng(seed)
     U, _ = np.linalg.qr(rng.standard_normal((m, n)))
     V, _ = np.linalg.qr(rng.standard_normal((n, n)))
-    s = np.geomspace(1.0, 1.0 / np.sqrt(kappa), n)
+    s = np.geomspace(1.0, 1.0 / np.sqrt(kappa_ata), n)
     A = (U * s) @ V.T
     x_true = np.zeros(n, dtype=np.float64)
     active = rng.random(n) >= sparsity
@@ -126,11 +136,13 @@ def make_nnls_problem(m: int, n: int, sparsity: float, kappa: float, seed: int):
 
 
 def kkt_violation(A: np.ndarray, b: np.ndarray, x: np.ndarray) -> float:
+    if A.shape[1] == 0 or x.size == 0:
+        return 0.0
     g = A.T @ (A @ x - b)
     neg_g = np.maximum(-g, 0.0)
     comp = np.abs(x * g)
     scale = max(float(np.linalg.norm(A.T @ b)), 1.0)
-    return float(max(np.max(neg_g), np.max(comp)) / scale)
+    return float(max(float(np.max(neg_g)), float(np.max(comp))) / scale)
 
 
 SOLVERS = {

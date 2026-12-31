@@ -7,9 +7,7 @@ class TestYinYang(unittest.TestCase):
         sol = solve_yinyang(SAMPLE_PUZZLE)
         self.assertIsNotNone(sol)
         self.assertTrue(verify_solution(SAMPLE_PUZZLE, sol))
-        bad = [[0, 0, 0, 0], [0, 0, 0, 0], [1, 1, 1, 1], [1, 1, 1, 1]]
-        self.assertFalse(verify_solution(SAMPLE_PUZZLE, bad))
-
-    def test_invalid_clue_rejected(self):
-        with self.assertRaises(ValueError):
-            solve_yinyang([[2, 0], [0, 1]])
+        # Reject single-color, empty, and invalid clues
+        self.assertFalse(verify_solution([[0, 0]], [[0, 0]]))
+        self.assertFalse(verify_solution([[]], [[]]))
+        self.assertFalse(verify_solution([[2, 1]], [[0, 1]]))

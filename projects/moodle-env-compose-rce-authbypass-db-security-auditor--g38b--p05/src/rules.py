@@ -45,7 +45,8 @@ def audit_directory(target_dir: str) -> List[Finding]:
             ))
 
         pw_raw, pw_file, pw_line = svc_env.get("MOODLE_DATABASE_PASSWORD", ("", compose_name, svc["image_line"]))
-        if is_weak_secret(resolve_var_ref(pw_raw, svc_env), min_len=16):
+        has_pw_file = bool(svc_env.get("MOODLE_DATABASE_PASSWORD_FILE", ("", "", 0))[0])
+        if not has_pw_file and is_weak_secret(resolve_var_ref(pw_raw, svc_env), min_len=16):
             findings.append(Finding(
                 "MOODLE-003", "CRITICAL", "Weak or Missing MOODLE_DATABASE_PASSWORD",
                 f"Service '{svc_name}' has weak/missing database password.",

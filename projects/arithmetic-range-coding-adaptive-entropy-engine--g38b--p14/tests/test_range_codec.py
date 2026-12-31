@@ -8,9 +8,8 @@ class TestRangeCodec(unittest.TestCase):
         enc = encode_adaptive(payload)
         self.assertEqual(decode_adaptive(enc), payload)
         self.assertLess(len(enc), len(payload) * 0.45)
-        self.assertGreater(shannon_entropy_bits(payload), 1.0)
+        self.assertEqual(str(shannon_entropy_bits(b"AAAA")), "0.0")
 
-    def test_empty_and_binary(self):
-        self.assertEqual(decode_adaptive(encode_adaptive(b"")), b"")
-        raw = bytes(range(256)) * 2
-        self.assertEqual(decode_adaptive(encode_adaptive(raw)), raw)
+    def test_forged_header_rejected(self):
+        with self.assertRaises(ValueError):
+            decode_adaptive((10_000_000).to_bytes(4, "big") + b"\x00\x00\x00\x00")

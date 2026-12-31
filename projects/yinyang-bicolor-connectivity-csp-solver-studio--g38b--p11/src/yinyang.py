@@ -1,6 +1,5 @@
 from collections import deque
 
-
 SAMPLE_PUZZLE = [
     [0, 1, -1, 1],
     [-1, -1, 0, -1],
@@ -13,7 +12,7 @@ def _is_connected(grid: list[list[int]], color: int) -> bool:
     h, w = len(grid), len(grid[0])
     cells = [(r, c) for r in range(h) for c in range(w) if grid[r][c] == color]
     if not cells:
-        return True
+        return False
     seen = {cells[0]}
     q = deque([cells[0]])
     while q:
@@ -27,24 +26,22 @@ def _is_connected(grid: list[list[int]], color: int) -> bool:
 
 
 def verify_solution(clues: list[list[int]], grid: list[list[int]]) -> bool:
-    if not clues or not grid or len(clues) != len(grid):
+    if not clues or not grid or not clues[0] or len(clues) != len(grid):
         return False
     h, w = len(clues), len(clues[0])
     for r in range(h):
         if len(clues[r]) != w or len(grid[r]) != w:
             return False
         for c in range(w):
-            if grid[r][c] not in (0, 1):
+            if clues[r][c] not in (-1, 0, 1) or grid[r][c] not in (0, 1):
                 return False
             if clues[r][c] in (0, 1) and grid[r][c] != clues[r][c]:
                 return False
-    # No 2x2 monochromatic square
     for r in range(h - 1):
         for c in range(w - 1):
             v = grid[r][c]
             if v == grid[r][c + 1] == grid[r + 1][c] == grid[r + 1][c + 1]:
                 return False
-    # Both colors must be orthogonally connected (and no alternating 2x2 checkerboard is allowed in classic Yin-Yang? Actually classic Yin-Yang forbids 2x2 checkerboard too only as derived theorem from single-connected planar graph!)
     return _is_connected(grid, 0) and _is_connected(grid, 1)
 
 

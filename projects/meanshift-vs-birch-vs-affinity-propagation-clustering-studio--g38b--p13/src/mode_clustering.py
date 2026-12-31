@@ -2,6 +2,15 @@ import numpy as np
 from scipy.spatial.distance import cdist
 
 
+def _validate_X(X: np.ndarray) -> np.ndarray:
+    arr = np.asarray(X, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[0] == 0 or arr.shape[1] == 0:
+        raise ValueError("X must be a non-empty 2D array")
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("X contains NaN or Inf")
+    return arr
+
+
 def make_multimodal_blobs(n_per_cluster: int = 35, seed: int = 42):
     rng = np.random.default_rng(seed)
     centers = np.array([[-2.2, -1.5], [2.0, -1.2], [0.2, 2.3]])
@@ -13,9 +22,9 @@ def make_multimodal_blobs(n_per_cluster: int = 35, seed: int = 42):
 
 
 def mean_shift(X: np.ndarray, bandwidth: float = 1.2, max_iter: int = 40, tol: float = 1e-4) -> np.ndarray:
-    if bandwidth <= 0:
-        raise ValueError("bandwidth must be > 0")
-    X = np.asarray(X, dtype=np.float64)
+    if bandwidth <= 0 or max_iter <= 0:
+        raise ValueError("bandwidth and max_iter must be > 0")
+    X = _validate_X(X)
     shifted = X.copy()
     inv_2h2 = 1.0 / (2.0 * bandwidth * bandwidth)
     for _ in range(max_iter):
@@ -44,13 +53,12 @@ def mean_shift(X: np.ndarray, bandwidth: float = 1.2, max_iter: int = 40, tol: f
 def birch_cf_cluster(X: np.ndarray, threshold: float = 1.5) -> np.ndarray:
     if threshold <= 0:
         raise ValueError("threshold must be > 0")
-    X = np.asarray(X, dtype=np.float64)
-    cfs = []  # [n, ls, ss]
+    X = _validate_X(X)
+    cfs = []
     for x in X:
         best_i, best_d = -1, float("inf")
         for i, (n, ls, ss) in enumerate(cfs):
-            c = ls / n
-            d = float(np.linalg.norm(x - c))
+            d = float(np.linalg.norm(x - ls / n))
             if d < best_d:
                 best_d, best_i = d, i
         if best_i != -1:
@@ -66,9 +74,9 @@ def birch_cf_cluster(X: np.ndarray, threshold: float = 1.5) -> np.ndarray:
 
 
 def affinity_propagation(X: np.ndarray, damping: float = 0.7, max_iter: int = 80) -> np.ndarray:
-    if not (0.5 <= damping < 1.0):
-        raise ValueError("damping must be in [0.5, 1.0)")
-    X = np.asarray(X, dtype=np.float64)
+    if not (0.5 <= damping < 1.0) or max_iter <= 0:
+        raise ValueError("damping must be in [0.5, 1.0) and max_iter > 0")
+    X = _validate_X(X)
     n = X.shape[0]
     S = -cdist(X, X, metric="sqeuclidean")
     np.fill_diagonal(S, float(np.median(S)))

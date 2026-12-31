@@ -48,7 +48,9 @@ def audit_directory(target_dir: str) -> List[Finding]:
 
         rpa_raw, rpa_file, rpa_line = svc_env.get("REVERSE_PROXY_AUTH", ("false", compose_name, svc["image_line"]))
         tpn_raw, _, _ = svc_env.get("TRUSTED_PROXY_NETWORKS", ("", compose_name, svc["image_line"]))
-        if resolve_var_ref(rpa_raw, svc_env).lower() in ("true", "1", "yes") and not resolve_var_ref(tpn_raw, svc_env).strip():
+        tpn_val = resolve_var_ref(tpn_raw, svc_env).strip()
+        tpn_wild = any(tok.strip() in ("0.0.0.0/0", "::/0", "*") for tok in tpn_val.split(",") if tok.strip())
+        if resolve_var_ref(rpa_raw, svc_env).lower() in ("true", "1", "yes", "on") and (not tpn_val or tpn_wild):
             findings.append(Finding(
                 "KANB-005", "CRITICAL", "REVERSE_PROXY_AUTH Enabled Without TRUSTED_PROXY_NETWORKS",
                 f"Service '{svc_name}' enables REVERSE_PROXY_AUTH without restricting TRUSTED_PROXY_NETWORKS.",

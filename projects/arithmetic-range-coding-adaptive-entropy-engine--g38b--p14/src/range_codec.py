@@ -1,6 +1,5 @@
 import math
 
-TOP = 1 << 24
 BOT = 1 << 16
 MASK32 = 0xFFFFFFFF
 
@@ -44,6 +43,9 @@ def decode_adaptive(blob: bytes) -> bytes:
     if not isinstance(blob, (bytes, bytearray)) or len(blob) < 8:
         raise ValueError("Invalid encoded buffer")
     n = int.from_bytes(blob[:4], "big")
+    # Adaptive 256-symbol model cannot compress by more than ~256x+64 bytes
+    if n > (len(blob) - 4) * 512 + 64:
+        raise ValueError("Forged or truncated header length")
     pos = 4
     code = 0
     for _ in range(4):
@@ -57,6 +59,8 @@ def decode_adaptive(blob: bytes) -> bytes:
 
     for _ in range(n):
         step = rng // total
+        if step == 0 or code < low:
+            raise ValueError("Corrupted range-coded stream")
         target = min((code - low) // step, total - 1)
         cum = 0
         sym = 0
@@ -72,7 +76,9 @@ def decode_adaptive(blob: bytes) -> bytes:
         while ((low ^ (low + rng)) & 0xFF000000) == 0 or rng < BOT:
             if rng < BOT and ((low ^ (low + rng)) & 0xFF000000) != 0:
                 rng = (-low) & (BOT - 1)
-            b = blob[pos] if pos < len(blob) else 0
+            if pos >= len(blob):
+                raise ValueError("Truncated range-coded stream")
+            b = blob[pos]
             pos += 1
             code = ((code << 8) | b) & MASK32
             low = (low << 8) & MASK32
@@ -93,4 +99,5 @@ def shannon_entropy_bits(data: bytes) -> float:
     for b in data:
         counts[b] = counts.get(b, 0) + 1
     n = len(data)
-    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+    h = -sum((c / n) * math.log2(c / n) for c in counts.values())
+    return 0.0 if h == 0.0 else h
