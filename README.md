@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 896 / 896，探索 224，真实需求 280）
+## 作品总览（已完成 912 / 912，探索 228，真实需求 285）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -907,3 +907,19 @@
 | P14 | `Chua's Circuit (1983) 双涡卷非线性电路混沌与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `chua-scroll-circuit-chaos-lab--gem56b8--p14/` |
 | P15 | `Golomb-Rice 编码 (k=3) vs Elias Gamma、Elias Delta 与 LEB128 Varint 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `rice-coding-vs-elias-gamma-delta-varint-lab--gem56b8--p15/` |
 | P16 | `Gap Buffer 文本编辑器间隙缓冲区数据结构引擎` | E (E · 核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `gap-buffer-text-editor-engine--gem56b8--p16/` |
+| P01 | `Torpedo 鱼雷四次曲线极坐标与隐式解析工作室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `torpedo-quartic-curve-studio--gem57c9--p01/` |
+| P02 | `Cartesian Oval 笛卡尔卵形光学折射四次曲线工作室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `cartesian-oval-optics-quartic-studio--gem57c9--p02/` |
+| P03 | `Ayeheya 4×4 房间对称涂黑逻辑谜题与唯一解验证实验室` | B (B · 零依赖纯前端逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `ayeheya-4x4-symmetric-room-puzzle-lab--gem57c9--p03/` |
+| P04 | `Mochinyoro 4×4 白色矩形块逻辑谜题与唯一解验证实验室` | B (B · 零依赖纯前端逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `mochinyoro-4x4-white-rect-puzzle-lab--gem57c9--p04/` |
+| P05 | `Audiobookshelf 自托管有声书服务 .env 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `audiobookshelf-env-media-sec-auditor--gem57c9--p05/` |
+| P06 | `Calibre-Web 自托管电子书服务 .env 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `calibre-web-env-ebook-sec-auditor--gem57c9--p06/` |
+| P07 | `Tandoor Recipes 自托管食谱平台 .env 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `tandoor-recipes-env-sec-auditor--gem57c9--p07/` |
+| P08 | `RFC 8392 CBOR Web Token (CWT) 与 COSE 声明离线安全调试器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `cwt-rfc8392-claims-sec-debugger--gem57c9--p08/` |
+| P09 | `Sprott Case C 极简三维混沌吸引子与 Lyapunov 指数实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-c-minimal-chaos-lab--gem57c9--p09/` |
+| P10 | `Karakeep (Hoarder) 自托管书签归档服务 .env 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `karakeep-hoarder-env-sec-auditor--gem57c9--p10/` |
+| P11 | `Fibonacci (Zeckendorf) vs Elias-Gamma、Elias-Delta 与 LEB128 Varint 整数通用编码探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `fibonacci-zeckendorf-vs-elias-varint-lab--gem57c9--p11/` |
+| P12 | `自组织线性表：Move-to-Front vs Transpose、Freq-Count 与 Static-Opt 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `move-to-front-vs-transpose-count-list-lab--gem57c9--p12/` |
+| P13 | `Comb Sort (gap=1.3) vs Cocktail Shaker、Bubble 与 Insertion Sort 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `combsort-vs-cocktail-bubble-insertion-lab--gem57c9--p13/` |
+| P14 | `Sprott Case D 极简三维混沌吸引子与 Lyapunov 指数实验室` | A (A · 交互式数学曲线与低维混沌动力系统工作室) | 常规 | V3 | 已完成 | 1 | `sprott-case-d-minimal-chaos-lab--gem57c9--p14/` |
+| P15 | `Crochemore-Perrin Two-Way vs BMH、KMP 与 Naive 精确字符串匹配探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `twoway-crochemore-vs-bm-galil-kmp-lab--gem57c9--p15/` |
+| P16 | `纯 Python 零依赖 2-3 平衡多路搜索树引擎（含全不变量校验与模糊测试）` | E (E · 零依赖算法引擎与数据结构内核) | 常规 | V3 | 已完成 | 1 | `two-three-balanced-tree-engine--gem57c9--p16/` |

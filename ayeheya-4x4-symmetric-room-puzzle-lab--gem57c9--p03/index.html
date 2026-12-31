@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ayeheya (Ekawayeh) 4×4 Symmetric-Room Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:20px; }
+  .wrap { max-width:780px; width:100%; background:var(--panel); border-radius:14px; padding:20px; box-shadow:0 12px 32px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; align-items:center; }
+  button, select { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.88rem; }
+  button:hover { background:#475569; }
+  .board { display:grid; grid-template-columns:repeat(4,72px); grid-template-rows:repeat(4,72px); margin:12px auto; width:288px; background:#fff; border:3px solid #020617; }
+  .cell { position:relative; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.1rem; cursor:pointer; user-select:none; color:#0f172a; background:#f8fafc; border:1px solid #cbd5e1; }
+  .cell.black { background:#0f172a; color:#f8fafc; }
+  .cell .clue { position:absolute; top:3px; left:5px; font-size:.78rem; font-weight:800; color:#0284c7; }
+  .cell.black .clue { color:#7dd3fc; }
+  .status { margin-top:12px; padding:10px 12px; border-radius:8px; background:#0f172a; font-size:.88rem; line-height:1.5; }
+  .ok { color:var(--ok); }
+  .bad { color:var(--bad); }
+  ul.rules { margin:10px 0 0; padding-left:18px; color:var(--muted); font-size:.84rem; line-height:1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ayeheya (Ekawayeh) 4×4 对称房间涂黑逻辑实验室</h1>
+  <p class="sub">Nikoli 经典房间涂黑谜题：每间矩形房间内的黑格呈 180° 中心对称，黑格不相邻，白格全连通，且任意连续白格直线不得跨越 2 条及以上房间边界。</p>
+  <div class="bar">
+    <select id="puzzleSelect"></select>
+    <button id="checkBtn">校验规则</button>
+    <button id="solveBtn">穷举求解 (验证唯一解)</button>
+    <button id="resetBtn">重置</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status" class="status">点击格子切换黑/白，或点击“穷举求解”展示唯一解。</div>
+  <ul class="rules">
+    <li>房间左上角数字表示该房间内的黑格总数。</li>
+    <li>每个房间内黑格分布必须关于该房间中心 180° 旋转对称。</li>
+    <li>黑格不可正交相邻；所有白格必须正交连通。</li>
+    <li>横向或纵向连续的白格不得穿过 2 条房间边界（即不得横跨 ≥3 个不同房间）。</li>
+  </ul>
+</div>
+<script>
+const PUZZLES = [
+  {
+    id: 'L1-Symmetric-Cross',
+    name: '谜题 1：双 2×2 对称翼 (L1)',
+    rooms: [
+      [[0,0],[0,1],[0,2]],
+      [[0,3]],
+      [[1,0],[1,1],[2,0],[2,1]],
+      [[1,2],[1,3],[2,2],[2,3]],
+      [[3,0]],
+      [[3,1],[3,2],[3,3]]
+    ],
+    clues: { 0: 1, 3: 2, 5: 0 }
+  },
+  {
+    id: 'L4-Pinwheel-Frame',
+    name: '谜题 2：风车围框 (L4)',
+    rooms: [
+      [[0,0],[0,1],[0,2]],
+      [[0,3],[1,3],[2,3]],
+      [[1,0],[2,0],[3,0]],
+      [[1,1],[1,2],[2,1],[2,2]],
+      [[3,1],[3,2],[3,3]]
+    ],
+    clues: { 0: 1, 3: 0, 4: 1 }
+  }
+];
+
+function buildRoomMap(rooms) {
+  const rid = Array.from({ length: 4 }, () => Array(4).fill(-1));
+  const bounds = rooms.map((rm, idx) => {
+    let rmin = 4, rmax = -1, cmin = 4, cmax = -1;
+    for (const [r, c] of rm) {
+      rid[r][c] = idx;
+      if (r < rmin) rmin = r;
+      if (r > rmax) rmax = r;
+      if (c < cmin) cmin = c;
+      if (c > cmax) cmax = c;
+    }
+    return { rmin, rmax, cmin, cmax, anchor: rm[0] };
+  });
+  return { rid, bounds };
+}
+
+function validateAyeheya(grid, puzzle) {
+  const errors = [];
+  const { rid, bounds } = buildRoomMap(puzzle.rooms);
+  // 1. No orthogonally adjacent black cells
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === 1) {
+        if (r + 1 < 4 && grid[r + 1][c] === 1) errors.push(`黑格相邻: (${r},${c})-(${r+1},${c})`);
+        if (c + 1 < 4 && grid[r][c + 1] === 1) errors.push(`黑格相邻: (${r},${c})-(${r},${c+1})`);
+      }
+    }
+  }
+  // 2. White cells connected
+  const whites = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] === 0) whites.push([r, c]);
+  if (whites.length === 0) {
+    errors.push('不存在白格');
+  } else {
+    const vis = new Set([`${whites[0][0]},${whites[0][1]}`]);
+    const q = [whites[0]];
+    while (q.length) {
+      const [r, c] = q.shift();
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        const k = `${nr},${nc}`;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] === 0 && !vis.has(k)) {
+          vis.add(k); q.push([nr, nc]);
+        }
+      }
+    }
+    if (vis.size !== whites.length) errors.push(`白格未连通 (${vis.size}/${whites.length})`);
+  }
+  // 3. 180-deg rotational symmetry and clue counts per room
+  puzzle.rooms.forEach((rm, idx) => {
+    const b = bounds[idx];
+    let cnt = 0;
+    let symOk = true;
+    for (const [r, c] of rm) {
+      if (grid[r][c] === 1) cnt++;
+      const sr = b.rmin + b.rmax - r;
+      const sc = b.cmin + b.cmax - c;
+      if (grid[r][c] !== grid[sr][sc]) symOk = false;
+    }
+    if (!symOk) errors.push(`房间 #${idx + 1} 不满足 180° 中心对称`);
+    if (idx in puzzle.clues && cnt !== puzzle.clues[idx]) {
+      errors.push(`房间 #${idx + 1} 黑格数应为 ${puzzle.clues[idx]}，当前 ${cnt}`);
+    }
+  });
+  // 4. No straight line of white cells crosses >=2 room borders (>=3 rooms)
+  for (let r = 0; r < 4; r++) {
+    let c = 0;
+    while (c < 4) {
+      if (grid[r][c] === 1) { c++; continue; }
+      const seen = new Set();
+      while (c < 4 && grid[r][c] === 0) { seen.add(rid[r][c]); c++; }
+      if (seen.size >= 3) errors.push(`第 ${r + 1} 行连续白格跨越 ${seen.size - 1} 条房间边界`);
+    }
+  }
+  for (let c = 0; c < 4; c++) {
+    let r = 0;
+    while (r < 4) {
+      if (grid[r][c] === 1) { r++; continue; }
+      const seen = new Set();
+      while (r < 4 && grid[r][c] === 0) { seen.add(rid[r][c]); r++; }
+      if (seen.size >= 3) errors.push(`第 ${c + 1} 列连续白格跨越 ${seen.size - 1} 条房间边界`);
+    }
+  }
+  return { valid: errors.length === 0, errors };
+}
+
+function solveAyeheya(puzzle) {
+  const sols = [];
+  for (let mask = 0; mask < (1 << 16); mask++) {
+    const g = Array.from({ length: 4 }, (_, r) =>
+      Array.from({ length: 4 }, (_, c) => (mask >> (r * 4 + c)) & 1)
+    );
+    if (validateAyeheya(g, puzzle).valid) sols.push(g);
+  }
+  return sols;
+}
+
+if (typeof document !== 'undefined') {
+  let curIdx = 0;
+  let state = Array.from({ length: 4 }, () => Array(4).fill(0));
+  const sel = document.getElementById('puzzleSelect');
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+
+  PUZZLES.forEach((p, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = p.name;
+    sel.appendChild(opt);
+  });
+
+  function render() {
+    const p = PUZZLES[curIdx];
+    const { rid, bounds } = buildRoomMap(p.rooms);
+    boardEl.innerHTML = '';
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const div = document.createElement('div');
+        div.className = 'cell' + (state[r][c] ? ' black' : '');
+        const id = rid[r][c];
+        if (r === 0 || rid[r - 1][c] !== id) div.style.borderTop = '3px solid #020617';
+        if (r === 3 || rid[r + 1][c] !== id) div.style.borderBottom = '3px solid #020617';
+        if (c === 0 || rid[r][c - 1] !== id) div.style.borderLeft = '3px solid #020617';
+        if (c === 3 || rid[r][c + 1] !== id) div.style.borderRight = '3px solid #020617';
+        const anchor = bounds[id].anchor;
+        if (anchor[0] === r && anchor[1] === c && (id in p.clues)) {
+          const sp = document.createElement('span');
+          sp.className = 'clue';
+          sp.textContent = p.clues[id];
+          div.appendChild(sp);
+        }
+        div.onclick = () => { state[r][c] ^= 1; render(); };
+        boardEl.appendChild(div);
+      }
+    }
+  }
+
+  sel.onchange = () => {
+    curIdx = Number(sel.value);
+    state = Array.from({ length: 4 }, () => Array(4).fill(0));
+    statusEl.textContent = '已切换谜题。';
+    render();
+  };
+  document.getElementById('resetBtn').onclick = () => {
+    state = Array.from({ length: 4 }, () => Array(4).fill(0));
+    statusEl.textContent = '盘面已重置。';
+    render();
+  };
+  document.getElementById('checkBtn').onclick = () => {
+    const res = validateAyeheya(state, PUZZLES[curIdx]);
+    statusEl.innerHTML = res.valid
+      ? '<span class="ok">✔ 全部 Ayeheya 规则通过！</span>'
+      : '<span class="bad">✘ 存在冲突：</span>' + res.errors.slice(0, 4).join('；');
+  };
+  document.getElementById('solveBtn').onclick = () => {
+    const sols = solveAyeheya(PUZZLES[curIdx]);
+    if (sols.length > 0) {
+      state = sols[0].map(row => row.slice());
+      render();
+      statusEl.innerHTML = `<span class="ok">✔ 穷举验证完成：解总数 = ${sols.length}${sols.length === 1 ? '（唯一解）' : '（多解）'}。</span>`;
+    }
+  };
+  render();
+}
+</script>
+</body>
+</html>

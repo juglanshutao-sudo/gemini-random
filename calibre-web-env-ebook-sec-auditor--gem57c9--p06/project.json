@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "calibre-web-env-ebook-sec-auditor--gem57c9--p06",
+  "batch_id": "20261231-gem-57c9",
+  "name": "Calibre-Web 自托管电子书服务 .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_calibre_web.py",
+  "summary": "零依赖 Python CLI，离线审计 Calibre-Web 部署 `.env`（10 条规则 `CW-001`~`CW-010`），检测 OAUTHLIB_INSECURE_TRANSPORT、Flask/Werkzeug 调试与无 PIN 控制台、root 运行、缺失/弱 SECRET_KEY、关闭 SESSION_PROTECTION、无保护反向代理登录头、管道分隔未锁定 DOCKER_MODS、HTTP/畸形 URL 与 DEBUG 日志。",
+  "references": [
+    {
+      "title": "Calibre-Web GitHub — Installation, OAuth & Reverse Proxy Docs",
+      "url": "https://github.com/janeczku/calibre-web"
+    },
+    {
+      "title": "LinuxServer.io — docker-calibre-web Environment & DOCKER_MODS",
+      "url": "https://docs.linuxserver.io/images/docker-calibre-web/"
+    },
+    {
+      "title": "OWASP Session Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 896 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 建议：修复带尾随注释的引号 `.env` 解析、将缺失/空 `SECRET_KEY` 纳入 `CW-005` 告警、按 `|` 逐项检查多模块 `DOCKER_MODS` 固定版本、补齐 `p.hostname` 畸形 URL 校验，复跑自测全通过（`bad_rules=10, good_score=100`）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Calibre-Web 与 LinuxServer.io 官方文档反复提醒生产环境禁开 OAUTHLIB_INSECURE_TRANSPORT、FLASK_DEBUG/Werkzeug 调试器及未锁定 tag 的 DOCKER_MODS 供应链风险。"
+}

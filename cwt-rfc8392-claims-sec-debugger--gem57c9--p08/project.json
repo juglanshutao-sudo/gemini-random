@@ -1,0 +1,49 @@
+{
+  "slot": "P08",
+  "project_id": "cwt-rfc8392-claims-sec-debugger--gem57c9--p08",
+  "batch_id": "20261231-gem-57c9",
+  "name": "RFC 8392 CBOR Web Token (CWT) 与 COSE 声明离线安全调试器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_cwt.py",
+  "summary": "零依赖 Python CLI，内置安全加固的 RFC 8949 CBOR 解码器与 RFC 8392/9052 CWT/COSE 安全规则引擎（`CWT-001`~`CWT-014`），支持 hex/base64url 令牌离线检查标签封装、未保护/冲突算法头、弱算法、短签名、kid 注入、过期与超长 TTL、布尔时间戳伪造及缺失 iss/aud。",
+  "references": [
+    {
+      "title": "IETF RFC 8392 — CBOR Web Token (CWT)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8392"
+    },
+    {
+      "title": "IETF RFC 9052 — CBOR Object Signing and Encryption (COSE): Structures and Process",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9052"
+    },
+    {
+      "title": "IETF RFC 8949 — Concise Binary Object Representation (CBOR)",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8949"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 896 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "完整闭环独立评审员 B 的 FAIL 整改项：(1) 为 float32/float64 添加截断边界检查；(2) 捕获非法 UTF-8 转为 CBORError；(3) 拒绝不可哈希及重复 CBOR Map 键（RFC 8949 §5.6）；(4) 排除 bool 伪装 int 的 exp/nbf/iat；(5) 检测 protected 与 unprotected 双重冲突 alg 头；(6) CLI 优雅捕获 CBORError/ValueError 并返回退出码 2；(7) 新增 6 项对抗性回归用例全部通过。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "IoT 与边缘认证广泛采用 RFC 8392 CWT/COSE 令牌，但离线解析常面临畸形 CBOR 崩溃、重复 Map 键歧义、未保护头算法降级、布尔型时间戳绕过与 kid 路径/SQL 注入等高危隐患。"
+}

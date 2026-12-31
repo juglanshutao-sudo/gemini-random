@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cartesian Oval 笛卡尔光学卵形四次曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Cartesian Oval 笛卡尔光学卵形四次曲线工作室</h1>
+<div class="sub">双焦点光程恒定方程：|PF₁| ± m·|PF₂| = a （F₁=(0,0), F₂=(c,0)，折射率比 m）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.8, 0.65, 1.0)">双嵌套卵 (m=0.65)</button>
+      <button onclick="setPreset(2.0, 0.5, 1.0)">玻璃折射 (m=0.50)</button>
+      <button onclick="setPreset(1.5, 0.8, 1.0)">紧凑卵形 (m=0.80)</button>
+    </div>
+    <div><label>光程常数 a <span id="va">1.80</span></label><input id="sa" type="range" min="1.2" max="2.6" step="0.05" value="1.8"></div>
+    <div><label>折射比 m <span id="vm">0.65</span></label><input id="sm" type="range" min="0.2" max="0.9" step="0.05" value="0.65"></div>
+    <div><label>焦点距 c <span id="vc">1.00</span></label><input id="sc" type="range" min="0.5" max="1.4" step="0.05" value="1.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Polar quadratic from [(1-m^2)r^2 + 2(m^2 c cos th - a)r + (a^2 - m^2 c^2)] = 0
+function ovalRadii(th, a, m, c) {
+  const A = 1 - m * m;
+  const B = 2 * (m * m * c * Math.cos(th) - a);
+  const C = a * a - m * m * c * c;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return [];
+  const sd = Math.sqrt(disc);
+  const out = [];
+  const r1 = (-B - sd) / (2 * A), r2 = (-B + sd) / (2 * A);
+  if (r1 > 0) out.push(r1);
+  if (r2 > 0) out.push(r2);
+  return out;
+}
+function implicitQuartic(x, y, a, m, c) {
+  const r2 = x * x + y * y;
+  const lhs = (1 - m * m) * r2 + 2 * m * m * c * x + a * a - m * m * c * c;
+  return lhs * lhs - 4 * a * a * r2;
+}
+function opticalResidual(x, y, a, m, c) {
+  const d1 = Math.hypot(x, y), d2 = Math.hypot(x - c, y);
+  return Math.min(Math.abs(d1 + m * d2 - a), Math.abs(d1 - m * d2 - a));
+}
+function verifySweep(a, m, c) {
+  let maxOpt = 0, maxImp = 0, count = 0;
+  for (let i = 0; i < 360; i++) {
+    const th = (2 * Math.PI * i) / 360;
+    for (const r of ovalRadii(th, a, m, c)) {
+      const x = r * Math.cos(th), y = r * Math.sin(th);
+      maxOpt = Math.max(maxOpt, opticalResidual(x, y, a, m, c));
+      maxImp = Math.max(maxImp, Math.abs(implicitQuartic(x, y, a, m, c)));
+      count++;
+    }
+  }
+  return { maxOpt, maxImp, count };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sm = document.getElementById("sm"), sc = document.getElementById("sc");
+const va = document.getElementById("va"), vm = document.getElementById("vm"), vc = document.getElementById("vc"), met = document.getElementById("met");
+function setPreset(a, m, c) { sa.value = a; sm.value = m; sc.value = c; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), m = parseFloat(sm.value), c = parseFloat(sc.value);
+  va.textContent = a.toFixed(2); vm.textContent = m.toFixed(2); vc.textContent = c.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 55, cx = W * 0.45, cy = H * 0.5;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  const colors = ["#38bdf8", "#a78bfa"];
+  for (let b = 0; b < 2; b++) {
+    ctx.strokeStyle = colors[b]; ctx.lineWidth = 2.2; ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 720; i++) {
+      const th = (2 * Math.PI * i) / 720;
+      const rs = ovalRadii(th, a, m, c);
+      if (rs.length > b) {
+        const px = cx + rs[b] * Math.cos(th) * scale, py = cy - rs[b] * Math.sin(th) * scale;
+        if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#fbbf24";
+  for (const fx of [0, c]) { ctx.beginPath(); ctx.arc(cx + fx * scale, cy, 4.5, 0, Math.PI * 2); ctx.fill(); }
+  const sw = verifySweep(a, m, c);
+  met.textContent =
+    `光程 a=${a.toFixed(2)}, 折射比 m=${m.toFixed(2)}, 焦距 c=${c.toFixed(2)}\n` +
+    `扫描点数: ${sw.count} (${sw.count > 360 ? '内卵+外卵双支' : '单支卵形'})\n` +
+    `最大光程残差 |d₁±md₂−a| = ${sw.maxOpt.toExponential(2)}\n` +
+    `最大四次隐式残差 = ${sw.maxImp.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); sm.addEventListener("input", draw); sc.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

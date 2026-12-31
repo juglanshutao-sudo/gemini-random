@@ -1,0 +1,49 @@
+{
+  "slot": "P10",
+  "project_id": "karakeep-hoarder-env-sec-auditor--gem57c9--p10",
+  "batch_id": "20261231-gem-57c9",
+  "name": "Karakeep (Hoarder) 自托管书签归档服务 .env 安全审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_karakeep.py",
+  "summary": "零依赖 Python CLI，离线审计 Karakeep (Hoarder) 部署 `.env`（9 条规则 `KK-001`~`KK-009`），覆盖 NEXTAUTH_SECRET、MEILI_MASTER_KEY、NEXTAUTH_URL、开放注册、危险 OAuth 邮箱自动关联、明文远程 Meilisearch/Ollama/OAuth 端点、非法或过大 MAX_ASSET_SIZE_MB、爬虫忽略 SSL 校验及调试日志。",
+  "references": [
+    {
+      "title": "Karakeep (Hoarder) Documentation — Configuration & Environment Variables",
+      "url": "https://docs.karakeep.app/configuration"
+    },
+    {
+      "title": "NextAuth.js / Auth.js — Dangerous Email Account Linking Security Note",
+      "url": "https://authjs.dev/concepts/faq"
+    },
+    {
+      "title": "Meilisearch Documentation — Security & Master Key Best Practices",
+      "url": "https://www.meilisearch.com/docs/learn/security/master_api_keys"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 896 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 建议：修复带尾随注释的引号 `.env` 解析、补齐全部 URL 规则的 `p.hostname` 畸形校验，并为 `MAX_ASSET_SIZE_MB` 增加 `math.isfinite` 与非正数（`<=0`）边界告警，复跑自测全通过（`bad_rules=9, good_score=100`）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Karakeep (原 Hoarder) 官方安装与 OAuth 文档明确警示弱 NEXTAUTH_SECRET/MEILI_MASTER_KEY、开启 OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING、CRAWLER_IGNORE_SSL_ERRORS 与未关闭公开注册带来的接管和 SSRF/磁盘耗尽风险。"
+}
