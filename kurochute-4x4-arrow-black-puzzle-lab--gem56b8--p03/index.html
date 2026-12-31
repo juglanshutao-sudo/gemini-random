@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Kurochute 4×4 方向距离涂黑连通谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 5px; background: #1e293b; padding: 10px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; cursor: pointer; user-select: none; background: #f8fafc; color: #0f172a; border: 2px solid #cbd5e1; }
+  .cell.black { background: #0f172a; color: #38bdf8; border-color: #38bdf8; }
+  .cell.clue { background: #e0f2fe; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; background: #1e293b; padding: 10px 14px; border-radius: 8px; font-size: 0.86rem; }
+</style>
+</head>
+<body>
+<h1>Kurochute 4×4 方向距离涂黑连通谜题实验室</h1>
+<div class="sub">规则：① 数字格不可涂黑，且距其正交恰好 d 格的四个方向中至少有 1 个黑格；② 黑格不可正交相邻；③ 所有白格必须正交单连通。内置关卡均经 2¹⁶ 穷举验证严格唯一解。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 KC-1</button>
+  <button onclick="loadPuzzle(1)">关卡 KC-2</button>
+  <button onclick="showSolution()">显示唯一解</button>
+  <button onclick="clearBoard()">清空</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" style="margin-top:12px"></div>
+<script>
+const PUZZLES = [
+  { name: "KC-1", clues: { 0: 1, 2: 1, 3: 1, 6: 1, 8: 1, 12: 3 }, sol: [1, 7, 9, 15] },
+  { name: "KC-2", clues: { 0: 1, 5: 1, 7: 2, 12: 1, 13: 3, 14: 2 }, sol: [1, 6, 8, 15] }
+];
+let cur = 0, black = new Set();
+
+function checkBoard(puz, bset) {
+  for (const idx of bset) {
+    if (idx in puz.clues) return "数字格不可涂黑";
+    const r = Math.floor(idx / 4), c = idx % 4;
+    if (c + 1 < 4 && bset.has(idx + 1)) return "存在相邻黑格";
+    if (r + 1 < 4 && bset.has(idx + 4)) return "存在相邻黑格";
+  }
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (!bset.has(i)) whites.push(i);
+  if (!whites.length) return "缺少白格";
+  const vis = new Set([whites[0]]), st = [whites[0]];
+  while (st.length) {
+    const u = st.pop(), r = Math.floor(u / 4), c = u % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc, ni = nr * 4 + nc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && !bset.has(ni) && !vis.has(ni)) { vis.add(ni); st.push(ni); }
+    }
+  }
+  if (vis.size !== whites.length) return "白格未单连通";
+  for (const [k, d] of Object.entries(puz.clues)) {
+    const i = Number(k), r = Math.floor(i / 4), c = i % 4;
+    let hit = false;
+    for (const [dr, dc] of [[-d,0],[d,0],[0,-d],[0,d]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && bset.has(nr * 4 + nc)) hit = true;
+    }
+    if (!hit) return `格 (${r},${c}) 距离 ${d} 尚无黑格`;
+  }
+  return "OK";
+}
+
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement("div");
+    const isClue = i in puz.clues;
+    el.className = "cell" + (isClue ? " clue" : (black.has(i) ? " black" : ""));
+    el.textContent = isClue ? puz.clues[i] : (black.has(i) ? "■" : "");
+    if (!isClue) el.onclick = () => { black.has(i) ? black.delete(i) : black.add(i); render(); };
+    g.appendChild(el);
+  }
+  const msg = checkBoard(puz, black);
+  document.getElementById("status").textContent = `${puz.name} | 黑格数=${black.size} | 状态: ${msg === "OK" ? "✓ 完全满足全部约束（唯一解）" : msg}`;
+}
+function loadPuzzle(i) { cur = i; black = new Set(); render(); }
+function showSolution() { black = new Set(PUZZLES[cur].sol); render(); }
+function clearBoard() { black = new Set(); render(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>

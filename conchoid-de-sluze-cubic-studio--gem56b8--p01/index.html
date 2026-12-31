@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Conchoid of de Sluze 斯吕兹蚌线三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Conchoid of de Sluze 斯吕兹蚌线三次曲线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = a·sec(θ) + c·cos(θ) ⇔ 隐式三次方程 (x − a)(x² + y²) = c·x²（渐近线 x = a）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, -2.5)">自交环 c = −2.5</button>
+      <button onclick="setPreset(1.0, -1.0)">尖点 c = −a</button>
+      <button onclick="setPreset(1.0, 1.5)">凸枝 c = +1.5</button>
+    </div>
+    <div>
+      <label>渐近线参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>形状参数 c <span id="vc">-2.50</span></label>
+      <input id="sc" type="range" min="-4.0" max="3.0" step="0.1" value="-2.5">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">35</span></label>
+      <input id="st" type="range" min="-75" max="75" step="1" value="35">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Polar Conchoid of de Sluze: r(theta) = a / cos(theta) + c * cos(theta)
+// Implicit cubic: F(x, y; a, c) = (x - a)(x^2 + y^2) - c * x^2 = 0
+function sluzePolar(theta, a, c) {
+  const cs = Math.cos(theta);
+  if (Math.abs(cs) < 1e-6) return null;
+  const r = a / cs + c * cs;
+  return { r, x: r * cs, y: r * Math.sin(theta) };
+}
+
+function implicitF(x, y, a, c) {
+  return (x - a) * (x * x + y * y) - c * x * x;
+}
+
+function polarCurvature(theta, a, c) {
+  const cs = Math.cos(theta), sn = Math.sin(theta);
+  const r = a / cs + c * cs;
+  const dr = (a * sn) / (cs * cs) - c * sn;
+  const d2r = (a * (1 + sn * sn)) / (cs * cs * cs) - c * cs;
+  const num = Math.abs(r * r + 2 * dr * dr - r * d2r);
+  const den = Math.pow(r * r + dr * dr, 1.5);
+  return den < 1e-12 ? 0 : num / den;
+}
+
+function regimeLabel(a, c) {
+  if (Math.abs(c + a) < 1e-6) return "尖点 (Cusp at origin, c = -a)";
+  if (c < -a) return "含自交结环 (Loop with node at origin, c < -a)";
+  if (c < 0) return "孤立点 + 单枝 (Acnode at origin, -a < c < 0)";
+  if (Math.abs(c) < 1e-6) return "退化直线 x = a";
+  return "无奇点光滑枝 (Smooth branch, c > 0)";
+}
+
+function sweepMaxResidual(a, c) {
+  let maxR = 0, count = 0;
+  for (let deg = -78; deg <= 78; deg += 0.5) {
+    const pt = sluzePolar(deg * Math.PI / 180, a, c);
+    if (!pt) continue;
+    maxR = Math.max(maxR, Math.abs(implicitF(pt.x, pt.y, a, c)));
+    count++;
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sc = document.getElementById('sc'), st = document.getElementById('st');
+const va = document.getElementById('va'), vc = document.getElementById('vc'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, c) { sa.value = a; sc.value = c; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), c = parseFloat(sc.value), deg = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vc.textContent = c.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 92, cx = W * 0.48, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -4; g <= 4; g++) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Vertical asymptote x = a
+  const [ax] = toPx(a, 0);
+  ctx.save(); ctx.setLineDash([6, 5]); ctx.strokeStyle = '#f59e0b';
+  ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.stroke();
+  ctx.restore();
+
+  // Plot curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let started = false;
+  for (let i = -840; i <= 840; i++) {
+    const th = (i / 10) * Math.PI / 180;
+    const pt = sluzePolar(th, a, c);
+    if (!pt || Math.abs(pt.y) > 4.2 || Math.abs(pt.x) > 4.5) { started = false; continue; }
+    const [px, py] = toPx(pt.x, pt.y);
+    if (!started) { ctx.moveTo(px, py); started = true; } else { ctx.lineTo(px, py); }
+  }
+  ctx.stroke();
+
+  // Probe point
+  const th0 = deg * Math.PI / 180;
+  const p0 = sluzePolar(th0, a, c);
+  const [ppx, ppy] = toPx(p0.x, p0.y);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const sw = sweepMaxResidual(a, c);
+  const kap = polarCurvature(th0, a, c);
+  const res = Math.abs(implicitF(p0.x, p0.y, a, c));
+  met.textContent =
+    `形态分类: ${regimeLabel(a, c)}
+` +
+    `渐近线: x = ${a.toFixed(2)}
+` +
+    `探针 (x, y) = (${p0.x.toFixed(4)}, ${p0.y.toFixed(4)})
+` +
+    `极径 r(θ) = ${p0.r.toFixed(4)}
+` +
+    `解析极坐标曲率 κ = ${kap.toFixed(4)}
+` +
+    `探针隐式残差 |F| = ${res.toExponential(2)}
+` +
+    `全角度扫描最大残差 (${sw.count} 点): ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sc.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+{
+  "slot": "P06",
+  "project_id": "wallabag-env-readlater-sec-auditor--gem56b8--p06",
+  "batch_id": "20261231-gem-56b8",
+  "name": "Wallabag 自托管稍后阅读服务 .env 安全配置审计器",
+  "category": "C",
+  "category_name": "C · 自托管配置与协议安全离线审计工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_wallabag.py",
+  "summary": "离线静态审计 Wallabag .env 的 7 类安全项（弱 Symfony 密钥、明文 HTTP 域名、开放注册、注册开启时未校验邮箱、非 SQLite 弱数据库口令、关闭 2FA、调试模式），内置自测不安全样本 7 项命中、加固样本 0 误报。",
+  "references": [
+    {
+      "title": "Wallabag Documentation — Parameters & Environment Configuration",
+      "url": "https://doc.wallabag.org/en/admin/parameters.html"
+    },
+    {
+      "title": "Wallabag Docker Official Repository — Environment Variables",
+      "url": "https://github.com/wallabag/docker"
+    },
+    {
+      "title": "Symfony Security Best Practices",
+      "url": "https://symfony.com/doc/current/security.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 880 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 1 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 B 意见：将 WLB-NO-EMAIL-CONFIRM 严格限定在开放注册时触发、兼容 PHP/Symfony 布尔值 1/0、将 APP_ENV=production 识别为生产环境并统一 export 正则解析，自测通过（7/0）。"
+    }
+  ],
+  "official_verdict": null,
+  "demand_evidence": "Wallabag 官方 Docker 镜像与部署手册提示默认占位密钥 ThisTokenIsNotSoSecretChangeIt、开放公开注册、关闭双因素认证及误启 Symfony dev/APP_DEBUG 模式是常见生产安全隐患。"
+}

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 880 / 880，探索 220，真实需求 275）
+## 作品总览（已完成 896 / 896，探索 224，真实需求 280）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -891,3 +891,19 @@
 | P14 | `Lorenz-Haken (1975) 单模激光混沌动力学与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `lorenz-haken-laser-chaos-lab--gem55a7--p14/` |
 | P15 | `并查集路径压缩+按秩合并 vs 按秩、纯路径压缩与朴素并查集消融探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `dsu-pathcomp-vs-naive-rankonly-bfs-conn-lab--gem55a7--p15/` |
 | P16 | `Skew Heap 斜堆自调整可合并优先队列引擎` | E (E · 核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `skew-heap-meldable-pq-engine--gem55a7--p16/` |
+| P01 | `Conchoid of de Sluze 斯吕兹蚌线三次曲线交互工作室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `conchoid-de-sluze-cubic-studio--gem56b8--p01/` |
+| P02 | `Pearls of Sluze 斯吕兹珍珠代数曲线交互工作室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `pearls-of-sluze-algebraic-curve-studio--gem56b8--p02/` |
+| P03 | `Kurochute 4×4 箭头射黑逻辑谜题实验室` | B (B · 组合逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `kurochute-4x4-arrow-black-puzzle-lab--gem56b8--p03/` |
+| P04 | `Tents & Trees 4×4 树与帐篷二分匹配谜题实验室` | B (B · 组合逻辑谜题与穷举唯一解实验室) | 常规 | V3 | 已完成 | 1 | `tents-trees-4x4-pairing-puzzle-lab--gem56b8--p04/` |
+| P05 | `Actual Budget 自托管记账服务 config.json/.env 安全审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `actual-budget-config-sec-auditor--gem56b8--p05/` |
+| P06 | `Wallabag 自托管稍后阅读服务 .env 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `wallabag-env-readlater-sec-auditor--gem56b8--p06/` |
+| P07 | `Linkwarden 自托管书签归档服务 .env 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `linkwarden-env-bookmark-sec-auditor--gem56b8--p07/` |
+| P08 | `PASETO v1–v4 令牌结构、尾部与声明安全离线调试器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `paseto-v4-token-sec-debugger--gem56b8--p08/` |
+| P09 | `Sprott Case B (1994) 极简 5 项混沌系统相空间与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-b-minimal-chaos-lab--gem56b8--p09/` |
+| P10 | `HedgeDoc 自托管协作 Markdown 服务 .env 安全配置审计器` | C (C · 自托管配置与协议安全离线审计工具) | 需求 | V3 | 已完成 | 1 | `hedgedoc-env-markdown-sec-auditor--gem56b8--p10/` |
+| P11 | `Gorilla Delta-of-Delta vs Delta Varint、Frame-of-Reference 与 Raw-64 时间戳压缩探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `gorilla-dod-vs-delta-for-raw64-ts-lab--gem56b8--p11/` |
+| P12 | `蓄水池抽样 Algorithm L (几何跳跃) vs Algorithm R 与最小堆优先抽样探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `reservoir-alg-l-vs-alg-r-heap-sample-lab--gem56b8--p12/` |
+| P13 | `Shift-Or (Bitap) 位并行串匹配 vs KMP、BMH 与朴素匹配探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `shift-or-bitap-vs-kmp-bmh-naive-string-lab--gem56b8--p13/` |
+| P14 | `Chua's Circuit (1983) 双涡卷非线性电路混沌与 Lyapunov 实验室` | A (A · 数学几何与非线性动力系统交互实验室) | 常规 | V3 | 已完成 | 1 | `chua-scroll-circuit-chaos-lab--gem56b8--p14/` |
+| P15 | `Golomb-Rice 编码 (k=3) vs Elias Gamma、Elias Delta 与 LEB128 Varint 探索实验` | D (D · 探索研发与多基线统计基准实验) | 探索 | V3 | 已完成 | 3 | `rice-coding-vs-elias-gamma-delta-varint-lab--gem56b8--p15/` |
+| P16 | `Gap Buffer 文本编辑器间隙缓冲区数据结构引擎` | E (E · 核心算法与数据结构工程实现) | 常规 | V3 | 已完成 | 1 | `gap-buffer-text-editor-engine--gem56b8--p16/` |

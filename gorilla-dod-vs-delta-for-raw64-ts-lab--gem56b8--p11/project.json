@@ -1,0 +1,48 @@
+{
+  "slot": "P11",
+  "project_id": "gorilla-dod-vs-delta-for-raw64-ts-lab--gem56b8--p11",
+  "batch_id": "20261231-gem-56b8",
+  "name": "Gorilla Delta-of-Delta vs Delta Varint、Frame-of-Reference 与 Raw-64 时间戳压缩探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在 3 类 6,000 监控时间戳工况 × 12 种子上对比 Facebook Gorilla DoD、有符号 Zigzag Delta Varint、Frame-of-Reference (FoR) 与 Raw-64（100% 无损往返校验）。官方结论：有条件成立（低抖动周期采样上 Gorilla 仅 4.26 bpt 显著优于 Varint 8.01 bpt [t=-311.29] 与 FoR 11.09 bpt；高熵大随机间隔上 Gorilla 膨胀至 28.41 bpt，显著劣于 Varint 17.40 bpt [t=+340.72] 与 FoR 20.08 bpt；突发泊松到达中 Gorilla 10.04 bpt 仍小幅优于有符号 Zigzag Varint 10.78 bpt [t=-49.93]，H2 未成立）。",
+  "references": [
+    {
+      "title": "Pelkonen, T. et al. (2015) — Gorilla: A Fast, Scalable, In-Memory Time Series Database, PVLDB 8(12)",
+      "url": "https://doi.org/10.14778/2824032.2824078"
+    },
+    {
+      "title": "Lemire, D. & Boytsov, L. (2015) — Decoding Billions of Integers per Second Through Vectorization, Software: Practice and Experience 45(1)",
+      "url": "https://doi.org/10.1002/spe.2203"
+    },
+    {
+      "title": "Goldstein, J., Ramakrishnan, R. & Shaft, U. (1998) — Compressing Relations and Indexes (Frame-of-Reference), IEEE ICDE",
+      "url": "https://doi.org/10.1109/ICDE.1998.655800"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 880 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳独立评审员 A/B/C 意见：为 encode_gorilla_dod 补齐 32 位 Zigzag 溢出异常护栏与 uint64 非负时间戳校验，透明披露 Delta Varint 采用有符号 Zigzag 编码对单调正间隔的影响，复跑 12 种子完全复现。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}
