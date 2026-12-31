@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPIFFE ID &amp; JWT-SVID Security Debugger</title>
+<style>
+  :root { --bg: #0f172a; --panel: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --accent: #38bdf8; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.45rem; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+  textarea, input { width: 100%; box-sizing: border-box; background: #0b1220; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
+  button { background: #334155; color: var(--text); border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 0.82rem; }
+  button:hover { background: #475569; }
+  button.primary { background: #0284c7; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; margin-right: 6px; }
+  .CRITICAL, .HIGH { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  .MEDIUM { background: rgba(245,158,11,0.2); color: #fcd34d; }
+  .PASS { background: rgba(34,197,94,0.2); color: #86efac; }
+  .finding { border-left: 3px solid #475569; padding: 8px 10px; margin: 8px 0; background: #0b1220; border-radius: 4px; font-size: 0.85rem; }
+  pre { background: #0b1220; padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 0.8rem; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SPIFFE ID &amp; JWT-SVID Offline Security Debugger</h1>
+  <div class="sub">100% client-side SPIFFE specification validator (URI grammar, path-traversal, JWT-SVID alg/aud/TTL checks). Zero network calls.</div>
+
+  <div class="btns">
+    <button class="primary" onclick="loadPreset('valid')">Preset 1: Valid Prod SVID</button>
+    <button onclick="loadPreset('traversal')">Preset 2: Path Traversal (..)</button>
+    <button onclick="loadPreset('algnone')">Preset 3: JWT alg=none + Wildcard</button>
+    <button onclick="loadPreset('port')">Preset 4: Port/Query Injection</button>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <label for="spiffeUri">SPIFFE ID URI (X.509 SAN / Workload Identity)</label>
+      <input id="spiffeUri" type="text" placeholder="spiffe://prod.example.org/ns/payments/sa/checkout">
+      <div style="height:12px"></div>
+      <label for="jwtInput">JWT-SVID Token (Optional, Header.Payload.Sig)</label>
+      <textarea id="jwtInput" rows="5" placeholder="Paste Base64URL JWT-SVID..."></textarea>
+      <div class="btns"><button class="primary" onclick="runAudit()">Inspect &amp; Audit</button></div>
+    </div>
+
+    <div class="card">
+      <label>Audit Results</label>
+      <div id="summary"></div>
+      <div id="findings"></div>
+      <label style="margin-top:12px">Parsed Structure</label>
+      <pre id="parsedOut">{}</pre>
+    </div>
+  </div>
+</div>
+
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function b64urlToJson(part) {
+  const pad = part.length % 4 === 0 ? "" : "=".repeat(4 - (part.length % 4));
+  const b64 = part.replace(/-/g, "+").replace(/_/g, "/") + pad;
+  const bin = typeof atob === "function" ? atob(b64) : Buffer.from(b64, "base64").toString("binary");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const text = new TextDecoder("utf-8").decode(bytes);
+  return JSON.parse(text);
+}
+
+function validateSpiffeId(uri) {
+  const findings = [];
+  const parsed = { valid: false, scheme: null, trustDomain: null, pathSegments: [] };
+  const add = (id, sev, msg) => findings.push({ id, sev, msg });
+
+  if (!uri || typeof uri !== "string") {
+    add("SPIFFE-001", "CRITICAL", "SPIFFE ID is empty.");
+    return { parsed, findings };
+  }
+  const byteLen = new TextEncoder().encode(uri).length;
+  if (byteLen > 2048) {
+    add("SPIFFE-002", "HIGH", `SPIFFE ID exceeds 2048-byte specification limit (${byteLen} bytes).`);
+  }
+  if (!uri.startsWith("spiffe://")) {
+    add("SPIFFE-003", "CRITICAL", "Scheme must be exact lowercase 'spiffe://'.");
+    return { parsed, findings };
+  }
+  parsed.scheme = "spiffe";
+  const rest = uri.slice("spiffe://".length);
+  if (/[?#]/.test(rest)) {
+    add("SPIFFE-004", "HIGH", "SPIFFE ID must not contain query (?) or fragment (#) components.");
+  }
+  const slashIdx = rest.indexOf("/");
+  const authority = slashIdx === -1 ? rest : rest.slice(0, slashIdx);
+  const path = slashIdx === -1 ? "" : rest.slice(slashIdx);
+
+  if (authority.includes("@") || authority.includes(":")) {
+    add("SPIFFE-005", "CRITICAL", "Trust domain authority must not contain userinfo (@) or port (:).");
+  }
+  if (!authority || authority.length > 255) {
+    add("SPIFFE-006", "CRITICAL", "Trust domain must be 1..255 characters.");
+  } else if (!/^[a-z0-9._-]+$/.test(authority) || authority.startsWith(".") || authority.endsWith(".") || authority.includes("..")) {
+    add("SPIFFE-007", "HIGH", "Trust domain is malformed (only lowercase a-z, 0-9, '.', '_', '-', no leading/trailing/consecutive dots).");
+  }
+  parsed.trustDomain = authority;
+
+  if (path) {
+    if (path.endsWith("/")) {
+      add("SPIFFE-008", "HIGH", "Workload path must not have a trailing slash.");
+    }
+    const segs = path.slice(1).split("/");
+    parsed.pathSegments = segs;
+    for (let i = 0; i < segs.length; i++) {
+      const seg = segs[i];
+      if (!seg) {
+        add("SPIFFE-009", "HIGH", `Empty path segment at index ${i} (double slash '//').`);
+      } else if (seg === "." || seg === "..") {
+        add("SPIFFE-010", "CRITICAL", `Relative dot-segment '${seg}' detected (path traversal violation).`);
+      } else if (!/^[a-zA-Z0-9._-]+$/.test(seg)) {
+        add("SPIFFE-011", "HIGH", `Path segment '${seg}' contains disallowed characters outside [a-zA-Z0-9._-].`);
+      }
+    }
+  }
+  parsed.valid = findings.length === 0;
+  return { parsed, findings };
+}
+
+function auditJwtSvid(token, nowSec) {
+  const findings = [];
+  const decoded = { header: null, payload: null };
+  const add = (id, sev, msg) => findings.push({ id, sev, msg });
+  if (!token || !token.trim()) return { decoded, findings };
+
+  const parts = token.trim().split(".");
+  if (parts.length !== 3) {
+    add("JWTSVID-001", "CRITICAL", "JWT-SVID must have 3 dot-separated Base64URL segments.");
+    return { decoded, findings };
+  }
+  try {
+    decoded.header = b64urlToJson(parts[0]);
+    decoded.payload = b64urlToJson(parts[1]);
+  } catch (e) {
+    add("JWTSVID-002", "CRITICAL", "Failed to decode Base64URL JSON header or payload.");
+    return { decoded, findings };
+  }
+
+  const alg = String((decoded.header && decoded.header.alg) || "");
+  const allowedAlgs = new Set(["RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "EdDSA"]);
+  if (!alg || alg.toLowerCase() === "none") {
+    add("JWTSVID-003", "CRITICAL", "JWT-SVID uses alg='none' or missing algorithm (signature bypass).");
+  } else if (!allowedAlgs.has(alg)) {
+    add("JWTSVID-004", "HIGH", `JWT-SVID algorithm '${alg}' is not an asymmetric SPIFFE-approved algorithm.`);
+  }
+  if (alg && alg.toLowerCase() !== "none" && !parts[2]) {
+    add("JWTSVID-003", "CRITICAL", "JWT-SVID signature segment is empty despite non-'none' algorithm.");
+  }
+
+  const sub = decoded.payload && decoded.payload.sub;
+  const subCheck = validateSpiffeId(sub);
+  if (!subCheck.parsed.valid) {
+    add("JWTSVID-005", "CRITICAL", `JWT-SVID 'sub' claim is not a valid SPIFFE ID (${subCheck.findings.map(f => f.id).join(", ")}).`);
+  }
+
+  const aud = decoded.payload && decoded.payload.aud;
+  if (!aud || (Array.isArray(aud) && aud.length === 0)) {
+    add("JWTSVID-006", "HIGH", "JWT-SVID 'aud' (audience) claim is missing or empty (enables token replay across services).");
+  } else if (aud === "*" || (Array.isArray(aud) && aud.includes("*"))) {
+    add("JWTSVID-006", "HIGH", "JWT-SVID 'aud' contains wildcard '*', defeating audience restriction.");
+  }
+
+  const exp = decoded.payload && decoded.payload.exp;
+  const iat = decoded.payload && decoded.payload.iat;
+  const nbf = decoded.payload && decoded.payload.nbf;
+  if (typeof nbf === "number" && nbf > nowSec + 60) {
+    add("JWTSVID-009", "MEDIUM", `JWT-SVID 'nbf' (${nbf}) is in the future relative to current time.`);
+  }
+  if (typeof iat === "number" && iat > nowSec + 60) {
+    add("JWTSVID-009", "MEDIUM", `JWT-SVID 'iat' (${iat}) is in the future relative to current time.`);
+  }
+  if (typeof exp !== "number") {
+    add("JWTSVID-007", "CRITICAL", "JWT-SVID missing numeric 'exp' expiration claim.");
+  } else {
+    const refNow = typeof nowSec === "number" ? nowSec : Math.floor(Date.now() / 1000);
+    if (exp <= refNow) {
+      add("JWTSVID-008", "MEDIUM", "JWT-SVID is expired relative to current clock.");
+    }
+    if (typeof iat === "number" && exp - iat > 86400) {
+      add("JWTSVID-009", "MEDIUM", `JWT-SVID lifetime (${Math.round((exp - iat) / 3600)}h) exceeds recommended short-lived TTL (<=24h).`);
+    }
+  }
+
+  return { decoded, findings };
+}
+
+function makeFakeJwt(header, payload, sig) {
+  const enc = (obj) => {
+    const s = JSON.stringify(obj);
+    const b64 = typeof btoa === "function" ? btoa(s) : Buffer.from(s, "utf8").toString("base64");
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  return `${enc(header)}.${enc(payload)}.${sig}`;
+}
+
+const PRESETS = {
+  valid: {
+    uri: "spiffe://prod.acme.internal/ns/payments/sa/checkout-api",
+    jwt: () => {
+      const now = Math.floor(Date.now() / 1000);
+      return makeFakeJwt(
+        { alg: "ES256", kid: "key-2026-q4", typ: "JWT" },
+        { sub: "spiffe://prod.acme.internal/ns/payments/sa/checkout-api", aud: ["spiffe://prod.acme.internal/ns/ledger/sa/writer"], iat: now - 60, exp: now + 300 },
+        "MEUCIQDemoSignatureOnly"
+      );
+    }
+  },
+  traversal: {
+    uri: "spiffe://prod.acme.internal/ns/payments/../admin/sa/root/",
+    jwt: () => ""
+  },
+  algnone: {
+    uri: "spiffe://prod.acme.internal/ns/web/sa/frontend",
+    jwt: () => {
+      const now = Math.floor(Date.now() / 1000);
+      return makeFakeJwt(
+        { alg: "none", typ: "JWT" },
+        { sub: "spiffe://prod.acme.internal/ns/web/sa/frontend", aud: ["*"], iat: now - 10, exp: now + 200000 },
+        ""
+      );
+    }
+  },
+  port: {
+    uri: "spiffe://admin@Prod.Acme.Internal:8443/ns/web?debug=1#frag",
+    jwt: () => ""
+  }
+};
+
+function loadPreset(name) {
+  const p = PRESETS[name];
+  if (!p || typeof document === "undefined") return;
+  document.getElementById("spiffeUri").value = p.uri;
+  document.getElementById("jwtInput").value = p.jwt();
+  runAudit();
+}
+
+function runAudit() {
+  if (typeof document === "undefined") return;
+  const uri = document.getElementById("spiffeUri").value.trim();
+  const jwt = document.getElementById("jwtInput").value.trim();
+  const uRes = validateSpiffeId(uri);
+  const jRes = auditJwtSvid(jwt);
+  const all = [...uRes.findings, ...jRes.findings];
+
+  const sumEl = document.getElementById("summary");
+  if (all.length === 0) {
+    sumEl.innerHTML = `<span class="badge PASS">PASS</span> All SPIFFE ID &amp; JWT-SVID checks passed.`;
+  } else {
+    sumEl.innerHTML = `<span class="badge HIGH">${all.length} ISSUE(S)</span> Security or spec violations detected.`;
+  }
+  document.getElementById("findings").innerHTML = all.map(f =>
+    `<div class="finding"><span class="badge ${escHtml(f.sev)}">${escHtml(f.sev)}</span><strong>${escHtml(f.id)}</strong>: ${escHtml(f.msg)}</div>`
+  ).join("");
+  document.getElementById("parsedOut").textContent = JSON.stringify({ spiffeId: uRes.parsed, jwtSvid: jRes.decoded }, null, 2);
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("DOMContentLoaded", () => loadPreset("valid"));
+}
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { validateSpiffeId, auditJwtSvid, makeFakeJwt };
+}
+</script>
+</body>
+</html>

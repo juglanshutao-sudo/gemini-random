@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 960 / 960，探索 240，真实需求 300）
+## 作品总览（已完成 976 / 976，探索 244，真实需求 305）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -971,3 +971,19 @@
 | P14 | `Lozi (1978) 分段线性混沌映射与二维奇异吸引子实验室` | E (E · 经典混沌动力系统与相空间可视化实验室) | 常规 | V3 | 已完成 | 1 | `lozi-1978-piecewise-chaos-lab--gem60f3--p14/` |
 | P15 | `Flajolet-Martin (PCSA) vs HyperLogLog 与 Linear Counting 基数估计 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `flajolet-martin-vs-hll-linear-counting-lab--gem60f3--p15/` |
 | P16 | `Crit-Bit Tree（D. J. Bernstein 压缩二进制前缀树）零依赖引擎` | F (F · 核心数据结构与高性能算法引擎) | 常规 | V3 | 已完成 | 1 | `critbit-radix-tree-engine--gem60f3--p16/` |
+| P01 | `Euler Spiral (Clothoid) 菲涅耳积分与线性曲率交互工作室` | A (A · 经典代数/超越曲线交互几何工作室) | 常规 | V3 | 已完成 | 1 | `euler-spiral-clothoid-fresnel-studio--gem61g4--p01/` |
+| P02 | `Logarithmic Spiral (Spira Mirabilis) 等角螺线自相似与弧长工作室` | A (A · 经典代数/超越曲线交互几何工作室) | 常规 | V3 | 已完成 | 1 | `logarithmic-spiral-spira-mirabilis-studio--gem61g4--p02/` |
+| P03 | `Anglers 4×4 垂钓者连鱼唯一解逻辑谜题实验室` | B (B · 唯一解离散逻辑谜题与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `anglers-4x4-fish-path-puzzle-lab--gem61g4--p03/` |
+| P04 | `Patchwork 4×4 拉丁分区唯一解逻辑谜题实验室` | B (B · 唯一解离散逻辑谜题与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `patchwork-4x4-latin-region-puzzle-lab--gem61g4--p04/` |
+| P05 | `Firefly III 自托管个人财务 .env 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `firefly-iii-env-finance-sec-auditor--gem61g4--p05/` |
+| P06 | `LLDAP 轻量身份认证服务 TOML/.env 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `lldap-toml-auth-sec-auditor--gem61g4--p06/` |
+| P07 | `Owncast 自托管直播服务器 JSON/YAML 安全配置审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `owncast-yaml-stream-sec-auditor--gem61g4--p07/` |
+| P08 | `SPIFFE ID 与 JWT-SVID 零信任身份离线安全调试器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `spiffe-svid-uri-sec-debugger--gem61g4--p08/` |
+| P09 | `Sprott Case F 极简三维混沌系统相图与李雅普诺夫实验室` | B (B · 唯一解离散逻辑谜题与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-f-minimal-chaos-lab--gem61g4--p09/` |
+| P10 | `Komga 自托管漫画服务器 application.yml/.env 安全审计器` | C (C · 自托管基础设施与协议安全审计工具) | 需求 | V3 | 已完成 | 1 | `komga-yml-comics-sec-auditor--gem61g4--p10/` |
+| P11 | `Elias Omega vs Gamma/Delta/LEB128 通用整数变长编码 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `elias-omega-vs-gamma-delta-varint-lab--gem61g4--p11/` |
+| P12 | `Welzl 精确最小包围圆 vs Ritter/Centroid/BBox 启发式 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `welzl-vs-ritter-bbox-enclosing-circle-lab--gem61g4--p12/` |
+| P13 | `Shannon-Fano vs Huffman 与定长编码冗余度 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `shannon-fano-vs-huffman-fixed-entropy-lab--gem61g4--p13/` |
+| P14 | `Sprott Case G 极简三维混沌系统相图与李雅普诺夫实验室` | B (B · 唯一解离散逻辑谜题与动力系统实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-g-minimal-chaos-lab--gem61g4--p14/` |
+| P15 | `黄金分割搜索 vs 三分法/斐波那契/9点网格缩放 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `golden-section-vs-ternary-fib-grid-opt-lab--gem61g4--p15/` |
+| P16 | `Fenwick 2D Binary Indexed Tree 二维树状数组单点更新与子矩阵求和引擎` | E (E · 高性能算法与数据结构微引擎) | 常规 | V3 | 已完成 | 1 | `fenwick-2d-bit-range-engine--gem61g4--p16/` |
