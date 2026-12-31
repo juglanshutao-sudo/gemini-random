@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sprott Case L Minimal Chaos Lab</title>
+<style>
+:root{--bg:#0b1020;--panel:#131b30;--ink:#e5e7eb;--muted:#94a3b8;--accent:#38bdf8;--border:#24304d}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);display:flex;min-height:100vh}
+aside{width:310px;background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:12px}
+main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px}
+h1{font-size:1.1rem;margin:0;color:var(--accent)}p{margin:0;font-size:.82rem;color:var(--muted)}
+label{display:flex;flex-direction:column;gap:4px;font-size:.8rem}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+button{background:#1e293b;color:var(--ink);border:1px solid var(--border);padding:6px 10px;border-radius:6px;cursor:pointer;font-size:.78rem}
+button:hover{border-color:var(--accent)}
+canvas{background:#060a14;border:1px solid var(--border);border-radius:10px;max-width:100%}
+.stat{font-family:ui-monospace,monospace;font-size:.78rem;background:#0a0f1d;padding:10px;border-radius:8px;border:1px solid var(--border);line-height:1.5}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Sprott Case L Minimal Chaos Lab</h1>
+  <p>dx/dt = y + a·z &nbsp;|&nbsp; dy/dt = 0.9x² − y &nbsp;|&nbsp; dz/dt = 1 − x</p>
+  <label>Parameter a: <span id="aVal">3.90</span>
+    <input id="a" type="range" min="3.87" max="3.93" step="0.01" value="3.90">
+  </label>
+  <label>Rotation Yaw: <span id="yawVal">0.55</span>
+    <input id="yaw" type="range" min="0" max="6.28" step="0.05" value="0.55">
+  </label>
+  <label>Rotation Pitch: <span id="pitchVal">0.35</span>
+    <input id="pitch" type="range" min="-1.2" max="1.2" step="0.05" value="0.35">
+  </label>
+  <div class="row">
+    <button data-a="3.88">a=3.88 (High λ₁)</button>
+    <button data-a="3.90">a=3.90 (Canonical)</button>
+    <button data-a="3.92">a=3.92 (Edge)</button>
+  </div>
+  <div class="stat" id="stats">Computing RK4 trajectory…</div>
+</aside>
+<main><canvas id="cv" width="760" height="580"></canvas></main>
+<script>
+function deriv(s, a){ return [s[1] + a*s[2], 0.9*s[0]*s[0] - s[1], 1 - s[0]]; }
+function rk4(s, dt, a){
+  const k1=deriv(s,a), k2=deriv([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]],a),
+        k3=deriv([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]],a),
+        k4=deriv([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]],a);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+          s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+          s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function simulate(a, steps=16000, dt=0.01){
+  let s=[1.0, 0.0, 0.0];
+  for(let i=0;i<3000;i++) s=rk4(s,dt,a);
+  let s2=[s[0]+1e-7, s[1], s[2]], lam=0, maxR=0;
+  const pts=[];
+  for(let i=0;i<steps;i++){
+    s=rk4(s,dt,a); s2=rk4(s2,dt,a);
+    const r=Math.hypot(s[0],s[1],s[2]); if(r>maxR) maxR=r;
+    const d=Math.hypot(s2[0]-s[0],s2[1]-s[1],s2[2]-s[2]);
+    if(d>0){ lam+=Math.log(d/1e-7); const sc=1e-7/d; s2=[s[0]+(s2[0]-s[0])*sc,s[1]+(s2[1]-s[1])*sc,s[2]+(s2[2]-s[2])*sc]; }
+    if(i%2===0) pts.push(s);
+  }
+  return {pts, lambda1: lam/(steps*dt), maxR};
+}
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+const aEl=document.getElementById('a'), yawEl=document.getElementById('yaw'), pitchEl=document.getElementById('pitch');
+function render(){
+  const a=parseFloat(aEl.value), yaw=parseFloat(yawEl.value), pitch=parseFloat(pitchEl.value);
+  document.getElementById('aVal').textContent=a.toFixed(2);
+  document.getElementById('yawVal').textContent=yaw.toFixed(2);
+  document.getElementById('pitchVal').textContent=pitch.toFixed(2);
+  const {pts, lambda1, maxR}=simulate(a);
+  ctx.fillStyle='#060a14'; ctx.fillRect(0,0,cv.width,cv.height);
+  const cy=Math.cos(yaw), sy=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const scale=14, cx=cv.width/2, cy0=cv.height/2+80;
+  ctx.beginPath();
+  pts.forEach((p,i)=>{
+    const x1=p[0]*cy-p[2]*sy, z1=p[0]*sy+p[2]*cy;
+    const y2=(p[1]-8)*cp-z1*sp;
+    const sx=cx+x1*scale, sy0=cy0-y2*scale;
+    if(i===0) ctx.moveTo(sx,sy0); else ctx.lineTo(sx,sy0);
+  });
+  ctx.strokeStyle='#38bdf8'; ctx.lineWidth=1.1; ctx.stroke();
+  document.getElementById('stats').innerHTML=`a = ${a.toFixed(2)}<br>λ₁ ≈ ${lambda1>=0?'+':''}${lambda1.toFixed(4)}<br>max ||s|| = ${maxR.toFixed(2)}<br>Eq: (1.00, 0.90, ${(-0.9/a).toFixed(3)})`;
+}
+[aEl,yawEl,pitchEl].forEach(el=>el.addEventListener('input',render));
+document.querySelectorAll('button[data-a]').forEach(b=>b.addEventListener('click',()=>{aEl.value=b.dataset.a;render();}));
+render();
+</script>
+</body>
+</html>

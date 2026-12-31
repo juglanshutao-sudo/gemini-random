@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1088 / 1088，探索 272，真实需求 341）
+## 作品总览（已完成 1104 / 1104，探索 276，真实需求 346）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1099,3 +1099,19 @@
 | P14 | `Sprott Case J 极简二次非线性混沌系统与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-j-minimal-chaos-lab--gem68q2--p14/` |
 | P15 | `Double Hashing 双重散列 vs Linear / Quadratic / Separate Chaining 高负载探查 12 种子探索实验` | D (D · 探索研发与多基线算法实证实验室) | 探索 | V3 | 已完成 | 3 | `double-hashing-vs-linear-quad-chaining-hash-lab--gem68q2--p15/` |
 | P16 | `Cartesian Tree 笛卡尔树线性构造与 Euler Tour + Sparse Table O(1) RMQ 引擎` | B (B · 逻辑谜题、唯一解验证与数据结构算法引擎) | 常规 | V3 | 已完成 | 1 | `cartesian-tree-rmq-lca-engine--gem68q2--p16/` |
+| P01 | `Capricornoid 摩羯座四次曲线极坐标面积与曲率交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `capricornoid-quartic-curve-studio--gem69r3--p01/` |
+| P02 | `Keratoid Cusp 角尖点三次代数曲线分支与曲率交互工作室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `keratoid-cusp-cubic-curve-studio--gem69r3--p02/` |
+| P03 | `Coral 4×4 珊瑚树涂黑连通谜题与唯一解验证实验室` | B (B · 逻辑谜题、约束满足与唯一解交互实验室) | 常规 | V3 | 已完成 | 1 | `coral-4x4-tree-shade-puzzle-lab--gem69r3--p03/` |
+| P04 | `Yosenabe 4×4 寄锅滑行求和谜题与路径冲突检测实验室` | B (B · 逻辑谜题、约束满足与唯一解交互实验室) | 常规 | V3 | 已完成 | 1 | `yosenabe-4x4-hotpot-slide-puzzle-lab--gem69r3--p04/` |
+| P05 | `Portainer .env 与 docker-compose.yml 容器安全配置离线审计器` | C (C · 自托管安全配置审计与协议防御工具) | 需求 | V3 | 已完成 | 1 | `portainer-env-docker-sec-auditor--gem69r3--p05/` |
+| P06 | `Lemmy lemmy.hjson 联邦社区安全配置离线审计器` | C (C · 自托管安全配置审计与协议防御工具) | 需求 | V3 | 已完成 | 1 | `lemmy-hjson-fediverse-sec-auditor--gem69r3--p06/` |
+| P07 | `Discourse app.yml 论坛容器配置安全离线审计器` | C (C · 自托管安全配置审计与协议防御工具) | 需求 | V3 | 已完成 | 1 | `discourse-yml-forum-sec-auditor--gem69r3--p07/` |
+| P08 | `OAuth 2.0 JAR (RFC 9101) 离线请求对象安全调试与审计工具` | C (C · 自托管安全配置审计与协议防御工具) | 需求 | V3 | 已完成 | 1 | `oauth-jar-rfc9101-sec-debugger--gem69r3--p08/` |
+| P09 | `Sprott Case L 极简混沌自治系统 RK4 相空间与最大李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-l-minimal-chaos-lab--gem69r3--p09/` |
+| P10 | `Mastodon .env.production 联邦社交实例安全配置离线审计器` | C (C · 自托管安全配置审计与协议防御工具) | 需求 | V3 | 已完成 | 1 | `mastodon-env-fediverse-sec-auditor--gem69r3--p10/` |
+| P11 | `Flashsort 对比 Quicksort / Mergesort / BucketSort 多分布性能边界探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `flashsort-vs-quicksort-mergesort-countingsort-lab--gem69r3--p11/` |
+| P12 | `PForDelta 对比 FoR / VByte / Elias-Gamma 倒排索引整数压缩边界探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `pfordelta-vs-vbyte-delta-elias-gamma-lab--gem69r3--p12/` |
+| P13 | `Atkin 筛对比 Eratosthenes / Sundaram / 试除法在 CPython 中的实测边界探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `sieve-of-atkin-vs-eratosthenes-sundaram-trial-lab--gem69r3--p13/` |
+| P14 | `Sprott Case M 极简混沌自治系统 RK4 相空间与李雅普诺夫指数实验室` | A (A · 经典数学曲线、微分几何与空间动力学可视化) | 常规 | V3 | 已完成 | 1 | `sprott-case-m-minimal-chaos-lab--gem69r3--p14/` |
+| P15 | `Golomb-Coded Set (BIP-158) 对比 Bloom / Cuckoo / HashSet 空间-延迟权衡探索实验` | D (D · 探索性算法基准、可证伪假设与统计实验) | 探索 | V3 | 已完成 | 3 | `golomb-coded-set-vs-bloom-cuckoo-hashset-lab--gem69r3--p15/` |
+| P16 | `Disjoint Sparse Table 通用半群 O(1) 区间查询引擎原型` | E (E · 高级数据结构、区间查询与引擎原型) | 常规 | V3 | 已完成 | 1 | `disjoint-sparse-table-rmq-engine--gem69r3--p16/` |
