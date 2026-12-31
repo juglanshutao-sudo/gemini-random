@@ -1,0 +1,48 @@
+{
+  "slot": "P15",
+  "project_id": "s3fifo-vs-lru-lfu-clock-cache-eviction-lab--gem52x4--p15",
+  "batch_id": "20261231-gem-52x4",
+  "name": "S3-FIFO (SOSP 2023) vs LRU、LFU-Aging 与 CLOCK 缓存淘汰探索实验",
+  "category": "D",
+  "category_name": "D · 探索研发与多基线统计基准实验",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "在容量 C=128 三类访存工况 × 12 种子上对比 S3-FIFO（10% Small / 90% Main / 90% Ghost）、LRU、LFU-Aging 与 CLOCK 的失效率。官方结论：有条件成立（R1 扫描混合 Zipf 失效率 58.72% 显著优于 LRU/CLOCK 64.92% 与 LFU-Aging 60.21% [t<=-24.98]；R3 稳态 Zipf 46.82% 全面领先三基线；但 R2 工作集突变相变下因 Small 准入过滤与 Ghost 延迟失效率升至 21.71%，显著逊于 LRU/CLOCK 的 10.00% [t=+281.00]）。",
+  "references": [
+    {
+      "title": "Yang, Zhang, Qiu, Yue & Rashmi (2023) — FIFO Queues are All You Need for Cache Eviction, ACM SOSP 2023",
+      "url": "https://doi.org/10.1145/3600006.3613147"
+    },
+    {
+      "title": "Megiddo & Modha (2003) — ARC: A Self-Tuning, Low Overhead Replacement Cache, USENIX FAST",
+      "url": "https://www.usenix.org/conference/fast-03/arc-self-tuning-low-overhead-replacement-cache"
+    },
+    {
+      "title": "Corbato (1968) — A Paging Experiment with the Multics System (CLOCK Algorithm)",
+      "url": "https://multicians.org/paging-experiment.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成历史 816 项目零重叠查重与 lab/coordination 协调登记。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心源码/交互页面/多基线实验实现与首轮实测验证。"
+    },
+    {
+      "stage": "V2",
+      "summary": "完成 3 名独立只读评审员审阅并汇总可执行缺陷清单。"
+    },
+    {
+      "stage": "V3",
+      "summary": "采纳三名独立评审 [MED] 意见：将 S3-FIFO Ghost 队列重构为 OrderedDict 修复命中后残留旧副本缺陷，并将 LFU-Aging 衰减周期调优至 500 步且允许衰减归零（其 R2 失效率由 70.28% 改善至 32.35%），重跑 12 种子并视觉复核图表确认「有条件成立」。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>RFC 8288 Link Header Debugger — HTTP Web Linking 解析与安全校验器</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149;--border:#30363d;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;padding:20px;max-width:1040px;margin-inline:auto}
+  h1{margin:0 0 8px;font-size:20px;color:var(--accent)}
+  textarea{width:100%;height:110px;background:#090c10;color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:10px;font:13px/1.4 ui-monospace,monospace}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--accent)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px}
+  h2{margin:0 0 8px;font-size:15px}
+  .item{background:#0d1117;border:1px solid var(--border);border-radius:6px;padding:8px;margin-bottom:8px;font-size:12px}
+  .badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:600;margin-right:6px}
+  .b-ok{background:#12381f;color:var(--ok)}
+  .b-warn{background:#3a2b0d;color:var(--warn)}
+  .b-err{background:#3d1418;color:var(--err)}
+  code{font-family:ui-monospace,monospace;color:#79c0ff}
+</style>
+</head>
+<body>
+  <h1>RFC 8288 HTTP <code>Link</code> 响应头解析与安全调试器</h1>
+  <textarea id="inp">&lt;https://api.example.com/items?page=2&gt;; rel="next"; title*="UTF-8''%E4%B8%8B%E4%B8%80%E9%A1%B5", &lt;https://cdn.example.com/app.woff2&gt;; rel="preload"; as="font"; crossorigin="anonymous"</textarea>
+  <div class="bar">
+    <button data-p="pagination">分页 + RFC 8187 title*</button>
+    <button data-p="preload">Preload 缺失 as / crossorigin</button>
+    <button data-p="attack">CRLF 注入 + javascript: + 内网 SSRF</button>
+    <button data-p="malformed">非法空项 / 缺 rel</button>
+  </div>
+  <div class="grid">
+    <div class="card"><h2>解析结果 (Structured Links)</h2><div id="parsed"></div></div>
+    <div class="card"><h2>RFC 8288 与安全诊断</h2><div id="diags"></div></div>
+  </div>
+<script>
+const RFC8288 = {
+  VALID_AS: new Set(["audio","document","embed","fetch","font","image","object","script","style","track","video","worker"]),
+  esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  },
+  isInternalHost(uri) {
+    try {
+      const u = new URL(uri);
+      const h = u.hostname.replace(/\.$/, "").toLowerCase();
+      if (h === "localhost" || h === "0.0.0.0" || h === "::1" || h === "::" || h === "[::1]" || h === "[::]") return true;
+      if (/^127\./.test(h) || /^10\./.test(h) || /^169\.254\./.test(h) || /^192\.168\./.test(h)) return true;
+      if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(h)) return true;
+      if (/^\[?(fc|fd|fe[89ab])[0-9a-f]{2}:/i.test(h)) return true;
+      return false;
+    } catch { return false; }
+  },
+  decodeRfc8187(raw) {
+    const m = /^([^']+)'([^']*)'(.*)$/.exec(raw);
+    if (!m) return { ok: false, error: "Invalid RFC 8187 ext-value syntax (expected charset'lang'value)" };
+    const charset = m[1].toUpperCase(), lang = m[2], encoded = m[3];
+    if (charset !== "UTF-8" && charset !== "ISO-8859-1") {
+      return { ok: false, error: `Unsupported charset '${charset}' (RFC 8187 recommends UTF-8)` };
+    }
+    try {
+      if (charset === "ISO-8859-1") {
+        const val = encoded.replace(/%([0-9a-fA-F]{2})/g, (_, hx) => String.fromCharCode(parseInt(hx, 16)));
+        return { ok: true, charset, lang, value: val };
+      }
+      return { ok: true, charset, lang, value: decodeURIComponent(encoded) };
+    } catch {
+      return { ok: false, error: "Malformed percent-encoding in RFC 8187 ext-value" };
+    }
+  },
+  parse(headerValue) {
+    const diags = [], links = [];
+    if (typeof headerValue !== "string" || !headerValue.trim()) {
+      return { links, diags: [{ level: "err", code: "EMPTY", message: "Link header is empty" }] };
+    }
+    if (/[\r\n]/.test(headerValue)) {
+      diags.push({ level: "err", code: "CRLF_INJECTION", message: "Raw CR/LF detected in Link header value (HTTP response splitting risk)" });
+    }
+    // Split on top-level commas outside <...> and "..."
+    const parts = [];
+    let cur = "", inAngle = false, inQuote = false, esc = false;
+    for (let i = 0; i < headerValue.length; i++) {
+      const ch = headerValue[i];
+      if (esc) { cur += ch; esc = false; continue; }
+      if (inQuote && ch === "\\") { cur += ch; esc = true; continue; }
+      if (!inAngle && ch === '"') { inQuote = !inQuote; cur += ch; continue; }
+      if (!inQuote && ch === "<") { inAngle = true; cur += ch; continue; }
+      if (!inQuote && ch === ">") { inAngle = false; cur += ch; continue; }
+      if (!inAngle && !inQuote && ch === ",") {
+        parts.push(cur.trim());
+        cur = "";
+        continue;
+      }
+      cur += ch;
+    }
+    parts.push(cur.trim());
+    if (inAngle || inQuote) {
+      diags.push({ level: "err", code: "UNCLOSED_DELIM", message: "Unclosed '<...>' URI-Reference or quoted string" });
+    }
+
+    parts.forEach((rawPart, idx) => {
+      if (!rawPart) {
+        diags.push({ level: "err", code: "EMPTY_ELEMENT", message: `Empty comma-separated link-value at index ${idx}` });
+        return;
+      }
+      const m = /^<([^>]*)>(.*)$/.exec(rawPart);
+      if (!m) {
+        diags.push({ level: "err", code: "MISSING_URI_REF", message: `Entry #${idx+1} does not start with <URI-Reference>` });
+        return;
+      }
+      const uri = m[1].trim(), rest = m[2].trim();
+      const params = {};
+      if (rest) {
+        if (!rest.startsWith(";")) {
+          diags.push({ level: "err", code: "BAD_PARAM_SEP", message: `Entry #${idx+1} unexpected token after '>': missing ';'` });
+        } else {
+          // Parse ;key=val or ;key="val"
+          const pStr = rest.slice(1);
+          const pTokens = [];
+          let pc = "", pq = false, pe = false;
+          for (let i = 0; i < pStr.length; i++) {
+            const ch = pStr[i];
+            if (pe) { pc += ch; pe = false; continue; }
+            if (pq && ch === "\\") { pc += ch; pe = true; continue; }
+            if (ch === '"') { pq = !pq; pc += ch; continue; }
+            if (!pq && ch === ";") { if (pc.trim()) pTokens.push(pc.trim()); pc = ""; continue; }
+            pc += ch;
+          }
+          if (pc.trim()) pTokens.push(pc.trim());
+          for (const tok of pTokens) {
+            const eq = tok.indexOf("=");
+            if (eq === -1) {
+              const k = tok.toLowerCase();
+              params[k] = params[k] || "";
+            } else {
+              const k = tok.slice(0, eq).trim().toLowerCase();
+              let v = tok.slice(eq + 1).trim();
+              if (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"') {
+                v = v.slice(1, -1).replace(/\\(.)/g, "$1");
+              }
+              if (k in params && (k === "rel" || k === "title" || k === "title*" || k === "media" || k === "type")) {
+                diags.push({ level: "warn", code: "DUP_SINGLE_PARAM", message: `Entry #${idx+1}: duplicate single-valued parameter '${k}' (RFC 8288 §3.4: first wins)` });
+              } else {
+                params[k] = v;
+              }
+            }
+          }
+        }
+      }
+      // Security & RFC validations
+      if (!params.rel) {
+        diags.push({ level: "err", code: "MISSING_REL", message: `Entry #${idx+1} (<${uri}>) missing required 'rel' parameter (RFC 8288 §3.3)` });
+      }
+      const lowUri = uri.replace(/[\x00-\x20]+/g, "").toLowerCase();
+      if (/^(javascript|data|vbscript|file|blob):/.test(lowUri)) {
+        diags.push({ level: "err", code: "DANGEROUS_SCHEME", message: `Entry #${idx+1} uses dangerous URI scheme in <${uri}>` });
+      }
+      if (this.isInternalHost(uri)) {
+        diags.push({ level: "warn", code: "INTERNAL_TARGET", message: `Entry #${idx+1} targets internal/loopback host <${uri}> (potential SSRF / internal leak)` });
+      }
+      if (params["title*"]) {
+        const dec = this.decodeRfc8187(params["title*"]);
+        if (!dec.ok) diags.push({ level: "err", code: "RFC8187_BAD", message: `Entry #${idx+1} title*: ${dec.error}` });
+        else params["_decoded_title_star"] = dec.value;
+      }
+      const rels = (params.rel || "").toLowerCase().split(/\s+/).filter(Boolean);
+      if (rels.includes("preload")) {
+        if (!params.as || !this.VALID_AS.has(params.as.toLowerCase())) {
+          diags.push({ level: "err", code: "PRELOAD_BAD_AS", message: `Entry #${idx+1} rel=preload requires valid 'as' destination (got '${params.as || "none"}')` });
+        }
+        if ((params.as || "").toLowerCase() === "font" && !("crossorigin" in params)) {
+          diags.push({ level: "warn", code: "FONT_NO_CORS", message: `Entry #${idx+1} rel=preload as=font requires 'crossorigin' attribute to avoid double fetch` });
+        }
+      }
+      links.push({ uri, rels, params });
+    });
+    if (diags.length === 0) {
+      diags.push({ level: "ok", code: "VALID", message: `All ${links.length} link-value(s) conform to RFC 8288 & security checks` });
+    }
+    return { links, diags };
+  }
+};
+
+if (typeof document !== "undefined") {
+  const inp = document.getElementById("inp"), parsed = document.getElementById("parsed"), diags = document.getElementById("diags");
+  function run() {
+    const res = RFC8288.parse(inp.value);
+    parsed.innerHTML = res.links.map((l, i) => `
+      <div class="item">
+        <div><strong>#${i+1}</strong> <code>${RFC8288.esc(l.uri)}</code></div>
+        <div>rel: <code>${RFC8288.esc(l.rels.join(" ") || "(none)")}</code></div>
+        ${l.params._decoded_title_star ? `<div>title* (decoded): <strong>${RFC8288.esc(l.params._decoded_title_star)}</strong></div>` : ""}
+        <div>params: <code>${RFC8288.esc(JSON.stringify(l.params))}</code></div>
+      </div>`).join("") || "<div class='item'>无有效链接</div>";
+    diags.innerHTML = res.diags.map(d => `
+      <div class="item">
+        <span class="badge b-${d.level}">${d.level.toUpperCase()}</span>
+        <strong>${RFC8288.esc(d.code)}</strong>: ${RFC8288.esc(d.message)}
+      </div>`).join("");
+  }
+  inp.addEventListener("input", run);
+  document.querySelectorAll("[data-p]").forEach(btn => btn.addEventListener("click", () => {
+    const p = btn.dataset.p;
+    if (p === "pagination") inp.value = `<https://api.example.com/items?page=2>; rel="next"; title*="UTF-8''%E4%B8%8B%E4%B8%80%E9%A1%B5", <https://cdn.example.com/app.woff2>; rel="preload"; as="font"; crossorigin="anonymous"`;
+    else if (p === "preload") inp.value = `<https://cdn.example.com/a.woff2>; rel="preload"; as="font", <https://cdn.example.com/x.js>; rel="preload"`;
+    else if (p === "attack") inp.value = `<javascript:alert(1)>; rel="next",\r\n<http://169.254.169.254/latest/meta-data/>; rel="canonical"`;
+    else inp.value = `, <https://example.com/a>; title="NoRel"`;
+    run();
+  }));
+  run();
+}
+if (typeof module !== "undefined") module.exports = RFC8288;
+</script>
+</body>
+</html>
