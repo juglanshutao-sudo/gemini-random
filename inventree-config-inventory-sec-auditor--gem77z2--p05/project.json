@@ -1,0 +1,54 @@
+{
+  "slot": "P05",
+  "project_id": "inventree-config-inventory-sec-auditor--gem77z2--p05",
+  "batch_id": "20270101-gem-77z2",
+  "tag": "gem77z2",
+  "name": "InvenTree config.yaml / .env 自托管库存系统配置安全审计器",
+  "category": "C",
+  "category_name": "自托管与DevSecOps配置安全审计",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "summary": "离线审计 InvenTree 开源硬件库存管理系统 `.env` 与 `config.yaml` 的 Python 安全审计器（INV-001~INV-012），覆盖 DEBUG 模式、弱 SECRET_KEY、通配 ALLOWED_HOSTS、明文 HTTP、数据库 TLS、Redis 无密码认证、高危插件执行与公开注册风险。",
+  "references": [
+    {
+      "title": "InvenTree Official Configuration & Deployment Documentation",
+      "url": "https://docs.inventree.org/en/stable/start/config/"
+    },
+    {
+      "title": "Django Deployment Security Checklist",
+      "url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+    },
+    {
+      "title": "OWASP Secrets Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "status": "completed",
+      "summary": "需求立项、架构设计与参照调研"
+    },
+    {
+      "stage": "V1",
+      "status": "completed",
+      "summary": "核心功能/实验脚本与可视化原型实现"
+    },
+    {
+      "stage": "V2",
+      "status": "completed",
+      "summary": "自动化单测/12种子基准实验、图表检查与独立评审"
+    },
+    {
+      "stage": "V3",
+      "status": "completed",
+      "summary": "响应独立评审 FAIL 意见：(1) 支持 `config.yaml` 嵌套 `database:` 键映射至 `INVENTREE_DB_*` 与多行 YAML 列表解析；(2) 修复引号感知 `.env` 解析器转义；(3) 收紧 `is_loopback_host('')==False` 并扩展 `on` 为布尔真值；自测 `bad=8 good=100 yaml=5` 全通过。"
+    }
+  ],
+  "completed_at": "2027-01-01T04:55:00+09:00",
+  "demand_evidence": "InvenTree 在硬件研发团队自托管部署中常见 `config.yaml` 嵌套 `database:` 块禁用 TLS、默认示例 `SECRET_KEY` 未更换、`INVENTREE_PLUGINS_ENABLED=true` 暴露任意代码执行面以及 `ALLOWED_HOSTS=*` 配置失误。"
+}

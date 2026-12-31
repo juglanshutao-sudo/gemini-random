@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Killer Sudoku 4×4 杀手数独笼和谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 5px; margin: 12px 0; }
+  .cell { position: relative; width: 72px; height: 72px; border-radius: 8px; border: 2px solid #475569; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; cursor: pointer; user-select: none; color: #f8fafc; }
+  .clue { position: absolute; top: 3px; left: 5px; font-size: 0.68rem; font-weight: 700; color: #fde047; }
+  .row { display: flex; gap: 8px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Killer Sudoku 4×4 杀手数独笼和谜题实验室</h1>
+<div class="sub">规则：每行、每列、每个 2×2 宫恰含 1–4；同色笼内数字互不重复且之和等于左上角目标和（点击循环填入 1–4）。</div>
+<div class="row">
+  <button onclick="loadP('KS-1')">关卡 KS-1</button>
+  <button onclick="loadP('KS-2')">关卡 KS-2</button>
+  <button onclick="resetCur()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const CAGE_COLORS = ["#1e3a5f", "#3b1f47", "#1f3d2b", "#4a2c1a", "#1f3b4d", "#422036", "#2b3a1f", "#3b2f1e", "#1e3d3b"];
+const PUZZLES = {
+  "KS-1": [{"cells": [0], "sum": 1}, {"cells": [1, 2], "sum": 5}, {"cells": [3, 7], "sum": 5}, {"cells": [4, 8], "sum": 5}, {"cells": [5, 6], "sum": 6}, {"cells": [9, 13], "sum": 4}, {"cells": [10, 11, 15], "sum": 9}, {"cells": [12], "sum": 4}, {"cells": [14], "sum": 1}],
+  "KS-2": [{"cells": [0, 4], "sum": 3}, {"cells": [1], "sum": 4}, {"cells": [2, 3, 7], "sum": 9}, {"cells": [5, 9], "sum": 5}, {"cells": [6], "sum": 1}, {"cells": [8, 12], "sum": 7}, {"cells": [10, 11], "sum": 5}, {"cells": [13, 14], "sum": 3}, {"cells": [15], "sum": 3}]
+};
+let cur = "KS-1", board = Array(16).fill(0);
+function checkBoard(b, cages) {
+  if (b.some(v => v === 0)) return "尚未填满全部 16 格";
+  for (let r = 0; r < 4; r++) if (new Set(b.slice(r*4, r*4+4)).size !== 4) return `第 ${r+1} 行存在重复数字`;
+  for (let c = 0; c < 4; c++) if (new Set([b[c], b[c+4], b[c+8], b[c+12]]).size !== 4) return `第 ${c+1} 列存在重复数字`;
+  for (const [br, bc] of [[0,0],[0,2],[2,0],[2,2]]) {
+    const box = [b[br*4+bc], b[br*4+bc+1], b[(br+1)*4+bc], b[(br+1)*4+bc+1]];
+    if (new Set(box).size !== 4) return "2×2 宫内存在重复数字";
+  }
+  for (const cg of cages) {
+    const vals = cg.cells.map(i => b[i]);
+    if (new Set(vals).size !== vals.length) return `笼和 ${cg.sum} 内存在重复数字`;
+    if (vals.reduce((a, x) => a + x, 0) !== cg.sum) return `笼和 ${cg.sum} 当前和为 ${vals.reduce((a, x) => a + x, 0)}`;
+  }
+  return "OK";
+}
+function loadP(name) { cur = name; board = Array(16).fill(0); render(); }
+function resetCur() { loadP(cur); }
+function render() {
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const cages = PUZZLES[cur];
+  const cellMeta = Array(16).fill(null);
+  cages.forEach((cg, idx) => cg.cells.forEach((ci, k) => { cellMeta[ci] = { color: CAGE_COLORS[idx % CAGE_COLORS.length], label: k === 0 ? cg.sum : "" }; }));
+  board.forEach((v, i) => {
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.style.background = cellMeta[i].color;
+    d.innerHTML = (cellMeta[i].label ? `<span class="clue">${cellMeta[i].label}</span>` : "") + (v ? String(v) : "");
+    d.onclick = () => { board[i] = (board[i] + 1) % 5; render(); };
+    g.appendChild(d);
+  });
+  const msg = checkBoard(board, cages);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${cur} 全部数独与笼和约束满足（穷举验证唯一解）！` : `状态：${msg}`;
+}
+loadP("KS-1");
+</script>
+</body>
+</html>

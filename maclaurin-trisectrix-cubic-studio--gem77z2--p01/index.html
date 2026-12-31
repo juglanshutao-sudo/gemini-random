@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Maclaurin's Trisectrix 麦克劳林三等分角三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Maclaurin's Trisectrix 麦克劳林三等分角三次曲线交互工作室</h1>
+<div class="sub">隐式三次方程 x(x² + y²) = a(3x² − y²) ⇔ 参数方程 x(t) = a(3 − t²)/(1 + t²), y(t) = a·t(3 − t²)/(1 + t²)（渐近线 x = −a）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.8)">经典 a=1.0</button>
+      <button onclick="setPreset(1.4, 1.2)">放大 a=1.4</button>
+      <button onclick="setPreset(0.7, 0.5)">紧凑 a=0.7</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>探针斜率参数 t = y/x <span id="vt">0.80</span></label><input id="st" type="range" min="-2.6" max="2.6" step="0.02" value="0.8"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Maclaurin's Trisectrix: x(x^2 + y^2) - a(3x^2 - y^2) = 0
+function trisectrixPt(t, a) {
+  const d = 1 + t * t;
+  const num = a * (3 - t * t);
+  return [num / d, (num * t) / d];
+}
+function implicitF(x, y, a) {
+  return x * (x * x + y * y) - a * (3 * x * x - y * y);
+}
+// Exact loop area for t in [-sqrt(3), sqrt(3)]: A = 3 * sqrt(3) * a^2
+function exactLoopArea(a) {
+  return 3 * Math.sqrt(3) * a * a;
+}
+function simpsonLoopArea(a, N = 2000) {
+  const tMax = Math.sqrt(3);
+  const h = tMax / N;
+  // Green's theorem: A = 2 * int_0^{sqrt(3)} y(t) * (-x'(t)) dt
+  const f = (t) => {
+    const d = 1 + t * t;
+    const y = a * t * (3 - t * t) / d;
+    const dxdt = -8 * a * t / (d * d);
+    return y * (-dxdt);
+  };
+  let s = f(0) + f(tMax);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return 2 * (h / 3) * s;
+}
+function analyticalCurvature(t, a) {
+  const d = 1 + t * t;
+  const d2 = d * d, d3 = d2 * d;
+  const xp = -8 * a * t / d2;
+  const yp = a * (3 - 6 * t * t - t * t * t * t) / d2;
+  const xpp = 8 * a * (3 * t * t - 1) / d3;
+  const ypp = 8 * a * t * (t * t - 3) / d3;
+  const spd3 = Math.pow(xp * xp + yp * yp, 1.5);
+  return spd3 > 1e-12 ? Math.abs(xp * ypp - yp * xpp) / spd3 : 0;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, t) { sa.value = a; st.value = t; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 92, cx = W * 0.42, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  // Asymptote x = -a
+  const [ax] = toPx(-a, 0);
+  ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.stroke();
+  ctx.setLineDash([]);
+  // Axes
+  ctx.strokeStyle = '#334155'; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.beginPath();
+  let first = true;
+  for (let i = -400; i <= 400; i++) {
+    const t = i * 0.012;
+    const [x, y] = trisectrixPt(t, a);
+    const [px, py] = toPx(x, y);
+    if (first) { ctx.moveTo(px, py); first = false; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  // Double point (0,0) and vertex (3a, 0)
+  ctx.fillStyle = '#fbbf24';
+  for (const [qx, qy] of [[0, 0], [3 * a, 0]]) {
+    const [px, py] = toPx(qx, qy);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const [x0, y0] = trisectrixPt(t0, a);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const aEx = exactLoopArea(a), aNum = simpsonLoopArea(a);
+  const relErr = Math.abs(aNum - aEx) / aEx;
+  met.textContent =
+    `探针 (x₀, y₀) = (${x0.toFixed(4)}, ${y0.toFixed(4)})
+` +
+    `隐式残差 |F| = ${Math.abs(implicitF(x0, y0, a)).toExponential(2)}
+` +
+    `解析曲率 κ(t₀) = ${analyticalCurvature(t0, a).toFixed(4)}
+` +
+    `精确环面积 3√3·a² = ${aEx.toFixed(6)}
+` +
+    `Simpson 积分面积  = ${aNum.toFixed(6)}
+` +
+    `相对积分误差      = ${relErr.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
