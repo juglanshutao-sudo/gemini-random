@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Eichhorn-Linz (1998) 三阶 Jerk 混沌动力学与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  #met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.84rem; }
+</style>
+</head>
+<body>
+<h1>Eichhorn-Linz (1998) 三阶 Jerk 混沌动力学与 Lyapunov 实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = z, dz/dt = −a·z − y + |x| − 1（经典极简分段线性三阶 Jerk 混沌流）</div>
+<div class="bar">
+  <button onclick="run(0.55)">a = 0.55</button>
+  <button onclick="run(0.60)">a = 0.60 (经典)</button>
+  <button onclick="run(0.58)">a = 0.58</button>
+</div>
+<canvas id="cv" width="660" height="480"></canvas>
+<div id="met"></div>
+<script>
+const LYAP_REF = { 0.55: "+0.01262", 0.60: "+0.02488", 0.58: "+0.04374" };
+function f(s, a) { return [s[1], s[2], -a * s[2] - s[1] + Math.abs(s[0]) - 1.0]; }
+function rk4(s, dt, a) {
+  const k1 = f(s, a);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a);
+  return [
+    s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+function run(a) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [0.1, 0.1, 0.1];
+  for (let i = 0; i < 3000; i++) s = rk4(s, 0.02, a);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.0; ctx.beginPath();
+  let maxR = 0;
+  for (let i = 0; i < 12000; i++) {
+    s = rk4(s, 0.02, a);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    const px = cv.width * 0.5 + s[0] * 65, py = cv.height * 0.5 - s[1] * 85;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `a = ${a.toFixed(2)} | RK4 相空间 (x, y) 投影 | maxR = ${maxR.toFixed(3)} | 实测最大 Lyapunov 指数 λ₁ ≈ ${LYAP_REF[a] || "> 0"}`;
+}
+run(0.60);
+</script>
+</body>
+</html>

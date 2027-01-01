@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Fay's Chrysanthemum Curve 菊花极坐标谐波曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #f472b6; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Fay's Chrysanthemum Curve 菊花极坐标谐波曲线交互工作室</h1>
+<div class="sub">Temple H. Fay (1989) 极坐标方程：r(θ) = A·(1 + sin(11θ/5)) − B·sin⁴(17θ/3)·sin⁸(2cos(3θ) − 28θ)，闭合周期 θ ∈ [0, 30π]</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="540"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(5.0, 4.0, 21)">经典 Fay (5, 4, 21π)</button>
+      <button onclick="setPreset(5.0, 4.0, 30)">完整闭合 (30π)</button>
+      <button onclick="setPreset(6.0, 3.0, 30)">宽瓣 (6, 3, 30π)</button>
+    </div>
+    <div>
+      <label>主花瓣幅值 A <span id="va">5.0</span></label>
+      <input id="sa" type="range" min="3.0" max="7.0" step="0.5" value="5.0">
+    </div>
+    <div>
+      <label>谐波凹槽幅值 B <span id="vb">4.0</span></label>
+      <input id="sb" type="range" min="0.0" max="5.0" step="0.5" value="4.0">
+    </div>
+    <div>
+      <label>极角上限 θ_max / π <span id="vt">30</span>π</label>
+      <input id="st" type="range" min="5" max="30" step="1" value="30">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function chrysR(theta, A, B) {
+  const s1 = Math.sin(11 * theta / 5);
+  const s2 = Math.sin(17 * theta / 3);
+  const s3 = Math.sin(2 * Math.cos(3 * theta) - 28 * theta);
+  return A * (1 + s1) - B * Math.pow(s2, 4) * Math.pow(s3, 8);
+}
+
+function chrysDR(theta, A, B) {
+  const h = 1e-6;
+  return (chrysR(theta + h, A, B) - chrysR(theta - h, A, B)) / (2 * h);
+}
+
+function integrateMetrics(A, B, piMult, N = 6000) {
+  const T = piMult * Math.PI;
+  const dt = T / N;
+  let arcTrap = 0, areaTrap = 0, arcSimp = 0, areaSimp = 0, maxR = 0, minR = Infinity;
+  for (let i = 0; i <= N; i++) {
+    const th = i * dt;
+    const r = chrysR(th, A, B);
+    const dr = chrysDR(th, A, B);
+    if (r > maxR) maxR = r;
+    if (r < minR) minR = r;
+    const ds = Math.hypot(r, dr);
+    const da = 0.5 * r * r;
+    const wTrap = (i === 0 || i === N) ? 0.5 : 1.0;
+    const wSimp = (i === 0 || i === N) ? 1.0 : (i % 2 === 1 ? 4.0 : 2.0);
+    arcTrap += wTrap * ds;
+    areaTrap += wTrap * da;
+    arcSimp += wSimp * ds;
+    areaSimp += wSimp * da;
+  }
+  arcTrap *= dt; areaTrap *= dt;
+  arcSimp *= dt / 3; areaSimp *= dt / 3;
+  const closureErr = Math.abs(chrysR(0, A, B) - chrysR(30 * Math.PI, A, B));
+  return {
+    arcTrap, arcSimp, areaTrap, areaSimp, maxR, minR, closureErr,
+    arcRelDiff: Math.abs(arcTrap - arcSimp) / Math.max(1e-12, arcSimp),
+    areaRelDiff: Math.abs(areaTrap - areaSimp) / Math.max(1e-12, areaSimp),
+  };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), st = document.getElementById("st");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(a, b, t) { sa.value = a; sb.value = b; st.value = t; draw(); }
+
+function draw() {
+  const A = parseFloat(sa.value), B = parseFloat(sb.value), pm = parseInt(st.value, 10);
+  va.textContent = A.toFixed(1); vb.textContent = B.toFixed(1); vt.textContent = pm;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const cx = W / 2, cy = H / 2, scale = Math.min(W, H) * 0.43 / (2 * A + 0.5);
+  const N = 9000, T = pm * Math.PI;
+  ctx.lineWidth = 0.85;
+  for (let seg = 0; seg < 15; seg++) {
+    const i0 = Math.floor(seg * N / 15), i1 = Math.floor((seg + 1) * N / 15);
+    ctx.strokeStyle = `hsl(${310 + seg * 7}, 82%, 65%)`;
+    ctx.beginPath();
+    for (let i = i0; i <= i1; i++) {
+      const th = (i / N) * T;
+      const r = chrysR(th, A, B);
+      const px = cx + r * Math.cos(th) * scale;
+      const py = cy - r * Math.sin(th) * scale;
+      if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  const m = integrateMetrics(A, B, pm, 6000);
+  met.textContent =
+    `A = ${A.toFixed(1)}, B = ${B.toFixed(1)}, θ ∈ [0, ${pm}π]
+` +
+    `r_min = ${m.minR.toFixed(4)}, r_max = ${m.maxR.toFixed(4)}
+` +
+    `弧长 (Simpson) = ${m.arcSimp.toFixed(3)}
+` +
+    `弧长梯形/Simpson 相对差 = ${m.arcRelDiff.toExponential(2)}
+` +
+    `扫过面积 (Simpson) = ${m.areaSimp.toFixed(3)}
+` +
+    `30π 闭合周期残差 |r(0)-r(30π)| = ${m.closureErr.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); sb.addEventListener("input", draw); st.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

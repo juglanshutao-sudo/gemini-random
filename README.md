@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1488 / 1488，探索 372，真实需求 466）
+## 作品总览（已完成 1504 / 1504，探索 376，真实需求 471）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1499,3 +1499,19 @@
 | P14 | `Malasoma 三次非线性 Jerk 混沌吸引子 (d³x/dt³ = −aẍ + xẋ² − x) 交互实验室` | E (非线性动力学、混沌吸引子与加密数据结构) | 常规 | V3 | 已完成 | 1 | `jerk-cubic-nonlinear-chaos-lab--gem93q8--p14/` |
 | P15 | `Brent vs Floyd vs Gosper 与 HashSet 函数图判环算法求值次数与空间对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `brent-vs-floyd-gosper-cycle-detect-lab--gem93q8--p15/` |
 | P16 | `以太坊黄皮书 Hex-Prefix Merkle Patricia Trie (MPT) 状态根与存在/不存在证明引擎` | E (非线性动力学、混沌吸引子与加密数据结构) | 常规 | V3 | 已完成 | 1 | `merkle-patricia-trie-proof-engine--gem93q8--p16/` |
+| P01 | `菊花极坐标谐波曲线 (Temple Fay Chrysanthemum Curve) 弧长与面积交互工作室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `chrysanthemum-polar-harmonic-studio--gem94r9--p01/` |
+| P02 | `肾形线焦散 (Nephroid Catacaustic) 六次隐式方程与平行光反射包络工作室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `nephroid-caustic-catacaustic-studio--gem94r9--p02/` |
+| P03 | `Double Back 4×4 区域双进双出单回路谜题与唯一解求解实验室` | B (组合逻辑谜题与约束满足唯一解实验室) | 常规 | V3 | 已完成 | 1 | `doubleback-4x4-region-loop-puzzle-lab--gem94r9--p03/` |
+| P04 | `Pencils 4×4 铅笔笔尖-笔身面积约束逻辑谜题与唯一解实验室` | B (组合逻辑谜题与约束满足唯一解实验室) | 常规 | V3 | 已完成 | 1 | `pencils-4x4-tip-body-puzzle-lab--gem94r9--p04/` |
+| P05 | `Redpanda (redpanda.yaml) 分布式流代理安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `redpanda-yaml-broker-sec-auditor--gem94r9--p05/` |
+| P06 | `Apache APISIX (config.yaml) API 网关安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `apisix-yaml-gateway-sec-auditor--gem94r9--p06/` |
+| P07 | `Valkey (valkey.conf) 内存数据库安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `valkey-conf-cache-sec-auditor--gem94r9--p07/` |
+| P08 | `OCSP (RFC 6960) 证书吊销响应与 TLS Must-Staple 离线安全调试器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `ocsp-rfc6960-stapling-sec-debugger--gem94r9--p08/` |
+| P09 | `Eichhorn-Linz (1998) 三阶 Jerk 混沌动力学与 Lyapunov 实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `eichhorn-linz-1998-jerk-chaos-lab--gem94r9--p09/` |
+| P10 | `docker-mailserver (mailserver.env) 自建邮件服务器安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `docker-mailserver-env-sec-auditor--gem94r9--p10/` |
+| P11 | `Rendezvous (HRW) 哈希 vs 一致性哈希环 / Jump / 取模分片 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `rendezvous-hrw-vs-ring-modulo-jump-hash-lab--gem94r9--p11/` |
+| P12 | `ARC 自适应替换缓存 vs LRU / LFU / FIFO 扫描污染与相位漂移 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `arc-cache-vs-lru-lfu-fifo-eviction-lab--gem94r9--p12/` |
+| P13 | `Sundaram 素数筛 vs 埃拉托色尼（全量/奇数优化）/ 分段筛 / 试除法 12 种子基准实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `sieve-sundaram-vs-eratosthenes-segmented-trial-lab--gem94r9--p13/` |
+| P14 | `Cai (2007) 四翼三维混沌吸引子与 Lyapunov 指数交互实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `cai-2007-four-wing-chaos-lab--gem94r9--p14/` |
+| P15 | `滑动窗口日志限流 vs 固定窗口 / 令牌桶 / 漏桶 GCRA 边界突发 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `sliding-window-log-vs-fixed-token-leaky-ratelimit-lab--gem94r9--p15/` |
+| P16 | `2 的幂掩码单生产者单消费者 (SPSC) 环形缓冲区队列引擎` | E (高性能数据结构与并发原语引擎) | 常规 | V3 | 已完成 | 1 | `ring-buffer-spsc-lockfree-queue-engine--gem94r9--p16/` |

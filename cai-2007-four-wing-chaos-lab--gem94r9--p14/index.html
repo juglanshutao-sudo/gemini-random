@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cai-Tan (2007) 三维混沌吸引子相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #a78bfa; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 10px; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  #met { margin-top: 10px; font-family: ui-monospace, monospace; font-size: 0.84rem; }
+</style>
+</head>
+<body>
+<h1>Cai-Tan (2007) 三维混沌吸引子相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx/dt = a(y − x), dy/dt = bx + cy − xz, dz/dt = x² − hz（a=20, b=14, h=2.8）</div>
+<div class="bar">
+  <button onclick="run(9.8)">c = 9.8</button>
+  <button onclick="run(10.6)">c = 10.6 (经典)</button>
+  <button onclick="run(11.4)">c = 11.4</button>
+</div>
+<canvas id="cv" width="660" height="480"></canvas>
+<div id="met"></div>
+<script>
+function f(s, c) { return [20*(s[1]-s[0]), 14*s[0] + c*s[1] - s[0]*s[2], s[0]*s[0] - 2.8*s[2]]; }
+function rk4(s, dt, c) {
+  const k1 = f(s, c);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], c);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], c);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], c);
+  return [
+    s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+function run(c) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [1.0, 1.0, 1.0];
+  for (let i = 0; i < 4000; i++) s = rk4(s, 0.004, c);
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 0.9; ctx.beginPath();
+  let maxR = 0;
+  for (let i = 0; i < 16000; i++) {
+    s = rk4(s, 0.004, c);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    const px = cv.width * 0.5 + s[0] * 10, py = cv.height * 0.88 - s[2] * 5.8;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `c = ${c.toFixed(1)} | RK4 相空间 (x, z) 投影 | maxR = ${maxR.toFixed(3)} | 配套 verify_cai.py 离线验证 λ₁ > 2.2`;
+}
+run(10.6);
+</script>
+</body>
+</html>
