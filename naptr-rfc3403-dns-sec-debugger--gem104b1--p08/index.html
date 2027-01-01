@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DNS NAPTR (RFC 3403) 记录与正则安全离线调试器</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --line:#30363d; --fg:#e6edf3; --muted:#8b949e; --acc:#58a6ff; --ok:#3fb950; --warn:#d29922; --err:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:1080px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.45rem; }
+  .sub { color:var(--muted); margin:0 0 16px; font-size:0.9rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  label { display:block; font-size:0.82rem; color:var(--muted); margin-bottom:6px; }
+  textarea, input { width:100%; background:#0b0f14; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:10px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.86rem; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  button { background:#21262d; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; font-size:0.84rem; }
+  button.pri { background:var(--acc); color:#0d1117; border-color:var(--acc); font-weight:600; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:600; margin-right:6px; }
+  .CRITICAL,.HIGH { background:rgba(248,81,73,.18); color:var(--err); border:1px solid rgba(248,81,73,.4); }
+  .MEDIUM { background:rgba(210,153,34,.18); color:var(--warn); border:1px solid rgba(210,153,34,.4); }
+  .OK { background:rgba(63,185,80,.18); color:var(--ok); border:1px solid rgba(63,185,80,.4); }
+  .item { border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:10px; background:#0b0f14; }
+  table { width:100%; border-collapse:collapse; font-size:0.84rem; margin-top:8px; }
+  th, td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; font-family:ui-monospace,monospace; }
+  @media (max-width:820px){ .grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>DNS NAPTR (RFC 3403) 记录与正则安全离线调试器</h1>
+  <p class="sub">离线解析 DDDS/ENUM/SIP NAPTR 记录，校验 RFC 3403 字段互斥性、检测 ReDoS 嵌套量词与危险 URI 协议注入。</p>
+  <div class="grid">
+    <div class="card">
+      <label>NAPTR Zone 记录（每行一条：order preference "flags" "service" "regexp" replacement）</label>
+      <textarea id="records" rows="7">100 10 "u" "E2U+sip" "!^.*$!sip:alice@voip.example.com!" .
+100 20 "s" "SIP+D2T" "" _sip._tcp.example.com.
+100 30 "u" "E2U+msg" "!^(a+)+$!javascript:alert(1)!" evil.example.com.</textarea>
+      <label style="margin-top:10px;">测试输入串（Application Unique String / E.164 号码）</label>
+      <input id="aus" value="+81612345678">
+      <div class="btns">
+        <button class="pri" id="runBtn">解析与安全审计</button>
+        <button data-preset="sip">示例：合规 SIP/TLS</button>
+        <button data-preset="vuln">示例：ReDoS + 协议注入</button>
+      </div>
+    </div>
+    <div class="card">
+      <label>安全审计结论与 DDDS 重写模拟</label>
+      <div id="summary"></div>
+      <div id="output"></div>
+    </div>
+  </div>
+</div>
+<script>
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function parseNaptrLine(line){
+  const s = line.trim();
+  if(!s || s.startsWith(';')) return null;
+  const m = s.match(/^(\d+)\s+(\d+)\s+"([^"]*)"\s+"([^"]*)"\s+"([^"]*)"\s+(\S+)$/);
+  if(!m) return { error: '无法匹配 RFC 3403 NAPTR 六元组语法 (order preference "flags" "service" "regexp" replacement)', raw: s };
+  return { order: Number(m[1]), pref: Number(m[2]), flags: m[3], service: m[4], regexp: m[5], replacement: m[6], raw: s };
+}
+
+function auditNaptrRecord(rec, aus){
+  const findings = [];
+  if(rec.error){ findings.push({id:'NAPTR-000', sev:'HIGH', msg:rec.error}); return {rec, findings, rewritten:null}; }
+  if(rec.order < 0 || rec.order > 65535 || rec.pref < 0 || rec.pref > 65535){
+    findings.push({id:'NAPTR-001', sev:'HIGH', msg:'order 或 preference 超出 16-bit 无符号整数范围 (0–65535)。'});
+  }
+  const fUp = rec.flags.toUpperCase();
+  if(fUp && !/^[SAUP]$/.test(fUp)){
+    findings.push({id:'NAPTR-002', sev:'MEDIUM', msg:`未知或非单字符 RFC 3403 flags "${rec.flags}"（标准为 S/A/U/P 或空）。`});
+  }
+  const hasRe = rec.regexp.length > 0;
+  const hasRep = rec.replacement !== '.';
+  if(hasRe && hasRep){
+    findings.push({id:'NAPTR-003', sev:'HIGH', msg:'违反 RFC 3403 §4.1 互斥约束：regexp 与非根域名 replacement 同时非空。'});
+  }
+  let rewritten = null;
+  if(hasRe){
+    const delim = rec.regexp[0];
+    const parts = [];
+    let cur = '', escNext = false;
+    for(let idx = 1; idx < rec.regexp.length; idx++){
+      const ch = rec.regexp[idx];
+      if(escNext){ cur += '\\' + ch; escNext = false; }
+      else if(ch === '\\'){ escNext = true; }
+      else if(ch === delim){ parts.push(cur); cur = ''; }
+      else { cur += ch; }
+    }
+    if(escNext) cur += '\\';
+    parts.push(cur);
+    if(parts.length !== 3){
+      findings.push({id:'NAPTR-004', sev:'HIGH', msg:`regexp 分隔符 "${delim}" 结构非法，应为 !pattern!subst!flags。`});
+    } else {
+      const pat = parts[0], subst = parts[1], rflags = parts[2] || '';
+      const substTrim = subst.trim();
+      if(/(\([^)]*[+*][^)]*\)[+*])|(\([^)]*\|[^)]*\)[+*]{1,2})/.test(pat)){
+        findings.push({id:'NAPTR-005', sev:'CRITICAL', msg:`检测到潜在 ReDoS 灾难性回溯正则模式: ${pat}`});
+      }
+      if(/^(javascript|data|file|vbscript):/i.test(substTrim)){
+        findings.push({id:'NAPTR-006', sev:'CRITICAL', msg:`替换目标包含高危非标准 URI 协议: ${substTrim}`});
+      } else if(/^http:\/\//i.test(substTrim) || /^sip:/i.test(substTrim)){
+        if(/^http:\/\//i.test(substTrim)) findings.push({id:'NAPTR-007', sev:'MEDIUM', msg:'替换目标使用明文 http:// 而非 https://。'});
+      }
+      if(rflags && !/^i?$/.test(rflags)){
+        findings.push({id:'NAPTR-008', sev:'MEDIUM', msg:`RFC 3403 仅允许正则标志 "i"，检测到 "${rflags}"。`});
+      }
+      if(!findings.some(x=>x.id==='NAPTR-005')){
+        try{
+          const re = new RegExp(pat, rflags.includes('i') ? 'i' : '');
+          if(re.test(aus)) rewritten = aus.replace(re, subst.replace(/\\(\d)/g, '$$$1'));
+        }catch(e){
+          findings.push({id:'NAPTR-009', sev:'HIGH', msg:`正则表达式编译失败: ${e.message}`});
+        }
+      }
+    }
+  }
+  if(rec.service.toUpperCase().includes('D2U') && !rec.service.toUpperCase().includes('SIPS')){
+    findings.push({id:'NAPTR-010', sev:'MEDIUM', msg:'SIP over UDP (D2U) 明文传输信令，建议优先配置 SIPS+D2T (TLS)。'});
+  }
+  return {rec, findings, rewritten};
+}
+
+function runAudit(){
+  const lines = document.getElementById('records').value.split('\n');
+  const aus = document.getElementById('aus').value.trim();
+  const parsed = lines.map(parseNaptrLine).filter(Boolean);
+  parsed.sort((a,b)=>(a.order??99999)-(b.order??99999)||(a.pref??99999)-(b.pref??99999));
+  const results = parsed.map(r=>auditNaptrRecord(r, aus));
+  const totalFindings = results.reduce((s,r)=>s+r.findings.length, 0);
+  document.getElementById('summary').innerHTML = `<span class="badge ${totalFindings?'HIGH':'OK'}">${totalFindings?`发现 ${totalFindings} 项风险`:'全部记录符合 RFC 3403 安全基线'}</span><span style="color:var(--muted);font-size:0.84rem;">共解析 ${results.length} 条记录（按 order/preference 排序）</span>`;
+  document.getElementById('output').innerHTML = results.map((r,i)=>{
+    const head = r.rec.error ? esc(r.rec.raw) : `#${i+1} order=${r.rec.order} pref=${r.rec.pref} flags="${esc(r.rec.flags)}" service="${esc(r.rec.service)}"`;
+    const rw = r.rewritten ? `<div style="margin-top:6px;color:var(--ok);font-size:0.83rem;">重写结果: <code>${esc(r.rewritten)}</code></div>` : '';
+    const fs = r.findings.length ? r.findings.map(f=>`<div style="margin-top:6px;font-size:0.83rem;"><span class="badge ${esc(f.sev)}">${esc(f.id)} · ${esc(f.sev)}</span>${esc(f.msg)}</div>`).join('') : `<div style="margin-top:6px;font-size:0.83rem;"><span class="badge OK">PASS</span>通过全部安全与协议校验</div>`;
+    return `<div class="item"><div style="font-family:monospace;font-size:0.84rem;">${head}</div>${rw}${fs}</div>`;
+  }).join('');
+}
+
+if(typeof document !== 'undefined'){
+  document.getElementById('runBtn').addEventListener('click', runAudit);
+  document.querySelectorAll('[data-preset]').forEach(btn=>btn.addEventListener('click', ()=>{
+    if(btn.dataset.preset==='sip'){
+      document.getElementById('records').value = '50 10 "s" "SIPS+D2T" "" _sips._tcp.corp.example.\n100 10 "u" "E2U+sips" "!^(\\+81[0-9]+)$!sips:\\1@voip.corp.example!" .';
+    } else {
+      document.getElementById('records').value = '100 10 "u" "E2U+sip" "!^(a+)+$!javascript:alert(1)!" bad.example.\n100 20 "s" "SIP+D2U" "" _sip._udp.corp.example.';
+    }
+    runAudit();
+  }));
+  runAudit();
+}
+</script>
+</body>
+</html>

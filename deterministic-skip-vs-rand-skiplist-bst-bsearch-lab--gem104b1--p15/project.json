@@ -1,0 +1,50 @@
+{
+  "slot": "P15",
+  "project_id": "deterministic-skip-vs-rand-skiplist-bst-bsearch-lab--gem104b1--p15",
+  "batch_id": "20270102-gem-104b1",
+  "tag": "gem104b1",
+  "name": "确定性 1-2-3 跳表 vs 随机跳表/非平衡 BST/静态二分 12 种子探索实验",
+  "category": "D",
+  "category_name": "探索研发与对照实验",
+  "summary": "12 种子（n=1,024，Q=400 查询）有序字典查询与最坏尾延迟探索实验：V3 改用 O(1) 显式纵向 down-pointer 遍历（消除检索期 bisect_left 与冗余 lo_key 复比）后，Det-1-2-3-SkipList 在随机插入 (11.46 均值 / 18.58 最坏) 与 85% 半有序插入 (12.50 / 20.42) 上均显著击败随机跳表 (16.39 / 29.50) 与退化的非平衡 BST (29.76 / 105.08)，但仍如理论预期弱于只读静态二分 (9.03 / 10.08)。官方结论：有条件成立。",
+  "purpose": "12 种子（n=1,024，Q=400 查询）有序字典查询与最坏尾延迟探索实验：V3 改用 O(1) 显式纵向 down-pointer 遍历（消除检索期 bisect_left 与冗余 lo_key 复比）后，Det-1-2-3-SkipList 在随机插入 (11.46 均值 / 18.58 最坏) 与 85% 半有序插入 (12.50 / 20.42) 上均显著击败随机跳表 (16.39 / 29.50) 与退化的非平衡 BST (29.76 / 105.08)，但仍如理论预期弱于只读静态二分 (9.03 / 10.08)。官方结论：有条件成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Munro, Papadakis & Sedgewick (1992) — Deterministic Skip Lists (SODA '92)",
+      "url": "https://dl.acm.org/doi/10.5555/139404.139478"
+    },
+    {
+      "title": "Pugh, W. (1990) — Skip Lists: A Probabilistic Alternative to Balanced Trees (CACM)",
+      "url": "https://doi.org/10.1145/78973.78977"
+    },
+    {
+      "title": "Cormen et al. — Introduction to Algorithms (CLRS, 4th Ed., Balanced Search Structures)",
+      "url": "https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,648 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审（A=PASS，B=MINOR_FIX，C=MAJOR_FIX）：评审 C 指出原数组实现中 search_comparisons 用 bisect_left 下潜且重复比较 lo_key，违背 O(1) 指针下潜结构；同时图表 y 轴未计入误差线导致 Unbalanced-BST 误差线顶部裁切。"
+    },
+    {
+      "stage": "V3",
+      "summary": "新增线性扫描 finalize_pointers() 构建 O(1) down_idx 纵向指针，彻底移除查询期 bisect_left 与冗余 lo_key 比较；修复双面板 y 轴上限与标签间距，重跑并视觉复查图表零裁切、零重叠。"
+    }
+  ]
+}

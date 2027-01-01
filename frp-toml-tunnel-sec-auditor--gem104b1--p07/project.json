@@ -1,0 +1,51 @@
+{
+  "slot": "P07",
+  "project_id": "frp-toml-tunnel-sec-auditor--gem104b1--p07",
+  "batch_id": "20270102-gem-104b1",
+  "tag": "gem104b1",
+  "name": "frp (frps/frpc .toml) 内网穿透隧道安全配置审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议调试",
+  "summary": "基于 Python 标准库 tomllib 解析 frps/frpc TOML 配置，审计 FRP-001 至 FRP-009 九项高危基线；V3 优化 FRP-005 规则，仅在管理面板监听非回环地址且缺少有效 certFile/keyFile 时告警，消除仅绑定 127.0.0.1 时的误报。",
+  "purpose": "基于 Python 标准库 tomllib 解析 frps/frpc TOML 配置，审计 FRP-001 至 FRP-009 九项高危基线；V3 优化 FRP-005 规则，仅在管理面板监听非回环地址且缺少有效 certFile/keyFile 时告警，消除仅绑定 127.0.0.1 时的误报。",
+  "entry": "audit_frp.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "fatedier/frp Official Documentation — Server & Client Configuration",
+      "url": "https://gofrp.org/en/docs/reference/server-configures/"
+    },
+    {
+      "title": "fatedier/frp — Security & TLS Encryption Best Practices",
+      "url": "https://gofrp.org/en/docs/features/common/network/network-tls/"
+    },
+    {
+      "title": "CWE-284: Improper Access Control & Exposure of Admin Interfaces",
+      "url": "https://cwe.mitre.org/data/definitions/284.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,648 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 B（MINOR_FIX）：指出 FRP-005 对仅绑定 127.0.0.1 的管理面板也触发未配 TLS 告警，且未核验 tls 表内 certFile/keyFile 字段完整性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "更新 FRP-005 仅当 addr 不在 (127.0.0.1, ::1, localhost) 且缺少有效 certFile/keyFile 时告警，自测 9 项高危配置检出、安全基线 100/100。"
+    }
+  ],
+  "demand_evidence": "开源内网穿透工具 frp v0.52+ 迁移至 TOML 配置后，常见弱 auth.token、关闭 transport.tls.force、公网暴露 webServer 管理面板、缺少 allowPorts 限制及裸 TCP 暴露 SSH/DB/Redis 端口导致内网横向入侵。"
+}

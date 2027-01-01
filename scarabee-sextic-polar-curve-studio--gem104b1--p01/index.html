@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Scarabée 圣甲虫六次极坐标曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Scarabée 圣甲虫六次极坐标曲线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = b·cos(2θ) − a·cos(θ) ⇔ 隐式六次方程 (x²+y²)(x²+y²+ax)² = b²(x²−y²)²</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 2.0)">经典 b=2a</button>
+      <button onclick="setPreset(1.5, 1.5)">等参 a=b</button>
+      <button onclick="setPreset(0.6, 2.2)">四瓣展开</button>
+    </div>
+    <div><label>参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.2" max="2.2" step="0.05" value="1.0"></div>
+    <div><label>参数 b <span id="vb">2.00</span></label><input id="sb" type="range" min="0.5" max="2.6" step="0.05" value="2.0"></div>
+    <div><label>探针极角 θ (deg) <span id="vt">25</span></label><input id="st" type="range" min="0" max="360" step="1" value="25"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function scarabeeR(theta, a, b) { return b * Math.cos(2 * theta) - a * Math.cos(theta); }
+function scarabeeDr(theta, a, b) { return -2 * b * Math.sin(2 * theta) + a * Math.sin(theta); }
+function scarabeeD2r(theta, a, b) { return -4 * b * Math.cos(2 * theta) + a * Math.cos(theta); }
+
+function implicitF(x, y, a, b) {
+  const r2 = x * x + y * y;
+  const lhs = r2 * Math.pow(r2 + a * x, 2);
+  const rhs = b * b * Math.pow(x * x - y * y, 2);
+  return lhs - rhs;
+}
+
+function polarCurvature(theta, a, b) {
+  const r = scarabeeR(theta, a, b), dr = scarabeeDr(theta, a, b), d2r = scarabeeD2r(theta, a, b);
+  const denom = Math.pow(r * r + dr * dr, 1.5);
+  return denom < 1e-12 ? 0 : Math.abs(r * r + 2 * dr * dr - r * d2r) / denom;
+}
+
+// Signed polar sweep area 1/2 * int_0^{2pi} r(theta)^2 dtheta = (pi/2) * (a^2 + b^2)
+function exactPolarAreaIntegral(a, b) { return 0.5 * Math.PI * (a * a + b * b); }
+
+function simpsonPolarArea(a, b, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const r = scarabeeR(i * h, a, b);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+
+function verifySweep(a, b) {
+  let maxRes = 0;
+  for (let i = 0; i < 360; i++) {
+    const th = (i * Math.PI) / 180;
+    const r = scarabeeR(th, a, b);
+    maxRes = Math.max(maxRes, Math.abs(implicitF(r * Math.cos(th), r * Math.sin(th), a, b)));
+  }
+  const exactA = exactPolarAreaIntegral(a, b);
+  const numA = simpsonPolarArea(a, b);
+  return { maxRes, exactA, numA, relErr: Math.abs(exactA - numA) / exactA };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b) { sa.value = a; sb.value = b; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), thDeg = parseFloat(st.value);
+  const th = thDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = thDeg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = Math.min(72, (0.44 * Math.min(W, H)) / Math.max(1e-6, a + b)), cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const t = (2 * Math.PI * i) / 720;
+    const r = scarabeeR(t, a, b);
+    const [px, py] = toPx(r * Math.cos(t), r * Math.sin(t));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const rp = scarabeeR(th, a, b), xp = rp * Math.cos(th), yp = rp * Math.sin(th);
+  const [ppx, ppy] = toPx(xp, yp);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const v = verifySweep(a, b);
+  const kap = polarCurvature(th, a, b);
+  met.textContent =
+    `探针 (x, y) = (${xp.toFixed(3)}, ${yp.toFixed(3)})
+` +
+    `解析极坐标曲率 κ = ${kap.toFixed(5)}
+` +
+    `极面积解析值 π(a²+b²)/2 = ${v.exactA.toFixed(6)}
+` +
+    `Simpson 数值积分 = ${v.numA.toFixed(6)}
+` +
+    `积分相对误差 = ${v.relErr.toExponential(2)}
+` +
+    `最大隐式六次残差 = ${v.maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

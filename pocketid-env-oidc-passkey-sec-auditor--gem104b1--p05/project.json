@@ -1,0 +1,51 @@
+{
+  "slot": "P05",
+  "project_id": "pocketid-env-oidc-passkey-sec-auditor--gem104b1--p05",
+  "batch_id": "20270102-gem-104b1",
+  "tag": "gem104b1",
+  "name": "Pocket ID (.env) OIDC 与 Passkey 生产配置安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议调试",
+  "summary": "零依赖 Python CLI 审计器，覆盖 PID-001 至 PID-011 共 11 项 Pocket ID 生产安全基线（HTTPS/netloc、ENCRYPTION_KEY 熵值、PostgreSQL sslmode、LDAP TLS、公开注册与 TRUST_PROXY 边界）；V3 加强 PID-001 netloc 校验与 PID-007 大小写无关前缀检测。",
+  "purpose": "零依赖 Python CLI 审计器，覆盖 PID-001 至 PID-011 共 11 项 Pocket ID 生产安全基线（HTTPS/netloc、ENCRYPTION_KEY 熵值、PostgreSQL sslmode、LDAP TLS、公开注册与 TRUST_PROXY 边界）；V3 加强 PID-001 netloc 校验与 PID-007 大小写无关前缀检测。",
+  "entry": "audit_pocketid.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Pocket ID Official Documentation — Environment Variables & Security",
+      "url": "https://pocket-id.org/docs/configuration/environment-variables"
+    },
+    {
+      "title": "W3C WebAuthn Level 2 — Secure Contexts & RP ID Requirements",
+      "url": "https://www.w3.org/TR/webauthn-2/"
+    },
+    {
+      "title": "OWASP OAuth 2.0 & OpenID Connect Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,648 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 B（MINOR_FIX）：指出 PID-001 仅检 scheme 未检 netloc（如 https:// 空主机），且 PID-007 未对 APP_URL 做 strip().lower() 处理。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 PID-001 强制要求 u.scheme.lower() == 'https' 且 u.netloc 非空，在 PID-007 使用 app_url.strip().lower().startswith('https://')，自测 11 项不安全配置检出、安全基线 100/100。"
+    }
+  ],
+  "demand_evidence": "自托管身份认证组件 Pocket ID（OIDC + WebAuthn Passkey）在生产部署中频繁出现非 HTTPS APP_URL、弱 ENCRYPTION_KEY、PostgreSQL sslmode 未强制 TLS、LDAP_SKIP_CERT_VERIFY=true 与公开注册开放等高危误配（对应 Pocket ID 官方生产安全配置文档与社区 Issue 常见故障）。"
+}

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Double Choco (DBChoco) 4×4 双色全等配对谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #f59e0b; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; user-select: none; border-radius: 4px; font-size: 0.85rem; }
+  .w { background: #f8fafc; color: #0f172a; }
+  .b { background: #451a03; color: #fde68a; }
+  .given { outline: 3px solid #38bdf8; outline-offset: -4px; }
+  .row { display: flex; gap: 8px; margin: 10px 0; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { font-family: ui-monospace, monospace; font-size: 0.88rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Double Choco (DBChoco) 4×4 双色全等配对谜题实验室</h1>
+<div class="sub">规则：每个粗线区域内须包含恰好 1 个连通白巧克力块与 1 个连通黑巧克力块，且二者面积相等并在旋转/翻转下完全全等。蓝框格为固定提示。</div>
+<div class="row">
+  <button onclick="loadP(0)">关卡 DC-1 (上下双区)</button>
+  <button onclick="loadP(1)">关卡 DC-2 (四象限区)</button>
+  <button onclick="loadP(cur)">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  { id: "DC-1", name: "关卡 DC-1 · 上下双区 2×4 全等配对 (4线索唯一解)", regions: [0,0,0,0, 0,0,0,0, 1,1,1,1, 1,1,1,1], givens: {1:0, 5:0, 9:1, 13:1}, sol: [2,3,6,7,8,9,12,13] },
+  { id: "DC-2", name: "关卡 DC-2 · 四象限 2×2 全等配对 (唯一解)", regions: [0,0,1,1, 0,0,1,1, 2,2,3,3, 2,2,3,3], givens: {4:1, 5:0, 6:1, 7:0, 10:1, 12:1, 13:0, 14:1}, sol: [0,2,4,6,8,10,12,14] }
+];
+let cur = 0, state = [];
+
+function canon(cells) {
+  let best = null;
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sw of [false, true]) {
+    const pts = cells.map(([r, c]) => { const x = sw ? c : r, y = sw ? r : c; return [x * sx, y * sy]; });
+    const mr = Math.min(...pts.map(p => p[0])), mc = Math.min(...pts.map(p => p[1]));
+    const norm = pts.map(([x, y]) => `${x - mr},${y - mc}`).sort().join(";");
+    if (best === null || norm < best) best = norm;
+  }
+  return best;
+}
+
+function isConn(cells) {
+  if (!cells.length) return false;
+  const set = new Set(cells.map(([r, c]) => `${r},${c}`));
+  const q = [cells[0]], vis = new Set([`${cells[0][0]},${cells[0][1]}`]);
+  while (q.length) {
+    const [r, c] = q.pop();
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const k = `${r + dr},${c + dc}`;
+      if (set.has(k) && !vis.has(k)) { vis.add(k); q.push([r + dr, c + dc]); }
+    }
+  }
+  return vis.size === set.size;
+}
+
+function check(p, st) {
+  const rids = [...new Set(p.regions)];
+  for (const rid of rids) {
+    const b = [], w = [];
+    for (let i = 0; i < 16; i++) {
+      if (p.regions[i] !== rid) continue;
+      const rc = [Math.floor(i / 4), i % 4];
+      if (st[i]) b.push(rc); else w.push(rc);
+    }
+    if (b.length !== w.length) return `区域 #${rid + 1} 黑白面积不等`;
+    if (!isConn(b) || !isConn(w)) return `区域 #${rid + 1} 存在非连通块`;
+    if (canon(b) !== canon(w)) return `区域 #${rid + 1} 黑白形状不全等`;
+  }
+  return "OK";
+}
+
+function loadP(idx) {
+  cur = idx;
+  const p = PUZZLES[cur];
+  state = Array.from({ length: 16 }, (_, i) => (i in p.givens ? p.givens[i] : 0));
+  render();
+}
+
+function render() {
+  const p = PUZZLES[cur], el = document.getElementById("grid");
+  el.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const isG = i in p.givens;
+    d.className = `cell ${state[i] ? "b" : "w"}${isG ? " given" : ""}`;
+    d.textContent = `R${p.regions[i] + 1}`;
+    if (!isG) d.onclick = () => { state[i] ^= 1; render(); };
+    el.appendChild(d);
+  }
+  const res = check(p, state);
+  document.getElementById("msg").textContent = res === "OK" ? `✓ ${p.id} 通关！（严格唯一解）` : res;
+}
+loadP(0);
+</script>
+</body>
+</html>
