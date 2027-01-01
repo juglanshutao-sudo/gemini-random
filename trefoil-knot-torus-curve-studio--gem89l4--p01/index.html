@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trefoil Knot (2,3) 三叶结环面曲线与曲率挠率交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.78rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trefoil Knot (2,3) 三叶结环面曲线与曲率挠率交互工作室</h1>
+<div class="sub">参数方程 r(t) = (sin t + a·sin 2t, cos t − a·cos 2t, −b·sin 3t)，解析 Frenet-Serret 曲率 κ(t)、挠率 τ(t) 与 Simpson 弧长</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, 1.0, 0.45)">经典三叶结 (a=2, b=1)</button>
+      <button onclick="setPreset(1.8, 1.5, 0.65)">高振幅 (a=1.8, b=1.5)</button>
+    </div>
+    <div><label>环面臂长 a <span id="va">2.00</span></label><input id="sa" type="range" min="1.2" max="2.6" step="0.05" value="2.0"></div>
+    <div><label>z 轴起伏 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.4" max="2.0" step="0.05" value="1.0"></div>
+    <div><label>观察倾角 φ (rad) <span id="vp">0.45</span></label><input id="sp" type="range" min="0.0" max="1.5" step="0.05" value="0.45"></div>
+    <div><label>探针参数 t (deg) <span id="vt">40</span></label><input id="st" type="range" min="0" max="360" step="2" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function trefoilPos(t, a, b) {
+  return [Math.sin(t) + a * Math.sin(2 * t), Math.cos(t) - a * Math.cos(2 * t), -b * Math.sin(3 * t)];
+}
+function trefoilD1(t, a, b) {
+  return [Math.cos(t) + 2 * a * Math.cos(2 * t), -Math.sin(t) + 2 * a * Math.sin(2 * t), -3 * b * Math.cos(3 * t)];
+}
+function trefoilD2(t, a, b) {
+  return [-Math.sin(t) - 4 * a * Math.sin(2 * t), -Math.cos(t) + 4 * a * Math.cos(2 * t), 9 * b * Math.sin(3 * t)];
+}
+function trefoilD3(t, a, b) {
+  return [-Math.cos(t) - 8 * a * Math.cos(2 * t), Math.sin(t) - 8 * a * Math.sin(2 * t), 27 * b * Math.cos(3 * t)];
+}
+function cross(u, v) { return [u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]]; }
+function dot(u, v) { return u[0]*v[0] + u[1]*v[1] + u[2]*v[2]; }
+function norm(u) { return Math.sqrt(dot(u, u)); }
+
+function frenet(t, a, b) {
+  const r1 = trefoilD1(t, a, b), r2 = trefoilD2(t, a, b), r3 = trefoilD3(t, a, b);
+  const c12 = cross(r1, r2);
+  const s = norm(r1), c = norm(c12);
+  const kappa = s > 1e-12 ? c / Math.pow(s, 3) : 0;
+  const tau = c > 1e-12 ? dot(c12, r3) / (c * c) : 0;
+  return { speed: s, kappa, tau };
+}
+
+function arcLengthSimpson(a, b, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let sum = norm(trefoilD1(0, a, b)) + norm(trefoilD1(2 * Math.PI, a, b));
+  for (let i = 1; i < N; i++) {
+    sum += (i % 2 === 0 ? 2 : 4) * norm(trefoilD1(i * h, a, b));
+  }
+  return (h / 3) * sum;
+}
+
+function arcLengthTrap(a, b, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i < N; i++) sum += norm(trefoilD1(i * h, a, b));
+  return sum * h;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), sp = document.getElementById("sp"), st = document.getElementById("st");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vp = document.getElementById("vp"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(a, b, phi) { sa.value = a; sb.value = b; sp.value = phi; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), phi = parseFloat(sp.value), t0 = parseFloat(st.value) * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vp.textContent = phi.toFixed(2); vt.textContent = st.value;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 68, cx = W / 2, cy = H / 2;
+  const proj = p => {
+    const y1 = p[1] * Math.cos(phi) - p[2] * Math.sin(phi);
+    const z1 = p[1] * Math.sin(phi) + p[2] * Math.cos(phi);
+    return [cx + p[0] * scale, cy - y1 * scale, z1];
+  };
+  const segs = [];
+  const M = 480;
+  for (let i = 0; i < M; i++) {
+    const tA = 2 * Math.PI * i / M, tB = 2 * Math.PI * (i + 1) / M;
+    const pA = proj(trefoilPos(tA, a, b)), pB = proj(trefoilPos(tB, a, b));
+    segs.push({ pA, pB, z: 0.5 * (pA[2] + pB[2]) });
+  }
+  segs.sort((u, v) => u.z - v.z);
+  for (const s of segs) {
+    const shade = Math.max(0.25, Math.min(1.0, (s.z + 3.5) / 7.0));
+    ctx.strokeStyle = `rgba(56, 189, 248, ${shade.toFixed(2)})`;
+    ctx.lineWidth = 2.5 + 2.5 * shade;
+    ctx.beginPath(); ctx.moveTo(s.pA[0], s.pA[1]); ctx.lineTo(s.pB[0], s.pB[1]); ctx.stroke();
+  }
+  const p0 = proj(trefoilPos(t0, a, b));
+  ctx.fillStyle = "#f43f5e";
+  ctx.beginPath(); ctx.arc(p0[0], p0[1], 6, 0, Math.PI * 2); ctx.fill();
+
+  const f = frenet(t0, a, b);
+  const L1 = arcLengthSimpson(a, b, 1200), L2 = arcLengthTrap(a, b, 1200);
+  met.textContent = `a=${a.toFixed(2)}, b=${b.toFixed(2)}
+t₀=${st.value}°
+速度 |r'| = ${f.speed.toFixed(4)}
+解析曲率 κ = ${f.kappa.toFixed(5)}
+解析挠率 τ = ${f.tau.toFixed(5)}
+闭合弧长 (Simpson): ${L1.toFixed(6)}
+周期梯形相对差: ${(Math.abs(L1 - L2) / L1).toExponential(2)}`;
+}
+for (const el of [sa, sb, sp, st]) el.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

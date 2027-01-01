@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SLSA v1.0 Provenance Attestation Debugger</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;padding:24px}
+.wrap{max-width:960px;margin:0 auto}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px;margin-bottom:16px}
+h1{margin:0 0 8px;color:#38bdf8;font-size:1.45rem}
+.sub{color:#94a3b8;font-size:.9rem;margin-bottom:14px}
+textarea{width:100%;height:260px;background:#0b1220;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:12px;font-family:ui-monospace,monospace;font-size:.86rem;box-sizing:border-box}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+button{background:#0284c7;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.sec{background:#334155}
+.badge{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:.85rem}
+.ok{background:#14532d;color:#86efac}.warn{background:#78350f;color:#fde68a}.err{background:#7f1d1d;color:#fca5a5}
+ul{padding-left:20px;margin:10px 0}
+li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>SLSA v1.0 Provenance Attestation Debugger</h1>
+    <div class="sub">Offline validator for in-toto Statement v1 + SLSA Provenance v1.0 JSON payloads. Inspects subject SHA-256 digests, buildDefinition, resolvedDependencies pinning, builder identity URI, and timestamp monotonicity. (Note: cryptographic DSSE signature verification requires external key material / Sigstore Rekor.)</div>
+    <div class="row">
+      <button id="btnValid">Load Valid L2/L3 Sample</button>
+      <button id="btnBroken" class="sec">Load Flawed Sample</button>
+      <button id="btnRun">Validate Provenance</button>
+    </div>
+    <textarea id="input"></textarea>
+  </div>
+  <div class="card">
+    <div id="summary"></div>
+    <ul id="list"></ul>
+  </div>
+</div>
+<script>
+const VALID_SAMPLE = {
+  _type: "https://in-toto.io/Statement/v1",
+  subject: [{ name: "dist/app-linux-amd64.tar.gz", digest: { sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" } }],
+  predicateType: "https://slsa.dev/provenance/v1",
+  predicate: {
+    buildDefinition: {
+      buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+      externalParameters: { workflow: { ref: "refs/tags/v1.4.2", repository: "https://github.com/org/repo", path: ".github/workflows/release.yml" } },
+      resolvedDependencies: [{ uri: "git+https://github.com/org/repo@refs/tags/v1.4.2", digest: { gitCommit: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b" } }]
+    },
+    runDetails: {
+      builder: { id: "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@refs/tags/v2.0.0" },
+      metadata: { invocationId: "https://github.com/org/repo/actions/runs/987654321", startedOn: "2026-12-30T10:00:00Z", finishedOn: "2026-12-30T10:04:12Z" }
+    }
+  }
+};
+const BROKEN_SAMPLE = {
+  _type: "https://in-toto.io/Statement/v0.1",
+  subject: [{ name: "app.bin", digest: { sha256: "not-a-valid-hex" } }],
+  predicateType: "https://slsa.dev/provenance/v0.2",
+  predicate: {
+    buildDefinition: { buildType: "", externalParameters: {}, resolvedDependencies: [{ uri: "https://example.com/dep.tgz" }] },
+    runDetails: { builder: { id: "http://untrusted-local-runner" }, metadata: { startedOn: "2026-12-30T12:00:00Z", finishedOn: "2026-12-30T11:00:00Z" } }
+  }
+};
+function escHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
+function validateSLSA(raw){
+  let doc;
+  try { doc = typeof raw === "string" ? JSON.parse(raw) : raw; }
+  catch(e){ return { ok:false, level:"L0 (Invalid)", issues:[{sev:"ERROR", msg:"Invalid JSON: "+e.message}] }; }
+  if(doc === null || typeof doc !== "object" || Array.isArray(doc)){
+    return { ok:false, level:"L0 (Invalid)", issues:[{sev:"ERROR", msg:"Root SLSA statement must be a JSON object."}] };
+  }
+  const issues = [];
+  const add = (sev, msg) => issues.push({sev, msg});
+  if(doc._type !== "https://in-toto.io/Statement/v1") add("ERROR", "Expected _type = https://in-toto.io/Statement/v1, got "+String(doc._type));
+  if(doc.predicateType !== "https://slsa.dev/provenance/v1") add("ERROR", "Expected predicateType = https://slsa.dev/provenance/v1, got "+String(doc.predicateType));
+  if(!Array.isArray(doc.subject) || doc.subject.length === 0) add("ERROR", "Missing non-empty subject array.");
+  else {
+    doc.subject.forEach((s, i)=>{
+      if(!s || typeof s !== "object" || Array.isArray(s)){ add("ERROR", "Subject["+i+"] must be an object."); return; }
+      const dig = (s.digest && typeof s.digest === "object") ? s.digest : {};
+      const ok256 = typeof dig.sha256 === "string" && /^[a-f0-9]{64}$/i.test(dig.sha256);
+      const ok512 = typeof dig.sha512 === "string" && /^[a-f0-9]{128}$/i.test(dig.sha512);
+      if(!ok256 && !ok512) add("ERROR", "Subject["+i+"] missing valid 64-hex sha256 or 128-hex sha512 digest.");
+    });
+  }
+  const pred = (doc.predicate && typeof doc.predicate === "object") ? doc.predicate : {};
+  const bd = (pred.buildDefinition && typeof pred.buildDefinition === "object") ? pred.buildDefinition : {};
+  if(!bd.buildType || typeof bd.buildType !== "string") add("ERROR", "Missing buildDefinition.buildType URI.");
+  else { try { const u = new URL(bd.buildType); if(u.protocol !== "https:") add("WARN", "buildType should use https:// URI."); } catch { add("ERROR", "buildType is not a valid URI."); } }
+  if(!bd.externalParameters || typeof bd.externalParameters !== "object" || Object.keys(bd.externalParameters).length === 0) add("WARN", "buildDefinition.externalParameters is empty.");
+  const deps = Array.isArray(bd.resolvedDependencies) ? bd.resolvedDependencies : [];
+  if(deps.length === 0) add("WARN", "No resolvedDependencies recorded.");
+  else deps.forEach((dep, i)=>{
+    if(!dep || typeof dep !== "object" || !dep.digest || typeof dep.digest !== "object" || Object.keys(dep.digest).length === 0)
+      add("WARN", "resolvedDependencies["+i+"] is unpinned (missing digest).");
+  });
+  const rd = (pred.runDetails && typeof pred.runDetails === "object") ? pred.runDetails : {};
+  const bid = rd.builder && rd.builder.id;
+  if(!bid) add("ERROR", "Missing runDetails.builder.id.");
+  else { try { const u = new URL(bid); if(u.protocol !== "https:") add("ERROR", "builder.id must use https:// scheme (got "+u.protocol+")."); } catch { add("ERROR", "builder.id is not a valid URI."); } }
+  const md = (rd.metadata && typeof rd.metadata === "object") ? rd.metadata : {};
+  if(!md.invocationId) add("WARN", "Missing runDetails.metadata.invocationId.");
+  const t0 = md.startedOn ? Date.parse(md.startedOn) : null;
+  const t1 = md.finishedOn ? Date.parse(md.finishedOn) : null;
+  if(md.startedOn && Number.isNaN(t0)) add("ERROR", "Invalid ISO-8601 startedOn timestamp.");
+  if(md.finishedOn && Number.isNaN(t1)) add("ERROR", "Invalid ISO-8601 finishedOn timestamp.");
+  if(t0 !== null && t1 !== null && !Number.isNaN(t0) && !Number.isNaN(t1) && t1 < t0){
+    add("ERROR", "finishedOn precedes startedOn ("+md.finishedOn+" < "+md.startedOn+").");
+  }
+  const errCount = issues.filter(x=>x.sev==="ERROR").length;
+  const warnCount = issues.filter(x=>x.sev==="WARN").length;
+  const level = errCount > 0 ? "L0 (Invalid)" : (warnCount === 0 ? "Structural L2/L3-Ready (DSSE sig unchecked)" : "Structural L1 (Warnings)");
+  return { ok: errCount === 0, level, issues };
+}
+function runUI(){
+  const res = validateSLSA(document.getElementById("input").value);
+  const cls = res.ok ? (res.issues.length ? "warn" : "ok") : "err";
+  document.getElementById("summary").innerHTML = '<span class="badge '+cls+'">'+escHtml(res.level)+'</span> &nbsp; Issues: '+res.issues.length;
+  document.getElementById("list").innerHTML = res.issues.length
+    ? res.issues.map(i=>'<li><b>['+escHtml(i.sev)+']</b> '+escHtml(i.msg)+'</li>').join("")
+    : "<li>All structural SLSA v1.0 checks passed. Verify DSSE signature &amp; builder trust root before deployment.</li>";
+}
+document.getElementById("btnValid").onclick = ()=>{ document.getElementById("input").value = JSON.stringify(VALID_SAMPLE, null, 2); runUI(); };
+document.getElementById("btnBroken").onclick = ()=>{ document.getElementById("input").value = JSON.stringify(BROKEN_SAMPLE, null, 2); runUI(); };
+document.getElementById("btnRun").onclick = runUI;
+document.getElementById("input").value = JSON.stringify(VALID_SAMPLE, null, 2);
+runUI();
+if(typeof window !== "undefined") window.__SLSA_TEST__ = {VALID_SAMPLE, BROKEN_SAMPLE, validateSLSA, escHtml};
+</script>
+</body>
+</html>

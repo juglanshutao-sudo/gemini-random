@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Arnold's Cat Map Ergodic Chaos Lab</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;padding:24px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px;max-width:820px;width:100%}
+h1{margin:0 0 8px;font-size:1.45rem;color:#34d399}
+.sub{color:#94a3b8;font-size:.9rem;margin-bottom:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+button{background:#059669;color:#fff;border:none;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.sec{background:#334155}
+canvas{display:block;margin:10px auto;background:#020617;border-radius:10px;border:1px solid #334155;image-rendering:pixelated}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.m{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;text-align:center}
+.m b{display:block;font-size:1.1rem;color:#34d399}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Arnold's Cat Map Ergodic Chaos Lab</h1>
+  <div class="sub">Area-preserving hyperbolic toral automorphism (x', y') = (2x + y, x + y) mod N. Analytic Lyapunov λ₁ = ln((3+√5)/2) ≈ 0.96242365; finite lattice exhibits exact Poincaré recurrence.</div>
+  <div class="row">
+    <label>Grid N:
+      <select id="selN"><option value="16">16 (T=12)</option><option value="32">32 (T=24)</option><option value="64" selected>64 (T=48)</option><option value="100">100 (T=150)</option><option value="128">128 (T=96)</option></select>
+    </label>
+    <button id="btnStep">Step +1</button>
+    <button id="btnHalf" class="sec">Jump Half-Period</button>
+    <button id="btnFull" class="sec">Jump Full Period (Recurrence)</button>
+    <button id="btnReset" class="sec">Reset</button>
+  </div>
+  <canvas id="cv" width="384" height="384"></canvas>
+  <div class="metrics">
+    <div class="m"><span>Iteration k</span><b id="mK">0</b></div>
+    <div class="m"><span>Exact Period T(N)</span><b id="mT">48</b></div>
+    <div class="m"><span>Exact λ₁ = ln(φ²)</span><b id="mL">0.96242365</b></div>
+  </div>
+</div>
+<script>
+const EXACT_L1 = Math.log((3 + Math.sqrt(5)) / 2);
+function computePeriod(N){
+  let a=1, b=0, c=0, d=1;
+  for(let k=1;k<=6*N;k++){
+    const na=(2*a+c)%N, nb=(2*b+d)%N, nc=(a+c)%N, nd=(b+d)%N;
+    a=na; b=nb; c=nc; d=nd;
+    if(a===1 && b===0 && c===0 && d===1) return k;
+  }
+  return -1;
+}
+function makeInitialGrid(N){
+  const g = new Uint8Array(N*N);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const dx=(x-N/2)/(N/3), dy=(y-N/2)/(N/3);
+    const inFace = dx*dx + dy*dy < 0.72;
+    const earL = (x>N*0.22 && x<N*0.38 && y>N*0.14 && y<N*0.34);
+    const earR = (x>N*0.62 && x<N*0.78 && y>N*0.14 && y<N*0.34);
+    const eyeL = Math.hypot(x-N*0.40, y-N*0.44) < N*0.06;
+    const eyeR = Math.hypot(x-N*0.60, y-N*0.44) < N*0.06;
+    g[y*N+x] = (eyeL||eyeR) ? 2 : ((inFace||earL||earR) ? 1 : 0);
+  }
+  return g;
+}
+function catStep(grid, N){
+  const out = new Uint8Array(N*N);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const nx = (2*x + y) % N, ny = (x + y) % N;
+    out[ny*N + nx] = grid[y*N + x];
+  }
+  return out;
+}
+let N = 64, iter = 0, period = computePeriod(64), grid = makeInitialGrid(64);
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+function draw(){
+  const s = cv.width / N;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const v = grid[y*N+x];
+    ctx.fillStyle = v===2 ? "#facc15" : (v===1 ? "#34d399" : "#0f172a");
+    ctx.fillRect(x*s, y*s, Math.ceil(s), Math.ceil(s));
+  }
+  document.getElementById("mK").textContent = String(iter);
+  document.getElementById("mT").textContent = String(period);
+  document.getElementById("mL").textContent = EXACT_L1.toFixed(8);
+}
+function reset(newN){ N = newN; iter = 0; period = computePeriod(N); grid = makeInitialGrid(N); draw(); }
+document.getElementById("selN").onchange = (e)=>reset(parseInt(e.target.value,10));
+document.getElementById("btnStep").onclick = ()=>{ grid = catStep(grid, N); iter++; draw(); };
+document.getElementById("btnHalf").onclick = ()=>{ if(period<=0) return; const t=Math.floor(period/2); for(let i=0;i<t;i++){ grid=catStep(grid,N); iter++; } draw(); };
+document.getElementById("btnFull").onclick = ()=>{ if(period<=0) return; const rem = period - (iter % period); for(let i=0;i<rem;i++){ grid=catStep(grid,N); iter++; } draw(); };
+document.getElementById("btnReset").onclick = ()=>reset(N);
+draw();
+if(typeof window !== "undefined") window.__ARNOLD_TEST__ = {computePeriod, catStep, makeInitialGrid, EXACT_L1};
+</script>
+</body>
+</html>

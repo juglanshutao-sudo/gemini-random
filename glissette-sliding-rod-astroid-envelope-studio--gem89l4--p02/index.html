@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Glissette 滑杆轨迹与包络线交互几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #fbbf24; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.78rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Glissette 滑杆轨迹与星形线包络交互几何工作室</h1>
+<div class="sub">长 L 的刚性滑杆两端沿两垂直坐标轴滑动：距 x 轴端点 p、距 y 轴端点 q = L−p 的杆上定点形成椭圆 Glissette x²/q² + y²/p² = 1，滑杆族包络为星形线 |x|^(2/3) + |y|^(2/3) = L^(2/3)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div><label>滑杆总长 L <span id="vL">2.00</span></label><input id="sL" type="range" min="1.2" max="2.6" step="0.05" value="2.0"></div>
+    <div><label>跟踪点比例 λ = p/L <span id="vlam">0.35</span></label><input id="slam" type="range" min="0.1" max="0.9" step="0.05" value="0.35"></div>
+    <div><label>滑杆倾角 θ (deg) <span id="vth">38</span></label><input id="sth" type="range" min="5" max="85" step="1" value="38"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Sliding rod of length L between (L*cos(th), 0) and (0, L*sin(th))
+// Point at distance p = lam*L from x-axis end (A) and q = (1-lam)*L from y-axis end (B):
+// x(th) = q * cos(th), y(th) = p * sin(th) -> exact ellipse x^2/q^2 + y^2/p^2 = 1
+// Envelope of rod family: x_env = L*cos^3(th), y_env = L*sin^3(th) -> x^(2/3) + y^(2/3) = L^(2/3)
+function glissettePoint(th, L, lam) {
+  const p = lam * L, q = (1 - lam) * L;
+  return [q * Math.cos(th), p * Math.sin(th)];
+}
+function envelopePoint(th, L) {
+  const c = Math.cos(th), s = Math.sin(th);
+  return [L * c * c * c, L * s * s * s];
+}
+function glissetteResidual(x, y, L, lam) {
+  const p = lam * L, q = (1 - lam) * L;
+  return Math.abs((x * x) / (q * q) + (y * y) / (p * p) - 1.0);
+}
+function envelopeResidual(x, y, L) {
+  return Math.abs(Math.pow(Math.abs(x), 2 / 3) + Math.pow(Math.abs(y), 2 / 3) - Math.pow(L, 2 / 3));
+}
+function glissetteAreaSimpson(L, lam, N = 1200) {
+  // Exact closed area = pi * p * q; compare with parametric Green integral 0.5 * int (x y' - y x') dth
+  const p = lam * L, q = (1 - lam) * L;
+  const h = (2 * Math.PI) / N;
+  const f = th => 0.5 * (q * Math.cos(th) * (p * Math.cos(th)) - p * Math.sin(th) * (-q * Math.sin(th)));
+  let sum = f(0) + f(2 * Math.PI);
+  for (let i = 1; i < N; i++) sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return { num: (h / 3) * sum, exact: Math.PI * p * q };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sL = document.getElementById("sL"), slam = document.getElementById("slam"), sth = document.getElementById("sth");
+const vL = document.getElementById("vL"), vlam = document.getElementById("vlam"), vth = document.getElementById("vth"), met = document.getElementById("met");
+
+function draw() {
+  const L = parseFloat(sL.value), lam = parseFloat(slam.value), th = parseFloat(sth.value) * Math.PI / 180;
+  vL.textContent = L.toFixed(2); vlam.textContent = lam.toFixed(2); vth.textContent = sth.value;
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 92, cx = W / 2, cy = H / 2;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Astroid envelope
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i <= 400; i++) {
+    const t = 2 * Math.PI * i / 400;
+    const [ex, ey] = toPx(...envelopePoint(t, L));
+    if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
+  }
+  ctx.stroke();
+
+  // Glissette ellipse
+  ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= 400; i++) {
+    const t = 2 * Math.PI * i / 400;
+    const [gx, gy] = toPx(...glissettePoint(t, L, lam));
+    if (i === 0) ctx.moveTo(gx, gy); else ctx.lineTo(gx, gy);
+  }
+  ctx.stroke();
+
+  // Current rod
+  const A = toPx(L * Math.cos(th), 0), B = toPx(0, L * Math.sin(th));
+  ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+
+  const gp = glissettePoint(th, L, lam), ep = envelopePoint(th, L);
+  const gpx = toPx(...gp), epx = toPx(...ep);
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(gpx[0], gpx[1], 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#34d399"; ctx.beginPath(); ctx.arc(epx[0], epx[1], 5.0, 0, Math.PI * 2); ctx.fill();
+
+  const ar = glissetteAreaSimpson(L, lam);
+  met.textContent = `滑杆长 L = ${L.toFixed(2)}, λ = ${lam.toFixed(2)}
+跟踪点 G = (${gp[0].toFixed(3)}, ${gp[1].toFixed(3)})
+Glissette 残差: ${glissetteResidual(gp[0], gp[1], L, lam).toExponential(2)}
+包络切点 E = (${ep[0].toFixed(3)}, ${ep[1].toFixed(3)})
+星形线包络残差: ${envelopeResidual(ep[0], ep[1], L).toExponential(2)}
+封闭面积 (解析): ${ar.exact.toFixed(5)}
+Simpson 相对误差: ${(Math.abs(ar.num - ar.exact) / ar.exact).toExponential(2)}`;
+}
+for (const el of [sL, slam, sth]) el.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
