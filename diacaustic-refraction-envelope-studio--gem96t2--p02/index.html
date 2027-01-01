@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Diacaustic 折射焦散包络线（Snell 定律）交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Diacaustic 折射焦散包络线（Snell 定律）交互工作室</h1>
+<div class="sub">平行光入射半径 R 圆面（sin φ = sin θ / n），折射光线族包络满足 t(θ) = nR·cos²φ / (n·cos φ − cos θ)，尖点位于近轴焦点 x = R/(n−1)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.33, 32)">水 n=1.33</button>
+      <button onclick="setPreset(1.50, 32)">冕牌玻璃 n=1.50</button>
+      <button onclick="setPreset(2.00, 32)">高折射率 n=2.00</button>
+    </div>
+    <div><label>折射率 n <span id="vn">1.50</span></label><input id="sn" type="range" min="1.20" max="2.40" step="0.02" value="1.50"></div>
+    <div><label>光线束数 <span id="vr">32</span></label><input id="sr" type="range" min="12" max="60" step="2" value="32"></div>
+    <div><label>探针入射角 θ (deg) <span id="vt">35</span></label><input id="st" type="range" min="5" max="80" step="1" value="35"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Snell refraction diacaustic point for circle of radius R=1 centered at origin
+function diacausticPoint(theta, n, R = 1.0) {
+  const sinPhi = Math.sin(theta) / n;
+  const phi = Math.asin(sinPhi);
+  const cosPhi = Math.cos(phi);
+  const cosT = Math.cos(theta);
+  const alpha = phi - theta;
+  const t = (n * R * cosPhi * cosPhi) / (n * cosPhi - cosT);
+  const x = -R * cosT + t * Math.cos(alpha);
+  const y = R * Math.sin(theta) + t * Math.sin(alpha);
+  return { x, y, t, phi, alpha };
+}
+
+// Numerical check: envelope tangent must be parallel to refracted ray (cos alpha, sin alpha)
+function envelopeTangencyError(theta, n, R = 1.0) {
+  const h = 1e-6;
+  const p1 = diacausticPoint(theta + h, n, R);
+  const p0 = diacausticPoint(theta - h, n, R);
+  const p = diacausticPoint(theta, n, R);
+  const dx = p1.x - p0.x, dy = p1.y - p0.y;
+  const norm = Math.hypot(dx, dy);
+  if (norm < 1e-14) return 0;
+  // Cross product of unit envelope tangent and ray direction (cos alpha, sin alpha)
+  return Math.abs((dx / norm) * Math.sin(p.alpha) - (dy / norm) * Math.cos(p.alpha));
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sn = document.getElementById('sn'), sr = document.getElementById('sr'), st = document.getElementById('st');
+const vn = document.getElementById('vn'), vr = document.getElementById('vr'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(n, rays) { sn.value = n; sr.value = rays; draw(); }
+
+function draw() {
+  const n = parseFloat(sn.value), nRays = parseInt(sr.value, 10), thDeg = parseFloat(st.value);
+  vn.textContent = n.toFixed(2); vr.textContent = nRays; vt.textContent = thDeg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const R = 1.0;
+  const xFocus = R / (n - 1);
+  const spanX = Math.max(xFocus + 1.8, 3.6);
+  const scale = Math.min((W - 80) / spanX, (H - 80) / 2.6);
+  const cx = 140, cy = H / 2;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  // Circle refracting surface (left hemisphere)
+  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, R * scale, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+
+  // Rays
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)'; ctx.lineWidth = 1.1;
+  for (let i = 0; i < nRays; i++) {
+    const th = (-82 + (164 * i) / (nRays - 1)) * Math.PI / 180;
+    const xHit = -R * Math.cos(th), yHit = R * Math.sin(th);
+    const p = diacausticPoint(th, n, R);
+    const [ix0, iy0] = toPx(-1.6, yHit);
+    const [hx, hy] = toPx(xHit, yHit);
+    const [ex, ey] = toPx(xHit + (p.t + 0.9) * Math.cos(p.alpha), yHit + (p.t + 0.9) * Math.sin(p.alpha));
+    ctx.beginPath(); ctx.moveTo(ix0, iy0); ctx.lineTo(hx, hy); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+
+  // Diacaustic envelope curve
+  ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  let maxTanErr = 0;
+  for (let i = 0; i <= 300; i++) {
+    const th = (-82 + (164 * i) / 300) * Math.PI / 180;
+    const p = diacausticPoint(th, n, R);
+    if (Math.abs(th) > 0.08) maxTanErr = Math.max(maxTanErr, envelopeTangencyError(th, n, R));
+    const [px, py] = toPx(p.x, p.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Paraxial cusp
+  const [fx, fy] = toPx(xFocus, 0);
+  ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(fx, fy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  // Probe point
+  const thRad = thDeg * Math.PI / 180;
+  const pr = diacausticPoint(thRad, n, R);
+  const [ppx, ppy] = toPx(pr.x, pr.y);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const limAt0 = diacausticPoint(1e-7, n, R).x;
+  met.textContent =
+    `折射率 n = ${n.toFixed(2)}
+` +
+    `近轴尖点焦点 x_f = R/(n−1) = ${xFocus.toFixed(5)}
+` +
+    `极限验证 |x(1e-7)−x_f| = ${Math.abs(limAt0 - xFocus).toExponential(2)}
+` +
+    `探针 θ = ${thDeg}°, φ = ${(pr.phi * 180 / Math.PI).toFixed(2)}°
+` +
+    `包络点 = (${pr.x.toFixed(4)}, ${pr.y.toFixed(4)})
+` +
+    `最大包络切向残差 = ${maxTanErr.toExponential(2)}`;
+}
+sn.addEventListener('input', draw); sr.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
