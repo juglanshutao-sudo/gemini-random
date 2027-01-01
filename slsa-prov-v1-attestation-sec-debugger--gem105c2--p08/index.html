@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SLSA Provenance v1.0 (in-toto) 供应链溯源离线安全调试器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#f0883e; --med:#d29922; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:1.25rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:0.86rem; }
+  textarea { width:100%; min-height:210px; background:#0a0e14; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.84rem; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 14px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  .item { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--med); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:0.86rem; }
+  .item.CRITICAL { border-left-color:var(--crit); }
+  .item.HIGH { border-left-color:var(--high); }
+  .item.PASS { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SLSA Provenance v1.0 (in-toto) 供应链溯源离线安全调试器</h1>
+  <p class="sub">离线校验 in-toto Statement v1 + SLSA Provenance v1.0 的产物摘要、构建器身份、不可变依赖锁定与时间线完整性。</p>
+  <textarea id="cfgInput">{
+  "_type": "https://in-toto.io/Statement/v0.1",
+  "subject": [{"name": "app.tar.gz", "digest": {"md5": "1234"}}],
+  "predicateType": "https://slsa.dev/provenance/v0.2",
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "http://insecure.local/build",
+      "resolvedDependencies": [{"uri": "git+https://github.com/org/repo@main", "digest": {}}]
+    },
+    "runDetails": {
+      "builder": {"id": "local-laptop"},
+      "metadata": {"startedOn": "2027-01-01T12:00:00Z", "finishedOn": "2027-01-01T11:00:00Z"}
+    }
+  }
+}</textarea>
+  <div class="bar">
+    <button id="btnRun">运行离线安全审计</button>
+    <button id="btnHardened">载入加固示例</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const HARDENED_SAMPLE = JSON.stringify({
+  _type: "https://in-toto.io/Statement/v1",
+  subject: [{name: "app.tar.gz", digest: {sha256: "a".repeat(64)}}],
+  predicateType: "https://slsa.dev/provenance/v1",
+  predicate: {
+    buildDefinition: {
+      buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+      resolvedDependencies: [{uri: "git+https://github.com/org/repo", digest: {gitCommit: "b".repeat(40)}}]
+    },
+    runDetails: {
+      builder: {id: "https://github.com/slsa-framework/slsa-github-generator/.github/workflows/builder_go_slsa3.yml@refs/tags/v2.0.0"},
+      metadata: {startedOn: "2027-01-01T10:00:00Z", finishedOn: "2027-01-01T10:05:00Z"}
+    }
+  }
+}, null, 2);
+
+function isHttpsUri(v) {
+  try {
+    const u = new URL(String(v || ""));
+    return u.protocol === "https:" && Boolean(u.host);
+  } catch (e) {
+    return false;
+  }
+}
+
+function hasRfc3339Tz(s) {
+  return /(?:Z|[+-]\d{2}:\d{2})$/.test(String(s));
+}
+
+function auditText(text) {
+  let doc;
+  try { doc = JSON.parse(text); } catch (e) { return [{id:"SLSA-000", severity:"CRITICAL", message:"JSON 解析失败: "+e.message, remediation:"提供合法 JSON"}]; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    return [{id:"SLSA-000", severity:"CRITICAL", message:"根节点必须为 JSON 对象。", remediation:"提供合法 Statement 对象"}];
+  }
+  const out = [];
+  if (doc._type !== "https://in-toto.io/Statement/v1") out.push({id:"SLSA-001", severity:"HIGH", message:"_type 非 in-toto Statement v1", remediation:"升级为 https://in-toto.io/Statement/v1"});
+  if (doc.predicateType !== "https://slsa.dev/provenance/v1") out.push({id:"SLSA-002", severity:"CRITICAL", message:"predicateType 非 SLSA Provenance v1", remediation:"使用 https://slsa.dev/provenance/v1"});
+  const subs = Array.isArray(doc.subject) ? doc.subject : [];
+  if (!subs.length) out.push({id:"SLSA-003", severity:"CRITICAL", message:"缺少 subject", remediation:"补充构建产物与 sha256"});
+  subs.forEach((s, i) => {
+    const d = (s && typeof s === "object" && s.digest && typeof s.digest === "object") ? s.digest : {};
+    if (!(/^[0-9a-fA-F]{64}$/.test(String(d.sha256||"")) || /^[0-9a-fA-F]{128}$/.test(String(d.sha512||""))))
+      out.push({id:"SLSA-004", severity:"CRITICAL", message:`subject[${i}] 缺少合法 sha256/sha512`, remediation:"填入强摘要"});
+  });
+  const pred = doc.predicate;
+  if (pred !== undefined && (!pred || typeof pred !== "object" || Array.isArray(pred))) {
+    out.push({id:"SLSA-005", severity:"CRITICAL", message:"predicate 必须为对象", remediation:"补充 buildDefinition 与 runDetails"});
+    return out;
+  }
+  const p = pred || {};
+  const bdef = (p.buildDefinition && typeof p.buildDefinition === "object" && !Array.isArray(p.buildDefinition)) ? p.buildDefinition : {};
+  const rdet = (p.runDetails && typeof p.runDetails === "object" && !Array.isArray(p.runDetails)) ? p.runDetails : {};
+  if (!isHttpsUri(bdef.buildType)) out.push({id:"SLSA-006", severity:"HIGH", message:"buildType 非合法 HTTPS URI", remediation:"改为版本化 HTTPS URI"});
+  if (Array.isArray(bdef.resolvedDependencies)) {
+    bdef.resolvedDependencies.forEach((dep, i) => {
+      if (!dep || typeof dep !== "object") return;
+      const d = (dep.digest && typeof dep.digest === "object") ? dep.digest : {};
+      if (!(/^[0-9a-fA-F]{40}$/.test(String(d.gitCommit||"")) || /^[0-9a-fA-F]{64}$/.test(String(d.sha256||""))))
+        out.push({id:"SLSA-007", severity:"HIGH", message:`resolvedDependencies[${i}] 未锁定不可变摘要`, remediation:"锁定 40 位 gitCommit 或 sha256"});
+    });
+  }
+  const bid = (rdet.builder && typeof rdet.builder === "object") ? rdet.builder.id : "";
+  if (!isHttpsUri(bid)) out.push({id:"SLSA-008", severity:"CRITICAL", message:"builder.id 非可信 HTTPS URI", remediation:"指定隔离构建器 URI"});
+  const m = (rdet.metadata && typeof rdet.metadata === "object") ? rdet.metadata : {};
+  if (m.startedOn && m.finishedOn) {
+    const t0 = Date.parse(String(m.startedOn)), t1 = Date.parse(String(m.finishedOn));
+    if (Number.isNaN(t0) || Number.isNaN(t1) || !hasRfc3339Tz(m.startedOn) || !hasRfc3339Tz(m.finishedOn)) {
+      out.push({id:"SLSA-010", severity:"MEDIUM", message:"startedOn / finishedOn 不是合法带时区 RFC3339 时间戳", remediation:"使用 ISO-8601 UTC 时间戳"});
+    } else if (t1 < t0) {
+      out.push({id:"SLSA-009", severity:"MEDIUM", message:"finishedOn 早于 startedOn", remediation:"校正构建器时钟"});
+    }
+  }
+  return out;
+}
+
+function runUi() {
+  const txt = document.getElementById("cfgInput").value;
+  const findings = auditText(txt);
+  const out = document.getElementById("out");
+  if (!findings.length) {
+    out.innerHTML = '<div class="item PASS"><strong>PASS</strong>: 未发现高危或中危安全配置问题。</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f =>
+    `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong>: ${escHtml(f.message)}<br><span style="color:#8b949e">建议: ${escHtml(f.remediation)}</span></div>`
+  ).join("");
+}
+if (typeof document !== "undefined") {
+  document.getElementById("btnRun").addEventListener("click", runUi);
+  document.getElementById("btnHardened").addEventListener("click", () => {
+    document.getElementById("cfgInput").value = HARDENED_SAMPLE;
+    runUi();
+  });
+  runUi();
+}
+if (typeof module !== "undefined") module.exports = { auditText, escHtml };
+</script>
+</body>
+</html>

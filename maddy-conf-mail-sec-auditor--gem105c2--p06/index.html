@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maddy 自托管邮件服务器 maddy.conf 安全审计器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#f0883e; --med:#d29922; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:1.25rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:0.86rem; }
+  textarea { width:100%; min-height:210px; background:#0a0e14; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.84rem; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 14px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  .item { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--med); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:0.86rem; }
+  .item.CRITICAL { border-left-color:var(--crit); }
+  .item.HIGH { border-left-color:var(--high); }
+  .item.PASS { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Maddy 自托管邮件服务器 maddy.conf 安全审计器</h1>
+  <p class="sub">离线审计 Maddy 邮件服务器的 TLS、明文认证、开放中继与 SPF/DKIM/DMARC 配置。</p>
+  <textarea id="cfgInput">hostname mx.example.org
+tls off
+submission tcp://0.0.0.0:587 {
+  insecure_auth yes
+}
+imap tcp://0.0.0.0:143 {
+  insecure_auth yes
+}</textarea>
+  <div class="bar">
+    <button id="btnRun">运行离线安全审计</button>
+    <button id="btnHardened">载入加固示例</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const HARDENED_SAMPLE = "hostname mail.contoso.net\ntls file /etc/maddy/fullchain.pem /etc/maddy/privkey.pem\nsubmission tls://0.0.0.0:465 {\n  auth &local_authdb\n  insecure_auth no\n  modify { dkim }\n}\nsmtp tcp://0.0.0.0:25 {\n  check { spf; dmarc }\n}\nimap tls://0.0.0.0:993 {\n  auth &local_authdb\n}";
+
+function stripComments(text) {
+  const lines = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let out = "", inQuote = null;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (inQuote) {
+        if (inQuote === '"' && ch === "\\" && i + 1 < raw.length) {
+          out += ch + raw[i + 1];
+          i++;
+          continue;
+        }
+        if (ch === inQuote) inQuote = null;
+        out += ch;
+      } else {
+        if (ch === '"' || ch === "'") { inQuote = ch; out += ch; }
+        else if (ch === "#") break;
+        else out += ch;
+      }
+    }
+    const s = out.trim();
+    if (s) lines.push(s);
+  }
+  return lines;
+}
+
+function extractBlocks(lines) {
+  const top = [], blocks = [];
+  let depth = 0, header = "", body = [];
+  for (const line of lines) {
+    const opens = (line.match(/\{/g) || []).length;
+    const closes = (line.match(/\}/g) || []).length;
+    if (depth === 0) {
+      if (opens > closes) {
+        const idx = line.indexOf("{");
+        header = line.slice(0, idx).trim();
+        body = [line.slice(idx + 1)];
+        depth = opens - closes;
+      } else if (opens > 0 && opens === closes) {
+        const idx = line.indexOf("{"), ridx = line.lastIndexOf("}");
+        blocks.push([line.slice(0, idx).trim(), line.slice(idx + 1, ridx)]);
+      } else {
+        top.push(line);
+      }
+    } else {
+      depth += opens - closes;
+      if (depth <= 0) {
+        const ridx = line.lastIndexOf("}");
+        body.push(ridx !== -1 ? line.slice(0, ridx) : line);
+        blocks.push([header, body.join("\n")]);
+        header = ""; body = []; depth = 0;
+      } else {
+        body.push(line);
+      }
+    }
+  }
+  if (header) blocks.push([header, body.join("\n")]);
+  return { topText: top.join("\n"), blocks };
+}
+
+function auditText(text) {
+  const lines = stripComments(text);
+  const joined = lines.join("\n");
+  const { topText, blocks } = extractBlocks(lines);
+  const out = [];
+  if (/^\s*tls\s+off\b/m.test(joined)) out.push({id:"MD-001", severity:"CRITICAL", message:"检测到 tls off", remediation:"配置有效 TLS 证书"});
+  if (/^\s*insecure_auth\s+yes\b/m.test(joined)) out.push({id:"MD-002", severity:"CRITICAL", message:"启用了 insecure_auth yes", remediation:"设为 insecure_auth no"});
+  const hasGlobalTls = /^\s*tls\s+(file|acme|self_signed)\b/m.test(topText);
+  const imapExposed = blocks.some(([h, b]) =>
+    /^imap\s+tcp:\/\/0\.0\.0\.0:143\b/.test(h) &&
+    (/^\s*tls\s+off\b/m.test(b) || (!/^\s*tls\s+(file|acme|self_signed)\b/m.test(b) && !hasGlobalTls))
+  );
+  if (imapExposed) out.push({id:"MD-003", severity:"HIGH", message:"IMAP 143 暴露且缺少 TLS", remediation:"改用 tls://0.0.0.0:993"});
+  if (/\$\(hostname\)\s*=\s*(example\.org|example\.com|localhost)\b/.test(joined) || /^\s*hostname\s+(mx\.example\.org|example\.org|localhost)\b/m.test(joined))
+    out.push({id:"MD-004", severity:"MEDIUM", message:"hostname 为占位域名", remediation:"填写实际 FQDN"});
+  const mailBodies = blocks.filter(([h]) => /^(smtp|submission)\s+/.test(h)).map(([, b]) => b);
+  if (mailBodies.length) {
+    const mb = mailBodies.join("\n");
+    if (!/(?:^|[\s;{])(?:modify\.)?dkim\b/m.test(mb)) out.push({id:"MD-005", severity:"HIGH", message:"未启用 DKIM 签名", remediation:"启用 modify.dkim"});
+    if (!/(?:^|[\s;{])(?:spf|dmarc|authorize_sender)\b/m.test(mb)) out.push({id:"MD-006", severity:"MEDIUM", message:"未启用 SPF/DMARC 校验", remediation:"启用 spf 与 dmarc"});
+  }
+  if (blocks.some(([h, b]) => /^submission\s+tcp:\/\//.test(h) && !/^\s*auth\s+/m.test(b)))
+    out.push({id:"MD-007", severity:"CRITICAL", message:"Submission 块缺少 auth 认证", remediation:"添加 auth &local_authdb"});
+  return out;
+}
+
+function runUi() {
+  const txt = document.getElementById("cfgInput").value;
+  const findings = auditText(txt);
+  const out = document.getElementById("out");
+  if (!findings.length) {
+    out.innerHTML = '<div class="item PASS"><strong>PASS</strong>: 未发现高危或中危安全配置问题。</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f =>
+    `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong>: ${escHtml(f.message)}<br><span style="color:#8b949e">建议: ${escHtml(f.remediation)}</span></div>`
+  ).join("");
+}
+if (typeof document !== "undefined") {
+  document.getElementById("btnRun").addEventListener("click", runUi);
+  document.getElementById("btnHardened").addEventListener("click", () => {
+    document.getElementById("cfgInput").value = HARDENED_SAMPLE;
+    runUi();
+  });
+  runUi();
+}
+if (typeof module !== "undefined") module.exports = { auditText, stripComments, escHtml };
+</script>
+</body>
+</html>

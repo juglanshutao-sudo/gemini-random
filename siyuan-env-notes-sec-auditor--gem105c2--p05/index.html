@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SiYuan 思源笔记自托管服务端配置安全审计器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#f0883e; --med:#d29922; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:1.25rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:0.86rem; }
+  textarea { width:100%; min-height:210px; background:#0a0e14; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.84rem; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 14px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  .item { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--med); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:0.86rem; }
+  .item.CRITICAL { border-left-color:var(--crit); }
+  .item.HIGH { border-left-color:var(--high); }
+  .item.PASS { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SiYuan 思源笔记自托管服务端配置安全审计器</h1>
+  <p class="sub">离线检查 .env / Docker 环境变量中的鉴权码、绕过开关、root 运行与明文暴露风险。</p>
+  <textarea id="cfgInput">SIYUAN_ACCESS_AUTH_CODE=123456
+SIYUAN_ACCESS_AUTH_CODE_BYPASS=true
+PUID=0
+SIYUAN_BIND_ADDR=0.0.0.0:6806
+SIYUAN_PUBLIC_URL=http://notes.example.com</textarea>
+  <div class="bar">
+    <button id="btnRun">运行离线安全审计</button>
+    <button id="btnHardened">载入加固示例</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const WEAK_CODES = new Set(["", "123456", "password", "siyuan", "admin", "changeme", "test", "000000"]);
+const HARDENED_SAMPLE = 'SIYUAN_ACCESS_AUTH_CODE="K9#vQ2mX8pL4nR7tW"\nSIYUAN_ACCESS_AUTH_CODE_BYPASS=false\nPUID=1000\nPGID=1000\nSIYUAN_BIND_ADDR=127.0.0.1:6806\nSIYUAN_PUBLIC_URL=https://notes.example.com';
+
+function parseDotenv(text) {
+  const env = {};
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (!line || line.startsWith("#") || !line.includes("=")) continue;
+    if (line.startsWith("export ")) line = line.slice(7).trim();
+    const eq = line.indexOf("=");
+    const k = line.slice(0, eq).trim();
+    let v = line.slice(eq + 1).trim();
+    if (v && (v[0] === '"' || v[0] === "'")) {
+      const q = v[0];
+      let outStr = "";
+      for (let i = 1; i < v.length; i++) {
+        const ch = v[i];
+        if (q === '"' && ch === "\\" && i + 1 < v.length && (v[i + 1] === '"' || v[i + 1] === "\\")) {
+          outStr += v[i + 1];
+          i++;
+          continue;
+        }
+        if (ch === q) break;
+        outStr += ch;
+      }
+      v = outStr;
+    } else {
+      v = v.split(/\s+#/)[0].trim();
+    }
+    env[k] = v;
+  }
+  return env;
+}
+
+function auditText(text) {
+  const env = parseDotenv(text), out = [];
+  const code = env.SIYUAN_ACCESS_AUTH_CODE || "";
+  if (!code) out.push({id:"SY-001", severity:"CRITICAL", message:"缺少 SIYUAN_ACCESS_AUTH_CODE", remediation:"配置 >=16 位随机口令"});
+  else if (code.length < 12 || WEAK_CODES.has(code.toLowerCase()))
+    out.push({id:"SY-002", severity:"HIGH", message:"SIYUAN_ACCESS_AUTH_CODE 过弱", remediation:"使用 >=16 位高熵口令"});
+  if (["true","1","yes"].includes((env.SIYUAN_ACCESS_AUTH_CODE_BYPASS||"").toLowerCase()))
+    out.push({id:"SY-003", severity:"CRITICAL", message:"启用了 SIYUAN_ACCESS_AUTH_CODE_BYPASS", remediation:"设为 false"});
+  if (env.PUID === "0") out.push({id:"SY-004", severity:"HIGH", message:"容器以 PUID=0 (root) 运行", remediation:"改为 PUID=1000"});
+  const bind = env.SIYUAN_BIND_ADDR || env.SIYUAN_LISTEN || "";
+  if (bind.startsWith("0.0.0.0") || bind.startsWith("[::]")) out.push({id:"SY-005", severity:"MEDIUM", message:"直接监听 " + bind, remediation:"绑定 127.0.0.1 并前置 HTTPS 反代"});
+  const pubUrl = env.SIYUAN_PUBLIC_URL || "";
+  if (pubUrl) {
+    try {
+      const parsed = new URL(pubUrl);
+      const host = parsed.hostname.replace(/^\[|\]$/g, "");
+      if (parsed.protocol === "http:" && !["localhost","127.0.0.1","::1"].includes(host))
+        out.push({id:"SY-006", severity:"HIGH", message:"公开地址使用明文 HTTP", remediation:"切换为 HTTPS"});
+    } catch (e) {
+      out.push({id:"SY-007", severity:"MEDIUM", message:"SIYUAN_PUBLIC_URL 格式非法: " + pubUrl, remediation:"修正为合法 https:// 域名"});
+    }
+  }
+  return out;
+}
+
+function runUi() {
+  const txt = document.getElementById("cfgInput").value;
+  const findings = auditText(txt);
+  const out = document.getElementById("out");
+  if (!findings.length) {
+    out.innerHTML = '<div class="item PASS"><strong>PASS</strong>: 未发现高危或中危安全配置问题。</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f =>
+    `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong>: ${escHtml(f.message)}<br><span style="color:#8b949e">建议: ${escHtml(f.remediation)}</span></div>`
+  ).join("");
+}
+if (typeof document !== "undefined") {
+  document.getElementById("btnRun").addEventListener("click", runUi);
+  document.getElementById("btnHardened").addEventListener("click", () => {
+    document.getElementById("cfgInput").value = HARDENED_SAMPLE;
+    runUi();
+  });
+  runUi();
+}
+if (typeof module !== "undefined") module.exports = { auditText, parseDotenv, escHtml };
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Komodo 自托管容器编排服务配置安全审计器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#f0883e; --med:#d29922; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:1.25rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:0.86rem; }
+  textarea { width:100%; min-height:210px; background:#0a0e14; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.84rem; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 14px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  .item { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--med); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:0.86rem; }
+  .item.CRITICAL { border-left-color:var(--crit); }
+  .item.HIGH { border-left-color:var(--high); }
+  .item.PASS { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Komodo 自托管容器编排服务配置安全审计器</h1>
+  <p class="sub">离线检查 Komodo core.config.toml / periphery.config.toml 中的 passkey、JWT 密钥、allowed_ips 与权限隔离风险。</p>
+  <textarea id="cfgInput">passkey = "changeme"
+jwt_secret = "secret"
+ssl_enabled = false
+allowed_ips = ["0.0.0.0/0"]
+transparent_mode = true
+enable_new_users = true
+disable_confirm_dialog = true</textarea>
+  <div class="bar">
+    <button id="btnRun">运行离线安全审计</button>
+    <button id="btnHardened">载入加固示例</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const WEAK_SECRETS = new Set(["", "changeme", "secret", "komodo", "password", "123456", "default"]);
+const HARDENED_SAMPLE = 'passkey = "xK9#mP2qR7vL4nW8tB3yZ6cF1hJ5"\njwt_secret = "9f8e7d6c5b4a3210fedcba9876543210aabbccdd"\nssl_enabled = true\nallowed_ips = ["10.0.10.5"]\ntransparent_mode = false\nenable_new_users = false\ndisable_confirm_dialog = false';
+
+function stripTomlComment(line) {
+  let out = "", q = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (q === '"' && ch === "\\" && i + 1 < line.length) { out += ch + line[i + 1]; i++; continue; }
+      if (ch === q) q = null;
+      out += ch;
+    } else {
+      if (ch === '"' || ch === "'") { q = ch; out += ch; }
+      else if (ch === "#") break;
+      else out += ch;
+    }
+  }
+  return out.trim();
+}
+
+function parseSimpleToml(text) {
+  const cfg = {};
+  const lines = text.split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length) {
+    let line = stripTomlComment(lines[i++]);
+    if (!line || line.startsWith("[")) continue;
+    const eq = line.indexOf("=");
+    if (eq === -1) throw new Error("缺少 '=': " + line);
+    const key = line.slice(0, eq).trim();
+    let val = line.slice(eq + 1).trim();
+    if (val.startsWith("[")) {
+      while (!val.includes("]") && i < lines.length) {
+        val += " " + stripTomlComment(lines[i++]);
+      }
+      if (!val.endsWith("]")) throw new Error("未闭合数组: " + key);
+      const inner = val.slice(1, -1).trim();
+      const items = [];
+      if (inner) {
+        const re = /"((?:\\.|[^"])*)"|'([^']*)'/g;
+        let m;
+        while ((m = re.exec(inner)) !== null) items.push(m[1] !== undefined ? m[1] : m[2]);
+      }
+      cfg[key] = items;
+    } else if (val.startsWith('"')) {
+      if (val.length < 2 || !val.endsWith('"')) throw new Error("未闭合双引号字符串: " + key);
+      cfg[key] = val.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+    } else if (val.startsWith("'")) {
+      if (val.length < 2 || !val.endsWith("'")) throw new Error("未闭合单引号字符串: " + key);
+      cfg[key] = val.slice(1, -1);
+    } else if (val === "true") {
+      cfg[key] = true;
+    } else if (val === "false") {
+      cfg[key] = false;
+    } else if (/^-?\d+(\.\d+)?$/.test(val)) {
+      cfg[key] = Number(val);
+    } else {
+      throw new Error("无法解析的值: " + val);
+    }
+  }
+  return cfg;
+}
+
+function auditText(text) {
+  let cfg;
+  try { cfg = parseSimpleToml(text); } catch (e) {
+    return [{id:"KM-000", severity:"CRITICAL", message:"TOML 解析失败: " + e.message, remediation:"修正 TOML 语法错误"}];
+  }
+  const out = [];
+  const pk = String(cfg.passkey || "");
+  if (!pk || pk.length < 16 || WEAK_SECRETS.has(pk.toLowerCase()))
+    out.push({id:"KM-001", severity:"CRITICAL", message:"passkey 缺失或过弱", remediation:"设置 >=24 位随机 passkey"});
+  if (Object.prototype.hasOwnProperty.call(cfg, "jwt_secret")) {
+    const jm = String(cfg.jwt_secret || "");
+    if (jm.length < 24 || WEAK_SECRETS.has(jm.toLowerCase()))
+      out.push({id:"KM-002", severity:"CRITICAL", message:"jwt_secret 过弱", remediation:"设置 >=32 位随机密钥"});
+  }
+  if (cfg.ssl_enabled === false) out.push({id:"KM-003", severity:"HIGH", message:"ssl_enabled = false", remediation:"启用 TLS"});
+  const ips = Array.isArray(cfg.allowed_ips) ? cfg.allowed_ips : [];
+  if (ips.some(ip => ["0.0.0.0/0", "::/0", "*"].includes(String(ip).trim())))
+    out.push({id:"KM-004", severity:"CRITICAL", message:"allowed_ips 允许全网访问", remediation:"仅放行 Core 节点固定 IP"});
+  if (cfg.transparent_mode === true) out.push({id:"KM-005", severity:"HIGH", message:"启用了 transparent_mode", remediation:"设为 false"});
+  if (cfg.enable_new_users === true) out.push({id:"KM-006", severity:"HIGH", message:"启用了 enable_new_users", remediation:"设为 false"});
+  if (cfg.disable_confirm_dialog === true) out.push({id:"KM-007", severity:"MEDIUM", message:"禁用了高危操作确认弹窗", remediation:"设为 false"});
+  return out;
+}
+
+function runUi() {
+  const txt = document.getElementById("cfgInput").value;
+  const findings = auditText(txt);
+  const out = document.getElementById("out");
+  if (!findings.length) {
+    out.innerHTML = '<div class="item PASS"><strong>PASS</strong>: 未发现高危或中危安全配置问题。</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f =>
+    `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong>: ${escHtml(f.message)}<br><span style="color:#8b949e">建议: ${escHtml(f.remediation)}</span></div>`
+  ).join("");
+}
+if (typeof document !== "undefined") {
+  document.getElementById("btnRun").addEventListener("click", runUi);
+  document.getElementById("btnHardened").addEventListener("click", () => {
+    document.getElementById("cfgInput").value = HARDENED_SAMPLE;
+    runUi();
+  });
+  runUi();
+}
+if (typeof module !== "undefined") module.exports = { auditText, parseSimpleToml, escHtml };
+</script>
+</body>
+</html>

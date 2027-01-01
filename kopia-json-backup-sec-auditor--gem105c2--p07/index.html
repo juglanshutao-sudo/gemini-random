@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kopia 自托管加密备份服务配置安全审计器</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --crit:#f85149; --high:#f0883e; --med:#d29922; --ok:#3fb950; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; }
+  h1 { margin:0 0 8px; font-size:1.25rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:0.86rem; }
+  textarea { width:100%; min-height:210px; background:#0a0e14; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.84rem; }
+  .bar { display:flex; gap:8px; margin:10px 0 14px; flex-wrap:wrap; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 14px; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:#58a6ff; }
+  .item { background:var(--panel); border:1px solid var(--border); border-left:4px solid var(--med); border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:0.86rem; }
+  .item.CRITICAL { border-left-color:var(--crit); }
+  .item.HIGH { border-left-color:var(--high); }
+  .item.PASS { border-left-color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kopia 自托管加密备份服务配置安全审计器</h1>
+  <p class="sub">离线检查 Kopia repository/server JSON 配置中的 TLS、仓库加密、Actions 命令执行与硬编码凭证风险。</p>
+  <textarea id="cfgInput">{
+  "listenAddress": "0.0.0.0:51515",
+  "disableTLS": true,
+  "insecureSkipVerify": true,
+  "enableActions": true,
+  "encryption": "NONE",
+  "ui": true,
+  "storage": { "type": "s3", "config": { "secretAccessKey": "hardcoded" } }
+}</textarea>
+  <div class="bar">
+    <button id="btnRun">运行离线安全审计</button>
+    <button id="btnHardened">载入加固示例</button>
+  </div>
+  <div id="out"></div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const HARDENED_SAMPLE = '{\n  "listenAddress": "127.0.0.1:51515",\n  "disableTLS": false,\n  "tlsCertFile": "/etc/kopia/cert.pem",\n  "tlsKeyFile": "/etc/kopia/key.pem",\n  "enableActions": false,\n  "encryption": "AES256-GCM-HMAC-SHA256",\n  "ui": true,\n  "htpasswdFile": "/etc/kopia/htpasswd",\n  "storage": { "type": "s3", "config": { "bucket": "backups" } }\n}';
+function auditText(text) {
+  let cfg;
+  try { cfg = JSON.parse(text); } catch (e) { return [{id:"KP-000", severity:"CRITICAL", message:"JSON 解析失败: "+e.message, remediation:"修正 JSON 语法"}]; }
+  if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+    return [{id:"KP-000", severity:"CRITICAL", message:"配置根节点必须为 JSON 对象。", remediation:"确保配置为键值对对象"}];
+  }
+  const out = [];
+  if (cfg.insecureSkipVerify === true) out.push({id:"KP-001", severity:"CRITICAL", message:"启用了 insecureSkipVerify", remediation:"关闭并校验证书指纹"});
+  if (cfg.disableTLS === true) out.push({id:"KP-002", severity:"CRITICAL", message:"启用了 disableTLS", remediation:"启用 TLS"});
+  const listen = String(cfg.listenAddress || "");
+  if ((listen.startsWith("0.0.0.0") || listen.startsWith(":") || listen.startsWith("[::]")) && !(cfg.tlsCertFile && cfg.tlsKeyFile))
+    out.push({id:"KP-003", severity:"HIGH", message:"公网监听未配置 TLS 证书", remediation:"配置 tlsCertFile/tlsKeyFile"});
+  if (cfg.enableActions === true) out.push({id:"KP-004", severity:"HIGH", message:"启用了 enableActions 命令执行", remediation:"默认关闭 enableActions"});
+  if (String(cfg.encryption||"").toUpperCase() === "NONE") out.push({id:"KP-005", severity:"CRITICAL", message:"仓库未加密 (NONE)", remediation:"使用 AES256-GCM-HMAC-SHA256"});
+  if (cfg.storage && typeof cfg.storage === "object" && cfg.storage.config && typeof cfg.storage.config === "object" && (cfg.storage.config.secretAccessKey || cfg.storage.config.password))
+    out.push({id:"KP-006", severity:"HIGH", message:"明文硬编码存储凭证", remediation:"使用环境变量或 IAM 角色"});
+  if (cfg.ui === true && !(cfg.htpasswdFile || cfg.serverUsername))
+    out.push({id:"KP-007", severity:"CRITICAL", message:"Web UI 未启用认证", remediation:"配置 htpasswdFile"});
+  return out;
+}
+
+function runUi() {
+  const txt = document.getElementById("cfgInput").value;
+  const findings = auditText(txt);
+  const out = document.getElementById("out");
+  if (!findings.length) {
+    out.innerHTML = '<div class="item PASS"><strong>PASS</strong>: 未发现高危或中危安全配置问题。</div>';
+    return;
+  }
+  out.innerHTML = findings.map(f =>
+    `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)}</strong>: ${escHtml(f.message)}<br><span style="color:#8b949e">建议: ${escHtml(f.remediation)}</span></div>`
+  ).join("");
+}
+if (typeof document !== "undefined") {
+  document.getElementById("btnRun").addEventListener("click", runUi);
+  document.getElementById("btnHardened").addEventListener("click", () => {
+    document.getElementById("cfgInput").value = HARDENED_SAMPLE;
+    runUi();
+  });
+  runUi();
+}
+if (typeof module !== "undefined") module.exports = { auditText, escHtml };
+</script>
+</body>
+</html>

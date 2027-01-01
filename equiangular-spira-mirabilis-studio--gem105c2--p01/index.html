@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spira Mirabilis 等角对数螺线与渐屈线自相似工作室</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --gold:#f0b429; --green:#3fb950; --pink:#f778ba; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh; }
+  header { padding:14px 20px; border-bottom:1px solid var(--border); background:var(--panel); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; }
+  header h1 { margin:0; font-size:1.15rem; }
+  .layout { display:grid; grid-template-columns:320px 1fr; flex:1; }
+  @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.85rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl input[type=range] { width:100%; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 10px; border-radius:6px; cursor:pointer; font-size:0.82rem; }
+  button:hover { border-color:var(--accent); }
+  .toggles { display:flex; flex-direction:column; gap:6px; font-size:0.85rem; }
+  .metrics { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.6; }
+  main { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#0a0e14; border:1px solid var(--border); border-radius:10px; max-width:100%; height:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Spira Mirabilis 等角对数螺线与渐屈线自相似工作室</h1>
+  <div style="font-size:0.82rem;color:var(--muted);">r(&theta;) = a &middot; e<sup>b&theta;</sup> &nbsp;|&nbsp; &psi; = arccot(b) 恒定</div>
+</header>
+<div class="layout">
+  <aside>
+    <div class="presets">
+      <button id="presetGolden">黄金螺线 (b=0.3063)</button>
+      <button id="presetNautilus">鹦鹉螺 (b=0.1759)</button>
+      <button id="presetTight">密绕对数螺线 (b=0.10)</button>
+    </div>
+    <div class="ctrl"><label><span>初始半径 a</span><span id="valA">4.0</span></label><input id="slA" type="range" min="1" max="15" step="0.5" value="4.0"></div>
+    <div class="ctrl"><label><span>增长率 b</span><span id="valB">0.1759</span></label><input id="slB" type="range" min="0.05" max="0.45" step="0.0001" value="0.1759"></div>
+    <div class="ctrl"><label><span>最大转角 &theta;<sub>max</sub> (rad)</span><span id="valT">18.85</span></label><input id="slT" type="range" min="6.28" max="28.27" step="0.1" value="18.85"></div>
+    <div class="ctrl"><label><span>切线/曲率采样点 &theta;<sub>p</sub></span><span id="valP">12.57</span></label><input id="slP" type="range" min="1.0" max="25.0" step="0.05" value="12.57"></div>
+    <div class="toggles">
+      <label><input type="checkbox" id="chkEvolute" checked> 显示渐屈线 Evolute (自相似旋转)</label>
+      <label><input type="checkbox" id="chkPedal" checked> 显示垂足曲线 Pedal Curve</label>
+      <label><input type="checkbox" id="chkOsculating" checked> 显示采样点密切圆与等角切线</label>
+    </div>
+    <div class="metrics" id="metricsBox"></div>
+  </aside>
+  <main><canvas id="cv" width="760" height="620"></canvas></main>
+</div>
+<script>
+const SpiraMath = {
+  point(a, b, theta) {
+    const r = a * Math.exp(b * theta);
+    return { x: r * Math.cos(theta), y: r * Math.sin(theta), r };
+  },
+  tangentAngleRad(b) {
+    return Math.atan2(1.0, b);
+  },
+  curvature(a, b, theta) {
+    const r = a * Math.exp(b * theta);
+    return 1.0 / (r * Math.sqrt(1.0 + b * b));
+  },
+  arcLength(a, b, t0, t1) {
+    if (Math.abs(b) < 1e-12) return a * Math.abs(t1 - t0);
+    const r0 = a * Math.exp(b * t0);
+    const r1 = a * Math.exp(b * t1);
+    return (Math.sqrt(1.0 + b * b) / b) * (r1 - r0);
+  },
+  evolutePoint(a, b, theta) {
+    // Evolute of r = a*exp(b*theta): center of curvature is (-b*y, b*x) = b*r rotated by +pi/2
+    const p = this.point(a, b, theta);
+    return { x: -b * p.y, y: b * p.x, r: b * p.r };
+  },
+  pedalPoint(a, b, theta) {
+    // Foot of perpendicular from origin to tangent line at theta
+    const p = this.point(a, b, theta);
+    const denom = 1.0 + b * b;
+    // Tangent unit vector T = (b*cos - sin, b*sin + cos)/sqrt(1+b^2)
+    // Normal from origin to tangent has length r / sqrt(1+b^2) at angle theta - arctan(b)
+    const rPed = p.r / Math.sqrt(denom);
+    const ang = theta - Math.atan(b);
+    return { x: rPed * Math.cos(ang), y: rPed * Math.sin(ang), r: rPed };
+  }
+};
+
+function render() {
+  const cv = document.getElementById("cv");
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext("2d");
+  const a = parseFloat(document.getElementById("slA").value);
+  const b = parseFloat(document.getElementById("slB").value);
+  const tMax = parseFloat(document.getElementById("slT").value);
+  const tP = Math.min(parseFloat(document.getElementById("slP").value), tMax);
+  document.getElementById("valA").textContent = a.toFixed(1);
+  document.getElementById("valB").textContent = b.toFixed(4);
+  document.getElementById("valT").textContent = tMax.toFixed(2);
+  document.getElementById("valP").textContent = tP.toFixed(2);
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  const rMax = a * Math.exp(b * tMax);
+  const scale = (Math.min(W, H) * 0.43) / Math.max(rMax, 1e-6);
+
+  // Polar grid
+  ctx.strokeStyle = "#1f2630";
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, (Math.min(W, H) * 0.43 * i) / 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(0, cy); ctx.lineTo(W, cy);
+  ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+  ctx.stroke();
+
+  const N = 900;
+  function drawCurve(fn, color, lw) {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    for (let i = 0; i <= N; i++) {
+      const th = (tMax * i) / N;
+      const pt = fn(a, b, th);
+      const sx = cx + pt.x * scale, sy = cy - pt.y * scale;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
+  }
+
+  if (document.getElementById("chkEvolute").checked) {
+    drawCurve((a,b,t) => SpiraMath.evolutePoint(a,b,t), "#f0b429", 1.6);
+  }
+  if (document.getElementById("chkPedal").checked) {
+    drawCurve((a,b,t) => SpiraMath.pedalPoint(a,b,t), "#f778ba", 1.4);
+  }
+  drawCurve((a,b,t) => SpiraMath.point(a,b,t), "#58a6ff", 2.4);
+
+  const P = SpiraMath.point(a, b, tP);
+  const E = SpiraMath.evolutePoint(a, b, tP);
+  const psi = SpiraMath.tangentAngleRad(b);
+  const kappa = SpiraMath.curvature(a, b, tP);
+  const rho = 1.0 / kappa;
+  const arc = SpiraMath.arcLength(a, b, 0, tMax);
+
+  if (document.getElementById("chkOsculating").checked) {
+    const px = cx + P.x * scale, py = cy - P.y * scale;
+    const ex = cx + E.x * scale, ey = cy - E.y * scale;
+    // Radius vector OP
+    ctx.strokeStyle = "#3fb950"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+    // Center of curvature segment PE
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = "#f0b429";
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    // Osculating circle
+    ctx.strokeStyle = "rgba(240,180,41,0.45)"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(ex, ey, rho * scale, 0, Math.PI * 2); ctx.stroke();
+    // Tangent line at P
+    const tx = b * Math.cos(tP) - Math.sin(tP), ty = b * Math.sin(tP) + Math.cos(tP);
+    const tNorm = Math.hypot(tx, ty);
+    const ux = tx / tNorm, uy = ty / tNorm;
+    ctx.strokeStyle = "#3fb950"; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px - ux * 70, py + uy * 70);
+    ctx.lineTo(px + ux * 70, py - uy * 70);
+    ctx.stroke();
+    // Dots
+    ctx.fillStyle = "#58a6ff"; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#f0b429"; ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const ratio2pi = Math.exp(2 * Math.PI * b);
+  document.getElementById("metricsBox").innerHTML = [
+    `恒定切向角 &psi; = ${(psi * 180 / Math.PI).toFixed(2)}&deg;`,
+    `每转 2&pi; 缩放比 = ${ratio2pi.toFixed(4)}`,
+    `总弧长 S(0&rarr;&theta;<sub>max</sub>) = ${arc.toFixed(2)}`,
+    `采样点半径 r(&theta;<sub>p</sub>) = ${P.r.toFixed(2)}`,
+    `曲率 &kappa; = ${kappa.toExponential(3)}`,
+    `曲率半径 &rho; = ${rho.toFixed(2)}`,
+    `渐屈线旋转角 = +90.00&deg;, 缩放 = b = ${b.toFixed(4)}`
+  ].join("<br>");
+}
+
+["slA","slB","slT","slP","chkEvolute","chkPedal","chkOsculating"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", render);
+});
+document.getElementById("presetGolden").addEventListener("click", () => {
+  document.getElementById("slA").value = 2.0;
+  document.getElementById("slB").value = (Math.log((1 + Math.sqrt(5)) / 2) / (Math.PI / 2)).toFixed(4);
+  document.getElementById("slT").value = 12.57;
+  document.getElementById("slP").value = 9.42;
+  render();
+});
+document.getElementById("presetNautilus").addEventListener("click", () => {
+  document.getElementById("slA").value = 4.0;
+  document.getElementById("slB").value = 0.1759;
+  document.getElementById("slT").value = 18.85;
+  document.getElementById("slP").value = 12.57;
+  render();
+});
+document.getElementById("presetTight").addEventListener("click", () => {
+  document.getElementById("slA").value = 5.0;
+  document.getElementById("slB").value = 0.10;
+  document.getElementById("slT").value = 25.13;
+  document.getElementById("slP").value = 18.85;
+  render();
+});
+render();
+if (typeof module !== "undefined") module.exports = { SpiraMath };
+</script>
+</body>
+</html>
