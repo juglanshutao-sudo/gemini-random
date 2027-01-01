@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Isoptic Curve of an Ellipse 椭圆等视角曲线与正交圆交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Isoptic Curve of an Ellipse 椭圆等视角曲线与正交圆交互工作室</h1>
+<div class="sub">无奇点等价方程：(x² + y² − a² − b²)² sin²α = 4 cos²α · (b²x² + a²y² − a²b²)（α = 90° 自然退化为蒙日正交圆 x² + y² = a² + b²）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.6, 1.0, 90)">蒙日正交圆 90°</button>
+      <button onclick="setPreset(1.6, 1.0, 60)">锐等视角 60°</button>
+      <button onclick="setPreset(1.6, 1.0, 120)">钝等视角 120°</button>
+    </div>
+    <div>
+      <label><span id="la">水平半轴 a</span> <span id="va">1.60</span></label>
+      <input id="sa" type="range" min="1.0" max="2.2" step="0.05" value="1.6">
+    </div>
+    <div>
+      <label><span id="lb">垂直半轴 b</span> <span id="vb">1.00</span></label>
+      <input id="sb" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>切线夹角 α (deg) <span id="valp">60</span></label>
+      <input id="salp" type="range" min="30" max="150" step="1" value="60">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function isopticF(x, y, a, b, alphaDeg) {
+  const r2 = x * x + y * y;
+  const rad = alphaDeg * Math.PI / 180;
+  const sa = Math.sin(rad), ca = Math.cos(rad);
+  const lhs = (r2 - a * a - b * b) * (r2 - a * a - b * b) * sa * sa;
+  const rhs = 4 * ca * ca * (b * b * x * x + a * a * y * y - a * a * b * b);
+  return lhs - rhs;
+}
+function isopticRadius(theta, a, b, alphaDeg) {
+  // Singularity-free formulation in (sin α, cos α): avoids tan^2(α) overflow near 90°
+  const s = a * a + b * b;
+  const rad = alphaDeg * Math.PI / 180;
+  const sinA = Math.sin(rad), cosA = Math.cos(rad);
+  const sin2 = sinA * sinA, cos2 = cosA * cosA;
+  const c = Math.cos(theta), sn = Math.sin(theta);
+  const q = b * b * c * c + a * a * sn * sn;
+  const halfB = s * sin2 + 2 * q * cos2;
+  const disc = Math.max(0, 4 * cos2 * (q * q * cos2 + (s * q - a * a * b * b) * sin2));
+  const u = (halfB + (cosA >= 0 ? Math.sqrt(disc) : -Math.sqrt(disc))) / sin2;
+  return Math.sqrt(Math.max(0, u));
+}
+function areaSimpson(a, b, alphaDeg, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const r = isopticRadius(i * h, a, b, alphaDeg);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * 0.5 * r * r;
+  }
+  return sum * h / 3;
+}
+function verifySweep(a, b, alphaDeg) {
+  let maxR = 0;
+  for (let i = 0; i < 360; i++) {
+    const th = (i * Math.PI) / 180;
+    const r = isopticRadius(th, a, b, alphaDeg);
+    maxR = Math.max(maxR, Math.abs(isopticF(r * Math.cos(th), r * Math.sin(th), a, b, alphaDeg)));
+  }
+  return { maxR, area: areaSimpson(a, b, alphaDeg), mongeArea: Math.PI * (a * a + b * b) };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), salp = document.getElementById('salp');
+const la = document.getElementById('la'), lb = document.getElementById('lb');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), valp = document.getElementById('valp'), met = document.getElementById('met');
+function setPreset(a, b, alp) { sa.value = a; sb.value = b; salp.value = alp; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), alp = parseFloat(salp.value);
+  la.textContent = a >= b ? '长半轴 a (水平)' : '短半轴 a (水平)';
+  lb.textContent = b > a ? '长半轴 b (垂直)' : '短半轴 b (垂直)';
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); valp.textContent = alp.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 68, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const th = i * Math.PI / 180;
+    const [px, py] = toPx(a * Math.cos(th), b * Math.sin(th));
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+  ctx.strokeStyle = '#475569'; ctx.setLineDash([5, 5]); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, Math.sqrt(a * a + b * b) * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const th = i * Math.PI / 360;
+    const r = isopticRadius(th, a, b, alp);
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+  const st = verifySweep(a, b, alp);
+  met.textContent = `椭圆半轴: a=${a.toFixed(2)}, b=${b.toFixed(2)}
+等视角 α = ${alp.toFixed(0)}°
+等视角围成面积 (Simpson): ${st.area.toFixed(5)}
+蒙日正交圆面积 π(a²+b²): ${st.mongeArea.toFixed(5)}
+360° 扫描最大隐式残差: ${st.maxR.toExponential(2)}`;
+}
+sa.addEventListener('input', draw);
+sb.addEventListener('input', draw);
+salp.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

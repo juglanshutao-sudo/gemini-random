@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vadasz (1999) 多孔介质热对流混沌与 Lyapunov 实验室</title>
+<style>
+:root{--bg:#0b1120;--card:#111827;--ink:#e5e7eb;--mut:#9ca3af;--acc:#f59e0b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid #1f2937;border-radius:14px;padding:16px}
+h1{margin:0 0 6px;font-size:1.3rem;color:var(--acc)}.sub{color:var(--mut);font-size:.88rem;margin:0}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+label{display:block;font-size:.84rem;color:var(--mut)}input[type=range]{width:100%}
+canvas{width:100%;height:420px;background:#030712;border-radius:12px;border:1px solid #1f2937;display:block}
+.kpi{display:flex;gap:16px;flex-wrap:wrap;font-size:.9rem;margin-top:8px}
+.kpi b{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Vadasz (1999) 多孔介质热对流混沌与 Lyapunov 实验室</h1>
+    <p class="sub">模型：dX/dt = α(Y − X), dY/dt = R·X − Y − (R − 1)XZ, dZ/dt = 4γ(XY − Z)。四阶 Runge-Kutta 积分与 Benettin 最大 Lyapunov 指数实时估计。</p>
+    <div class="ctrls">
+      <label>Rayleigh 参数 R: <span id="vR">25.0</span><input id="sR" type="range" min="15" max="40" step="0.5" value="25"></label>
+      <label>Prandtl-Darcy α: <span id="vA">5.0</span><input id="sA" type="range" min="2" max="10" step="0.5" value="5"></label>
+      <label>几何因子 γ: <span id="vG">0.50</span><input id="sG" type="range" min="0.2" max="1.0" step="0.05" value="0.5"></label>
+      <label>视角方位 θ°: <span id="vT">35</span><input id="sT" type="range" min="0" max="360" step="5" value="35"></label>
+    </div>
+    <canvas id="cv" width="900" height="420"></canvas>
+    <div class="kpi" id="kpi"></div>
+  </div>
+</div>
+<script>
+function vadaszDeriv(x, y, z, a, g, R) { return [a*(y-x), R*x - y - (R-1)*x*z, 4*g*(x*y - z)]; }
+function rk4(s, dt, a, g, R) {
+  const [x,y,z] = s;
+  const k1 = vadaszDeriv(x,y,z,a,g,R);
+  const k2 = vadaszDeriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], a,g,R);
+  const k3 = vadaszDeriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], a,g,R);
+  const k4 = vadaszDeriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], a,g,R);
+  return [x+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function simulateVadasz(R, a, g, steps=6000, dt=0.005) {
+  let p = [0.9, 0.9, 0.5];
+  for (let i=0;i<1500;i++) p = rk4(p, dt, a, g, R);
+  const eps = 1e-7; let q = [p[0]+eps, p[1], p[2]], acc = 0, maxR = 0;
+  const pts = [];
+  for (let i=0;i<steps;i++) {
+    p = rk4(p, dt, a, g, R); q = rk4(q, dt, a, g, R);
+    if (i%2===0) pts.push(p);
+    const r = Math.hypot(p[0],p[1],p[2]); if (r>maxR) maxR = r;
+    const dx=q[0]-p[0], dy=q[1]-p[1], dz=q[2]-p[2], d=Math.hypot(dx,dy,dz);
+    acc += Math.log(d/eps); const sc = eps/d;
+    q = [p[0]+dx*sc, p[1]+dy*sc, p[2]+dz*sc];
+  }
+  return { pts, lambda1: acc/(steps*dt), maxR };
+}
+function draw() {
+  const R=+sR.value, a=+sA.value, g=+sG.value, th=+sT.value*Math.PI/180;
+  vR.textContent=R.toFixed(1); vA.textContent=a.toFixed(1); vG.textContent=g.toFixed(2); vT.textContent=sT.value;
+  const {pts, lambda1, maxR} = simulateVadasz(R, a, g);
+  const ctx = cv.getContext("2d"); ctx.clearRect(0,0,cv.width,cv.height);
+  const cx=cv.width/2, cy=cv.height/2+60, sc=110;
+  ctx.beginPath();
+  pts.forEach(([x,y,z],i)=>{
+    const u = x*Math.cos(th) - y*Math.sin(th), v = z - 0.25*(x*Math.sin(th)+y*Math.cos(th));
+    const px = cx + u*sc, py = cy - v*sc;
+    if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  });
+  ctx.strokeStyle="#f59e0b"; ctx.lineWidth=1.1; ctx.stroke();
+  kpi.innerHTML = `<span>Benettin λ₁: <b>${lambda1.toFixed(4)}</b></span><span>吸引子最大半径: <b>${maxR.toFixed(3)}</b></span><span>状态: <b>${lambda1>0.05?"混沌态":"非混沌/周期态"}</b></span>`;
+}
+if (typeof document !== "undefined") {
+  [sR,sA,sG,sT].forEach(el=>el.addEventListener("input", draw));
+  draw();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Statues 4×4 雕像多联骨牌连通谜题实验室</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--ink:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#34d399;--bad:#f87171}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+.wrap{max-width:860px;margin:0 auto;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid #334155;border-radius:14px;padding:18px}
+h1{margin:0 0 6px;font-size:1.35rem;color:var(--acc)}.sub{color:var(--mut);font-size:.9rem;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button{background:#0284c7;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+button.sec{background:#334155}button:hover{filter:brightness(1.1)}
+.grid{display:grid;grid-template-columns:repeat(4,72px);gap:6px;margin:16px 0}
+.cell{width:72px;height:72px;border-radius:10px;border:2px solid #475569;display:flex;align-items:center;justify-content:center;font-size:1.5rem;cursor:pointer;user-select:none;background:#0f172a;transition:.15s}
+.cell.black{background:#38bdf8;color:#0f172a;border-color:#7dd3fc}
+.cell.white{background:#1e293b;color:var(--ink)}
+.cell.locked{cursor:not-allowed;opacity:.92;box-shadow:inset 0 0 0 2px rgba(255,255,255,.15)}
+.status{padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:.92rem}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mono{font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Statues 4×4 雕像多联骨牌连通谜题实验室</h1>
+    <p class="sub">规则：将部分格子涂黑形成与给定骨牌库完全一致的多联骨牌（可旋转/翻转，骨牌间不可正交相邻）；所有白格必须正交连通；● 必为黑格，○ 必为白格（线索格锁定不可切换）。所有关卡均经 2^16 穷举验证唯一解。</p>
+    <div class="bar">
+      <button onclick="loadPuzzle('ST-1')">关卡 ST-1 (L3+O2+O1)</button>
+      <button onclick="loadPuzzle('ST-2')">关卡 ST-2 (I3+O2+O1)</button>
+      <button class="sec" onclick="resetBoard()">重置</button>
+      <button class="sec" onclick="showSolution()">显示唯一解</button>
+    </div>
+    <div id="bankInfo" class="sub" style="margin-top:10px"></div>
+    <div id="grid" class="grid"></div>
+    <div id="status" class="status"></div>
+  </div>
+</div>
+<script>
+const PUZZLES = {
+  "ST-1": { label:"L3 + O2 + O1", bank:["0,0|0,1|1,0","0,0|0,1","0,0"], black:[1,7], white:[0,2,3,5,8], sol:[1,7,9,11,12,13] },
+  "ST-2": { label:"I3 + O2 + O1", bank:["0,0|0,1|0,2","0,0|0,1","0,0"], black:[1,2,8,12,14], white:[0,9,10,11], sol:[1,2,3,8,12,14] }
+};
+let curId = "ST-1", state = new Array(16).fill(0);
+
+function canonical(cells) {
+  const forms = [];
+  for (const sx of [1,-1]) for (const sy of [1,-1]) for (const sw of [false,true]) {
+    const pts = cells.map(([r,c]) => sw ? [c*sx, r*sy] : [r*sx, c*sy]);
+    const mr = Math.min(...pts.map(p=>p[0])), mc = Math.min(...pts.map(p=>p[1]));
+    const norm = pts.map(([a,b])=>[a-mr,b-mc]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    forms.push(norm.map(p=>p[0]+","+p[1]).join("|"));
+  }
+  return forms.sort()[0];
+}
+
+function evaluateBoard(pid, arr) {
+  const p = PUZZLES[pid];
+  const blackOk = p.black.every(i => arr[i] === 1);
+  const whiteOk = p.white.every(i => arr[i] === 0);
+  const whites = [], blacks = [];
+  for (let i=0;i<16;i++) (arr[i]===1 ? blacks : whites).push(i);
+  let whiteConn = false;
+  if (whites.length > 0) {
+    const vis = new Set([whites[0]]), q = [whites[0]];
+    while (q.length) {
+      const u = q.shift(), ur = Math.floor(u/4), uc = u%4;
+      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr=ur+dr, nc=uc+dc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4) {
+          const v = nr*4+nc;
+          if (!vis.has(v) && arr[v]===0) { vis.add(v); q.push(v); }
+        }
+      }
+    }
+    whiteConn = vis.size === whites.length;
+  }
+  const bvis = new Set(), shapes = [];
+  for (const b of blacks) {
+    if (bvis.has(b)) continue;
+    const comp = [], q = [b]; bvis.add(b);
+    while (q.length) {
+      const u = q.shift(), ur = Math.floor(u/4), uc = u%4;
+      comp.push([ur,uc]);
+      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr=ur+dr, nc=uc+dc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4) {
+          const v = nr*4+nc;
+          if (!bvis.has(v) && arr[v]===1) { bvis.add(v); q.push(v); }
+        }
+      }
+    }
+    shapes.push(canonical(comp));
+  }
+  const bankMatch = shapes.slice().sort().join(";") === p.bank.slice().sort().join(";");
+  return { solved: blackOk && whiteOk && whiteConn && bankMatch, blackOk, whiteOk, whiteConn, bankMatch, count: blacks.length };
+}
+
+function render() {
+  const p = PUZZLES[curId];
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  const targetBlacks = p.bank.reduce((acc, s) => acc + s.split("|").length, 0);
+  document.getElementById("bankInfo").textContent = `当前关卡：${curId} ｜ 目标骨牌库：${p.label}（共 ${targetBlacks} 个黑格）`;
+  for (let i=0;i<16;i++) {
+    const isClue = p.black.includes(i) || p.white.includes(i);
+    const d = document.createElement("div");
+    d.className = "cell " + (state[i] ? "black" : "white") + (isClue ? " locked" : "");
+    d.textContent = p.black.includes(i) ? "●" : (p.white.includes(i) ? "○" : "");
+    if (!isClue) d.onclick = () => { state[i] ^= 1; render(); };
+    g.appendChild(d);
+  }
+  const ev = evaluateBoard(curId, state);
+  const st = document.getElementById("status");
+  st.innerHTML = ev.solved
+    ? `<span class="ok">✔ 恭喜解出唯一解！</span>（黑格数 ${ev.count}，骨牌库完全匹配且白格正交连通）`
+    : `状态：黑点线索 ${ev.blackOk?"✔":"✘"} ｜ 白点线索 ${ev.whiteOk?"✔":"✘"} ｜ 白格连通 ${ev.whiteConn?"✔":"✘"} ｜ 骨牌库匹配 ${ev.bankMatch?"✔":"✘"}`;
+}
+function loadPuzzle(id) { curId = id; state = new Array(16).fill(0); PUZZLES[id].black.forEach(i=>state[i]=1); render(); }
+function resetBoard() { loadPuzzle(curId); }
+function showSolution() { state = new Array(16).fill(0); PUZZLES[curId].sol.forEach(i=>state[i]=1); render(); }
+if (typeof document !== "undefined") loadPuzzle("ST-1");
+</script>
+</body>
+</html>
