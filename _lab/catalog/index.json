@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T22:44:13.121691+00:00",
-  "total_projects": 816,
-  "exploration_count": 196,
-  "demand_count": 245,
+  "generated_at": "2027-01-01T23:24:35.837689+00:00",
+  "total_projects": 832,
+  "exploration_count": 200,
+  "demand_count": 250,
   "projects": [
     {
       "batch_id": "20261230-g10p",
@@ -24600,6 +24600,647 @@
       "dir": "intel-hex-srec-firmware-codec-engine--g51a--p16",
       "path": "projects/intel-hex-srec-firmware-codec-engine--g51a--p16",
       "name": "Intel HEX (IHEX32) & Motorola S-Record (S19/S28/S37) Firmware Codec Engine"
+    },
+    {
+      "id": "conjugate-gradient-precond-scaling-lab--g52b--p01",
+      "slug": "conjugate-gradient-precond-scaling-lab--g52b--p01",
+      "batch_id": "20270102-g52b",
+      "slot": "P01",
+      "title": "SPD Linear Solver Scaling Lab: Steepest Descent vs CG vs Jacobi & Symmetric SSOR-PCG",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python benchmark comparing Steepest Descent, unpreconditioned Conjugate Gradient, Jacobi-PCG, and true symmetric SSOR-PCG (omega=1.2) across well-conditioned dense SPD, anisotropic scaled SPD (cond~1e3), and 2D grid Laplacian systems.",
+      "key_finding": "At N=49 on anisotropic SPD, Steepest Descent fails to converge within 400 iterations (87.50 ms, DNF res=0.1686) and unpreconditioned CG takes 89 iters (20.32 ms), whereas Jacobi-PCG (9 iters, 2.30 ms) and Symmetric SSOR-PCG (5 iters, 2.39 ms, res=2.11e-8) achieve 8.5x-36.6x speedups; on 2D Laplacian, SSOR-PCG halves CG iterations (10 vs 21).",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 fixed non-symmetric SSOR backward solve (M^-1 now exact SPD), zero-diagonal division, omega/non-SPD/NaN/bool validation, gc.disable() adaptive batching, and hollow DNF chart markers; visual check passed.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + 48-row V2 benchmark + view_file visual check",
+      "references": [
+        {
+          "name": "SciPy scipy.sparse.linalg.cg",
+          "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.cg.html",
+          "gap": "SciPy wraps compiled Fortran/C kernels; our lab isolates pure-Python algorithmic iteration counts, exact symmetric SSOR preconditioning math, and wall-time trade-offs across controlled SPD regimes."
+        },
+        {
+          "name": "PETSc KSP Krylov Solvers",
+          "url": "https://petsc.org/release/manual/ksp/",
+          "gap": "PETSc targets distributed HPC clusters; our self-contained lab makes Jacobi vs SSOR preconditioner symmetry and DNF failure modes directly inspectable and reproducible."
+        },
+        {
+          "name": "Saad — Iterative Methods for Sparse Linear Systems (2nd ed.)",
+          "url": "https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf",
+          "gap": "Provides the theoretical foundation for CG and SSOR; our lab empirically quantifies exact iteration counts and runtime crossovers on anisotropic vs Laplacian matrices."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "conjugate-gradient-precond-scaling-lab--g52b--p01",
+      "path": "projects/conjugate-gradient-precond-scaling-lab--g52b--p01",
+      "name": "SPD Linear Solver Scaling Lab: Steepest Descent vs CG vs Jacobi & Symmetric SSOR-PCG"
+    },
+    {
+      "id": "median-of-medians-quickselect-scaling-lab--g52b--p02",
+      "slug": "median-of-medians-quickselect-scaling-lab--g52b--p02",
+      "batch_id": "20270102-g52b",
+      "slot": "P02",
+      "title": "Order-Statistics Selection Scaling Lab: Timsort vs Last-Pivot / Med3 Quickselect vs BFPRT O(N)",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python empirical study comparing Python Timsort+Index, 3-way Last-Pivot Quickselect, 3-way Median-of-3 Quickselect, and worst-case linear BFPRT Median-of-Medians across uniform random, sorted adversarial, and 8-value high-duplicate arrays.",
+      "key_finding": "At N=2000 on sorted adversarial input, Last-Pivot Quickselect degrades quadratically to 197.73 ms (750.75 comps/N), while Median-of-3 Quickselect runs in 0.775 ms (2.506 comps/N, 255x faster) and BFPRT holds O(N) at 3.251 ms (6.704 comps/N, 60.8x faster); C-implemented Timsort leads wall-time (0.401-0.764 ms) with comparisons honestly reported as N/A.",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 removed synthetic Timsort comps_per_n=1.0 (now null/N/A), fixed exact comparison counting, added NaN/bool rejection, gc.disable() adaptive batching, and clean chart tick labels; visual check passed.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + 48-row V2 benchmark + view_file visual check",
+      "references": [
+        {
+          "name": "C++ std::nth_element (Introselect)",
+          "url": "https://en.cppreference.com/w/cpp/algorithm/nth_element",
+          "gap": "C++ STL hides pivot pathology behind introselect fallback; our lab exposes exact comparison counts and adversarial O(N^2) blowup vs guaranteed linear BFPRT."
+        },
+        {
+          "name": "NumPy numpy.partition",
+          "url": "https://numpy.org/doc/stable/reference/generated/numpy.partition.html",
+          "gap": "NumPy executes compiled C introselect without instrumentation; our lab measures exact element comparisons across uniform, sorted, and high-duplicate workloads."
+        },
+        {
+          "name": "Blum, Floyd, Pratt, Rivest & Tarjan (1973) — Time Bounds for Selection",
+          "url": "https://people.csail.mit.edu/rivest/pubs/BFPRT73.pdf",
+          "gap": "Establishes the O(N) BFPRT upper bound; our lab quantifies its real constant-factor gap against Median-of-3 Quickselect and C Timsort."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "median-of-medians-quickselect-scaling-lab--g52b--p02",
+      "path": "projects/median-of-medians-quickselect-scaling-lab--g52b--p02",
+      "name": "Order-Statistics Selection Scaling Lab: Timsort vs Last-Pivot / Med3 Quickselect vs BFPRT O(N)"
+    },
+    {
+      "id": "canny-sobel-edge-detection-scaling-lab--g52b--p03",
+      "slug": "canny-sobel-edge-detection-scaling-lab--g52b--p03",
+      "batch_id": "20270102-g52b",
+      "slot": "P03",
+      "title": "2D Edge Detection Scaling Lab: Roberts 2x2, Sobel 3x3 & Scharr 3x3 vs Full Canny Pipeline",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python 2D edge detection benchmark comparing Roberts 2x2, Sobel 3x3, Scharr 3x3, and full Canny (Gaussian smoothing + Sobel gradients + 4-direction NMS + double-threshold hysteresis) across clean disk, Gaussian noisy disk (sigma=0.14), and noisy checkerboard (sigma=0.11) regimes.",
+      "key_finding": "At 112x112 on noisy disk (sigma=0.14), raw Roberts collapses to F1=0.1619 (4.08 ms), Scharr F1=0.4212 (11.78 ms), and Sobel F1=0.5553 (12.04 ms), while full Canny sustains F1=0.9583 (19.03 ms, up from V1's 0.9241 after fixing 45/135-deg NMS); on noisy checkerboard, Canny reaches F1=0.9972 vs Roberts 0.5956.",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 fixed swapped 45/135-deg Canny NMS neighbor directions (boosting noisy_disk F1 from 0.9241 to 0.9583), added threshold/shape validation, noisy checkerboard regime, gc.disable() batching, and saturation annotation; visual check passed.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + 48-row V2 benchmark + view_file visual check",
+      "references": [
+        {
+          "name": "OpenCV cv::Canny & Sobel",
+          "url": "https://docs.opencv.org/4.x/da/d22/tutorial_py_canny.html",
+          "gap": "OpenCV executes opaque C++ SIMD kernels; our lab exposes exact NMS directional quantization and 1px-tolerance F1 accuracy vs runtime curves."
+        },
+        {
+          "name": "scikit-image skimage.feature.canny",
+          "url": "https://scikit-image.org/docs/stable/auto_examples/edges/plot_canny.html",
+          "gap": "scikit-image does not benchmark raw Roberts/Sobel/Scharr against Canny under controlled Gaussian noise with exact pixel-tolerance F1 scoring."
+        },
+        {
+          "name": "Canny (1986) — A Computational Approach to Edge Detection",
+          "url": "https://ieeexplore.ieee.org/document/4767851",
+          "gap": "Defines the theoretical optimal edge detector; our lab empirically measures its noise-resilience F1 gain against raw gradient operators."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "canny-sobel-edge-detection-scaling-lab--g52b--p03",
+      "path": "projects/canny-sobel-edge-detection-scaling-lab--g52b--p03",
+      "name": "2D Edge Detection Scaling Lab: Roberts 2x2, Sobel 3x3 & Scharr 3x3 vs Full Canny Pipeline"
+    },
+    {
+      "id": "ball-tree-kdtree-bruteforce-nn-scaling-lab--g52b--p04",
+      "slug": "ball-tree-kdtree-bruteforce-nn-scaling-lab--g52b--p04",
+      "batch_id": "20270102-g52b",
+      "slot": "P04",
+      "title": "Exact Nearest-Neighbor Search Scaling Lab: Brute-Force vs KD-Tree vs Metric Ball-Tree",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python exact 1-NN benchmark comparing Brute-Force linear scan, axis-aligned KD-Tree, and metric Ball-Tree across 2D uniform spatial, 8D clustered manifold, and 16D uniform high-dimensional (Curse of Dimensionality) datasets.",
+      "key_finding": "At N=2400 (40-query batch), KD-Tree achieves 72.5x speedup in 2D (1.10 ms vs 79.91 ms BF, 0.66% points evaluated) and 11.7x in 8D clustered (7.49 ms vs 87.52 ms, 9.65% evals), while in 16D uniform both trees hit the Curse of Dimensionality (~99-100% evals) and run slower than Brute-Force (107.78 ms KD-Tree, 163.49 ms Ball-Tree vs 99.49 ms BF).",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 fixed leaf_size<=0/empty-dim crashes, dimension mismatch & NaN query checks, removed redundant sqrt in BallTree leaf loop, added exact NN distance equality assertions and meta/build_ms reporting; visual check passed.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + 36-row V2 benchmark + view_file visual check",
+      "references": [
+        {
+          "name": "scikit-learn KDTree & BallTree",
+          "url": "https://scikit-learn.org/stable/modules/neighbors.html",
+          "gap": "scikit-learn compiles Cython trees; our pure-Python lab exposes exact evaluated-point fractions alongside build_ms and query_ms crossovers."
+        },
+        {
+          "name": "SciPy scipy.spatial.cKDTree",
+          "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.html",
+          "gap": "SciPy focuses on C++ KD-Trees without metric Ball-Tree head-to-head pruning metrics across 2D/8D/16D regimes."
+        },
+        {
+          "name": "Omohundro (1989) — Five Balltree Construction Algorithms",
+          "url": "https://icsi.berkeley.edu/icsi/node/2592",
+          "gap": "Introduces Ball-Tree spatial indexing; our lab empirically benchmarks its construction overhead and high-D pruning collapse against KD-Tree and brute force."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "ball-tree-kdtree-bruteforce-nn-scaling-lab--g52b--p04",
+      "path": "projects/ball-tree-kdtree-bruteforce-nn-scaling-lab--g52b--p04",
+      "name": "Exact Nearest-Neighbor Search Scaling Lab: Brute-Force vs KD-Tree vs Metric Ball-Tree"
+    },
+    {
+      "id": "cyrus-imap-hardening-auditor--g52b--p05",
+      "slug": "cyrus-imap-hardening-auditor--g52b--p05",
+      "batch_id": "20270102-g52b",
+      "slot": "P05",
+      "title": "Cyrus IMAPd Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for Cyrus IMAPd imapd.conf files detecting unpatched CVE-2026-47087 (XFER memory corruption) and CVE-2026-61910 (Sieveshell heap OOB) versions, plaintext login without TLS, disabled TLS certs, legacy SSL/TLSv1.0-1.1 protocols, and anonymous SASL mechanisms, with JSON and SARIF 2.1.0 output.",
+      "key_finding": "Detects all 6 high/critical misconfigurations on sample imapd.conf (exit code 2, 6 SARIF rules/6 results) and passes hardened Cyrus IMAP configs with 0 false positives.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed 3.9.x/3.11.x version range gaps, inline # comment stripping, quoted value normalization, tls_server_cert: disabled detection, tls1/ssl2 coverage, last-wins directive override semantics, and closed file handles (0 ResourceWarnings).",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (6 rules/6 results)",
+      "references": [
+        {
+          "name": "Cyrus IMAP Official Documentation (imapd.conf)",
+          "url": "https://www.cyrusimap.org/imap/reference/manpages/configs/imapd.conf.html",
+          "gap": "Reference manual lists directives without automated CVE version gating or CI-ready SARIF security checks."
+        },
+        {
+          "name": "Mozilla SSL Configuration Generator",
+          "url": "https://ssl-config.mozilla.org/",
+          "gap": "Covers generic TLS ciphers but does not audit Cyrus-specific SASL plaintext, XFER/Sieve CVE versions, or imapd.conf last-wins overrides."
+        },
+        {
+          "name": "Lynis Mail & Messaging Security Audit",
+          "url": "https://cisofy.com/lynis/",
+          "gap": "Performs coarse host checks without static offline imapd.conf parsing or 2026 Cyrus CVE coverage."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-47087 (Cyrus IMAPd XFER memory corruption): https://www.cve.org/CVERecord?id=CVE-2026-47087",
+        "CVE-2026-61910 (Cyrus IMAPd Sieveshell heap out-of-bounds): https://www.sentinelone.com/vulnerability-database/cve-2026-61910/"
+      ],
+      "dir": "cyrus-imap-hardening-auditor--g52b--p05",
+      "path": "projects/cyrus-imap-hardening-auditor--g52b--p05",
+      "name": "Cyrus IMAPd Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "dropbear-ssh-hardening-auditor--g52b--p06",
+      "slug": "dropbear-ssh-hardening-auditor--g52b--p06",
+      "batch_id": "20270102-g52b",
+      "slot": "P06",
+      "title": "Dropbear SSH Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for Dropbear SSH config/init files detecting unpatched CVE-2026-146431 and CVE-2026-159628 versions, bundled/standalone password auth (-s/-g) and remote port forwarding (-a/-j/-k) risks, wildcard bind addresses (-p 22 / *:22 / :::22), and root login exposure, emitting JSON or SARIF 2.1.0.",
+      "key_finding": "Detects all 6 Dropbear hardening and CVE findings on sample config (exit code 2, 6 SARIF rules/6 results) with zero false positives on hardened configs including banner comments.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed bundled short-flag parsing (-sa/-aw), quoted PasswordAuth=\"yes\", wildcard port specs (-p 22/*:22/:::22), inline comment false positives on banners/-r -a, and closed file handles (0 ResourceWarnings).",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (6 rules/6 results)",
+      "references": [
+        {
+          "name": "Dropbear SSH Official Repository & Manual",
+          "url": "https://matt.ucc.asn.au/dropbear/dropbear.html",
+          "gap": "Documents CLI flags without automated embedded-Linux/OpenWrt config linting or 2026 CVE checks."
+        },
+        {
+          "name": "ssh-audit",
+          "url": "https://github.com/jtesta/ssh-audit",
+          "gap": "Requires a live network SSH daemon; our tool statically audits Dropbear init/OpenWrt configs offline in CI with SARIF 2.1.0."
+        },
+        {
+          "name": "OpenWrt Dropbear Security Hardening Guide",
+          "url": "https://openwrt.org/docs/guide-user/base-system/dropbear",
+          "gap": "Provides manual checklist guidance rather than deterministic bundled-flag and wildcard-bind static auditing."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-146431 (Dropbear SSH vulnerability): https://access.redhat.com/security/cve/CVE-2026-146431",
+        "CVE-2026-159628 (Dropbear SSH vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-159628"
+      ],
+      "dir": "dropbear-ssh-hardening-auditor--g52b--p06",
+      "path": "projects/dropbear-ssh-hardening-auditor--g52b--p06",
+      "name": "Dropbear SSH Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "clamav-clamd-hardening-auditor--g52b--p07",
+      "slug": "clamav-clamd-hardening-auditor--g52b--p07",
+      "batch_id": "20270102-g52b",
+      "slot": "P07",
+      "title": "ClamAV clamd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for ClamAV clamd.conf files detecting unpatched CVE-2026-20338, CVE-2026-20213, and CVE-2026-20216 versions, exposed TCPAddr/TCPSocket listeners (including empty TCPAddr), root execution, unbounded MaxScanSize/MaxFileSize limits, and disabled archive/heuristic protections, with JSON and SARIF 2.1.0 output.",
+      "key_finding": "Detects all 5 insecure clamd.conf settings and 2026 CVE exposure on sample config (exit code 2, 5 SARIF rules/5 results) and passes hardened configs cleanly.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed inline comment/quote bypasses, K/M/G/raw-byte unit conversion (fixing raw-bytes-as-MB false positive), empty TCPAddr wildcard exposure, and closed file handles (0 ResourceWarnings).",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (5 rules/5 results)",
+      "references": [
+        {
+          "name": "ClamAV Official Configuration Reference (clamd.conf)",
+          "url": "https://docs.clamav.net/manual/Usage/Configuration.html",
+          "gap": "Documents directives without automated DoS-limit validation or 2026 CVE version gating."
+        },
+        {
+          "name": "Cisco Talos / ClamAV Security Advisories",
+          "url": "https://blog.clamav.net/",
+          "gap": "Publishes vulnerability notices without an offline CI SARIF linter for clamd.conf deployments."
+        },
+        {
+          "name": "CIS Linux Benchmark / Lynis Malware Scanner Checks",
+          "url": "https://cisofy.com/lynis/",
+          "gap": "Checks daemon presence rather than fine-grained clamd.conf byte-unit limits and TCPAddr bind hygiene."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-20338 (ClamAV Cisco Security Advisory): https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-clamav-WuuvVd26",
+        "CVE-2026-20213 (ClamAV vulnerability): https://www.sentinelone.com/vulnerability-database/cve-2026-20213/",
+        "CVE-2026-20216 (ClamAV vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-20216"
+      ],
+      "dir": "clamav-clamd-hardening-auditor--g52b--p07",
+      "path": "projects/clamav-clamd-hardening-auditor--g52b--p07",
+      "name": "ClamAV clamd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "dnsmasq-hardening-auditor--g52b--p08",
+      "slug": "dnsmasq-hardening-auditor--g52b--p08",
+      "batch_id": "20270102-g52b",
+      "slot": "P08",
+      "title": "Dnsmasq Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for dnsmasq.conf files detecting unpatched CVE-2026-2291 / 4890-4893 / 5172 / 149676 versions, exposed wildcard listen-address bindings, open DNS recursion without bind-interfaces, insecure TFTP without tftp-secure, and disabled DNSSEC/rebind protection, emitting JSON or SARIF 2.1.0.",
+      "key_finding": "Detects all 6 insecure dnsmasq directives and 2026 CVE risks on sample config (exit code 2, 6 SARIF rules/6 results) and eliminates false positives on hardened configs.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed naive 'rel2' substring version bug (2.91rel2 bypass & 2.92rel10 FP), comma-separated listen-address parsing, inline comment stripping, enable-tftp=false FP, and closed file handles (0 ResourceWarnings).",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (6 rules/6 results)",
+      "references": [
+        {
+          "name": "Dnsmasq Official Manpage & Changelog",
+          "url": "https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html",
+          "gap": "Documents configuration syntax without automated static CVE auditing or SARIF CI integration."
+        },
+        {
+          "name": "JVN Vulnerability Notes (JVNVU#90845089)",
+          "url": "https://jvn.jp/vu/JVNVU90845089/",
+          "gap": "Publishes 2026 Dnsmasq vulnerability advisories without an automated config-hardening linter."
+        },
+        {
+          "name": "DNSSEC / Open Resolver Project Checklists",
+          "url": "https://openresolverproject.org/",
+          "gap": "Tests live resolvers over the network rather than auditing dnsmasq.conf files statically before deployment."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-2291 / 4890-4893 / 5172 (Dnsmasq JVN Advisory): https://jvn.jp/vu/JVNVU90845089/",
+        "CVE-2026-149676 (Dnsmasq vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-149676"
+      ],
+      "dir": "dnsmasq-hardening-auditor--g52b--p08",
+      "path": "projects/dnsmasq-hardening-auditor--g52b--p08",
+      "name": "Dnsmasq Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "cups-cupsd-hardening-auditor--g52b--p09",
+      "slug": "cups-cupsd-hardening-auditor--g52b--p09",
+      "batch_id": "20270102-g52b",
+      "slot": "P09",
+      "title": "CUPS cupsd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for CUPS cupsd.conf files detecting unpatched CVE-2026-107888, CVE-2026-34980, and CVE-2026-27447 versions, network-exposed Port/Listen directives, unrestricted Allow all / Allow from all / Allow 0.0.0.0/0 blocks, BrowseRemoteProtocols exposure, and missing TLS/Admin auth, emitting JSON or SARIF 2.1.0.",
+      "key_finding": "Detects all 6 CUPS misconfigurations and 2026 CVE exposures on sample cupsd.conf (exit code 2, 6 SARIF rules/6 results) and passes hardened loopback-only configs with 0 findings.",
+      "review_summary": "Audited by R4 Security QA. V2 added Port <N> (e.g. Port 8631), Listen 0.0.0.0, Allow from all, and Allow 0.0.0.0/0 detection, inline comment normalization, and closed file handles (0 ResourceWarnings).",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (6 rules/6 results)",
+      "references": [
+        {
+          "name": "OpenPrinting CUPS cupsd.conf Reference",
+          "url": "https://openprinting.github.io/cups/doc/man-cupsd.conf.html",
+          "gap": "Specifies Apache-like Location/Listen syntax without automated security policy enforcement or 2026 CVE gating."
+        },
+        {
+          "name": "Red Hat Security Advisory / CVE Database (CUPS)",
+          "url": "https://access.redhat.com/security/cve/cve-2026-34980",
+          "gap": "Tracks RPM package fixes but does not lint custom cupsd.conf Port/Allow/Browsing exposures in CI."
+        },
+        {
+          "name": "CIS Distribution Independent Linux Benchmark (CUPS)",
+          "url": "https://www.cisecurity.org/cis-benchmarks",
+          "gap": "Recommends disabling CUPS entirely rather than auditing active print servers with granular SARIF rules."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-107888 (CUPS vulnerability): https://www.sentinelone.com/vulnerability-database/cve-2026-107888/",
+        "CVE-2026-34980 (CUPS vulnerability): https://access.redhat.com/security/cve/cve-2026-34980",
+        "CVE-2026-27447 (CUPS vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-27447"
+      ],
+      "dir": "cups-cupsd-hardening-auditor--g52b--p09",
+      "path": "projects/cups-cupsd-hardening-auditor--g52b--p09",
+      "name": "CUPS cupsd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "wave-equation-2d-ripple-tank-studio--g52b--p10",
+      "slug": "wave-equation-2d-ripple-tank-studio--g52b--p10",
+      "batch_id": "20270102-g52b",
+      "slot": "P10",
+      "title": "2D Wave Equation Ripple Tank & Double-Slit Interference Studio (HiDPI Canvas + Python FDTD)",
+      "category": "A",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive 2D finite-difference time-domain (FDTD) acoustic/water wave ripple tank studio with double-slit diffraction, Mur absorbing boundaries, point/plane wave emitters, drawable barrier walls, and matched pure-Python solver with unit tests.",
+      "key_finding": "Maintains CFL-stable 2D wave propagation with real-time double-slit interference fringes on a cached HiDPI offscreen canvas (zero per-frame canvas allocations) and verified Python FDTD parity.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 added NaN/Inf/bool parameter guards in Python solver and eliminated per-frame offscreen canvas allocation in web/app.js; unittest and node --check pass. Live Chromium screenshot blocked by sandbox zygote.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + node --check PASS",
+      "references": [
+        {
+          "name": "Falstad 2D Ripple Tank Applet",
+          "url": "https://www.falstad.com/ripple/",
+          "gap": "Classic browser ripple tank; our studio pairs a modern zero-dependency HiDPI Canvas UI with an inspectable, unit-tested Python FDTD reference engine."
+        },
+        {
+          "name": "PhET Wave Interference Simulation",
+          "url": "https://phet.colorado.edu/en/simulations/wave-interference",
+          "gap": "Heavy framework bundle; our studio offers instant offline double-slit presets, interactive wall drawing, and CFL stability verification."
+        },
+        {
+          "name": "Taflove & Hagness — Computational Electrodynamics (FDTD)",
+          "url": "https://en.wikipedia.org/wiki/Finite-difference_time-domain_method",
+          "gap": "Textbook FDTD theory; our studio brings Mur absorbing boundaries and energy-decay checks into an interactive sandbox."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "wave-equation-2d-ripple-tank-studio--g52b--p10",
+      "path": "projects/wave-equation-2d-ripple-tank-studio--g52b--p10",
+      "name": "2D Wave Equation Ripple Tank & Double-Slit Interference Studio (HiDPI Canvas + Python FDTD)"
+    },
+    {
+      "id": "rush-hour-bfs-sliding-studio--g52b--p11",
+      "slug": "rush-hour-bfs-sliding-studio--g52b--p11",
+      "batch_id": "20270102-g52b",
+      "slot": "P11",
+      "title": "Rush Hour Sliding-Block Puzzle & Shortest-Path BFS Solver Studio (HiDPI Canvas + Python)",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive 6x6 Rush Hour sliding-block puzzle studio with drag/click vehicle movement, curated multi-difficulty levels, guaranteed minimum-move BFS optimal solver with step-by-step animated hints, and verified pure-Python BFS engine.",
+      "key_finding": "Solves classic 6x6 Rush Hour boards to exact minimum-move optimality via state-canonicalized BFS with interactive hint playback and full board-invariant validation.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 fixed missing target car 'X' StopIteration crash, duplicate vehicle ID rejection, and bool coordinate guards; unittest and node --check pass. Live Chromium screenshot blocked by sandbox zygote.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + node --check PASS",
+      "references": [
+        {
+          "name": "ThinkFun Rush Hour Official Game",
+          "url": "https://www.thinkfun.com/products/rush-hour/",
+          "gap": "Physical board game without an interactive optimal BFS hint engine or custom board validator."
+        },
+        {
+          "name": "Michael Fogleman — Rush Hour Database & Solver",
+          "url": "https://www.michaelfogleman.com/rush/",
+          "gap": "C++ solver study; our studio packages an interactive HiDPI browser playable board alongside a clean, tested Python BFS solver."
+        },
+        {
+          "name": "Hearn & Demaine (2005) — PSPACE-Completeness of Sliding-Block Puzzles",
+          "url": "https://erikdemaine.org/papers/NCL_TCS/",
+          "gap": "Establishes theoretical complexity; our studio provides concrete shortest-path state-space exploration on 6x6 instances."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "rush-hour-bfs-sliding-studio--g52b--p11",
+      "path": "projects/rush-hour-bfs-sliding-studio--g52b--p11",
+      "name": "Rush Hour Sliding-Block Puzzle & Shortest-Path BFS Solver Studio (HiDPI Canvas + Python)"
+    },
+    {
+      "id": "awale-oware-mancala-minimax-studio--g52b--p12",
+      "slug": "awale-oware-mancala-minimax-studio--g52b--p12",
+      "batch_id": "20270102-g52b",
+      "slot": "P12",
+      "title": "Awale / Oware Mancala Studio with Alpha-Beta Minimax AI & Grand-Slam Rule Engine",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive West African Awale/Oware Mancala studio enforcing authentic 12-pit sowing (skipping origin pit on >=12 seeds), 2-or-3-seed backward capture, anti-starvation feeding rule, grand-slam protection, and depth-configurable Alpha-Beta Minimax AI.",
+      "key_finding": "Enforces authentic Oware rules including grand-slam and mandatory opponent feeding, backed by an Alpha-Beta Minimax AI and strict state/depth validation.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 fixed best_move(depth<=0) RecursionError crash and added strict validation for scores, turn, and bool inputs; unittest and node --check pass. Live Chromium screenshot blocked by sandbox zygote.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + node --check PASS",
+      "references": [
+        {
+          "name": "Romein & Bal (2002) — Solving the Game of Awari",
+          "url": "https://www.cs.vu.nl/~bal/awari.html",
+          "gap": "Retrograde endgame database on supercomputers; our studio implements authentic interactive Oware play with lightweight Alpha-Beta search."
+        },
+        {
+          "name": "Board Game Arena — Oware",
+          "url": "https://boardgamearena.com/gamepanel?game=oware",
+          "gap": "Online multiplayer platform; our offline HiDPI studio includes inspectable grand-slam/feeding rules and local Minimax AI."
+        },
+        {
+          "name": "Wikipedia — Oware Official Rules",
+          "url": "https://en.wikipedia.org/wiki/Oware",
+          "gap": "Prose rule specification; our project translates every edge case (12+ seed skip, grand slam, starvation) into tested Python + JS engines."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "awale-oware-mancala-minimax-studio--g52b--p12",
+      "path": "projects/awale-oware-mancala-minimax-studio--g52b--p12",
+      "name": "Awale / Oware Mancala Studio with Alpha-Beta Minimax AI & Grand-Slam Rule Engine"
+    },
+    {
+      "id": "pentomino-exact-cover-dlx-studio--g52b--p13",
+      "slug": "pentomino-exact-cover-dlx-studio--g52b--p13",
+      "batch_id": "20270102-g52b",
+      "slot": "P13",
+      "title": "Pentomino Exact-Cover & Knuth Algorithm X / DLX Tiling Studio (HiDPI Canvas + Python)",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive 12-pentomino tiling studio supporting 6x10, 5x12, 4x15, and 3x20 rectangles (plus 8x8 with 2x2 center hole) solved via Knuth's Algorithm X / Dancing Links (MRV column selection) with live step/solution browsing and pure-Python exact-cover solver.",
+      "key_finding": "Enumerates valid 12-pentomino tilings across all four standard rectangles and 8x8-holed boards using exact-cover MRV backtracking with symmetry-breaking orientation canonicalization.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 added strict bool and <=0 dimension guards across board/solver APIs; unittest and node --check pass. Live Chromium screenshot blocked by sandbox zygote.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS + node --check PASS",
+      "references": [
+        {
+          "name": "Donald Knuth (2000) — Dancing Links (DLX)",
+          "url": "https://arxiv.org/abs/cs/0011047",
+          "gap": "Introduces Algorithm X / DLX; our studio pairs a tested exact-cover Python solver with a HiDPI interactive board visualizer."
+        },
+        {
+          "name": "Solomon Golomb — Polyominoes",
+          "url": "https://en.wikipedia.org/wiki/Pentomino",
+          "gap": "Mathematical catalog of the 12 free pentominoes; our studio lets users explore tilings across 6x10, 5x12, 4x15, 3x20, and 8x8-hole boards."
+        },
+        {
+          "name": "Gerard's Universal Polyomino Solver",
+          "url": "https://www.xs4all.nl/~gp/PolyominoSolver/Polyomino.html",
+          "gap": "Legacy desktop solver; our zero-dependency web + Python studio runs offline with clean API validation."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "pentomino-exact-cover-dlx-studio--g52b--p13",
+      "path": "projects/pentomino-exact-cover-dlx-studio--g52b--p13",
+      "name": "Pentomino Exact-Cover & Knuth Algorithm X / DLX Tiling Studio (HiDPI Canvas + Python)"
+    },
+    {
+      "id": "uuidv7-rfc9562-monotonic-engine--g52b--p14",
+      "slug": "uuidv7-rfc9562-monotonic-engine--g52b--p14",
+      "batch_id": "20270102-g52b",
+      "slot": "P14",
+      "title": "UUIDv7 (RFC 9562) Monotonic Sub-Millisecond Generator, Parser & Validator Engine",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency RFC 9562 UUIDv7 engine featuring 48-bit Unix millisecond timestamps, 12-bit monotonic `rand_a` counter with clock-regression & rollover handling, strict RFC 9562 version/variant parser, lexicographic sortability, and CLI.",
+      "key_finding": "Guarantees strict monotonic lexicographic ordering under sub-millisecond bursts and clock regression while enforcing 48-bit timestamp overflow protection and strict trailing-newline rejection.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 fixed 48-bit timestamp overflow on sequence rollover (which could corrupt UUID bit layout) and rejected trailing newlines in regex validation; unittest passes with 0 ResourceWarnings.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS",
+      "references": [
+        {
+          "name": "IETF RFC 9562 — Universally Unique IDentifiers (UUIDs)",
+          "url": "https://www.rfc-editor.org/rfc/rfc9562",
+          "gap": "Normative specification; our engine provides a clean pure-Python reference implementation with monotonic counter rollover and strict parser validation."
+        },
+        {
+          "name": "uuid6-python",
+          "url": "https://github.com/oittaa/uuid6-python",
+          "gap": "Third-party package; our zero-dependency engine adds explicit 48-bit overflow guards, deterministic clock injection for testing, and CLI inspection."
+        },
+        {
+          "name": "PostgreSQL 18 Native uuidv7()",
+          "url": "https://www.postgresql.org/docs/devel/functions-uuid.html",
+          "gap": "Database-side C function; our standalone Python engine brings monotonic RFC 9562 generation and validation to application/CLI pipelines."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "uuidv7-rfc9562-monotonic-engine--g52b--p14",
+      "path": "projects/uuidv7-rfc9562-monotonic-engine--g52b--p14",
+      "name": "UUIDv7 (RFC 9562) Monotonic Sub-Millisecond Generator, Parser & Validator Engine"
+    },
+    {
+      "id": "gap-buffer-text-editor-engine--g52b--p15",
+      "slug": "gap-buffer-text-editor-engine--g52b--p15",
+      "batch_id": "20270102-g52b",
+      "slot": "P15",
+      "title": "Gap Buffer Text Editor Core Engine with Line-Index & Undo/Redo Transaction Log",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency pure-Python Gap Buffer text editor data structure with O(1) amortized local insert/delete, dynamic gap growth/compaction, cursor movement, line/column lookup, and full atomic undo/redo transaction stack.",
+      "key_finding": "Delivers O(1) amortized local cursor edits with deterministic undo/redo round-trip fidelity and strict type/bounds validation across arbitrary Unicode text.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 added strict bool and non-str input guards across insert/move/delete APIs; unittest passes with 0 ResourceWarnings.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS",
+      "references": [
+        {
+          "name": "GNU Emacs Gap Buffer Implementation (insdel.c)",
+          "url": "https://www.gnu.org/software/emacs/manual/html_node/elisp/Buffer-Gap.html",
+          "gap": "Classic C editor core; our Python engine pairs gap-buffer internals with an explicit undo/redo transaction stack and unit-tested invariants."
+        },
+        {
+          "name": "VS Code Piece Tree Text Buffer",
+          "url": "https://code.visualstudio.com/blogs/2018/03/23/text-buffer-reimplementation",
+          "gap": "Complex red-black piece table for multi-MB files; our gap buffer targets transparent, educational O(1) local editing with minimal footprint."
+        },
+        {
+          "name": "Xi Editor Rope Science",
+          "url": "https://xi-editor.io/docs/rope_science_00.html",
+          "gap": "B-tree rope architecture; our engine provides a clean gap-buffer baseline with full undo/redo semantics."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "gap-buffer-text-editor-engine--g52b--p15",
+      "path": "projects/gap-buffer-text-editor-engine--g52b--p15",
+      "name": "Gap Buffer Text Editor Core Engine with Line-Index & Undo/Redo Transaction Log"
+    },
+    {
+      "id": "semver-2-0-range-resolver-engine--g52b--p16",
+      "slug": "semver-2-0-range-resolver-engine--g52b--p16",
+      "batch_id": "20270102-g52b",
+      "slot": "P16",
+      "title": "SemVer 2.0.0 Parser, Precedence Engine & NPM-Style Range Resolver",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency SemVer 2.0.0 parser, precedence comparator, and NPM-style range resolver supporting caret (`^`), tilde (`~`), hyphen (`A - B`), wildcard (`*`, `1.x`, `1.2.*`), comparator sets, OR (`||`), prerelease isolation, and max-satisfying resolution.",
+      "key_finding": "Satisfies SemVer 2.0.0 precedence and Python eq/hash contracts (ignoring build metadata in both) while supporting full caret, tilde, hyphen, wildcard, and prerelease range resolution.",
+      "review_summary": "Audited by R5 Studios & Systems QA. V2 fixed __eq__ vs __hash__ contract violation on build metadata, added hyphen and wildcard range support, empty-range rejection, cross-tuple prerelease guard in >=, and strict \\Z newline rejection; unittest passes.",
+      "tests_passed": "unittest (-W error::ResourceWarning) PASS",
+      "references": [
+        {
+          "name": "Semantic Versioning 2.0.0 Specification",
+          "url": "https://semver.org/",
+          "gap": "Defines version grammar and precedence; our engine implements full range resolution (`^`, `~`, hyphen, wildcard, `||`) on top of strict SemVer 2.0.0."
+        },
+        {
+          "name": "node-semver (npm/node-semver)",
+          "url": "https://github.com/npm/node-semver",
+          "gap": "JavaScript reference resolver; our zero-dependency Python engine brings NPM-style range syntax with strict Python hash/equality semantics."
+        },
+        {
+          "name": "Python packaging.version (PEP 440)",
+          "url": "https://packaging.pypa.io/en/stable/version.html",
+          "gap": "Implements PEP 440 rather than strict SemVer 2.0.0 + NPM caret/tilde/hyphen ranges."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "semver-2-0-range-resolver-engine--g52b--p16",
+      "path": "projects/semver-2-0-range-resolver-engine--g52b--p16",
+      "name": "SemVer 2.0.0 Parser, Precedence Engine & NPM-Style Range Resolver"
     }
   ]
 }
