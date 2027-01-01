@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trisectrix of Longchamps (1888) 朗尚三等分角线三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trisectrix of Longchamps (1888) 朗尚三等分角线三次曲线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = a / cos(3θ) ⇔ 隐式三次方程 x(x² − 3y²) = a(x² + y²)（含 3 条渐近线与孤立点 (0,0)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 12)">标准 a=1.0</button>
+      <button onclick="setPreset(1.4, 20)">宽距 a=1.4</button>
+      <button onclick="setPreset(0.7, -15)">紧凑 a=0.7</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.4" max="1.8" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">12</span></label>
+      <input id="st" type="range" min="-24" max="24" step="1" value="12">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact polar r(theta) = a / cos(3*theta), implicit cubic F(x,y;a) = x(x^2 - 3y^2) - a(x^2 + y^2) = 0
+function longchampsPolar(theta, a) {
+  const c3 = Math.cos(3 * theta);
+  if (Math.abs(c3) < 1e-6) return null;
+  const r = a / c3;
+  return { r, x: r * Math.cos(theta), y: r * Math.sin(theta) };
+}
+
+function implicitF(x, y, a) {
+  return x * (x * x - 3 * y * y) - a * (x * x + y * y);
+}
+
+// Exact analytical polar curvature kappa = |r^2 + 2 r'^2 - r r''| / (r^2 + r'^2)^(3/2)
+function analyticalCurvature(theta, a) {
+  const c3 = Math.cos(3 * theta), s3 = Math.sin(3 * theta);
+  if (Math.abs(c3) < 1e-6) return 0;
+  const r = a / c3;
+  const dr = 3 * a * s3 / (c3 * c3);
+  const d2r = 9 * a * (1 + s3 * s3) / (c3 * c3 * c3);
+  const num = Math.abs(r * r + 2 * dr * dr - r * d2r);
+  const den = Math.pow(r * r + dr * dr, 1.5);
+  return num / den;
+}
+
+function numericCurvature(theta, a) {
+  const h = 1e-5;
+  const p0 = longchampsPolar(theta - h, a), p1 = longchampsPolar(theta, a), p2 = longchampsPolar(theta + h, a);
+  if (!p0 || !p1 || !p2) return 0;
+  const dx = (p2.x - p0.x) / (2 * h), dy = (p2.y - p0.y) / (2 * h);
+  const ddx = (p2.x - 2 * p1.x + p0.x) / (h * h), ddy = (p2.y - 2 * p1.y + p0.y) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 92, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot 3 symmetric branches over theta in (-pi/2, pi/2) avoiding cos(3*theta)=0
+  // Draw the 3 exact asymptotes (x*cos(phi) + y*sin(phi) = -a/3 for phi = 0, ±2pi/3)
+  ctx.save();
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.1; ctx.setLineDash([5, 5]);
+  for (const phi of [0, (2 * Math.PI) / 3, -(2 * Math.PI) / 3]) {
+    const nx = Math.cos(phi), ny = Math.sin(phi);
+    const tx = -ny, ty = nx;
+    const x0 = (-a / 3) * nx, y0 = (-a / 3) * ny;
+    const [p1x, p1y] = toPx(x0 - 8 * tx, y0 - 8 * ty);
+    const [p2x, p2y] = toPx(x0 + 8 * tx, y0 + 8 * ty);
+    ctx.beginPath(); ctx.moveTo(p1x, p1y); ctx.lineTo(p2x, p2y); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  const intervals = [[-Math.PI/2 + 0.04, -Math.PI/6 - 0.04], [-Math.PI/6 + 0.04, Math.PI/6 - 0.04], [Math.PI/6 + 0.04, Math.PI/2 - 0.04]];
+  for (const [lo, hi] of intervals) {
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 360; i++) {
+      const ang = lo + (hi - lo) * i / 360;
+      const pt = longchampsPolar(ang, a);
+      if (!pt || Math.hypot(pt.x, pt.y) > 4.2) { started = false; continue; }
+      const [px, py] = toPx(pt.x, pt.y);
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // Mark isolated acnode (0,0) in gold
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx, cy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  const pr = longchampsPolar(th, a);
+  if (pr) {
+    const [px, py] = toPx(pr.x, pr.y);
+    ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const res = Math.abs(implicitF(pr.x, pr.y, a));
+    const ka = analyticalCurvature(th, a), kn = numericCurvature(th, a);
+    met.textContent = `参数 a = ${a.toFixed(2)}, θ = ${deg}°
+(x, y) = (${pr.x.toFixed(4)}, ${pr.y.toFixed(4)})
+|F(x,y)| = ${res.toExponential(2)}
+解析曲率 κ = ${ka.toFixed(6)}
+数值曲率 κ = ${kn.toFixed(6)}
+曲率偏差 |Δκ| = ${Math.abs(ka - kn).toExponential(2)}`;
+  }
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

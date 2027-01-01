@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bimaru 4×4 战舰单人逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  table { border-collapse: collapse; background: #1e293b; padding: 10px; border-radius: 10px; }
+  td { width: 58px; height: 58px; text-align: center; border: 1px solid #475569; font-weight: 700; cursor: pointer; user-select: none; }
+  td.hdr { background: #0f172a; color: #fbbf24; cursor: default; border-color: #1e293b; }
+  td.ship { background: #10b981; color: #022c22; }
+  td.clue { background: #059669; color: #ecfdf5; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { font-family: ui-monospace, monospace; font-size: 0.86rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Bimaru (Battleship Solitaire) 4×4 战舰单人逻辑谜题实验室</h1>
+<div class="sub">舰队配置：[3 格巡洋舰 ×1, 2 格驱逐舰 ×1, 1 格潜艇 ×1]（共 6 格），舰船不可正交或对角相邻，两关经 2¹⁶ 全空间穷举唯一解</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 BM-1</button>
+  <button onclick="loadPuzzle(1)">关卡 BM-2</button>
+  <button onclick="checkBoard()">校验解答</button>
+</div>
+<table id="tbl"></table>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  { name: "BM-1", rows: [3, 1, 2, 0], cols: [3, 0, 2, 1], clues: [[0, 0, 1]] },
+  { name: "BM-2", rows: [3, 0, 3, 0], cols: [2, 2, 1, 1], clues: [[0, 3, 1]] },
+];
+let cur = 0, grid = [];
+function isClue(pz, r, c) { return pz.clues.some(([cr, cc]) => cr === r && cc === c); }
+function loadPuzzle(idx) {
+  cur = idx; const pz = PUZZLES[idx];
+  grid = Array.from({ length: 4 }, () => Array(4).fill(0));
+  for (const [r, c, v] of pz.clues) grid[r][c] = v;
+  render();
+  document.getElementById("msg").textContent = `已加载 ${pz.name}（点击方格切换舰船/水域）`;
+}
+function render() {
+  const pz = PUZZLES[cur], tbl = document.getElementById("tbl");
+  tbl.innerHTML = "";
+  const tr0 = document.createElement("tr");
+  tr0.innerHTML = '<td class="hdr"></td>' + pz.cols.map(v => `<td class="hdr">${v}</td>`).join("");
+  tbl.appendChild(tr0);
+  for (let r = 0; r < 4; r++) {
+    const tr = document.createElement("tr");
+    const th = document.createElement("td"); th.className = "hdr"; th.textContent = pz.rows[r]; tr.appendChild(th);
+    for (let c = 0; c < 4; c++) {
+      const td = document.createElement("td");
+      const cl = isClue(pz, r, c);
+      td.className = cl ? "clue" : (grid[r][c] ? "ship" : "");
+      td.textContent = grid[r][c] ? "■" : "";
+      if (!cl) td.onclick = () => { grid[r][c] ^= 1; render(); };
+      tr.appendChild(td);
+    }
+    tbl.appendChild(tr);
+  }
+}
+function checkBimaru(g, pz) {
+  for (let r = 0; r < 4; r++) if (g[r].reduce((a, b) => a + b, 0) !== pz.rows[r]) return `第 ${r+1} 行舰船格数不符`;
+  for (let c = 0; c < 4; c++) if (g.reduce((a, row) => a + row[c], 0) !== pz.cols[c]) return `第 ${c+1} 列舰船格数不符`;
+  const vis = Array.from({ length: 4 }, () => Array(4).fill(false)), ships = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (g[r][c] && !vis[r][c]) {
+    const comp = [], st = [[r, c]]; vis[r][c] = true;
+    while (st.length) {
+      const [cr, cc] = st.pop(); comp.push([cr, cc]);
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = cr + dr, nc = cc + dc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && g[nr][nc] && !vis[nr][nc]) { vis[nr][nc] = true; st.push([nr, nc]); }
+      }
+    }
+    const rs = new Set(comp.map(x => x[0])), cs = new Set(comp.map(x => x[1]));
+    if (rs.size > 1 && cs.size > 1) return "存在对角相邻或折线违规舰船";
+    ships.push(comp.length);
+  }
+  ships.sort((a, b) => b - a);
+  if (JSON.stringify(ships) !== "[3,2,1]") return `舰队应为 [3,2,1]，当前为 ${JSON.stringify(ships)}`;
+  return "OK";
+}
+function checkBoard() {
+  const res = checkBimaru(grid, PUZZLES[cur]);
+  document.getElementById("msg").textContent = res === "OK" ? `✓ ${PUZZLES[cur].name} 解答完全正确（唯一解）！` : `✗ ${res}`;
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>

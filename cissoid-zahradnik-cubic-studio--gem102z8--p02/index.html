@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cissoid of Zahradník (1874) 扎赫拉德尼克蔓叶三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Cissoid of Zahradník (1874) 扎赫拉德尼克蔓叶三次曲线交互工作室</h1>
+<div class="sub">隐式三次方程：y²(a − x) = x²(x − b)，有理参数化 x(t) = (b + a·t²)/(1 + t²), y(t) = t·x(t)（渐近线 x = a）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.0, -1.0, 0.7)">自交环 b = −1.0</button>
+      <button onclick="setPreset(2.0, 0.0, 0.9)">尖点(狄奥克勒斯) b = 0</button>
+      <button onclick="setPreset(2.0, 0.8, 1.1)">孤立点 b = +0.8</button>
+    </div>
+    <div><label>渐近线 a <span id="va">2.00</span></label><input id="sa" type="range" min="1.0" max="3.0" step="0.1" value="2.0"></div>
+    <div><label>形态参数 b <span id="vb">-1.00</span></label><input id="sb" type="range" min="-1.8" max="1.5" step="0.1" value="-1.0"></div>
+    <div><label>探针参数 t <span id="vt">0.70</span></label><input id="st" type="range" min="-2.2" max="2.2" step="0.05" value="0.7"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function zahradnikPt(t, a, b) {
+  const x = (b + a * t * t) / (1 + t * t);
+  const y = t * x;
+  return { x, y };
+}
+function implicitF(x, y, a, b) {
+  return y * y * (a - x) - x * x * (x - b);
+}
+// Exact analytical loop area when b < 0: 2 * int_{b}^{0} |x| sqrt((x-b)/(a-x)) dx via Simpson
+function loopAreaSimpson(a, b, N = 1200) {
+  if (b >= 0) return 0;
+  // Substitute x = b * cos^2(u), u in [0, pi/2] to remove endpoint square-root singularity at x=b
+  const h = (Math.PI / 2) / N;
+  const f = (u) => {
+    const c = Math.cos(u), s = Math.sin(u);
+    const x = b * c * c;
+    const dx_du = -2 * b * c * s; // > 0 since b < 0
+    return Math.abs(x) * Math.sqrt((x - b) / (a - x)) * dx_du;
+  };
+  let sum = f(0) + f(Math.PI / 2);
+  for (let i = 1; i < N; i++) sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return 2 * sum * h / 3;
+}
+function paramCurvature(t, a, b) {
+  const d = 1 + t * t;
+  const dx = 2 * (a - b) * t / (d * d);
+  const ddx = 2 * (a - b) * (1 - 3 * t * t) / (d * d * d);
+  const x = (b + a * t * t) / d;
+  const dy = x + t * dx;
+  const ddy = 2 * dx + t * ddx;
+  const s2 = dx * dx + dy * dy; if (s2 < 1e-18) return Infinity; return Math.abs(dx * ddy - dy * ddx) / Math.pow(s2, 1.5);
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, b, t) { sa.value = a; sb.value = b; st.value = t; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = Math.min(parseFloat(sb.value), a - 0.2), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 110, cx = W * 0.42, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  // Asymptote x = a
+  const [ax] = toPx(a, 0);
+  ctx.strokeStyle = '#64748b'; ctx.setLineDash([5, 5]);
+  ctx.beginPath(); ctx.moveTo(ax, 0); ctx.lineTo(ax, H); ctx.stroke(); ctx.setLineDash([]);
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i <= 800; i++) {
+    const t = -4.5 + 9.0 * i / 800;
+    const pt = zahradnikPt(t, a, b);
+    if (Math.abs(pt.y) > 3.2) { started = false; continue; }
+    const [px, py] = toPx(pt.x, pt.y);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const pr = zahradnikPt(t0, a, b);
+  const [px, py] = toPx(pr.x, pr.y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+  const res = Math.abs(implicitF(pr.x, pr.y, a, b));
+  const kap = paramCurvature(t0, a, b);
+  const area = loopAreaSimpson(a, b);
+  const morph = b < 0 ? '自交环 (Node at origin)' : (Math.abs(b) < 1e-9 ? '尖点 (Cusp at origin)' : '孤立点 (Acnode at origin)');
+  met.textContent = `形态: ${morph}
+探针 (x, y) = (${pr.x.toFixed(4)}, ${pr.y.toFixed(4)})
+|F(x,y)| = ${res.toExponential(2)}
+解析曲率 κ = ${kap.toFixed(6)}
+闭环面积 (b<0): ${area.toFixed(6)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
