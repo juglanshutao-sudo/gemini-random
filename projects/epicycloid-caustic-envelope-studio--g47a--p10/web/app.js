@@ -6,6 +6,7 @@ const mSlider = document.getElementById("mSlider");
 const statsEl = document.getElementById("stats");
 let anim = true;
 let phase = 0;
+let rafId = null;
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -13,9 +14,10 @@ function resize() {
   cv.width = Math.max(300, Math.floor(rect.width * dpr));
   cv.height = Math.max(300, Math.floor(rect.height * dpr));
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  renderFrame();
 }
 
-function draw() {
+function renderFrame() {
   const rect = cv.getBoundingClientRect();
   const w = rect.width, h = rect.height;
   const cx = w / 2, cy = h / 2;
@@ -31,7 +33,6 @@ function draw() {
   const r = maxR / (k + 2);
   const R = k * r;
 
-  // Caustic chord envelope inside outer mirror circle
   ctx.strokeStyle = "rgba(251, 191, 36, 0.28)";
   ctx.lineWidth = 1;
   for (let i = 0; i < rays; i++) {
@@ -43,18 +44,14 @@ function draw() {
     ctx.stroke();
   }
 
-  // Fixed inner circle
   ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
   ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R, 0, 2 * Math.PI);
-  ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 2 * Math.PI); ctx.stroke();
 
-  // Epicycloid trace
   ctx.strokeStyle = "#38bdf8";
   ctx.lineWidth = 2.4;
   ctx.beginPath();
-  const steps = 600;
+  const steps = 720;
   for (let i = 0; i <= steps; i++) {
     const t = (2 * Math.PI * i) / steps;
     const x = cx + (R + r) * Math.cos(t) - r * Math.cos(((R + r) / r) * t);
@@ -63,7 +60,6 @@ function draw() {
   }
   ctx.stroke();
 
-  // Rolling circle + tracing point
   const rcX = cx + (R + r) * Math.cos(phase);
   const rcY = cy + (R + r) * Math.sin(phase);
   const ptX = rcX - r * Math.cos(((R + r) / r) * phase);
@@ -76,16 +72,23 @@ function draw() {
   const arcLen = 8 * (k + 1);
   const area = Math.PI * (k + 1) * (k + 2);
   statsEl.textContent = `Cusps k=${k} | Arc Length = ${arcLen.toFixed(2)}*r\nArea = ${area.toFixed(2)}*r^2 | Envelope m=${mult.toFixed(1)}`;
-  if (anim) phase = (phase + 0.015) % (2 * Math.PI);
-  requestAnimationFrame(draw);
 }
 
+function tick() {
+  if (!anim) { rafId = null; return; }
+  phase = (phase + 0.015) % (2 * Math.PI);
+  renderFrame();
+  rafId = requestAnimationFrame(tick);
+}
+
+[kSlider, raySlider, mSlider].forEach((el) => el.addEventListener("input", renderFrame));
 document.getElementById("toggleAnim").addEventListener("click", (e) => {
   anim = !anim;
   e.target.textContent = anim ? "Pause Rolling" : "Resume Rolling";
+  if (anim && rafId === null) rafId = requestAnimationFrame(tick);
 });
-document.getElementById("presetNephroid").addEventListener("click", () => { kSlider.value = "2"; mSlider.value = "3"; });
-document.getElementById("presetCardioid").addEventListener("click", () => { kSlider.value = "1"; mSlider.value = "2"; });
+document.getElementById("presetNephroid").addEventListener("click", () => { kSlider.value = "2"; mSlider.value = "3"; renderFrame(); });
+document.getElementById("presetCardioid").addEventListener("click", () => { kSlider.value = "1"; mSlider.value = "2"; renderFrame(); });
 window.addEventListener("resize", resize);
 resize();
-requestAnimationFrame(draw);
+rafId = requestAnimationFrame(tick);

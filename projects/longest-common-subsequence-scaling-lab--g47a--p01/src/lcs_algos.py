@@ -1,10 +1,10 @@
-"""Longest Common Subsequence (LCS) algorithm suite for scaling benchmarks.
+"""Longest Common Subsequence (LCS) algorithm suite for scaling benchmarks (V2).
 
-Implements four exact LCS algorithms:
-1. Classic 2D DP (full table + backtracking)
-2. Hirschberg Linear-Space Divide-and-Conquer (exact sequence reconstruction)
-3. Hunt-Szymanski Sparse-Match (bisect LIS over reversed match lists)
-4. Myers / Allison-Dix Bit-Parallel LCS (arbitrary-precision Python int bitmask)
+Implements exact LCS algorithms across both full-reconstruction and length-only tracks:
+1. Classic 2D DP (full reconstruction) + 2-Row DP (length-only, O(min(n,m)) space)
+2. Hirschberg Linear-Space Divide-and-Conquer (swaps to guarantee O(min(n,m)) space)
+3. Hunt-Szymanski Sparse-Match (O((r+n) log n); note O(n^2) memory on dense small alphabets)
+4. Allison-Dix / Hyyro Bit-Parallel LCS (length-only, O(n * ceil(m/w)) bitmask)
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Dict, List, Tuple
 
 
 def lcs_dp_2d(a: str, b: str) -> Tuple[int, str]:
-    """Classic O(n*m) bottom-up 2D dynamic programming with reconstruction."""
+    """Classic O(n*m) bottom-up 2D DP with full sequence reconstruction."""
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0, ""
@@ -30,7 +30,6 @@ def lcs_dp_2d(a: str, b: str) -> Tuple[int, str]:
                 v1 = prev[j]
                 v2 = row[j - 1]
                 row[j] = v1 if v1 >= v2 else v2
-    # Backtrack
     out: List[str] = []
     i, j = n, m
     while i > 0 and j > 0:
@@ -63,8 +62,23 @@ def _lcs_row(a: str, b: str) -> List[int]:
     return prev
 
 
+def lcs_dp_2row_len(a: str, b: str) -> int:
+    """Length-only 2-row DP using O(min(n, m)) auxiliary space."""
+    if not a or not b:
+        return 0
+    if len(a) < len(b):
+        a, b = b, a
+    return _lcs_row(a, b)[-1]
+
+
 def lcs_hirschberg(a: str, b: str) -> Tuple[int, str]:
-    """Hirschberg O(n*m) time, O(min(n,m)) space divide-and-conquer LCS."""
+    """Hirschberg O(n*m) time, O(min(n,m)) space divide-and-conquer LCS.
+
+    Swaps inputs if len(a) < len(b) so the shorter string always bounds DP row width.
+    """
+    if len(a) < len(b):
+        a, b = b, a
+
     def solve(x: str, y: str) -> str:
         nx, ny = len(x), len(y)
         if nx == 0 or ny == 0:
@@ -90,7 +104,10 @@ def lcs_hirschberg(a: str, b: str) -> Tuple[int, str]:
 
 
 def lcs_hunt_szymanski(a: str, b: str) -> Tuple[int, str]:
-    """Hunt-Szymanski O((r + n) log n) sparse-match LCS with reconstruction."""
+    """Hunt-Szymanski O((r + n) log n) sparse-match LCS with reconstruction.
+
+    Optimal when match count r << n*m (large alphabets); uses O(r) memory on dense matches.
+    """
     if not a or not b:
         return 0, ""
     positions: Dict[str, List[int]] = defaultdict(list)
@@ -98,7 +115,6 @@ def lcs_hunt_szymanski(a: str, b: str) -> Tuple[int, str]:
         positions[b[idx]].append(idx)
 
     tails: List[int] = []
-    # For reconstruction: store (b_index, prev_node_index)
     nodes: List[Tuple[int, int]] = []
     tail_nodes: List[int] = []
 
@@ -131,10 +147,7 @@ def lcs_hunt_szymanski(a: str, b: str) -> Tuple[int, str]:
 
 
 def lcs_bit_parallel_len(a: str, b: str) -> int:
-    """Allison-Dix / Hyyrö bit-parallel LCS length using Python big-int bitmasks.
-
-    Runs in O(len(b) * ceil(len(a)/w)) word operations.
-    """
+    """Allison-Dix / Hyyro bit-parallel LCS length using Python big-int bitmasks."""
     if not a or not b:
         return 0
     if len(a) > len(b):
@@ -146,12 +159,11 @@ def lcs_bit_parallel_len(a: str, b: str) -> int:
         char_masks[ch] = char_masks.get(ch, 0) | bit
         bit <<= 1
     full_mask = (1 << n) - 1
-    S = full_mask  # S stores 0 at positions where DP increases by 1
+    S = full_mask
     for ch in b:
         pm = char_masks.get(ch, 0)
         u = S & pm
         S = ((S + u) | (S - u)) & full_mask
-    # Number of 0 bits in S within n bits equals LCS length
     return n - S.bit_count()
 
 

@@ -1,13 +1,10 @@
-"""Graph Bridges & Articulation Points algorithm suite (P03).
+"""Graph Bridges & Articulation Points algorithm suite (P03 V2).
 
-Implements four exact undirected simple-graph algorithms:
-1. Tarjan Recursive Lowlink DFS (O(V + E))
-2. Tarjan Iterative Explicit-Stack Lowlink DFS (O(V + E), recursion-limit immune)
-3. Schmidt's Chain Decomposition (2013, O(V + E) DFS spanning tree + chain cover)
-4. Naive Edge-Removal BFS (O(E * (V + E)) reference baseline)
+Assumes undirected simple graphs (no parallel edges).
 """
 from __future__ import annotations
 
+import sys
 from collections import deque
 from typing import List, Set, Tuple
 
@@ -19,6 +16,10 @@ def _norm_edge(u: int, v: int) -> Edge:
 
 
 def tarjan_recursive(n: int, adj: List[List[int]]) -> Tuple[Set[int], Set[Edge]]:
+    if n >= sys.getrecursionlimit() - 50:
+        raise RecursionError(
+            f"Graph size n={n} approaches Python recursion limit ({sys.getrecursionlimit()}); use tarjan_iterative."
+        )
     disc = [-1] * n
     low = [0] * n
     timer = 0
@@ -133,7 +134,6 @@ def schmidt_chain_bridges(n: int, adj: List[List[int]]) -> Set[Edge]:
                     tree_edges.append(_norm_edge(u, v))
                     stack.append((v, 0))
                 elif disc[v] < disc[u]:
-                    # Back-edge from descendant u to ancestor v: orient away from root (v -> u)
                     back_from[v].append(u)
             else:
                 stack.pop()
@@ -149,15 +149,11 @@ def schmidt_chain_bridges(n: int, adj: List[List[int]]) -> Set[Edge]:
                 p = parent[cur]
                 covered_tree_edges.add(_norm_edge(cur, p))
                 cur = p
-            if cur != v:
-                # Hit already visited chain node; no need to walk further
-                pass
 
     return {e for e in tree_edges if e not in covered_tree_edges}
 
 
 def naive_edge_removal_bridges(n: int, adj: List[List[int]]) -> Set[Edge]:
-    """O(E * (V + E)) baseline: test each edge removal via BFS reachability."""
     edges: Set[Edge] = set()
     for u in range(n):
         for v in adj[u]:

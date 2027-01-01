@@ -15,13 +15,13 @@ class TestCartesianRMQ(unittest.TestCase):
                 idx = ct.rmq_index(l, r)
                 self.assertEqual(arr[idx], min(arr[l:r + 1]))
 
-    def test_monotone_large_array_and_bounds(self):
-        arr = list(range(2000, 0, -1))
-        ct = CartesianTreeRMQ(arr)
+    def test_r5_nan_and_euler_tamper_detection(self):
+        with self.assertRaises(ValueError):
+            CartesianTreeRMQ([1.0, float("nan"), 2.0])
+        ct = CartesianTreeRMQ([5, 2, 8, 1, 9])
         self.assertTrue(ct.verify_invariants())
-        self.assertEqual(ct.rmq_value(10, 1500), arr[1500])
-        with self.assertRaises(IndexError):
-            ct.rmq_index(5, 3)
+        ct.euler[0] = 0  # tamper with Euler root
+        self.assertFalse(ct.verify_invariants())
 
 
 if __name__ == "__main__":

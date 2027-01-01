@@ -3,7 +3,7 @@ const ctx = cv.getContext("2d");
 const statsEl = document.getElementById("stats");
 const depthSlider = document.getElementById("depthSlider");
 let pits = [4,4,4,4,4,4,0, 4,4,4,4,4,4,0];
-let turn = 0, over = false;
+let turn = 0, over = false, aiTimer = null;
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -50,7 +50,8 @@ function stepState(pIn, t, pit) {
 }
 
 function minimax(p, t, d, a, b, me) {
-  if (d === 0 || isTerm(p)) return (me === 0 ? p[6] - p[13] : p[13] - p[6]);
+  if (isTerm(p)) return (me === 0 ? p[6] - p[13] : p[13] - p[6]) * 100;
+  if (d === 0) return (me === 0 ? p[6] - p[13] : p[13] - p[6]);
   const moves = legal(p, t);
   if (t === me) {
     let v = -1e9;
@@ -60,15 +61,19 @@ function minimax(p, t, d, a, b, me) {
       a = Math.max(a, v); if (a >= b) break;
     }
     return v;
-  } else {
-    let v = 1e9;
-    for (const m of moves) {
-      const nxt = stepState(p, t, m);
-      v = Math.min(v, minimax(nxt.pits, nxt.turn, d - 1, a, b, me));
-      b = Math.min(b, v); if (a >= b) break;
-    }
-    return v;
   }
+  let v = 1e9;
+  for (const m of moves) {
+    const nxt = stepState(p, t, m);
+    v = Math.min(v, minimax(nxt.pits, nxt.turn, d - 1, a, b, me));
+    b = Math.min(b, v); if (a >= b) break;
+  }
+  return v;
+}
+
+function scheduleAi() {
+  if (aiTimer !== null || over || turn !== 1) return;
+  aiTimer = setTimeout(() => { aiTimer = null; aiMove(); }, 220);
 }
 
 function aiMove() {
@@ -94,7 +99,7 @@ function applyPit(pit) {
     statsEl.textContent = `${turn === 0 ? "Your turn" : "AI turn"} | Score You ${pits[6]} : ${pits[13]} AI`;
   }
   draw();
-  if (!over && turn === 1) setTimeout(aiMove, 220);
+  if (!over && turn === 1) scheduleAi();
 }
 
 function draw() {
@@ -106,7 +111,6 @@ function draw() {
   ctx.fillStyle = "#451a03";
   ctx.fillRect(ox, oy, bw, bh);
   const colW = bw / 8;
-  // Stores: AI (13) left, You (6) right
   ctx.fillStyle = "#78350f";
   ctx.fillRect(ox + 10, oy + 14, colW - 20, bh - 28);
   ctx.fillRect(ox + 7 * colW + 10, oy + 14, colW - 20, bh - 28);
@@ -115,11 +119,9 @@ function draw() {
   ctx.fillText(String(pits[6]), ox + 7.5 * colW, oy + bh / 2 + 7);
   for (let i = 0; i < 6; i++) {
     const cx = ox + (i + 1.5) * colW;
-    // Top AI pit (12 - i)
     ctx.fillStyle = "#92400e";
     ctx.beginPath(); ctx.arc(cx, oy + bh * 0.28, colW * 0.34, 0, 2 * Math.PI); ctx.fill();
     ctx.fillStyle = "#fef3c7"; ctx.fillText(String(pits[12 - i]), cx, oy + bh * 0.28 + 7);
-    // Bottom You pit (i)
     ctx.fillStyle = turn === 0 && pits[i] > 0 ? "#b45309" : "#78350f";
     ctx.beginPath(); ctx.arc(cx, oy + bh * 0.72, colW * 0.34, 0, 2 * Math.PI); ctx.fill();
     ctx.fillStyle = "#fef3c7"; ctx.fillText(String(pits[i]), cx, oy + bh * 0.72 + 7);
@@ -127,15 +129,19 @@ function draw() {
 }
 
 cv.addEventListener("click", (e) => {
-  if (over || turn !== 0) return;
+  if (over || turn !== 0 || aiTimer !== null) return;
   const r = cv.getBoundingClientRect();
   const bw = r.width * 0.9, ox = (r.width - bw) / 2, colW = bw / 8;
   const idx = Math.floor((e.clientX - r.left - ox) / colW) - 1;
   if (idx >= 0 && idx < 6 && pits[idx] > 0) applyPit(idx);
 });
 depthSlider.addEventListener("input", () => { document.getElementById("dVal").textContent = depthSlider.value; });
-document.getElementById("aiBtn").addEventListener("click", aiMove);
+document.getElementById("aiBtn").addEventListener("click", () => {
+  if (over || aiTimer !== null) return;
+  aiMove();
+});
 document.getElementById("resetBtn").addEventListener("click", () => {
+  if (aiTimer !== null) { clearTimeout(aiTimer); aiTimer = null; }
   pits = [4,4,4,4,4,4,0, 4,4,4,4,4,4,0]; turn = 0; over = false;
   statsEl.textContent = "Bottom row (You) to play. Click pit 1-6."; draw();
 });

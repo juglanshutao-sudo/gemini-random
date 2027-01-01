@@ -1,19 +1,32 @@
-"""Linear-Time Cartesian Tree & Euler-Tour Sparse-Table O(1) RMQ Engine (P16)."""
+"""Linear-Time Cartesian Tree & Euler-Tour Sparse-Table O(1) RMQ Engine (P16 V2)."""
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+import math
+from typing import List, Tuple, Union
+
+Num = Union[int, float]
 
 
 class CartesianTreeRMQ:
-    """Builds a min-Cartesian tree in O(n) via monotone stack and answers O(1) RMQ via Euler-LCA."""
-
-    def __init__(self, arr: List[int]) -> None:
-        self.arr: List[int] = list(arr)
+    def __init__(self, arr: List[Num]) -> None:
+        cleaned: List[Num] = []
+        for x in arr:
+            if isinstance(x, bool) or not isinstance(x, (int, float)):
+                raise TypeError("Array elements must be int or finite float (not bool)")
+            if isinstance(x, float) and not math.isfinite(x):
+                raise ValueError("Array elements must be finite (no NaN/Inf)")
+            cleaned.append(x)
+        self.arr: List[Num] = cleaned
         n = len(self.arr)
         self.left: List[int] = [-1] * n
         self.right: List[int] = [-1] * n
         self.parent: List[int] = [-1] * n
         self.root: int = -1
+        self.euler: List[int] = []
+        self.depth: List[int] = []
+        self.first: List[int] = [-1] * n
+        self.log2: List[int] = []
+        self.st: List[List[int]] = []
         if n > 0:
             self._build_cartesian_tree()
             self._build_euler_sparse_table()
@@ -35,12 +48,7 @@ class CartesianTreeRMQ:
 
     def _build_euler_sparse_table(self) -> None:
         n = len(self.arr)
-        self.euler: List[int] = []
-        self.depth: List[int] = []
-        self.first: List[int] = [-1] * n
-
-        # Iterative Euler tour to avoid recursion limit on monotone arrays
-        stack: List[Tuple[int, int, int]] = [(self.root, 0, 0)]  # (node, depth, state)
+        stack: List[Tuple[int, int, int]] = [(self.root, 0, 0)]
         while stack:
             u, d, st = stack.pop()
             if st == 0:
@@ -63,7 +71,7 @@ class CartesianTreeRMQ:
         for i in range(2, m + 1):
             self.log2[i] = self.log2[i >> 1] + 1
         k_max = self.log2[m] + 1
-        self.st: List[List[int]] = [list(range(m))]
+        self.st = [list(range(m))]
         for k in range(1, k_max):
             prev = self.st[k - 1]
             half = 1 << (k - 1)
@@ -75,7 +83,6 @@ class CartesianTreeRMQ:
             self.st.append(row)
 
     def rmq_index(self, l: int, r: int) -> int:
-        """Return index of minimum element in inclusive range [l, r] in O(1)."""
         n = len(self.arr)
         if n == 0:
             raise ValueError("Empty array")
@@ -91,7 +98,7 @@ class CartesianTreeRMQ:
         pos = a if self.depth[a] <= self.depth[b] else b
         return self.euler[pos]
 
-    def rmq_value(self, l: int, r: int) -> int:
+    def rmq_value(self, l: int, r: int) -> Num:
         return self.arr[self.rmq_index(l, r)]
 
     def inorder_indices(self) -> List[int]:
@@ -112,14 +119,20 @@ class CartesianTreeRMQ:
     def verify_invariants(self) -> bool:
         n = len(self.arr)
         if n == 0:
-            return self.root == -1
+            return self.root == -1 and len(self.euler) == 0
         if self.inorder_indices() != list(range(n)):
             return False
         for u in range(n):
             for ch in (self.left[u], self.right[u]):
                 if ch != -1:
-                    if self.arr[u] > self.arr[ch]:
+                    if self.arr[u] > self.arr[ch] or self.parent[ch] != u:
                         return False
-                    if self.parent[ch] != u:
-                        return False
+        if len(self.euler) != 2 * n - 1 or len(self.depth) != 2 * n - 1:
+            return False
+        if self.euler[0] != self.root or self.depth[0] != 0:
+            return False
+        for u in range(n):
+            pos = self.first[u]
+            if not (0 <= pos < len(self.euler)) or self.euler[pos] != u:
+                return False
         return True

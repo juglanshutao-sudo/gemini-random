@@ -1,9 +1,8 @@
-import os
-import sys
-import unittest
+import os, random, sys, unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from modsqrt_algos import (
+    legendre_symbol,
     modsqrt_cantor_zassenhaus,
     modsqrt_cipolla,
     modsqrt_fast_3mod4,
@@ -13,10 +12,10 @@ from modsqrt_algos import (
 
 class TestModSqrt(unittest.TestCase):
     def test_non_residue_and_zero(self):
-        p = 1000000007  # p == 3 mod 4
+        p = 1000000007
         self.assertEqual(modsqrt_tonelli_shanks(0, p), 0)
         self.assertEqual(modsqrt_cipolla(0, p), 0)
-        self.assertIsNone(modsqrt_tonelli_shanks(5, 13))  # 5 is non-residue mod 13
+        self.assertIsNone(modsqrt_tonelli_shanks(5, 13))
         self.assertIsNone(modsqrt_cipolla(5, 13))
         self.assertIsNone(modsqrt_cantor_zassenhaus(5, 13))
 
@@ -30,15 +29,17 @@ class TestModSqrt(unittest.TestCase):
                 exp = min(x, p - x)
                 self.assertEqual(modsqrt_tonelli_shanks(a, p), exp)
                 self.assertEqual(modsqrt_cipolla(a, p), exp)
-                self.assertEqual(modsqrt_cantor_zassenhaus(a, p, seed=11), exp)
+                self.assertEqual(modsqrt_cantor_zassenhaus(a, p, rng=random.Random(11)), exp)
                 if p % 4 == 3:
                     self.assertEqual(modsqrt_fast_3mod4(a, p), exp)
 
-    def test_invalid_modulus_raises(self):
+    def test_invalid_inputs_raise(self):
         with self.assertRaises(ValueError):
             modsqrt_tonelli_shanks(4, 15)
         with self.assertRaises(ValueError):
             modsqrt_fast_3mod4(4, 17)
+        with self.assertRaises(ValueError):
+            legendre_symbol(1, 2)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,4 @@
-"""Connect Four 64-bit Bitboard + Negamax Alpha-Beta Engine (P11).
-
-Layout: 7 columns x 6 rows + 1 sentinel bit per column (stride = 7 bits/col, 49 bits total).
-"""
+"""Connect Four 64-bit Bitboard + Negamax Alpha-Beta Engine (P11 V2)."""
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
@@ -13,8 +10,6 @@ COL_ORDER = (3, 2, 4, 1, 5, 0, 6)
 
 
 def has_won(bb: int) -> bool:
-    """O(1) bitshift 4-in-a-row detection across all 4 directions."""
-    # Horizontal (stride 7), Vertical (stride 1), Diag / (stride 6), Diag \ (stride 8)
     for shift in (1, 7, 6, 8):
         m = bb & (bb >> shift)
         if m & (m >> (2 * shift)):
@@ -27,38 +22,44 @@ class ConnectFourBoard:
         self.current = 0
         self.mask = 0
         self.moves = 0
+        self.winner: Optional[int] = None
 
     def clone(self) -> "ConnectFourBoard":
         b = ConnectFourBoard()
         b.current = self.current
         b.mask = self.mask
         b.moves = self.moves
+        b.winner = self.winner
         return b
 
     def can_play(self, col: int) -> bool:
-        if not (0 <= col < COLS):
+        if self.winner is not None or not (0 <= col < COLS):
             return False
         top_bit = 1 << (col * STRIDE + ROWS - 1)
         return (self.mask & top_bit) == 0
 
     def play(self, col: int) -> bool:
-        """Play disc in column; returns True if this move wins immediately."""
         if not self.can_play(col):
-            raise ValueError(f"Column {col} is full or invalid")
+            raise ValueError(f"Column {col} is full, invalid, or game already won")
+        mover = (self.moves % 2) + 1
         self.current ^= self.mask
         self.mask |= self.mask + (1 << (col * STRIDE))
         self.moves += 1
         played_bb = self.current ^ self.mask
-        return has_won(played_bb)
+        won = has_won(played_bb)
+        if won:
+            self.winner = mover
+        return won
 
     def legal_moves(self) -> List[int]:
+        if self.winner is not None:
+            return []
         return [c for c in COL_ORDER if self.can_play(c)]
 
     def is_draw(self) -> bool:
-        return self.moves >= COLS * ROWS
+        return self.winner is None and self.moves >= COLS * ROWS
 
     def evaluate(self) -> int:
-        """Fast heuristic: center column control + open 2/3-in-a-row threats."""
         opp = self.current ^ self.mask
         center_mask = 0x3F << (3 * STRIDE)
         score = 4 * ((self.current & center_mask).bit_count() - (opp & center_mask).bit_count())
@@ -69,20 +70,18 @@ class ConnectFourBoard:
         return score
 
     def best_move(self, depth: int = 5) -> Tuple[Optional[int], int]:
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError("depth must be an integer >= 1")
         legal = self.legal_moves()
         if not legal:
             return None, 0
-
-        # Immediate winning move check
         for c in legal:
             nxt = self.clone()
             if nxt.play(c):
                 return c, 10000 - self.moves
-
         best_col = legal[0]
         best_score = -1000000
         alpha, beta = -1000000, 1000000
-
         for c in legal:
             nxt = self.clone()
             nxt.play(c)

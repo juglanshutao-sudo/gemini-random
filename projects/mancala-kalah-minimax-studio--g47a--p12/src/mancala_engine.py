@@ -1,9 +1,4 @@
-"""Mancala / Kalah (6, 4) Exact-Rule Minimax Alpha-Beta Engine (P12).
-
-Board layout (14 slots):
-- Player 0 pits: 0..5, Player 0 store: 6
-- Player 1 pits: 7..12, Player 1 store: 13
-"""
+"""Mancala / Kalah (6, 4) Exact-Rule Minimax Alpha-Beta Engine (P12 V2)."""
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
@@ -11,7 +6,14 @@ from typing import List, Optional, Tuple
 
 class KalahState:
     def __init__(self, pits: Optional[List[int]] = None, turn: int = 0) -> None:
-        self.pits: List[int] = list(pits) if pits is not None else [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0]
+        if turn not in (0, 1) or isinstance(turn, bool):
+            raise ValueError("turn must be 0 or 1")
+        if pits is not None:
+            if len(pits) != 14 or any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in pits):
+                raise ValueError("pits must be 14 non-negative integers")
+            self.pits = list(pits)
+        else:
+            self.pits = [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0]
         self.turn: int = turn
 
     def clone(self) -> "KalahState":
@@ -35,7 +37,6 @@ class KalahState:
                 self.pits[i] = 0
 
     def apply_move(self, pit: int) -> bool:
-        """Apply move from pit; returns True if player earns an extra turn."""
         if pit not in self.legal_moves():
             raise ValueError(f"Illegal pit {pit} for player {self.turn}")
         stones = self.pits[pit]
@@ -73,6 +74,8 @@ class KalahState:
         return self.pits[own_store] - self.pits[opp_store]
 
     def best_move(self, depth: int = 6) -> Tuple[Optional[int], int]:
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError("depth must be an integer >= 1")
         legal = self.legal_moves()
         if not legal:
             return None, self.evaluate(self.turn)
@@ -92,14 +95,13 @@ class KalahState:
         return best_pit, best_val
 
     def _minimax(self, st: "KalahState", depth: int, alpha: int, beta: int, me: int) -> int:
-        if st.is_terminal() or depth <= 0:
-            if st.is_terminal():
-                c = st.clone()
-                c.finalize_sweep()
-                return c.evaluate(me) * 100
+        if st.is_terminal():
+            c = st.clone()
+            c.finalize_sweep()
+            return c.evaluate(me) * 100
+        if depth <= 0:
             return st.evaluate(me)
-        maximizing = (st.turn == me)
-        if maximizing:
+        if st.turn == me:
             v = -10000
             for pit in st.legal_moves():
                 nxt = st.clone()
@@ -109,13 +111,12 @@ class KalahState:
                 if alpha >= beta:
                     break
             return v
-        else:
-            v = 10000
-            for pit in st.legal_moves():
-                nxt = st.clone()
-                nxt.apply_move(pit)
-                v = min(v, self._minimax(nxt, depth - 1, alpha, beta, me))
-                beta = min(beta, v)
-                if alpha >= beta:
-                    break
-            return v
+        v = 10000
+        for pit in st.legal_moves():
+            nxt = st.clone()
+            nxt.apply_move(pit)
+            v = min(v, self._minimax(nxt, depth - 1, alpha, beta, me))
+            beta = min(beta, v)
+            if alpha >= beta:
+                break
+        return v

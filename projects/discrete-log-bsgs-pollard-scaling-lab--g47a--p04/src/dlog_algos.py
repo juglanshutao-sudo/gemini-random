@@ -1,19 +1,18 @@
-"""Discrete Logarithm (g^x == h mod p) algorithm suite (P04).
+"""Discrete Logarithm (g^x == h mod p) algorithm suite (P04 V2).
 
-Implements four exact solvers for cyclic subgroup of order `order` in (Z/pZ)*:
-1. Brute-Force Linear Scan (O(order))
-2. Baby-Step Giant-Step (BSGS, O(sqrt(order)) time & space)
-3. Pollard's Rho with Floyd Cycle Detection (O(sqrt(order)) time, O(1) space)
-4. Pohlig-Hellman Smooth-Order Decomposition + CRT + BSGS on prime-power factors
+Includes consistent input validation, exact subgroup-order reduction in Pohlig-Hellman
+(fixing non-primitive-root order multiples), optional precomputed factorization, and
+bounded-d restart guard in Pollard's Rho.
 """
 from __future__ import annotations
 
 import math
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 
 def factor_int(n: int) -> Dict[int, int]:
-    """Trial division factorization suitable for benchmark group orders."""
+    if n <= 0:
+        raise ValueError("n must be positive")
     factors: Dict[int, int] = {}
     d = 2
     while d * d <= n:
@@ -26,9 +25,20 @@ def factor_int(n: int) -> Dict[int, int]:
     return factors
 
 
-def dlog_brute(g: int, h: int, p: int, order: int) -> Optional[int]:
+def _validate_dlog_inputs(g: int, h: int, p: int, order: int) -> Tuple[int, int]:
+    if p <= 1:
+        raise ValueError("Modulus p must be > 1")
+    if order <= 0:
+        raise ValueError("Subgroup order must be positive")
     g %= p
     h %= p
+    if math.gcd(g, p) != 1:
+        raise ValueError("Generator g must be coprime to modulus p")
+    return g, h
+
+
+def dlog_brute(g: int, h: int, p: int, order: int) -> Optional[int]:
+    g, h = _validate_dlog_inputs(g, h, p, order)
     cur = 1
     for x in range(order):
         if cur == h:
@@ -38,11 +48,7 @@ def dlog_brute(g: int, h: int, p: int, order: int) -> Optional[int]:
 
 
 def dlog_bsgs(g: int, h: int, p: int, order: int) -> Optional[int]:
-    """Baby-Step Giant-Step in O(sqrt(order)) time and space."""
-    g %= p
-    h %= p
-    if order <= 0:
-        raise ValueError("order must be positive")
+    g, h = _validate_dlog_inputs(g, h, p, order)
     m = math.isqrt(order) + 1
     table: Dict[int, int] = {}
     cur = 1
@@ -62,11 +68,10 @@ def dlog_bsgs(g: int, h: int, p: int, order: int) -> Optional[int]:
 
 
 def dlog_pollard_rho(g: int, h: int, p: int, order: int, max_restarts: int = 16) -> Optional[int]:
-    """Pollard's Rho with Floyd cycle detection for prime/general subgroup order."""
-    g %= p
-    h %= p
+    g, h = _validate_dlog_inputs(g, h, p, order)
     if h == 1:
         return 0
+    max_d = max(64, math.isqrt(order))
 
     def step(x: int, a: int, b: int) -> Tuple[int, int, int]:
         r = x % 3
@@ -93,7 +98,7 @@ def dlog_pollard_rho(g: int, h: int, p: int, order: int, max_restarts: int = 16)
                 if den == 0:
                     break
                 d = math.gcd(den, order)
-                if num % d != 0:
+                if d > max_d or num % d != 0:
                     break
                 sub_order = order // d
                 x_base = ((num // d) * pow(den // d, -1, sub_order)) % sub_order
@@ -111,25 +116,40 @@ def _crt_pair(a1: int, m1: int, a2: int, m2: int) -> Tuple[int, int]:
     return a1 + m1 * k, m1 * m2
 
 
-def dlog_pohlig_hellman(g: int, h: int, p: int, order: int) -> Optional[int]:
-    """Pohlig-Hellman reduction using BSGS on each prime factor q^e | order."""
-    g %= p
-    h %= p
-    factors = factor_int(order)
+def dlog_pohlig_hellman(
+    g: int,
+    h: int,
+    p: int,
+    order: int,
+    factors: Optional[Dict[int, int]] = None,
+) -> Optional[int]:
+    """Pohlig-Hellman reduction with exact subgroup-order reduction and optional precomputed factors."""
+    g, h = _validate_dlog_inputs(g, h, p, order)
+    if h == 1:
+        return 0
+    facs = dict(factors) if factors is not None else factor_int(order)
+
+    # Reduce `order` to the exact multiplicative order of g mod p
+    exact_order = order
+    for q in list(facs.keys()):
+        while facs.get(q, 0) > 0 and pow(g, exact_order // q, p) == 1:
+            exact_order //= q
+            facs[q] -= 1
+            if facs[q] == 0:
+                del facs[q]
+
     rem = 0
     mod = 1
-
-    for q, e in factors.items():
+    for q, e in facs.items():
         qe = q ** e
-        g_i = pow(g, order // qe, p)
-        h_i = pow(h, order // qe, p)
+        g_i = pow(g, exact_order // qe, p)
+        h_i = pow(h, exact_order // qe, p)
         gamma = pow(g_i, q ** (e - 1), p)
         g_i_inv = pow(g_i, -1, p)
 
         xk = 0
         q_pow = 1
         for k in range(e):
-            # hk = (h_i * g_i^(-xk))^(q^(e-1-k)) mod p
             hk = pow((h_i * pow(g_i_inv, xk, p)) % p, q ** (e - 1 - k), p)
             dk = dlog_bsgs(gamma, hk, p, q)
             if dk is None:

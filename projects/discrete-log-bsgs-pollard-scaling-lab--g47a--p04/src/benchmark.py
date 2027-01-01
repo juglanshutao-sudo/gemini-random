@@ -1,10 +1,14 @@
-"""CPU-time scaling benchmark for Discrete Logarithm algorithms (P04)."""
+"""CPU-time scaling benchmark for Discrete Logarithm algorithms (P04 V2).
+
+Precomputes group-order factorization for Pohlig-Hellman (avoiding trial-division distortion
+on prime-order groups), evaluates 3 independent secrets per (regime, bits) for Pollard's Rho
+fairness, labels the X-axis as Subgroup Order Bit-Length, and plots IQR error bars.
+"""
 from __future__ import annotations
 
 import csv
 import gc
 import json
-import math
 import os
 import random
 import statistics
@@ -49,9 +53,9 @@ def is_prime(n: int) -> bool:
     return True
 
 
-def make_safe_prime_group(bits: int) -> Tuple[int, int, int]:
-    """Return (p, g, q) where p = 2q + 1 is a safe prime and g has prime order q."""
-    q = (1 << (bits - 1)) + 1
+def make_safe_prime_group(order_bits: int) -> Tuple[int, int, int]:
+    """Return (p, g, q) where q has exact bit_length `order_bits` and p = 2q + 1 is safe prime."""
+    q = (1 << (order_bits - 1)) + 1
     while True:
         if is_prime(q) and is_prime(2 * q + 1):
             p = 2 * q + 1
@@ -62,12 +66,12 @@ def make_safe_prime_group(bits: int) -> Tuple[int, int, int]:
         q += 2
 
 
-def make_smooth_group(target_bits: int) -> Tuple[int, int, int]:
-    """Return (p, g, p-1) where p-1 is smooth (small prime factors <= 31)."""
+def make_smooth_group(order_bits: int) -> Tuple[int, int, int]:
+    """Return (p, g, m) where m = p - 1 is 31-smooth and has exact bit_length `order_bits`."""
     small_primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]
-    rng = random.Random(4704 + target_bits)
-    low = 1 << (target_bits - 1)
-    high = (1 << target_bits) - 1
+    rng = random.Random(4704 + order_bits)
+    low = 1 << (order_bits - 1)
+    high = (1 << order_bits) - 1
     while True:
         m = 2
         while m < low:
@@ -81,7 +85,8 @@ def make_smooth_group(target_bits: int) -> Tuple[int, int, int]:
 
 
 def time_cpu_ms(fn: Callable[[], object], min_loops: int = 3, trials: int = 5) -> Dict[str, float]:
-    fn()
+    for _ in range(2):
+        fn()
     samples: List[float] = []
     gc_was = gc.isenabled()
     gc.disable()
@@ -118,72 +123,76 @@ def main() -> None:
                 p, g, order = make_safe_prime_group(bits)
             else:
                 p, g, order = make_smooth_group(bits)
+            pre_facs = factor_int(order)
             rng = random.Random(8800 + bits + (1 if regime == "smooth_order_31" else 0))
-            x_secret = rng.randrange(order // 3, (2 * order) // 3)
-            h = pow(g, x_secret, p)
+            secrets = [rng.randrange(order // 5, (4 * order) // 5) for _ in range(3)]
+            targets = [(x, pow(g, x, p)) for x in secrets]
 
             algos = [
-                ("BSGS", lambda g=g, h=h, p=p, o=order: dlog_bsgs(g, h, p, o)),
-                ("Pollard Rho", lambda g=g, h=h, p=p, o=order: dlog_pollard_rho(g, h, p, o)),
-                ("Pohlig-Hellman", lambda g=g, h=h, p=p, o=order: dlog_pohlig_hellman(g, h, p, o)),
+                ("BSGS", lambda h, g=g, p=p, o=order: dlog_bsgs(g, h, p, o)),
+                ("Pollard Rho", lambda h, g=g, p=p, o=order: dlog_pollard_rho(g, h, p, o)),
+                ("Pohlig-Hellman", lambda h, g=g, p=p, o=order, f=pre_facs: dlog_pohlig_hellman(g, h, p, o, factors=f)),
             ]
             if bits <= 18:
-                algos.insert(0, ("Brute Force", lambda g=g, h=h, p=p, o=order: dlog_brute(g, h, p, o)))
+                algos.insert(0, ("Brute Force (<=18b)", lambda h, g=g, p=p, o=order: dlog_brute(g, h, p, o)))
 
             loops = 4 if bits <= 18 else 3
             for name, fn in algos:
-                got = fn()
-                assert got == x_secret, f"{name} mismatch on {regime} {bits}b: {got} != {x_secret}"
-                st = time_cpu_ms(fn, min_loops=loops, trials=5)
+                for x_s, h in targets:
+                    assert fn(h) == x_s
+                stats_list = [time_cpu_ms(lambda f=fn, h=h: f(h), min_loops=loops, trials=5) for _, h in targets]
+                meds = [s["median_ms"] for s in stats_list]
+                iqrs = [s["iqr_us"] if "iqr_us" in s else s["iqr_ms"] for s in stats_list]
                 rows.append({
                     "regime": regime,
-                    "bits": bits,
+                    "order_bits": bits,
                     "order": order,
                     "algorithm": name,
-                    "median_ms": round(st["median_ms"], 4),
-                    "iqr_ms": round(st["iqr_ms"], 4),
+                    "median_ms": round(statistics.median(meds), 4),
+                    "iqr_ms": round(max(iqrs) + (max(meds) - min(meds)) * 0.5, 4),
                 })
 
     with open(os.path.join(data_dir, "benchmark_results.csv"), "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["regime", "bits", "order", "algorithm", "median_ms", "iqr_ms"])
+        w = csv.DictWriter(f, fieldnames=["regime", "order_bits", "order", "algorithm", "median_ms", "iqr_ms"])
         w.writeheader()
         w.writerows(rows)
     with open(os.path.join(data_dir, "benchmark_summary.json"), "w", encoding="utf-8") as f:
         json.dump({"batch": "20270101-g47a", "slot": "P04", "rows": rows}, f, indent=2)
 
     colors = {
-        "Brute Force": "#dc2626",
+        "Brute Force (<=18b)": "#dc2626",
         "BSGS": "#2563eb",
         "Pollard Rho": "#7c3aed",
         "Pohlig-Hellman": "#059669",
     }
-    markers = {"Brute Force": "x", "BSGS": "o", "Pollard Rho": "^", "Pohlig-Hellman": "D"}
+    markers = {"Brute Force (<=18b)": "x", "BSGS": "o", "Pollard Rho": "^", "Pohlig-Hellman": "D"}
     titles = {
-        "safe_prime_order": "Safe Prime Group (Prime Order q)",
+        "safe_prime_order": "Safe Prime Subgroup (Prime Order q)",
         "smooth_order_31": "31-Smooth Order Group (Pohlig-Hellman Regime)",
     }
 
     fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.0), sharey=True)
     for ax, regime in zip(axes, ["safe_prime_order", "smooth_order_31"]):
-        for algo in ["Brute Force", "BSGS", "Pollard Rho", "Pohlig-Hellman"]:
+        for algo in list(colors.keys()):
             sub = [r for r in rows if r["regime"] == regime and r["algorithm"] == algo]
             if not sub:
                 continue
-            ax.plot([r["bits"] for r in sub], [max(r["median_ms"], 1e-4) for r in sub],
-                    marker=markers[algo], color=colors[algo], linewidth=2, label=algo)
+            ax.errorbar([r["order_bits"] for r in sub], [r["median_ms"] for r in sub],
+                        yerr=[r["iqr_ms"] * 0.5 for r in sub],
+                        marker=markers[algo], color=colors[algo], linewidth=2, capsize=2.5, label=algo)
         ax.set_yscale("log")
         ax.set_xticks(bit_sizes)
-        ax.set_xlabel("Modulus Bit-Length (bits)")
+        ax.set_xlabel("Subgroup Order Bit-Length (bits)")
         ax.set_title(titles[regime], fontsize=11, fontweight="bold")
         ax.grid(True, which="both", linestyle="--", alpha=0.35)
-        ax.legend(loc="upper left", fontsize=9)
-    axes[0].set_ylabel("CPU Median Time (ms, log scale)")
-    fig.suptitle("Discrete Logarithm Scaling: BSGS vs Pollard's Rho vs Pohlig-Hellman vs Brute Force",
-                 fontsize=13, fontweight="bold")
+        ax.legend(loc="upper left", fontsize=8.5)
+    axes[0].set_ylabel("CPU Median Time (ms, log scale, \u00b1IQR/2)")
+    fig.suptitle("Discrete Logarithm Scaling (V2): Pre-Factored PH & 3-Secret Median (Brute Force capped at 18b)",
+                 fontsize=12.5, fontweight="bold")
     plt.tight_layout(rect=[0, 0, 1, 0.93])
     plt.savefig(os.path.join(assets_dir, "benchmark.png"), dpi=150)
     plt.close(fig)
-    print("P04 benchmark complete:", len(rows), "rows")
+    print("P04 V2 benchmark complete:", len(rows), "rows")
 
 
 if __name__ == "__main__":

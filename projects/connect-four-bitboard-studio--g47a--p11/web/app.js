@@ -4,7 +4,7 @@ const statsEl = document.getElementById("stats");
 const depthSlider = document.getElementById("depthSlider");
 const COLS = 7, ROWS = 6, ORDER = [3, 2, 4, 1, 5, 0, 6];
 let grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-let turn = 1, over = false;
+let turn = 1, over = false, moveCount = 0, aiTimer = null;
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;
@@ -41,14 +41,22 @@ function dropRow(g, c) {
 
 function evalBoard(g, p) {
   let s = 0;
+  const opp = 3 - p;
   for (let r = 0; r < ROWS; r++) {
     if (g[r][3] === p) s += 4;
-    else if (g[r][3] === 3 - p) s -= 4;
+    else if (g[r][3] === opp) s -= 4;
+    for (let c = 0; c < COLS; c++) {
+      const v = g[r][c];
+      if (v === 0) continue;
+      const sign = v === p ? 3 : -3;
+      if (c + 1 < COLS && g[r][c + 1] === v) s += sign;
+      if (r + 1 < ROWS && g[r + 1][c] === v) s += sign;
+    }
   }
   return s;
 }
 
-function negamax(g, depth, alpha, beta, p) {
+function negamax(g, depth, alpha, beta, p, moves) {
   const legal = ORDER.filter((c) => dropRow(g, c) !== -1);
   if (legal.length === 0) return 0;
   for (const c of legal) {
@@ -56,14 +64,14 @@ function negamax(g, depth, alpha, beta, p) {
     g[r][c] = p;
     const w = checkWin(g, p);
     g[r][c] = 0;
-    if (w) return 10000 + depth;
+    if (w) return 10000 - moves;
   }
   if (depth === 0) return evalBoard(g, p);
   let best = -1e9;
   for (const c of legal) {
     const r = dropRow(g, c);
     g[r][c] = p;
-    const v = -negamax(g, depth - 1, -beta, -alpha, 3 - p);
+    const v = -negamax(g, depth - 1, -beta, -alpha, 3 - p, moves + 1);
     g[r][c] = 0;
     if (v > best) best = v;
     if (best > alpha) alpha = best;
@@ -80,7 +88,7 @@ function bestAiCol() {
     const r = dropRow(grid, c);
     grid[r][c] = turn;
     if (checkWin(grid, turn)) { grid[r][c] = 0; return c; }
-    const v = -negamax(grid, d - 1, -1e9, 1e9, 3 - turn);
+    const v = -negamax(grid, d - 1, -1e9, 1e9, 3 - turn, moveCount + 1);
     grid[r][c] = 0;
     if (v > bestV) { bestV = v; bestC = c; }
   }
@@ -92,10 +100,11 @@ function playCol(c) {
   const r = dropRow(grid, c);
   if (r === -1) return;
   grid[r][c] = turn;
+  moveCount++;
   if (checkWin(grid, turn)) {
     over = true;
     statsEl.textContent = (turn === 1 ? "Red (You)" : "Yellow (AI)") + " wins!";
-  } else if (ORDER.every((col) => dropRow(grid, col) === -1)) {
+  } else if (moveCount >= COLS * ROWS) {
     over = true;
     statsEl.textContent = "Draw game!";
   } else {
@@ -123,21 +132,28 @@ function draw() {
 }
 
 cv.addEventListener("click", (e) => {
-  if (over || turn !== 1) return;
+  if (over || turn !== 1 || aiTimer !== null) return;
   const rect = cv.getBoundingClientRect();
   const cell = Math.min(rect.width / COLS, rect.height / ROWS) * 0.9;
   const ox = (rect.width - cell * COLS) / 2;
   const col = Math.floor((e.clientX - rect.left - ox) / cell);
   if (col < 0 || col >= COLS) return;
   playCol(col);
-  if (!over && turn === 2) setTimeout(() => playCol(bestAiCol()), 120);
+  if (!over && turn === 2) {
+    aiTimer = setTimeout(() => { aiTimer = null; if (!over && turn === 2) playCol(bestAiCol()); }, 120);
+  }
 });
 
 depthSlider.addEventListener("input", () => { document.getElementById("dVal").textContent = depthSlider.value; });
-document.getElementById("aiMoveBtn").addEventListener("click", () => { if (!over) playCol(bestAiCol()); });
+document.getElementById("aiMoveBtn").addEventListener("click", () => {
+  if (over || aiTimer !== null) return;
+  playCol(bestAiCol());
+});
 document.getElementById("resetBtn").addEventListener("click", () => {
+  if (aiTimer !== null) { clearTimeout(aiTimer); aiTimer = null; }
   grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
-  turn = 1; over = false; statsEl.textContent = "Red (You) to play. Click a column."; draw();
+  turn = 1; over = false; moveCount = 0;
+  statsEl.textContent = "Red (You) to play. Click a column."; draw();
 });
 window.addEventListener("resize", resize);
 resize();
