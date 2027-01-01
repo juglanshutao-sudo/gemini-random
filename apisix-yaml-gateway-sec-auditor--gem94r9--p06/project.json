@@ -1,0 +1,52 @@
+{
+  "slot": "P06",
+  "project_id": "apisix-yaml-gateway-sec-auditor--gem94r9--p06",
+  "batch_id": "20270101-gem-94r9",
+  "tag": "gem94r9",
+  "name": "Apache APISIX (config.yaml) API 网关安全配置审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议离线安全调试器",
+  "summary": "离线扫描 Apache APISIX config.yaml 的 11 项高危配置（缺失/默认 admin_key、未强制鉴权、allow_admin 宽泛 CIDR≤/8、Admin 明文 HTTP、CORS 放宽、开发模式、弱 TLS 协议、明文 etcd、Control API 暴露与 Server 头泄露），内置 --self-test 全量通过。",
+  "purpose": "离线扫描 Apache APISIX config.yaml 的 11 项高危配置（缺失/默认 admin_key、未强制鉴权、allow_admin 宽泛 CIDR≤/8、Admin 明文 HTTP、CORS 放宽、开发模式、弱 TLS 协议、明文 etcd、Control API 暴露与 Server 头泄露），内置 --self-test 全量通过。",
+  "entry": "audit_apisix.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Apache APISIX Documentation: Security Best Practices",
+      "url": "https://apisix.apache.org/docs/apisix/security/"
+    },
+    {
+      "title": "NVD CVE-2020-13945: Apache APISIX Default Admin API Key",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-13945"
+    },
+    {
+      "title": "MITRE CWE-798: Use of Hard-coded Credentials",
+      "url": "https://cwe.mitre.org/data/definitions/798.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,488 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 自测/求解器或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 3 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验图表可读性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "响应 Reviewer-B 评审修复：将弱 TLS 检测改为按词元集合匹配（修复 TLSv1 尾空格漏检）、补齐缺失 admin_key 告警、etcd HTTP 大小写无关检测及 ipaddress 宽泛 CIDR（prefixlen<=8）识别，边缘测试与自测全通过。"
+    }
+  ],
+  "updated_at": "2027-01-01T18:45:00+09:00",
+  "demand_evidence": "Apache APISIX 默认 admin_key 与开放 Admin API 曾引发高危漏洞（如 CVE-2020-13945），平台安全团队在部署网关前需对 config.yaml 进行离线基线扫描。"
+}

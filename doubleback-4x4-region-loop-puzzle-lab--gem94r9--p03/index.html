@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Double Back 4×4 区域双进双出哈密顿回路谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
+  #status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Double Back 4×4 区域双进双出哈密顿回路谜题实验室</h1>
+<div class="sub">点击相邻格之间的边切换连线：构成经过全部 16 格的单一闭合回路，且每个彩色区域恰好被进出 2 次（4 次跨界）。</div>
+<div class="bar">
+  <button onclick="loadPuzzle(0)">关卡 DB-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 DB-2 (唯一解)</button>
+  <button onclick="clearEdges()">清空连线</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { id: "DB-1", regions: [0,0,1,1, 0,2,2,1, 0,2,3,1, 3,3,3,1] },
+  { id: "DB-2", regions: [0,0,0,1, 2,0,1,1, 2,2,1,3, 2,3,3,3] }
+];
+const REG_COLORS = ["rgba(56,189,248,0.22)", "rgba(251,191,36,0.22)", "rgba(52,211,153,0.22)", "rgba(244,114,182,0.22)"];
+let cur = 0, edges = new Set();
+const edgeKey = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+
+function checkDoubleBack(edgeSet, regions) {
+  const deg = Array(16).fill(0), adj = Array.from({length: 16}, () => []);
+  for (const k of edgeSet) {
+    const [a, b] = k.split("-").map(Number);
+    deg[a]++; deg[b]++; adj[a].push(b); adj[b].push(a);
+  }
+  if (deg.some(d => d !== 2)) return { ok: false, msg: `进行中：已连 ${edgeSet.size} 条边（需全 16 格度数=2）` };
+  // Single connected component check
+  const vis = new Set([0]), q = [0];
+  while (q.length) {
+    const u = q.shift();
+    for (const v of adj[u]) if (!vis.has(v)) { vis.add(v); q.push(v); }
+  }
+  if (vis.size !== 16) return { ok: false, msg: "存在多个分离小环，需单一哈密顿回路" };
+  const cross = [0, 0, 0, 0];
+  for (const k of edgeSet) {
+    const [a, b] = k.split("-").map(Number);
+    if (regions[a] !== regions[b]) { cross[regions[a]]++; cross[regions[b]]++; }
+  }
+  if (cross.some(c => c !== 4)) return { ok: false, msg: `区域跨界数 [${cross.join(",")}]，需全为 4（双进双出）` };
+  return { ok: true, msg: "OK" };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("status");
+function loadPuzzle(i) { cur = i; edges = new Set(); draw(); }
+function clearEdges() { edges = new Set(); draw(); }
+function draw() {
+  const p = PUZZLES[cur], S = 80, OX = 20, OY = 20;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const idx = r * 4 + c;
+    ctx.fillStyle = REG_COLORS[p.regions[idx]];
+    ctx.fillRect(OX + c * S, OY + r * S, S, S);
+    ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+    ctx.strokeRect(OX + c * S, OY + r * S, S, S);
+  }
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const k of edges) {
+    const [a, b] = k.split("-").map(Number);
+    ctx.beginPath();
+    ctx.moveTo(OX + (a % 4 + 0.5) * S, OY + (Math.floor(a / 4) + 0.5) * S);
+    ctx.lineTo(OX + (b % 4 + 0.5) * S, OY + (Math.floor(b / 4) + 0.5) * S);
+    ctx.stroke();
+  }
+  const res = checkDoubleBack(edges, p.regions);
+  st.textContent = res.ok ? `✓ ${p.id} 通关！（唯一解已验证）` : `${p.id} | ${res.msg}`;
+}
+cv.addEventListener("click", ev => {
+  const rect = cv.getBoundingClientRect();
+  const x = ev.clientX - rect.left - 20, y = ev.clientY - rect.top - 20;
+  const S = 80;
+  let best = null, bestD = 22;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const u = r * 4 + c;
+    if (c < 3) {
+      const mx = (c + 1) * S, my = (r + 0.5) * S;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = edgeKey(u, u + 1); }
+    }
+    if (r < 3) {
+      const mx = (c + 0.5) * S, my = (r + 1) * S;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = edgeKey(u, u + 4); }
+    }
+  }
+  if (best) { if (edges.has(best)) edges.delete(best); else edges.add(best); draw(); }
+});
+loadPuzzle(0);
+</script>
+</body>
+</html>

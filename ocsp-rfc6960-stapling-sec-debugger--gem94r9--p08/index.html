@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>OCSP (RFC 6960) 证书吊销响应与装订安全离线调试器</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  header { padding: 16px 24px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+  h1 { margin: 0; font-size: 18px; color: #38bdf8; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 20px; max-width: 1320px; margin: 0 auto; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; }
+  textarea { width: 100%; height: 260px; background: #0b1220; color: #e2e8f0; border: 1px solid #475569; border-radius: 6px; padding: 10px; font-family: ui-monospace, monospace; font-size: 12.5px; box-sizing: border-box; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 13px; }
+  button.sec { background: #334155; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .CRITICAL { background: #991b1b; color: #fecaca; }
+  .HIGH { background: #9a3412; color: #fed7aa; }
+  .MEDIUM { background: #854d0e; color: #fef08a; }
+  .LOW, .PASS { background: #166534; color: #bbf7d0; }
+  .finding { border-left: 3px solid #38bdf8; background: #0f172a; padding: 10px 12px; margin: 8px 0; border-radius: 4px; }
+  .kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 12px; }
+  .kpi div { background: #0f172a; padding: 10px; border-radius: 6px; text-align: center; }
+  .kpi strong { display: block; font-size: 20px; color: #38bdf8; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OCSP (RFC 6960) 证书吊销响应与装订安全离线调试器</h1>
+  <span style="font-size:12px;color:#94a3b8;">纯离线解析 · RFC 6960 / RFC 7633 (TLS Must-Staple)</span>
+</header>
+<main>
+  <section class="card">
+    <h2 style="margin-top:0;font-size:15px;">输入 OCSP 响应 (JSON 结构体或 ASN.1 DER Hex)</h2>
+    <div class="btns">
+      <button class="sec" onclick="loadPreset('healthy')">预设1: 合规装订响应</button>
+      <button class="sec" onclick="loadPreset('stale')">预设2: 过期/无 nextUpdate</button>
+      <button class="sec" onclick="loadPreset('revoked')">预设3: 已吊销 + SHA-1</button>
+      <button class="sec" onclick="loadPreset('der_unauth')">预设4: DER Hex (unauthorized)</button>
+      <button onclick="runAudit()">执行安全审计</button>
+    </div>
+    <textarea id="payload"></textarea>
+    <p style="font-size:12px;color:#94a3b8;margin-top:8px;">参考基准时间 (UTC ISO): <input id="refTime" value="2027-01-01T12:00:00Z" style="background:#0b1220;color:#e2e8f0;border:1px solid #475569;border-radius:4px;padding:3px 6px;"></p>
+  </section>
+  <section class="card">
+    <h2 style="margin-top:0;font-size:15px;">RFC 6960 安全审计结果</h2>
+    <div class="kpi">
+      <div><span style="font-size:11px;color:#94a3b8;">安全评分</span><strong id="score">--</strong></div>
+      <div><span style="font-size:11px;color:#94a3b8;">响应状态</span><strong id="status">--</strong></div>
+      <div><span style="font-size:11px;color:#94a3b8;">风险项数</span><strong id="count">--</strong></div>
+    </div>
+    <div id="results"></div>
+  </section>
+</main>
+<script>
+const OCSP_STATUS_MAP = {
+  0: "successful", 1: "malformedRequest", 2: "internalError",
+  3: "tryLater", 5: "sigRequired", 6: "unauthorized"
+};
+const SEVERITY_WEIGHT = { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3 };
+const WEAK_ALGS = ["sha1", "md5", "sha1withrsa", "md5withrsa", "1.2.840.113549.1.1.5", "1.3.14.3.2.29", "1.2.840.10045.4.1", "1.2.840.113549.1.1.4"];
+function escHtml(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+const PRESETS = {
+  healthy: JSON.stringify({
+    responseStatus: "successful",
+    responseType: "id-pkix-ocsp-basic",
+    producedAt: "2027-01-01T08:00:00Z",
+    signatureAlgorithm: "sha256WithRSAEncryption",
+    responderCertExtendedKeyUsage: ["id-kp-OCSPSigning"],
+    ocspNoncePresent: true,
+    tlsMustStaple: true,
+    stapledInTlsHandshake: true,
+    responses: [{
+      serialNumber: "0x4A91E0C3F201",
+      certStatus: "good",
+      thisUpdate: "2027-01-01T08:00:00Z",
+      nextUpdate: "2027-01-05T08:00:00Z"
+    }]
+  }, null, 2),
+  stale: JSON.stringify({
+    responseStatus: "successful",
+    responseType: "id-pkix-ocsp-basic",
+    producedAt: "2026-12-10T00:00:00Z",
+    signatureAlgorithm: "sha256WithRSAEncryption",
+    responderCertExtendedKeyUsage: ["id-kp-OCSPSigning"],
+    ocspNoncePresent: false,
+    tlsMustStaple: true,
+    stapledInTlsHandshake: false,
+    responses: [{
+      serialNumber: "0x7712AB",
+      certStatus: "good",
+      thisUpdate: "2026-12-10T00:00:00Z",
+      nextUpdate: "2026-12-20T00:00:00Z"
+    }]
+  }, null, 2),
+  revoked: JSON.stringify({
+    responseStatus: "successful",
+    responseType: "id-pkix-ocsp-basic",
+    producedAt: "2027-01-01T10:00:00Z",
+    signatureAlgorithm: "sha1WithRSAEncryption",
+    responderCertExtendedKeyUsage: [],
+    ocspNoncePresent: false,
+    tlsMustStaple: false,
+    stapledInTlsHandshake: true,
+    responses: [{
+      serialNumber: "0xDEADBEEF",
+      certStatus: "revoked",
+      revocationReason: "keyCompromise",
+      thisUpdate: "2027-01-01T10:00:00Z",
+      nextUpdate: "2027-01-20T10:00:00Z"
+    }]
+  }, null, 2),
+  der_unauth: "30030a0106"
+};
+
+function parseDerOcspHex(hexStr) {
+  const clean = hexStr.replace(/[^0-9a-fA-F]/g, "");
+  if (clean.length < 10 || clean.length % 2 !== 0) throw new Error("Invalid DER hex length");
+  const bytes = [];
+  for (let i = 0; i < clean.length; i += 2) bytes.push(parseInt(clean.slice(i, i + 2), 16));
+  if (bytes[0] !== 0x30) throw new Error("Expected ASN.1 SEQUENCE (0x30)");
+  if (bytes[1] === 0x80) throw new Error("Indefinite-length ASN.1 encoding is forbidden in DER");
+  let idx = 2;
+  if (bytes[1] & 0x80) idx = 2 + (bytes[1] & 0x7f);
+  if (bytes[idx] !== 0x0a || bytes[idx + 1] !== 0x01) throw new Error("Expected ENUMERATED responseStatus (0x0a 0x01)");
+  const code = bytes[idx + 2];
+  return {
+    parsedFromDer: true,
+    responseStatus: OCSP_STATUS_MAP[code] || `unknown(${code})`,
+    responseType: code === 0 ? "id-pkix-ocsp-basic" : "none",
+    responses: []
+  };
+}
+
+function auditOcspPayload(rawText, refTimeIso) {
+  const trimmed = String(rawText || "").trim();
+  const obj = trimmed.startsWith("{") ? JSON.parse(trimmed) : parseDerOcspHex(trimmed);
+  const nowMs = Date.parse(refTimeIso || "2027-01-01T12:00:00Z");
+  if (!Number.isFinite(nowMs)) throw new Error("Invalid reference timestamp (expected UTC ISO-8601)");
+  const findings = [];
+  const add = (id, sev, rfc, title, detail, fix) => findings.push({ id, severity: sev, rfc, title, detail, fix });
+
+  if (obj.responseStatus !== "successful") {
+    add("OCSP-001", "CRITICAL", "RFC 6960 §4.2.1", "OCSP 响应状态非 successful",
+      `responseStatus=${obj.responseStatus}，客户端无法确认证书吊销状态。`,
+      "检查 OCSP Responder 签名配置与 CA 授权，避免返回 unauthorized/tryLater。");
+  }
+
+  const alg = String(obj.signatureAlgorithm || "").toLowerCase();
+  if (alg && WEAK_ALGS.some(w => alg.includes(w))) {
+    add("OCSP-002", "CRITICAL", "RFC 6960 / CA/B BR", "弱签名算法 (SHA-1/MD5)",
+      `signatureAlgorithm=${obj.signatureAlgorithm} 存在碰撞伪造风险。`,
+      "升级 OCSP Responder 签名算法至 SHA-256/SHA-384 (ECDSA 或 RSA-PSS)。");
+  }
+
+  const eku = obj.responderCertExtendedKeyUsage || [];
+  if (obj.responseStatus === "successful" && !eku.includes("id-kp-OCSPSigning")) {
+    add("OCSP-003", "HIGH", "RFC 6960 §4.2.2.2", "缺少 id-kp-OCSPSigning 扩展密钥用法",
+      "委派 OCSP 签名证书必须包含 EKU OID 1.3.6.1.5.5.7.3.9。",
+      "由签发 CA 重新签发含 id-kp-OCSPSigning EKU 的 OCSP 签名证书。");
+  }
+
+  if (obj.tlsMustStaple && !obj.stapledInTlsHandshake) {
+    add("OCSP-004", "CRITICAL", "RFC 7633", "证书声明 TLS Must-Staple 但握手未装订 OCSP",
+      "开启 status_request 扩展的证书若未在 TLS 握手中附带有效 OCSP，现代浏览器将直接硬失败。",
+      "在 Nginx/Envoy/HAProxy 启用 ssl_stapling 并配置定时刷新缓存。");
+  }
+
+  if (obj.responseStatus === "successful" && !obj.stapledInTlsHandshake && !obj.ocspNoncePresent) {
+    add("OCSP-005", "MEDIUM", "RFC 6960 §4.4.1 / RFC 8954", "实时 OCSP 响应缺少 Nonce 防重放扩展",
+      "非装订实时查询未携带 OCSP Nonce，易受历史 good 响应重放攻击。",
+      "在线查询启用 16–32 字节 OCSP Nonce；或改用短期 TLS OCSP Stapling。");
+  }
+
+  if (obj.responseStatus === "successful" && !obj.parsedFromDer && (!Array.isArray(obj.responses) || obj.responses.length === 0)) {
+    add("OCSP-011", "HIGH", "RFC 6960 §4.2.1", "successful 响应未包含任何 SingleResponse 记录",
+      "responses 数组为空，客户端无法验证目标证书吊销状态。",
+      "确保 BasicOCSPResponse.tbsResponseData.responses 至少包含目标证书的 SingleResponse。");
+  }
+
+  for (const r of (obj.responses || [])) {
+    if (r.certStatus === "revoked") {
+      add("OCSP-006", "CRITICAL", "RFC 6960 §2.2", `证书 ${r.serialNumber} 已被吊销 (${r.revocationReason || "unspecified"})`,
+        "该证书处于 revoked 状态，必须立即拒绝信任。",
+        "立即轮换服务器证书与私钥并撤销旧会话票据。");
+    } else if (r.certStatus === "unknown") {
+      add("OCSP-007", "HIGH", "RFC 6960 §2.2", `证书 ${r.serialNumber} 状态为 unknown`,
+        "Responder 无法识别该证书序列号。",
+        "核对 IssuerNameHash / IssuerKeyHash 与签发 CA 是否一致。");
+    }
+    const thisMs = Date.parse(r.thisUpdate || "");
+    const nextMs = Date.parse(r.nextUpdate || "");
+    if (!r.nextUpdate || Number.isNaN(nextMs)) {
+      add("OCSP-008", "HIGH", "RFC 6960 §4.2.2.1", "缺少 nextUpdate 过期时间",
+        "未设置 nextUpdate 将导致客户端无法判断缓存新鲜度。",
+        "由 Responder 明确设置 nextUpdate（建议 ≤ 7 天）。");
+    } else {
+      if (!Number.isNaN(thisMs) && thisMs > nowMs) {
+        add("OCSP-012", "HIGH", "RFC 6960 §4.2.2.1", "OCSP 响应尚未生效 (thisUpdate > now)",
+          `thisUpdate=${r.thisUpdate} 晚于基准时间 ${refTimeIso}，存在时钟偏移或伪造风险。`,
+          "检查服务器与 Responder 的 NTP 同步并拒绝未来生效的响应。");
+      }
+      if (!Number.isNaN(thisMs) && nextMs < thisMs) {
+        add("OCSP-013", "HIGH", "RFC 6960 §4.2.2.1", "时间窗倒置 (nextUpdate < thisUpdate)",
+          `nextUpdate=${r.nextUpdate} 早于 thisUpdate=${r.thisUpdate}。`,
+          "修正 OCSP Responder 签发逻辑，确保 nextUpdate 严格晚于 thisUpdate。");
+      }
+      if (nextMs < nowMs) {
+        add("OCSP-009", "CRITICAL", "RFC 6960 §4.2.2.1", "OCSP 响应已过期 (nextUpdate < now)",
+          `nextUpdate=${r.nextUpdate} 早于基准时间 ${refTimeIso}。`,
+          "立即刷新 OCSP Stapling 缓存并告警监控剩余有效期。");
+      }
+      if (!Number.isNaN(thisMs) && (nextMs - thisMs) > 10 * 86400 * 1000) {
+        add("OCSP-010", "MEDIUM", "CA/B Forum BR §4.9.10", "OCSP 响应有效期超过 10 天上限",
+          `有效期 ${((nextMs - thisMs)/86400000).toFixed(1)} 天，超过 CA/B Baseline Requirements 10 天上限。`,
+          "缩短 OCSP 响应窗口至 4–7 天以降低吊销延迟。");
+      }
+    }
+  }
+
+  const ded = findings.reduce((a, f) => a + (SEVERITY_WEIGHT[f.severity] || 0), 0);
+  const score = Math.max(0, 100 - ded);
+  return { score, responseStatus: obj.responseStatus, findingCount: findings.length, findings };
+}
+
+function loadPreset(name) {
+  document.getElementById("payload").value = PRESETS[name];
+  runAudit();
+}
+
+function runAudit() {
+  try {
+    const res = auditOcspPayload(document.getElementById("payload").value, document.getElementById("refTime").value);
+    document.getElementById("score").textContent = `${res.score}/100`;
+    document.getElementById("status").textContent = res.responseStatus;
+    document.getElementById("count").textContent = String(res.findingCount);
+    const box = document.getElementById("results");
+    if (res.findingCount === 0) {
+      box.innerHTML = '<div class="finding"><span class="badge PASS">PASS</span> 符合 RFC 6960 / CA/B 装订安全基线，未发现风险项。</div>';
+    } else {
+      box.innerHTML = res.findings.map(f =>
+        `<div class="finding"><span class="badge ${escHtml(f.severity)}">${escHtml(f.severity)}</span> <strong>${escHtml(f.id)}</strong> (${escHtml(f.rfc)}) — ${escHtml(f.title)}<br><small>${escHtml(f.detail)}<br>修复建议：${escHtml(f.fix)}</small></div>`
+      ).join("");
+    }
+  } catch (e) {
+    document.getElementById("results").innerHTML = `<div class="finding"><span class="badge CRITICAL">PARSE ERROR</span> ${escHtml(e.message)}</div>`;
+  }
+}
+
+loadPreset("healthy");
+</script>
+</body>
+</html>

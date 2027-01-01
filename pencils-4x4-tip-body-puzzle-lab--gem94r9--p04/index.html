@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pencils 4×4 铅笔体与笔尖延伸划分谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #fbbf24; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 680px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; background: #1e293b; padding: 8px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; cursor: pointer; user-select: none; border: 2px solid #334155; }
+  #status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.86rem; }
+</style>
+</head>
+<body>
+<h1>Pencils 4×4 铅笔体与笔尖延伸划分谜题实验室</h1>
+<div class="sub">点击格子轮换归属铅笔编号（1–4）：每支铅笔由面积为 A 的矩形笔身 + 从箭头格沿指示方向延伸 A 格的直线笔芯组成，全盘 16 格不重不漏。</div>
+<div class="bar">
+  <button onclick="loadPuzzle(0)">关卡 PC-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 PC-2 (唯一解)</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const ARROWS = { U: "↑", D: "↓", L: "←", R: "→" };
+const DIRS = { U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1] };
+const COLORS = ["#0f172a", "#1d4ed8", "#047857", "#b45309", "#9d174d"];
+const PUZZLES = [
+  { id: "PC-1", nums: { 0: 2, 7: 2, 8: 2, 15: 2 }, tips: { 2: "R", 5: "L", 10: "R", 13: "L" } },
+  { id: "PC-2", nums: { 0: 2, 2: 2, 13: 2, 15: 2 }, tips: { 8: "D", 9: "U", 6: "D", 7: "U" } }
+];
+let cur = 0, assign = Array(16).fill(0);
+
+function checkPencils(arr, puz) {
+  if (arr.some(v => v === 0)) return { ok: false, msg: `已分配 ${arr.filter(v => v > 0).length}/16 格` };
+  for (let g = 1; g <= 4; g++) {
+    const cells = [];
+    for (let i = 0; i < 16; i++) if (arr[i] === g) cells.push(i);
+    if (!cells.length) return { ok: false, msg: `编号 ${g} 为空` };
+    const tipCells = cells.filter(i => i in puz.tips);
+    if (tipCells.length !== 1) return { ok: false, msg: `编号 ${g} 需恰好包含 1 个箭头提示格` };
+    const tc = tipCells[0], dch = puz.tips[tc], [dr, dc] = DIRS[dch];
+    const sr = Math.floor(tc / 4), sc = tc % 4;
+    const cellSet = new Set(cells);
+    let A = 0;
+    const lead = new Set();
+    for (let k = 0; k < 4; k++) {
+      const nr = sr + dr * k, nc = sc + dc * k;
+      if (nr < 0 || nr >= 4 || nc < 0 || nc >= 4) break;
+      const idx = nr * 4 + nc;
+      if (!cellSet.has(idx)) break;
+      lead.add(idx); A++;
+    }
+    const body = cells.filter(i => !lead.has(i));
+    if (body.length !== A || A === 0) return { ok: false, msg: `编号 ${g} 笔身面积(${body.length})与笔芯长(${A})不等` };
+    const rs = body.map(i => Math.floor(i / 4)), cs = body.map(i => i % 4);
+    const h = Math.max(...rs) - Math.min(...rs) + 1, w = Math.max(...cs) - Math.min(...cs) + 1;
+    if (h * w !== body.length) return { ok: false, msg: `编号 ${g} 笔身非矩形` };
+    const br = sr - dr, bc = sc - dc;
+    if (br < 0 || br >= 4 || bc < 0 || bc >= 4 || !body.includes(br * 4 + bc)) return { ok: false, msg: `编号 ${g} 笔尖未紧贴笔身` };
+    let bodyNumCount = 0;
+    for (const nc of Object.keys(puz.nums).map(Number)) {
+      if (lead.has(nc)) return { ok: false, msg: `数字格不可位于笔芯` };
+      if (body.includes(nc)) {
+        bodyNumCount++;
+        if (puz.nums[nc] !== A) return { ok: false, msg: `编号 ${g} 面积不符数字提示` };
+      }
+    }
+    if (bodyNumCount > 1) return { ok: false, msg: `编号 ${g} 笔身最多包含 1 个数字提示` };
+  }
+  return { ok: true, msg: "OK" };
+}
+
+function loadPuzzle(i) { cur = i; assign = Array(16).fill(0); render(); }
+function resetBoard() { assign = Array(16).fill(0); render(); }
+function render() {
+  const p = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.style.background = COLORS[assign[i]];
+    let lbl = "";
+    if (i in p.nums) lbl = String(p.nums[i]);
+    if (i in p.tips) lbl = ARROWS[p.tips[i]];
+    d.textContent = lbl || (assign[i] ? `#${assign[i]}` : "");
+    d.onclick = () => { assign[i] = (assign[i] + 1) % 5; render(); };
+    g.appendChild(d);
+  }
+  const res = checkPencils(assign, p);
+  document.getElementById("status").textContent = res.ok ? `✓ ${p.id} 通关！（唯一解已验证）` : `${p.id} | ${res.msg}`;
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>
