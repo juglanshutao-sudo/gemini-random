@@ -1,0 +1,39 @@
+{
+  "id": "cyrus-imap-hardening-auditor--g52b--p05",
+  "slug": "cyrus-imap-hardening-auditor--g52b--p05",
+  "batch_id": "20270102-g52b",
+  "slot": "P05",
+  "title": "Cyrus IMAPd Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Offline static security auditor for Cyrus IMAPd imapd.conf files detecting unpatched CVE-2026-47087 (XFER memory corruption) and CVE-2026-61910 (Sieveshell heap OOB) versions, plaintext login without TLS, disabled TLS certs, legacy SSL/TLSv1.0-1.1 protocols, and anonymous SASL mechanisms, with JSON and SARIF 2.1.0 output.",
+  "key_finding": "Detects all 6 high/critical misconfigurations on sample imapd.conf (exit code 2, 6 SARIF rules/6 results) and passes hardened Cyrus IMAP configs with 0 false positives.",
+  "review_summary": "Audited by R4 Security QA. V2 fixed 3.9.x/3.11.x version range gaps, inline # comment stripping, quoted value normalization, tls_server_cert: disabled detection, tls1/ssl2 coverage, last-wins directive override semantics, and closed file handles (0 ResourceWarnings).",
+  "tests_passed": "unittest (-W error::ResourceWarning) PASS + SARIF 2.1.0 CLI rc=2 (6 rules/6 results)",
+  "references": [
+    {
+      "name": "Cyrus IMAP Official Documentation (imapd.conf)",
+      "url": "https://www.cyrusimap.org/imap/reference/manpages/configs/imapd.conf.html",
+      "gap": "Reference manual lists directives without automated CVE version gating or CI-ready SARIF security checks."
+    },
+    {
+      "name": "Mozilla SSL Configuration Generator",
+      "url": "https://ssl-config.mozilla.org/",
+      "gap": "Covers generic TLS ciphers but does not audit Cyrus-specific SASL plaintext, XFER/Sieve CVE versions, or imapd.conf last-wins overrides."
+    },
+    {
+      "name": "Lynis Mail & Messaging Security Audit",
+      "url": "https://cisofy.com/lynis/",
+      "gap": "Performs coarse host checks without static offline imapd.conf parsing or 2026 Cyrus CVE coverage."
+    }
+  ],
+  "cve_evidence": [
+    "CVE-2026-47087 (Cyrus IMAPd XFER memory corruption): https://www.cve.org/CVERecord?id=CVE-2026-47087",
+    "CVE-2026-61910 (Cyrus IMAPd Sieveshell heap out-of-bounds): https://www.sentinelone.com/vulnerability-database/cve-2026-61910/"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "canny-sobel-edge-detection-scaling-lab--g52b--p03",
+  "slug": "canny-sobel-edge-detection-scaling-lab--g52b--p03",
+  "batch_id": "20270102-g52b",
+  "slot": "P03",
+  "title": "2D Edge Detection Scaling Lab: Roberts 2x2, Sobel 3x3 & Scharr 3x3 vs Full Canny Pipeline",
+  "category": "F",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "summary": "Pure-Python 2D edge detection benchmark comparing Roberts 2x2, Sobel 3x3, Scharr 3x3, and full Canny (Gaussian smoothing + Sobel gradients + 4-direction NMS + double-threshold hysteresis) across clean disk, Gaussian noisy disk (sigma=0.14), and noisy checkerboard (sigma=0.11) regimes.",
+  "key_finding": "At 112x112 on noisy disk (sigma=0.14), raw Roberts collapses to F1=0.1619 (4.08 ms), Scharr F1=0.4212 (11.78 ms), and Sobel F1=0.5553 (12.04 ms), while full Canny sustains F1=0.9583 (19.03 ms, up from V1's 0.9241 after fixing 45/135-deg NMS); on noisy checkerboard, Canny reaches F1=0.9972 vs Roberts 0.5956.",
+  "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 fixed swapped 45/135-deg Canny NMS neighbor directions (boosting noisy_disk F1 from 0.9241 to 0.9583), added threshold/shape validation, noisy checkerboard regime, gc.disable() batching, and saturation annotation; visual check passed.",
+  "tests_passed": "unittest (-W error::ResourceWarning) PASS + 48-row V2 benchmark + view_file visual check",
+  "references": [
+    {
+      "name": "OpenCV cv::Canny & Sobel",
+      "url": "https://docs.opencv.org/4.x/da/d22/tutorial_py_canny.html",
+      "gap": "OpenCV executes opaque C++ SIMD kernels; our lab exposes exact NMS directional quantization and 1px-tolerance F1 accuracy vs runtime curves."
+    },
+    {
+      "name": "scikit-image skimage.feature.canny",
+      "url": "https://scikit-image.org/docs/stable/auto_examples/edges/plot_canny.html",
+      "gap": "scikit-image does not benchmark raw Roberts/Sobel/Scharr against Canny under controlled Gaussian noise with exact pixel-tolerance F1 scoring."
+    },
+    {
+      "name": "Canny (1986) — A Computational Approach to Edge Detection",
+      "url": "https://ieeexplore.ieee.org/document/4767851",
+      "gap": "Defines the theoretical optimal edge detector; our lab empirically measures its noise-resilience F1 gain against raw gradient operators."
+    }
+  ],
+  "cve_evidence": []
+}
