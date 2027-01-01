@@ -1,0 +1,27 @@
+{
+  "slot": "P05",
+  "slug": "webmin-hardening-auditor--g45f--p05",
+  "name": "Webmin 离线安全配置审计器 (CVE-2026-156569 / CVE-2026-102337)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 Webmin 实例的离线 Docker Compose、.env 与 miniserv.conf 安全审计工具，精准检测 CVE-2026-156569（CVSS 9.8 严重未认证 PAM root 会话绕过，修复版本 2.690）、CVE-2026-102337（SSRF，修复版本 2.652）、`pam_conv=1`+`pamany` 触发条件及特权容器/端口公网暴露，输出 JSON 与 SARIF 2.1.0。",
+  "core_mechanism": "V2 统一升级审计引擎支持 Compose 长语法 `ports:`、预发布版本比较（`2.690-rc1`）、`@sha256` 摘要格式校验且不屏蔽已知漏洞版本标签、严格产品镜像匹配（消除 `busybox` 误报）、`miniserv.conf` 键名大小写无关解析，并在 SARIF 中完整写入 `properties.cve` 与相对路径。",
+  "references": [
+    "https://github.com/webmin/webmin",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://www.tuskira.ai/advisories/cve-2026-156569",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-102337"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现共享引擎长语法 ports 丢失、预发布版本漏报、Finding.cve 为空导致 SARIF 无 CVE 字段、辅助镜像误报及 miniserv.conf 大小写敏感。V2 全部修复并通过对抗回归测试。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g45f",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}

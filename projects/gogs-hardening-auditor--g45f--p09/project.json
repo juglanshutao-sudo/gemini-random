@@ -1,0 +1,26 @@
+{
+  "slot": "P09",
+  "slug": "gogs-hardening-auditor--g45f--p09",
+  "name": "Gogs 离线安全配置审计器 (CVE-2026-52799 私有附件越权下载防护)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 Gogs Git 服务的离线安全配置审计器，检测 CVE-2026-52799（<0.14.3 在 `REQUIRE_SIGNIN_VIEW=false` 下未认证下载私有仓库附件）、弱 `SECRET_KEY`、数据库端口暴露与特权容器，输出 JSON 与 SARIF 2.1.0。",
+  "core_mechanism": "V2 新增分节感知 INI 解析器 `parse_ini_sections()`，仅对 `[service]` 下的 `REQUIRE_SIGNIN_VIEW` 与 `[security]` 下的 `SECRET_KEY` 触发规则，彻底消除其他 INI 分节同名键误报；同时支持 `0.14.3-rc1` 预发布拦截、长语法端口与 SARIF CVE 属性。",
+  "references": [
+    "https://github.com/gogs/gogs",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-52799/"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 `app.ini` 忽略 INI 分节导致跨节误报、`0.14.3-rc1` 漏报及 SARIF CVE 缺失。V2 引入分节解析并补齐对抗回归单测。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g45f",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}
