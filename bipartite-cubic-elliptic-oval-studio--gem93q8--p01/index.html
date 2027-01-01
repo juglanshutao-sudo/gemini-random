@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bipartite Cubic 二分三次卵形椭圆曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Bipartite Cubic 二分三次卵形椭圆曲线交互工作室</h1>
+<div class="sub">隐式三次椭圆曲线：y² = x(x − a)(x − b) （0 &lt; a &lt; b，含闭卵形分支 [0, a] 与无穷远分支 [b, +∞)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.2, 2.6, 0.55)">经典 (1.2, 2.6)</button>
+      <button onclick="setPreset(1.8, 2.1, 0.90)">近尖点 (1.8, 2.1)</button>
+      <button onclick="setPreset(0.8, 3.2, 0.40)">小卵形 (0.8, 3.2)</button>
+    </div>
+    <div><label>根参数 a <span id="va">1.20</span></label><input id="sa" type="range" min="0.4" max="2.2" step="0.05" value="1.2"></div>
+    <div><label>根参数 b (&gt; a) <span id="vb">2.60</span></label><input id="sb" type="range" min="1.2" max="4.0" step="0.05" value="2.6"></div>
+    <div><label>卵形探针 x₀/a <span id="vx">0.55</span></label><input id="sx" type="range" min="0.05" max="0.95" step="0.01" value="0.55"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit polynomial F(x, y; a, b) = y^2 - x(x - a)(x - b)
+function implicitF(x, y, a, b) {
+  return y * y - x * (x - a) * (x - b);
+}
+
+// Analytical curvature of y = sqrt(P(x)) where P(x) = x(x-a)(x-b)
+function analyticalCurvature(x, a, b) {
+  const P = x * (x - a) * (x - b);
+  if (P <= 1e-14) return Infinity;
+  const y = Math.sqrt(P);
+  const Pp = 3 * x * x - 2 * (a + b) * x + a * b;
+  const Ppp = 6 * x - 2 * (a + b);
+  const yp = Pp / (2 * y);
+  const ypp = (2 * P * Ppp - Pp * Pp) / (4 * P * y);
+  return Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+}
+
+// Oval area A = 2 * int_0^a sqrt(x(x-a)(x-b)) dx via trig substitution x = a * sin^2(t), t in [0, pi/2]
+// dx = 2*a*sin(t)*cos(t) dt => sqrt(x(a-x)(b-x)) dx = 2*a^2 * sin^2(t)*cos^2(t) * sqrt(b - a*sin^2(t)) dt
+function ovalAreaSimpson(a, b, N = 1200) {
+  const f = t => {
+    const s = Math.sin(t), c = Math.cos(t);
+    return 4 * a * a * s * s * c * c * Math.sqrt(b - a * s * s);
+  };
+  const h = (Math.PI / 2) / N;
+  let sum = f(0) + f(Math.PI / 2);
+  for (let i = 1; i < N; i++) sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return sum * h / 3;
+}
+
+// Independent Gauss-Legendre-like midpoint check on same trig substitution
+function ovalAreaMidpoint(a, b, N = 1200) {
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) * h;
+    const s = Math.sin(t), c = Math.cos(t);
+    sum += 4 * a * a * s * s * c * c * Math.sqrt(b - a * s * s);
+  }
+  return sum * h;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), sx = document.getElementById("sx");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vx = document.getElementById("vx"), met = document.getElementById("met");
+
+function setPreset(a, b, xr) { sa.value = a; sb.value = b; sx.value = xr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const b = Math.max(a + 0.15, parseFloat(sb.value));
+  sb.value = b.toFixed(2);
+  const x0 = parseFloat(sx.value) * a;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vx.textContent = (x0 / a).toFixed(2);
+
+  const W = cv.width, H = cv.height, scale = 110, cx = W * 0.22, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -2; g <= 6; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot closed oval [0, a]
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  for (let i = 0; i <= 400; i++) {
+    const t = Math.PI * i / 400;
+    const x = a * Math.pow(Math.sin(t / 2), 2);
+    const y = Math.sqrt(Math.max(0, x * (x - a) * (x - b)));
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  for (let i = 400; i >= 0; i--) {
+    const t = Math.PI * i / 400;
+    const x = a * Math.pow(Math.sin(t / 2), 2);
+    const y = -Math.sqrt(Math.max(0, x * (x - a) * (x - b)));
+    const [px, py] = toPx(x, y);
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Plot unbounded branch [b, b + 2.6]
+  ctx.strokeStyle = "#a78bfa";
+  for (const sgn of [1, -1]) {
+    ctx.beginPath();
+    for (let i = 0; i <= 300; i++) {
+      const x = b + 2.6 * Math.pow(i / 300, 2);
+      const y = sgn * Math.sqrt(Math.max(0, x * (x - a) * (x - b)));
+      const [px, py] = toPx(x, y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  const y0 = Math.sqrt(Math.max(0, x0 * (x0 - a) * (x0 - b)));
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const areaS = ovalAreaSimpson(a, b);
+  const areaM = ovalAreaMidpoint(a, b);
+  const relErr = Math.abs(areaS - areaM) / Math.max(1e-12, areaS);
+  const kap = analyticalCurvature(x0, a, b);
+  const disc = a * a * b * b * (b - a) * (b - a);
+  const res = Math.abs(implicitF(x0, y0, a, b));
+  met.textContent =
+    `根 (0, a, b) = (0, ${a.toFixed(2)}, ${b.toFixed(2)})
+` +
+    `判别式 Δ = a²b²(b−a)² = ${disc.toFixed(4)}
+` +
+    `卵形面积 (Simpson): ${areaS.toFixed(8)}
+` +
+    `积分相对一致性误差: ${relErr.toExponential(2)}
+` +
+    `探针 (${x0.toFixed(3)}, ${y0.toFixed(3)})
+` +
+    `解析曲率 κ = ${kap.toFixed(5)}
+` +
+    `隐式残差 |F| = ${res.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); sb.addEventListener("input", draw); sx.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

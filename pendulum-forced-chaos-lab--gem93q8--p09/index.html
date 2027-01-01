@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>受迫阻尼单摆混沌相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f59e0b; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>受迫阻尼单摆混沌相空间与 Lyapunov 实验室</h1>
+<div class="sub">dθ/dt = ω，dω/dt = −γ·ω − sin(θ) + F·cos(Ω·t)（γ=0.5, Ω=2/3，实时 RK4 相轨迹与 Benettin 最大 Lyapunov 指数）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setF(1.15)">混沌 F=1.15</button>
+      <button onclick="setF(1.20)">强混沌 F=1.20</button>
+      <button onclick="setF(1.50)">高驱 F=1.50</button>
+    </div>
+    <div><label>驱动幅值 F: <span id="vf">1.15</span></label><input id="sf" type="range" min="0.90" max="1.60" step="0.01" value="1.15" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const GAMMA = 0.5, OMEGA = 2 / 3;
+function deriv(th, om, t, F) { return [om, -GAMMA * om - Math.sin(th) + F * Math.cos(OMEGA * t)]; }
+function rk4(th, om, t, dt, F) {
+  const [k1a, k1b] = deriv(th, om, t, F);
+  const [k2a, k2b] = deriv(th + 0.5*dt*k1a, om + 0.5*dt*k1b, t + 0.5*dt, F);
+  const [k3a, k3b] = deriv(th + 0.5*dt*k2a, om + 0.5*dt*k2b, t + 0.5*dt, F);
+  const [k4a, k4b] = deriv(th + dt*k3a, om + dt*k3b, t + dt, F);
+  return [th + dt/6*(k1a+2*k2a+2*k3a+k4a), om + dt/6*(k1b+2*k2b+2*k3b+k4b)];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sf = document.getElementById("sf"), vf = document.getElementById("vf"), met = document.getElementById("met");
+function setF(v) { sf.value = v; draw(); }
+function draw() {
+  const F = parseFloat(sf.value), dt = 0.02; vf.textContent = F.toFixed(2);
+  let th = 0.2, om = 0, t = 0;
+  for (let i = 0; i < 1500; i++) { [th, om] = rk4(th, om, t, dt, F); t += dt; }
+  const eps = 1e-7; let th2 = th + eps, om2 = om, lsum = 0, maxOm = 0;
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#f59e0b";
+  const steps = 6000;
+  for (let i = 0; i < steps; i++) {
+    [th, om] = rk4(th, om, t, dt, F);
+    [th2, om2] = rk4(th2, om2, t, dt, F);
+    t += dt; maxOm = Math.max(maxOm, Math.abs(om));
+    const d = Math.hypot(th2 - th, om2 - om);
+    lsum += Math.log(d / eps);
+    if (d > 1e-30) { th2 = th + (th2 - th) * (eps / d); om2 = om + (om2 - om) * (eps / d); }
+    const wrapTh = ((th + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+    const px = W * 0.5 + wrapTh * (W / (2.3 * Math.PI)), py = H * 0.5 - om * 72;
+    ctx.fillRect(px, py, 1.5, 1.5);
+  }
+  const lam = lsum / (steps * dt);
+  met.textContent = `驱动幅值 F = ${F.toFixed(2)}
+阻尼 γ = 0.50, 频率 Ω = 2/3
+实时 Benettin λ₁ ≈ ${lam >= 0 ? "+" : ""}${lam.toFixed(4)}
+最大角速度 |ω|max = ${maxOm.toFixed(4)}`;
+}
+sf.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>
