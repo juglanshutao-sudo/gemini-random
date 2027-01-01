@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ovals of Cassini 卡西尼卵形线四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Ovals of Cassini 卡西尼卵形线四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：(x² + y²)² − 2a²(x² − y²) = b⁴ − a⁴（两焦点 (±a, 0) 距离之积恒为 b²）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.85)">双分离卵 b&lt;a</button>
+      <button onclick="setPreset(1.0, 1.00)">伯努利双纽线 b=a</button>
+      <button onclick="setPreset(1.0, 1.20)">花生凹腰 a&lt;b&lt;a√2</button>
+      <button onclick="setPreset(1.0, 1.55)">凸卵形 b≥a√2</button>
+    </div>
+    <div><label>焦距半长 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>乘积尺度 b <span id="vb">1.20</span></label><input id="sb" type="range" min="0.4" max="2.2" step="0.05" value="1.2"></div>
+    <div><label>探针极角 θ (deg) <span id="vt">25</span></label><input id="st" type="range" min="0" max="360" step="1" value="25"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit polynomial F(x, y; a, b) = (x^2+y^2)^2 - 2a^2(x^2-y^2) - (b^4 - a^4)
+function implicitF(x, y, a, b) {
+  const r2 = x * x + y * y;
+  return r2 * r2 - 2 * a * a * (x * x - y * y) - (b * b * b * b - a * a * a * a);
+}
+// Polar branches: r^2 = a^2 cos(2theta) +/- sqrt(b^4 - a^4 sin^2(2theta))
+function cassiniPolar(theta, a, b) {
+  const c2 = Math.cos(2 * theta), s2 = Math.sin(2 * theta);
+  const disc = Math.pow(b, 4) - Math.pow(a, 4) * s2 * s2;
+  if (disc < -1e-12) return [];
+  const sd = Math.sqrt(Math.max(0, disc));
+  const out = [];
+  const r2p = a * a * c2 + sd;
+  const r2m = a * a * c2 - sd;
+  if (r2p >= 0) out.push(Math.sqrt(r2p));
+  if (r2m > 1e-12 && Math.abs(r2m - r2p) > 1e-11) out.push(Math.sqrt(r2m));
+  return out;
+}
+function implicitCurvature(x, y, a, b) {
+  const h = 1e-5;
+  const f0 = implicitF(x, y, a, b);
+  const fx = (implicitF(x + h, y, a, b) - implicitF(x - h, y, a, b)) / (2 * h);
+  const fy = (implicitF(x, y + h, a, b) - implicitF(x, y - h, a, b)) / (2 * h);
+  const fxx = (implicitF(x + h, y, a, b) - 2 * f0 + implicitF(x - h, y, a, b)) / (h * h);
+  const fyy = (implicitF(x, y + h, a, b) - 2 * f0 + implicitF(x, y - h, a, b)) / (h * h);
+  const fxy = (implicitF(x + h, y + h, a, b) - implicitF(x + h, y - h, a, b) - implicitF(x - h, y + h, a, b) + implicitF(x - h, y - h, a, b)) / (4 * h * h);
+  const g2 = fx * fx + fy * fy;
+  return g2 < 1e-12 ? null : Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+function residualSweep(a, b) {
+  let maxR = 0, count = 0;
+  for (let i = 0; i < 720; i++) {
+    const th = (i / 720) * Math.PI * 2;
+    for (const r of cassiniPolar(th, a, b)) {
+      const x = r * Math.cos(th), y = r * Math.sin(th);
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a, b)));
+      count++;
+    }
+  }
+  return { maxR, count };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), st = document.getElementById("st");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vt = document.getElementById("vt"), met = document.getElementById("met");
+function setPreset(a, b) { sa.value = a; sb.value = b; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), deg = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = 115, cx = W / 2, cy = H / 2;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.fillStyle = "#38bdf8";
+  for (let i = 0; i < 2400; i++) {
+    const th = (i / 2400) * Math.PI * 2;
+    for (const r of cassiniPolar(th, a, b)) {
+      const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+      ctx.fillRect(px - 1, py - 1, 2.2, 2.2);
+    }
+  }
+  // Foci (+/- a, 0)
+  ctx.fillStyle = "#fbbf24";
+  for (const fx of [-a, a]) { const [px, py] = toPx(fx, 0); ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill(); }
+  const th0 = deg * Math.PI / 180;
+  const rs = cassiniPolar(th0, a, b);
+  let pInfo = "当前极角无实分支";
+  if (rs.length > 0) {
+    const lines = [];
+    const colors = ["#f43f5e", "#22c55e"];
+    rs.forEach((r0, idx) => {
+      const x0 = r0 * Math.cos(th0), y0 = r0 * Math.sin(th0);
+      const [px, py] = toPx(x0, y0);
+      ctx.fillStyle = colors[idx % colors.length]; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+      const d1 = Math.hypot(x0 - a, y0), d2 = Math.hypot(x0 + a, y0);
+      const kap = implicitCurvature(x0, y0, a, b);
+      const kapStr = kap === null ? "奇点 (未定义)" : kap.toFixed(4);
+      const tag = rs.length > 1 ? (idx === 0 ? "外支" : "内支") : "探针";
+      lines.push(`${tag} (x,y) = (${x0.toFixed(3)}, ${y0.toFixed(3)}) | d₁·d₂=${(d1*d2).toFixed(6)} (b²=${(b*b).toFixed(6)}) | κ=${kapStr}`);
+    });
+    const x0 = rs[0] * Math.cos(th0), y0 = rs[0] * Math.sin(th0);
+    lines.push(`|F(x,y)| = ${Math.abs(implicitF(x0, y0, a, b)).toExponential(2)}`);
+    pInfo = lines.join("\n");
+  }
+  const regime = b < a ? "双分离卵 (b < a)" : Math.abs(b - a) < 1e-6 ? "伯努利双纽线 (b = a)" : b < a * Math.SQRT2 ? "单连通凹腰 (a < b < a√2)" : "单连通凸卵 (b ≥ a√2)";
+  const sw = residualSweep(a, b);
+  met.textContent = `形态分支: ${regime}
+${pInfo}
+全曲线采样点数: ${sw.count}
+最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); sb.addEventListener("input", draw); st.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

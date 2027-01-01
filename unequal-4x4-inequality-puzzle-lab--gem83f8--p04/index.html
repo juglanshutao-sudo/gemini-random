@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unequal 4x4 Inequality Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#f59e0b; --ok:#22c55e; --err:#ef4444; --txt:#f1f5f9; }
+  body { font-family: system-ui, sans-serif; background:var(--bg); color:var(--txt); margin:0; padding:24px; display:flex; flex-direction:column; align-items:center; }
+  h1 { margin:0 0 8px; font-size:1.5rem; }
+  .sub { color:#94a3b8; margin-bottom:16px; font-size:0.9rem; }
+  .controls { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  button, select { background:var(--card); color:var(--txt); border:1px solid #334155; padding:8px 12px; border-radius:6px; cursor:pointer; }
+  .board { display:grid; grid-template-columns: 54px 24px 54px 24px 54px 24px 54px; grid-template-rows: 54px 24px 54px 24px 54px 24px 54px; background:var(--card); padding:18px; border-radius:12px; align-items:center; justify-items:center; }
+  .cell { width:54px; height:54px; background:#0f172a; border:2px solid #334155; border-radius:8px; color:var(--txt); font-size:1.3rem; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none; }
+  .cell.given { background:#172554; border-color:#3b82f6; cursor:default; }
+  .cell.conflict { border-color:var(--err); background:#450a0a; }
+  .sym { color:var(--accent); font-weight:800; font-size:1.1rem; }
+  .sym.bad { color:var(--err); }
+  .sym.ok { color:var(--ok); }
+  #status { margin-top:16px; font-weight:600; min-height:24px; }
+</style>
+</head>
+<body>
+<h1>Unequal 4×4 Inequality Puzzle Lab</h1>
+<div class="sub">Fill 1–4 in each row and column while respecting every &lt; / &gt; inequality sign.</div>
+<div class="controls">
+  <select id="lvl"></select>
+  <button id="checkBtn">Check</button>
+  <button id="hintBtn">Hint</button>
+  <button id="solveBtn">Solve</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<div class="board" id="board"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "Level 1 \u2014 Monotone Cascade", "givens": [[0, 0, 1]], "ineqs": [[2, 2, 2, 3, ">"], [3, 0, 3, 1, ">"], [3, 1, 3, 2, ">"], [3, 2, 3, 3, ">"], [1, 3, 2, 3, "<"]], "solution": [[1, 2, 3, 4], [3, 4, 1, 2], [2, 1, 4, 3], [4, 3, 2, 1]]}, {"name": "Level 2 \u2014 Crossed Ridges", "givens": [[0, 0, 2]], "ineqs": [[0, 2, 1, 2, "<"], [1, 1, 2, 1, "<"], [1, 2, 2, 2, ">"], [2, 1, 3, 1, "<"], [2, 2, 3, 2, ">"], [2, 3, 3, 3, ">"]], "solution": [[2, 4, 1, 3], [3, 1, 4, 2], [1, 2, 3, 4], [4, 3, 2, 1]]}];
+let curIdx = 0;
+let grid = Array.from({length:4}, () => Array(4).fill(0));
+let givenMap = new Set();
+
+function init() {
+  const sel = document.getElementById('lvl');
+  PUZZLES.forEach((p, i) => { const o = document.createElement('option'); o.value=i; o.textContent=p.name; sel.appendChild(o); });
+  sel.onchange = () => { curIdx = +sel.value; reset(); };
+  document.getElementById('checkBtn').onclick = () => render(true);
+  document.getElementById('hintBtn').onclick = giveHint;
+  document.getElementById('solveBtn').onclick = () => { grid = PUZZLES[curIdx].solution.map(r => r.slice()); render(true); };
+  document.getElementById('resetBtn').onclick = reset;
+  reset();
+}
+
+function reset() {
+  grid = Array.from({length:4}, () => Array(4).fill(0));
+  givenMap = new Set();
+  for (const [r, c, v] of PUZZLES[curIdx].givens) { grid[r][c] = v; givenMap.add(`${r},${c}`); }
+  render(false);
+  document.getElementById('status').textContent = 'Click unlocked cells to cycle 1–4.';
+}
+
+function giveHint() {
+  const sol = PUZZLES[curIdx].solution;
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) {
+    if (grid[r][c] !== sol[r][c]) {
+      grid[r][c] = sol[r][c]; render(false);
+      document.getElementById('status').textContent = `Hint applied at (${r+1}, ${c+1}) -> ${sol[r][c]}.`;
+      return;
+    }
+  }
+}
+
+function render(showStatus) {
+  const p = PUZZLES[curIdx];
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  const ineqMap = new Map();
+  for (const [r1, c1, r2, c2, op] of p.ineqs) ineqMap.set(`${r1},${c1},${r2},${c2}`, op);
+
+  let conflicts = 0, filled = 0, ineqBad = 0;
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) if (grid[r][c]>0) filled++;
+
+  for (let gr=0; gr<7; gr++) {
+    for (let gc=0; gc<7; gc++) {
+      const el = document.createElement('div');
+      if (gr%2===0 && gc%2===0) {
+        const r=gr/2, c=gc/2, v=grid[r][c];
+        const isGiven = givenMap.has(`${r},${c}`);
+        const dupRow = v>0 && grid[r].filter(x=>x===v).length>1;
+        const dupCol = v>0 && [0,1,2,3].filter(rr=>grid[rr][c]===v).length>1;
+        if (dupRow||dupCol) conflicts++;
+        el.className = 'cell' + (isGiven?' given':'') + ((dupRow||dupCol)?' conflict':'');
+        el.textContent = v || '';
+        if (!isGiven) el.onclick = () => { grid[r][c] = (grid[r][c]+1)%5; render(false); };
+      } else if (gr%2===0 && gc%2===1) {
+        const r=gr/2, c=(gc-1)/2;
+        const op = ineqMap.get(`${r},${c},${r},${c+1}`);
+        if (op) {
+          const a=grid[r][c], b=grid[r][c+1];
+          let cls = 'sym';
+          if (a>0 && b>0) {
+            const ok = op==='<' ? a<b : a>b;
+            cls += ok ? ' ok' : ' bad';
+            if (!ok) ineqBad++;
+          }
+          el.className = cls; el.textContent = op;
+        }
+      } else if (gr%2===1 && gc%2===0) {
+        const r=(gr-1)/2, c=gc/2;
+        const op = ineqMap.get(`${r},${c},${r+1},${c}`);
+        if (op) {
+          const a=grid[r][c], b=grid[r+1][c];
+          let cls = 'sym';
+          if (a>0 && b>0) {
+            const ok = op==='<' ? a<b : a>b;
+            cls += ok ? ' ok' : ' bad';
+            if (!ok) ineqBad++;
+          }
+          el.className = cls; el.textContent = op==='<' ? '∧' : '∨';
+        }
+      }
+      board.appendChild(el);
+    }
+  }
+  if (showStatus) {
+    document.getElementById('status').textContent = (filled===16 && conflicts===0 && ineqBad===0)
+      ? 'Solved! All Latin square and inequality constraints satisfied.'
+      : `Filled ${filled}/16, Latin conflicts: ${conflicts}, inequality violations: ${ineqBad}.`;
+  }
+}
+init();
+</script>
+</body>
+</html>

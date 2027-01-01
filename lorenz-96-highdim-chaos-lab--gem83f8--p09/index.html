@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lorenz-96 (1996) 五维环耦合大气混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .ctrl { display: flex; gap: 12px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .met { font-family: ui-monospace, monospace; font-size: 0.84rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Lorenz-96 (1996) 五维环耦合大气混沌实验室</h1>
+<div class="sub">dxᵢ/dt = (xᵢ₊₁ − xᵢ₋₂)xᵢ₋₁ − xᵢ + F（N=5 周期环，展示 (x₀, x₁) 混沌相空间投影，Lyapunov 指数由配套 Python 验证器精确计算）</div>
+<div class="ctrl">
+  <button onclick="run(6.0)">F=6.0</button><button onclick="run(8.0)">F=8.0 (经典混沌)</button><button onclick="run(10.0)">F=10.0</button><button onclick="run(12.0)">F=12.0</button>
+</div>
+<canvas id="cv" width="660" height="480"></canvas>
+<div class="met" id="met"></div>
+<script>
+const N = 5;
+function rhs(x, F) {
+  const d = new Array(N);
+  for (let i = 0; i < N; i++) d[i] = (x[(i + 1) % N] - x[(i + N - 2) % N]) * x[(i + N - 1) % N] - x[i] + F;
+  return d;
+}
+function rk4(x, dt, F) {
+  const k1 = rhs(x, F);
+  const k2 = rhs(x.map((v, i) => v + 0.5 * dt * k1[i]), F);
+  const k3 = rhs(x.map((v, i) => v + 0.5 * dt * k2[i]), F);
+  const k4 = rhs(x.map((v, i) => v + dt * k3[i]), F);
+  return x.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+function run(F) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = [F + 0.01, F, F, F, F], maxR = 0;
+  for (let i = 0; i < 1500; i++) x = rk4(x, 0.01, F);
+  const pts = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < 5000; i++) {
+    x = rk4(x, 0.01, F);
+    const r = Math.hypot(...x); if (r > maxR) maxR = r;
+    pts.push([x[0], x[1]]);
+    if (x[0] < minX) minX = x[0]; if (x[0] > maxX) maxX = x[0];
+    if (x[1] < minY) minY = x[1]; if (x[1] > maxY) maxY = x[1];
+  }
+  const pad = 28;
+  const spanX = Math.max(maxX - minX, 1e-6), spanY = Math.max(maxY - minY, 1e-6);
+  const scale = Math.min((cv.width - 2 * pad) / spanX, (cv.height - 2 * pad) / spanY);
+  const midX = 0.5 * (minX + maxX), midY = 0.5 * (minY + maxY);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = cv.width / 2 + (pts[i][0] - midX) * scale;
+    const py = cv.height / 2 - (pts[i][1] - midY) * scale;
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `N=5, 强迫参数 F=${F.toFixed(1)} | 吸引子最大欧氏半径 maxR=${maxR.toFixed(3)}`;
+}
+run(8.0);
+</script>
+</body>
+</html>

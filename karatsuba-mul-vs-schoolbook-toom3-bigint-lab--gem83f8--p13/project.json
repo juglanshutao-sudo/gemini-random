@@ -1,0 +1,46 @@
+{
+  "slot": "P13",
+  "project_id": "karatsuba-mul-vs-schoolbook-toom3-bigint-lab--gem83f8--p13",
+  "batch_id": "20270101-gem-83f8",
+  "name": "Karatsuba vs 竖式乘法 vs Toom-3 大整数乘法交叉点探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "已否证",
+  "status": "已完成",
+  "summary": "12 种子（64/192/512/1024 十进制位，BASE=10000，Karatsuba cutoff=8）纯 Python 大整数乘法交叉点探索实验，官方结论「已否证」：小规模 64 位下竖式显著快于 Karatsuba（0.021 ms vs 0.029 ms, t=-12.478）；交叉点出现在约 512 位（1.248 ms vs 1.246 ms, 1.002×）；在 1024 位下 Karatsuba 虽显著快于竖式（3.846 ms vs 5.25 ms, 1.365×, t=20.96），但未达到预注册的 ≥1.5× 加速判据，按严格证伪标准诚实判定「已否证」。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Karatsuba & Ofman (1962) — Multiplication of Many-Digital Numbers by Automatic Computers",
+      "url": "https://en.wikipedia.org/wiki/Karatsuba_algorithm"
+    },
+    {
+      "title": "Bodrato (2007) — Towards Optimal Toom-Cook Multiplication for Univariate and Multivariate Polynomials",
+      "url": "https://bodrato.it/papers/#WAIFI2007"
+    },
+    {
+      "title": "GMP Manual — Multiplication Algorithms & Thresholds",
+      "url": "https://gmplib.org/manual/Multiplication-Algorithms"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）检出 V1 cutoff=24 导致 L=16 未实际递归且 small_sb_wins 使用舍入后 <= 比较 → V3 将 cutoff 降至 8、改用未舍入均值与显著性判定、增加随机顺序/中位数计时/误差棒并显式说明 Toom-3 纯 Python 转换开销；实测 1024 位加速比 1.365× < 1.5× 预设阈值，诚实输出「已否证」。"
+    }
+  ]
+}
