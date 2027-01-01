@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AWS SigV4 Authorization Header & Presigned URL 离线安全调试器</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; padding: 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; }
+  textarea { width: 100%; height: 110px; background: #1e293b; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.85rem; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; margin: 10px 0 14px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.85rem; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+  .kv { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; font-family: ui-monospace, monospace; font-size: 0.84rem; }
+  .k { color: #94a3b8; }
+  .f-CRIT { color: #f87171; } .f-HIGH { color: #fb923c; } .f-MED { color: #fbbf24; } .f-OK { color: #4ade80; }
+  ul { margin: 6px 0 0 18px; padding: 0; font-size: 0.88rem; line-height: 1.55; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AWS SigV4 Authorization Header &amp; Presigned URL 离线安全调试器</h1>
+  <div class="sub">纯本地解析 AWS4-HMAC-SHA256 Authorization 头或 S3/API Gateway Presigned URL，检验 Credential Scope、SignedHeaders 完整性、过期窗口与密钥前缀风险（零网络上传）。</div>
+  <div class="row">
+    <button onclick="loadSample('header')">示例：有风险 Header（未签 x-amz-content-sha256）</button>
+    <button onclick="loadSample('presign')">示例：高危 Presigned URL（7天超长有效期 + 长期 AKIA）</button>
+    <button onclick="loadSample('good')">示例：安全短期 STS Presigned URL</button>
+    <button onclick="analyze()">重新审计</button>
+  </div>
+  <textarea id="inp"></textarea>
+  <div class="card"><strong>解析字段</strong><div class="kv" id="kv" style="margin-top:8px"></div></div>
+  <div class="card"><strong>安全审计结果</strong><div id="res"></div></div>
+</div>
+<script>
+const SAMPLES = {
+  header: "Authorization: AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20261231/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-date, Signature=fe5f80f77d5fa3beca038a248ff027d0445342fe2855ddc963176630326f1024",
+  presign: "http://my-private-bucket.s3.amazonaws.com/backup.tar.gz?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261231T000000Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=ab12cd34ef567890ab12cd34ef567890ab12cd34ef567890ab12cd34ef567890",
+  good: "https://my-private-bucket.s3.us-east-1.amazonaws.com/report.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=ASIAIOSFODNN7EXAMPLE%2F20261231%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261231T120000Z&X-Amz-Expires=300&X-Amz-Security-Token=IQoJb3JpZ2luX2VjEC&X-Amz-SignedHeaders=host&X-Amz-Signature=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+};
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function parseSigV4(raw) {
+  const txt = String(raw || "").trim();
+  const out = {
+    mode: "unknown", algorithm: "", accessKey: "", date: "", region: "", service: "",
+    terminator: "", signedHeaders: [], rawSignedHeaders: [], signature: "",
+    expiresRaw: null, expires: null, amzDate: "", hasToken: false, scheme: "", parseError: ""
+  };
+  if (/^https?:\/\//i.test(txt)) {
+    out.mode = "presigned_url";
+    let u;
+    try {
+      u = new URL(txt);
+    } catch (e) {
+      out.parseError = "无效的 URL 格式，无法解析查询参数";
+      return out;
+    }
+    out.scheme = u.protocol.replace(":", "").toLowerCase();
+    const q = u.searchParams;
+    out.algorithm = q.get("X-Amz-Algorithm") || "";
+    const cred = (q.get("X-Amz-Credential") || "").split("/");
+    [out.accessKey, out.date, out.region, out.service, out.terminator] = [cred[0]||"", cred[1]||"", cred[2]||"", cred[3]||"", cred[4]||""];
+    out.rawSignedHeaders = (q.get("X-Amz-SignedHeaders") || "").split(";").filter(Boolean);
+    out.signedHeaders = out.rawSignedHeaders.map(h => h.toLowerCase());
+    out.signature = q.get("X-Amz-Signature") || "";
+    out.amzDate = q.get("X-Amz-Date") || "";
+    if (q.has("X-Amz-Expires")) {
+      out.expiresRaw = q.get("X-Amz-Expires");
+      out.expires = /^\d+$/.test(out.expiresRaw) ? Number(out.expiresRaw) : NaN;
+    }
+    out.hasToken = q.has("X-Amz-Security-Token");
+  } else {
+    out.mode = "authorization_header";
+    const clean = txt.replace(/^Authorization:\s*/i, "");
+    const mAlg = clean.match(/^([^\s,]+)\s+/);
+    if (mAlg) out.algorithm = mAlg[1];
+    const mCred = clean.match(/Credential=([^,\s]+)/);
+    if (mCred) {
+      const cred = mCred[1].split("/");
+      [out.accessKey, out.date, out.region, out.service, out.terminator] = [cred[0]||"", cred[1]||"", cred[2]||"", cred[3]||"", cred[4]||""];
+    }
+    const mSh = clean.match(/SignedHeaders=([^,\s]+)/);
+    if (mSh) {
+      out.rawSignedHeaders = mSh[1].split(";").filter(Boolean);
+      out.signedHeaders = out.rawSignedHeaders.map(h => h.toLowerCase());
+    }
+    const mSig = clean.match(/Signature=([^,\s]+)/);
+    if (mSig) out.signature = mSig[1];
+  }
+  return out;
+}
+
+function auditSigV4(p) {
+  const f = [];
+  if (p.parseError) {
+    f.push(["CRIT", p.parseError]);
+    return f;
+  }
+  if (p.algorithm !== "AWS4-HMAC-SHA256" && p.algorithm !== "AWS4-ECDSA-P256-SHA256")
+    f.push(["CRIT", `异常签名算法: ${p.algorithm || "(缺失)"}，应为 AWS4-HMAC-SHA256`]);
+  if (p.terminator !== "aws4_request")
+    f.push(["HIGH", `Credential Scope 终止符应为 aws4_request，当前为 ${p.terminator || "(缺失)"}`]);
+  if (!/^[0-9a-f]{64}$/i.test(p.signature))
+    f.push(["HIGH", `Signature 长度/格式异常（当前 ${p.signature.length} 字符，SHA-256 HMAC 应为 64 位十六进制）`]);
+  if (!p.signedHeaders.includes("host"))
+    f.push(["CRIT", "SignedHeaders 未包含 host，存在跨主机重放与 Host 头篡改风险"]);
+  if (p.rawSignedHeaders.some(h => h !== h.toLowerCase()))
+    f.push(["MED", "SignedHeaders 包含大写字符，SigV4 规范要求所有参与签名的 Header 名称必须小写"]);
+  if (p.mode === "authorization_header" && p.service === "s3" && !p.signedHeaders.includes("x-amz-content-sha256"))
+    f.push(["MED", "S3 Authorization Header 未签名 x-amz-content-sha256，建议显式签名载荷摘要防止中间篡改"]);
+  if (p.mode === "presigned_url") {
+    if (p.scheme === "http") f.push(["CRIT", "Presigned URL 使用明文 HTTP，签名凭证会在传输中被窃听"]);
+    if (p.amzDate && !/^\d{8}T\d{6}Z$/.test(p.amzDate))
+      f.push(["HIGH", `X-Amz-Date=${p.amzDate} 不符合 ISO-8601 基本格式 YYYYMMDDTHHMMSSZ`]);
+    if (p.expiresRaw !== null) {
+      if (!Number.isInteger(p.expires) || p.expires < 1 || p.expires > 604800) {
+        f.push(["HIGH", `X-Amz-Expires=${p.expiresRaw} 非法（必须为 1–604800 之间的整数秒）`]);
+      } else if (p.expires > 3600) {
+        f.push(["HIGH", `X-Amz-Expires=${p.expires}s (${(p.expires/3600).toFixed(1)}h) 超过 1 小时，泄露后无法单独吊销`]);
+      }
+    }
+    if (p.accessKey.startsWith("AKIA")) f.push(["HIGH", "使用长期 IAM 用户密钥 (AKIA...) 签发 Presigned URL，建议改用短期 STS 凭证 (ASIA... + X-Amz-Security-Token)"]);
+    if (p.accessKey.startsWith("ASIA") && !p.hasToken) f.push(["CRIT", "STS 临时凭证 (ASIA...) 缺少 X-Amz-Security-Token，请求将被拒绝"]);
+  }
+  return f;
+}
+
+function analyze() {
+  const p = parseSigV4(document.getElementById("inp").value);
+  const kv = document.getElementById("kv");
+  const rows = [
+    ["模式", p.mode], ["算法", p.algorithm], ["Access Key", p.accessKey],
+    ["Scope (Date/Region/Svc)", `${p.date} / ${p.region} / ${p.service} / ${p.terminator}`],
+    ["SignedHeaders", p.rawSignedHeaders.join("; ")], ["X-Amz-Date", p.amzDate || "N/A"],
+    ["Expires (s)", p.expiresRaw ?? "N/A"],
+    ["STS Token", p.hasToken ? "Present" : "Absent"], ["Signature (len)", `${p.signature.slice(0,16)}... (${p.signature.length})`]
+  ];
+  kv.innerHTML = rows.map(([k, v]) => `<div class="k">${escHtml(k)}</div><div>${escHtml(v)}</div>`).join("");
+  const f = auditSigV4(p);
+  const res = document.getElementById("res");
+  res.innerHTML = f.length === 0
+    ? '<p class="f-OK">✓ 未发现高危或中危 SigV4 配置缺陷。</p>'
+    : '<ul>' + f.map(([sev, msg]) => `<li class="f-${escHtml(sev)}"><strong>[${escHtml(sev)}]</strong> ${escHtml(msg)}</li>`).join("") + '</ul>';
+}
+function loadSample(k) { document.getElementById("inp").value = SAMPLES[k]; analyze(); }
+loadSample("presign");
+</script>
+</body>
+</html>

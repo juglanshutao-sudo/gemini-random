@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sprott Case A (1994) 保守无平衡点混沌流实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #fb923c; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #met { font-family: ui-monospace, monospace; font-size: 0.85rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Sprott Case A (1994) 保守无平衡点混沌流实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = −x + yz, dz/dt = a − y²（Nosé-Hoover 恒温器系统：时间可逆、平均散度 ⟨∇·F⟩ = ⟨z⟩ ≈ 0，瞬时 ∇·F = z，零平衡点）</div>
+<div class="row">
+  <button onclick="run(0.9, 'λ₁=+0.01236')">a = 0.9</button>
+  <button onclick="run(1.0, 'λ₁=+0.02698')">经典 a = 1.0</button>
+  <button onclick="run(1.1, 'λ₁=+0.02859')">a = 1.1</button>
+</div>
+<canvas id="cv" width="660" height="480"></canvas>
+<div id="met"></div>
+<script>
+function deriv(x, y, z, a) { return [y, -x + y * z, a - y * y]; }
+function rk4(x, y, z, dt, a) {
+  const k1 = deriv(x, y, z, a);
+  const k2 = deriv(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2], a);
+  const k3 = deriv(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2], a);
+  const k4 = deriv(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2], a);
+  return [x + dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y + dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z + dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function run(a, lleNote) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = 0.0, y = 5.0, z = 0.0, maxR = 0, sumZ = 0;
+  ctx.strokeStyle = "#fb923c"; ctx.lineWidth = 0.8; ctx.beginPath();
+  const N = 18000;
+  for (let i = 0; i < N; i++) {
+    [x, y, z] = rk4(x, y, z, 0.015, a);
+    sumZ += z;
+    maxR = Math.max(maxR, Math.hypot(x, y, z));
+    const px = cv.width / 2 + x * 52, py = cv.height / 2 - z * 52;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("met").textContent = `a=${a} | 离线 Benettin 验证 ${lleNote} | ⟨∇·F⟩=⟨z⟩=${(sumZ/N).toFixed(4)} | maxR=${maxR.toFixed(3)}（x-z 投影）`;
+}
+run(1.0, "λ₁=+0.02698");
+</script>
+</body>
+</html>

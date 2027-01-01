@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Maurer Rose (1987) 莫勒玫瑰弦线几何与弧长积分工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #f472b6; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Maurer Rose (1987) 莫勒玫瑰弦线几何与弧长积分工作室</h1>
+<div class="sub">极坐标玫瑰 r(θ)=sin(nθ) 上按步角 k·d° (k=0..360) 依次连弦，对比多边形弦总长与连续玫瑰线 Simpson 弧长</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(6, 71)">经典 n=6, d=71°</button>
+      <button onclick="setPreset(5, 97)">五瓣 n=5, d=97°</button>
+      <button onclick="setPreset(7, 19)">七瓣 n=7, d=19°</button>
+    </div>
+    <div><label>瓣数参数 n <span id="vn">6</span></label><input id="sn" type="range" min="2" max="12" step="1" value="6"></div>
+    <div><label>步进角 d (deg) <span id="vd">71</span></label><input id="sd" type="range" min="1" max="179" step="1" value="71"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; }
+
+function maurerMetrics(n, d) {
+  let chordLen = 0, maxR = 0;
+  let px = 0, py = 0;
+  const pts = [];
+  for (let k = 0; k <= 360; k++) {
+    const th = (k * d) * Math.PI / 180;
+    const r = Math.sin(n * th);
+    const x = r * Math.cos(th), y = r * Math.sin(th);
+    pts.push([x, y]);
+    if (k > 0) chordLen += Math.hypot(x - px, y - py);
+    maxR = Math.max(maxR, Math.abs(r));
+    px = x; py = y;
+  }
+  // Exact continuous rose period: pi if n odd, 2*pi if n even
+  const T = (n % 2 === 1) ? Math.PI : 2 * Math.PI;
+  const N = 2400;
+  const h = T / N;
+  const ds = (t) => Math.hypot(Math.sin(n * t), n * Math.cos(n * t));
+  let simp = ds(0) + ds(T);
+  for (let i = 1; i < N; i++) simp += (i % 2 === 1 ? 4 : 2) * ds(i * h);
+  const roseArc = simp * h / 3;
+  // Exact enclosed area of rose: pi/4 if n odd, pi/2 if n even
+  const exactArea = (n % 2 === 1) ? Math.PI / 4 : Math.PI / 2;
+  const g = gcd(d, 360);
+  const uniqueSteps = 360 / g;
+  return { chordLen, roseArc, exactArea, uniqueSteps, maxR, pts, T };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sn = document.getElementById('sn'), sd = document.getElementById('sd');
+const vn = document.getElementById('vn'), vd = document.getElementById('vd'), met = document.getElementById('met');
+
+function setPreset(n, d) { sn.value = n; sd.value = d; draw(); }
+
+function draw() {
+  const n = parseInt(sn.value, 10), d = parseInt(sd.value, 10);
+  vn.textContent = n; vd.textContent = d;
+  const m = maurerMetrics(n, d);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = 215;
+  ctx.clearRect(0, 0, W, H);
+
+  // Maurer polygonal chords
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)'; ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  m.pts.forEach(([x, y], i) => {
+    const px = cx + x * R, py = cy - y * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  // Underlying continuous rose
+  ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const t = m.T * i / 720;
+    const r = Math.sin(n * t);
+    const px = cx + r * Math.cos(t) * R, py = cy - r * Math.sin(t) * R;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  met.textContent =
+    `参数: n=${n}, d=${d}° (花瓣数=${n % 2 === 1 ? n : 2 * n})
+` +
+    `步进周期 360/gcd(d,360): ${m.uniqueSteps} 顶点
+` +
+    `莫勒多边形 360 弦总长: ${m.chordLen.toFixed(4)}
+` +
+    `连续玫瑰弧长 (Simpson): ${m.roseArc.toFixed(4)}
+` +
+    `弦长 / 连续弧长比: ${(m.chordLen / m.roseArc).toFixed(3)}×
+` +
+    `玫瑰解析闭合面积: ${m.exactArea.toFixed(6)}`;
+}
+sn.addEventListener('input', draw); sd.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
