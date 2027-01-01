@@ -35,8 +35,8 @@ def orientations(cells: list[tuple[int, int]]) -> list[tuple[tuple[int, int], ..
 
 
 def solve_pentomino(rows: int = 6, cols: int = 10) -> list[list[str]] | None:
-    if rows * cols != 60:
-        raise ValueError("Board area must equal 60 for 12 pentominoes")
+    if isinstance(rows, bool) or isinstance(cols, bool) or not isinstance(rows, int) or not isinstance(cols, int) or rows <= 0 or cols <= 0 or rows * cols != 60:
+        raise ValueError("rows and cols must be positive integers with area == 60")
     X: dict[object, set[int]] = {p: set() for p in PENTOMINOES}
     for r in range(rows):
         for c in range(cols):

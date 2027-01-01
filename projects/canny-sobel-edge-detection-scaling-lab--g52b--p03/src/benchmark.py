@@ -1,4 +1,4 @@
-import csv, json, math, pathlib, random, statistics, time
+import csv, gc, json, math, pathlib, platform, random, statistics, time
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -31,7 +31,7 @@ def gen_checker(n: int, seed: int):
     gt = [[1 if (r > 0 and r % tile == 0) or (c > 0 and c % tile == 0) else 0 for c in range(n)] for r in range(n)]
     for r in range(n):
         for c in range(n):
-            img[r][c] = max(0.0, min(1.0, img[r][c] + rng.gauss(0.0, 0.04)))
+            img[r][c] = max(0.0, min(1.0, img[r][c] + rng.gauss(0.0, 0.11)))
     return img, gt
 
 
@@ -39,42 +39,53 @@ def run():
     regimes = [
         ("clean_disk", "Clean Disk Shape", lambda n, s: gen_scene(n, 0.0, s)),
         ("noisy_disk", "Gaussian Noisy Disk (sigma=0.14)", lambda n, s: gen_scene(n, 0.14, s)),
-        ("checker_grid", "Noisy Checkerboard Grid", gen_checker),
+        ("checker_grid", "Noisy Checkerboard (sigma=0.11)", gen_checker),
     ]
     sizes = [32, 56, 80, 112]
     algos = [
-        ("roberts", "Roberts Cross 2x2", edges_roberts),
-        ("sobel", "Sobel 3x3", edges_sobel),
-        ("scharr", "Scharr 3x3", edges_scharr),
+        ("roberts", "Roberts 2x2 (raw)", edges_roberts),
+        ("sobel", "Sobel 3x3 (raw)", edges_sobel),
+        ("scharr", "Scharr 3x3 (raw)", edges_scharr),
         ("canny", "Canny (Gauss+NMS+Hyst)", edges_canny),
     ]
     rows = []
-    for rkey, _, gen in regimes:
-        for n in sizes:
-            insts = [gen(n, 5203 + n + k) for k in range(3)]
-            for akey, _, fn in algos:
-                fn(insts[0][0])
-                times, f1s = [], []
-                for img, gt in insts:
-                    for _ in range(3):
-                        t0 = time.perf_counter()
-                        pred = fn(img)
-                        times.append((time.perf_counter() - t0) * 1000.0)
-                    f1s.append(edge_f1(pred, gt, tol_px=1))
-                q = statistics.quantiles(times, n=4)
-                rows.append({
-                    "regime": rkey, "n": n, "algorithm": akey,
-                    "median_ms": round(statistics.median(times), 4),
-                    "p25_ms": round(q[0], 4), "p75_ms": round(q[2], 4),
-                    "f1_med": round(statistics.median(f1s), 4),
-                })
+    gc.disable()
+    try:
+        for rkey, _, gen in regimes:
+            for n in sizes:
+                insts = [gen(n, 5203 + n + k) for k in range(3)]
+                for akey, _, fn in algos:
+                    t_w0 = time.perf_counter()
+                    fn(insts[0][0])
+                    t_single = max(1e-6, time.perf_counter() - t_w0)
+                    batch = max(1, min(15, int(0.008 / t_single)))
+                    times, f1s = [], []
+                    for img, gt in insts:
+                        for _ in range(4):
+                            t0 = time.perf_counter()
+                            for _ in range(batch):
+                                pred = fn(img)
+                            times.append(((time.perf_counter() - t0) * 1000.0) / batch)
+                        f1s.append(edge_f1(pred, gt, tol_px=1))
+                    q = statistics.quantiles(times, n=4)
+                    rows.append({
+                        "regime": rkey, "n": n, "algorithm": akey,
+                        "median_ms": round(statistics.median(times), 4),
+                        "p25_ms": round(q[0], 4), "p75_ms": round(q[2], 4),
+                        "f1_med": round(statistics.median(f1s), 4),
+                    })
+    finally:
+        gc.enable()
     with open(ROOT / "data" / "benchmark_results.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    (ROOT / "data" / "benchmark_summary.json").write_text(json.dumps({"rows": rows}, indent=2))
+    (ROOT / "data" / "benchmark_summary.json").write_text(json.dumps({
+        "meta": {"sizes": sizes, "n_inst": 3, "n_rep": 4, "python": platform.python_version()},
+        "rows": rows,
+    }, indent=2))
 
-    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.8), sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.9), sharex=True)
     styles = {
         "roberts": ("#d62728", "--", "s"),
         "sobel": ("#1f77b4", "-", "o"),
@@ -93,11 +104,13 @@ def run():
             ax_t.plot(xs, ym, color=c, ls=ls, marker=mk, lw=1.9, label=alabel)
             ax_t.fill_between(xs, y25, y75, color=c, alpha=0.14)
             ax_f.plot(xs, yf, color=c, ls=ls, marker=mk, lw=1.9)
+        if rkey == "clean_disk":
+            ax_f.text(72, 0.90, "All 4 detectors saturate F1 = 1.00", fontsize=8.5, color="#334155", ha="center")
         ax_t.set_yscale("log")
         ax_t.set_title(rtitle, fontsize=10.5, fontweight="bold")
         ax_t.grid(True, which="both", alpha=0.25)
         ax_f.grid(True, which="both", alpha=0.25)
-        ax_f.set_ylim(0.0, 1.05)
+        ax_f.set_ylim(0.0, 1.06)
         ax_f.set_xticks(sizes)
         ax_f.set_xlabel("Image Side Length (N x N)")
         if ci == 0:
@@ -105,11 +118,11 @@ def run():
             ax_f.set_ylabel("Edge F1 Score (1px tol)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.94))
-    fig.suptitle("2D Edge Detection (Pure Python): Roberts vs Sobel vs Scharr vs Full Canny (3 inst x 3 rep)", fontsize=12, fontweight="bold", y=0.985)
+    fig.suptitle("2D Edge Detection (Pure Python): Roberts/Sobel/Scharr vs Full Canny (3 inst x 4 rep, batched)", fontsize=12, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.89])
     fig.savefig(ROOT / "assets" / "benchmark.png", dpi=150)
     plt.close(fig)
-    print(f"P03 V1 Edge Detection benchmark complete: {len(rows)} rows")
+    print(f"P03 V2 Edge Detection benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

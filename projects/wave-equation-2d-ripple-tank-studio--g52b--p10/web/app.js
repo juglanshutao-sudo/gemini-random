@@ -6,6 +6,10 @@ let curr = new Float32Array(N * N);
 let next = new Float32Array(N * N);
 const walls = new Uint8Array(N * N);
 const c2 = 0.20, damp = 0.992;
+const off = document.createElement("canvas");
+off.width = N; off.height = N;
+const offCtx = off.getContext("2d");
+const img = offCtx.createImageData(N, N);
 
 function step() {
   for (let y = 1; y < N - 1; y++) {
@@ -21,7 +25,6 @@ function step() {
 
 function render() {
   step();
-  const img = ctx.createImageData(N, N);
   for (let i = 0; i < N * N; i++) {
     const v = Math.max(-1, Math.min(1, curr[i]));
     img.data[i * 4] = walls[i] ? 120 : Math.floor(Math.max(0, v) * 255);
@@ -29,9 +32,7 @@ function render() {
     img.data[i * 4 + 2] = walls[i] ? 150 : Math.floor(Math.max(0, -v) * 255 + 40);
     img.data[i * 4 + 3] = 255;
   }
-  const off = document.createElement("canvas");
-  off.width = N; off.height = N;
-  off.getContext("2d").putImageData(img, 0, 0);
+  offCtx.putImageData(img, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
   requestAnimationFrame(render);

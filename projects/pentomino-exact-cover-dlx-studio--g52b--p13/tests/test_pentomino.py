@@ -13,9 +13,10 @@ class TestPentomino(unittest.TestCase):
         self.assertEqual(set(counts.keys()), set(PENTOMINOES.keys()))
         self.assertTrue(all(v == 5 for v in counts.values()))
 
-    def test_invalid_area(self):
-        with self.assertRaises(ValueError):
-            solve_pentomino(5, 5)
+    def test_v2_invalid_dims(self):
+        for r, c in ((5, 5), (-6, -10), (True, 60), (6.0, 10.0)):
+            with self.assertRaises(ValueError):
+                solve_pentomino(r, c)
 
 
 if __name__ == "__main__":

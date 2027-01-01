@@ -1,18 +1,24 @@
-"""Order-statistics selection: Sort-and-Index, Lomuto Quickselect, Median-of-3 Quickselect, BFPRT Median-of-Medians."""
+"""Order-statistics selection: Timsort+Index, Last-Pivot Quickselect, Median-of-3 Quickselect, BFPRT O(N)."""
+import math
 
 
-def _validate(arr: list, k: int) -> list:
+def _validate(arr: list, k: int) -> list[float]:
     if not arr:
         raise ValueError("Input array must be non-empty")
     if isinstance(k, bool) or not isinstance(k, int) or not (0 <= k < len(arr)):
         raise ValueError("k out of range")
-    return list(arr)
+    out = []
+    for x in arr:
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x):
+            raise ValueError("Array elements must be finite real numbers (no bool/NaN/Inf)")
+        out.append(float(x))
+    return out
 
 
-def select_sort(arr: list, k: int) -> tuple[float, int]:
+def select_sort(arr: list, k: int) -> tuple[float, int | None]:
     a = _validate(arr, k)
     a.sort()
-    return a[k], len(a)
+    return a[k], None  # CPython C Timsort does not expose comparison counts
 
 
 def select_quickselect_last(arr: list, k: int) -> tuple[float, int]:
@@ -28,11 +34,13 @@ def select_quickselect_last(arr: list, k: int) -> tuple[float, int]:
                 a[lt], a[i] = a[i], a[lt]
                 lt += 1
                 i += 1
-            elif a[i] > pivot:
-                a[i], a[gt] = a[gt], a[i]
-                gt -= 1
             else:
-                i += 1
+                comps += 1
+                if a[i] > pivot:
+                    a[i], a[gt] = a[gt], a[i]
+                    gt -= 1
+                else:
+                    i += 1
         if k < lt:
             hi = lt - 1
         elif k > gt:
@@ -48,6 +56,7 @@ def select_quickselect_med3(arr: list, k: int) -> tuple[float, int]:
     comps = 0
     while lo <= hi:
         mid = (lo + hi) // 2
+        comps += 3
         if a[mid] < a[lo]:
             a[lo], a[mid] = a[mid], a[lo]
         if a[hi] < a[lo]:
@@ -62,11 +71,13 @@ def select_quickselect_med3(arr: list, k: int) -> tuple[float, int]:
                 a[lt], a[i] = a[i], a[lt]
                 lt += 1
                 i += 1
-            elif a[i] > pivot:
-                a[i], a[gt] = a[gt], a[i]
-                gt -= 1
             else:
-                i += 1
+                comps += 1
+                if a[i] > pivot:
+                    a[i], a[gt] = a[gt], a[i]
+                    gt -= 1
+                else:
+                    i += 1
         if k < lt:
             hi = lt - 1
         elif k > gt:
@@ -76,13 +87,26 @@ def select_quickselect_med3(arr: list, k: int) -> tuple[float, int]:
     return a[k], comps
 
 
-def _bfprt(a: list, k: int, comps: list[int]) -> float:
+def _insertion_sort(chunk: list[float], comps: list[int]) -> list[float]:
+    for i in range(1, len(chunk)):
+        key = chunk[i]
+        j = i - 1
+        while j >= 0:
+            comps[0] += 1
+            if chunk[j] > key:
+                chunk[j + 1] = chunk[j]
+                j -= 1
+            else:
+                break
+        chunk[j + 1] = key
+    return chunk
+
+
+def _bfprt(a: list[float], k: int, comps: list[int]) -> float:
     while len(a) > 10:
         medians = []
         for i in range(0, len(a), 5):
-            chunk = a[i:i + 5]
-            chunk.sort()
-            comps[0] += len(chunk)
+            chunk = _insertion_sort(a[i:i + 5], comps)
             medians.append(chunk[len(chunk) // 2])
         pivot = _bfprt(medians, len(medians) // 2, comps)
         lows, highs, pivots = [], [], []
@@ -90,10 +114,12 @@ def _bfprt(a: list, k: int, comps: list[int]) -> float:
             comps[0] += 1
             if x < pivot:
                 lows.append(x)
-            elif x > pivot:
-                highs.append(x)
             else:
-                pivots.append(x)
+                comps[0] += 1
+                if x > pivot:
+                    highs.append(x)
+                else:
+                    pivots.append(x)
         if k < len(lows):
             a = lows
         elif k < len(lows) + len(pivots):
@@ -101,8 +127,7 @@ def _bfprt(a: list, k: int, comps: list[int]) -> float:
         else:
             k -= len(lows) + len(pivots)
             a = highs
-    a.sort()
-    comps[0] += len(a)
+    _insertion_sort(a, comps)
     return a[k]
 
 

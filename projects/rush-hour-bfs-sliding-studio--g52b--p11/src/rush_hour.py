@@ -4,21 +4,33 @@ from collections import deque
 
 class RushHourBoard:
     def __init__(self, vehicles: list[tuple[str, int, int, int, str]]):
-        # (id, row, col, length, orient 'H'|'V'); red car is 'X'
-        self.vehicles = vehicles
-        self._validate(vehicles)
+        self.vehicles = list(vehicles)
+        self._validate(self.vehicles)
 
     @staticmethod
     def _validate(vehicles):
         occ = set()
+        seen_ids = set()
+        has_red = False
         for vid, r, c, ln, ori in vehicles:
+            if not isinstance(vid, str) or not vid or vid in seen_ids:
+                raise ValueError(f"Duplicate or invalid vehicle id: {vid!r}")
+            seen_ids.add(vid)
+            if any(isinstance(x, bool) or not isinstance(x, int) for x in (r, c, ln)):
+                raise ValueError(f"Vehicle {vid} coords/length must be ints (not bool)")
             if ori not in ("H", "V") or ln < 2:
                 raise ValueError(f"Invalid vehicle {vid}")
+            if vid == "X":
+                if ori != "H" or r != 2:
+                    raise ValueError("Red car 'X' must be horizontal on exit row 2")
+                has_red = True
             for k in range(ln):
                 rr, cc = (r, c + k) if ori == "H" else (r + k, c)
                 if not (0 <= rr < 6 and 0 <= cc < 6) or (rr, cc) in occ:
                     raise ValueError(f"Overlap or OOB at {vid}")
                 occ.add((rr, cc))
+        if not has_red:
+            raise ValueError("Board must contain red car 'X'")
 
     def solve_bfs(self) -> list[tuple[str, int]] | None:
         init = tuple((r, c) for _, r, c, _, _ in self.vehicles)

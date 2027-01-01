@@ -1,6 +1,10 @@
-"""Pure-Python SPD linear solvers: Steepest Descent, Unpreconditioned CG, Jacobi-PCG, SSOR-PCG."""
+"""Pure-Python SPD linear solvers: Steepest Descent, Unpreconditioned CG, Jacobi-PCG, Symmetric SSOR-PCG."""
 import math
 from typing import Sequence
+
+
+def _is_real_num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 def _validate_spd_inputs(A: Sequence[Sequence[float]], b: Sequence[float]) -> int:
@@ -9,9 +13,16 @@ def _validate_spd_inputs(A: Sequence[Sequence[float]], b: Sequence[float]) -> in
         raise ValueError("Matrix A must be non-empty")
     if len(b) != n:
         raise ValueError("Vector b length must match A dimension")
-    for row in A:
+    for i, row in enumerate(A):
         if len(row) != n:
             raise ValueError("Matrix A must be square")
+        if not _is_real_num(b[i]):
+            raise ValueError("Vector b must contain finite real numbers")
+        for v in row:
+            if not _is_real_num(v):
+                raise ValueError("Matrix A must contain finite real numbers")
+        if row[i] <= 0.0:
+            raise ValueError(f"SPD matrix requires strictly positive diagonal (A[{i}][{i}]={row[i]})")
     return n
 
 
@@ -38,8 +49,8 @@ def rel_residual(A: list[list[float]], x: list[float], b: list[float]) -> float:
 def solve_steepest_descent(A: list[list[float]], b: list[float], tol: float = 1e-8, max_iter: int = 800) -> tuple[list[float], int]:
     n = _validate_spd_inputs(A, b)
     x = [0.0] * n
-    r = list(b)
-    nb = norm2(b) or 1.0
+    r = [float(v) for v in b]
+    nb = norm2(r) or 1.0
     for it in range(1, max_iter + 1):
         rr = dot(r, r)
         if math.sqrt(rr) / nb <= tol:
@@ -47,7 +58,7 @@ def solve_steepest_descent(A: list[list[float]], b: list[float], tol: float = 1e
         Ar = matvec(A, r)
         rAr = dot(r, Ar)
         if rAr <= 1e-30:
-            return x, it
+            raise ValueError("Non-positive curvature encountered (matrix not SPD)")
         alpha = rr / rAr
         for i in range(n):
             x[i] += alpha * r[i]
@@ -58,17 +69,17 @@ def solve_steepest_descent(A: list[list[float]], b: list[float], tol: float = 1e
 def solve_cg(A: list[list[float]], b: list[float], tol: float = 1e-8, max_iter: int = 800) -> tuple[list[float], int]:
     n = _validate_spd_inputs(A, b)
     x = [0.0] * n
-    r = list(b)
+    r = [float(v) for v in b]
     p = list(r)
     rr = dot(r, r)
-    nb = norm2(b) or 1.0
+    nb = norm2(r) or 1.0
     for it in range(1, max_iter + 1):
         if math.sqrt(rr) / nb <= tol:
             return x, it - 1
         Ap = matvec(A, p)
         pAp = dot(p, Ap)
         if pAp <= 1e-30:
-            return x, it
+            raise ValueError("Non-positive curvature encountered (matrix not SPD)")
         alpha = rr / pAp
         for i in range(n):
             x[i] += alpha * p[i]
@@ -83,20 +94,20 @@ def solve_cg(A: list[list[float]], b: list[float], tol: float = 1e-8, max_iter: 
 
 def solve_pcg_jacobi(A: list[list[float]], b: list[float], tol: float = 1e-8, max_iter: int = 800) -> tuple[list[float], int]:
     n = _validate_spd_inputs(A, b)
-    inv_diag = [1.0 / A[i][i] if abs(A[i][i]) > 1e-30 else 1.0 for i in range(n)]
+    inv_diag = [1.0 / A[i][i] for i in range(n)]
     x = [0.0] * n
-    r = list(b)
+    r = [float(v) for v in b]
     z = [inv_diag[i] * r[i] for i in range(n)]
     p = list(z)
     rz = dot(r, z)
-    nb = norm2(b) or 1.0
+    nb = norm2(r) or 1.0
     for it in range(1, max_iter + 1):
         if norm2(r) / nb <= tol:
             return x, it - 1
         Ap = matvec(A, p)
         pAp = dot(p, Ap)
         if pAp <= 1e-30:
-            return x, it
+            raise ValueError("Non-positive curvature encountered (matrix not SPD)")
         alpha = rz / pAp
         for i in range(n):
             x[i] += alpha * p[i]
@@ -111,40 +122,47 @@ def solve_pcg_jacobi(A: list[list[float]], b: list[float], tol: float = 1e-8, ma
 
 
 def _apply_ssor(A: list[list[float]], r: list[float], omega: float = 1.2) -> list[float]:
+    """Apply symmetric SSOR preconditioner M^{-1} = omega*(2-omega) * (D+wU)^{-1} D (D+wL)^{-1}."""
+    if not _is_real_num(omega) or not (0.0 < omega < 2.0):
+        raise ValueError("SSOR relaxation omega must satisfy 0 < omega < 2")
     n = len(r)
     y = [0.0] * n
     for i in range(n):
-        s = r[i]
         row = A[i]
+        if row[i] <= 0.0:
+            raise ValueError(f"Non-positive diagonal A[{i}][{i}]={row[i]}")
+        s = r[i]
         for j in range(i):
             s -= omega * row[j] * y[j]
         y[i] = s / row[i]
     z = [0.0] * n
     scale = omega * (2.0 - omega)
     for i in range(n - 1, -1, -1):
-        s = A[i][i] * y[i]
         row = A[i]
+        s = scale * row[i] * y[i]
         for j in range(i + 1, n):
             s -= omega * row[j] * z[j]
-        z[i] = (scale * s) / row[i]
+        z[i] = s / row[i]
     return z
 
 
 def solve_pcg_ssor(A: list[list[float]], b: list[float], tol: float = 1e-8, max_iter: int = 800, omega: float = 1.2) -> tuple[list[float], int]:
     n = _validate_spd_inputs(A, b)
+    if not _is_real_num(omega) or not (0.0 < omega < 2.0):
+        raise ValueError("SSOR relaxation omega must satisfy 0 < omega < 2")
     x = [0.0] * n
-    r = list(b)
+    r = [float(v) for v in b]
     z = _apply_ssor(A, r, omega)
     p = list(z)
     rz = dot(r, z)
-    nb = norm2(b) or 1.0
+    nb = norm2(r) or 1.0
     for it in range(1, max_iter + 1):
         if norm2(r) / nb <= tol:
             return x, it - 1
         Ap = matvec(A, p)
         pAp = dot(p, Ap)
         if pAp <= 1e-30:
-            return x, it
+            raise ValueError("Non-positive curvature encountered (matrix not SPD)")
         alpha = rz / pAp
         for i in range(n):
             x[i] += alpha * p[i]

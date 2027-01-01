@@ -12,9 +12,16 @@ class TestRippleTank(unittest.TestCase):
         self.assertGreater(abs(tank.curr[16][20]), 1e-4)
         self.assertLess(tank.energy(), e0)
 
-    def test_cfl_guard(self):
+    def test_v2_cfl_nan_bool_guards(self):
         with self.assertRaises(ValueError):
             RippleTank(16, 16, c=0.9)
+        with self.assertRaises(ValueError):
+            RippleTank(16, 16, damping=True)
+        tank = RippleTank(16, 16)
+        with self.assertRaises(ValueError):
+            tank.pulse(8, 8, float("nan"))
+        with self.assertRaises(IndexError):
+            tank.pulse(0, 0, 1.0)
 
 
 if __name__ == "__main__":

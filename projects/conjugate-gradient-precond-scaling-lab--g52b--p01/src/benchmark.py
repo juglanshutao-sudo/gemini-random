@@ -1,4 +1,4 @@
-import csv, json, math, pathlib, random, statistics, time
+import csv, gc, json, math, pathlib, platform, random, statistics, time
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -57,38 +57,50 @@ def run():
         ("steepest_descent", "Steepest Descent", solve_steepest_descent),
         ("cg_unprecond", "CG (Unpreconditioned)", solve_cg),
         ("pcg_jacobi", "PCG (Jacobi Diag)", solve_pcg_jacobi),
-        ("pcg_ssor", "PCG (SSOR w=1.2)", solve_pcg_ssor),
+        ("pcg_ssor", "PCG (Symmetric SSOR w=1.2)", solve_pcg_ssor),
     ]
     rows = []
-    for rkey, _, gen in regimes:
-        for n in sizes:
-            insts = [gen(n, 5201 + 100 * n + k) for k in range(3)]
-            for akey, _, fn in algos:
-                fn(insts[0][0], insts[0][1], tol=1e-7, max_iter=400)  # warmup
-                times, iters_l, res_l = [], [], []
-                for A, b in insts:
-                    for _ in range(3):
-                        t0 = time.perf_counter()
-                        x, it = fn(A, b, tol=1e-7, max_iter=400)
-                        times.append((time.perf_counter() - t0) * 1000.0)
-                        iters_l.append(it)
-                        res_l.append(rel_residual(A, x, b))
-                q = statistics.quantiles(times, n=4)
-                rows.append({
-                    "regime": rkey, "n": n, "algorithm": akey,
-                    "median_ms": round(statistics.median(times), 4),
-                    "p25_ms": round(q[0], 4), "p75_ms": round(q[2], 4),
-                    "iters_med": int(round(statistics.median(iters_l))),
-                    "rel_res_med": f"{statistics.median(res_l):.3e}",
-                })
-    (ROOT / "data" / "benchmark_results.csv").write_text("")
+    gc.disable()
+    try:
+        for rkey, _, gen in regimes:
+            for n in sizes:
+                insts = [gen(n, 5201 + 100 * n + k) for k in range(3)]
+                for akey, _, fn in algos:
+                    t_w0 = time.perf_counter()
+                    fn(insts[0][0], insts[0][1], tol=1e-7, max_iter=400)
+                    t_single = max(1e-6, time.perf_counter() - t_w0)
+                    batch = max(1, min(15, int(0.008 / t_single)))
+                    times, iters_l, res_l = [], [], []
+                    for A, b in insts:
+                        for _ in range(4):
+                            t0 = time.perf_counter()
+                            for _ in range(batch):
+                                x, it = fn(A, b, tol=1e-7, max_iter=400)
+                            times.append(((time.perf_counter() - t0) * 1000.0) / batch)
+                            iters_l.append(it)
+                            res_l.append(rel_residual(A, x, b))
+                    q = statistics.quantiles(times, n=4)
+                    med_res = statistics.median(res_l)
+                    rows.append({
+                        "regime": rkey, "n": n, "algorithm": akey,
+                        "median_ms": round(statistics.median(times), 4),
+                        "p25_ms": round(q[0], 4), "p75_ms": round(q[2], 4),
+                        "iters_med": int(round(statistics.median(iters_l))),
+                        "rel_res_med": round(med_res, 12),
+                        "converged": med_res <= 1e-6,
+                    })
+    finally:
+        gc.enable()
     with open(ROOT / "data" / "benchmark_results.csv", "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    (ROOT / "data" / "benchmark_summary.json").write_text(json.dumps({"rows": rows}, indent=2))
+    (ROOT / "data" / "benchmark_summary.json").write_text(json.dumps({
+        "meta": {"sizes": sizes, "n_inst": 3, "n_rep": 4, "tol": 1e-7, "max_iter": 400, "python": platform.python_version()},
+        "rows": rows,
+    }, indent=2))
 
-    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.8), sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.9), sharex=True)
     styles = {
         "steepest_descent": ("#d62728", "--", "s"),
         "cg_unprecond": ("#1f77b4", "-", "o"),
@@ -104,9 +116,12 @@ def run():
             y25, y75 = [r["p25_ms"] for r in sub], [r["p75_ms"] for r in sub]
             yi = [r["iters_med"] for r in sub]
             c, ls, mk = styles[akey]
-            ax_t.plot(xs, ym, color=c, ls=ls, marker=mk, lw=1.9, label=alabel)
+            mfc = "white" if any(not r["converged"] for r in sub) else c
+            ax_t.plot(xs, ym, color=c, ls=ls, marker=mk, markerfacecolor=mfc, lw=1.9, label=alabel)
             ax_t.fill_between(xs, y25, y75, color=c, alpha=0.14)
-            ax_i.plot(xs, yi, color=c, ls=ls, marker=mk, lw=1.9)
+            ax_i.plot(xs, yi, color=c, ls=ls, marker=mk, markerfacecolor=mfc, lw=1.9)
+        if rkey == "anisotropic":
+            ax_i.text(32.5, 345, "Hollow = DNF (cap=400, res~1.7e-1)", fontsize=8.5, color="#b91c1c", ha="center")
         ax_t.set_yscale("log")
         ax_t.set_title(rtitle, fontsize=10.5, fontweight="bold")
         ax_t.grid(True, which="both", alpha=0.25)
@@ -118,11 +133,11 @@ def run():
             ax_i.set_ylabel("Iterations to tol=1e-7 (cap=400)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.94))
-    fig.suptitle("SPD Linear Solvers (Pure Python): Steepest Descent vs CG vs Jacobi/SSOR-PCG (3 inst x 3 rep)", fontsize=12, fontweight="bold", y=0.985)
+    fig.suptitle("SPD Linear Solvers (Pure Python): Steepest Descent vs CG vs Jacobi/SSOR-PCG (3 inst x 4 rep, batched)", fontsize=12, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.89])
     fig.savefig(ROOT / "assets" / "benchmark.png", dpi=150)
     plt.close(fig)
-    print(f"P01 V1 CG benchmark complete: {len(rows)} rows")
+    print(f"P01 V2 CG benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

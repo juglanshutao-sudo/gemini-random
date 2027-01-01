@@ -3,8 +3,10 @@
 
 class GapBuffer:
     def __init__(self, initial: str = "", gap_size: int = 32):
-        if gap_size < 1:
-            raise ValueError("gap_size must be >= 1")
+        if not isinstance(initial, str):
+            raise TypeError("initial must be str")
+        if isinstance(gap_size, bool) or not isinstance(gap_size, int) or gap_size < 1:
+            raise ValueError("gap_size must be an int >= 1")
         self._buf = list(initial) + [""] * gap_size
         self._gap_start = len(initial)
         self._gap_end = len(self._buf)
@@ -39,6 +41,8 @@ class GapBuffer:
             self._gap_end += 1
 
     def insert(self, text: str, record: bool = True) -> None:
+        if not isinstance(text, str):
+            raise TypeError("insert text must be str")
         if not text:
             return
         pos = self._gap_start
@@ -51,6 +55,8 @@ class GapBuffer:
             self._redo.clear()
 
     def delete(self, count: int = 1, record: bool = True) -> str:
+        if isinstance(count, bool) or not isinstance(count, int):
+            raise TypeError("delete count must be int")
         if count < 0 or count > self._gap_start:
             raise IndexError("Delete count out of bounds")
         deleted = "".join(self._buf[self._gap_start - count:self._gap_start])

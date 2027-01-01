@@ -10,11 +10,20 @@ def _validate_img(img: list[list[float]]) -> tuple[int, int]:
     for row in img:
         if len(row) != w:
             raise ValueError("Ragged image rows")
+        for v in row:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise ValueError("Image pixels must be finite real numbers")
     return h, w
+
+
+def _validate_thresh(thresh: float) -> None:
+    if isinstance(thresh, bool) or not isinstance(thresh, (int, float)) or not math.isfinite(thresh) or thresh <= 0.0:
+        raise ValueError("Threshold must be a strictly positive finite float")
 
 
 def edges_roberts(img: list[list[float]], thresh: float = 0.22) -> list[list[int]]:
     h, w = _validate_img(img)
+    _validate_thresh(thresh)
     out = [[0] * w for _ in range(h)]
     t2 = thresh * thresh
     for r in range(h - 1):
@@ -29,7 +38,7 @@ def edges_roberts(img: list[list[float]], thresh: float = 0.22) -> list[list[int
 
 
 def _grad_3x3(img: list[list[float]], k1: float, k2: float) -> tuple[list[list[float]], list[list[float]]]:
-    h, w = _validate_img(img)
+    h, w = len(img), len(img[0])
     norm = 2.0 * k1 + k2
     gx_m = [[0.0] * w for _ in range(h)]
     gy_m = [[0.0] * w for _ in range(h)]
@@ -46,6 +55,7 @@ def _grad_3x3(img: list[list[float]], k1: float, k2: float) -> tuple[list[list[f
 
 def edges_sobel(img: list[list[float]], thresh: float = 0.25) -> list[list[int]]:
     h, w = _validate_img(img)
+    _validate_thresh(thresh)
     gx_m, gy_m = _grad_3x3(img, 1.0, 2.0)
     t2 = thresh * thresh
     return [[1 if gx_m[r][c] ** 2 + gy_m[r][c] ** 2 >= t2 else 0 for c in range(w)] for r in range(h)]
@@ -53,6 +63,7 @@ def edges_sobel(img: list[list[float]], thresh: float = 0.25) -> list[list[int]]
 
 def edges_scharr(img: list[list[float]], thresh: float = 0.25) -> list[list[int]]:
     h, w = _validate_img(img)
+    _validate_thresh(thresh)
     gx_m, gy_m = _grad_3x3(img, 3.0, 10.0)
     t2 = thresh * thresh
     return [[1 if gx_m[r][c] ** 2 + gy_m[r][c] ** 2 >= t2 else 0 for c in range(w)] for r in range(h)]
@@ -75,6 +86,10 @@ def _gaussian_3x3(img: list[list[float]]) -> list[list[float]]:
 
 def edges_canny(img: list[list[float]], low: float = 0.10, high: float = 0.24) -> list[list[int]]:
     h, w = _validate_img(img)
+    _validate_thresh(low)
+    _validate_thresh(high)
+    if low > high:
+        raise ValueError("Canny requires low <= high")
     smooth = _gaussian_3x3(img)
     gx_m, gy_m = _grad_3x3(smooth, 1.0, 2.0)
     mag = [[math.hypot(gx_m[r][c], gy_m[r][c]) for c in range(w)] for r in range(h)]
@@ -88,11 +103,12 @@ def edges_canny(img: list[list[float]], low: float = 0.10, high: float = 0.24) -
             if ang < 22.5 or ang >= 157.5:
                 n1, n2 = mag[r][c - 1], mag[r][c + 1]
             elif ang < 67.5:
-                n1, n2 = mag[r - 1][c + 1], mag[r + 1][c - 1]
+                # Image coords (r down, c right): gx>0, gy>0 points along (+1,+1)/(-1,-1)
+                n1, n2 = mag[r - 1][c - 1], mag[r + 1][c + 1]
             elif ang < 112.5:
                 n1, n2 = mag[r - 1][c], mag[r + 1][c]
             else:
-                n1, n2 = mag[r - 1][c - 1], mag[r + 1][c + 1]
+                n1, n2 = mag[r - 1][c + 1], mag[r + 1][c - 1]
             if m >= n1 and m >= n2:
                 nms[r][c] = m
     out = [[0] * w for _ in range(h)]
@@ -114,6 +130,8 @@ def edges_canny(img: list[list[float]], low: float = 0.10, high: float = 0.24) -
 
 
 def edge_f1(pred: list[list[int]], gt: list[list[int]], tol_px: int = 1) -> float:
+    if len(pred) != len(gt) or not pred or any(len(rp) != len(rg) for rp, rg in zip(pred, gt)):
+        raise ValueError("pred and gt must have identical non-empty 2D shapes")
     h, w = len(gt), len(gt[0])
     tp = fp = fn = 0
     for r in range(h):

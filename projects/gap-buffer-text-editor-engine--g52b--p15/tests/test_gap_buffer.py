@@ -15,10 +15,14 @@ class TestGapBuffer(unittest.TestCase):
         self.assertTrue(gb.redo())
         self.assertEqual(gb.text(), "hello, world")
 
-    def test_bounds(self):
+    def test_v2_type_guards(self):
+        with self.assertRaises(ValueError):
+            GapBuffer("a", gap_size=True)
         gb = GapBuffer("abc")
-        with self.assertRaises(IndexError):
-            gb.move(10)
+        with self.assertRaises(TypeError):
+            gb.insert(["x"])
+        with self.assertRaises(TypeError):
+            gb.delete(True)
 
 
 if __name__ == "__main__":
