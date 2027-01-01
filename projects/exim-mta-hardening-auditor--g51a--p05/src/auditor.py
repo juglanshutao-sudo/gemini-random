@@ -1,4 +1,4 @@
-"""Offline Exim MTA exim.conf Hardening Auditor (CVE-2026-45185 / CVE-2026-94056)."""
+"""Offline Exim MTA exim.conf Hardening Auditor V2 (CVE-2026-45185 / CVE-2026-94056)."""
 
 import argparse
 import json
@@ -26,6 +26,7 @@ def ver_lt(v: tuple[int, int, int, int], target: tuple[int, int, int]) -> bool:
 
 def is_wildcard_bind(addr: str) -> bool:
     s = addr.strip().strip("\"'[]").split("%")[0].strip()
+    s = s.replace("[", "").replace("]", "")
     if s in ("*", "0.0.0.0", "::", "0.0.0.0/0", "::/0"):
         return True
     try:
@@ -41,7 +42,16 @@ def is_wildcard_bind(addr: str) -> bool:
 def strip_comment(line: str, marker: str = "#") -> str:
     in_q = None
     out = []
+    esc = False
     for ch in line:
+        if esc:
+            out.append(ch)
+            esc = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            esc = True
+            continue
         if ch in ("\"", "'") and in_q is None:
             in_q = ch
         elif ch == in_q:
@@ -59,11 +69,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
     for f in findings:
         rid = f["rule_id"]
         if rid not in seen_rules:
-            seen_rules[rid] = {
-                "id": rid,
-                "name": rid,
-                "shortDescription": {"text": f["title"]},
-            }
+            seen_rules[rid] = {"id": rid, "name": rid, "shortDescription": {"text": f["title"]}}
         lvl = "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"
         results.append({
             "ruleId": rid,
@@ -80,41 +86,72 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {
-                "driver": {
-                    "name": tool_name,
-                    "version": "1.0.0",
-                    "rules": list(seen_rules.values()),
-                }
-            },
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(seen_rules.values())}},
             "results": results,
         }],
     }
 
 
 
+def _split_exim_list(val: str) -> list[str]:
+    """Split Exim hostlist preserving IPv6 literals (::, [::]/0, 2001:db8::1) and <; custom separators."""
+    s = val.strip()
+    if s.startswith("<") and len(s) >= 2:
+        sep = s[1]
+        return [t.strip() for t in s[2:].split(sep) if t.strip()]
+    # Replace spaced colons ` : ` or commas/whitespace while keeping :: / IPv6 intact
+    tokens = []
+    for chunk in re.split(r"(?:\s+:\s+|\s*,\s*|\s+)", s):
+        chunk = chunk.strip()
+        if chunk and chunk != ":":
+            tokens.append(chunk)
+    return tokens
+
+
+def _join_continuations(text: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    buf = ""
+    start_ln = 1
+    for lineno, raw in enumerate(text.splitlines(), 1):
+        c = strip_comment(raw, "#")
+        if not buf:
+            if not c:
+                continue
+            start_ln = lineno
+        if c.endswith("\\"):
+            buf += c[:-1] + " "
+        else:
+            buf += c
+            if buf.strip():
+                out.append((start_ln, buf.strip()))
+            buf = ""
+    if buf.strip():
+        out.append((start_ln, buf.strip()))
+    return out
+
+
 def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
     findings: list[dict] = []
     ver_str = version_override
-    cleaned: list[tuple[int, str]] = []
-    for lineno, raw in enumerate(text.splitlines(), 1):
+    for raw in text.splitlines():
         if not version_override:
             m = re.match(r"^\s*#\s*exim[_-]?version\s*[:=]\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-_~]?[A-Za-z0-9.]+)?)", raw, re.I)
             if m:
                 ver_str = m.group(1)
-        c = strip_comment(raw, "#")
-        if c:
-            cleaned.append((lineno, c))
+
+    cleaned = _join_continuations(text)
+    chunking_disabled = any(re.match(r"^chunking_advertise_hosts\s*=\s*$", ln, re.I) for _, ln in cleaned)
 
     if ver_str:
         v = parse_version(ver_str)
         if v and ver_lt(v, (4, 99, 3)):
+            note = " (chunking_advertise_hosts empty mitigates BDAT path, but upgrade still recommended)" if chunking_disabled else ""
             findings.append({
                 "rule_id": "EXIM-CVE-2026-45185-BDAT-UAF",
-                "severity": "CRITICAL",
+                "severity": "MEDIUM" if chunking_disabled else "CRITICAL",
                 "line": 1,
                 "title": "Unpatched Exim < 4.99.3 (CVE-2026-45185 GnuTLS BDAT UAF RCE)",
-                "detail": f"Detected Exim {ver_str}; upgrade to >= 4.100.1 (or disable chunking_advertise_hosts).",
+                "detail": f"Detected Exim {ver_str}; upgrade to >= 4.100.1.{note}",
             })
         elif v and ver_lt(v, (4, 100, 1)):
             findings.append({
@@ -125,14 +162,11 @@ def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
                 "detail": f"Detected Exim {ver_str}; upgrade to >= 4.100.1.",
             })
 
-    chunking_disabled = False
     for lineno, line in cleaned:
-        if re.match(r"^chunking_advertise_hosts\s*=\s*$", line, re.I):
-            chunking_disabled = True
         m_hp = re.match(r"^hosts_proxy\s*=\s*(.+)$", line, re.I)
         if m_hp:
             val = m_hp.group(1).strip()
-            if any(is_wildcard_bind(tok) for tok in re.split(r"[:\s,]+", val) if tok):
+            if any(is_wildcard_bind(tok) for tok in _split_exim_list(val)):
                 findings.append({
                     "rule_id": "EXIM-OPEN-HOSTS-PROXY",
                     "severity": "CRITICAL",
@@ -143,7 +177,7 @@ def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
         m_rel = re.match(r"^hostlist\s+relay_from_hosts\s*=\s*(.+)$", line, re.I)
         if m_rel:
             val = m_rel.group(1).strip()
-            if any(is_wildcard_bind(tok) for tok in re.split(r"[:\s,]+", val) if tok):
+            if any(is_wildcard_bind(tok) for tok in _split_exim_list(val)):
                 findings.append({
                     "rule_id": "EXIM-OPEN-RELAY",
                     "severity": "CRITICAL",
@@ -151,8 +185,7 @@ def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
                     "title": "Open SMTP relay in relay_from_hosts",
                     "detail": f"relay_from_hosts='{val}' allows unauthenticated wildcard relaying.",
                 })
-        m_tls = re.match(r"^tls_advertise_hosts\s*=\s*$", line, re.I)
-        if m_tls:
+        if re.match(r"^tls_advertise_hosts\s*=\s*$", line, re.I):
             findings.append({
                 "rule_id": "EXIM-TLS-DISABLED",
                 "severity": "HIGH",
@@ -160,7 +193,8 @@ def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
                 "title": "STARTTLS disabled (empty tls_advertise_hosts)",
                 "detail": "Set tls_advertise_hosts = * with valid tls_certificate/tls_privatekey.",
             })
-        if re.match(r"^chunking_advertise_hosts\s*=\s*\*", line, re.I):
+        m_chk = re.match(r"^chunking_advertise_hosts\s*=\s*(.+)$", line, re.I)
+        if m_chk and any(is_wildcard_bind(tok) for tok in _split_exim_list(m_chk.group(1))):
             findings.append({
                 "rule_id": "EXIM-CHUNKING-OPEN",
                 "severity": "MEDIUM",
@@ -168,7 +202,6 @@ def audit_exim(text: str, version_override: str | None = None) -> list[dict]:
                 "title": "BDAT CHUNKING advertised globally (CVE-2026-45185 attack surface)",
                 "detail": "Set chunking_advertise_hosts = (empty) unless explicitly required on patched Exim.",
             })
-    _ = chunking_disabled
     return findings
 
 

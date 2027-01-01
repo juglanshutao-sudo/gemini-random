@@ -1,13 +1,15 @@
-"""Mastermind exact Knuth (1977) 5-guess worst-case minimax solver (6 colors, 4 pegs -> 1296 codes)."""
+"""Mastermind exact Knuth (1977) 5-guess worst-case minimax solver V2 with strict validation."""
 
 from __future__ import annotations
 from itertools import product
 
 
 def score_guess(secret: tuple[int, ...], guess: tuple[int, ...]) -> tuple[int, int]:
-    """Return (black_pegs, white_pegs) exact Mastermind feedback."""
     if len(secret) != len(guess):
         raise ValueError("Secret and guess must have equal length.")
+    for x in (*secret, *guess):
+        if isinstance(x, bool) or not isinstance(x, int) or x < 0:
+            raise ValueError("Peg colors must be non-negative integers (not bool).")
     blacks = sum(1 for s, g in zip(secret, guess) if s == g)
     s_rem: dict[int, int] = {}
     g_rem: dict[int, int] = {}
@@ -21,7 +23,7 @@ def score_guess(secret: tuple[int, ...], guess: tuple[int, ...]) -> tuple[int, i
 
 class KnuthMastermindSolver:
     def __init__(self, colors: int = 6, length: int = 4):
-        if colors < 2 or length < 1:
+        if isinstance(colors, bool) or isinstance(length, bool) or colors < 2 or length < 1:
             raise ValueError("Invalid Mastermind parameters.")
         self.colors = colors
         self.length = length
@@ -29,14 +31,25 @@ class KnuthMastermindSolver:
         self.candidates = list(self.all_codes)
         self.turn = 0
 
+    def _validate_code(self, code: tuple[int, ...]) -> None:
+        if len(code) != self.length:
+            raise ValueError(f"Code length must be {self.length}.")
+        for c in code:
+            if isinstance(c, bool) or not isinstance(c, int) or not (0 <= c < self.colors):
+                raise ValueError(f"Color {c!r} out of range 0..{self.colors - 1}.")
+
     def filter_candidates(self, guess: tuple[int, ...], feedback: tuple[int, int]) -> int:
+        self._validate_code(guess)
+        b, w = feedback
+        if any(isinstance(v, bool) or not isinstance(v, int) or v < 0 for v in (b, w)) or (b + w > self.length):
+            raise ValueError(f"Invalid feedback {feedback}.")
         self.candidates = [c for c in self.candidates if score_guess(c, guess) == feedback]
         return len(self.candidates)
 
     def next_guess(self) -> tuple[int, ...]:
         self.turn += 1
         if self.turn == 1 and self.colors == 6 and self.length == 4:
-            return (0, 0, 1, 1)  # Knuth canonical opening
+            return (0, 0, 1, 1)
         if len(self.candidates) <= 1:
             if not self.candidates:
                 raise ValueError("Inconsistent feedback: no valid candidates remain.")
@@ -57,6 +70,7 @@ class KnuthMastermindSolver:
         return best_guess
 
     def solve(self, secret: tuple[int, ...]) -> list[tuple[tuple[int, ...], tuple[int, int]]]:
+        self._validate_code(secret)
         history = []
         while True:
             g = self.next_guess()

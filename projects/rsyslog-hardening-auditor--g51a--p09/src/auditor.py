@@ -1,4 +1,4 @@
-"""Offline Rsyslog rsyslog.conf Hardening Auditor (CVE-2026-151656 / CVE-2026-151658)."""
+"""Offline Rsyslog rsyslog.conf Hardening Auditor V2 (CVE-2026-151656 / CVE-2026-151658)."""
 
 import argparse
 import json
@@ -26,6 +26,7 @@ def ver_lt(v: tuple[int, int, int, int], target: tuple[int, int, int]) -> bool:
 
 def is_wildcard_bind(addr: str) -> bool:
     s = addr.strip().strip("\"'[]").split("%")[0].strip()
+    s = s.replace("[", "").replace("]", "")
     if s in ("*", "0.0.0.0", "::", "0.0.0.0/0", "::/0"):
         return True
     try:
@@ -41,7 +42,16 @@ def is_wildcard_bind(addr: str) -> bool:
 def strip_comment(line: str, marker: str = "#") -> str:
     in_q = None
     out = []
+    esc = False
     for ch in line:
+        if esc:
+            out.append(ch)
+            esc = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            esc = True
+            continue
         if ch in ("\"", "'") and in_q is None:
             in_q = ch
         elif ch == in_q:
@@ -59,11 +69,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
     for f in findings:
         rid = f["rule_id"]
         if rid not in seen_rules:
-            seen_rules[rid] = {
-                "id": rid,
-                "name": rid,
-                "shortDescription": {"text": f["title"]},
-            }
+            seen_rules[rid] = {"id": rid, "name": rid, "shortDescription": {"text": f["title"]}}
         lvl = "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"
         results.append({
             "ruleId": rid,
@@ -80,13 +86,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {
-                "driver": {
-                    "name": tool_name,
-                    "version": "1.0.0",
-                    "rules": list(seen_rules.values()),
-                }
-            },
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(seen_rules.values())}},
             "results": results,
         }],
     }
@@ -98,41 +98,46 @@ def audit_rsyslog(text: str, version_override: str | None = None) -> list[dict]:
     ver_str = version_override
     has_priv_drop = False
     has_tls_driver = False
-    has_remote_listener = False
+    tls_mode_enabled = False
+    has_tcp_listener = False
 
     for lineno, raw in enumerate(text.splitlines(), 1):
         if not version_override:
-            m = re.match(r"^\s*#\s*rsyslog[_-]?version\s*[:=]\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?)", raw, re.I)
+            m = re.match(r"^\s*#\s*rsyslog[_-]?version\s*[:=]\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-_~]?[A-Za-z0-9.]+)?)", raw, re.I)
             if m:
                 ver_str = m.group(1)
         line = strip_comment(raw, "#")
         if not line:
             continue
         low = line.lower()
-        if ":omusrmsg:" in low or "omusrmsg" in low:
+        # Token-bounded omusrmsg check (no FP on /var/log/omusrmsg-audit.log)
+        if re.search(r"""(?:^|\s):omusrmsg:|action\s*\([^)]*type\s*=\s*["']?omusrmsg["']?""", low):
             findings.append({
                 "rule_id": "RSYSLOG-CVE-2026-151656-OMUSRMSG-LPE",
                 "severity": "CRITICAL",
                 "line": lineno,
                 "title": "omusrmsg action enabled (CVE-2026-151656 root arbitrary file overwrite LPE)",
-                "detail": "Remove ':omusrmsg:*' wall actions or upgrade to patched rsyslog >= 8.2612.0.",
+                "detail": "Remove ':omusrmsg:*' / action(type='omusrmsg') or upgrade to patched rsyslog >= 8.2612.0.",
             })
-        if "$privdroptouser" in low or "privdroptouser" in low:
+        if re.match(r"^\s*\$privdroptouser\s+\S+", low) or re.search(r"\bglobal\s*\([^)]*privdroptouser\s*=", low):
             has_priv_drop = True
-        if "gtls" in low or "ossl" in low or 'streamdriver.mode="1"' in low or "$defaultnetstreamdrivermode 1" in low:
+        if re.search(r"""streamdriver\.?name\s*=\s*["']?(?:gtls|ossl)["']?|\$defaultnetstreamdriver\s+(?:gtls|ossl)\b""", low):
             has_tls_driver = True
-        if "imudp" in low or "$udpserverrun" in low:
-            has_remote_listener = True
+        if re.search(r"""streamdriver\.?mode\s*=\s*["']?1["']?|\$defaultnetstreamdrivermode\s+1\b""", low):
+            tls_mode_enabled = True
+        if re.search(r"""streamdriver\.?mode\s*=\s*["']?0["']?|\$defaultnetstreamdrivermode\s+0\b""", low):
+            tls_mode_enabled = False
+        if re.search(r"""(?:load|type)\s*=\s*["']?imudp["']?|^\s*\$udpserverrun\b""", low):
             findings.append({
                 "rule_id": "RSYSLOG-PLAINTEXT-UDP-LISTENER",
                 "severity": "HIGH",
                 "line": lineno,
                 "title": "Unencrypted UDP syslog listener enabled (CVE-2026-151658 DoS / spoofing)",
-                "detail": "Replace imudp with TLS-authenticated imtcp (gtls/ossl) and PermittedPeer.",
+                "detail": "Replace imudp with TLS-authenticated imtcp (gtls/ossl, Mode=1) and PermittedPeer.",
             })
-        if "imtcp" in low or "$inputtcpserverrun" in low:
-            has_remote_listener = True
-        if re.search(r"streamdriver\.?authmode\s*[= ]\s*[\"']?anon[\"']?", low):
+        if re.search(r"""(?:load|type)\s*=\s*["']?imtcp["']?|^\s*\$inputtcpserverrun\b""", low):
+            has_tcp_listener = True
+        if re.search(r"""streamdriver\.?authmode\s*[= ]\s*["']?anon["']?""", low):
             findings.append({
                 "rule_id": "RSYSLOG-TLS-ANON-AUTH",
                 "severity": "HIGH",
@@ -151,13 +156,13 @@ def audit_rsyslog(text: str, version_override: str | None = None) -> list[dict]:
                 "title": "Unpatched Rsyslog release (CVE-2026-151656 LPE / CVE-2026-151658 DoS)",
                 "detail": f"Detected rsyslog {ver_str}; apply vendor security update (>= 8.2612.0).",
             })
-    if has_remote_listener and not has_tls_driver:
+    if has_tcp_listener and not (has_tls_driver and tls_mode_enabled):
         findings.append({
             "rule_id": "RSYSLOG-REMOTE-NO-TLS",
             "severity": "HIGH",
             "line": 1,
-            "title": "Remote syslog listener configured without TLS stream driver",
-            "detail": "Enable gtls or ossl StreamDriver with Mode=1.",
+            "title": "Remote TCP syslog listener lacks active TLS (requires gtls/ossl + Mode=1)",
+            "detail": "Enable gtls or ossl StreamDriver AND set StreamDriver.Mode='1'.",
         })
     if not has_priv_drop:
         findings.append({

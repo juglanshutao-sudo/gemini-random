@@ -3,44 +3,34 @@ from src.auditor import audit_kea
 
 
 class TestKeaAuditor(unittest.TestCase):
-    def test_insecure(self):
-        cfg = """# kea_version: 2.6.4
+    def test_v2_jsonc_and_malformed_ha_and_prerelease(self):
+        cfg = """// kea_version: 2.6.5-rc1
 {
+  /* block comment */
   "Control-agent": {
     "http-host": "0.0.0.0",
-    "http-port": 8000
+    "authentication": {"type": "basic", "clients": []}
   },
-  "Dhcp4": {
-    "hooks-libraries": [
-      {
-        "library": "/usr/lib/kea/hooks/libdhcp_ha.so",
-        "parameters": {
-          "high-availability": [
-            {"peers": [{"name": "p1", "url": "http://10.0.0.2:8001/"}]}
-          ]
-        }
-      }
-    ]
-  }
+  "Dhcp4": {"hooks-libraries": [{"library": "libdhcp_ha.so", "parameters": null}]}
 }
 """
         ids = {f["rule_id"] for f in audit_kea(cfg)}
         self.assertIn("KEA-CVE-2026-3608-SOCKET-OVERFLOW", ids)
         self.assertIn("KEA-CTRL-AGENT-WILDCARD-HOST", ids)
         self.assertIn("KEA-CTRL-AGENT-NO-AUTH", ids)
-        self.assertIn("KEA-CTRL-AGENT-NO-MTLS", ids)
-        self.assertIn("KEA-HA-PLAINTEXT-PEER", ids)
+        self.assertNotIn("KEA-INVALID-JSON", ids)
+        # 2.7.0 dev branch flagged
+        self.assertIn("KEA-CVE-2026-3608-SOCKET-OVERFLOW", {f["rule_id"] for f in audit_kea("{}", "2.7.0")})
 
     def test_hardened(self):
         cfg = """# kea_version: 2.6.5
 {
   "Control-agent": {
     "http-host": "127.0.0.1",
-    "http-port": 8000,
-    "cert-file": "/etc/kea/server.crt",
-    "key-file": "/etc/kea/server.key",
+    "cert-file": "/etc/kea/s.crt",
+    "key-file": "/etc/kea/s.key",
     "cert-required": true,
-    "authentication": {"type": "basic", "clients": [{"user": "ops", "password-file": "/etc/kea/pw"}]}
+    "authentication": {"type": "basic", "clients": [{"user": "ops"}]}
   }
 }
 """

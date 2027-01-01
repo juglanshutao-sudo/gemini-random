@@ -22,6 +22,14 @@ class TestWaveletTree(unittest.TestCase):
             v = rng.randint(-12, 22)
             self.assertEqual(wt.rank(v, r), arr[:r].count(v))
 
+    def test_v2_select_and_bool_guard(self):
+        wt = WaveletTree([3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5])
+        self.assertEqual(wt.select(5, 1), 4)
+        self.assertEqual(wt.select(5, 2), 8)
+        self.assertEqual(wt.select(5, 3), 10)
+        self.assertEqual(wt.select(5, 4), -1)
+        with self.assertRaises(TypeError):
+            wt.rank(True, 5)
 
 if __name__ == "__main__":
     unittest.main()

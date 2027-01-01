@@ -1,4 +1,4 @@
-"""Intel HEX (I8HEX/I32HEX) and Motorola S-Record (S0/S1/S2/S3/S7/S8/S9) binary firmware codec."""
+"""Intel HEX (I8HEX/I32HEX) and Motorola S-Record (S0-S9) binary firmware codec V2."""
 
 from __future__ import annotations
 
@@ -33,14 +33,17 @@ def encode_ihex(segments: dict[int, bytes], bytes_per_line: int = 16) -> str:
 
 
 def decode_ihex(text: str) -> dict[int, int]:
-    """Decode Intel HEX into {address: byte_value} map with strict checksum & EOF validation."""
+    """Decode Intel HEX into {address: byte_value} with ESA 20-bit wrap, strict EOF & no trailing garbage."""
     mem: dict[int, int] = {}
     upper = 0
+    mode = "ela"
     saw_eof = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         s = raw.strip()
         if not s:
             continue
+        if saw_eof:
+            raise ValueError(f"Line {lineno}: unexpected content after Intel HEX EOF.")
         if not s.startswith(":"):
             raise ValueError(f"Line {lineno}: missing ':' start code.")
         hex_body = s[1:]
@@ -60,20 +63,25 @@ def decode_ihex(text: str) -> dict[int, int]:
             raise ValueError(f"Line {lineno}: byte count mismatch.")
         if rtype == 0x00:
             for i, byte_val in enumerate(payload):
-                mem[upper + addr + i] = byte_val
+                off16 = (addr + i) & 0xFFFF
+                full = ((upper + off16) & 0xFFFFF) if mode == "esa" else (upper + off16)
+                mem[full] = byte_val
         elif rtype == 0x01:
+            if count != 0 or addr != 0:
+                raise ValueError(f"Line {lineno}: invalid non-empty EOF record.")
             saw_eof = True
-            break
         elif rtype == 0x02:
             if count != 2:
                 raise ValueError(f"Line {lineno}: invalid ESA record.")
             upper = ((payload[0] << 8) | payload[1]) << 4
+            mode = "esa"
         elif rtype == 0x04:
             if count != 2:
                 raise ValueError(f"Line {lineno}: invalid ELA record.")
             upper = ((payload[0] << 8) | payload[1]) << 16
+            mode = "ela"
         elif rtype in (0x03, 0x05):
-            pass  # Start address records
+            pass
         else:
             raise ValueError(f"Line {lineno}: unsupported record type 0x{rtype:02X}.")
     if not saw_eof:
@@ -108,13 +116,16 @@ def encode_srec(segments: dict[int, bytes], bytes_per_line: int = 16, header: by
 
 
 def decode_srec(text: str) -> dict[int, int]:
-    """Decode Motorola S-Record (S0-S9) into {address: byte_value} map with strict checksum validation."""
+    """Decode Motorola S-Record (S0-S9) requiring valid address lengths, checksums, and S7/S8/S9 terminator."""
     mem: dict[int, int] = {}
     addr_lens = {"S0": 2, "S1": 2, "S2": 3, "S3": 4, "S5": 2, "S6": 3, "S7": 4, "S8": 3, "S9": 2}
+    saw_term = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         s = raw.strip()
         if not s:
             continue
+        if saw_term:
+            raise ValueError(f"Line {lineno}: unexpected content after S-Record terminator.")
         rtype = s[:2].upper()
         if rtype not in addr_lens:
             raise ValueError(f"Line {lineno}: unknown S-Record type '{rtype}'.")
@@ -122,14 +133,18 @@ def decode_srec(text: str) -> dict[int, int]:
             b = bytes.fromhex(s[2:])
         except ValueError as exc:
             raise ValueError(f"Line {lineno}: invalid hex.") from exc
-        if len(b) < 2 or b[0] != len(b) - 1:
-            raise ValueError(f"Line {lineno}: S-Record length mismatch.")
+        alen = addr_lens[rtype]
+        if len(b) < alen + 2 or b[0] != len(b) - 1:
+            raise ValueError(f"Line {lineno}: S-Record length/address truncated.")
         if (sum(b) & 0xFF) != 0xFF:
             raise ValueError(f"Line {lineno}: S-Record checksum mismatch.")
-        alen = addr_lens[rtype]
         addr = int.from_bytes(b[1 : 1 + alen], "big")
         payload = b[1 + alen : -1]
         if rtype in ("S1", "S2", "S3"):
             for i, byte_val in enumerate(payload):
                 mem[addr + i] = byte_val
+        elif rtype in ("S7", "S8", "S9"):
+            saw_term = True
+    if not saw_term:
+        raise ValueError("Missing S-Record terminator (S7/S8/S9).")
     return mem

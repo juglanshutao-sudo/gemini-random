@@ -1,19 +1,29 @@
-"""Quoridor 9x9 board game engine with BFS wall-legality check and Alpha-Beta AI."""
+"""Quoridor 9x9 board game engine V2 with BFS wall-legality check and 1-ply heuristic AI."""
 
 from __future__ import annotations
 from collections import deque
 
 
+def _chk_int(v: object, name: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise TypeError(f"{name} must be an integer (not bool/float).")
+    return v
+
+
 class QuoridorGame:
     def __init__(self, size: int = 9, walls_per_player: int = 10):
+        size = _chk_int(size, "size")
+        walls_per_player = _chk_int(walls_per_player, "walls_per_player")
         if size < 5 or size % 2 == 0:
             raise ValueError("Board size must be an odd integer >= 5.")
+        if walls_per_player < 0:
+            raise ValueError("walls_per_player must be >= 0.")
         self.size = size
         mid = size // 2
-        self.pawns = [(size - 1, mid), (0, mid)]  # P0 starts bottom -> goal row 0; P1 starts top -> goal row size-1
+        self.pawns = [(size - 1, mid), (0, mid)]
         self.walls_left = [walls_per_player, walls_per_player]
-        self.h_walls: set[tuple[int, int]] = set()  # (r, c): horizontal wall below row r spanning cols c, c+1
-        self.v_walls: set[tuple[int, int]] = set()  # (r, c): vertical wall right of col c spanning rows r, r+1
+        self.h_walls: set[tuple[int, int]] = set()
+        self.v_walls: set[tuple[int, int]] = set()
         self.turn = 0
 
     def is_blocked(self, r1: int, c1: int, r2: int, c2: int) -> bool:
@@ -64,6 +74,8 @@ class QuoridorGame:
         return moves
 
     def can_place_wall(self, orient: str, r: int, c: int) -> bool:
+        if isinstance(r, bool) or isinstance(c, bool) or not isinstance(r, int) or not isinstance(c, int):
+            return False
         if self.walls_left[self.turn] <= 0:
             return False
         if not (0 <= r < self.size - 1 and 0 <= c < self.size - 1):
@@ -85,12 +97,16 @@ class QuoridorGame:
         return False
 
     def move_pawn(self, r: int, c: int) -> None:
+        r = _chk_int(r, "r")
+        c = _chk_int(c, "c")
         if (r, c) not in self.legal_pawn_moves(self.turn):
             raise ValueError(f"Illegal pawn move: {(r, c)}")
         self.pawns[self.turn] = (r, c)
         self.turn = 1 - self.turn
 
     def place_wall(self, orient: str, r: int, c: int) -> None:
+        r = _chk_int(r, "r")
+        c = _chk_int(c, "c")
         if not self.can_place_wall(orient, r, c):
             raise ValueError(f"Illegal wall placement: {(orient, r, c)}")
         (self.h_walls if orient == "H" else self.v_walls).add((r, c))
@@ -106,9 +122,12 @@ class QuoridorGame:
 
     def choose_ai_move(self) -> tuple:
         p = self.turn
+        moves = self.legal_pawn_moves(p)
+        if not moves:
+            raise ValueError("No legal pawn moves available.")
         best_score = -10**9
-        best_action = ("M", self.legal_pawn_moves(p)[0])
-        for nr, nc in self.legal_pawn_moves(p):
+        best_action: tuple = ("M", moves[0])
+        for nr, nc in moves:
             old = self.pawns[p]
             self.pawns[p] = (nr, nc)
             sc = self.shortest_path_len(1 - p) - self.shortest_path_len(p)
@@ -116,7 +135,6 @@ class QuoridorGame:
             if sc > best_score:
                 best_score = sc
                 best_action = ("M", (nr, nc))
-        # Also evaluate nearby blocking walls around opponent
         if self.walls_left[p] > 0:
             opr, opc = self.pawns[1 - p]
             for orient in ("H", "V"):

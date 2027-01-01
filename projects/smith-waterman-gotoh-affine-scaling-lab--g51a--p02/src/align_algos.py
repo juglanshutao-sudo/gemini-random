@@ -1,18 +1,24 @@
-"""Local biological sequence alignment: Gotoh Affine-Gap SW, Linear-Gap SW, Banded Gotoh, and X-Drop Heuristic."""
+"""Local biological sequence alignment V2: Gotoh Affine-Gap SW, Linear-Gap SW, Banded Gotoh, Single-Window X-Drop."""
 
 from __future__ import annotations
+import math
 
-NEG_INF = -10**12
+NEG_INF = -math.inf
 
 
-def _validate_seqs(a: str, b: str) -> None:
+def _validate_params(a: str, b: str, *penalties: int) -> None:
     if not isinstance(a, str) or not isinstance(b, str):
         raise TypeError("Sequences must be strings.")
+    for p in penalties:
+        if isinstance(p, bool) or not isinstance(p, int):
+            raise TypeError("Scoring parameters must be integers (not bool).")
 
 
 def sw_linear_gap(a: str, b: str, match: int = 2, mismatch: int = -1, gap: int = -2) -> int:
-    """Classic Smith-Waterman O(nm) local alignment with linear gap penalty."""
-    _validate_seqs(a, b)
+    """Classic Smith-Waterman O(nm) local alignment with linear gap penalty (gap <= 0)."""
+    _validate_params(a, b, match, mismatch, gap)
+    if gap > 0:
+        raise ValueError("gap penalty must be <= 0.")
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0
@@ -40,8 +46,10 @@ def sw_linear_gap(a: str, b: str, match: int = 2, mismatch: int = -1, gap: int =
 
 
 def sw_gotoh_affine(a: str, b: str, match: int = 2, mismatch: int = -1, gap_open: int = -3, gap_ext: int = -1) -> int:
-    """Exact Gotoh O(nm) local alignment with affine gap penalty (open + k*ext)."""
-    _validate_seqs(a, b)
+    """Exact Gotoh O(nm) local alignment with affine gap penalty (open + k*ext; open, ext <= 0)."""
+    _validate_params(a, b, match, mismatch, gap_open, gap_ext)
+    if gap_open > 0 or gap_ext > 0:
+        raise ValueError("gap_open and gap_ext must be <= 0.")
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0
@@ -55,16 +63,13 @@ def sw_gotoh_affine(a: str, b: str, match: int = 2, mismatch: int = -1, gap_open
         E_curr = [NEG_INF] * (m + 1)
         F_val = NEG_INF
         for j in range(1, m + 1):
-            # Vertical gap (deletion in b)
             e1 = E_prev[j] + gap_ext
             e2 = H_prev[j] + open_ext
             e_val = e1 if e1 > e2 else e2
             E_curr[j] = e_val
-            # Horizontal gap (insertion in b)
             f1 = F_val + gap_ext
             f2 = H_curr[j - 1] + open_ext
             F_val = f1 if f1 > f2 else f2
-            # Match/mismatch
             diag = H_prev[j - 1] + (match if ai == b[j - 1] else mismatch)
             h_val = diag if diag > e_val else e_val
             if F_val > h_val:
@@ -76,14 +81,14 @@ def sw_gotoh_affine(a: str, b: str, match: int = 2, mismatch: int = -1, gap_open
                 best = h_val
         H_prev = H_curr
         E_prev = E_curr
-    return best
+    return int(best)
 
 
 def sw_gotoh_banded(a: str, b: str, band: int = 16, match: int = 2, mismatch: int = -1, gap_open: int = -3, gap_ext: int = -1) -> int:
     """Banded Gotoh O(n * band) restricting alignment to |i - j| <= band."""
-    _validate_seqs(a, b)
-    if band < 0:
-        raise ValueError("band must be >= 0.")
+    _validate_params(a, b, band, match, mismatch, gap_open, gap_ext)
+    if band < 0 or gap_open > 0 or gap_ext > 0:
+        raise ValueError("band must be >= 0 and gap penalties <= 0.")
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0
@@ -117,14 +122,15 @@ def sw_gotoh_banded(a: str, b: str, band: int = 16, match: int = 2, mismatch: in
                 best = h_val
         H_prev = H_curr
         E_prev = E_curr
-    return best
+    return int(best)
 
 
 def sw_gotoh_xdrop(a: str, b: str, xdrop: int = 18, match: int = 2, mismatch: int = -1, gap_open: int = -3, gap_ext: int = -1) -> int:
-    """Anti-diagonal/row-pruned X-drop Gotoh heuristic: prunes cells > xdrop below row/global peak."""
-    _validate_seqs(a, b)
-    if xdrop < 0:
-        raise ValueError("xdrop must be >= 0.")
+    """Single-window greedy X-drop Gotoh heuristic: prunes active row interval where cells fall > xdrop below peak.
+    Note: Greedy single-window pruning may early-exit before a disjoint downstream alignment."""
+    _validate_params(a, b, xdrop, match, mismatch, gap_open, gap_ext)
+    if xdrop < 0 or gap_open > 0 or gap_ext > 0:
+        raise ValueError("xdrop must be >= 0 and gap penalties <= 0.")
     n, m = len(a), len(b)
     if n == 0 or m == 0:
         return 0
@@ -171,4 +177,4 @@ def sw_gotoh_xdrop(a: str, b: str, xdrop: int = 18, match: int = 2, mismatch: in
             j_hi = min(m, new_hi + 4)
         else:
             break
-    return best
+    return int(best)

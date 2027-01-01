@@ -1,4 +1,4 @@
-"""Offline FRRouting frr.conf / bgpd Hardening Auditor (CVE-2026-37459 / CVE-2026-129456)."""
+"""Offline FRRouting frr.conf / bgpd Hardening Auditor V2 (CVE-2026-37459 / CVE-2026-129456)."""
 
 import argparse
 import json
@@ -26,6 +26,7 @@ def ver_lt(v: tuple[int, int, int, int], target: tuple[int, int, int]) -> bool:
 
 def is_wildcard_bind(addr: str) -> bool:
     s = addr.strip().strip("\"'[]").split("%")[0].strip()
+    s = s.replace("[", "").replace("]", "")
     if s in ("*", "0.0.0.0", "::", "0.0.0.0/0", "::/0"):
         return True
     try:
@@ -41,7 +42,16 @@ def is_wildcard_bind(addr: str) -> bool:
 def strip_comment(line: str, marker: str = "#") -> str:
     in_q = None
     out = []
+    esc = False
     for ch in line:
+        if esc:
+            out.append(ch)
+            esc = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            esc = True
+            continue
         if ch in ("\"", "'") and in_q is None:
             in_q = ch
         elif ch == in_q:
@@ -59,11 +69,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
     for f in findings:
         rid = f["rule_id"]
         if rid not in seen_rules:
-            seen_rules[rid] = {
-                "id": rid,
-                "name": rid,
-                "shortDescription": {"text": f["title"]},
-            }
+            seen_rules[rid] = {"id": rid, "name": rid, "shortDescription": {"text": f["title"]}}
         lvl = "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"
         results.append({
             "ruleId": rid,
@@ -80,13 +86,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {
-                "driver": {
-                    "name": tool_name,
-                    "version": "1.0.0",
-                    "rules": list(seen_rules.values()),
-                }
-            },
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(seen_rules.values())}},
             "results": results,
         }],
     }
@@ -97,18 +97,20 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
     findings: list[dict] = []
     ver_str = version_override
     in_bgp = False
+    local_as: str | None = None
     has_ebgp_policy = False
     has_pw_enc = False
-    neighbors: dict[str, int] = {}
-    auth_neighbors: set[str] = set()
-    maxpref_neighbors: set[str] = set()
+    neighbors: dict[str, tuple[int, str]] = {}  # peer -> (lineno, remote_as)
+    peer_group_of: dict[str, str] = {}
+    auth_set: set[str] = set()
+    maxpref_set: set[str] = set()
 
     for lineno, raw in enumerate(text.splitlines(), 1):
         s = raw.strip()
         if not s:
             continue
         if not version_override:
-            m_v = re.match(r"^(?:!\s*)?frr\s+version\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?)", s, re.I)
+            m_v = re.match(r"^(?:!\s*)?frr\s+version\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-_~]?[A-Za-z0-9.]+)?)", s, re.I)
             if m_v:
                 ver_str = m_v.group(1)
         if s.startswith("!") or s.startswith("#"):
@@ -117,8 +119,10 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
             has_pw_enc = True
         if re.match(r"^no\s+service\s+password-encryption\b", s, re.I):
             has_pw_enc = False
-        if re.match(r"^router\s+bgp\s+\d+", s, re.I):
+        m_bgp = re.match(r"^router\s+bgp\s+(\d+)", s, re.I)
+        if m_bgp:
             in_bgp = True
+            local_as = m_bgp.group(1)
             continue
         if not raw.startswith(" ") and not raw.startswith("\t") and in_bgp and not s.startswith("address-family") and s != "exit-address-family":
             in_bgp = False
@@ -127,15 +131,24 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
                 has_ebgp_policy = True
             if re.match(r"^no\s+bgp\s+ebgp-requires-policy\b", s, re.I):
                 has_ebgp_policy = False
-            m_n = re.match(r"^neighbor\s+(\S+)\s+remote-as\b", s, re.I)
+            m_pg = re.match(r"^neighbor\s+(\S+)\s+peer-group\s+(\S+)", s, re.I)
+            if m_pg:
+                peer_group_of[m_pg.group(1)] = m_pg.group(2)
+            m_n = re.match(r"^neighbor\s+(\S+)\s+remote-as\s+(\S+)", s, re.I)
             if m_n:
-                neighbors[m_n.group(1)] = lineno
+                neighbors[m_n.group(1)] = (lineno, m_n.group(2))
             m_pw = re.match(r"^neighbor\s+(\S+)\s+(?:password|tcp-ao)\b", s, re.I)
             if m_pw:
-                auth_neighbors.add(m_pw.group(1))
+                auth_set.add(m_pw.group(1))
+            m_nopw = re.match(r"^no\s+neighbor\s+(\S+)\s+(?:password|tcp-ao)\b", s, re.I)
+            if m_nopw:
+                auth_set.discard(m_nopw.group(1))
             m_mp = re.match(r"^neighbor\s+(\S+)\s+maximum-prefix\b", s, re.I)
             if m_mp:
-                maxpref_neighbors.add(m_mp.group(1))
+                maxpref_set.add(m_mp.group(1))
+            m_nomp = re.match(r"^no\s+neighbor\s+(\S+)\s+maximum-prefix\b", s, re.I)
+            if m_nomp:
+                maxpref_set.discard(m_nomp.group(1))
 
     if ver_str:
         v = parse_version(ver_str)
@@ -147,7 +160,8 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
                 "title": "Unpatched FRRouting bgpd (CVE-2026-37459 NHC TLV underflow / CVE-2026-129456)",
                 "detail": f"Detected FRR {ver_str}; upgrade to patched FRRouting >= 10.7.0.",
             })
-    if neighbors and not has_ebgp_policy:
+    has_ebgp_peer = any(ras != local_as and ras.lower() != "internal" for _, ras in neighbors.values())
+    if has_ebgp_peer and not has_ebgp_policy:
         findings.append({
             "rule_id": "FRR-BGP-NO-EBGP-POLICY",
             "severity": "HIGH",
@@ -163,8 +177,11 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
             "title": "service password-encryption not enabled",
             "detail": "Add 'service password-encryption' so VTY/BGP secrets are not stored in cleartext.",
         })
-    for peer, ln in neighbors.items():
-        if peer not in auth_neighbors:
+    for peer, (ln, _) in neighbors.items():
+        pg = peer_group_of.get(peer)
+        has_auth = (peer in auth_set) or (pg is not None and pg in auth_set)
+        has_mp = (peer in maxpref_set) or (pg is not None and pg in maxpref_set)
+        if not has_auth:
             findings.append({
                 "rule_id": "FRR-BGP-UNAUTH-PEER",
                 "severity": "HIGH",
@@ -172,7 +189,7 @@ def audit_frr(text: str, version_override: str | None = None) -> list[dict]:
                 "title": f"BGP neighbor {peer} lacks MD5 password or TCP-AO authentication",
                 "detail": "Authenticate BGP sessions to reduce CVE-2026-37459 spoofed UPDATE risk.",
             })
-        if peer not in maxpref_neighbors:
+        if not has_mp:
             findings.append({
                 "rule_id": "FRR-BGP-NO-MAX-PREFIX",
                 "severity": "MEDIUM",

@@ -17,7 +17,7 @@ class FallingSandWorld:
         self.step_count = 0
 
     def paint(self, cx: int, cy: int, mat: int, radius: int = 1) -> None:
-        if mat not in (EMPTY, SAND, WATER, STONE, WOOD, FIRE):
+        if isinstance(mat, bool) or mat not in (EMPTY, SAND, WATER, STONE, WOOD, FIRE):
             raise ValueError(f"Unknown material: {mat}")
         if radius < 0:
             raise ValueError("radius must be >= 0")

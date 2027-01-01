@@ -19,6 +19,15 @@ class TestFirmwareCodec(unittest.TestCase):
         with self.assertRaises(ValueError):
             decode_srec(bad)
 
+    def test_v2_srec_missing_term_and_truncated(self):
+        with self.assertRaises(ValueError):
+            decode_srec("")
+        with self.assertRaises(ValueError):
+            decode_srec("S1051000DEAD97")
+        with self.assertRaises(ValueError):
+            decode_srec("S30201FC")
+        with self.assertRaises(ValueError):
+            decode_ihex(":00000001FF\nGARBAGE")
 
 if __name__ == "__main__":
     unittest.main()

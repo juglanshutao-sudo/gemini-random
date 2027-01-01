@@ -1,4 +1,4 @@
-"""2D Euclidean Distance Transform (EDT): Felzenszwalb-Huttenlocher Exact O(N), Danielsson 4SED, Chamfer 3-4, Brute-Force."""
+"""2D Euclidean Distance Transform (EDT) V2: Felzenszwalb Exact O(N), Inlined Danielsson 4SED, Inlined Chamfer 3-4, Brute-Force."""
 
 from __future__ import annotations
 import math
@@ -8,18 +8,22 @@ INF = 1e20
 
 
 def _validate_mask(mask: Sequence[Sequence[int]]) -> tuple[int, int]:
-    if not mask or not mask[0]:
-        raise ValueError("Mask must be non-empty 2D grid.")
+    if isinstance(mask, (str, bytes)) or not mask:
+        raise ValueError("Mask must be a non-empty 2D sequence of 0/1 ints.")
+    if isinstance(mask[0], (str, bytes)) or not mask[0]:
+        raise ValueError("Mask rows must be non-empty sequences (not str/bytes).")
     h = len(mask)
     w = len(mask[0])
     for row in mask:
-        if len(row) != w:
+        if isinstance(row, (str, bytes)) or len(row) != w:
             raise ValueError("Mask rows must have equal length.")
+        for v in row:
+            if isinstance(v, bool) or v not in (0, 1):
+                raise ValueError("Mask entries must be 0 or 1 integers.")
     return h, w
 
 
 def _edt_1d(f: list[float]) -> list[float]:
-    """Felzenszwalb & Huttenlocher (2012) exact 1D squared distance transform in O(n)."""
     n = len(f)
     v = [0] * n
     z = [0.0] * (n + 1)
@@ -67,16 +71,13 @@ def _edt_1d(f: list[float]) -> list[float]:
 
 
 def edt_felzenszwalb(mask: Sequence[Sequence[int]]) -> list[list[float]]:
-    """Exact 2D Euclidean Distance Transform in O(H*W). Feature pixels are mask[r][c] == 1."""
     h, w = _validate_mask(mask)
     grid = [[0.0 if mask[r][c] else INF for c in range(w)] for r in range(h)]
-    # 1D along columns
     for c in range(w):
         col = [grid[r][c] for r in range(h)]
         res = _edt_1d(col)
         for r in range(h):
             grid[r][c] = res[r]
-    # 1D along rows + sqrt
     out = []
     for r in range(h):
         res = _edt_1d(grid[r])
@@ -85,87 +86,101 @@ def edt_felzenszwalb(mask: Sequence[Sequence[int]]) -> list[list[float]]:
 
 
 def edt_danielsson_4sed(mask: Sequence[Sequence[int]]) -> list[list[float]]:
-    """Danielsson 4-point Sequential Euclidean Distance Mapping (4SED) in O(H*W)."""
+    """Inlined Danielsson 4SED (eliminates per-pixel closure call overhead)."""
     h, w = _validate_mask(mask)
     BIG = h + w + 5
     dx = [[0 if mask[r][c] else BIG for c in range(w)] for r in range(h)]
     dy = [[0 if mask[r][c] else BIG for c in range(w)] for r in range(h)]
-
-    def relax(r: int, c: int, nr: int, nc: int, ox: int, oy: int) -> None:
-        if 0 <= nr < h and 0 <= nc < w:
-            cx = dx[nr][nc] + ox
-            cy = dy[nr][nc] + oy
-            if cx * cx + cy * cy < dx[r][c] * dx[r][c] + dy[r][c] * dy[r][c]:
-                dx[r][c] = cx
-                dy[r][c] = cy
-
     # Pass 1: top-to-bottom
     for r in range(h):
-        for c in range(w):
-            relax(r, c, r - 1, c, 0, 1)
-        for c in range(w):
-            relax(r, c, r, c - 1, 1, 0)
-        for c in range(w - 1, -1, -1):
-            relax(r, c, r, c + 1, 1, 0)
+        dxr, dyr = dx[r], dy[r]
+        if r > 0:
+            dxp, dyp = dx[r - 1], dy[r - 1]
+            for c in range(w):
+                cx, cy = dxp[c], dyp[c] + 1
+                if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                    dxr[c], dyr[c] = cx, cy
+        for c in range(1, w):
+            cx, cy = dxr[c - 1] + 1, dyr[c - 1]
+            if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                dxr[c], dyr[c] = cx, cy
+        for c in range(w - 2, -1, -1):
+            cx, cy = dxr[c + 1] + 1, dyr[c + 1]
+            if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                dxr[c], dyr[c] = cx, cy
     # Pass 2: bottom-to-top
     for r in range(h - 1, -1, -1):
-        for c in range(w):
-            relax(r, c, r + 1, c, 0, 1)
-        for c in range(w):
-            relax(r, c, r, c - 1, 1, 0)
-        for c in range(w - 1, -1, -1):
-            relax(r, c, r, c + 1, 1, 0)
-
-    out = []
-    for r in range(h):
-        row = []
-        for c in range(w):
-            if dx[r][c] >= BIG:
-                row.append(math.inf)
-            else:
-                row.append(math.hypot(dx[r][c], dy[r][c]))
-        out.append(row)
-    return out
+        dxr, dyr = dx[r], dy[r]
+        if r + 1 < h:
+            dxn, dyn = dx[r + 1], dy[r + 1]
+            for c in range(w):
+                cx, cy = dxn[c], dyn[c] + 1
+                if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                    dxr[c], dyr[c] = cx, cy
+        for c in range(1, w):
+            cx, cy = dxr[c - 1] + 1, dyr[c - 1]
+            if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                dxr[c], dyr[c] = cx, cy
+        for c in range(w - 2, -1, -1):
+            cx, cy = dxr[c + 1] + 1, dyr[c + 1]
+            if cx * cx + cy * cy < dxr[c] * dxr[c] + dyr[c] * dyr[c]:
+                dxr[c], dyr[c] = cx, cy
+    return [[math.inf if dx[r][c] >= BIG else math.hypot(dx[r][c], dy[r][c]) for c in range(w)] for r in range(h)]
 
 
 def edt_chamfer_3_4(mask: Sequence[Sequence[int]]) -> list[list[float]]:
-    """Fast Chamfer 3-4 integer-weighted 2-pass approximate distance transform (scaled by 1/3)."""
+    """Inlined Chamfer 3-4 integer-weighted 2-pass approximate distance transform."""
     h, w = _validate_mask(mask)
     BIG = (h + w + 5) * 4
     d = [[0 if mask[r][c] else BIG for c in range(w)] for r in range(h)]
-    # Forward pass
     for r in range(h):
         dr = d[r]
+        dp = d[r - 1] if r > 0 else None
         for c in range(w):
             v = dr[c]
-            if r > 0:
-                v = min(v, d[r - 1][c] + 3)
+            if dp is not None:
+                t = dp[c] + 3
+                if t < v:
+                    v = t
                 if c > 0:
-                    v = min(v, d[r - 1][c - 1] + 4)
+                    t = dp[c - 1] + 4
+                    if t < v:
+                        v = t
                 if c + 1 < w:
-                    v = min(v, d[r - 1][c + 1] + 4)
+                    t = dp[c + 1] + 4
+                    if t < v:
+                        v = t
             if c > 0:
-                v = min(v, dr[c - 1] + 3)
+                t = dr[c - 1] + 3
+                if t < v:
+                    v = t
             dr[c] = v
-    # Backward pass
     for r in range(h - 1, -1, -1):
         dr = d[r]
+        dn = d[r + 1] if r + 1 < h else None
         for c in range(w - 1, -1, -1):
             v = dr[c]
-            if r + 1 < h:
-                v = min(v, d[r + 1][c] + 3)
+            if dn is not None:
+                t = dn[c] + 3
+                if t < v:
+                    v = t
                 if c > 0:
-                    v = min(v, d[r + 1][c - 1] + 4)
+                    t = dn[c - 1] + 4
+                    if t < v:
+                        v = t
                 if c + 1 < w:
-                    v = min(v, d[r + 1][c + 1] + 4)
+                    t = dn[c + 1] + 4
+                    if t < v:
+                        v = t
             if c + 1 < w:
-                v = min(v, dr[c + 1] + 3)
+                t = dr[c + 1] + 3
+                if t < v:
+                    v = t
             dr[c] = v
     return [[(v / 3.0) if v < BIG else math.inf for v in row] for row in d]
 
 
 def edt_brute_force(mask: Sequence[Sequence[int]]) -> list[list[float]]:
-    """Exact O(H*W*|S|) reference EDT."""
     h, w = _validate_mask(mask)
     seeds = [(r, c) for r in range(h) for c in range(w) if mask[r][c]]
     if not seeds:

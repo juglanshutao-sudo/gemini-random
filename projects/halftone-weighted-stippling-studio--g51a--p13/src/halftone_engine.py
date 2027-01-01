@@ -19,6 +19,9 @@ def _validate_img(img: list[list[float]]) -> tuple[int, int]:
     for row in img:
         if len(row) != w:
             raise ValueError("Image rows must have uniform width.")
+        for v in row:
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not (0.0 <= float(v) <= 1.0):
+                raise ValueError("Image pixel intensities must be finite numbers in [0.0, 1.0].")
     return h, w
 
 
@@ -56,7 +59,7 @@ def floyd_steinberg_dither(img: list[list[float]]) -> list[list[int]]:
 def weighted_lloyd_stipple(img: list[list[float]], n_points: int = 40, iters: int = 5, seed: int = 7) -> list[tuple[float, float]]:
     """Density-weighted Lloyd Voronoi relaxation concentrating stipples in dark (1 - intensity) regions."""
     h, w = _validate_img(img)
-    if n_points <= 0 or iters < 0:
+    if isinstance(n_points, bool) or isinstance(iters, bool) or n_points <= 0 or iters < 0:
         raise ValueError("n_points must be > 0 and iters >= 0.")
     rng = random.Random(seed)
     pts = [(rng.uniform(0.0, w - 1e-6), rng.uniform(0.0, h - 1e-6)) for _ in range(n_points)]

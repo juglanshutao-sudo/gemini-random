@@ -1,4 +1,4 @@
-"""Wavelet Tree supporting O(log sigma) access, rank, select, quantile (k-th smallest in range), and range_freq."""
+"""Wavelet Tree V2 supporting O(log sigma) access, rank, select, quantile, and range_freq."""
 
 from __future__ import annotations
 from typing import Sequence
@@ -49,7 +49,7 @@ class WaveletTree:
         self.root = _WaveletNode(vals, self.lo, self.hi)
 
     def access(self, idx: int) -> int:
-        if not (0 <= idx < self.n):
+        if isinstance(idx, bool) or not isinstance(idx, int) or not (0 <= idx < self.n):
             raise IndexError("Index out of range.")
         node = self.root
         pos = idx
@@ -64,7 +64,8 @@ class WaveletTree:
         return node.lo
 
     def rank(self, val: int, end: int) -> int:
-        """Count occurrences of val in data[0:end]."""
+        if isinstance(val, bool) or isinstance(end, bool) or not isinstance(val, int) or not isinstance(end, int):
+            raise TypeError("val and end must be integers (not bool).")
         if end < 0 or end > self.n:
             raise ValueError("end must be in [0, n].")
         if val < self.lo or val > self.hi or end == 0:
@@ -80,8 +81,26 @@ class WaveletTree:
                 node = node.right
         return pos if node is not None else 0
 
+    def select(self, val: int, k: int) -> int:
+        """Return the 0-based index of the k-th (1-indexed) occurrence of val, or -1 if fewer than k exist."""
+        if isinstance(val, bool) or isinstance(k, bool) or not isinstance(val, int) or not isinstance(k, int):
+            raise TypeError("val and k must be integers (not bool).")
+        if k <= 0:
+            raise ValueError("k must be >= 1.")
+        total = self.rank(val, self.n)
+        if k > total:
+            return -1
+        # Binary search over rank(val, mid) >= k in O(log n * log sigma)
+        lo, hi = 1, self.n
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if self.rank(val, mid) >= k:
+                hi = mid
+            else:
+                lo = mid + 1
+        return lo - 1
+
     def quantile(self, left: int, right: int, k: int) -> int:
-        """Return the k-th smallest element (1-indexed) in data[left:right]."""
         if not (0 <= left < right <= self.n):
             raise ValueError("Invalid slice [left, right).")
         if not (1 <= k <= right - left):
@@ -102,7 +121,6 @@ class WaveletTree:
         return node.lo
 
     def range_freq(self, left: int, right: int, low: int, high: int) -> int:
-        """Count elements x in data[left:right] with low <= x <= high."""
         if not (0 <= left <= right <= self.n):
             raise ValueError("Invalid slice [left, right).")
         if left == right or low > high or high < self.lo or low > self.hi:

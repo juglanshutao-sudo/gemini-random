@@ -1,4 +1,4 @@
-"""Benchmark P04: Sparse Matrix-Vector Multiplication (CSR vs CSC vs COO vs ELLPACK)."""
+"""Benchmark P04 V2: SpMV Runtime, Build Cost & Storage Footprint (CSR vs CSC vs COO vs ELLPACK)."""
 
 from __future__ import annotations
 import csv
@@ -20,11 +20,13 @@ BASE = Path(__file__).resolve().parents[1]
 
 def gen_5pt_stencil(n: int, rng: random.Random) -> list[tuple[int, int, float]]:
     side = int(math.isqrt(n))
+    if side * side != n:
+        raise ValueError("n must be a perfect square for 5-point stencil.")
     trips = []
     for r in range(side):
         for c in range(side):
             u = r * side + c
-            trips.append((u, u, 4.0))
+            trips.append((u, u, 4.0 + rng.uniform(-0.1, 0.1)))
             for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                 nr, nc = r + dr, c + dc
                 if 0 <= nr < side and 0 <= nc < side:
@@ -42,7 +44,6 @@ def gen_random_sparse(n: int, rng: random.Random) -> list[tuple[int, int, float]
 
 
 def gen_hub_skewed(n: int, rng: random.Random) -> list[tuple[int, int, float]]:
-    """Most rows have 4 nnz, while 3 hub rows have n//4 nnz -> blows up ELLPACK padding!"""
     trips = []
     hub_cols = min(n, max(20, n // 4))
     for r in range(n):
@@ -73,25 +74,36 @@ def run() -> None:
         for n in sizes:
             insts = [gen_fn(n, random.Random(4000 + n * 13 + i)) for i in range(4)]
             xs = [[random.Random(99 + i).uniform(-1.0, 1.0) for _ in range(n)] for i in range(4)]
+            refs = [COOMatrix(n, n, insts[i]).spmv(xs[i]) for i in range(4)]
             for fmt_key, cls in formats:
                 times = []
+                build_times = []
                 mems = []
                 for idx, trips in enumerate(insts):
+                    tb0 = time.perf_counter()
                     mat = cls(n, n, trips)
+                    build_times.append((time.perf_counter() - tb0) * 1000.0)
                     mems.append(mat.mem_entries())
                     x = xs[idx]
+                    # Correctness assertion against COO reference (R2 P1 fix)
+                    y_chk = mat.spmv(x)
+                    max_diff = max(abs(a - b) for a, b in zip(y_chk, refs[idx]))
+                    assert max_diff < 1e-9, f"{fmt_key} mismatch: {max_diff}"
                     for _ in range(5):
                         t0 = time.perf_counter()
                         mat.spmv(x)
                         times.append((time.perf_counter() - t0) * 1000.0)
                 times.sort()
+                q1, med, q3 = statistics.quantiles(times, n=4)
+                b_med = statistics.median(build_times)
                 row = {
                     "regime": reg_key,
                     "n": n,
                     "algorithm": fmt_key,
-                    "median_ms": round(statistics.median(times), 4),
-                    "p25_ms": round(times[len(times) // 4], 4),
-                    "p75_ms": round(times[(3 * len(times)) // 4], 4),
+                    "median_ms": round(med, 4),
+                    "p25_ms": round(q1, 4),
+                    "p75_ms": round(q3, 4),
+                    "build_ms": round(b_med, 4),
                     "mem_entries_med": int(statistics.median(mems)),
                 }
                 rows.append(row)
@@ -106,7 +118,7 @@ def run() -> None:
     (data_dir / "benchmark_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
     styles = {
-        "csr": ("#1f77b4", "-o", "CSR (Row Compressed)"),
+        "csr": ("#1f77b4", "-o", "CSR (Mem = CSC)"),
         "csc": ("#2ca02c", "-.^", "CSC (Col Compressed)"),
         "coo": ("#ff7f0e", ":D", "COO (Triplets)"),
         "ellpack": ("#d62728", "--s", "ELLPACK (Padded Rows)"),
@@ -132,17 +144,17 @@ def run() -> None:
         ax_m.set_xlabel("Matrix Dimension (N x N)")
         ax_m.grid(True, which="both", alpha=0.25)
         if col == 0:
-            ax_t.set_ylabel("SpMV Runtime (ms, median & IQR)")
-            ax_m.set_ylabel("Storage Footprint (array entries)")
+            ax_t.set_ylabel("SpMV Runtime (ms, Pure Python)")
+            ax_m.set_ylabel("Storage Footprint (scalar entries)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.945))
-    fig.suptitle("Sparse Matrix-Vector Multiplication (SpMV): CSR vs CSC vs COO vs ELLPACK (4 instances x 5 repeats)", fontsize=13, fontweight="bold", y=0.985)
+    fig.suptitle("Sparse Matrix-Vector Multiplication (Pure Python): CSR vs CSC vs COO vs ELLPACK (4 inst x 5 rep)", fontsize=13, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.90])
     assets = BASE / "assets"
     assets.mkdir(exist_ok=True)
     fig.savefig(assets / "benchmark.png", dpi=160)
     plt.close(fig)
-    print(f"P04 SpMV benchmark complete: {len(rows)} rows")
+    print(f"P04 V2 SpMV benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

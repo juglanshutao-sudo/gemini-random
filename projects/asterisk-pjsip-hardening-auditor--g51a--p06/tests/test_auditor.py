@@ -6,17 +6,11 @@ class TestAsteriskAuditor(unittest.TestCase):
     def test_insecure(self):
         cfg = """; asterisk_version: 22.10.0
 [transport-tcp]
-type = transport
 protocol = tcp
-bind = 0.0.0.0:5060
-
 [global]
 allow_guest = yes
-
 [auth100]
-type = auth
 password = asterisk
-
 [acl]
 permit = 0.0.0.0/0
 """
@@ -27,24 +21,17 @@ permit = 0.0.0.0/0
         self.assertIn("ASTERISK-WEAK-AUTH-PASSWORD", ids)
         self.assertIn("ASTERISK-OPEN-ACL-PERMIT", ids)
 
-    def test_hardened(self):
-        cfg = """; asterisk_version: 22.10.1
+    def test_hardened_and_v2_cert_quoted(self):
+        cfg = """; asterisk_version: 20.7-cert11
 [transport-tls]
-type = transport
-protocol = tls
-bind = 10.10.0.5:5061
-
+protocol = "tls"
 [global]
 allow_guest = no
-
 [auth100]
-type = auth
-password = S7r0ng#Pjsip$Auth99!
-
-[acl]
-permit = 10.10.0.0/24
+password = aaaaa\;bbbbbbbbbbbbbb
 """
         self.assertEqual(audit_asterisk(cfg), [])
+        self.assertIn("ASTERISK-PLAINTEXT-SIP-TRANSPORT", {f["rule_id"] for f in audit_asterisk('[t]\nprotocol = "udp"')})
 
 
 if __name__ == "__main__":

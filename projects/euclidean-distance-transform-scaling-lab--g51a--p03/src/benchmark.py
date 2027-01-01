@@ -1,4 +1,4 @@
-"""Benchmark P03: 2D Euclidean Distance Transform Scaling Lab."""
+"""Benchmark P03 V2: 2D Euclidean Distance Transform Scaling Lab."""
 
 from __future__ import annotations
 import csv
@@ -48,20 +48,23 @@ def gen_concentric_ring(n: int, rng: random.Random) -> list[list[int]]:
     return g
 
 
-def rmse(a: list[list[float]], b: list[list[float]]) -> float:
+def err_metrics(a: list[list[float]], b: list[list[float]]) -> tuple[float, float]:
     s = 0.0
+    mx = 0.0
     cnt = 0
     for ra, rb in zip(a, b):
         for x, y in zip(ra, rb):
-            diff = x - y
+            diff = abs(x - y)
+            if diff > mx:
+                mx = diff
             s += diff * diff
             cnt += 1
-    return math.sqrt(s / cnt) if cnt else 0.0
+    return (math.sqrt(s / cnt) if cnt else 0.0, mx)
 
 
 def run() -> None:
     regimes = [
-        ("sparse_seeds", "Sparse Random Seeds", gen_sparse_seeds),
+        ("sparse_seeds", "Sparse Random Seeds (O(1/N) density)", gen_sparse_seeds),
         ("dense_8pct", "8% Dense Feature Pixels", gen_dense_edges),
         ("concentric_rings", "Concentric Rings", gen_concentric_ring),
     ]
@@ -82,23 +85,29 @@ def run() -> None:
             for alg_key, fn in algos:
                 if alg_key == "brute_force" and n > 48:
                     continue
+                fn(masks[0])  # warmup
                 times = []
-                errs = []
+                rmses = []
+                max_errs = []
                 for idx, m in enumerate(masks):
                     for _ in range(3):
                         t0 = time.perf_counter()
                         out = fn(m)
                         times.append((time.perf_counter() - t0) * 1000.0)
-                    errs.append(rmse(out, refs[idx]))
+                    r_val, m_val = err_metrics(out, refs[idx])
+                    rmses.append(r_val)
+                    max_errs.append(m_val)
                 times.sort()
+                q1, med, q3 = statistics.quantiles(times, n=4)
                 row = {
                     "regime": reg_key,
                     "n": n,
                     "algorithm": alg_key,
-                    "median_ms": round(statistics.median(times), 4),
-                    "p25_ms": round(times[len(times) // 4], 4),
-                    "p75_ms": round(times[(3 * len(times)) // 4], 4),
-                    "rmse_med": round(statistics.median(errs), 5),
+                    "median_ms": round(med, 4),
+                    "p25_ms": round(q1, 4),
+                    "p75_ms": round(q3, 4),
+                    "rmse_med": round(statistics.median(rmses), 5),
+                    "max_abs_err_med": round(statistics.median(max_errs), 5),
                 }
                 rows.append(row)
                 summary[reg_key][alg_key].append({k: v for k, v in row.items() if k not in ("regime", "algorithm")})
@@ -113,8 +122,8 @@ def run() -> None:
 
     styles = {
         "felzenszwalb_exact": ("#1f77b4", "-o", "Felzenszwalb Exact O(N)"),
-        "danielsson_4sed": ("#2ca02c", "-.^", "Danielsson 4SED"),
-        "chamfer_3_4": ("#ff7f0e", ":D", "Chamfer 3-4 Approx"),
+        "danielsson_4sed": ("#2ca02c", "-.^", "Danielsson 4SED (Inlined)"),
+        "chamfer_3_4": ("#ff7f0e", ":D", "Chamfer 3-4 (Inlined)"),
         "brute_force": ("#d62728", "--s", "Brute-Force (<=48)"),
     }
     fig, axes = plt.subplots(2, 3, figsize=(15, 7.6), sharex=True)
@@ -134,6 +143,7 @@ def run() -> None:
         ax_t.set_yscale("log")
         ax_t.grid(True, which="both", alpha=0.25)
         ax_e.set_xscale("log")
+        ax_e.set_ylim(-0.02, None)
         ax_e.set_xticks(sizes)
         ax_e.set_xticklabels([str(s) for s in sizes])
         ax_e.xaxis.set_minor_formatter(NullFormatter())
@@ -144,13 +154,13 @@ def run() -> None:
             ax_e.set_ylabel("Euclidean RMSE vs Exact (px)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.945))
-    fig.suptitle("2D Euclidean Distance Transform: Exact O(N) Felzenszwalb vs 4SED, Chamfer 3-4 & Brute-Force", fontsize=13, fontweight="bold", y=0.985)
+    fig.suptitle("2D Euclidean Distance Transform (Pure Python): Felzenszwalb vs 4SED, Chamfer 3-4 & Brute-Force (4 inst x 3 rep)", fontsize=13, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.90])
     assets = BASE / "assets"
     assets.mkdir(exist_ok=True)
     fig.savefig(assets / "benchmark.png", dpi=160)
     plt.close(fig)
-    print(f"P03 EDT benchmark complete: {len(rows)} rows")
+    print(f"P03 V2 EDT benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

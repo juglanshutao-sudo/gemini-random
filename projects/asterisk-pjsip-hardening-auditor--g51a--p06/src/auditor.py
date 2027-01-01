@@ -1,4 +1,4 @@
-"""Offline Asterisk pjsip.conf Hardening Auditor (CVE-2026-57187)."""
+"""Offline Asterisk pjsip.conf Hardening Auditor V2 (CVE-2026-57187)."""
 
 import argparse
 import json
@@ -26,6 +26,7 @@ def ver_lt(v: tuple[int, int, int, int], target: tuple[int, int, int]) -> bool:
 
 def is_wildcard_bind(addr: str) -> bool:
     s = addr.strip().strip("\"'[]").split("%")[0].strip()
+    s = s.replace("[", "").replace("]", "")
     if s in ("*", "0.0.0.0", "::", "0.0.0.0/0", "::/0"):
         return True
     try:
@@ -41,7 +42,16 @@ def is_wildcard_bind(addr: str) -> bool:
 def strip_comment(line: str, marker: str = "#") -> str:
     in_q = None
     out = []
+    esc = False
     for ch in line:
+        if esc:
+            out.append(ch)
+            esc = False
+            continue
+        if ch == "\\":
+            out.append(ch)
+            esc = True
+            continue
         if ch in ("\"", "'") and in_q is None:
             in_q = ch
         elif ch == in_q:
@@ -59,11 +69,7 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
     for f in findings:
         rid = f["rule_id"]
         if rid not in seen_rules:
-            seen_rules[rid] = {
-                "id": rid,
-                "name": rid,
-                "shortDescription": {"text": f["title"]},
-            }
+            seen_rules[rid] = {"id": rid, "name": rid, "shortDescription": {"text": f["title"]}}
         lvl = "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"
         results.append({
             "ruleId": rid,
@@ -80,20 +86,24 @@ def to_sarif(tool_name: str, target_path: str, findings: list[dict]) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {
-                "driver": {
-                    "name": tool_name,
-                    "version": "1.0.0",
-                    "rules": list(seen_rules.values()),
-                }
-            },
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(seen_rules.values())}},
             "results": results,
         }],
     }
 
 
 
-def _is_asterisk_vuln(v: tuple[int, int, int, int]) -> bool:
+def _is_asterisk_vuln(ver_str: str) -> bool:
+    m_cert = re.match(r"^\s*(\d+)\.(\d+)-cert(\d+)", ver_str.strip(), re.I)
+    if m_cert:
+        maj, mn, cert = int(m_cert.group(1)), int(m_cert.group(2)), int(m_cert.group(3))
+        if maj == 20 and mn == 7:
+            return cert < 11
+        if maj == 22 and mn == 8:
+            return cert < 3
+    v = parse_version(ver_str)
+    if not v:
+        return False
     maj = v[0]
     if maj == 20:
         return ver_lt(v, (20, 20, 1))
@@ -125,7 +135,8 @@ def audit_asterisk(text: str, version_override: str | None = None) -> list[dict]
         if "=" not in line:
             continue
         k, val = [x.strip() for x in line.split("=", 1)]
-        kl, vl = k.lower(), val.lower()
+        val_clean = val.strip().strip("\"'")
+        kl, vl = k.lower(), val_clean.lower()
         if kl == "protocol" and vl in ("udp", "tcp"):
             findings.append({
                 "rule_id": "ASTERISK-PLAINTEXT-SIP-TRANSPORT",
@@ -142,7 +153,7 @@ def audit_asterisk(text: str, version_override: str | None = None) -> list[dict]
                 "title": "Anonymous guest SIP calls enabled (allow_guest=yes)",
                 "detail": "Set allow_guest=no to block unauthenticated SIP toll fraud and INVITE floods.",
             })
-        elif kl == "password" and (len(val) < 14 or vl in ("password", "secret", "1234", "asterisk")):
+        elif kl == "password" and (len(val_clean) < 14 or vl in ("password", "secret", "1234", "asterisk")):
             findings.append({
                 "rule_id": "ASTERISK-WEAK-AUTH-PASSWORD",
                 "severity": "HIGH",
@@ -150,25 +161,23 @@ def audit_asterisk(text: str, version_override: str | None = None) -> list[dict]
                 "title": "Weak PJSIP authentication password",
                 "detail": f"Password in [{section}] is shorter than 14 characters or uses a default word.",
             })
-        elif kl == "permit" and any(is_wildcard_bind(t) for t in val.split(",")):
+        elif kl == "permit" and any(is_wildcard_bind(t) for t in val_clean.split(",")):
             findings.append({
                 "rule_id": "ASTERISK-OPEN-ACL-PERMIT",
                 "severity": "HIGH",
                 "line": lineno,
                 "title": "Wildcard SIP ACL permit rule",
-                "detail": f"permit='{val}' in [{section}] allows SIP traffic from any IP.",
+                "detail": f"permit='{val_clean}' in [{section}] allows SIP traffic from any IP.",
             })
 
-    if ver_str:
-        v = parse_version(ver_str)
-        if v and _is_asterisk_vuln(v):
-            findings.insert(0, {
-                "rule_id": "ASTERISK-CVE-2026-57187-PJSIP-UAF",
-                "severity": "HIGH",
-                "line": 1,
-                "title": "Unpatched Asterisk PJSIP TCP/SDP heap-UAF (CVE-2026-57187)",
-                "detail": f"Detected Asterisk {ver_str}; upgrade to >= 20.20.1 / 21.12.3 / 22.10.1 / 23.4.1.",
-            })
+    if ver_str and _is_asterisk_vuln(ver_str):
+        findings.insert(0, {
+            "rule_id": "ASTERISK-CVE-2026-57187-PJSIP-UAF",
+            "severity": "HIGH",
+            "line": 1,
+            "title": "Unpatched Asterisk PJSIP TCP/SDP heap-UAF (CVE-2026-57187)",
+            "detail": f"Detected Asterisk {ver_str}; upgrade to >= 20.20.1 / 21.12.3 / 22.10.1 / 23.4.1 (or certified 20.7-cert11 / 22.8-cert3).",
+        })
     return findings
 
 

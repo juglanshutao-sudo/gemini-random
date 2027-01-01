@@ -19,9 +19,12 @@ class TestEDTAlgos(unittest.TestCase):
                 self.assertLess(abs(d4[r][c] - ref[r][c]), 0.15)
                 self.assertLess(abs(ch[r][c] - ref[r][c]), 1.2)
 
-    def test_empty_seeds(self):
-        mask = [[0, 0], [0, 0]]
-        self.assertTrue(math.isinf(edt_felzenszwalb(mask)[0][0]))
+    def test_v2_validation_and_empty(self):
+        self.assertTrue(math.isinf(edt_felzenszwalb([[0, 0], [0, 0]])[0][0]))
+        with self.assertRaises(ValueError):
+            edt_felzenszwalb(["01", "10"])
+        with self.assertRaises(ValueError):
+            edt_felzenszwalb([[0, 2], [0, 1]])
 
 
 if __name__ == "__main__":

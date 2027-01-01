@@ -1,18 +1,36 @@
-"""Sparse Matrix-Vector Multiplication (SpMV) across CSR, CSC, COO, and ELLPACK storage formats."""
+"""Sparse Matrix-Vector Multiplication (SpMV) V2: CSR, CSC, COO, ELLPACK with bounds checks & duplicate coalescing."""
 
 from __future__ import annotations
 from typing import Sequence
 
 
+def _validate_dims(nrows: int, ncols: int) -> None:
+    if isinstance(nrows, bool) or isinstance(ncols, bool) or not isinstance(nrows, int) or not isinstance(ncols, int):
+        raise TypeError("nrows and ncols must be integers (not bool).")
+    if nrows <= 0 or ncols <= 0:
+        raise ValueError("Dimensions must be positive.")
+
+
+def _validate_triplets(nrows: int, ncols: int, triplets: Sequence[tuple[int, int, float]]) -> list[tuple[int, int, float]]:
+    out = []
+    for r, c, v in triplets:
+        if isinstance(r, bool) or isinstance(c, bool) or not isinstance(r, int) or not isinstance(c, int):
+            raise TypeError("Row and column indices must be integers (not bool).")
+        if not (0 <= r < nrows and 0 <= c < ncols):
+            raise IndexError(f"Triplet index ({r}, {c}) out of bounds for ({nrows}, {ncols}).")
+        out.append((r, c, float(v)))
+    return out
+
+
 class COOMatrix:
     def __init__(self, nrows: int, ncols: int, triplets: Sequence[tuple[int, int, float]]):
-        if nrows <= 0 or ncols <= 0:
-            raise ValueError("Dimensions must be positive.")
+        _validate_dims(nrows, ncols)
+        clean = _validate_triplets(nrows, ncols, triplets)
         self.nrows = nrows
         self.ncols = ncols
-        self.rows = [r for r, _, _ in triplets]
-        self.cols = [c for _, c, _ in triplets]
-        self.vals = [float(v) for _, _, v in triplets]
+        self.rows = [r for r, _, _ in clean]
+        self.cols = [c for _, c, _ in clean]
+        self.vals = [v for _, _, v in clean]
 
     def spmv(self, x: Sequence[float]) -> list[float]:
         if len(x) != self.ncols:
@@ -29,21 +47,20 @@ class COOMatrix:
 
 class CSRMatrix:
     def __init__(self, nrows: int, ncols: int, triplets: Sequence[tuple[int, int, float]]):
-        if nrows <= 0 or ncols <= 0:
-            raise ValueError("Dimensions must be positive.")
+        _validate_dims(nrows, ncols)
+        clean = _validate_triplets(nrows, ncols, triplets)
         self.nrows = nrows
         self.ncols = ncols
-        buckets: list[list[tuple[int, float]]] = [[] for _ in range(nrows)]
-        for r, c, v in triplets:
-            buckets[r].append((c, float(v)))
+        buckets: list[dict[int, float]] = [{} for _ in range(nrows)]
+        for r, c, v in clean:
+            buckets[r][c] = buckets[r].get(c, 0.0) + v
         indptr = [0]
         indices = []
         data = []
         for b in buckets:
-            b.sort(key=lambda t: t[0])
-            for c, v in b:
+            for c in sorted(b.keys()):
                 indices.append(c)
-                data.append(v)
+                data.append(b[c])
             indptr.append(len(data))
         self.indptr = indptr
         self.indices = indices
@@ -67,21 +84,20 @@ class CSRMatrix:
 
 class CSCMatrix:
     def __init__(self, nrows: int, ncols: int, triplets: Sequence[tuple[int, int, float]]):
-        if nrows <= 0 or ncols <= 0:
-            raise ValueError("Dimensions must be positive.")
+        _validate_dims(nrows, ncols)
+        clean = _validate_triplets(nrows, ncols, triplets)
         self.nrows = nrows
         self.ncols = ncols
-        buckets: list[list[tuple[int, float]]] = [[] for _ in range(ncols)]
-        for r, c, v in triplets:
-            buckets[c].append((r, float(v)))
+        buckets: list[dict[int, float]] = [{} for _ in range(ncols)]
+        for r, c, v in clean:
+            buckets[c][r] = buckets[c].get(r, 0.0) + v
         indptr = [0]
         indices = []
         data = []
         for b in buckets:
-            b.sort(key=lambda t: t[0])
-            for r, v in b:
+            for r in sorted(b.keys()):
                 indices.append(r)
-                data.append(v)
+                data.append(b[r])
             indptr.append(len(data))
         self.indptr = indptr
         self.indices = indices
@@ -94,8 +110,6 @@ class CSCMatrix:
         indptr, indices, data = self.indptr, self.indices, self.data
         for c in range(self.ncols):
             xc = x[c]
-            if xc == 0.0:
-                continue
             for k in range(indptr[c], indptr[c + 1]):
                 y[indices[k]] += data[k] * xc
         return y
@@ -106,22 +120,22 @@ class CSCMatrix:
 
 class ELLPACKMatrix:
     def __init__(self, nrows: int, ncols: int, triplets: Sequence[tuple[int, int, float]]):
-        if nrows <= 0 or ncols <= 0:
-            raise ValueError("Dimensions must be positive.")
+        _validate_dims(nrows, ncols)
+        clean = _validate_triplets(nrows, ncols, triplets)
         self.nrows = nrows
         self.ncols = ncols
-        buckets: list[list[tuple[int, float]]] = [[] for _ in range(nrows)]
-        for r, c, v in triplets:
-            buckets[r].append((c, float(v)))
+        buckets: list[dict[int, float]] = [{} for _ in range(nrows)]
+        for r, c, v in clean:
+            buckets[r][c] = buckets[r].get(c, 0.0) + v
         k_max = max((len(b) for b in buckets), default=0)
         self.k_max = k_max
-        col_idx = [0] * (nrows * k_max)
+        col_idx = [-1] * (nrows * k_max)
         vals = [0.0] * (nrows * k_max)
         for r, b in enumerate(buckets):
             base = r * k_max
-            for j, (c, v) in enumerate(b):
+            for j, c in enumerate(sorted(b.keys())):
                 col_idx[base + j] = c
-                vals[base + j] = v
+                vals[base + j] = b[c]
         self.col_idx = col_idx
         self.vals = vals
 
@@ -137,9 +151,9 @@ class ELLPACKMatrix:
             base = r * k_max
             acc = 0.0
             for j in range(base, base + k_max):
-                v = vals[j]
-                if v != 0.0:
-                    acc += v * x[col_idx[j]]
+                ci = col_idx[j]
+                if ci >= 0:
+                    acc += vals[j] * x[ci]
             y[r] = acc
         return y
 

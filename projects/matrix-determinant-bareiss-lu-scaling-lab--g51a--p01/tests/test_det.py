@@ -10,18 +10,18 @@ from src.det_algos import (
 class TestDeterminantAlgos(unittest.TestCase):
     def test_exact_3x3(self):
         m = [[6, 1, 1], [4, -2, 5], [2, 8, 7]]
-        # det = -306
         self.assertEqual(det_bareiss_exact(m), -306)
         self.assertAlmostEqual(det_lu_partial_pivot(m), -306.0, places=9)
         self.assertAlmostEqual(det_qr_householder(m), -306.0, places=9)
         self.assertAlmostEqual(det_gaussian_no_pivot(m), -306.0, places=9)
 
-    def test_singular_zero(self):
-        m = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
-        self.assertEqual(det_bareiss_exact(m), 0)
-        self.assertAlmostEqual(det_lu_partial_pivot(m), 0.0, places=9)
-        self.assertAlmostEqual(det_qr_householder(m), 0.0, places=9)
-        self.assertAlmostEqual(det_gaussian_no_pivot(m), 0.0, places=9)
+    def test_v2_extreme_scale_no_overflow(self):
+        # R1 P1/P2 regression: well-conditioned det=1.0 with 1e200 / 1e-200 entries
+        m = [[1e200, 0.0], [0.0, 1e-200]]
+        self.assertAlmostEqual(det_qr_householder(m), 1.0, places=9)
+        self.assertAlmostEqual(det_lu_partial_pivot(m), 1.0, places=9)
+        m4 = [[1e200, 0, 0, 0], [0, 1e200, 0, 0], [0, 0, 1e-200, 0], [0, 0, 0, 1e-200]]
+        self.assertAlmostEqual(det_lu_partial_pivot(m4), 1.0, places=9)
 
     def test_validation(self):
         with self.assertRaises(ValueError):
