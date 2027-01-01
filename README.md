@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1360 / 1360，探索 340，真实需求 426）
+## 作品总览（已完成 1376 / 1376，探索 344，真实需求 431）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1371,3 +1371,19 @@
 | P14 | `Gotthans-Petržela (2015) 圆形平衡点隐藏混沌吸引子实验室` | A () | 常规 | V0 | 已完成 | 1 | `gotthans-petrzela-2015-chaos-lab--gem85h0--p14/` |
 | P15 | `探索研发：HeavyKeeper 指数衰减 vs Space-Saving / CMS-MinHeap Top-K 基准` | D () | 探索 | V0 | 已完成 | 3 | `heavy-keeper-vs-spacesaving-cms-exact-topk-lab--gem85h0--p15/` |
 | P16 | `区间堆 (Interval Heap) 双端优先队列引擎与模糊验证器` | C () | 常规 | V0 | 已完成 | 1 | `interval-heap-double-ended-pq-engine--gem85h0--p16/` |
+| P01 | `笛卡尔卵形线 (Cartesian Oval) 双焦点四次光学曲线交互工作室` | A (交互几何与数学可视化实验室) | 常规 | V3 | 已完成 | 1 | `descartes-oval-quartic-studio--gem86i1--p01/` |
+| P02 | `毛雷尔玫瑰 (Maurer Rose) 弦连多边形几何交互工作室` | A (交互几何与数学可视化实验室) | 常规 | V3 | 已完成 | 1 | `maurer-rose-polygonal-chord-studio--gem86i1--p02/` |
+| P03 | `4×4 巴滕堡棋盘格逻辑谜题实验室 (Battenburg)` | B (唯一解逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `battenburg-4x4-checker-puzzle-lab--gem86i1--p03/` |
+| P04 | `4×4 管道单环逻辑谜题实验室 (Pipelink)` | B (唯一解逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `pipelink-4x4-single-loop-puzzle-lab--gem86i1--p04/` |
+| P05 | `Gonic (Subsonic 音乐服务) `.env` 安全与部署审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `gonic-env-subsonic-sec-auditor--gem86i1--p05/` |
+| P06 | `Funkwhale (Fediverse 联邦音频) `.env` 安全配置审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `funkwhale-env-fediverse-audio-sec-auditor--gem86i1--p06/` |
+| P07 | `OwnTracks Recorder (`.conf` / `.env`) 位置隐私与安全审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `owntracks-recorder-conf-sec-auditor--gem86i1--p07/` |
+| P08 | `AWS SigV4 Authorization Header & Presigned URL 离线安全调试器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `aws-sigv4-auth-header-sec-debugger--gem86i1--p08/` |
+| P09 | `Sprott Case A (1994) 无平衡点时间可逆混沌流实验室` | A (交互几何与数学可视化实验室) | 常规 | V3 | 已完成 | 1 | `sprott-case-a-conservative-chaos-lab--gem86i1--p09/` |
+| P10 | `wger (自托管健身与营养管理) `.env` 安全配置审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `wger-env-fitness-sec-auditor--gem86i1--p10/` |
+| P11 | `Conservative-Update CMS vs 标准 CMS 与 Count-Sketch 12 种子流统计探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `cu-cms-vs-cms-countsketch-heavyhitter-lab--gem86i1--p11/` |
+| P12 | `自适应 MSD 基数排序 vs 自适应 LSD 基数排序、三路快排与 Timsort 12 种子探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `msd-radix-vs-lsd-radix-quicksort-timsort-lab--gem86i1--p12/` |
+| P13 | `随机化拟蒙特卡洛 (Scrambled Sobol & Shifted Halton) vs 朴素 MC 与分层/LHS 12 种子积分实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `quasi-mc-sobol-halton-vs-mc-integration-lab--gem86i1--p13/` |
+| P14 | `扎斯拉夫斯基 (Zaslavskii 1978) 二维耗散混沌映射交互实验室` | A (交互几何与数学可视化实验室) | 常规 | V3 | 已完成 | 1 | `zaslavskii-1978-dissipative-chaos-map-lab--gem86i1--p14/` |
+| P15 | `Brent 一维抛物线插值优化 vs 黄金分割、斐波那契与三分搜索 12 种子探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `brent-opt-vs-golden-section-fibonacci-1d-lab--gem86i1--p15/` |
+| P16 | `最小费用最大流 (SPFA vs Johnson 势能 Dijkstra) 双引擎交叉验证库` | E (工程算法内核与交叉验证引擎) | 常规 | V3 | 已完成 | 1 | `min-cost-max-flow-spfa-johnson-engine--gem86i1--p16/` |

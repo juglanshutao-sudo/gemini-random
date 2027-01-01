@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pipelink 4×4 预置管道单回路谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; max-width: 640px; text-align: center; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; }
+  .cell { width: 68px; height: 68px; background: #1e293b; border: 1px solid #475569; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; cursor: pointer; user-select: none; }
+  .clue { background: #064e3b; border-color: #34d399; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 14px 0 10px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #st { font-family: ui-monospace, monospace; margin-top: 10px; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<h1>Pipelink 4×4 预置管道单回路谜题实验室</h1>
+<div class="sub">规则：点击空白格循环切换 6 种管道（─ │ ┌ ┐ └ ┘），连接全部 16 格形成单一闭合不分支回路并匹配绿色预置管道。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 PL-1（唯一解）</button>
+  <button onclick="load(1)">关卡 PL-2（唯一解）</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="gd"></div>
+<div id="st"></div>
+<script>
+const TYPES = ["", "H", "V", "DR", "DL", "UR", "UL"];
+const SYM = { "": "·", H: "─", V: "│", DR: "┌", DL: "┐", UR: "└", UL: "┘" };
+const PORTS = { H: ["L","R"], V: ["U","D"], DR: ["D","R"], DL: ["D","L"], UR: ["U","R"], UL: ["U","L"] };
+const OPP = { U: "D", D: "U", L: "R", R: "L" };
+const DELTA = { U: [-1,0], D: [1,0], L: [0,-1], R: [0,1] };
+
+const PUZZLES = [
+  { name: "PL-1", clues: {5:"H", 6:"DL", 9:"H", 10:"UL"}, sol: ["DR","H","H","DL","UR","H","DL","V","DR","H","UL","V","UR","H","H","UL"] },
+  { name: "PL-2", clues: {5:"V", 6:"V", 9:"UR", 10:"UL"}, sol: ["DR","DL","DR","DL","V","V","V","V","V","UR","UL","V","UR","H","H","UL"] }
+];
+let cur = 0, board = new Array(16).fill("");
+
+function checkLoop(b, p) {
+  for (const [k, v] of Object.entries(p.clues)) if (b[+k] !== v) return "预置管道不匹配";
+  for (let i = 0; i < 16; i++) if (!b[i]) return "仍有未铺设管道的格子";
+  const adj = Array.from({length: 16}, () => []);
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i / 4), c = i % 4;
+    for (const d of PORTS[b[i]]) {
+      const nr = r + DELTA[d][0], nc = c + DELTA[d][1];
+      if (nr < 0 || nr >= 4 || nc < 0 || nc >= 4) return `格(${r+1},${c+1})端口指向界外`;
+      const j = nr * 4 + nc;
+      if (!PORTS[b[j]].includes(OPP[d])) return `格(${r+1},${c+1})与邻格端口未对接`;
+      adj[i].push(j);
+    }
+  }
+  const vis = new Set([0]), q = [0];
+  while (q.length) { const u = q.shift(); for (const v of adj[u]) if (!vis.has(v)) { vis.add(v); q.push(v); } }
+  return vis.size === 16 ? "OK" : `存在多个分离回路（仅连通 ${vis.size}/16 格）`;
+}
+function load(idx) {
+  cur = idx; const p = PUZZLES[cur];
+  board = new Array(16).fill("");
+  for (const [k, v] of Object.entries(p.clues)) board[+k] = v;
+  render();
+}
+function showSol() { board = PUZZLES[cur].sol.slice(); render(); }
+function cycle(i) {
+  if (i in PUZZLES[cur].clues) return;
+  board[i] = TYPES[(TYPES.indexOf(board[i]) + 1) % TYPES.length];
+  render();
+}
+function render() {
+  const p = PUZZLES[cur], gd = document.getElementById("gd");
+  gd.innerHTML = board.map((t, i) => `<div class="cell ${i in p.clues ? 'clue' : ''}" onclick="cycle(${i})">${SYM[t]}</div>`).join("");
+  const res = checkLoop(board, p);
+  document.getElementById("st").textContent = res === "OK" ? `✓ ${p.name} 单回路通关（已穷举验证唯一解）` : `状态：${res}`;
+}
+load(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Oval of Descartes 笛卡尔卵形线四次光学曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Oval of Descartes 笛卡尔卵形线四次光学曲线工作室</h1>
+<div class="sub">双焦点加权光程方程：r₁ + m·r₂ = c，焦点 F₁=(0,0)、F₂=(d,0)（无球差折射界面四次曲线）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.5, 3.2, 2.0)">折射率 m=1.5</button>
+      <button onclick="setPreset(1.0, 3.0, 2.0)">退化椭圆 m=1.0</button>
+      <button onclick="setPreset(2.0, 4.2, 2.0)">高折射率 m=2.0</button>
+    </div>
+    <div><label>折射率比 m <span id="vm">1.50</span></label><input id="sm" type="range" min="0.5" max="2.5" step="0.05" value="1.5"></div>
+    <div><label>光程常数 c <span id="vc">3.20</span></label><input id="sc" type="range" min="1.5" max="5.5" step="0.05" value="3.2"></div>
+    <div><label>焦距 d <span id="vd">2.00</span></label><input id="sd" type="range" min="0.8" max="3.0" step="0.05" value="2.0"></div>
+    <div><label>探针极角 θ (deg) <span id="vt">40</span></label><input id="st" type="range" min="-175" max="175" step="1" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Polar equation from F1=(0,0) to F2=(d,0): r1 = r, r2 = sqrt(r^2 - 2dr cos(theta) + d^2)
+// r + m*r2 = c => (c - r)^2 = m^2 (r^2 - 2dr cos(theta) + d^2), subject to r >= 0 and c - r >= 0
+function descartesRadii(theta, m, c, d) {
+  const ct = Math.cos(theta);
+  const A = 1 - m * m;
+  const B = 2 * (m * m * d * ct - c);
+  const C = c * c - m * m * d * d;
+  const res = [];
+  if (Math.abs(A) < 1e-12) {
+    if (Math.abs(B) > 1e-12) {
+      const r = -C / B;
+      if (r >= 0 && r <= c + 1e-12) res.push(r);
+    }
+    return res;
+  }
+  const disc = B * B - 4 * A * C;
+  if (disc < -1e-12) return res;
+  const sd = Math.sqrt(Math.max(0, disc));
+  for (const r of [(-B - sd) / (2 * A), (-B + sd) / (2 * A)]) {
+    if (r >= 0 && r <= c + 1e-12) {
+      const r2 = Math.hypot(r * ct - d, r * Math.sin(theta));
+      if (Math.abs(r + m * r2 - c) < 1e-8) res.push(r);
+    }
+  }
+  return res.sort((a, b) => a - b);
+}
+
+function opticalResidual(x, y, m, c, d) {
+  return Math.hypot(x, y) + m * Math.hypot(x - d, y) - c;
+}
+
+function snellCheck(x, y, m, d) {
+  // Normal direction to f(x,y)=r1 + m*r2 is grad f = u1 + m*u2
+  const r1 = Math.hypot(x, y), r2 = Math.hypot(x - d, y);
+  if (r1 < 1e-9 || r2 < 1e-9) return { lhs: 0, rhs: 0, diff: 0 };
+  const u1x = x / r1, u1y = y / r1;
+  const u2x = (x - d) / r2, u2y = y / r2;
+  const nx = u1x + m * u2x, ny = u1y + m * u2y;
+  const nn = Math.hypot(nx, ny);
+  if (nn < 1e-9) return { lhs: 0, rhs: 0, diff: 0 };
+  const sin1 = Math.abs(u1x * ny - u1y * nx) / nn;
+  const sin2 = Math.abs(u2x * ny - u2y * nx) / nn;
+  return { lhs: sin1, rhs: m * sin2, diff: Math.abs(sin1 - m * sin2) };
+}
+
+function sweepVerify(m, c, d) {
+  let maxRes = 0, maxSnell = 0, pts = 0;
+  for (let deg = 0; deg < 360; deg += 2) {
+    const th = deg * Math.PI / 180;
+    for (const r of descartesRadii(th, m, c, d)) {
+      const x = r * Math.cos(th), y = r * Math.sin(th);
+      maxRes = Math.max(maxRes, Math.abs(opticalResidual(x, y, m, c, d)));
+      maxSnell = Math.max(maxSnell, snellCheck(x, y, m, d).diff);
+      pts++;
+    }
+  }
+  return { maxRes, maxSnell, pts };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sm = document.getElementById('sm'), sc = document.getElementById('sc'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vm = document.getElementById('vm'), vc = document.getElementById('vc'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(m, c, d) { sm.value = m; sc.value = c; sd.value = d; draw(); }
+
+function draw() {
+  const m = parseFloat(sm.value), c = parseFloat(sc.value), d = parseFloat(sd.value), th = parseFloat(st.value) * Math.PI / 180;
+  vm.textContent = m.toFixed(2); vc.textContent = c.toFixed(2); vd.textContent = d.toFixed(2); vt.textContent = st.value;
+  const W = cv.width, H = cv.height, scale = 92, cx = W * 0.42, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  const colors = ['#38bdf8', '#a855f7'];
+  for (let deg = 0; deg < 360; deg += 0.5) {
+    const a = deg * Math.PI / 180;
+    const rs = descartesRadii(a, m, c, d);
+    rs.forEach((r, idx) => {
+      const [px, py] = toPx(r * Math.cos(a), r * Math.sin(a));
+      ctx.fillStyle = colors[idx % 2];
+      ctx.fillRect(px - 1.1, py - 1.1, 2.2, 2.2);
+    });
+  }
+  // Foci F1, F2
+  ctx.fillStyle = '#fbbf24';
+  for (const [fx, fy] of [[0, 0], [d, 0]]) {
+    const [px, py] = toPx(fx, fy);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const prs = descartesRadii(th, m, c, d);
+  let ptxt = '当前极角无实交点';
+  if (prs.length > 0) {
+    const r = prs[0], x = r * Math.cos(th), y = r * Math.sin(th);
+    const [px, py] = toPx(x, y);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const sn = snellCheck(x, y, m, d);
+    ptxt = `探针 P=(${x.toFixed(3)}, ${y.toFixed(3)})
+|r₁+m·r₂-c| = ${Math.abs(opticalResidual(x,y,m,c,d)).toExponential(2)}
+Snell |sinθ₁ - m·sinθ₂| = ${sn.diff.toExponential(2)}`;
+  }
+  const sw = sweepVerify(m, c, d);
+  met.textContent = `折射率比 m=${m.toFixed(2)}, c=${c.toFixed(2)}, d=${d.toFixed(2)}
+${ptxt}
+全周扫描点数: ${sw.pts}
+最大光程残差: ${sw.maxRes.toExponential(2)}
+最大 Snell 误差: ${sw.maxSnell.toExponential(2)}`;
+}
+[sm, sc, sd, st].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

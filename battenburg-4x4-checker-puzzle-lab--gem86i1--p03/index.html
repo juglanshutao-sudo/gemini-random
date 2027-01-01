@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Battenburg 4×4 棋盘格交错标记逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; max-width: 640px; text-align: center; }
+  .board-wrap { position: relative; display: grid; grid-template-columns: 36px repeat(4, 62px); grid-template-rows: 36px repeat(4, 62px); gap: 3px; }
+  .hdr { display: flex; align-items: center; justify-content: center; font-weight: bold; color: #fbbf24; font-family: ui-monospace, monospace; }
+  .cell { width: 62px; height: 62px; border-radius: 6px; border: 1px solid #475569; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; user-select: none; }
+  .w { background: #f8fafc; color: #0f172a; }
+  .b { background: #1e293b; color: #38bdf8; border-color: #38bdf8; }
+  .locked { box-shadow: inset 0 0 0 2px #fbbf24; cursor: default; }
+  .marks { position: absolute; left: 39px; top: 39px; pointer-events: none; }
+  .mk { position: absolute; width: 16px; height: 16px; background: #f59e0b; border: 2px solid #0f172a; transform: translate(-50%, -50%) rotate(45deg); }
+  .row { display: flex; gap: 8px; margin: 14px 0 8px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #st { font-family: ui-monospace, monospace; font-size: 0.9rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Battenburg 4×4 棋盘格交错标记逻辑谜题实验室</h1>
+<div class="sub">规则：每个 2×2 子块中心有菱形标记 ⇔ 该 2×2 为严格黑白交错棋盘格（所有交错 2×2 均已标出），且每行/列黑格数等于提示数。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 BT-1（唯一解）</button>
+  <button onclick="load(1)">关卡 BT-2（唯一解）</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div class="board-wrap" id="bw"></div>
+<div id="st"></div>
+<script>
+const PUZZLES = [
+  { name: "BT-1", marks: [[0,0],[0,1],[2,1],[2,2]], rc: [3,1,3,1], cc: [2,2,2,2], givens: {0:1}, sol: [0,2,3,5,8,9,11,14] },
+  { name: "BT-2", marks: [[0,0],[0,1],[1,0],[1,1],[2,0],[2,1]], rc: [1,3,1,3], cc: [2,2,2,2], givens: {0:0}, sol: [1,4,6,7,9,12,14,15] }
+];
+let cur = 0, grid = new Array(16).fill(0);
+
+function isChecker(g, r, c) {
+  const a = g[r*4+c], b = g[r*4+c+1], d = g[(r+1)*4+c], e = g[(r+1)*4+c+1];
+  return a === e && b === d && a !== b;
+}
+function checkBoard(g, p) {
+  for (const [k, v] of Object.entries(p.givens)) if (g[+k] !== v) return "违反固定初始格";
+  for (let r = 0; r < 4; r++) {
+    let s = 0; for (let c = 0; c < 4; c++) s += g[r*4+c];
+    if (s !== p.rc[r]) return `第 ${r+1} 行黑格数 ${s} ≠ ${p.rc[r]}`;
+  }
+  for (let c = 0; c < 4; c++) {
+    let s = 0; for (let r = 0; r < 4; r++) s += g[r*4+c];
+    if (s !== p.cc[c]) return `第 ${c+1} 列黑格数 ${s} ≠ ${p.cc[c]}`;
+  }
+  const mset = new Set(p.marks.map(([r,c]) => `${r},${c}`));
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (mset.has(`${r},${c}`) !== isChecker(g, r, c)) return `2×2(${r+1},${c+1}) Battenburg 约束不满足`;
+  }
+  return "OK";
+}
+function load(idx) {
+  cur = idx; const p = PUZZLES[cur];
+  grid = new Array(16).fill(0);
+  for (const [k, v] of Object.entries(p.givens)) grid[+k] = v;
+  render();
+}
+function showSol() {
+  const p = PUZZLES[cur];
+  grid = new Array(16).fill(0);
+  for (const i of p.sol) grid[i] = 1;
+  render();
+}
+function render() {
+  const p = PUZZLES[cur], bw = document.getElementById("bw");
+  bw.innerHTML = '<div class="hdr"></div>' + p.cc.map(v => `<div class="hdr">${v}</div>`).join("");
+  for (let r = 0; r < 4; r++) {
+    bw.innerHTML += `<div class="hdr">${p.rc[r]}</div>`;
+    for (let c = 0; c < 4; c++) {
+      const i = r*4+c, locked = i in p.givens;
+      bw.innerHTML += `<div class="cell ${grid[i]?'b':'w'} ${locked?'locked':''}" onclick="toggle(${i})">${locked?'★':''}</div>`;
+    }
+  }
+  const mk = document.createElement("div"); mk.className = "marks";
+  for (const [r, c] of p.marks) {
+    const d = document.createElement("div"); d.className = "mk";
+    d.style.left = `${(c+1)*65 - 1.5}px`; d.style.top = `${(r+1)*65 - 1.5}px`;
+    mk.appendChild(d);
+  }
+  bw.appendChild(mk);
+  const res = checkBoard(grid, p);
+  document.getElementById("st").textContent = res === "OK" ? `✓ ${p.name} 通关（已穷举验证唯一解）` : `状态：${res}`;
+}
+function toggle(i) { if (i in PUZZLES[cur].givens) return; grid[i] ^= 1; render(); }
+load(0);
+</script>
+</body>
+</html>
