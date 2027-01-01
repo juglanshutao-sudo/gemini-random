@@ -1,0 +1,51 @@
+{
+  "slot": "P05",
+  "project_id": "seaweedfs-toml-objectstore-sec-auditor--gem98v4--p05",
+  "batch_id": "20270101-gem-98v4",
+  "tag": "gem98v4",
+  "name": "SeaweedFS (security.toml / s3.json) 分布式对象存储离线安全审计器",
+  "category": "C",
+  "category_name": "真实生态配置与协议离线安全审计工具",
+  "summary": "面向 SeaweedFS 分布式对象存储的离线配置安全审计工具，解析 security.toml 与 s3.json，检测 SWF-001~SWF-008（空/弱 JWT 密钥、缺失 gRPC mTLS 证书、宽泛 IP 白名单、匿名写/管理权限、非 admin 通配权限、弱 S3 密钥与 CORS 通配符）。",
+  "purpose": "面向 SeaweedFS 分布式对象存储的离线配置安全审计工具，解析 security.toml 与 s3.json，检测 SWF-001~SWF-008（空/弱 JWT 密钥、缺失 gRPC mTLS 证书、宽泛 IP 白名单、匿名写/管理权限、非 admin 通配权限、弱 S3 密钥与 CORS 通配符）。",
+  "entry": "seaweedfs_auditor.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "SeaweedFS Wiki: Security Configuration (security.toml & gRPC mTLS)",
+      "url": "https://github.com/seaweedfs/seaweedfs/wiki/Security-Configuration"
+    },
+    {
+      "title": "SeaweedFS Wiki: Amazon S3 API & IAM Configuration (s3.json)",
+      "url": "https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API"
+    },
+    {
+      "title": "OWASP Cloud-Native Application Security — Object Storage Hardening",
+      "url": "https://owasp.org/www-project-cloud-native-application-security-top-10/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,552 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 审计器/求解器或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验统计严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "响应独立评审 #1（Reviewer B）：在 parse_toml_fallback 中补齐 TOML 数组解析；audit_security_toml 校验 cert/key 必须为非空字符串防止布尔值绕过；SWF-006 按冒号前动作动词判定避免桶名含 put 误报；SWF-005 移除 len(identities)>1 限制以捕获单身份非 admin 赋权；自测与回归全通过（高危 0 分/16 项，加固 100 分/0 项）。"
+    }
+  ],
+  "updated_at": "2027-01-01T23:55:00+09:00"
+}

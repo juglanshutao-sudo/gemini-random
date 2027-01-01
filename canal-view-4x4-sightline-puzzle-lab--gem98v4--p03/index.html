@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Canal View 4×4 运河视线连通谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; cursor: pointer; border-radius: 6px; user-select: none; }
+  .cell.water { background: #0284c7; color: #fff; }
+  .cell.clue { background: #e2e8f0; cursor: default; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 12px; font-weight: 600; font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<h1>Canal View 4×4 运河视线连通谜题实验室</h1>
+<div class="sub">规则：涂蓝水格构成单一四邻域连通运河、不得含 2×2 全蓝块、数字格保持留白且其四方向连续可见水格总数等于数字。</div>
+<div class="grid" id="grid"></div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 CV-1</button>
+  <button onclick="loadPuz(1)">关卡 CV-2</button>
+  <button onclick="showSol()">显示唯一解</button>
+  <button onclick="resetPuz()">重置</button>
+</div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "CV-1", "clues": {"0,0": 3, "1,0": 1, "1,3": 3, "3,0": 0}, "sol": [1, 2, 3, 5, 9, 10, 11, 15]}, {"name": "CV-2", "clues": {"0,1": 3, "0,3": 1, "1,3": 3, "3,0": 2}, "sol": [0, 2, 4, 5, 6, 10, 13, 14]}];
+let cur = 0, water = new Set();
+
+function checkBoard(puz, wset) {
+  if (wset.size === 0) return "请点击空白格涂出连通运河";
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (wset.has(r*4+c) && wset.has(r*4+c+1) && wset.has((r+1)*4+c) && wset.has((r+1)*4+c+1))
+      return "违反规则：存在 2×2 全蓝水块";
+  }
+  const start = [...wset][0], vis = new Set([start]), q = [start];
+  while (q.length) {
+    const idx = q.shift(), r = Math.floor(idx / 4), c = idx % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc, ni = nr * 4 + nc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && wset.has(ni) && !vis.has(ni)) { vis.add(ni); q.push(ni); }
+    }
+  }
+  if (vis.size !== wset.size) return "违反规则：水格未形成单一连通运河";
+  for (const [k, target] of Object.entries(puz.clues)) {
+    const [r, c] = k.split(",").map(Number);
+    let cnt = 0;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && wset.has(nr * 4 + nc)) { cnt++; nr += dr; nc += dc; }
+    }
+    if (cnt !== target) return `数字格 (${r},${c}) 可见 ${cnt} 格，目标 ${target}`;
+  }
+  return "OK";
+}
+
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i / 4), c = i % 4, k = `${r},${c}`;
+    const div = document.createElement("div");
+    div.className = "cell";
+    if (k in puz.clues) { div.classList.add("clue"); div.textContent = puz.clues[k]; }
+    else {
+      if (water.has(i)) div.classList.add("water");
+      div.onclick = () => { if (water.has(i)) water.delete(i); else water.add(i); render(); };
+    }
+    g.appendChild(div);
+  }
+  const msg = checkBoard(puz, water);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ 恭喜通关 ${puz.name}（2¹⁶ 全空间唯一解）！` : msg;
+}
+function loadPuz(idx) { cur = idx; water = new Set(); render(); }
+function showSol() { water = new Set(PUZZLES[cur].sol); render(); }
+function resetPuz() { water = new Set(); render(); }
+loadPuz(0);
+</script>
+</body>
+</html>

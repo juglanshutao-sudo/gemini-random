@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SSHFP (RFC 4255 / 6594 / 7479 / 8709) DNS Fingerprint Security Debugger</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --accent:#38bdf8; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); padding:20px; line-height:1.5; }
+  .wrap { max-width:1040px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.5rem; color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 16px; font-size:0.92rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  label { display:block; font-weight:600; margin-bottom:6px; font-size:0.9rem; }
+  textarea, input { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:10px; font-family:ui-monospace, SFMono-Regular, monospace; font-size:0.85rem; }
+  textarea { min-height:150px; resize:vertical; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { background:var(--accent); color:#082f49; border:none; border-radius:6px; padding:8px 14px; font-weight:700; cursor:pointer; font-size:0.85rem; }
+  button.sec { background:#334155; color:var(--text); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+  .CRITICAL, .HIGH { background:#7f1d1d; color:#fecaca; }
+  .MEDIUM { background:#78350f; color:#fde68a; }
+  .PASS { background:#14532d; color:#bbf7d0; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:0.84rem; }
+  th, td { border-bottom:1px solid var(--border); padding:8px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  .mono { font-family:ui-monospace, SFMono-Regular, monospace; word-break:break-all; }
+  .score { font-size:1.8rem; font-weight:800; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SSHFP DNS Record Security Debugger</h1>
+  <p class="sub">Offline parser &amp; RFC 4255 / 6594 / 7479 / 8709 compliance auditor with DNSSEC &amp; algorithm deprecation checks.</p>
+
+  <div class="grid">
+    <div class="card">
+      <label for="recordsInput">SSHFP Zone Records (one per line)</label>
+      <textarea id="recordsInput"></textarea>
+      <div class="row">
+        <button id="btnAudit">Audit Records</button>
+        <button class="sec" id="btnSampleBad">Load Vulnerable Sample</button>
+        <button class="sec" id="btnSampleGood">Load Hardened Sample</button>
+      </div>
+    </div>
+    <div class="card">
+      <label>Audit Summary</label>
+      <div id="scoreBox" class="score">—</div>
+      <div id="summaryMeta" class="sub"></div>
+      <div id="findingsList"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <label>Parsed SSHFP Records</label>
+    <table>
+      <thead>
+        <tr><th>Host</th><th>Alg</th><th>FP Type</th><th>Hex Len</th><th>Status</th><th>Fingerprint (prefix)</th></tr>
+      </thead>
+      <tbody id="recordsTbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const ALG_MAP = {
+  1: { name: "RSA", rfc: "RFC 4255", deprecated: false },
+  2: { name: "DSA", rfc: "RFC 4255", deprecated: true, reason: "DSA (ssh-dss) is deprecated and removed in OpenSSH 9.8+." },
+  3: { name: "ECDSA", rfc: "RFC 6594", deprecated: false },
+  4: { name: "Ed25519", rfc: "RFC 7479", deprecated: false },
+  6: { name: "Ed448", rfc: "RFC 8709", deprecated: false },
+};
+
+const FP_MAP = {
+  1: { name: "SHA-1", hexLen: 40, deprecated: true, reason: "SHA-1 (type 1) is collision-weak; prefer SHA-256 (type 2)." },
+  2: { name: "SHA-256", hexLen: 64, deprecated: false },
+};
+
+const WEIGHTS = { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3 };
+
+function parseSshfpLine(rawLine, lineNo) {
+  const clean = rawLine.replace(/;.*$/, "").trim();
+  if (!clean) return null;
+  const tokens = clean.split(/\s+/);
+  // Accept either: host [TTL] [IN] SSHFP alg fptype hex...  OR  alg fptype hex...
+  let sshfpIdx = tokens.findIndex(t => t.toUpperCase() === "SSHFP");
+  let host = "@";
+  let ttl = null;
+  let rest = [];
+  if (sshfpIdx !== -1) {
+    host = tokens[0] || "@";
+    for (let i = 1; i < sshfpIdx; i++) {
+      if (/^\d+$/.test(tokens[i])) ttl = parseInt(tokens[i], 10);
+    }
+    rest = tokens.slice(sshfpIdx + 1);
+  } else {
+    rest = tokens;
+  }
+  if (rest.length < 3) {
+    return { lineNo, host, ttl, error: "Malformed SSHFP record: expected `<alg> <fptype> <hex>`." };
+  }
+  if (!/^\d+$/.test(rest[0]) || !/^\d+$/.test(rest[1])) {
+    return { lineNo, host, ttl, error: `Invalid numeric SSHFP algorithm/fptype token: \`${rest[0]} ${rest[1]}\`.` };
+  }
+  const alg = parseInt(rest[0], 10);
+  const fptype = parseInt(rest[1], 10);
+  const fp = rest.slice(2).join("").replace(/\s+/g, "");
+  return { lineNo, host, ttl, alg, fptype, fp, error: null };
+}
+
+function auditSshfpZone(text, options = {}) {
+  const dnssecSigned = options.dnssecSigned !== false;
+  const lines = text.split(/\r?\n/);
+  const records = [];
+  const findings = [];
+  const seenKey = new Set();
+  const hostHasSha256 = new Set();
+  const hostHasEd25519 = new Set();
+  const hosts = new Set();
+
+  for (let i = 0; i < lines.length; i++) {
+    const rec = parseSshfpLine(lines[i], i + 1);
+    if (!rec) continue;
+    records.push(rec);
+    if (rec.error) {
+      findings.push({ ruleId: "SSHFP-001", severity: "HIGH", line: rec.lineNo, message: rec.error });
+      continue;
+    }
+    const normHost = rec.host.toLowerCase();
+    hosts.add(normHost);
+    const algInfo = ALG_MAP[rec.alg];
+    const fpInfo = FP_MAP[rec.fptype];
+
+    if (!algInfo) {
+      findings.push({ ruleId: "SSHFP-002", severity: "HIGH", line: rec.lineNo, message: `Unknown/unassigned SSHFP algorithm code ${rec.alg} on ${rec.host}.` });
+    } else if (algInfo.deprecated) {
+      findings.push({ ruleId: "SSHFP-003", severity: "CRITICAL", line: rec.lineNo, message: `Deprecated algorithm ${algInfo.name} (code ${rec.alg}) on ${rec.host}: ${algInfo.reason}` });
+    }
+
+    if (!fpInfo) {
+      findings.push({ ruleId: "SSHFP-004", severity: "HIGH", line: rec.lineNo, message: `Unknown fingerprint type ${rec.fptype} on ${rec.host}.` });
+    } else {
+      if (fpInfo.deprecated) {
+        findings.push({ ruleId: "SSHFP-005", severity: "MEDIUM", line: rec.lineNo, message: `Legacy SHA-1 fingerprint (type 1) on ${rec.host}: ${fpInfo.reason}` });
+      }
+      if (!/^[0-9a-fA-F]+$/.test(rec.fp)) {
+        findings.push({ ruleId: "SSHFP-006", severity: "CRITICAL", line: rec.lineNo, message: `Non-hexadecimal characters in fingerprint on ${rec.host}.` });
+      } else if (rec.fp.length !== fpInfo.hexLen) {
+        findings.push({ ruleId: "SSHFP-006", severity: "CRITICAL", line: rec.lineNo, message: `Invalid ${fpInfo.name} hex length ${rec.fp.length} (expected ${fpInfo.hexLen}) on ${rec.host}.` });
+      }
+    }
+
+    if (rec.fptype === 2) hostHasSha256.add(normHost);
+    if (rec.alg === 4 || rec.alg === 6) hostHasEd25519.add(normHost);
+
+    const dedup = `${rec.host.toLowerCase()}|${rec.alg}|${rec.fptype}|${rec.fp.toLowerCase()}`;
+    if (seenKey.has(dedup)) {
+      findings.push({ ruleId: "SSHFP-007", severity: "LOW", line: rec.lineNo, message: `Duplicate SSHFP RR for ${rec.host} (alg=${rec.alg}, fp=${rec.fptype}).` });
+    }
+    seenKey.add(dedup);
+  }
+
+  for (const h of hosts) {
+    if (!hostHasSha256.has(h)) {
+      findings.push({ ruleId: "SSHFP-008", severity: "HIGH", line: 0, message: `Host ${h} publishes no SHA-256 (type 2) SSHFP records.` });
+    }
+    if (!hostHasEd25519.has(h)) {
+      findings.push({ ruleId: "SSHFP-009", severity: "MEDIUM", line: 0, message: `Host ${h} lacks modern Ed25519 (alg 4) or Ed448 (alg 6) host key record.` });
+    }
+  }
+
+  if (records.length === 0) {
+    findings.push({ ruleId: "SSHFP-000", severity: "MEDIUM", line: 0, message: "No SSHFP records found in input zone snippet." });
+  }
+
+  if (!dnssecSigned) {
+    findings.push({ ruleId: "SSHFP-010", severity: "CRITICAL", line: 0, message: "Zone is not DNSSEC-signed; OpenSSH VerifyHostKeyDNS will NOT trust unsigned SSHFP records." });
+  }
+
+  const penalty = findings.reduce((acc, f) => acc + (WEIGHTS[f.severity] || 5), 0);
+  const score = Math.max(0, 100 - penalty);
+  return { records, findings, score };
+}
+
+const SAMPLE_BAD = `; Vulnerable SSHFP zone snippet
+bastion.example.com. 3600 IN SSHFP 2 1 1234567890abcdef1234567890abcdef12345678
+bastion.example.com. 3600 IN SSHFP 1 2 deadbeef
+bastion.example.com. 3600 IN SSHFP 9 2 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`;
+
+const SAMPLE_GOOD = `; Hardened SSHFP zone (DNSSEC-signed)
+bastion.example.com. 3600 IN SSHFP 4 2 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+bastion.example.com. 3600 IN SSHFP 3 2 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`;
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function renderAudit() {
+  if (typeof document === "undefined") return;
+  const text = document.getElementById("recordsInput").value;
+  const res = auditSshfpZone(text, { dnssecSigned: true });
+  document.getElementById("scoreBox").textContent = `${res.score} / 100`;
+  document.getElementById("summaryMeta").textContent = `${res.records.length} record(s) parsed, ${res.findings.length} finding(s).`;
+  const listEl = document.getElementById("findingsList");
+  if (res.findings.length === 0) {
+    listEl.innerHTML = `<span class="badge PASS">ALL CHECKS PASSED</span>`;
+  } else {
+    listEl.innerHTML = res.findings.map(f =>
+      `<div style="margin-top:6px;"><span class="badge ${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span> <strong>${escapeHtml(f.ruleId)}</strong>${f.line ? ` (L${f.line})` : ""}: ${escapeHtml(f.message)}</div>`
+    ).join("");
+  }
+  const tbody = document.getElementById("recordsTbody");
+  tbody.innerHTML = res.records.map(r => {
+    if (r.error) return `<tr><td class="mono">${escapeHtml(r.host)}</td><td colspan="5">${escapeHtml(r.error)}</td></tr>`;
+    const algName = ALG_MAP[r.alg] ? `${r.alg} (${ALG_MAP[r.alg].name})` : `${r.alg} (Unknown)`;
+    const fpName = FP_MAP[r.fptype] ? `${r.fptype} (${FP_MAP[r.fptype].name})` : `${r.fptype} (Unknown)`;
+    const ok = ALG_MAP[r.alg] && !ALG_MAP[r.alg].deprecated && FP_MAP[r.fptype] && !FP_MAP[r.fptype].deprecated && /^[0-9a-fA-F]+$/.test(r.fp) && r.fp.length === FP_MAP[r.fptype].hexLen;
+    return `<tr>
+      <td class="mono">${escapeHtml(r.host)}</td>
+      <td>${escapeHtml(algName)}</td>
+      <td>${escapeHtml(fpName)}</td>
+      <td>${r.fp.length}</td>
+      <td><span class="badge ${ok ? "PASS" : "HIGH"}">${ok ? "OK" : "ISSUE"}</span></td>
+      <td class="mono">${escapeHtml(r.fp.slice(0, 24))}…</td>
+    </tr>`;
+  }).join("");
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("recordsInput").value = SAMPLE_GOOD;
+  document.getElementById("btnAudit").addEventListener("click", renderAudit);
+  document.getElementById("btnSampleBad").addEventListener("click", () => { document.getElementById("recordsInput").value = SAMPLE_BAD; renderAudit(); });
+  document.getElementById("btnSampleGood").addEventListener("click", () => { document.getElementById("recordsInput").value = SAMPLE_GOOD; renderAudit(); });
+  renderAudit();
+}
+if (typeof module !== "undefined") {
+  module.exports = { parseSshfpLine, auditSshfpZone, SAMPLE_BAD, SAMPLE_GOOD };
+}
+</script>
+</body>
+</html>
