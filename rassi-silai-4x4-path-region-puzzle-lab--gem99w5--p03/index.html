@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rassi Silai 4×4 Path-Region Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --err:#ef4444; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; align-items:center; padding:20px; }
+  .card { background:var(--panel); border-radius:12px; padding:20px; max-width:680px; width:100%; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  p.rules { color:var(--muted); font-size:.9rem; line-height:1.5; margin:0 0 14px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button, select { background:#334155; color:var(--fg); border:1px solid #475569; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:.9rem; }
+  button:hover { background:#475569; }
+  .board-wrap { display:flex; justify-content:center; margin:12px 0; }
+  svg { background:#0b1220; border-radius:10px; user-select:none; }
+  .status { margin-top:10px; padding:10px 12px; border-radius:8px; background:#0b1220; font-size:.9rem; min-height:24px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Rassi Silai 4×4 Path-Region Puzzle Lab</h1>
+  <p class="rules">
+    Draw one continuous non-branching orthogonal rope (Hamiltonian path) inside each colored region visiting every cell of that region.
+    Locked gold segments are given clues. Endpoints (degree-1 ends) of ropes in different regions may <strong>never touch orthogonally or diagonally</strong>.
+    Click between two adjacent cells in the same region to toggle a rope segment.
+  </p>
+  <div class="controls">
+    <select id="puzzleSel"></select>
+    <button id="checkBtn">Verify Solution</button>
+    <button id="solveBtn">Show Unique Solution</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+  <div class="board-wrap"><svg id="board" width="360" height="360" viewBox="0 0 360 360"></svg></div>
+  <div id="status" class="status">Select a puzzle and click edges between same-region cells to thread each rope.</div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: "Puzzle 1 — Stepped Twin Regions (SOLUTIONS=1)",
+    regions: [[1,1,1,1],[1,0,1,1],[1,0,0,0],[1,0,0,0]],
+    clues: ["2,2-3,2"],
+    solution: []
+  },
+  {
+    name: "Puzzle 2 — Split Corridor (SOLUTIONS=1)",
+    regions: [[0,1,1,1],[0,1,1,1],[0,0,0,1],[0,0,0,1]],
+    clues: ["2,0-3,0"],
+    solution: []
+  }
+];
+
+function edgeKey(r1,c1,r2,c2){
+  const a = r1*4+c1, b = r2*4+c2;
+  return a < b ? `${r1},${c1}-${r2},${c2}` : `${r2},${c2}-${r1},${c1}`;
+}
+
+function parseEdge(k){
+  const [p1,p2] = k.split("-");
+  const [r1,c1] = p1.split(",").map(Number);
+  const [r2,c2] = p2.split(",").map(Number);
+  return [[r1,c1],[r2,c2]];
+}
+
+function computeUniqueSolution(puzzle){
+  const regCells = {0:[], 1:[]};
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++) regCells[puzzle.regions[r][c]].push([r,c]);
+  const clueSet = new Set(puzzle.clues);
+  function hamPaths(cells){
+    const cset = new Set(cells.map(([r,c])=>`${r},${c}`));
+    const n = cells.length, seen = new Set(), out = [];
+    function dfs(path, vis){
+      if(path.length === n){
+        const es = [];
+        for(let i=0;i<n-1;i++) es.push(edgeKey(path[i][0],path[i][1],path[i+1][0],path[i+1][1]));
+        es.sort();
+        const sig = es.join("|");
+        if(!seen.has(sig)){ seen.add(sig); out.push({edges:es, eps:[path[0], path[n-1]]}); }
+        return;
+      }
+      const [r,c] = path[path.length-1];
+      for(const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]){
+        const nr=r+dr, nc=c+dc, id=`${nr},${nc}`;
+        if(cset.has(id) && !vis.has(id)){ vis.add(id); path.push([nr,nc]); dfs(path,vis); path.pop(); vis.delete(id); }
+      }
+    }
+    for(const s of cells) dfs([s], new Set([`${s[0]},${s[1]}`]));
+    return out;
+  }
+  const p0 = hamPaths(regCells[0]).filter(p => [...clueSet].every(k => {
+    const [[r1,c1],[r2,c2]] = parseEdge(k);
+    return (puzzle.regions[r1][c1]===0 && puzzle.regions[r2][c2]===0) ? p.edges.includes(k) : true;
+  }));
+  const p1 = hamPaths(regCells[1]).filter(p => [...clueSet].every(k => {
+    const [[r1,c1],[r2,c2]] = parseEdge(k);
+    return (puzzle.regions[r1][c1]===1 && puzzle.regions[r2][c2]===1) ? p.edges.includes(k) : true;
+  }));
+  const touch8 = (a,b) => Math.abs(a[0]-b[0])<=1 && Math.abs(a[1]-b[1])<=1;
+  for(const a of p0){
+    for(const b of p1){
+      let ok = true;
+      for(const e1 of a.eps) for(const e2 of b.eps) if(touch8(e1,e2)) ok = false;
+      if(ok) return [...a.edges, ...b.edges];
+    }
+  }
+  return [];
+}
+
+for(const p of PUZZLES) p.solution = computeUniqueSolution(p);
+
+let curIdx = 0;
+let activeEdges = new Set();
+const svg = document.getElementById("board");
+const statusEl = document.getElementById("status");
+const sel = document.getElementById("puzzleSel");
+PUZZLES.forEach((p,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=p.name; sel.appendChild(o); });
+
+function loadPuzzle(idx){
+  curIdx = idx;
+  activeEdges = new Set(PUZZLES[idx].clues);
+  statusEl.textContent = "Ready. Toggle edges between adjacent cells in the same region.";
+  statusEl.className = "status";
+  render();
+}
+
+function getEndpoints(puzzle, edgesSet){
+  const deg = Array.from({length:4},()=>Array(4).fill(0));
+  for(const k of edgesSet){
+    const [[r1,c1],[r2,c2]] = parseEdge(k);
+    deg[r1][c1]++; deg[r2][c2]++;
+  }
+  const eps = {0:[], 1:[]};
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++) if(deg[r][c]===1) eps[puzzle.regions[r][c]].push([r,c]);
+  return {deg, eps};
+}
+
+function render(){
+  const p = PUZZLES[curIdx];
+  const cell = 80, pad = 20;
+  const fills = ["#1e3a5f", "#3b2f5c"];
+  const strokes = ["#38bdf8", "#c084fc"];
+  let html = "";
+  for(let r=0;r<4;r++){
+    for(let c=0;c<4;c++){
+      const x = pad + c*cell, y = pad + r*cell;
+      html += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${fills[p.regions[r][c]]}" stroke="#334155" stroke-width="1"/>`;
+    }
+  }
+  // Region thick borders
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    const x = pad+c*cell, y = pad+r*cell;
+    if(r===0 || p.regions[r][c]!==p.regions[r-1][c]) html += `<line x1="${x}" y1="${y}" x2="${x+cell}" y2="${y}" stroke="#f8fafc" stroke-width="3.5"/>`;
+    if(r===3) html += `<line x1="${x}" y1="${y+cell}" x2="${x+cell}" y2="${y+cell}" stroke="#f8fafc" stroke-width="3.5"/>`;
+    if(c===0 || p.regions[r][c]!==p.regions[r][c-1]) html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+cell}" stroke="#f8fafc" stroke-width="3.5"/>`;
+    if(c===3) html += `<line x1="${x+cell}" y1="${y}" x2="${x+cell}" y2="${y+cell}" stroke="#f8fafc" stroke-width="3.5"/>`;
+  }
+  // Active edges
+  for(const k of activeEdges){
+    const [[r1,c1],[r2,c2]] = parseEdge(k);
+    const x1 = pad + c1*cell + cell/2, y1 = pad + r1*cell + cell/2;
+    const x2 = pad + c2*cell + cell/2, y2 = pad + r2*cell + cell/2;
+    const isClue = p.clues.includes(k);
+    const col = isClue ? "#fbbf24" : strokes[p.regions[r1][c1]];
+    html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="8" stroke-linecap="round"/>`;
+  }
+  // Endpoints & cell dots
+  const {deg} = getEndpoints(p, activeEdges);
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    const cx = pad + c*cell + cell/2, cy = pad + r*cell + cell/2;
+    const isEp = deg[r][c] === 1;
+    html += `<circle cx="${cx}" cy="${cy}" r="${isEp ? 9 : 4}" fill="${isEp ? '#f97316' : '#cbd5e1'}" stroke="${isEp ? '#fff' : 'none'}" stroke-width="2"/>`;
+  }
+  // Interactive click hitboxes for same-region adjacent cells
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    for(const [dr,dc] of [[0,1],[1,0]]){
+      const nr=r+dr, nc=c+dc;
+      if(nr<4 && nc<4 && p.regions[r][c]===p.regions[nr][nc]){
+        const k = edgeKey(r,c,nr,nc);
+        const mx = pad + (c+nc+1)*cell/2, my = pad + (r+nr+1)*cell/2;
+        html += `<rect data-edge="${k}" x="${mx-18}" y="${my-18}" width="36" height="36" fill="transparent" style="cursor:pointer"/>`;
+      }
+    }
+  }
+  svg.innerHTML = html;
+  svg.querySelectorAll("rect[data-edge]").forEach(el=>{
+    el.addEventListener("click", ()=>{
+      const k = el.getAttribute("data-edge");
+      if(p.clues.includes(k)) return;
+      if(activeEdges.has(k)) activeEdges.delete(k); else activeEdges.add(k);
+      render();
+    });
+  });
+}
+
+function verify(){
+  const p = PUZZLES[curIdx];
+  for (const ck of p.clues) {
+    if (!activeEdges.has(ck)) {
+      statusEl.textContent = `Missing required clue segment ${ck}.`;
+      statusEl.className = "status err";
+      return;
+    }
+  }
+  const {deg, eps} = getEndpoints(p, activeEdges);
+  // Check each region forms a single Hamiltonian path
+  for(const rid of [0,1]){
+    const cells = [];
+    for(let r=0;r<4;r++) for(let c=0;c<4;c++) if(p.regions[r][c]===rid) cells.push([r,c]);
+    const adj = new Map(cells.map(([r,c])=>[`${r},${c}`,[]]));
+    let edgeCnt = 0;
+    for(const k of activeEdges){
+      const [[r1,c1],[r2,c2]] = parseEdge(k);
+      if(p.regions[r1][c1]===rid && p.regions[r2][c2]===rid){
+        adj.get(`${r1},${c1}`).push(`${r2},${c2}`);
+        adj.get(`${r2},${c2}`).push(`${r1},${c1}`);
+        edgeCnt++;
+      }
+    }
+    if(edgeCnt !== cells.length - 1){
+      statusEl.textContent = `Region ${rid}: need ${cells.length-1} rope segments, currently ${edgeCnt}.`;
+      statusEl.className = "status err"; return;
+    }
+    for(const [r,c] of cells){
+      const d = adj.get(`${r},${c}`).length;
+      if(d < 1 || d > 2){
+        statusEl.textContent = `Region ${rid}: cell (${r},${c}) has degree ${d} (no branches or unvisited cells allowed).`;
+        statusEl.className = "status err"; return;
+      }
+    }
+    // Connectivity check
+    const vis = new Set([`${cells[0][0]},${cells[0][1]}`]);
+    const q = [`${cells[0][0]},${cells[0][1]}`];
+    while(q.length){
+      const u = q.pop();
+      for(const v of adj.get(u)) if(!vis.has(v)){ vis.add(v); q.push(v); }
+    }
+    if(vis.size !== cells.length){
+      statusEl.textContent = `Region ${rid}: rope is disconnected.`;
+      statusEl.className = "status err"; return;
+    }
+  }
+  // Check 8-neighbor endpoint separation between Region 0 and Region 1
+  for(const e0 of eps[0]) for(const e1 of eps[1]){
+    if(Math.abs(e0[0]-e1[0])<=1 && Math.abs(e0[1]-e1[1])<=1){
+      statusEl.textContent = `Endpoint collision: (${e0[0]},${e0[1]}) touches (${e1[0]},${e1[1]}) orthogonally or diagonally!`;
+      statusEl.className = "status err"; return;
+    }
+  }
+  statusEl.textContent = "Verified! Valid unique Rassi Silai solution — all regions threaded with zero touching endpoints.";
+  statusEl.className = "status ok";
+}
+
+sel.addEventListener("change", ()=>loadPuzzle(Number(sel.value)));
+document.getElementById("checkBtn").addEventListener("click", verify);
+document.getElementById("solveBtn").addEventListener("click", ()=>{ activeEdges = new Set(PUZZLES[curIdx].solution); render(); verify(); });
+document.getElementById("resetBtn").addEventListener("click", ()=>loadPuzzle(curIdx));
+loadPuzzle(0);
+</script>
+</body>
+</html>

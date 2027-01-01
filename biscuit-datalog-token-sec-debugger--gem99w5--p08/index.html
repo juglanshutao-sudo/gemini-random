@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Biscuit Datalog Token Security Debugger</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --crit:#ef4444; --high:#f97316; --med:#eab308; --ok:#22c55e; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; display:grid; gap:16px; }
+  .card { background:var(--panel); border-radius:12px; padding:18px; box-shadow:0 8px 24px rgba(0,0,0,.3); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 12px; color:var(--muted); font-size:.9rem; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  button, select { background:#334155; color:var(--fg); border:1px solid #475569; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:.88rem; }
+  button:hover { background:#475569; }
+  textarea { width:100%; box-sizing:border-box; min-height:170px; background:#0b1220; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:.85rem; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media(max-width:740px){ .grid2 { grid-template-columns:1fr; } }
+  .finding { border-left:4px solid var(--med); background:#0b1220; padding:10px 12px; border-radius:6px; margin-bottom:8px; font-size:.88rem; }
+  .finding.CRITICAL { border-color:var(--crit); }
+  .finding.HIGH { border-color:var(--high); }
+  .finding.OK { border-color:var(--ok); }
+  .badge { font-weight:700; margin-right:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Biscuit Datalog Token Security Debugger (Offline)</h1>
+    <p class="sub">Inspect Biscuit authority blocks, attenuation blocks, sealing flags, and authorizer Datalog policies offline. Zero network calls, XSS-safe DOM rendering.</p>
+    <div class="row">
+      <select id="presetSel"></select>
+      <button id="auditBtn">Run Security Audit</button>
+    </div>
+    <div class="grid2">
+      <div>
+        <label for="tokenInput"><strong>Token Blocks (JSON / Datalog)</strong></label>
+        <textarea id="tokenInput"></textarea>
+      </div>
+      <div>
+        <label for="authorizerInput"><strong>Authorizer Policy (Datalog)</strong></label>
+        <textarea id="authorizerInput"></textarea>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 10px;font-size:1.1rem;">Audit Findings &amp; Block Structure</h2>
+    <div id="summary" style="color:var(--muted);margin-bottom:10px;font-size:.9rem;"></div>
+    <div id="findings"></div>
+  </div>
+</div>
+<script>
+const PRESETS = [
+  {
+    name: "1. Vulnerable Immortal & Wildcard Token",
+    token: JSON.stringify({
+      format: "biscuit-v2",
+      sealed: false,
+      root_key_id: "ed25519:prod-01",
+      authority: [
+        'user("alice");',
+        'right($res, $op);'
+      ],
+      blocks: [
+        { third_party: true, datalog: ['role("admin");'] }
+      ]
+    }, null, 2),
+    authorizer: [
+      'operation("delete");',
+      'resource("/secrets/prod");',
+      'allow if true;'
+    ].join("\n")
+  },
+  {
+    name: "2. Attenuated Read-Only Token (Missing Revocation)",
+    token: JSON.stringify({
+      format: "biscuit-v2",
+      sealed: false,
+      root_key_id: "ed25519:prod-01",
+      authority: [
+        'user("bob");',
+        'right("/reports/q4", "read");',
+        'check if time($t), $t < 2027-02-01T00:00:00Z;'
+      ],
+      blocks: [
+        { third_party: false, datalog: ['check if operation("read");'] }
+      ]
+    }, null, 2),
+    authorizer: [
+      'time(2027-01-02T00:00:00Z);',
+      'resource("/reports/q4");',
+      'operation("read");',
+      'allow if right($r, $o), resource($r), operation($o);'
+    ].join("\n")
+  },
+  {
+    name: "3. Hardened Production Token (Sealed + Expiry + Revocation)",
+    token: JSON.stringify({
+      format: "biscuit-v2",
+      sealed: true,
+      root_key_id: "ed25519:prod-02",
+      authority: [
+        'user("carol");',
+        'revocation_id("rev-9981");',
+        'right("/invoices/2027", "read");',
+        'check if time($t), $t < 2027-01-03T00:00:00Z;'
+      ],
+      blocks: [
+        { third_party: false, datalog: ['check if resource("/invoices/2027"), operation("read");'] }
+      ]
+    }, null, 2),
+    authorizer: [
+      'time(2027-01-02T00:00:00Z);',
+      'resource("/invoices/2027");',
+      'operation("read");',
+      'deny if revocation_id($id), revoked($id);',
+      'allow if right($r, $o), resource($r), operation($o);',
+      'deny if true;'
+    ].join("\n")
+  }
+];
+
+function auditBiscuit(tokenRaw, authRaw){
+  const findings = [];
+  let parsed;
+  try {
+    parsed = JSON.parse(tokenRaw);
+  } catch (e) {
+    return { findings: [{ id:"BSC-PARSE", severity:"CRITICAL", msg:"Invalid JSON token structure: " + e.message }], blocks: 0 };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { findings: [{ id:"BSC-PARSE", severity:"CRITICAL", msg:"Token JSON must be a non-null object." }], blocks: 0 };
+  }
+  const stripDatalogComments = (src) => src.split("\n").map((line) => {
+    let inStr = false, esc = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (esc) { esc = false; continue; }
+      if (ch === "\\" && inStr) { esc = true; continue; }
+      if (ch === '"') { inStr = !inStr; continue; }
+      if (!inStr && ch === "/" && line[i + 1] === "/") return line.slice(0, i);
+    }
+    return line;
+  }).join("\n");
+  const authority = stripDatalogComments(Array.isArray(parsed.authority) ? parsed.authority.join("\n") : "");
+  const blocks = Array.isArray(parsed.blocks) ? parsed.blocks : [];
+  const auth = stripDatalogComments(String(authRaw || ""));
+
+  // BSC-001: Missing expiration check
+  if (!/check\s+if\s+[^;]*time\(\$[a-zA-Z0-9_]+\)[^;]*</i.test(authority)) {
+    findings.push({
+      id: "BSC-001", severity: "CRITICAL",
+      msg: "Authority block lacks a bounded `check if time($t), $t < ...` expiration check (immortal bearer token)."
+    });
+  }
+  // BSC-002: Unconstrained allow if true or wildcard right($res, $op)
+  if (/allow\s+if\s+(?:true|1\s*==\s*1)\s*;/i.test(auth)) {
+    findings.push({
+      id: "BSC-002", severity: "CRITICAL",
+      msg: "Authorizer contains unconditional `allow if true;` policy, bypassing all least-privilege rules."
+    });
+  }
+  if (/right\(\s*\$[a-zA-Z0-9_]+\s*,\s*\$[a-zA-Z0-9_]+\s*\)\s*;/i.test(authority)) {
+    findings.push({
+      id: "BSC-002", severity: "CRITICAL",
+      msg: "Authority block grants unconstrained variable wildcard `right($res, $op)`."
+    });
+  }
+  // BSC-003: Third-party block without explicit trusting clause
+  const hasThirdParty = blocks.some(b => b && b.third_party === true);
+  if (hasThirdParty && !/trusting\s+(ed25519\/|previous|authority)/i.test(auth)) {
+    findings.push({
+      id: "BSC-003", severity: "HIGH",
+      msg: "Token includes third-party block(s), but authorizer lacks explicit `trusting ed25519/...` key pinning."
+    });
+  }
+  // BSC-004: Missing revocation deny check
+  if (!/deny\s+if\s+[^;]*revok/i.test(auth)) {
+    findings.push({
+      id: "BSC-004", severity: "HIGH",
+      msg: "Authorizer lacks a `deny if ... revoked(...)` revocation check."
+    });
+  }
+  // BSC-005: Unsealed token warning
+  if (parsed.sealed !== true) {
+    findings.push({
+      id: "BSC-005", severity: "MEDIUM",
+      msg: "Token is unsealed (`sealed: false`); holders may append attenuation blocks (seal before terminal storage/forwarding)."
+    });
+  }
+  return { findings, blocks: 1 + blocks.length };
+}
+
+const presetSel = document.getElementById("presetSel");
+const tokenInput = document.getElementById("tokenInput");
+const authorizerInput = document.getElementById("authorizerInput");
+const findingsEl = document.getElementById("findings");
+const summaryEl = document.getElementById("summary");
+
+PRESETS.forEach((p, i) => {
+  const opt = document.createElement("option");
+  opt.value = String(i);
+  opt.textContent = p.name;
+  presetSel.appendChild(opt);
+});
+
+function runUI(){
+  const res = auditBiscuit(tokenInput.value, authorizerInput.value);
+  summaryEl.textContent = `Inspected ${res.blocks} block(s) — ${res.findings.length} finding(s) detected.`;
+  findingsEl.replaceChildren();
+  if (res.findings.length === 0) {
+    const div = document.createElement("div");
+    div.className = "finding OK";
+    div.textContent = "PASS: Hardened Biscuit token & authorizer policy passed all 5 offline security checks.";
+    findingsEl.appendChild(div);
+    return;
+  }
+  for (const f of res.findings) {
+    const div = document.createElement("div");
+    div.className = "finding " + f.severity;
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = `[${f.severity}] ${f.id}`;
+    const text = document.createTextNode(" " + f.msg);
+    div.appendChild(badge);
+    div.appendChild(text);
+    findingsEl.appendChild(div);
+  }
+}
+
+function loadPreset(i){
+  tokenInput.value = PRESETS[i].token;
+  authorizerInput.value = PRESETS[i].authorizer;
+  runUI();
+}
+presetSel.addEventListener("change", () => loadPreset(Number(presetSel.value)));
+document.getElementById("auditBtn").addEventListener("click", runUI);
+loadPreset(0);
+</script>
+</body>
+</html>

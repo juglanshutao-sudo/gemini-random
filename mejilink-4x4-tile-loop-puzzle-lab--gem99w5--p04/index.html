@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mejilink 4×4 Vertex Tile-Loop Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --ok:#22c55e; --err:#ef4444; }
+  body { margin:0; font-family:system-ui,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; align-items:center; padding:20px; }
+  .card { background:var(--panel); border-radius:12px; padding:20px; max-width:680px; width:100%; box-shadow:0 10px 30px rgba(0,0,0,.35); }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  p.rules { color:var(--muted); font-size:.9rem; line-height:1.5; margin:0 0 14px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button, select { background:#334155; color:var(--fg); border:1px solid #475569; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:.9rem; }
+  button:hover { background:#475569; }
+  .board-wrap { display:flex; justify-content:center; margin:12px 0; }
+  svg { background:#0b1220; border-radius:10px; user-select:none; }
+  .status { margin-top:10px; padding:10px 12px; border-radius:8px; background:#0b1220; font-size:.9rem; min-height:24px; }
+  .ok { color:var(--ok); } .err { color:var(--err); }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Mejilink 4×4 Vertex Tile-Loop Puzzle Lab</h1>
+  <p class="rules">
+    Draw a single non-intersecting closed loop along the dashed grid segments (open gaps cannot be used).
+    Cells connected across open gaps form colored tiles; for every tile, the number of <strong>unused dashed segments</strong>
+    touching that tile must equal its <strong>cell area</strong> (shown inside each tile). Click dashed segments to toggle them.
+  </p>
+  <div class="controls">
+    <select id="puzzleSel"></select>
+    <button id="checkBtn">Verify Loop</button>
+    <button id="solveBtn">Show Unique Solution</button>
+    <button id="resetBtn">Reset</button>
+  </div>
+  <div class="board-wrap"><svg id="board" width="360" height="360" viewBox="0 0 360 360"></svg></div>
+  <div id="status" class="status">Click dashed grid segments to construct the single closed loop.</div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: "Puzzle 1 — Four-Tile Perimeter Loop (SOLUTIONS=1)",
+    dotted: [
+      "0,0-0,1","0,0-1,0","0,1-0,2","0,1-1,1","0,2-0,3","0,2-1,2","0,3-1,3",
+      "1,0-1,1","1,0-2,0","1,1-2,1","1,2-2,2","1,3-2,3","2,0-2,1","2,0-3,0",
+      "2,2-3,2","2,3-3,3","3,0-3,1","3,1-3,2","3,2-3,3"
+    ],
+    solution: [
+      "0,0-0,1","0,0-1,0","0,1-0,2","0,2-0,3","0,3-1,3","1,0-1,1","1,1-2,1",
+      "1,3-2,3","2,0-2,1","2,0-3,0","2,3-3,3","3,0-3,1","3,1-3,2","3,2-3,3"
+    ]
+  },
+  {
+    name: "Puzzle 2 — Asymmetric Core Loop (SOLUTIONS=1)",
+    dotted: [
+      "0,0-0,1","0,0-1,0","0,1-0,2","0,2-0,3","0,2-1,2","0,3-1,3","1,0-1,1",
+      "1,0-2,0","1,1-1,2","1,1-2,1","1,2-1,3","2,0-2,1","2,0-3,0","2,2-3,2",
+      "2,3-3,3","3,0-3,1","3,2-3,3"
+    ],
+    solution: [
+      "0,0-0,1","0,0-1,0","0,1-0,2","0,2-0,3","0,3-1,3","1,0-2,0","1,1-1,2",
+      "1,1-2,1","1,2-1,3","2,0-2,1"
+    ]
+  }
+];
+
+function parseEdge(k){
+  const [a,b] = k.split("-");
+  return [a.split(",").map(Number), b.split(",").map(Number)];
+}
+function cellEdges(r,c){
+  return [`${r},${c}-${r},${c+1}`, `${r+1},${c}-${r+1},${c+1}`, `${r},${c}-${r+1},${c}`, `${r},${c+1}-${r+1},${c+1}`];
+}
+function getTiles(dottedSet){
+  const vis = new Set(), tiles = [];
+  for(let r=0;r<3;r++) for(let c=0;c<3;c++){
+    const id = `${r},${c}`;
+    if(vis.has(id)) continue;
+    const comp = [], q = [[r,c]]; vis.add(id);
+    while(q.length){
+      const [cr,cc] = q.pop(); comp.push([cr,cc]);
+      const dirs = [
+        [-1,0,`${cr},${cc}-${cr},${cc+1}`],
+        [1,0,`${cr+1},${cc}-${cr+1},${cc+1}`],
+        [0,-1,`${cr},${cc}-${cr+1},${cc}`],
+        [0,1,`${cr},${cc+1}-${cr+1},${cc+1}`]
+      ];
+      for(const [dr,dc,ek] of dirs){
+        const nr=cr+dr, nc=cc+dc, nid=`${nr},${nc}`;
+        if(nr>=0&&nr<3&&nc>=0&&nc<3&&!vis.has(nid)&&!dottedSet.has(ek)){
+          vis.add(nid); q.push([nr,nc]);
+        }
+      }
+    }
+    const perim = new Set();
+    for(const [cr,cc] of comp) for(const ek of cellEdges(cr,cc)) if(dottedSet.has(ek)) perim.add(ek);
+    tiles.push({comp, perim});
+  }
+  return tiles;
+}
+
+let curIdx = 0, loopEdges = new Set();
+const svg = document.getElementById("board");
+const statusEl = document.getElementById("status");
+const sel = document.getElementById("puzzleSel");
+PUZZLES.forEach((p,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=p.name; sel.appendChild(o); });
+
+function loadPuzzle(idx){
+  curIdx = idx; loopEdges = new Set();
+  statusEl.textContent = "Click dashed segments to draw the loop.";
+  statusEl.className = "status";
+  render();
+}
+
+function render(){
+  const p = PUZZLES[curIdx], dset = new Set(p.dotted);
+  const tiles = getTiles(dset);
+  const palette = ["#1e3a5f","#3b2f5c","#1e463a","#4a3525","#3f2a3e"];
+  const step = 96, pad = 36;
+  let html = "";
+  tiles.forEach((t, ti)=>{
+    const fill = palette[ti % palette.length];
+    let unused = 0;
+    for(const ek of t.perim) if(!loopEdges.has(ek)) unused++;
+    const satisfied = unused === t.comp.length;
+    for(const [r,c] of t.comp){
+      html += `<rect x="${pad+c*step}" y="${pad+r*step}" width="${step}" height="${step}" fill="${fill}" opacity="0.85"/>`;
+    }
+    const [r0,c0] = t.comp[0];
+    html += `<text x="${pad+c0*step+step/2}" y="${pad+r0*step+step/2+6}" text-anchor="middle" fill="${satisfied ? '#4ade80' : '#e2e8f0'}" font-size="16" font-weight="700">A=${t.comp.length} (${unused})</text>`;
+  });
+  for(const ek of p.dotted){
+    const [[r1,c1],[r2,c2]] = parseEdge(ek);
+    const x1=pad+c1*step, y1=pad+r1*step, x2=pad+c2*step, y2=pad+r2*step;
+    const on = loopEdges.has(ek);
+    html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? '#38bdf8' : '#94a3b8'}" stroke-width="${on ? 7 : 3}" stroke-dasharray="${on ? 'none' : '8 6'}" stroke-linecap="round"/>`;
+    html += `<line data-edge="${ek}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="24" style="cursor:pointer"/>`;
+  }
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    html += `<circle cx="${pad+c*step}" cy="${pad+r*step}" r="5" fill="#f8fafc"/>`;
+  }
+  svg.innerHTML = html;
+  svg.querySelectorAll("line[data-edge]").forEach(el=>{
+    el.addEventListener("click", ()=>{
+      const ek = el.getAttribute("data-edge");
+      if(loopEdges.has(ek)) loopEdges.delete(ek); else loopEdges.add(ek);
+      render();
+    });
+  });
+}
+
+function verify(){
+  const p = PUZZLES[curIdx], dset = new Set(p.dotted);
+  if(loopEdges.size < 4){
+    statusEl.textContent = "Loop too short: draw a closed loop of at least 4 segments.";
+    statusEl.className = "status err"; return;
+  }
+  const adj = new Map();
+  for(const ek of loopEdges){
+    const [a,b] = ek.split("-");
+    if(!adj.has(a)) adj.set(a,[]);
+    if(!adj.has(b)) adj.set(b,[]);
+    adj.get(a).push(b); adj.get(b).push(a);
+  }
+  for(const [v,nbs] of adj.entries()){
+    if(nbs.length !== 2){
+      statusEl.textContent = `Vertex (${v}) has degree ${nbs.length}; a simple loop requires degree 2 everywhere.`;
+      statusEl.className = "status err"; return;
+    }
+  }
+  const start = adj.keys().next().value;
+  const vis = new Set([start]), q = [start];
+  while(q.length){
+    const u = q.pop();
+    for(const v of adj.get(u)) if(!vis.has(v)){ vis.add(v); q.push(v); }
+  }
+  if(vis.size !== adj.size){
+    statusEl.textContent = "Multiple disjoint loops detected; must be a single closed loop.";
+    statusEl.className = "status err"; return;
+  }
+  const tiles = getTiles(dset);
+  for(let i=0;i<tiles.length;i++){
+    let unused = 0;
+    for(const ek of tiles[i].perim) if(!loopEdges.has(ek)) unused++;
+    if(unused !== tiles[i].comp.length){
+      statusEl.textContent = `Tile #${i+1} (area ${tiles[i].comp.length}) has ${unused} unused dashed edges (must equal ${tiles[i].comp.length}).`;
+      statusEl.className = "status err"; return;
+    }
+  }
+  statusEl.textContent = "Verified! Single closed Mejilink loop satisfies every tile's unused-edge area rule.";
+  statusEl.className = "status ok";
+}
+
+sel.addEventListener("change", ()=>loadPuzzle(Number(sel.value)));
+document.getElementById("checkBtn").addEventListener("click", verify);
+document.getElementById("solveBtn").addEventListener("click", ()=>{ loopEdges = new Set(PUZZLES[curIdx].solution); render(); verify(); });
+document.getElementById("resetBtn").addEventListener("click", ()=>loadPuzzle(curIdx));
+loadPuzzle(0);
+</script>
+</body>
+</html>

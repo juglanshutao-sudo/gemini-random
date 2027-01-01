@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hartley 混沌振荡器相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #fb923c; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Hartley 混沌振荡器相空间实验室</h1>
+<div class="sub">Elwakil-Kennedy (2000) 哈特莱派生分段线性混沌电路：dx=y−z, dy=−x+ay, dz=10·max(0,x−1)−z（Lyapunov 指数由配套 Python 验证器离线计算）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="480"></canvas>
+  <div class="panel">
+    <button onclick="run(0.42)">预设 a = 0.42</button>
+    <button onclick="run(0.45)">经典混沌 a = 0.45</button>
+    <button onclick="run(0.40)">强混沌 a = 0.40</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function rhs(s, a) {
+  const [x, y, z] = s;
+  return [y - z, -x + a * y, 10 * Math.max(0, x - 1) - z];
+}
+function rk4(s, a, dt) {
+  const k1 = rhs(s, a);
+  const k2 = rhs(s.map((v, i) => v + 0.5 * dt * k1[i]), a);
+  const k3 = rhs(s.map((v, i) => v + 0.5 * dt * k2[i]), a);
+  const k4 = rhs(s.map((v, i) => v + dt * k3[i]), a);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), met = document.getElementById('met');
+function run(a) {
+  let s = [0.2, 0.1, 0.1], maxR = 0;
+  for (let i = 0; i < 2000; i++) s = rk4(s, a, 0.01);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 7000; i++) {
+    s = rk4(s, a, 0.01);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    const px = cv.width * 0.52 + s[0] * 65, py = cv.height * 0.5 - s[1] * 65;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `参数 a = ${a.toFixed(2)}
+投影平面: (x, y)
+RK4 步长 dt = 0.01
+最大吸引子半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(0.45);
+</script>
+</body>
+</html>

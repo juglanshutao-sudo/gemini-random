@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Murali-Lakshmanan-Chua (MLC) 强迫混沌电路实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #22d3ee; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #0891b2; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Murali-Lakshmanan-Chua (MLC) 强迫混沌电路实验室</h1>
+<div class="sub">dx=y−h(x), dy=−βx−β(1+ν)y+f·sin(ωt), a=−1.02, b=−0.55, β=1, ν=0.015, ω=0.75（Lyapunov 指数由配套 Python 验证器离线计算）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="480"></canvas>
+  <div class="panel">
+    <button onclick="run(0.10)">单带混沌 f = 0.10</button>
+    <button onclick="run(0.13)">双带混沌 f = 0.13</button>
+    <button onclick="run(0.15)">充分双带 f = 0.15</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const A = -1.02, B = -0.55, BETA = 1.0, NU = 0.015, OMEGA = 0.75;
+function rhs(s, fa) {
+  const [x, y, t] = s;
+  const h = B * x + 0.5 * (A - B) * (Math.abs(x + 1) - Math.abs(x - 1));
+  return [y - h, -BETA * x - BETA * (1 + NU) * y + fa * Math.sin(OMEGA * t), 1.0];
+}
+function rk4(s, fa, dt) {
+  const k1 = rhs(s, fa);
+  const k2 = rhs(s.map((v, i) => v + 0.5 * dt * k1[i]), fa);
+  const k3 = rhs(s.map((v, i) => v + 0.5 * dt * k2[i]), fa);
+  const k4 = rhs(s.map((v, i) => v + dt * k3[i]), fa);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), met = document.getElementById('met');
+function run(fa) {
+  let s = [0.1, 0.1, 0.0], maxR = 0;
+  for (let i = 0; i < 3000; i++) s = rk4(s, fa, 0.01);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 10000; i++) {
+    s = rk4(s, fa, 0.01);
+    const r = Math.hypot(s[0], s[1]);
+    if (r > maxR) maxR = r;
+    const px = cv.width * 0.5 + s[0] * 140, py = cv.height * 0.5 - s[1] * 240;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `驱动幅值 f = ${fa.toFixed(2)}
+投影平面: (x, y)
+RK4 步长 dt = 0.01
+最大吸引子半径 maxR = ${maxR.toFixed(3)}`;
+}
+run(0.13);
+</script>
+</body>
+</html>
