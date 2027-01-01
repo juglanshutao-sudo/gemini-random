@@ -1,0 +1,43 @@
+{
+  "batch_id": "20270101-g47a",
+  "slot": "P07",
+  "slug": "apisix-hardening-auditor--g47a--p07",
+  "name": "Apache APISIX & Ingress Controller Hardening Auditor (CVE-2026-156463 / CVE-2026-124719)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T06:30:00Z",
+  "summary": "Zero-dependency offline YAML auditor for Apache APISIX (`config.yaml`) and APISIX Ingress Controller manifests, detecting CVE-2026-156463 (Ingress 2.0.0–2.2.0 secret disclosure), CVE-2026-124719 (APISIX < 3.20.0), default Admin API keys, unrestricted `0.0.0.0/0` Admin allowlists, and plaintext etcd endpoints with SARIF 2.1.0 output.",
+  "references": [
+    {
+      "name": "APISIX Helm Chart Linter",
+      "url": "https://github.com/apache/apisix-helm-chart",
+      "gap": "Validates Kubernetes YAML schema only; does not flag default APISIX Admin API keys, wildcard allowlists, or CVE-2026-156463/124719 version ranges."
+    },
+    {
+      "name": "kube-linter (StackRox)",
+      "url": "https://github.com/stackrox/kube-linter",
+      "gap": "Focuses on generic Pod security contexts rather than APISIX-specific `deployment.admin` and `etcd.host` TLS configurations."
+    },
+    {
+      "name": "Datree",
+      "url": "https://github.com/datreeio/datree",
+      "gap": "Requires custom Rego policies to inspect APISIX Admin key entropy and dual-CVE image tags."
+    }
+  ],
+  "evidence_urls": [
+    "https://www.cve.org/CVERecord?id=CVE-2026-156463",
+    "https://docs.api7.ai/security/advisories/CVE-2026-124719"
+  ],
+  "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+  "v2_highlights": [
+    "5 rules (APX-001..APX-005) auditing dual 2026 CVEs, default Admin API key (`edd1c9f034335f136f87ad84b625c8f1`), wildcard `allow_admin`, and HTTP etcd hosts.",
+    "R4 V2 hardening: scoped `admin_key`/`allow_admin` blocks so unrelated `key:` or `0.0.0.0/0` entries do not false-positive; supports custom mirror registries and portless `http://etcd` URIs."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "batch_id": "20270101-g47a",
+  "slot": "P06",
+  "slug": "openbao-hardening-auditor--g47a--p06",
+  "name": "OpenBao HCL/JSON Server Configuration Hardening Auditor (CVE-2026-104088)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T06:30:00Z",
+  "summary": "Zero-dependency offline HCL/JSON hardening auditor for OpenBao server configurations targeting CVE-2026-104088 / GHSA-rh46-vc3j-w2w3 (< 2.6.2), plaintext listeners (`tls_disable`), `disable_mlock`, insecure `api_addr`, and unauthenticated telemetry endpoints with SARIF 2.1.0 output.",
+  "references": [
+    {
+      "name": "HashiCorp Vault / OpenBao Policy Tools",
+      "url": "https://openbao.org/docs/configuration/",
+      "gap": "Validates HCL syntax at startup but does not run offline CI security hardening audits or emit SARIF 2.1.0 reports."
+    },
+    {
+      "name": "tfsec / Trivy Config",
+      "url": "https://github.com/aquasecurity/trivy",
+      "gap": "Targets Terraform HCL rather than OpenBao server daemon HCL/JSON operational hardening rules."
+    },
+    {
+      "name": "KICS (Checkmarx)",
+      "url": "https://github.com/Checkmarx/kics",
+      "gap": "Heavy Go/Rego engine without OpenBao 2.6.2 CVE-2026-104088 inline auth/workflow configuration checks."
+    }
+  ],
+  "evidence_urls": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-104088"
+  ],
+  "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+  "v2_highlights": [
+    "5 rules (BAO-001..BAO-005) covering CVE-2026-104088 version floor, TLS listener enforcement, mlock, HTTPS api_addr, and telemetry auth.",
+    "R4 P0 fix: quote-aware HCL lexer preserves `https://` URLs while stripping `//`, `#`, and `/* ... */` block comments; supports JSON booleans and avoids false positives on exporter comments."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}
