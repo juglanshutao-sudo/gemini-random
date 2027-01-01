@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T17:48:12.589997+00:00",
-  "total_projects": 800,
-  "exploration_count": 192,
-  "demand_count": 240,
+  "generated_at": "2027-01-01T22:44:13.121691+00:00",
+  "total_projects": 816,
+  "exploration_count": 196,
+  "demand_count": 245,
   "projects": [
     {
       "batch_id": "20261230-g10p",
@@ -23961,6 +23961,645 @@
       "dir": "midi-smf-vlq-codec-engine--g50a--p16",
       "path": "projects/midi-smf-vlq-codec-engine--g50a--p16",
       "name": "Standard MIDI File (SMF) & VLQ Binary Codec Engine"
+    },
+    {
+      "id": "matrix-determinant-bareiss-lu-scaling-lab--g51a--p01",
+      "slug": "matrix-determinant-bareiss-lu-scaling-lab--g51a--p01",
+      "batch_id": "20270102-g51a",
+      "slot": "P01",
+      "title": "Matrix Determinant Scaling Lab: Bareiss Exact vs LU, Scaled Householder QR & Unpivoted Gaussian",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python benchmark comparing exact fraction-free Bareiss integer determinant against LU partial pivoting, scaled Householder QR, and unpivoted Gaussian elimination across well-conditioned, small-pivot, and tridiagonal banded matrices.",
+      "key_finding": "At N=60, Bareiss achieves 0.0 relative error (25.18 ms well-cond, 40.05 ms small-pivot, 11.81 ms tridiagonal), while LU partial pivot runs 3.4x-20.0x faster (7.32 ms / 7.30 ms / 0.59 ms) at 1.43e-14 to 3.49e-14 median relative error; unpivoted Gaussian degrades to 6.16e-12 max error.",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 remediated Householder norm overflow on 1e+-200 matrices, LU diagonal product overflow, symlog exact-zero error axis, warmup + statistics.quantiles IQR, and max relative error reporting; 3/3 unit tests pass.",
+      "tests_passed": "3/3 unittest",
+      "references": [
+        {
+          "name": "SymPy Matrix.det(method='bareiss')",
+          "url": "https://docs.sympy.org/latest/modules/matrices/matrices.html",
+          "gap": "SymPy focuses on symbolic generality; our lab isolates pure-Python exact big-int scaling vs float64 error growth across controlled matrix regimes."
+        },
+        {
+          "name": "LAPACK dgetrf / dgeqrf",
+          "url": "https://www.netlib.org/lapack/",
+          "gap": "LAPACK relies on compiled BLAS float64 kernels; our lab pairs scaled Householder QR and LU pivoting with exact Bareiss ground truth on symlog error axes."
+        },
+        {
+          "name": "FLINT fmpz_mat_det",
+          "url": "https://flintlib.org/doc/fmpz_mat.html",
+          "gap": "FLINT uses modular/CRT C algorithms; our lab quantifies exact Python big-int bit-growth overhead vs banded/dense float64 pivoting."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "matrix-determinant-bareiss-lu-scaling-lab--g51a--p01",
+      "path": "projects/matrix-determinant-bareiss-lu-scaling-lab--g51a--p01",
+      "name": "Matrix Determinant Scaling Lab: Bareiss Exact vs LU, Scaled Householder QR & Unpivoted Gaussian"
+    },
+    {
+      "id": "smith-waterman-gotoh-affine-scaling-lab--g51a--p02",
+      "slug": "smith-waterman-gotoh-affine-scaling-lab--g51a--p02",
+      "batch_id": "20270102-g51a",
+      "slot": "P02",
+      "title": "Smith-Waterman & Gotoh Affine-Gap Local Alignment Scaling Lab",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python bioinformatics local alignment lab contrasting exact Gotoh affine-gap DP, linear-gap Smith-Waterman, banded Gotoh (w=16), and X-Drop Gotoh (X=18) across 90% homologs, 22bp indel bursts, and divergent random DNA.",
+      "key_finding": "At N=360 on 22bp indel bursts, exact Gotoh takes 47.93 ms; Gotoh Banded (w=16) runs 6.8x faster (7.06 ms) but loses 57% sensitivity (0.4295 affine ratio), whereas Gotoh X-Drop (X=18) runs 5.9x faster (8.06 ms) while retaining 0.9719 affine optimality.",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 excluded linear-gap SW from affine ratio division, fixed homolog_90 length truncation, added strict gap-penalty/bool validation, and annotated triple-overlap 1.00 curves; 2/2 unit tests pass.",
+      "tests_passed": "2/2 unittest",
+      "references": [
+        {
+          "name": "Parasail SIMD Pairwise Alignment",
+          "url": "https://github.com/jeffdaily/parasail",
+          "gap": "Parasail targets C/SIMD throughput; our lab isolates algorithmic speed/sensitivity trade-offs between banding and X-drop pruning under affine indel bursts."
+        },
+        {
+          "name": "SSW Library (Striped Smith-Waterman)",
+          "url": "https://github.com/mengyao/Complete-Striped-Smith-Waterman-Library",
+          "gap": "SSW implements exact striped SW; our lab directly quantifies where fixed-width banding collapses (0.43x score) on 22bp indels while X-drop retains 0.97x."
+        },
+        {
+          "name": "Biopython Bio.Align.PairwiseAligner",
+          "url": "https://biopython.org/docs/latest/api/Bio.Align.html",
+          "gap": "Biopython abstracts alignment behind C extensions; our lab exposes transparent Gotoh M/I/D recurrence tables with controlled affine ratio benchmarking."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "smith-waterman-gotoh-affine-scaling-lab--g51a--p02",
+      "path": "projects/smith-waterman-gotoh-affine-scaling-lab--g51a--p02",
+      "name": "Smith-Waterman & Gotoh Affine-Gap Local Alignment Scaling Lab"
+    },
+    {
+      "id": "euclidean-distance-transform-scaling-lab--g51a--p03",
+      "slug": "euclidean-distance-transform-scaling-lab--g51a--p03",
+      "batch_id": "20270102-g51a",
+      "slot": "P03",
+      "title": "2D Euclidean Distance Transform Scaling Lab: Felzenszwalb Exact vs Danielsson 4SED, Chamfer 3-4 & Brute-Force",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python 2D EDT scaling benchmark comparing Felzenszwalb-Huttenlocher exact O(N^2) parabolic envelope against inlined Danielsson 4SED, Chamfer 3-4, and brute-force across sparse seeds, 8% dense features, and concentric rings.",
+      "key_finding": "At 120x120, inlined Chamfer 3-4 is fastest (11.74-12.12 ms) with 0.079-0.507 px RMSE (max error 2.28 px on sparse seeds), Danielsson 4SED runs in 20.38-21.92 ms with <=0.010 px RMSE, and Felzenszwalb achieves exact 0.0 RMSE in 12.22-22.89 ms.",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 inlined 4SED and Chamfer inner loops, added strict {0,1} mask validation rejecting strings/invalid values, added max_abs_err_med, and updated chart suptitle & spine padding; 2/2 unit tests pass.",
+      "tests_passed": "2/2 unittest",
+      "references": [
+        {
+          "name": "SciPy ndimage.distance_transform_edt",
+          "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.distance_transform_edt.html",
+          "gap": "SciPy wraps compiled C exact EDT; our lab compares exact parabolic envelope vs vector-propagation 4SED and integer Chamfer 3-4 RMSE and max-error trade-offs."
+        },
+        {
+          "name": "OpenCV cv::distanceTransform",
+          "url": "https://docs.opencv.org/4.x/d7/d1b/group__imgproc__misc.html",
+          "gap": "OpenCV focuses on chamfer mask approximations; our lab measures exact RMSE/max-abs-error against Felzenszwalb ground truth across three geometric topologies."
+        },
+        {
+          "name": "Felzenszwalb & Huttenlocher Reference EDT",
+          "url": "https://cs.brown.edu/people/pfelzens/dt/",
+          "gap": "Original C++ code covers 1D/2D exact DT only; our lab benchmarks it head-to-head against inlined 4SED and Chamfer 3-4 with reproducible CSV/JSON/PNG outputs."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "euclidean-distance-transform-scaling-lab--g51a--p03",
+      "path": "projects/euclidean-distance-transform-scaling-lab--g51a--p03",
+      "name": "2D Euclidean Distance Transform Scaling Lab: Felzenszwalb Exact vs Danielsson 4SED, Chamfer 3-4 & Brute-Force"
+    },
+    {
+      "id": "sparse-spmv-storage-format-scaling-lab--g51a--p04",
+      "slug": "sparse-spmv-storage-format-scaling-lab--g51a--p04",
+      "batch_id": "20270102-g51a",
+      "slot": "P04",
+      "title": "Sparse Matrix-Vector Multiplication (SpMV) Storage Format Scaling Lab: CSR vs CSC vs COO vs ELLPACK",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python SpMV benchmark comparing CSR, CSC, COO, and ELLPACK on SpMV runtime, format conversion build time, and scalar memory footprint across 5-point stencils, random sparse graphs, and hub-row skewed power-law matrices.",
+      "key_finding": "At N=2025 on hub-skewed matrices, CSR executes SpMV in 0.60 ms (21,238 entries, 7.88 ms build) whereas ELLPACK explodes 72.6x in runtime (43.76 ms), 11.8x in build time (92.76 ms), and 96.5x in memory (2,049,300 entries).",
+      "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 added (r, c) bounds validation, duplicate triplet coalescing, ELLPACK -1 padding sentinel, build_ms timing, SpMV correctness assertions, and CSR (Mem = CSC) legend clarity; 2/2 unit tests pass.",
+      "tests_passed": "2/2 unittest",
+      "references": [
+        {
+          "name": "SciPy scipy.sparse (csr/csc/coo)",
+          "url": "https://docs.scipy.org/doc/scipy/reference/sparse.html",
+          "gap": "SciPy omits ELLPACK and hides format-build overhead in Cython; our lab exposes pure-Python build_ms, SpMV runtime, and ELLPACK padding blowup side-by-side."
+        },
+        {
+          "name": "NVIDIA cuSPARSE Storage Formats",
+          "url": "https://docs.nvidia.com/cuda/cusparse/",
+          "gap": "cuSPARSE targets GPU warps; our lab provides a portable CPU/Python pedagogical benchmark showing why hub-skewed rows destroy ELLPACK efficiency."
+        },
+        {
+          "name": "SuiteSparse / GraphBLAS",
+          "url": "https://people.engr.tamu.edu/davis/suitesparse.html",
+          "gap": "SuiteSparse targets production C solvers; our lab delivers controlled synthetic regimes with exact SpMV equivalence assertions and duplicate-triplet coalescing."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "sparse-spmv-storage-format-scaling-lab--g51a--p04",
+      "path": "projects/sparse-spmv-storage-format-scaling-lab--g51a--p04",
+      "name": "Sparse Matrix-Vector Multiplication (SpMV) Storage Format Scaling Lab: CSR vs CSC vs COO vs ELLPACK"
+    },
+    {
+      "id": "exim-mta-hardening-auditor--g51a--p05",
+      "slug": "exim-mta-hardening-auditor--g51a--p05",
+      "batch_id": "20270102-g51a",
+      "slot": "P05",
+      "title": "Exim MTA Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for Exim exim.conf files detecting unpatched CVE-2026-45185 / CVE-2026-94056 versions, wildcard hosts_proxy (IPv4/IPv6), open relay hostlists, disabled TLS, and unrestricted BDAT/CHUNKING, emitting JSON or SARIF 2.1.0.",
+      "key_finding": "Detects all 5 insecure directives on sample exim.conf (rc=2, 5 SARIF rules/results) and passes hardened configs with 0 false positives.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed IPv6 wildcard [::]/0 splitting bypass, added backslash continuation joining, checked 0.0.0.0/0 chunking exposure, and wired chunking_disabled mitigation severity; 3/3 unit tests & SARIF smoke test pass.",
+      "tests_passed": "3/3 unittest + SARIF 2.1.0 CLI rc=2",
+      "references": [
+        {
+          "name": "Exim Official Security Advisories",
+          "url": "https://www.exim.org/static/doc/security/",
+          "gap": "Advisories describe manual checks; our CLI automates exim.conf parsing with continuation-line joining and CI-ready SARIF 2.1.0 output."
+        },
+        {
+          "name": "Lynis Mail Server Audit Module",
+          "url": "https://cisofy.com/lynis/",
+          "gap": "Lynis performs host-level heuristics without Exim hostlist IPv6/continuation parsing or 2026 BDAT/Proxy-Protocol CVE rules."
+        },
+        {
+          "name": "OpenSCAP / SSG Mail Profiles",
+          "url": "https://www.open-scap.org/",
+          "gap": "OpenSCAP focuses on OS packages rather than fine-grained exim.conf directive analysis for hosts_proxy and chunking_advertise_hosts."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-45185 (Exim < 4.99.3 GnuTLS BDAT/CHUNKING heap UAF RCE): https://nvd.nist.gov/vuln/detail/CVE-2026-45185",
+        "CVE-2026-94056 (Exim < 4.100.1 Proxy-Protocol hosts_proxy stack leak): https://www.sentinelone.com/vulnerability-database/cve-2026-94056/"
+      ],
+      "dir": "exim-mta-hardening-auditor--g51a--p05",
+      "path": "projects/exim-mta-hardening-auditor--g51a--p05",
+      "name": "Exim MTA Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "asterisk-pjsip-hardening-auditor--g51a--p06",
+      "slug": "asterisk-pjsip-hardening-auditor--g51a--p06",
+      "batch_id": "20270102-g51a",
+      "slot": "P06",
+      "title": "Asterisk PJSIP Configuration Hardening & CVE-2026-57187 Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for Asterisk pjsip.conf detecting unpatched CVE-2026-57187 mainline and Certified branches, plaintext SIP transports, anonymous endpoints, weak auth passwords, and unencrypted media, emitting JSON or SARIF 2.1.0.",
+      "key_finding": "Detects all 5 insecure PJSIP patterns on sample pjsip.conf (rc=2, 5 SARIF rules/results) while handling quoted values, escaped semicolons, and -certN versions.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed quoted protocol=\"udp\" bypass, escaped semicolon handling, and Certified -certN branch version comparison; 2/2 unit tests & SARIF smoke test pass.",
+      "tests_passed": "2/2 unittest + SARIF 2.1.0 CLI rc=2",
+      "references": [
+        {
+          "name": "Asterisk Project Security Advisories",
+          "url": "https://www.asterisk.org/downloads/security-advisories/",
+          "gap": "Advisories list vulnerable branches in prose; our CLI evaluates exact mainline and -certN Certified branch thresholds automatically."
+        },
+        {
+          "name": "SIPVicious PRO",
+          "url": "https://github.com/EnableSecurity/sipvicious",
+          "gap": "SIPVicious performs active network fuzzing; our auditor performs zero-touch offline pjsip.conf static analysis suitable for CI/CD gates."
+        },
+        {
+          "name": "Asterisk pjsip.conf Hardening Guide",
+          "url": "https://docs.asterisk.org/Configuration/Channel-Drivers/SIP/Configuring-res_pjsip/",
+          "gap": "Official docs do not ship an automated linter with SARIF 2.1.0 code-scanning integration."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-57187 (Asterisk < 20.20.1 / 21.12.3 / 22.10.1 / 23.4.1 & Certified < 20.7-cert11 / 22.8-cert3 PJSIP TCP/SDP heap-UAF DoS): https://nvd.nist.gov/vuln/detail/CVE-2026-57187",
+        "Red Hat Security Advisory CVE-2026-57187: https://access.redhat.com/security/cve/cve-2026-57187"
+      ],
+      "dir": "asterisk-pjsip-hardening-auditor--g51a--p06",
+      "path": "projects/asterisk-pjsip-hardening-auditor--g51a--p06",
+      "name": "Asterisk PJSIP Configuration Hardening & CVE-2026-57187 Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "kea-dhcp-hardening-auditor--g51a--p07",
+      "slug": "kea-dhcp-hardening-auditor--g51a--p07",
+      "batch_id": "20270102-g51a",
+      "slot": "P07",
+      "title": "ISC Kea DHCP Configuration Hardening & CVE-2026-3608 Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline JSON/JSONC auditor for ISC Kea DHCP configurations detecting CVE-2026-3608 vulnerable branches (including 2.7-2.9 dev & prerelease tags), unauthenticated control agents, plaintext HA listeners, and missing client allowlists.",
+      "key_finding": "Detects all 5 insecure Kea DHCP findings on sample kea.json (rc=2, 5 SARIF rules/results) with full JSONC // and /* */ comment support.",
+      "review_summary": "Audited by R4 Security QA. V2 added JSONC comment stripping, guarded malformed HA parameters: null against AttributeError, fixed -rc1 prerelease truncation, and covered 2.7-2.9 dev branches and empty clients lists; 2/2 unit tests & SARIF smoke test pass.",
+      "tests_passed": "2/2 unittest + SARIF 2.1.0 CLI rc=2",
+      "references": [
+        {
+          "name": "ISC Kea ARM (Control Agent & HA)",
+          "url": "https://kea.readthedocs.io/en/latest/arm/agent.html",
+          "gap": "Kea ARM documents TLS/auth flags manually; our tool audits real JSONC Kea configs with comment stripping and SARIF 2.1.0 output."
+        },
+        {
+          "name": "ISC Security Advisories",
+          "url": "https://kb.isc.org/docs/aa-00913",
+          "gap": "Advisories require manual version/config correlation; our CLI automates branch/prerelease checking and HA parameter null-safety."
+        },
+        {
+          "name": "Checkov JSON/IaC Policies",
+          "url": "https://www.checkov.io/",
+          "gap": "Checkov lacks native ISC Kea DHCP control-agent and HA-hook security rules."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-3608 (ISC Kea 2.6.0-2.6.4 & 3.0.x stack overflow DoS via API socket or HA listener): https://www.suse.com/security/cve/CVE-2026-3608.html",
+        "Rapid7 Vulnerability DB CVE-2026-3608: https://www.rapid7.com/db/vulnerabilities/cve-2026-3608/"
+      ],
+      "dir": "kea-dhcp-hardening-auditor--g51a--p07",
+      "path": "projects/kea-dhcp-hardening-auditor--g51a--p07",
+      "name": "ISC Kea DHCP Configuration Hardening & CVE-2026-3608 Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "frrouting-bgp-hardening-auditor--g51a--p08",
+      "slug": "frrouting-bgp-hardening-auditor--g51a--p08",
+      "batch_id": "20270102-g51a",
+      "slot": "P08",
+      "title": "FRRouting BGP Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for FRRouting frr.conf BGP configurations detecting CVE-2026-37459 / CVE-2026-129456 versions, missing eBGP MD5/TCP-AO passwords (with peer-group inheritance), missing prefix-limits, and missing ebgp-requires-policy.",
+      "key_finding": "Detects all 5 insecure FRR BGP findings on sample frr.conf (rc=2, 5 SARIF rules/results) with zero false positives on peer-group inherited passwords and iBGP-only topologies.",
+      "review_summary": "Audited by R4 Security QA. V2 fixed -rc1 prerelease parsing, added peer-group password inheritance, handled `no neighbor ... password` negation, and suppressed ebgp-requires-policy FPs on iBGP-only routers; 1/1 unit test & SARIF smoke test pass.",
+      "tests_passed": "1/1 unittest + SARIF 2.1.0 CLI rc=2",
+      "references": [
+        {
+          "name": "FRRouting BGP Documentation",
+          "url": "https://docs.frrouting.org/en/latest/bgp.html",
+          "gap": "FRR docs cover CLI syntax; our auditor resolves peer-group password inheritance and `no neighbor ... password` removals statically."
+        },
+        {
+          "name": "Batfish Network Config Analysis",
+          "url": "https://www.batfish.org/",
+          "gap": "Batfish requires a Java server stack; our lightweight zero-dependency Python CLI runs offline in milliseconds with SARIF 2.1.0 output."
+        },
+        {
+          "name": "MANRS Implementation Guide",
+          "url": "https://www.manrs.org/netops/guide/",
+          "gap": "MANRS provides operational checklists; our tool turns BGP session hardening into automated CI checks."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-37459 (FRRouting 10.0-10.6 bgpd NHC TLV integer underflow remote unauthenticated BGP UPDATE DoS): https://www.sentinelone.com/vulnerability-database/cve-2026-37459/",
+        "CVE-2026-129456 (FRRouting bgpd memory free vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-129456"
+      ],
+      "dir": "frrouting-bgp-hardening-auditor--g51a--p08",
+      "path": "projects/frrouting-bgp-hardening-auditor--g51a--p08",
+      "name": "FRRouting BGP Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "rsyslog-hardening-auditor--g51a--p09",
+      "slug": "rsyslog-hardening-auditor--g51a--p09",
+      "batch_id": "20270102-g51a",
+      "slot": "P09",
+      "title": "Rsyslog Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Offline static security auditor for rsyslog.conf detecting CVE-2026-151656 / CVE-2026-151658 versions, dangerous omusrmsg actions, missing PrivDropToUser, StreamDriver.Mode=0 TLS bypasses, and unencrypted imtcp/imudp listeners.",
+      "key_finding": "Detects all 6 insecure findings across 5 rules on sample rsyslog.conf (rc=2, 5 SARIF rules, 6 results) without path-substring false positives.",
+      "review_summary": "Audited by R4 Security QA. V2 caught StreamDriver.Mode=\"0\" even when gtls/ossl driver is loaded, fixed -rc1 prerelease truncation, and replaced naive substring checks with directive-scoped regexes avoiding /var/log/omusrmsg-audit.log FPs; 2/2 unit tests & SARIF smoke test pass.",
+      "tests_passed": "2/2 unittest + SARIF 2.1.0 CLI rc=2",
+      "references": [
+        {
+          "name": "Rsyslog Official Security Advisories",
+          "url": "https://www.rsyslog.com/doc/index.html",
+          "gap": "Official docs lack an automated rsyslog.conf linter; our CLI parses both legacy `$Directive` and RainerScript `action()` syntax."
+        },
+        {
+          "name": "CIS Benchmark for Linux Logging",
+          "url": "https://www.cisecurity.org/cis-benchmarks",
+          "gap": "CIS checks file permissions broadly; our auditor catches StreamDriver.Mode=\"0\" TLS misconfigurations and omusrmsg LPE paths accurately."
+        },
+        {
+          "name": "Augeas Rsyslog Lens",
+          "url": "https://augeas.net/",
+          "gap": "Augeas focuses on config editing rather than CVE-anchored security auditing and SARIF 2.1.0 reporting."
+        }
+      ],
+      "cve_evidence": [
+        "CVE-2026-151656 (Rsyslog root LPE via arbitrary file overwrite in omusrmsg): https://www.cve.org/CVERecord?id=CVE-2026-151656",
+        "CVE-2026-151658 (Rsyslog remote crash DoS): https://nvd.nist.gov/vuln/detail/CVE-2026-151658"
+      ],
+      "dir": "rsyslog-hardening-auditor--g51a--p09",
+      "path": "projects/rsyslog-hardening-auditor--g51a--p09",
+      "name": "Rsyslog Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "falling-sand-cellular-alchemy-studio--g51a--p10",
+      "slug": "falling-sand-cellular-alchemy-studio--g51a--p10",
+      "batch_id": "20270102-g51a",
+      "slot": "P10",
+      "title": "Falling-Sand Cellular Alchemy Studio (HiDPI Canvas + Python Physics Kernel)",
+      "category": "A",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive HiDPI Canvas falling-sand cellular automaton studio with sand, water, stone, wood, fire, steam, and acid reactions paired with a deterministic Python mass-conservation test kernel.",
+      "key_finding": "Verified sand gravity settling, mass conservation, and fire-water steam conversion across deterministic Python tests and syntax-verified HiDPI JS app.",
+      "review_summary": "Audited by R5 QA. V2 added bool-type guard on material IDs in Python kernel; 2/2 unit tests and node --check pass. Headless browser screenshot blocked by sandbox Chromium zygote.",
+      "tests_passed": "2/2 unittest + node --check",
+      "references": [
+        {
+          "name": "Sandspiel (Max Bittker)",
+          "url": "https://sandspiel.club/",
+          "gap": "Sandspiel uses Rust/WASM; our studio pairs a zero-build HiDPI HTML5 Canvas engine with a mirrored Python cellular-reaction kernel for deterministic unit testing."
+        },
+        {
+          "name": "Powder Toy",
+          "url": "https://powdertoy.co.uk/",
+          "gap": "Powder Toy is a C++ desktop binary; our browser studio runs instantly offline with live brush sizing, element palette, and reaction counters."
+        },
+        {
+          "name": "Noita Falling Everything Engine (GDC)",
+          "url": "https://www.gdcvault.com/play/1025695/Exploring-the-Tech-and-Design",
+          "gap": "GDC talk describes custom C++ chunking; our implementation distills bottom-up deterministic cellular rules into readable JS + Python."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "falling-sand-cellular-alchemy-studio--g51a--p10",
+      "path": "projects/falling-sand-cellular-alchemy-studio--g51a--p10",
+      "name": "Falling-Sand Cellular Alchemy Studio (HiDPI Canvas + Python Physics Kernel)"
+    },
+    {
+      "id": "quoridor-wall-pathfinding-minimax-studio--g51a--p11",
+      "slug": "quoridor-wall-pathfinding-minimax-studio--g51a--p11",
+      "batch_id": "20270102-g51a",
+      "slot": "P11",
+      "title": "Quoridor Wall-Pathfinding & 1-Ply Heuristic Studio (HiDPI Canvas + Python Engine)",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive 9x9 Quoridor board game studio with BFS shortest-path wall-legality enforcement, pawn face-to-face jump rules, and a 1-ply shortest-path heuristic AI opponent.",
+      "key_finding": "Verified BFS wall-legality rejection, pawn jump-over-opponent mechanics, and strict coordinate/wall-count validation.",
+      "review_summary": "Audited by R5 QA. V2 rejected bool/float coordinates and negative walls_per_player, added empty-move guard, and clarified 1-ply heuristic docstring; 2/2 unit tests and node --check pass.",
+      "tests_passed": "2/2 unittest + node --check",
+      "references": [
+        {
+          "name": "Board Game Arena Quoridor",
+          "url": "https://boardgamearena.com/gamepanel?game=quoridor",
+          "gap": "BGA requires online accounts; our studio runs locally offline with real-time BFS path visualization and an inspectable Python rules engine."
+        },
+        {
+          "name": "Quoridor-AI (Minimax + A*)",
+          "url": "https://github.com/topics/quoridor",
+          "gap": "Many open-source clones skip diagonal jump-around-wall rules or wall-overlap checks; our engine enforces full BFS legality and jump rules."
+        },
+        {
+          "name": "Gigamic Official Quoridor Rules",
+          "url": "https://en.gigamic.com/game/quoridor",
+          "gap": "Official rules are print-only; our studio embeds interactive wall-blocking feedback and path distance HUD directly on Canvas."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "quoridor-wall-pathfinding-minimax-studio--g51a--p11",
+      "path": "projects/quoridor-wall-pathfinding-minimax-studio--g51a--p11",
+      "name": "Quoridor Wall-Pathfinding & 1-Ply Heuristic Studio (HiDPI Canvas + Python Engine)"
+    },
+    {
+      "id": "mastermind-knuth-minimax-studio--g51a--p12",
+      "slug": "mastermind-knuth-minimax-studio--g51a--p12",
+      "batch_id": "20270102-g51a",
+      "slot": "P12",
+      "title": "Mastermind Knuth Five-Guess Minimax Studio (HiDPI Canvas + Python Solver)",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive Mastermind game and Knuth 1977 Five-Guess minimax solver studio visualizing remaining candidate space pruning and exact black/white peg scoring.",
+      "key_finding": "Exhaustively verified Knuth minimax solver solves tested secrets within <=5 guesses with exact black/white peg scoring.",
+      "review_summary": "Audited by R5 QA. V2 added strict color-range, tuple-length, type, and feedback-peg bounds validation; 2/2 unit tests and node --check pass.",
+      "tests_passed": "2/2 unittest + node --check",
+      "references": [
+        {
+          "name": "Donald Knuth (1977) The Computer as Master Mind",
+          "url": "https://www.cs.uni.edu/~wallingf/teaching/cs3530/resources/knuth-mastermind.pdf",
+          "gap": "Original paper is theoretical; our studio provides an interactive HiDPI UI plus an automated solver verified against Knuth's <=5 guess bound."
+        },
+        {
+          "name": "Wikipedia Mastermind Five-Guess Algorithm",
+          "url": "https://en.wikipedia.org/wiki/Mastermind_(board_game)",
+          "gap": "Pseudocode omits input validation and interactive candidate-set visualization; our implementation enforces strict color/feedback bounds."
+        },
+        {
+          "name": "Mastermind Online Solvers",
+          "url": "https://github.com/topics/mastermind-solver",
+          "gap": "Most CLI solvers lack visual step-by-step minimax partition inspection; our Canvas studio renders guess history and candidate counts live."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "mastermind-knuth-minimax-studio--g51a--p12",
+      "path": "projects/mastermind-knuth-minimax-studio--g51a--p12",
+      "name": "Mastermind Knuth Five-Guess Minimax Studio (HiDPI Canvas + Python Solver)"
+    },
+    {
+      "id": "halftone-weighted-stippling-studio--g51a--p13",
+      "slug": "halftone-weighted-stippling-studio--g51a--p13",
+      "batch_id": "20270102-g51a",
+      "slot": "P13",
+      "title": "Halftone & Weighted Lloyd Stippling Studio (HiDPI Canvas + Python Imaging Kernel)",
+      "category": "D",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Interactive visual art studio comparing Floyd-Steinberg error-diffusion dithering, Bayer ordered dithering, and weighted Voronoi/Lloyd stippling with real-time Canvas controls and a Python verification kernel.",
+      "key_finding": "Verified Floyd-Steinberg mean luminance preservation and Lloyd stipple coordinate containment across synthetic luminance fields.",
+      "review_summary": "Audited by R5 QA. V2 added finite [0, 1] luminance range validation and bool-type guards; 2/2 unit tests and node --check pass.",
+      "tests_passed": "2/2 unittest + node --check",
+      "references": [
+        {
+          "name": "Secord (2002) Weighted Voronoi Stippling",
+          "url": "https://www.cs.ubc.ca/labs/imager/tr/2002/secord2002b/secord.2002b.pdf",
+          "gap": "Paper describes C++ offline rendering; our studio brings interactive Lloyd stippling and halftone switching to HiDPI Canvas with mean-luminance verification."
+        },
+        {
+          "name": "Ditherpunk (Surma)",
+          "url": "https://surma.dev/things/ditherpunk/",
+          "gap": "Article focuses on shader dithering; our studio adds weighted Lloyd centroid relaxation alongside Floyd-Steinberg and Bayer matrices."
+        },
+        {
+          "name": "StippleGen (Evil Mad Scientist)",
+          "url": "https://github.com/evil-mad/StippleGen",
+          "gap": "StippleGen requires Processing/Java; our zero-install HTML5 Canvas + Python kernel runs natively in any browser."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "halftone-weighted-stippling-studio--g51a--p13",
+      "path": "projects/halftone-weighted-stippling-studio--g51a--p13",
+      "name": "Halftone & Weighted Lloyd Stippling Studio (HiDPI Canvas + Python Imaging Kernel)"
+    },
+    {
+      "id": "totp-hotp-rfc6238-otp-engine--g51a--p14",
+      "slug": "totp-hotp-rfc6238-otp-engine--g51a--p14",
+      "batch_id": "20270102-g51a",
+      "slot": "P14",
+      "title": "RFC 4226 HOTP & RFC 6238 TOTP Multi-Hash OTP Engine + otpauth:// URI Builder",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency Python cryptographic OTP engine implementing RFC 4226 HOTP, RFC 6238 TOTP (SHA-1/SHA-256/SHA-512), constant-time verification with skew window, Base32 secret encoding, and otpauth:// URI generation.",
+      "key_finding": "100% pass across all 10 RFC 4226 HOTP vectors and all 18 RFC 6238 TOTP vectors (SHA-1, SHA-256, SHA-512).",
+      "review_summary": "Audited by R5 QA. V2 fixed verify_totp TypeError on non-string/non-ASCII code, added t0 parameter & negative/bool guards, uint64 counter overflow check, and build_otpauth_uri validation; 2/2 unit tests pass.",
+      "tests_passed": "2/2 unittest (28 RFC vectors)",
+      "references": [
+        {
+          "name": "RFC 6238 TOTP Specification",
+          "url": "https://datatracker.ietf.org/doc/html/rfc6238",
+          "gap": "Specification defines test vectors only; our engine passes all 18 official SHA-1/256/512 test vectors with hardened input validation."
+        },
+        {
+          "name": "PyOTP",
+          "url": "https://github.com/pyauth/pyotp",
+          "gap": "PyOTP is a general library; our zero-dependency engine adds explicit uint64 counter overflow guards, non-ASCII code safety, and negative t0 rejection."
+        },
+        {
+          "name": "RFC 4226 HOTP Specification",
+          "url": "https://datatracker.ietf.org/doc/html/rfc4226",
+          "gap": "Our implementation passes all 10 official RFC 4226 Appendix D HOTP vectors alongside constant-time `hmac.compare_digest` verification."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "totp-hotp-rfc6238-otp-engine--g51a--p14",
+      "path": "projects/totp-hotp-rfc6238-otp-engine--g51a--p14",
+      "name": "RFC 4226 HOTP & RFC 6238 TOTP Multi-Hash OTP Engine + otpauth:// URI Builder"
+    },
+    {
+      "id": "wavelet-tree-succinct-rank-engine--g51a--p15",
+      "slug": "wavelet-tree-succinct-rank-engine--g51a--p15",
+      "batch_id": "20270102-g51a",
+      "slot": "P15",
+      "title": "Wavelet Tree Succinct Access / Rank / Select / Quantile / Range-Frequency Engine",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Pure-Python Wavelet Tree succinct data structure supporting O(log sigma) access, rank, select, k-th smallest range quantile, and 2D orthogonal range-frequency queries over arbitrary integer alphabets.",
+      "key_finding": "Matches brute-force oracle across randomized access, rank, select, quantile, and range_freq queries over negative and positive alphabets.",
+      "review_summary": "Audited by R5 QA. V2 implemented the missing WaveletTree.select(val, kth) method and blocked bool arguments in rank/select; 2/2 unit tests pass.",
+      "tests_passed": "2/2 unittest",
+      "references": [
+        {
+          "name": "SDSL-lite Wavelet Trees",
+          "url": "https://github.com/simongog/sdsl-lite",
+          "gap": "SDSL-lite requires C++ templates; our pure-Python implementation exposes readable prefix-bitvector Wavelet Tree internals with full access/rank/select/quantile/range_freq API."
+        },
+        {
+          "name": "Navarro (2014) Wavelet Trees for All",
+          "url": "https://users.dcc.uchile.cl/~gnavarro/ps/jda14.pdf",
+          "gap": "Survey presents theory; our engine delivers verified executable Python code tested against brute-force randomized oracles."
+        },
+        {
+          "name": "CP-Algorithms Wavelet Tree",
+          "url": "https://cp-algorithms.com/",
+          "gap": "Competitive snippets often omit `select()` and negative-integer alphabet compression; our engine supports both cleanly."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "wavelet-tree-succinct-rank-engine--g51a--p15",
+      "path": "projects/wavelet-tree-succinct-rank-engine--g51a--p15",
+      "name": "Wavelet Tree Succinct Access / Rank / Select / Quantile / Range-Frequency Engine"
+    },
+    {
+      "id": "intel-hex-srec-firmware-codec-engine--g51a--p16",
+      "slug": "intel-hex-srec-firmware-codec-engine--g51a--p16",
+      "batch_id": "20270102-g51a",
+      "slot": "P16",
+      "title": "Intel HEX (IHEX32) & Motorola S-Record (S19/S28/S37) Firmware Codec Engine",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency Python embedded firmware binary codec supporting full 32-bit Intel HEX (IHEX32/ELA/ESA) and Motorola S-Record (S0/S1/S2/S3/S7/S8/S9) encoding, decoding, checksum verification, and strict framing validation.",
+      "key_finding": "Verified 32-bit IHEX and S-Record roundtrip encoding/decoding, checksum mismatch rejection, missing SREC terminator rejection, and trailing garbage rejection.",
+      "review_summary": "Audited by R5 QA. V2 rejected empty SREC input, missing S7/S8/S9 terminators, truncated address records, IHEX ESA 16-bit/20-bit wraparound edge cases, and trailing garbage after EOF; 3/3 unit tests pass.",
+      "tests_passed": "3/3 unittest",
+      "references": [
+        {
+          "name": "bincopy (Erik Moqvist)",
+          "url": "https://github.com/eerimoq/bincopy",
+          "gap": "bincopy is a full CLI suite; our compact engine focuses on strict framing/EOF/terminator validation and zero-dependency embeddability."
+        },
+        {
+          "name": "python-intelhex",
+          "url": "https://github.com/python-intelhex/intelhex",
+          "gap": "python-intelhex covers IHEX only; our codec handles both Intel HEX and Motorola S-Record with unified memory-map roundtrip testing."
+        },
+        {
+          "name": "SRecord (Peter Miller)",
+          "url": "https://srecord.sourceforge.net/",
+          "gap": "SRecord is a C++ binary tool; our pure-Python codec enforces strict SREC terminator, address-width, and IHEX post-EOF garbage rejection."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "intel-hex-srec-firmware-codec-engine--g51a--p16",
+      "path": "projects/intel-hex-srec-firmware-codec-engine--g51a--p16",
+      "name": "Intel HEX (IHEX32) & Motorola S-Record (S19/S28/S37) Firmware Codec Engine"
     }
   ]
 }
