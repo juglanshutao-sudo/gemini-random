@@ -119,7 +119,10 @@ def parse_ini_sections(path: Path) -> Dict[str, Dict[str, Tuple[str, int]]]:
             continue
         if "=" in line:
             k, v = line.split("=", 1)
-            sections.setdefault(cur_sec, {})[k.strip().lower()] = (_strip_inline_comment(v), ln)
+            val = _strip_inline_comment(v)
+            if ";" in val and not (val.startswith(("\"", "'")) and val.endswith(("\"", "'"))):
+                val = val.split(";", 1)[0].strip()
+            sections.setdefault(cur_sec, {})[k.strip().lower()] = (val, ln)
     return sections
 
 
@@ -135,7 +138,9 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
     def _flush_port() -> None:
         nonlocal pending_port
         if pending_port and cur is not None:
-            host = str(pending_port.get("host_ip") or "0.0.0.0")
+            host = str(pending_port.get("host_ip") or "0.0.0.0").strip()
+            if ":" in host and not host.startswith("["):
+                host = f"[{host}]"
             pub = str(pending_port.get("published") or pending_port.get("target") or "0")
             tgt = str(pending_port.get("target") or pending_port.get("published") or "0")
             cur.ports.append((f"{host}:{pub}:{tgt}", int(pending_port["line"])))
@@ -174,7 +179,7 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
         if clean_header.startswith("privileged:"):
             _flush_port()
             val = _strip_inline_comment(raw.split(":", 1)[1]).strip().lower()
-            if val in ("true", "1", "yes"):
+            if val in ("true", "1", "yes", "on"):
                 cur.privileged = True
                 cur.privileged_line = ln
             section = None
@@ -209,10 +214,10 @@ def parse_compose_services(path: Path) -> List[ServiceSpec]:
                     pending_port[k] = _strip_inline_comment(v)
         elif section == "environment":
             if stripped.startswith("-"):
-                item = _strip_matching_quotes(stripped[1:].strip())
+                item = _strip_inline_comment(stripped[1:].strip())
                 if "=" in item:
                     k, v = item.split("=", 1)
-                    cur.env[_strip_matching_quotes(k.strip())] = (_strip_inline_comment(v), ln)
+                    cur.env[_strip_matching_quotes(k.strip())] = (_strip_matching_quotes(v.strip()), ln)
             elif ":" in stripped:
                 k, v = stripped.split(":", 1)
                 cur.env[_strip_matching_quotes(k.strip())] = (_strip_inline_comment(v), ln)
@@ -276,9 +281,25 @@ def is_weak_secret(val: str) -> bool:
     return False
 
 
+def parse_port_target(port_spec: str) -> Optional[int]:
+    """Extract exact container target port integer from a Docker Compose port spec."""
+    spec = _strip_matching_quotes(port_spec).strip()
+    if "/" in spec:
+        spec = spec.split("/", 1)[0]
+    if spec.startswith("["):
+        end = spec.find("]")
+        if end != -1:
+            spec = spec[end + 1 :].lstrip(":")
+    parts = spec.split(":")
+    target = parts[-1].strip()
+    if "-" in target:
+        target = target.split("-", 1)[0].strip()
+    return int(target) if target.isdigit() else None
+
+
 def is_public_bind(port_spec: str) -> bool:
-    spec = _strip_matching_quotes(port_spec)
-    if spec.startswith("localhost:"):
+    spec = _strip_matching_quotes(port_spec).strip()
+    if spec.lower().startswith("localhost:"):
         return False
     if spec.startswith("["):
         end = spec.find("]")
@@ -290,11 +311,11 @@ def is_public_bind(port_spec: str) -> bool:
                 return True
     parts = spec.split(":")
     if len(parts) >= 3:
-        host = parts[0]
+        host = parts[0].strip()
         try:
             return not ipaddress.ip_address(host).is_loopback
         except ValueError:
-            return host != "localhost"
+            return host.lower() != "localhost"
     return True
 
 

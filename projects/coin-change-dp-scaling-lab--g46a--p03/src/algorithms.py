@@ -1,18 +1,21 @@
-"""Four Minimum Coin Change solvers: Iterative Top-Down Memo, Bottom-Up 1D DP, BFS Shortest-Path, Branch-and-Bound."""
+"""Four Minimum Coin Change solvers: Bottom-Up 1D DP, Iterative Top-Down Memo, BFS Shortest-Path, Branch-and-Bound."""
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from typing import Sequence
 
 
 def _validate(coins: Sequence[int], amount: int) -> list[int]:
-    if amount < 0:
-        raise ValueError("amount must be >= 0")
-    uniq = sorted({c for c in coins if c > 0})
-    if not uniq:
-        raise ValueError("coins must contain at least one positive denomination")
-    return uniq
+    if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+        raise ValueError("amount must be a non-negative integer")
+    if not coins:
+        raise ValueError("coins must be non-empty")
+    for c in coins:
+        if isinstance(c, bool) or not isinstance(c, int) or c <= 0:
+            raise ValueError("all coin denominations must be positive integers")
+    return sorted(set(coins))
 
 
 def coin_change_bottom_up(coins: Sequence[int], amount: int) -> int:
@@ -31,12 +34,15 @@ def coin_change_bottom_up(coins: Sequence[int], amount: int) -> int:
 
 
 def coin_change_top_down_memo(coins: Sequence[int], amount: int) -> int:
-    """Explicit-stack iterative memoized solver (no RecursionError for large amount)."""
+    """Explicit-stack iterative memoized solver with O(amount) stack deduplication."""
     uniq = _validate(coins, amount)
     if amount == 0:
         return 0
     inf = amount + 1
     memo: dict[int, int] = {0: 0}
+    scheduled = bytearray(amount + 1)
+    scheduled[0] = 1
+    scheduled[amount] = 1
     stack: list[tuple[int, bool]] = [(amount, False)]
     while stack:
         rem, expanded = stack.pop()
@@ -45,8 +51,10 @@ def coin_change_top_down_memo(coins: Sequence[int], amount: int) -> int:
         if not expanded:
             stack.append((rem, True))
             for c in uniq:
-                if rem >= c and (rem - c) not in memo:
-                    stack.append((rem - c, False))
+                nxt = rem - c
+                if nxt >= 0 and not scheduled[nxt]:
+                    scheduled[nxt] = 1
+                    stack.append((nxt, False))
         else:
             best = inf
             for c in uniq:
@@ -80,10 +88,12 @@ def coin_change_bfs(coins: Sequence[int], amount: int) -> int:
 
 
 def coin_change_branch_and_bound(coins: Sequence[int], amount: int) -> int:
-    """Descending-denomination DFS with floor-division lower-bound pruning."""
+    """Descending-denomination DFS with GCD pre-check and ceil(rem/c) lower-bound pruning."""
     uniq = sorted(_validate(coins, amount), reverse=True)
     if amount == 0:
         return 0
+    if amount % math.gcd(*uniq) != 0:
+        return -1
     best = amount + 1
 
     def dfs(idx: int, rem: int, used: int) -> None:
@@ -95,10 +105,9 @@ def coin_change_branch_and_bound(coins: Sequence[int], amount: int) -> int:
         if idx == len(uniq):
             return
         c = uniq[idx]
-        max_k = rem // c
-        # Lower bound: even using largest remaining coin exclusively needs ceil(rem / c) coins
         if used + (rem + c - 1) // c >= best:
             return
+        max_k = rem // c
         for k in range(max_k, -1, -1):
             if used + k >= best:
                 continue

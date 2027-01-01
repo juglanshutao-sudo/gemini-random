@@ -1,34 +1,37 @@
+"""CLI entry point for fleetdm-auditor."""
+
+from __future__ import annotations
+
 import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Optional, Sequence
 
-try:
-    from src.engine import findings_to_json, to_sarif, should_fail
-    from src.rules import audit_directory
-except ImportError:
-    from engine import findings_to_json, to_sarif, should_fail
-    from rules import audit_directory
+from src.engine import findings_to_json, should_fail, to_sarif
+from src.rules import audit_directory
+
+TOOL_NAME = "fleetdm-auditor"
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="webmin-auditor", description="Offline security config auditor for Webmin (CVE-2026-156569 / CVE-2026-102337)")
-    ap.add_argument("target_dir", help="Directory containing Docker Compose / .env / config files")
-    ap.add_argument("--format", choices=["json", "sarif"], default="json")
-    ap.add_argument("--fail-on", choices=["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL", "NONE"], default="HIGH")
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog=TOOL_NAME, description="Offline FleetDM hardening & CVE-2026-130762 auditor")
+    ap.add_argument("target", help="Directory containing configuration files")
+    ap.add_argument("--format", choices=("text", "json", "sarif"), default="text")
+    ap.add_argument("--fail-on", choices=("CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE"), default="HIGH")
     args = ap.parse_args(argv)
-    target = Path(args.target_dir)
-    if not target.exists() or not target.is_dir():
-        print(f"Error: target directory not found: {target}", file=sys.stderr)
+    target = Path(args.target)
+    if not target.exists():
+        print(f"error: target does not exist: {target}", file=sys.stderr)
         return 1
     findings = audit_directory(target)
-    if args.format == "sarif":
-        print(json.dumps(to_sarif("webmin-auditor", findings), indent=2))
-    else:
+    if args.format == "json":
         print(findings_to_json(findings))
+    elif args.format == "sarif":
+        print(json.dumps(to_sarif(TOOL_NAME, findings), indent=2))
+    else:
+        print("\n".join(f"[{f.severity}] {f.rule_id} {f.file}:{f.line} - {f.message}" for f in findings) if findings else "OK: no security findings.")
     return 2 if should_fail(findings, args.fail_on) else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

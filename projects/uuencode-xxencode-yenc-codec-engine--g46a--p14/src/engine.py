@@ -1,12 +1,13 @@
-"""Zero-dependency POSIX UUencode, XXencode, and Usenet yEnc (with CRC32) binary-to-text codec engine."""
+"""Zero-Dependency POSIX UUencode, XXencode & Usenet yEnc (CRC32) Binary-to-Text Codec Engine."""
 
 from __future__ import annotations
 
+import re
 import zlib
+from typing import Tuple
 
 XX_ALPHABET = "+-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-XX_MAP = {ch: i for i, ch in enumerate(XX_ALPHABET)}
-YENC_CRITICAL = {0x00, 0x0A, 0x0D, 0x3D}
+XX_DECODE = {ch: i for i, ch in enumerate(XX_ALPHABET)}
 
 
 def _uu_char(v: int) -> str:
@@ -17,15 +18,13 @@ def _uu_val(ch: str) -> int:
     if ch == "`":
         return 0
     v = ord(ch) - 32
-    if not (0 <= v <= 63):
+    if not (0 <= v < 64):
         raise ValueError(f"Invalid UUencode character: {ch!r}")
     return v
 
 
-def uu_encode(data: bytes, filename: str = "data.bin", mode: str = "644") -> str:
-    if not isinstance(data, (bytes, bytearray)):
-        raise TypeError("data must be bytes or bytearray")
-    lines = [f"begin {mode} {filename}"]
+def uu_encode(data: bytes, filename: str = "data.bin", mode: int = 0o644) -> str:
+    lines = [f"begin {mode:o} {filename}"]
     for i in range(0, len(data), 45):
         chunk = data[i : i + 45]
         out = [_uu_char(len(chunk))]
@@ -33,49 +32,61 @@ def uu_encode(data: bytes, filename: str = "data.bin", mode: str = "644") -> str
             b0 = chunk[j]
             b1 = chunk[j + 1] if j + 1 < len(chunk) else 0
             b2 = chunk[j + 2] if j + 2 < len(chunk) else 0
-            out.append(_uu_char(b0 >> 2))
-            out.append(_uu_char(((b0 & 3) << 4) | (b1 >> 4)))
-            out.append(_uu_char(((b1 & 15) << 2) | (b2 >> 6)))
-            out.append(_uu_char(b2 & 63))
+            out.append(_uu_char((b0 >> 2) & 0x3F))
+            out.append(_uu_char(((b0 << 4) | (b1 >> 4)) & 0x3F))
+            out.append(_uu_char(((b1 << 2) | (b2 >> 6)) & 0x3F))
+            out.append(_uu_char(b2 & 0x3F))
         lines.append("".join(out))
     lines.append("`")
     lines.append("end")
     return "\n".join(lines) + "\n"
 
 
-def uu_decode(text: str) -> bytes:
-    if not isinstance(text, str):
-        raise TypeError("text must be str")
+def uu_decode(text: str) -> Tuple[str, bytes]:
+    lines = text.splitlines()
+    idx = 0
+    while idx < len(lines) and not lines[idx].startswith("begin "):
+        idx += 1
+    if idx >= len(lines):
+        raise ValueError("Missing UUencode 'begin' header")
+    parts = lines[idx].split(None, 2)
+    if len(parts) < 3:
+        raise ValueError("Malformed UUencode 'begin' header")
+    filename = parts[2]
+    idx += 1
     out = bytearray()
-    started = False
-    for raw in text.splitlines():
-        if not started:
-            if raw.startswith("begin "):
-                started = True
+    found_end = False
+    while idx < len(lines):
+        line = lines[idx]
+        idx += 1
+        if line == "end":
+            found_end = True
+            break
+        if not line:
             continue
-        if raw.strip() == "end":
-            return bytes(out)
-        if not raw:
-            continue
-        n = _uu_val(raw[0])
+        n = _uu_val(line[0])
+        if n > 45:
+            raise ValueError(f"UUencode line length exceeds 45: {n}")
         if n == 0:
             continue
-        body = raw[1:]
+        body = line[1:]
+        if len(body) % 4 != 0:
+            raise ValueError("Malformed UUencode line: body length not a multiple of 4")
         decoded = bytearray()
         for j in range(0, len(body), 4):
-            if j + 3 >= len(body):
-                break
-            c0, c1, c2, c3 = (_uu_val(body[j + k]) for k in range(4))
-            decoded.append(((c0 << 2) | (c1 >> 4)) & 0xFF)
-            decoded.append((((c1 & 15) << 4) | (c2 >> 2)) & 0xFF)
-            decoded.append((((c2 & 3) << 6) | c3) & 0xFF)
+            v0, v1, v2, v3 = (_uu_val(body[j + k]) for k in range(4))
+            decoded.append(((v0 << 2) | (v1 >> 4)) & 0xFF)
+            decoded.append(((v1 << 4) | (v2 >> 2)) & 0xFF)
+            decoded.append(((v2 << 6) | v3) & 0xFF)
+        if len(decoded) < n:
+            raise ValueError("Truncated UUencode data line")
         out.extend(decoded[:n])
-    raise ValueError("Missing 'end' terminator in UUencoded payload")
+    if not found_end:
+        raise ValueError("Missing UUencode 'end' trailer")
+    return filename, bytes(out)
 
 
 def xx_encode(data: bytes) -> str:
-    if not isinstance(data, (bytes, bytearray)):
-        raise TypeError("data must be bytes or bytearray")
     lines = []
     for i in range(0, len(data), 45):
         chunk = data[i : i + 45]
@@ -84,90 +95,117 @@ def xx_encode(data: bytes) -> str:
             b0 = chunk[j]
             b1 = chunk[j + 1] if j + 1 < len(chunk) else 0
             b2 = chunk[j + 2] if j + 2 < len(chunk) else 0
-            out.append(XX_ALPHABET[b0 >> 2])
-            out.append(XX_ALPHABET[((b0 & 3) << 4) | (b1 >> 4)])
-            out.append(XX_ALPHABET[((b1 & 15) << 2) | (b2 >> 6)])
-            out.append(XX_ALPHABET[b2 & 63])
+            out.append(XX_ALPHABET[(b0 >> 2) & 0x3F])
+            out.append(XX_ALPHABET[((b0 << 4) | (b1 >> 4)) & 0x3F])
+            out.append(XX_ALPHABET[((b1 << 2) | (b2 >> 6)) & 0x3F])
+            out.append(XX_ALPHABET[b2 & 0x3F])
         lines.append("".join(out))
-    return "\n".join(lines)
+    lines.append("+")
+    return "\n".join(lines) + "\n"
 
 
 def xx_decode(text: str) -> bytes:
-    if not isinstance(text, str):
-        raise TypeError("text must be str")
     out = bytearray()
-    for raw in text.splitlines():
-        if not raw:
+    for line in text.splitlines():
+        if not line:
             continue
-        if raw[0] not in XX_MAP:
-            raise ValueError(f"Invalid XXencode length char: {raw[0]!r}")
-        n = XX_MAP[raw[0]]
-        body = raw[1:]
+        if line[0] not in XX_DECODE:
+            raise ValueError(f"Invalid XXencode length char: {line[0]!r}")
+        n = XX_DECODE[line[0]]
+        if n > 45:
+            raise ValueError(f"XXencode line length exceeds 45: {n}")
+        if n == 0:
+            break
+        body = line[1:]
+        if len(body) % 4 != 0:
+            raise ValueError("Malformed XXencode line: body length not a multiple of 4")
         decoded = bytearray()
         for j in range(0, len(body), 4):
-            if j + 3 >= len(body):
-                break
-            vals = []
-            for k in range(4):
-                ch = body[j + k]
-                if ch not in XX_MAP:
-                    raise ValueError(f"Invalid XXencode char: {ch!r}")
-                vals.append(XX_MAP[ch])
-            c0, c1, c2, c3 = vals
-            decoded.append(((c0 << 2) | (c1 >> 4)) & 0xFF)
-            decoded.append((((c1 & 15) << 4) | (c2 >> 2)) & 0xFF)
-            decoded.append((((c2 & 3) << 6) | c3) & 0xFF)
+            try:
+                v0, v1, v2, v3 = (XX_DECODE[body[j + k]] for k in range(4))
+            except KeyError as exc:
+                raise ValueError(f"Invalid XXencode char: {exc}") from exc
+            decoded.append(((v0 << 2) | (v1 >> 4)) & 0xFF)
+            decoded.append(((v1 << 4) | (v2 >> 2)) & 0xFF)
+            decoded.append(((v2 << 6) | v3) & 0xFF)
+        if len(decoded) < n:
+            raise ValueError("Truncated XXencode data line")
         out.extend(decoded[:n])
     return bytes(out)
 
 
-def yenc_encode(data: bytes, name: str = "data.bin", line_len: int = 128) -> bytes:
-    if not isinstance(data, (bytes, bytearray)):
-        raise TypeError("data must be bytes or bytearray")
+def yenc_encode(data: bytes, filename: str = "data.bin", line_len: int = 128) -> bytes:
+    if isinstance(line_len, bool) or not isinstance(line_len, int) or line_len < 1:
+        raise ValueError("line_len must be an integer >= 1")
     crc = zlib.crc32(data) & 0xFFFFFFFF
-    out = bytearray(f"=ybegin line={line_len} size={len(data)} name={name}\r\n".encode("ascii"))
+    header = f"=ybegin line={line_len} size={len(data)} name={filename}\r\n".encode("ascii")
+    body = bytearray()
     col = 0
     for b in data:
-        v = (b + 42) & 0xFF
-        if v in YENC_CRITICAL or (col == 0 and v == 0x2E):
-            out.append(0x3D)
-            out.append((v + 64) & 0xFF)
+        enc = (b + 42) & 0xFF
+        if enc in (0x00, 0x0A, 0x0D, 0x3D) or (col == 0 and enc == 0x2E):
+            body.append(0x3D)
+            body.append((enc + 64) & 0xFF)
             col += 2
         else:
-            out.append(v)
+            body.append(enc)
             col += 1
         if col >= line_len:
-            out.extend(b"\r\n")
+            body.extend(b"\r\n")
             col = 0
     if col > 0:
-        out.extend(b"\r\n")
-    out.extend(f"=yend size={len(data)} crc32={crc:08x}\r\n".encode("ascii"))
-    return bytes(out)
+        body.extend(b"\r\n")
+    trailer = f"=yend size={len(data)} crc32={crc:08x}\r\n".encode("ascii")
+    return header + bytes(body) + trailer
 
 
-def yenc_decode(payload: bytes) -> bytes:
-    if not isinstance(payload, (bytes, bytearray)):
-        raise TypeError("payload must be bytes or bytearray")
-    lines = payload.splitlines()
-    if not lines or not lines[0].startswith(b"=ybegin ") or not lines[-1].startswith(b"=yend "):
-        raise ValueError("Invalid yEnc framing")
-    expected_crc = None
-    for tok in lines[-1].decode("ascii", errors="replace").split():
-        if tok.startswith("crc32="):
-            expected_crc = int(tok.split("=", 1)[1], 16)
+def yenc_decode(blob: bytes) -> Tuple[str, bytes]:
+    lines = blob.splitlines()
+    if not lines or not lines[0].startswith(b"=ybegin "):
+        raise ValueError("Missing =ybegin header")
+    hdr = lines[0].decode("ascii", errors="strict")
+    name_idx = hdr.find("name=")
+    filename = hdr[name_idx + 5 :].strip() if name_idx != -1 else "unknown"
+    begin_size_m = re.search(r"\bsize=(\d+)\b", hdr)
+    begin_size = int(begin_size_m.group(1)) if begin_size_m else None
+
     out = bytearray()
-    for line in lines[1:-1]:
+    expected_crc = None
+    end_size = None
+    found_end = False
+    for line in lines[1:]:
+        if line.startswith(b"=yend "):
+            found_end = True
+            tr = line.decode("ascii", errors="strict")
+            end_size_m = re.search(r"\bsize=(\d+)\b", tr)
+            if end_size_m:
+                end_size = int(end_size_m.group(1))
+            for tok in tr.split():
+                if tok.startswith("crc32="):
+                    val = tok[6:]
+                    if not re.fullmatch(r"[0-9a-fA-F]{1,8}", val):
+                        raise ValueError(f"Malformed yEnc crc32 field: {val!r}")
+                    expected_crc = int(val, 16)
+            break
         i = 0
         while i < len(line):
             b = line[i]
             if b == 0x3D:
                 if i + 1 >= len(line):
-                    raise ValueError("Dangling escape byte in yEnc stream")
+                    raise ValueError("Dangling yEnc escape byte '='")
                 b = (line[i + 1] - 64) & 0xFF
                 i += 2
             else:
                 i += 1
             out.append((b - 42) & 0xFF)
-    if expected_crc is not None and (zlib.crc32(out) & 0xFFFFFFFF) != expected_crc:
-        raise ValueError("yEnc CRC32 mismatch")
-    return bytes(out)
+    if not found_end:
+        raise ValueError("Missing =yend trailer")
+    if begin_size is not None and len(out) != begin_size:
+        raise ValueError(f"yEnc begin size mismatch: expected {begin_size}, got {len(out)}")
+    if end_size is not None and len(out) != end_size:
+        raise ValueError(f"yEnc end size mismatch: expected {end_size}, got {len(out)}")
+    if expected_crc is not None:
+        actual = zlib.crc32(out) & 0xFFFFFFFF
+        if actual != expected_crc:
+            raise ValueError(f"yEnc CRC32 mismatch: expected {expected_crc:08x}, got {actual:08x}")
+    return filename, bytes(out)

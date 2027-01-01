@@ -1,27 +1,38 @@
-"""64-bit Bitboard Othello / Reversi engine with mobility + corner-weighted Alpha-Beta search."""
+"""64-Bit Bitboard Othello / Reversi Engine with Mobility + Corner Alpha-Beta AI."""
 
 from __future__ import annotations
 
 from typing import List, Optional, Tuple
 
 FULL = (1 << 64) - 1
-NOT_A = 0xFEFEFEFEFEFEFEFE
-NOT_H = 0x7F7F7F7F7F7F7F7F
-CORNERS = (1 << 0) | (1 << 7) | (1 << 56) | (1 << 63)
+NOT_A_FILE = 0xFEFEFEFEFEFEFEFE
+NOT_H_FILE = 0x7F7F7F7F7F7F7F7F
+CORNERS = 0x8100000000000081
 
-INITIAL_BLACK = (1 << 28) | (1 << 35)
-INITIAL_WHITE = (1 << 27) | (1 << 36)
-
-DIRS = (
-    (1, NOT_A),
-    (-1, NOT_H),
+DIRS = [
+    (1, NOT_A_FILE),
+    (-1, NOT_H_FILE),
     (8, FULL),
     (-8, FULL),
-    (9, NOT_A),
-    (7, NOT_H),
-    (-7, NOT_A),
-    (-9, NOT_H),
-)
+    (9, NOT_A_FILE),
+    (7, NOT_H_FILE),
+    (-7, NOT_A_FILE),
+    (-9, NOT_H_FILE),
+]
+
+
+def _validate_boards(me: int, opp: int) -> None:
+    if not (0 <= me <= FULL and 0 <= opp <= FULL):
+        raise ValueError("Bitboards must fit within 64-bit unsigned range")
+    if (me & opp) != 0:
+        raise ValueError("Player and opponent bitboards must not overlap")
+
+
+def initial_boards() -> Tuple[int, int]:
+    """Return (black, white) standard Othello starting bitboards."""
+    black = (1 << (3 * 8 + 4)) | (1 << (4 * 8 + 3))
+    white = (1 << (3 * 8 + 3)) | (1 << (4 * 8 + 4))
+    return black, white
 
 
 def _shift(bb: int, d: int, mask: int) -> int:
@@ -31,6 +42,7 @@ def _shift(bb: int, d: int, mask: int) -> int:
 
 
 def legal_moves_mask(me: int, opp: int) -> int:
+    _validate_boards(me, opp)
     empty = FULL ^ (me | opp)
     moves = 0
     for d, mask in DIRS:
@@ -41,34 +53,22 @@ def legal_moves_mask(me: int, opp: int) -> int:
     return moves
 
 
-def mask_to_coords(mask: int) -> List[Tuple[int, int]]:
-    out = []
-    m = mask
-    while m:
-        lsb = m & -m
-        idx = lsb.bit_length() - 1
-        out.append((idx // 8, idx % 8))
-        m ^= lsb
-    return out
-
-
 def apply_move(me: int, opp: int, sq: int) -> Tuple[int, int]:
-    if isinstance(sq, bool) or not isinstance(sq, int) or not (0 <= sq < 64):
+    _validate_boards(me, opp)
+    if not (0 <= sq < 64):
         raise ValueError("Square index must be in 0..63")
     bit = 1 << sq
-    if (me | opp) & bit:
-        raise ValueError("Square already occupied")
+    if (bit & legal_moves_mask(me, opp)) == 0:
+        raise ValueError(f"Illegal move at square {sq}")
     flips = 0
     for d, mask in DIRS:
-        ray = 0
+        line = 0
         cur = _shift(bit, d, mask)
-        while cur and (cur & opp):
-            ray |= cur
+        while cur & opp:
+            line |= cur
             cur = _shift(cur, d, mask)
         if cur & me:
-            flips |= ray
-    if flips == 0:
-        raise ValueError("Illegal Othello move (flips 0 discs)")
+            flips |= line
     return me | bit | flips, opp ^ flips
 
 
@@ -77,50 +77,66 @@ def evaluate(me: int, opp: int) -> int:
     op_c = (opp & CORNERS).bit_count()
     my_m = legal_moves_mask(me, opp).bit_count()
     op_m = legal_moves_mask(opp, me).bit_count()
-    disc = me.bit_count() - opp.bit_count()
-    return 25 * (my_c - op_c) + 4 * (my_m - op_m) + disc
+    return 25 * (my_c - op_c) + 3 * (my_m - op_m) + (me.bit_count() - opp.bit_count())
 
 
-def best_move(me: int, opp: int, depth: int = 3) -> Optional[int]:
-    if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
-        raise ValueError("depth must be >= 1")
+def alphabeta(me: int, opp: int, depth: int, alpha: int, beta: int) -> int:
     moves = legal_moves_mask(me, opp)
+    if depth == 0:
+        return evaluate(me, opp)
     if moves == 0:
-        return None
-
-    def negamax(p1: int, p2: int, d: int, alpha: int, beta: int) -> int:
-        m = legal_moves_mask(p1, p2)
-        if d == 0:
-            return evaluate(p1, p2)
-        if m == 0:
-            if legal_moves_mask(p2, p1) == 0:
-                return (p1.bit_count() - p2.bit_count()) * 100
-            return -negamax(p2, p1, d - 1, -beta, -alpha)
-        best = -10**9
-        while m:
-            lsb = m & -m
-            sq = lsb.bit_length() - 1
-            m ^= lsb
-            nm, no = apply_move(p1, p2, sq)
-            val = -negamax(no, nm, d - 1, -beta, -alpha)
-            if val > best:
-                best = val
-            if val > alpha:
-                alpha = val
-            if alpha >= beta:
-                break
-        return best
-
-    best_sq = -1
-    best_val = -10**9
+        opp_moves = legal_moves_mask(opp, me)
+        if opp_moves == 0:
+            diff = me.bit_count() - opp.bit_count()
+            if diff > 0:
+                return 10000 + diff
+            if diff < 0:
+                return -10000 + diff
+            return 0
+        return -alphabeta(opp, me, depth - 1, -beta, -alpha)
+    best = -10**9
     m = moves
     while m:
         lsb = m & -m
         sq = lsb.bit_length() - 1
         m ^= lsb
-        nm, no = apply_move(me, opp, sq)
-        val = -negamax(no, nm, depth - 1, -10**9, 10**9)
-        if val > best_val:
-            best_val = val
+        n_me, n_opp = apply_move(me, opp, sq)
+        val = -alphabeta(n_opp, n_me, depth - 1, -beta, -alpha)
+        if val > best:
+            best = val
+        if val > alpha:
+            alpha = val
+        if alpha >= beta:
+            break
+    return best
+
+
+def best_move(me: int, opp: int, depth: int = 3) -> Optional[int]:
+    moves = legal_moves_mask(me, opp)
+    if moves == 0:
+        return None
+    best_sq = None
+    alpha = -10**9
+    beta = 10**9
+    m = moves
+    while m:
+        lsb = m & -m
+        sq = lsb.bit_length() - 1
+        m ^= lsb
+        n_me, n_opp = apply_move(me, opp, sq)
+        val = -alphabeta(n_opp, n_me, depth - 1, -beta, -alpha)
+        if val > alpha:
+            alpha = val
             best_sq = sq
     return best_sq
+
+
+def mask_to_coords(mask: int) -> List[Tuple[int, int]]:
+    out = []
+    m = mask
+    while m:
+        lsb = m & -m
+        sq = lsb.bit_length() - 1
+        m ^= lsb
+        out.append((sq // 8, sq % 8))
+    return out

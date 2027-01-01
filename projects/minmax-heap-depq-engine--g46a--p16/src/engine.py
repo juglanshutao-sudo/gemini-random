@@ -138,3 +138,16 @@ class MinMaxHeap(Generic[T]):
                     raise ValueError(f"Max-level invariant violated at {i} vs {c}")
                 stack.append(2 * c + 1)
                 stack.append(2 * c + 2)
+
+    def __bool__(self) -> bool:
+        return len(self) > 0
+
+    def replace_min(self, item: T) -> T:
+        old = self.pop_min()
+        self.push(item)
+        return old
+
+    def replace_max(self, item: T) -> T:
+        old = self.pop_max()
+        self.push(item)
+        return old

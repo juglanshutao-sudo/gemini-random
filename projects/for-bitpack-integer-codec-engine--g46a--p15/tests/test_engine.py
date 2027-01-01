@@ -5,27 +5,42 @@ from src.engine import (
     decode_for_block,
     encode_delta_zigzag_block,
     encode_for_block,
+    pack_fixed_width,
+    unpack_fixed_width,
     zigzag_decode,
     zigzag_encode,
 )
 
 
-class TestFORBitpack(unittest.TestCase):
-    def test_for_and_delta_compression_roundtrip(self) -> None:
-        ts = [1700000000 + i * 5 + (i % 3) for i in range(256)]
-        for_blob = encode_for_block(ts)
-        self.assertEqual(decode_for_block(for_blob), ts)
-        dz_blob = encode_delta_zigzag_block(ts)
-        self.assertEqual(decode_delta_zigzag_block(dz_blob), ts)
-        # Delta-ZigZag compresses 256 64-bit timestamps (2048 B raw) well below 200 bytes
-        self.assertLess(len(dz_blob), 200)
+class TestForBitpackCodec(unittest.TestCase):
+    def test_for_and_delta_zigzag_roundtrip_and_extremes(self) -> None:
+        cases = [
+            [],
+            [42],
+            [1000, 1000, 1000, 1000],
+            [-500, -499, -502, -495, -510],
+            [1700000000 + i * 5 + (i % 3) for i in range(64)],
+            [-(1 << 63), (1 << 63) - 1, 0, -1, 1],
+        ]
+        for arr in cases:
+            self.assertEqual(decode_for_block(encode_for_block(arr)), arr)
+            self.assertEqual(decode_delta_zigzag_block(encode_delta_zigzag_block(arr)), arr)
+        raw_bytes = 64 * 8
+        comp = encode_delta_zigzag_block([1700000000 + i * 5 for i in range(64)])
+        self.assertLess(len(comp), raw_bytes // 4)
 
-    def test_edge_cases(self) -> None:
-        self.assertEqual(decode_for_block(encode_for_block([])), [])
-        self.assertEqual(decode_for_block(encode_for_block([42, 42, 42])), [42, 42, 42])
-        self.assertEqual(decode_delta_zigzag_block(encode_delta_zigzag_block([-10, -15, 20, 20])), [-10, -15, 20, 20])
-        for x in (-1000, -1, 0, 1, 1000):
-            self.assertEqual(zigzag_decode(zigzag_encode(x)), x)
+    def test_validation_and_trailing_bytes(self) -> None:
+        for v in (-100000, -1, 0, 1, 100000):
+            self.assertEqual(zigzag_decode(zigzag_encode(v)), v)
+        with self.assertRaises(TypeError):
+            pack_fixed_width([True, False], 1)
+        with self.assertRaises(TypeError):
+            unpack_fixed_width(b"\xff", True, 1)  # type: ignore[arg-type]
+        with self.assertRaises(ValueError):
+            encode_for_block([1 << 64])
+        blob = encode_for_block([10, 20, 30])
+        with self.assertRaises(ValueError):
+            decode_for_block(blob + b"\xde\xad")
 
 
 if __name__ == "__main__":
