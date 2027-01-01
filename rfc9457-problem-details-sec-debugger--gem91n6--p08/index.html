@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 9457 HTTP Problem Details JSON 安全与规范离线调试器</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#f1f5f9; padding:24px; display:flex; justify-content:center; }
+  .app { max-width:920px; width:100%; background:#1e293b; border-radius:14px; padding:24px; }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  .sub { color:#94a3b8; font-size:.9rem; margin-bottom:14px; }
+  textarea { width:100%; height:180px; background:#020617; color:#e2e8f0; border:1px solid #334155; border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:.88rem; box-sizing:border-box; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
+  button { background:#334155; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:600; }
+  button:hover { background:#38bdf8; color:#0f172a; }
+  .out { background:#020617; border-radius:8px; padding:14px; border:1px solid #334155; }
+  .item { padding:8px 10px; border-left:4px solid #38bdf8; margin-bottom:8px; background:#0f172a; border-radius:4px; }
+  .CRITICAL { border-color:#ef4444; } .HIGH { border-color:#f97316; } .MEDIUM { border-color:#eab308; } .OK { border-color:#22c55e; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>RFC 9457 HTTP Problem Details JSON 安全与规范离线调试器</h1>
+  <div class="sub">离线校验 application/problem+json 结构合规性、URI 合法性、状态码范围、堆栈/SQL/凭据泄露与 XSS 注入风险。</div>
+  <textarea id="inp"></textarea>
+  <div class="bar">
+    <button onclick="loadSample('vuln')">载入泄露/不合规样例</button>
+    <button onclick="loadSample('safe')">载入合规安全样例</button>
+    <button onclick="runAudit()">运行离线审计</button>
+  </div>
+  <div id="out" class="out"></div>
+</div>
+<script>
+const SAMPLES = {
+  vuln: JSON.stringify({
+    type: "javascript:alert(1)",
+    title: "<script>alert(1)<\/script> Internal Error",
+    status: "500",
+    detail: "Traceback (most recent call last): File /app/db.py line 42: SQLSTATE[42000] password=admin123 Bearer eyJhbGciOiJIUzI1NiJ9.abc.def",
+    instance: "/orders/123?api_key=sk_live_secret999"
+  }, null, 2),
+  safe: JSON.stringify({
+    type: "https://api.example.com/probs/out-of-credit",
+    title: "You do not have enough credit.",
+    status: 403,
+    detail: "Your current balance is 30, but that costs 50.",
+    instance: "/account/12345/msgs/abc",
+    balance: 30,
+    accounts: ["/account/12345"]
+  }, null, 2)
+};
+
+function auditProblemJson(rawText, contentType = "application/problem+json") {
+  const findings = [];
+  const add = (id, severity, field, message) => findings.push({ id, severity, field, message });
+  if (!String(contentType).toLowerCase().includes("application/problem+json")) {
+    add("RFC9457-001", "MEDIUM", "Content-Type", "Header should use media type application/problem+json.");
+  }
+  let obj;
+  try {
+    obj = JSON.parse(rawText);
+  } catch (e) {
+    add("RFC9457-002", "CRITICAL", "$", "Invalid JSON syntax: " + e.message);
+    return { valid: false, score: 0, findings };
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    add("RFC9457-003", "CRITICAL", "$", "Root value must be a JSON object.");
+    return { valid: false, score: 0, findings };
+  }
+  // type validation (RFC 9457 §3.1.1)
+  if ("type" in obj) {
+    if (typeof obj.type !== "string") {
+      add("RFC9457-004", "HIGH", "type", "'type' must be a URI reference string.");
+    } else if (/^(javascript|data|vbscript):/i.test(obj.type.trim())) {
+      add("RFC9457-005", "CRITICAL", "type", "Dangerous executable URI scheme in 'type' member.");
+    } else if (obj.type !== "about:blank" && !/^(https?:\/\/|\/)/i.test(obj.type)) {
+      add("RFC9457-006", "MEDIUM", "type", "'type' should be 'about:blank' or an HTTP(S)/relative URI reference.");
+    }
+  }
+  // status validation (RFC 9457 §3.1.2)
+  if ("status" in obj) {
+    if (typeof obj.status !== "number" || !Number.isInteger(obj.status) || obj.status < 100 || obj.status > 599) {
+      add("RFC9457-007", "HIGH", "status", "'status' must be an integer HTTP status code between 100 and 599.");
+    }
+  }
+  // title / detail / instance string checks
+  for (const f of ["title", "detail", "instance"]) {
+    if (f in obj && typeof obj[f] !== "string") {
+      add("RFC9457-008", "HIGH", f, `'${f}' must be a JSON string.`);
+    }
+  }
+  // Security checks across all string fields
+  const allStrings = [];
+  (function walk(node, path) {
+    if (typeof node === "string") allStrings.push([path, node]);
+    else if (Array.isArray(node)) node.forEach((v, i) => walk(v, `${path}[${i}]`));
+    else if (node && typeof node === "object") Object.entries(node).forEach(([k, v]) => walk(v, path ? `${path}.${k}` : k));
+  })(obj, "");
+
+  const leakPatterns = [
+    ["RFC9457-SEC-01", "CRITICAL", /(Traceback \(most recent call last\)|at [A-Za-z0-9_$.]+\([^)]*:\d+\)|NullPointerException|File ["']?\/)/i, "Stack trace or internal file path leaked in error response."],
+    ["RFC9457-SEC-02", "CRITICAL", /(SQLSTATE\[|syntax error at or near|ORA-\d{5}|pg_catalog|SELECT .+ FROM )/i, "Database/SQL internal error details leaked."],
+    ["RFC9457-SEC-03", "CRITICAL", /(Bearer\s+[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+|password\s*[:=]\s*\S+|api[_-]?key\s*[:=]\s*\S+|sk_live_[A-Za-z0-9]+)/i, "Sensitive credential, token, or API key leaked."],
+    ["RFC9457-SEC-04", "HIGH", /(<script\b|onerror\s*=|onload\s*=|javascript:)/i, "Potential XSS/HTML injection payload present in problem detail."]
+  ];
+  for (const [path, val] of allStrings) {
+    for (const [id, sev, rx, msg] of leakPatterns) {
+      if (rx.test(val)) add(id, sev, path, msg);
+    }
+  }
+  const weights = { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3 };
+  const score = Math.max(0, 100 - findings.reduce((a, f) => a + (weights[f.severity] || 5), 0));
+  return { valid: findings.length === 0, score, findings };
+}
+
+function loadSample(k) {
+  document.getElementById("inp").value = SAMPLES[k];
+  runAudit();
+}
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function runAudit() {
+  const res = auditProblemJson(document.getElementById("inp").value);
+  const out = document.getElementById("out");
+  if (res.findings.length === 0) {
+    out.innerHTML = `<div class="item OK"><strong>评分 ${res.score}/100</strong> — 完全符合 RFC 9457 规范且未检出敏感信息泄露或 XSS 风险。</div>`;
+  } else {
+    out.innerHTML = `<div style="margin-bottom:10px;font-weight:700">安全与规范评分: ${res.score}/100（检出 ${res.findings.length} 项问题）</div>` +
+      res.findings.map(f => `<div class="item ${escHtml(f.severity)}"><strong>[${escHtml(f.severity)}] ${escHtml(f.id)} (${escHtml(f.field)})</strong>: ${escHtml(f.message)}</div>`).join("");
+  }
+}
+if (typeof document !== "undefined") loadSample("vuln");
+</script>
+</body>
+</html>

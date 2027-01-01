@@ -5,9 +5,9 @@
 - 项目说明书：[`Gemini_自主研发实验室_项目说明书_v1.md`](Gemini_自主研发实验室_项目说明书_v1.md)
 - 仓库规则：[`AGENTS.md`](AGENTS.md)
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
-- 当前批次账本：[`_lab/batches/20270101-gem-90m5/report.md`](_lab/batches/20270101-gem-90m5/report.md)
+- 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1440 / 1440，探索 360，真实需求 451）
+## 作品总览（已完成 1456 / 1456，探索 364，真实需求 456）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1451,3 +1451,19 @@
 | P14 | `Holmes 离散 Duffing 混沌映射与奇异吸引子动力系统实验室` | E (非线性动力系统与混沌) | 常规 | V3 | 已完成 | 1 | `duffing-map-holmes-chaos-lab--gem90m5--p14/` |
 | P15 | `PDQSort vs Introsort / Heapsort / Mergesort 退化模式排序对比实验室` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `pdqsort-vs-introsort-heapsort-mergesort-bench-lab--gem90m5--p15/` |
 | P16 | `双亲堆 (Beap / Bi-Parental Heap) 原地隐式优先队列与 O(√n) 精确检索发动机` | F (算法/数据结构引擎) | 常规 | V3 | 已完成 | 1 | `beap-bi-parental-heap-engine--gem90m5--p16/` |
+| P01 | `塞瓦摆线六次代数曲线 (Cycloid of Ceva) 极坐标与曲率交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `cycloid-of-ceva-sextic-studio--gem91n6--p01/` |
+| P02 | `施泰纳三尖瓣线 (Steiner Deltoid / Tricuspoid) 滚动圆与四次隐式方程交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `tricuspoid-steiner-deltoid-studio--gem91n6--p02/` |
+| P03 | `杀手数独 4×4 (Killer Sudoku) 虚线笼和逻辑谜题交互实验室` | B (交互式逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `killersudoku-4x4-cage-sum-puzzle-lab--gem91n6--p03/` |
+| P04 | `萤光折线 (Hotaru Beam 4×4) 射线折弯次数逻辑谜题实验室` | B (交互式逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `hotaru-beam-4x4-ray-turn-puzzle-lab--gem91n6--p04/` |
+| P05 | `SABnzbd `sabnzbd.ini` Usenet 下载器离线安全配置审计器` | C (零依赖安全审计与运维工具（真实需求证据）) | 需求 | V3 | 已完成 | 1 | `sabnzbd-ini-usenet-sec-auditor--gem91n6--p05/` |
+| P06 | `Bazarr `config.yaml` 字幕管理服务离线安全配置审计器` | C (零依赖安全审计与运维工具（真实需求证据）) | 需求 | V3 | 已完成 | 1 | `bazarr-yaml-subtitle-sec-auditor--gem91n6--p06/` |
+| P07 | `QuestDB `server.conf` 时序数据库离线安全配置审计器` | C (零依赖安全审计与运维工具（真实需求证据）) | 需求 | V3 | 已完成 | 1 | `questdb-conf-tsdb-sec-auditor--gem91n6--p07/` |
+| P08 | `RFC 9457 HTTP Problem Details 规范合规与敏感泄露安全调试器` | C (零依赖安全审计与运维工具（真实需求证据）) | 需求 | V3 | 已完成 | 1 | `rfc9457-problem-details-sec-debugger--gem91n6--p08/` |
+| P09 | `Sundarapandian-Pehlivan 2013 三维混沌吸引子与最大李雅普诺夫指数实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `sundarapandian-2013-chaos-lab--gem91n6--p09/` |
+| P10 | `Graylog `server.conf` SIEM 日志平台离线安全配置审计器` | C (零依赖安全审计与运维工具（真实需求证据）) | 需求 | V3 | 已完成 | 1 | `graylog-conf-siem-sec-auditor--gem91n6--p10/` |
+| P11 | `斐波那契编码 vs Elias Gamma / Delta / LEB128 Varint 压缩率与抗比特翻转对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `fibonacci-code-vs-elias-gamma-delta-varint-lab--gem91n6--p11/` |
+| P12 | `加权蓄水池抽样 A-ExpJ vs A-Res / A-Chao / Two-Pass 吞吐与随机数开销对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `weighted-reservoir-achao-vs-efraimidis-alias-lab--gem91n6--p12/` |
+| P13 | `树状数组 (Fenwick BIT) vs 迭代线段树 / 前缀和重建 / 朴素数组动态区间和对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `fenwick-bit-vs-segtree-prefixsum-naive-rmq-lab--gem91n6--p13/` |
+| P14 | `Qi 2005 三维立方交叉项混沌吸引子与最大李雅普诺夫指数交互实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `qi-3d-four-wing-chaos-lab--gem91n6--p14/` |
+| P15 | `BWT+MTF+RLE vs MTF+RLE / Raw RLE / LZ77-W255 跨语料无损压缩比对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `mtf-rle-vs-raw-rle-bwt-mtf-zlib-entropy-lab--gem91n6--p15/` |
+| P16 | `数据库页内槽位堆存储引擎 (PostgreSQL/InnoDB Slotted Page) 与原子页内紧缩实现` | E (核心数据结构与存储引擎内核) | 常规 | V3 | 已完成 | 1 | `slotted-page-heap-storage-engine--gem91n6--p16/` |
