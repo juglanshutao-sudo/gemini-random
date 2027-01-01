@@ -1,0 +1,77 @@
+"""Mailcow & SOGo offline hardening rules (CVE-2026-160795 actively exploited)."""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+try:
+    from src.engine import (
+        Finding, collect_config_files, parse_env_file, parse_compose_services,
+        parse_image_ref, is_mutable_tag, is_version_below, is_weak_secret, is_public_bind,
+    )
+except ImportError:
+    from engine import (
+        Finding, collect_config_files, parse_env_file, parse_compose_services,
+        parse_image_ref, is_mutable_tag, is_version_below, is_weak_secret, is_public_bind,
+    )
+
+
+def _F(rid: str, sev: str, msg: str, fp: str, ln: int, rem: str, cve: str | None = None) -> Finding:
+    return Finding(rule_id=rid, severity=sev, title=rid, message=msg, file=fp, line=ln, remediation=rem, cve=cve)
+
+def _read_extra_kv(target_dir: Path, names: Tuple[str, ...]) -> Dict[str, Tuple[str, int, str]]:
+    out: Dict[str, Tuple[str, int, str]] = {}
+    for p in sorted(target_dir.rglob("*")):
+        if p.is_file() and p.name in names:
+            for k, (v, ln) in parse_env_file(p).items():
+                out[k] = (v, ln, str(p))
+    return out
+
+MAILCOW_RE = re.compile(r"(20\d{2})-(\d{2})([a-z]?)", re.I)
+
+
+def _mailcow_lt_2026_12b(tag: str) -> bool:
+    m = MAILCOW_RE.search(tag)
+    if not m:
+        return False
+    yr, mo, suf = int(m.group(1)), int(m.group(2)), m.group(3).lower()
+    return (yr, mo) < (2026, 12) or ((yr, mo) == (2026, 12) and suf in ("", "a"))
+
+
+def audit_directory(target_dir: Path) -> List[Finding]:
+    findings: List[Finding] = []
+    compose_files, env_files = collect_config_files(target_dir)
+    env_map: Dict[str, Tuple[str, int, str]] = {}
+    for ef in env_files:
+        for k, (v, ln) in parse_env_file(ef).items():
+            env_map[k] = (v, ln, str(ef))
+    for k, tup in _read_extra_kv(target_dir, ("mailcow.conf",)).items():
+        env_map[k] = tup
+
+    skip_sogo = env_map.get("SKIP_SOGO", ("n", 0, ""))[0].lower() in ("y", "yes", "true", "1")
+
+    for cf in compose_files:
+        for svc in parse_compose_services(cf):
+            if svc.privileged:
+                findings.append(_F("DOCKER-PRIVILEGED", "CRITICAL", f"Service '{svc.name}' runs with privileged: true", str(cf), svc.privileged_line or svc.image_line, "Remove privileged: true."))
+            for port_spec, pln in svc.ports:
+                if is_public_bind(port_spec) and ":20000" in port_spec:
+                    findings.append(_F("SOGO-PORT-20000-EXPOSED", "CRITICAL", f"Service '{svc.name}' exposes SOGo port '{port_spec}' externally", str(cf), pln, "Bind SOGo port 20000 to 127.0.0.1 or internal Docker network."))
+            if not svc.image:
+                continue
+            tag, digest = parse_image_ref(svc.image)
+            low = svc.image.lower()
+            if digest:
+                continue
+            if "sogo" in low and not skip_sogo and is_version_below(tag, (5, 12, 15)):
+                findings.append(_F("SOGO-CVE-2026-160795", "CRITICAL", f"SOGo '{svc.image}' (< 5.12.15) is vulnerable to actively exploited CVE-2026-160795 unauthenticated file read", str(cf), svc.image_line, "Upgrade SOGo to >= 5.12.15 (mailcow >= 2026-12b) or set SKIP_SOGO=y, then rotate passwords."))
+            if "mailcow" in low and not skip_sogo and _mailcow_lt_2026_12b(tag):
+                findings.append(_F("MAILCOW-CVE-2026-160795", "CRITICAL", f"mailcow '{svc.image}' (< 2026-12b) with SOGo enabled is vulnerable to CVE-2026-160795", str(cf), svc.image_line, "Upgrade mailcow to 2026-12b+ and rotate exposed credentials."))
+
+    for key in ("DBPASS", "DBROOT", "API_KEY"):
+        if key in env_map:
+            v, ln, fp = env_map[key]
+            if is_weak_secret(v):
+                findings.append(_F("MAILCOW-WEAK-SECRET", "HIGH", f"Weak {key} detected in mailcow configuration", fp, ln, f"Replace {key} with a >= 24-character random secret."))
+    return findings
