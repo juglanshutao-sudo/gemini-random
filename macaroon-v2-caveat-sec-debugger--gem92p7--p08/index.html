@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Macaroon v2 Binary Caveat & Security Debugger</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--border:#30363d}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;padding:22px;display:flex;justify-content:center}
+  .wrap{max-width:980px;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  h1{font-size:1.15rem;color:var(--accent)}
+  h2{font-size:.95rem;color:var(--ink)}
+  .sub{font-size:.82rem;color:var(--muted);line-height:1.45}
+  textarea,input{width:100%;background:#090d13;color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:9px;font-family:ui-monospace,monospace;font-size:.82rem}
+  textarea{min-height:92px;resize:vertical}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);border-radius:7px;padding:7px 11px;font-size:.8rem;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#061224;font-weight:600}
+  .box{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:.78rem;white-space:pre-wrap;line-height:1.5}
+  .badge{display:inline-block;padding:2px 7px;border-radius:99px;font-size:.72rem;font-weight:700;margin-right:6px}
+  .CRITICAL,.HIGH{background:#3d1418;color:var(--bad)} .MEDIUM{background:#3b2d12;color:var(--warn)} .PASS{background:#12341c;color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Macaroon v2 Binary Caveat &amp; Security Debugger</h1>
+    <p class="sub">Parses libmacaroons V2 binary tokens (version byte <code>0x02</code>, varint field headers, location/identifier/caveats/signature) and audits attenuation, expiry, third-party caveats, and HMAC-SHA256 chain integrity.</p>
+    <div class="row">
+      <button id="sampleGood" class="primary">Load Hardened Sample</button>
+      <button id="sampleBad">Load Insecure Sample</button>
+      <button id="parseBtn">Parse &amp; Audit</button>
+    </div>
+    <label style="font-size:.8rem;color:var(--muted)">Base64URL / Base64 Macaroon v2 Token</label>
+    <textarea id="tokenIn"></textarea>
+    <label style="font-size:.8rem;color:var(--muted)">Optional Root Key (UTF-8) for Local WebCrypto HMAC-SHA256 Verification</label>
+    <input id="rootKey" placeholder="leave empty for structural & caveat audit only">
+    <div class="box" id="parsedOut">Ready.</div>
+  </div>
+  <div class="card">
+    <h2>Security Audit Findings</h2>
+    <div id="auditOut" class="box">Load a sample or paste a Macaroon v2 token.</div>
+    <h2>V2 Wire Format Reference</h2>
+    <div class="box">0x02 [Location: 0x01 len bytes] [Identifier: 0x02 len bytes] 0x00
+  { [Caveat: (0x01 loc)? 0x02 cid (0x04 vid)? 0x00] }*
+0x00 [Signature: 0x06 0x20 32-byte-HMAC]</div>
+  </div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function encodeVarint(n) {
+  const out = [];
+  let v = n >>> 0;
+  while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+  out.push(v);
+  return out;
+}
+
+function encodeField(type, bytes) {
+  return [type, ...encodeVarint(bytes.length), ...bytes];
+}
+
+function strBytes(s) {
+  return Array.from(new TextEncoder().encode(s));
+}
+
+function buildSampleMacaroonV2(loc, id, caveats, sigHex) {
+  const bytes = [0x02];
+  if (loc) bytes.push(...encodeField(0x01, strBytes(loc)));
+  bytes.push(...encodeField(0x02, strBytes(id)));
+  bytes.push(0x00);
+  for (const c of caveats) {
+    if (c.loc) bytes.push(...encodeField(0x01, strBytes(c.loc)));
+    bytes.push(...encodeField(0x02, strBytes(c.cid)));
+    if (c.vid) bytes.push(...encodeField(0x04, strBytes(c.vid)));
+    bytes.push(0x00);
+  }
+  bytes.push(0x00);
+  const sig = [];
+  for (let i = 0; i < sigHex.length; i += 2) sig.push(parseInt(sigHex.slice(i, i + 2), 16));
+  bytes.push(...encodeField(0x06, sig));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64Url(str) {
+  const clean = str.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const pad = clean.length % 4 === 0 ? '' : '='.repeat(4 - (clean.length % 4));
+  const raw = atob(clean + pad);
+  const u8 = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+  return u8;
+}
+
+function parseMacaroonV2(b64) {
+  const buf = decodeBase64Url(b64);
+  let pos = 0;
+  function readVarint() {
+    let res = 0, shift = 0;
+    while (pos < buf.length) {
+      const b = buf[pos++];
+      res |= (b & 0x7f) << shift;
+      if ((b & 0x80) === 0) return res >>> 0;
+      shift += 7;
+      if (shift > 28) throw new Error('Varint overflow');
+    }
+    throw new Error('Unexpected EOF in varint');
+  }
+  function readSection() {
+    const fields = {};
+    while (pos < buf.length) {
+      const t = buf[pos++];
+      if (t === 0x00) return fields;
+      if (t in fields) throw new Error('Duplicate field tag 0x' + t.toString(16));
+      const len = readVarint();
+      if (pos + len > buf.length) throw new Error('Field length exceeds buffer');
+      fields[t] = buf.slice(pos, pos + len);
+      pos += len;
+    }
+    throw new Error('Unterminated section');
+  }
+  if (buf.length < 4 || buf[pos++] !== 0x02) throw new Error('Not a Macaroon v2 token (expected leading 0x02)');
+  const dec = new TextDecoder();
+  const header = readSection();
+  const location = header[0x01] ? dec.decode(header[0x01]) : '';
+  const identifier = header[0x02] ? dec.decode(header[0x02]) : '';
+  const caveats = [];
+  while (pos < buf.length && buf[pos] !== 0x00) {
+    const cf = readSection();
+    caveats.push({
+      location: cf[0x01] ? dec.decode(cf[0x01]) : '',
+      cid: cf[0x02] ? dec.decode(cf[0x02]) : '',
+      vidLen: cf[0x04] ? cf[0x04].length : 0,
+      thirdParty: Boolean(cf[0x04])
+    });
+  }
+  if (pos >= buf.length || buf[pos++] !== 0x00) throw new Error('Missing end-of-caveats marker');
+  if (pos >= buf.length) throw new Error('Missing signature field');
+  const sigType = buf[pos++];
+  if (sigType !== 0x06) throw new Error('Expected signature field 0x06');
+  const sigLen = readVarint();
+  if (pos + sigLen !== buf.length) throw new Error(`Signature length mismatch: expected ${sigLen} bytes to EOF, found ${buf.length - pos}`);
+  const sigBytes = buf.slice(pos, pos + sigLen);
+  const signatureHex = Array.from(sigBytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  return { version: 2, location, identifier, caveats, signatureLen: sigLen, signatureHex };
+}
+
+function auditMacaroon(parsed, nowMs = Date.now()) {
+  const findings = [];
+  const add = (id, sev, msg) => findings.push({ id, sev, msg });
+  if (!parsed.location) add('MAC-001', 'MEDIUM', 'Missing location hint; harder to scope target authority.');
+  else if (parsed.location.startsWith('http://')) add('MAC-002', 'HIGH', `Plaintext HTTP location hint (${parsed.location}).`);
+  if (!parsed.identifier || parsed.identifier.length < 8) add('MAC-003', 'HIGH', 'Empty or low-entropy root identifier.');
+  if (parsed.caveats.length === 0) add('MAC-004', 'CRITICAL', 'Unattenuated root macaroon (zero first-party caveats).');
+  const expiryCaveats = parsed.caveats.filter(c => /\b(time\s*<|exp\s*<=?|expires?\s*<)/i.test(c.cid));
+  if (expiryCaveats.length === 0) {
+    add('MAC-005', 'HIGH', 'No time-bound expiry caveat (e.g., time < 2027-01-02T00:00Z).');
+  } else {
+    for (const ec of expiryCaveats) {
+      const m = ec.cid.match(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)/);
+      if (m) {
+        const ts = Date.parse(m[1]);
+        if (Number.isFinite(ts) && ts <= nowMs) {
+          add('MAC-005', 'HIGH', `Expiry caveat timestamp is already in the past (${m[1]}).`);
+        }
+      }
+    }
+  }
+  const hasOpScope = parsed.caveats.some(c => /\b(op|action|scope|method|path)\s*=/i.test(c.cid));
+  if (!hasOpScope) add('MAC-006', 'MEDIUM', 'No operation/scope restriction caveat.');
+  for (const c of parsed.caveats) {
+    if (c.thirdParty && c.location.startsWith('http://')) add('MAC-007', 'HIGH', `Third-party caveat uses plaintext HTTP discharge location (${c.location}).`);
+    if (/=\s*\*/.test(c.cid) || /\b(admin|root)\b/i.test(c.cid)) add('MAC-008', 'HIGH', `Overly broad wildcard or privileged caveat detected: "${c.cid}".`);
+  }
+  if (parsed.signatureLen !== 32) add('MAC-009', 'CRITICAL', `Invalid HMAC-SHA256 signature length (${parsed.signatureLen} bytes; expected 32).`);
+  if (/^00+$/.test(parsed.signatureHex)) add('MAC-010', 'CRITICAL', 'All-zero forged/placeholder signature.');
+  return findings;
+}
+
+async function verifyHmacChain(parsed, rootKeyStr) {
+  if (!rootKeyStr || typeof crypto === 'undefined' || !crypto.subtle) return null;
+  const enc = new TextEncoder();
+  const hmac = async (keyBytes, msgBytes) => {
+    const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, msgBytes));
+  };
+  let sig = await hmac(enc.encode(rootKeyStr), enc.encode(parsed.identifier));
+  for (const c of parsed.caveats) {
+    if (c.thirdParty) return { status: 'SKIPPED', detail: 'Third-party caveat discharge macaroons not provided.' };
+    sig = await hmac(sig, enc.encode(c.cid));
+  }
+  const computedHex = Array.from(sig).map(b => b.toString(16).padStart(2, '0')).join('');
+  return { status: computedHex === parsed.signatureHex ? 'MATCH' : 'MISMATCH', computedHex };
+}
+
+const GOOD_SAMPLE = buildSampleMacaroonV2(
+  'https://api.vault.example.com',
+  'key-v2-9f8e7d6c5b4a',
+  [
+    { cid: 'op = read' },
+    { cid: 'path = /v1/records/42' },
+    { cid: 'time < 2028-01-02T00:00:00Z' }
+  ],
+  'a3f5c8e19b2d4706e1f8c4a9b3d5e7f123456789abcdef0123456789abcdef12'
+);
+
+const BAD_SAMPLE = buildSampleMacaroonV2(
+  'http://api.legacy.example.com',
+  'id1',
+  [],
+  '0000000000000000000000000000000000000000000000000000000000000000'
+);
+
+function renderFindings(auditOut, findings, hmacRes) {
+  const rows = [];
+  if (hmacRes) {
+    const cls = hmacRes.status === 'MATCH' ? 'PASS' : (hmacRes.status === 'SKIPPED' ? 'MEDIUM' : 'CRITICAL');
+    const msg = hmacRes.status === 'MATCH'
+      ? 'HMAC-SHA256 caveat chain matches supplied root key.'
+      : (hmacRes.status === 'SKIPPED' ? hmacRes.detail : `HMAC-SHA256 signature mismatch against root key (computed ${hmacRes.computedHex.slice(0, 16)}...).`);
+    rows.push(`<div><span class="badge ${escHtml(cls)}">HMAC-${escHtml(hmacRes.status)}</span>${escHtml(msg)}</div>`);
+  }
+  if (findings.length === 0) {
+    rows.push('<div><span class="badge PASS">PASS</span>No security issues found in Macaroon v2 structure &amp; caveats.</div>');
+  } else {
+    for (const f of findings) {
+      rows.push(`<div><span class="badge ${escHtml(f.sev)}">${escHtml(f.sev)}</span><b>${escHtml(f.id)}</b>: ${escHtml(f.msg)}</div>`);
+    }
+  }
+  auditOut.innerHTML = rows.join('\n');
+}
+
+function runAudit() {
+  const raw = document.getElementById('tokenIn').value.trim();
+  const rootKey = document.getElementById('rootKey').value;
+  const parsedOut = document.getElementById('parsedOut');
+  const auditOut = document.getElementById('auditOut');
+  try {
+    const p = parseMacaroonV2(raw);
+    parsedOut.textContent = JSON.stringify(p, null, 2);
+    const findings = auditMacaroon(p);
+    renderFindings(auditOut, findings, null);
+    if (rootKey) {
+      verifyHmacChain(p, rootKey).then(hmacRes => {
+        if (hmacRes) renderFindings(auditOut, findings, hmacRes);
+      }).catch(() => {});
+    }
+  } catch (err) {
+    parsedOut.textContent = 'Parse error: ' + err.message;
+    auditOut.textContent = 'Fix token encoding to run security audit.';
+  }
+}
+
+document.getElementById('sampleGood').addEventListener('click', () => { document.getElementById('tokenIn').value = GOOD_SAMPLE; runAudit(); });
+document.getElementById('sampleBad').addEventListener('click', () => { document.getElementById('tokenIn').value = BAD_SAMPLE; runAudit(); });
+document.getElementById('parseBtn').addEventListener('click', runAudit);
+document.getElementById('tokenIn').value = GOOD_SAMPLE;
+runAudit();
+</script>
+</body>
+</html>

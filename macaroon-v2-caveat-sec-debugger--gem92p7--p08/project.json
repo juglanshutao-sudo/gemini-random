@@ -1,0 +1,52 @@
+{
+  "slot": "P08",
+  "project_id": "macaroon-v2-caveat-sec-debugger--gem92p7--p08",
+  "batch_id": "20270101-gem-92p7",
+  "tag": "gem92p7",
+  "name": "Macaroon v2 二进制令牌解析与 Caveat 衰减安全调试器",
+  "category": "C",
+  "category_name": "工程安全审计与开发者工具",
+  "summary": "纯浏览器离线 Macaroon v2 二进制解析与 10 项安全规则审计器（MAC-001 至 MAC-010），支持严格 EOF 签名长度校验、重复字段标签拒绝、已过期时间戳检测、WebCrypto HMAC-SHA256 链校验与全量 HTML 转义防 XSS。",
+  "purpose": "纯浏览器离线 Macaroon v2 二进制解析与 10 项安全规则审计器（MAC-001 至 MAC-010），支持严格 EOF 签名长度校验、重复字段标签拒绝、已过期时间戳检测、WebCrypto HMAC-SHA256 链校验与全量 HTML 转义防 XSS。",
+  "entry": "index.html",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "A. Birgisson et al., Macaroons: Cookies with Contextual Caveats for Decentralized Authorization (NDSS 2014)",
+      "url": "https://research.google/pubs/macaroons-cookies-with-contextual-caveats-for-decentralized-authorization-in-the-cloud/"
+    },
+    {
+      "title": "libmacaroons — V2 Binary Serialization Format Specification",
+      "url": "https://github.com/rescrv/libmacaroons/blob/master/doc/format.txt"
+    },
+    {
+      "title": "Fly.io Engineering — Macaroons: Escalated Quickly (Production Token Architecture)",
+      "url": "https://fly.io/blog/macaroons-escalated-quickly/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成主题去重立项、真实参照调研与核心设计规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行源码、自测/求解器/多种子基准实验并产出初始图表与数据。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立子智能体评审，逐行核查算法保真度、安全边界与实验严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据独立评审（NEEDS_FIX）完成 6 项安全加固：新增 escHtml() 消除审计输出 XSS 注入、严格校验 pos+sigLen===buf.length 拒绝尾随/截断字节、readSection() 拒绝重复字段标签、修复 MAC-008 通配符/admin 正则、MAC-005 增加历史过期时间检测并接入 WebCrypto HMAC-SHA256 校验；Node VM 回归验证全项通过。"
+    }
+  ],
+  "updated_at": "2027-01-01T16:55:00+09:00",
+  "demand_evidence": "Fly.io、Lightning Network (LND) 与云权限系统广泛采用 libmacaroons v2 二进制令牌，运维与安全工程师在离线排障时常需解析 varint 字段结构、排查未衰减根令牌、过期 caveat 与通配权限风险。"
+}
