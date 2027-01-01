@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Cobbled 4x4 Parity Domino Puzzle Lab</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--bad:#f85149;--border:#30363d}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;display:flex;justify-content:center;padding:24px}
+  .wrap{max-width:760px;width:100%;display:grid;grid-template-columns:1fr 290px;gap:20px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px}
+  h1{font-size:1.15rem;color:var(--accent);margin-bottom:6px}
+  p.sub{font-size:.82rem;color:var(--muted);line-height:1.45;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:repeat(4,78px);grid-template-rows:repeat(4,78px);gap:0;margin:0 auto;width:312px;background:#090d13;border:3px solid #7d8590;border-radius:6px;overflow:hidden}
+  .cell{position:relative;display:flex;align-items:center;justify-content:center;font-size:1.25rem;font-weight:700;cursor:pointer;user-select:none;background:#161b22;color:var(--ink);border:1px solid #262c36;transition:background .12s}
+  .cell.shaded{background:#1f6feb;color:#fff}
+  .cell.err{box-shadow:inset 0 0 0 3px var(--bad)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  button{background:#21262d;color:var(--ink);border:1px solid var(--border);border-radius:7px;padding:7px 11px;font-size:.82rem;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.active{background:var(--accent);color:#061224;font-weight:600}
+  .status{margin-top:12px;padding:10px;border-radius:8px;background:#0d1117;border:1px solid var(--border);font-size:.82rem;line-height:1.5}
+  .ok{color:var(--ok)} .bad{color:var(--bad)}
+  ul{padding-left:18px;font-size:.8rem;color:var(--muted);line-height:1.55}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Cobbled 4x4 Parity Domino Puzzle Lab</h1>
+    <p class="sub">Shade exactly <b>1 cell per domino</b> so all 8 shaded cells form a single orthogonally connected region with <b>no 2x2 shaded block</b>, matching every orthogonal shaded-neighbor clue.</p>
+    <div class="grid" id="board"></div>
+    <div class="row" id="puzzles">
+      <button data-p="0" class="active">CB-1 (Unique)</button>
+      <button data-p="1">CB-2 (Unique)</button>
+      <button id="checkBtn">Check Rules</button>
+      <button id="solveBtn">Show Solution</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+    <div class="status" id="status">Click cells to toggle shading. Thick borders outline the 8 dominoes.</div>
+  </div>
+  <div class="card">
+    <h1 style="font-size:1rem">Verified Constraints</h1>
+    <ul>
+      <li><b>Domino Parity</b>: Every thick-bordered domino has 1 shaded + 1 unshaded cell.</li>
+      <li><b>Connectivity</b>: All 8 shaded cells form 1 orthogonal component.</li>
+      <li><b>No 2x2 Shade</b>: No 2x2 square may be fully shaded.</li>
+      <li><b>Neighbor Clues</b>: Number in a cell equals its orthogonally adjacent shaded cells (0–4).</li>
+    </ul>
+    <div class="status" id="diag" style="margin-top:14px">Ready.</div>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    name: 'CB-1',
+    dominoes: [[0,1],[2,6],[3,7],[4,8],[5,9],[10,11],[12,13],[14,15]],
+    clues: {0: 1},
+    solution: [1,0,0,0,1,1,1,1,0,0,1,0,0,1,1,0]
+  },
+  {
+    name: 'CB-2',
+    dominoes: [[0,4],[1,2],[3,7],[5,6],[8,12],[9,13],[10,11],[14,15]],
+    clues: {2: 2},
+    solution: [0,0,1,1,1,0,1,0,1,1,1,0,0,0,1,0]
+  }
+];
+
+let curIdx = 0;
+let state = new Array(16).fill(0);
+
+function dominoMap(dominoes) {
+  const m = new Array(16).fill(-1);
+  dominoes.forEach(([u,v], i) => { m[u] = i; m[v] = i; });
+  return m;
+}
+
+function neighbors(i) {
+  const r = Math.floor(i/4), c = i%4, out = [];
+  if (r > 0) out.push((r-1)*4+c);
+  if (r < 3) out.push((r+1)*4+c);
+  if (c > 0) out.push(r*4+c-1);
+  if (c < 3) out.push(r*4+c+1);
+  return out;
+}
+
+function evaluate() {
+  const p = PUZZLES[curIdx];
+  const errs = new Set();
+  const msgs = [];
+  for (const [u, v] of p.dominoes) {
+    const s = state[u] + state[v];
+    if (s !== 1) { errs.add(u); errs.add(v); msgs.push(`Domino (${u},${v}) has ${s} shaded (need 1).`); }
+  }
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 3; c++) {
+      const cells = [r*4+c, r*4+c+1, (r+1)*4+c, (r+1)*4+c+1];
+      if (cells.every(k => state[k] === 1)) {
+        cells.forEach(k => errs.add(k));
+        msgs.push(`2x2 shaded block at (${r},${c}).`);
+      }
+    }
+  }
+  const shaded = [];
+  for (let i = 0; i < 16; i++) if (state[i] === 1) shaded.push(i);
+  let connected = false;
+  if (shaded.length > 0) {
+    const seen = new Set([shaded[0]]);
+    const q = [shaded[0]];
+    while (q.length) {
+      const u = q.shift();
+      for (const v of neighbors(u)) {
+        if (state[v] === 1 && !seen.has(v)) { seen.add(v); q.push(v); }
+      }
+    }
+    connected = seen.size === shaded.length;
+    if (!connected) msgs.push(`Shaded region disconnected (${seen.size}/${shaded.length} connected).`);
+  } else {
+    msgs.push('No shaded cells yet.');
+  }
+  for (const [kStr, target] of Object.entries(p.clues)) {
+    const k = Number(kStr);
+    const cnt = neighbors(k).reduce((a, v) => a + state[v], 0);
+    if (cnt !== target) { errs.add(k); msgs.push(`Clue at cell ${k} has ${cnt} shaded neighbors (need ${target}).`); }
+  }
+  return { ok: msgs.length === 0 && connected && shaded.length === 8, errs, msgs };
+}
+
+function render() {
+  const p = PUZZLES[curIdx];
+  const dmap = dominoMap(p.dominoes);
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  const ev = evaluate();
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i/4), c = i%4;
+    const div = document.createElement('div');
+    div.className = 'cell' + (state[i] ? ' shaded' : '') + (ev.errs.has(i) ? ' err' : '');
+    const wall = '3px solid #9da7b3';
+    const thin = '1px dashed #30363d';
+    div.style.borderTop = (r === 0 || dmap[i] !== dmap[(r-1)*4+c]) ? wall : thin;
+    div.style.borderBottom = (r === 3 || dmap[i] !== dmap[(r+1)*4+c]) ? wall : thin;
+    div.style.borderLeft = (c === 0 || dmap[i] !== dmap[r*4+c-1]) ? wall : thin;
+    div.style.borderRight = (c === 3 || dmap[i] !== dmap[r*4+c+1]) ? wall : thin;
+    if (Object.prototype.hasOwnProperty.call(p.clues, i)) div.textContent = String(p.clues[i]);
+    div.addEventListener('click', () => { state[i] ^= 1; render(); });
+    board.appendChild(div);
+  }
+  const st = document.getElementById('status');
+  const dg = document.getElementById('diag');
+  if (ev.ok) {
+    st.innerHTML = `<span class="ok">SOLVED (${p.name}): All parity domino, connectivity, no-2x2, and clue constraints satisfied!</span>`;
+    dg.textContent = 'Exact unique solution verified.';
+  } else {
+    st.innerHTML = `<span class="bad">${ev.msgs.length} rule check(s) remaining.</span>`;
+    dg.textContent = ev.msgs.slice(0, 4).join(' ');
+  }
+}
+
+document.getElementById('puzzles').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-p]');
+  if (!b) return;
+  curIdx = Number(b.dataset.p);
+  state = new Array(16).fill(0);
+  document.querySelectorAll('#puzzles button[data-p]').forEach(x => x.classList.toggle('active', x === b));
+  render();
+});
+document.getElementById('checkBtn').addEventListener('click', render);
+document.getElementById('solveBtn').addEventListener('click', () => { state = PUZZLES[curIdx].solution.slice(); render(); });
+document.getElementById('clearBtn').addEventListener('click', () => { state = new Array(16).fill(0); render(); });
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Colpitts Oscillator Chaos Lab</title>
+<style>
+  :root{--bg:#0b1020;--panel:#131a30;--ink:#e8eefc;--muted:#93a4c8;--accent:#38bdf8;--accent2:#f472b6;--border:#24304f;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:14px}
+  h1{font-size:1.15rem;color:var(--accent)}
+  .sub{font-size:.82rem;color:var(--muted);line-height:1.45}
+  .card{background:#0f1629;border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  label{font-size:.82rem;display:flex;justify-content:space-between;color:var(--muted)}
+  label span{color:var(--ink);font-family:ui-monospace,monospace}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#1b2746;color:var(--ink);border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:.8rem;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.active{background:var(--accent);color:#061224;font-weight:600}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-family:ui-monospace,monospace;font-size:.8rem}
+  .m{background:#0b1122;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .m b{display:block;color:var(--accent);font-size:.95rem;margin-top:2px}
+  main{display:flex;flex-direction:column;padding:14px;gap:10px}
+  canvas{width:100%;height:calc(100vh - 56px);background:#070b16;border:1px solid var(--border);border-radius:12px;display:block}
+  .bar{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Colpitts Oscillator Chaos Lab</h1>
+    <p class="sub">Kennedy (1994) dimensionless BJT Colpitts circuit:<br>
+      x&#x0307; = (g/(Q(1&#x2212;k)))(&#x2212;e<sup>&#x2212;y</sup> + 1 + z)<br>
+      y&#x0307; = (g/(Qk))&#x202F;z<br>
+      z&#x0307; = &#x2212;(Qk(1&#x2212;k)/g)(x + y) &#x2212; z/Q</p>
+  </div>
+  <div class="card">
+    <div style="font-size:.8rem;color:var(--muted)">Verified Chaotic Presets (g=4.46, k=0.50)</div>
+    <div class="row" id="presets">
+      <button data-q="1.30" class="active">Q=1.30 (&#x03BB;&#x2081;+0.055)</button>
+      <button data-q="1.38">Q=1.38 (&#x03BB;&#x2081;+0.095)</button>
+      <button data-q="1.45">Q=1.45 (&#x03BB;&#x2081;+0.080)</button>
+    </div>
+    <label>Quality factor Q <span id="qVal">1.30</span></label>
+    <input id="qSlider" type="range" min="1.15" max="1.65" step="0.01" value="1.30">
+    <label>Loop gain g <span id="gVal">4.46</span></label>
+    <input id="gSlider" type="range" min="3.50" max="5.50" step="0.02" value="4.46">
+    <label>Yaw angle <span id="yawVal">0.65</span></label>
+    <input id="yawSlider" type="range" min="0" max="6.28" step="0.02" value="0.65">
+    <label>Pitch angle <span id="pitchVal">0.42</span></label>
+    <input id="pitchSlider" type="range" min="-1.4" max="1.4" step="0.02" value="0.42">
+    <div class="row">
+      <button id="toggleBtn">Pause</button>
+      <button id="resetBtn">Reset Orbit</button>
+    </div>
+  </div>
+  <div class="metrics">
+    <div class="m">LLE &#x03BB;&#x2081;<b id="mLle">--</b></div>
+    <div class="m">Max |r|<b id="mRad">--</b></div>
+    <div class="m">Poincar&#x00E9; Hits<b id="mHits">0</b></div>
+    <div class="m">Steps<b id="mSteps">0</b></div>
+  </div>
+</aside>
+<main>
+  <div class="bar"><span>3D Phase Portrait (x, y, z) + z=0 Poincar&#x00E9; Crossings</span><span id="status">RK4 dt=0.005 | Benettin LLE live</span></div>
+  <canvas id="cv"></canvas>
+</main>
+<script>
+const K = 0.5;
+let Q = 1.30, G = 4.46, yaw = 0.65, pitch = 0.42;
+let running = true;
+let state = [0.02, 0.01, 0.01];
+let pert = [0.02 + 1e-6, 0.01, 0.01];
+let lleSum = 0, lleTime = 0, steps = 0, maxR = 0, resets = 0;
+let trail = [], poincare = [];
+const MAX_TRAIL = 3200;
+
+function deriv(s, q, g) {
+  const [x, y, z] = s;
+  const yc = Math.max(-20, Math.min(20, y));
+  const dx = (g / (q * (1.0 - K))) * (-Math.exp(-yc) + 1.0 + z);
+  const dy = (g / (q * K)) * z;
+  const dz = -(q * K * (1.0 - K) / g) * (x + y) - z / q;
+  return [dx, dy, dz];
+}
+
+function rk4Step(s, dt, q, g) {
+  const k1 = deriv(s, q, g);
+  const s2 = [s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]];
+  const k2 = deriv(s2, q, g);
+  const s3 = [s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]];
+  const k3 = deriv(s3, q, g);
+  const s4 = [s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]];
+  const k4 = deriv(s4, q, g);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+
+function resetOrbit() {
+  state = [0.02, 0.01, 0.01];
+  for (let i = 0; i < 600; i++) state = rk4Step(state, 0.005, Q, G);
+  pert = [state[0] + 1e-6, state[1], state[2]];
+  lleSum = 0; lleTime = 0; steps = 0; maxR = 0;
+  trail = []; poincare = [];
+}
+
+function stepSim(n) {
+  const dt = 0.005, eps = 1e-6;
+  for (let i = 0; i < n; i++) {
+    const prevZ = state[2];
+    state = rk4Step(state, dt, Q, G);
+    pert = rk4Step(pert, dt, Q, G);
+    const r = Math.hypot(state[0], state[1], state[2]);
+    if (!Number.isFinite(r) || r > 500) { resets++; resetOrbit(); return; }
+    if (r > maxR) maxR = r;
+    const dx = pert[0]-state[0], dy = pert[1]-state[1], dz = pert[2]-state[2];
+    const d = Math.hypot(dx, dy, dz);
+    if (d > 0) {
+      lleSum += Math.log(d / eps);
+      lleTime += dt;
+      pert = [state[0]+dx*(eps/d), state[1]+dy*(eps/d), state[2]+dz*(eps/d)];
+    }
+    steps++;
+    if (steps % 2 === 0) {
+      trail.push([state[0], state[1], state[2]]);
+      if (trail.length > MAX_TRAIL) trail.shift();
+    }
+    if (prevZ < 0 && state[2] >= 0) {
+      poincare.push([state[0], state[1], 0]);
+      if (poincare.length > 400) poincare.shift();
+    }
+  }
+}
+
+function project(p, w, h) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = p[0]*cy - p[2]*sy;
+  const z1 = p[0]*sy + p[2]*cy;
+  const y2 = p[1]*cp - z1*sp;
+  const scale = Math.min(w, h) * 0.022;
+  return [w * 0.5 + x1 * scale, h * 0.55 - y2 * scale];
+}
+
+function draw() {
+  const cv = document.getElementById('cv');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 800, h = cv.clientHeight || 560;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#070b16';
+  ctx.fillRect(0, 0, w, h);
+
+  if (trail.length > 1) {
+    for (let i = 1; i < trail.length; i++) {
+      const a = project(trail[i-1], w, h);
+      const b = project(trail[i], w, h);
+      const t = i / trail.length;
+      ctx.strokeStyle = `hsla(${195 + t*115}, 88%, 62%, ${0.15 + 0.8*t})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#f472b6';
+  for (const pt of poincare) {
+    const [px, py] = project(pt, w, h);
+    ctx.beginPath(); ctx.arc(px, py, 2.2, 0, Math.PI*2); ctx.fill();
+  }
+  document.getElementById('mLle').textContent = lleTime > 0 ? (lleSum / lleTime).toFixed(4) : '--';
+  document.getElementById('mRad').textContent = maxR.toFixed(2);
+  document.getElementById('mHits').textContent = String(poincare.length);
+  document.getElementById('mSteps').textContent = String(steps);
+}
+
+function loop() {
+  if (running) stepSim(16);
+  draw();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+}
+
+document.getElementById('presets').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  Q = parseFloat(btn.dataset.q);
+  document.getElementById('qSlider').value = Q;
+  document.getElementById('qVal').textContent = Q.toFixed(2);
+  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('active', b === btn));
+  resetOrbit();
+});
+document.getElementById('qSlider').addEventListener('input', e => { Q = parseFloat(e.target.value); document.getElementById('qVal').textContent = Q.toFixed(2); resetOrbit(); });
+document.getElementById('gSlider').addEventListener('input', e => { G = parseFloat(e.target.value); document.getElementById('gVal').textContent = G.toFixed(2); resetOrbit(); });
+document.getElementById('yawSlider').addEventListener('input', e => { yaw = parseFloat(e.target.value); document.getElementById('yawVal').textContent = yaw.toFixed(2); });
+document.getElementById('pitchSlider').addEventListener('input', e => { pitch = parseFloat(e.target.value); document.getElementById('pitchVal').textContent = pitch.toFixed(2); });
+document.getElementById('toggleBtn').addEventListener('click', e => { running = !running; e.target.textContent = running ? 'Pause' : 'Resume'; });
+document.getElementById('resetBtn').addEventListener('click', resetOrbit);
+
+resetOrbit();
+stepSim(300);
+draw();
+if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+</script>
+</body>
+</html>

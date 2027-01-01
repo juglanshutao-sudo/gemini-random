@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1456 / 1456，探索 364，真实需求 456）
+## 作品总览（已完成 1472 / 1472，探索 368，真实需求 461）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1467,3 +1467,19 @@
 | P14 | `Qi 2005 三维立方交叉项混沌吸引子与最大李雅普诺夫指数交互实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `qi-3d-four-wing-chaos-lab--gem91n6--p14/` |
 | P15 | `BWT+MTF+RLE vs MTF+RLE / Raw RLE / LZ77-W255 跨语料无损压缩比对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `mtf-rle-vs-raw-rle-bwt-mtf-zlib-entropy-lab--gem91n6--p15/` |
 | P16 | `数据库页内槽位堆存储引擎 (PostgreSQL/InnoDB Slotted Page) 与原子页内紧缩实现` | E (核心数据结构与存储引擎内核) | 常规 | V3 | 已完成 | 1 | `slotted-page-heap-storage-engine--gem91n6--p16/` |
+| P01 | `扭曲爱德华兹椭圆曲线 (Twisted Edwards Curve) 群律与完备加法交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `edwards-twisted-elliptic-curve-studio--gem92p7--p01/` |
+| P02 | `库尔普四次代数曲线 (Kulp Quartic) 参数化与奇点渐近线交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `kulp-quartic-curve-studio--gem92p7--p02/` |
+| P03 | `Five Cells 4×4 聚格边界逻辑谜题与唯一解验证实验室` | B (逻辑谜题与组合求解器) | 常规 | V3 | 已完成 | 1 | `five-cells-4x4-polyomino-edge-puzzle-lab--gem92p7--p03/` |
+| P04 | `Cobbled 4×4 奇偶多米诺覆铺逻辑谜题与唯一解求解实验室` | B (逻辑谜题与组合求解器) | 常规 | V3 | 已完成 | 1 | `cobbled-4x4-parity-domino-puzzle-lab--gem92p7--p04/` |
+| P05 | `Dagster YAML/.env 数据编排管线离线安全配置审计器` | C (工程安全审计与开发者工具) | 需求 | V3 | 已完成 | 1 | `dagster-yaml-pipeline-sec-auditor--gem92p7--p05/` |
+| P06 | `Lightdash .env 开源 BI 平台离线安全配置审计器` | C (工程安全审计与开发者工具) | 需求 | V3 | 已完成 | 1 | `lightdash-env-bi-sec-auditor--gem92p7--p06/` |
+| P07 | `Teable .env 无代码数据库离线安全配置审计器` | C (工程安全审计与开发者工具) | 需求 | V3 | 已完成 | 1 | `teable-env-nocode-db-sec-auditor--gem92p7--p07/` |
+| P08 | `Macaroon v2 二进制令牌解析与 Caveat 衰减安全调试器` | C (工程安全审计与开发者工具) | 需求 | V3 | 已完成 | 1 | `macaroon-v2-caveat-sec-debugger--gem92p7--p08/` |
+| P09 | `Colpitts 振荡器混沌动力学与 Benettin 李雅普诺夫指数交互实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `colpitts-oscillator-chaos-lab--gem92p7--p09/` |
+| P10 | `Uptrace YAML OpenTelemetry APM 离线安全配置审计器` | C (工程安全审计与开发者工具) | 需求 | V3 | 已完成 | 1 | `uptrace-yaml-otel-sec-auditor--gem92p7--p10/` |
+| P11 | `Rendezvous (HRW) 哈希 vs 一致性哈希环 vs 取模哈希负载均衡与扰动对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `rendezvous-hrw-vs-consistent-ring-modulo-hash-lab--gem92p7--p11/` |
+| P12 | `Montgomery 约减 vs Barrett 约减 vs CPython 原生取模与 Shift-Add 模乘对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `montgomery-vs-barrett-native-modmul-lab--gem92p7--p12/` |
+| P13 | `Andrew 单调链 vs Graham 扫描 vs Jarvis 步进 vs Quickhull 二维凸包对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `andrew-monotone-vs-graham-scan-jarvis-march-hull-lab--gem92p7--p13/` |
+| P14 | `Duffing-Holmes 受迫双阱混沌振子与频闪庞加莱截面交互实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `duffing-holmes-forced-chaos-lab--gem92p7--p14/` |
+| P15 | `Balanced Winnow vs Perceptron / PA-I / Logistic SGD 稀疏与稠密在线学习对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `winnow-vs-perceptron-pa-online-sparse-lab--gem92p7--p15/` |
+| P16 | `双数组前缀树 (Double-Array Trie / Cedar) 紧凑内存前缀检索与冲突重定位引擎` | E (数据结构、算法与系统引擎) | 常规 | V3 | 已完成 | 1 | `double-array-trie-cedar-prefix-engine--gem92p7--p16/` |

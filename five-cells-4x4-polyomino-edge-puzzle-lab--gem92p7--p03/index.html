@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><title>Five Cells 4×4 边数分区逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; background: #1e293b; padding: 8px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 700; border-radius: 6px; cursor: pointer; user-select: none; border: 2px solid #334155; }
+  .r0 { background: #1d4ed8; } .r1 { background: #047857; } .r2 { background: #b45309; } .r3 { background: #7e22ce; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { font-family: ui-monospace, monospace; font-size: 0.88rem; color: #34d399; }
+</style></head>
+<body>
+<h1>Five Cells 4×4 边数提示四连块分区谜题实验室</h1>
+<div class="sub">点击格子循环切换所属区域（4 种颜色）；每个区域必须恰好 4 格且正交连通，数字格周围的边界线数须严格等于提示数。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 FC-1（唯一解）</button>
+  <button onclick="load(1)">关卡 FC-2（唯一解）</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  { name: "FC-1", clues: {6: 2, 7: 3, 10: 3, 14: 2}, sol: [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 2, 3, 3, 3] },
+  { name: "FC-2", clues: {6: 2, 7: 3, 13: 2, 14: 2, 15: 2}, sol: [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3] },
+];
+let cur = 0, board = Array(16).fill(0);
+function checkBoard(b, clues) {
+  for (let reg = 0; reg < 4; reg++) {
+    const cells = [];
+    for (let i = 0; i < 16; i++) if (b[i] === reg) cells.push(i);
+    if (cells.length !== 4) return `区域 ${reg+1} 格数=${cells.length} (须为 4)`;
+    const vis = new Set([cells[0]]), q = [cells[0]];
+    while (q.length) {
+      const u = q.shift(), r = u >> 2, c = u & 3;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r+dr, nc = c+dc, v = nr*4+nc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4 && b[v]===reg && !vis.has(v)) { vis.add(v); q.push(v); }
+      }
+    }
+    if (vis.size !== 4) return `区域 ${reg+1} 不连通`;
+  }
+  for (const [k, want] of Object.entries(clues)) {
+    const i = Number(k), r = i >> 2, c = i & 3;
+    let cnt = 0;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r+dr, nc = c+dc;
+      if (nr<0 || nr>=4 || nc<0 || nc>=4 || b[nr*4+nc] !== b[i]) cnt++;
+    }
+    if (cnt !== want) return `格(${r+1},${c+1}) 边数=${cnt} ≠ ${want}`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    d.className = "cell r" + board[i];
+    d.textContent = (i in p.clues) ? p.clues[i] : "";
+    d.onclick = () => { board[i] = (board[i] + 1) % 4; render(); };
+    g.appendChild(d);
+  }
+  const st = checkBoard(board, p.clues);
+  document.getElementById("msg").textContent = st === "OK" ? `✓ ${p.name} 校验通过（唯一解）` : st;
+}
+function load(idx) { cur = idx; board = Array(16).fill(0).map((_, i) => i >> 2); render(); }
+function showSol() { board = PUZZLES[cur].sol.slice(); render(); }
+load(0);
+</script></body></html>

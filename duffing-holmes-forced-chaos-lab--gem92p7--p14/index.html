@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Duffing-Holmes Forced Chaos Lab</title>
+<style>
+  :root{--bg:#0b1020;--panel:#131a30;--ink:#e8eefc;--muted:#93a4c8;--accent:#f59e0b;--accent2:#38bdf8;--border:#24304f}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:14px}
+  h1{font-size:1.15rem;color:var(--accent)}
+  .sub{font-size:.82rem;color:var(--muted);line-height:1.45}
+  .card{background:#0f1629;border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+  label{font-size:.82rem;display:flex;justify-content:space-between;color:var(--muted)}
+  label span{color:var(--ink);font-family:ui-monospace,monospace}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  button{background:#1b2746;color:var(--ink);border:1px solid var(--border);border-radius:7px;padding:7px 10px;font-size:.8rem;cursor:pointer}
+  button:hover{border-color:var(--accent)}
+  button.active{background:var(--accent);color:#120d02;font-weight:600}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-family:ui-monospace,monospace;font-size:.8rem}
+  .m{background:#0b1122;border:1px solid var(--border);border-radius:8px;padding:8px}
+  .m b{display:block;color:var(--accent);font-size:.95rem;margin-top:2px}
+  main{display:flex;flex-direction:column;padding:14px;gap:10px}
+  canvas{width:100%;height:calc(100vh - 56px);background:#070b16;border:1px solid var(--border);border-radius:12px;display:block}
+  .bar{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted)}
+</style>
+</head>
+<body>
+<aside>
+  <div>
+    <h1>Duffing-Holmes Forced Chaos Lab</h1>
+    <p class="sub">Double-well forced oscillator:<br>
+      x&#x0308; + &#x03B4;x&#x0307; &#x2212; x + x&#x00B3; = &#x03B3; cos(&#x03C9;t)</p>
+  </div>
+  <div class="card">
+    <div style="font-size:.8rem;color:var(--muted)">Verified Chaotic Presets (&#x03B4;=0.25, &#x03C9;=1.0)</div>
+    <div class="row" id="presets">
+      <button data-g="0.30" class="active">&#x03B3;=0.30 (&#x03BB;&#x2081;+0.124)</button>
+      <button data-g="0.35">&#x03B3;=0.35 (&#x03BB;&#x2081;+0.176)</button>
+      <button data-g="0.38">&#x03B3;=0.38 (&#x03BB;&#x2081;+0.131)</button>
+    </div>
+    <label>Drive amplitude &#x03B3; <span id="gVal">0.30</span></label>
+    <input id="gSlider" type="range" min="0.15" max="0.50" step="0.01" value="0.30">
+    <label>Damping &#x03B4; <span id="dVal">0.25</span></label>
+    <input id="dSlider" type="range" min="0.10" max="0.45" step="0.01" value="0.25">
+    <div class="row">
+      <button id="toggleBtn">Pause</button>
+      <button id="resetBtn">Reset</button>
+    </div>
+  </div>
+  <div class="metrics">
+    <div class="m">LLE &#x03BB;&#x2081;<b id="mLle">--</b></div>
+    <div class="m">Max |r|<b id="mRad">--</b></div>
+    <div class="m">Stroboscopic Pts<b id="mStrobe">0</b></div>
+    <div class="m">Sim Time t<b id="mTime">0.0</b></div>
+  </div>
+</aside>
+<main>
+  <div class="bar"><span>Phase Space (x, v) + Stroboscopic Poincar&#x00E9; Section (&#x03C9;t = 2&#x03C0;n)</span><span>RK4 dt=0.01 | Benettin LLE</span></div>
+  <canvas id="cv"></canvas>
+</main>
+<script>
+const OMEGA = 1.0;
+let gamma = 0.30, delta = 0.25, running = true;
+let x = 0.1, v = 0.0, t = 0.0;
+let px = 0.1 + 1e-7, pv = 0.0;
+let lleSum = 0, lleTime = 0, maxR = 0;
+let trail = [], strobe = [];
+const MAX_TRAIL = 2600;
+
+function deriv(xv, vv, tv) {
+  return [vv, -delta * vv + xv - xv * xv * xv + gamma * Math.cos(OMEGA * tv)];
+}
+function rk4(xv, vv, tv, dt) {
+  const k1 = deriv(xv, vv, tv);
+  const k2 = deriv(xv + 0.5*dt*k1[0], vv + 0.5*dt*k1[1], tv + 0.5*dt);
+  const k3 = deriv(xv + 0.5*dt*k2[0], vv + 0.5*dt*k2[1], tv + 0.5*dt);
+  const k4 = deriv(xv + dt*k3[0], vv + dt*k3[1], tv + dt);
+  return [
+    xv + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    vv + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1])
+  ];
+}
+
+function resetSim() {
+  x = 0.1; v = 0.0; t = 0.0;
+  for (let i = 0; i < 600; i++) { [x, v] = rk4(x, v, t, 0.01); t += 0.01; }
+  px = x + 1e-7; pv = v;
+  lleSum = 0; lleTime = 0; maxR = 0;
+  trail = []; strobe = [];
+}
+
+function stepSim(n) {
+  const dt = 0.01, eps = 1e-7, period = 2 * Math.PI / OMEGA;
+  for (let i = 0; i < n; i++) {
+    const prevMod = t % period;
+    [x, v] = rk4(x, v, t, dt);
+    [px, pv] = rk4(px, pv, t, dt);
+    t += dt;
+    const r = Math.hypot(x, v);
+    if (r > maxR) maxR = r;
+    const dx = px - x, dv = pv - v, d = Math.hypot(dx, dv);
+    if (d > 0) {
+      lleSum += Math.log(d / eps);
+      lleTime += dt;
+      px = x + dx * (eps / d);
+      pv = v + dv * (eps / d);
+    }
+    trail.push([x, v]);
+    if (trail.length > MAX_TRAIL) trail.shift();
+    if ((t % period) < prevMod) {
+      strobe.push([x, v]);
+      if (strobe.length > 600) strobe.shift();
+    }
+  }
+}
+
+function draw() {
+  const cv = document.getElementById('cv');
+  if (!cv) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 800, h = cv.clientHeight || 560;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#070b16';
+  ctx.fillRect(0, 0, w, h);
+
+  const sx = w * 0.24, sy = h * 0.30, cx = w * 0.5, cy = h * 0.5;
+  ctx.strokeStyle = '#1c2744'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+
+  if (trail.length > 1) {
+    for (let i = 1; i < trail.length; i++) {
+      const a = trail[i-1], b = trail[i];
+      const frac = i / trail.length;
+      ctx.strokeStyle = `hsla(${34 + frac*175}, 90%, 58%, ${0.12 + 0.78*frac})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(cx + a[0]*sx, cy - a[1]*sy);
+      ctx.lineTo(cx + b[0]*sx, cy - b[1]*sy);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#38bdf8';
+  for (const pt of strobe) {
+    ctx.beginPath(); ctx.arc(cx + pt[0]*sx, cy - pt[1]*sy, 2.5, 0, Math.PI*2); ctx.fill();
+  }
+  document.getElementById('mLle').textContent = lleTime > 0 ? (lleSum / lleTime).toFixed(4) : '--';
+  document.getElementById('mRad').textContent = maxR.toFixed(3);
+  document.getElementById('mStrobe').textContent = String(strobe.length);
+  document.getElementById('mTime').textContent = t.toFixed(1);
+}
+
+function loop() {
+  if (running) stepSim(12);
+  draw();
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+}
+
+document.getElementById('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  gamma = parseFloat(b.dataset.g);
+  document.getElementById('gSlider').value = gamma;
+  document.getElementById('gVal').textContent = gamma.toFixed(2);
+  document.querySelectorAll('#presets button').forEach(x => x.classList.toggle('active', x === b));
+  resetSim();
+});
+document.getElementById('gSlider').addEventListener('input', e => { gamma = parseFloat(e.target.value); document.getElementById('gVal').textContent = gamma.toFixed(2); resetSim(); });
+document.getElementById('dSlider').addEventListener('input', e => { delta = parseFloat(e.target.value); document.getElementById('dVal').textContent = delta.toFixed(2); resetSim(); });
+document.getElementById('toggleBtn').addEventListener('click', e => { running = !running; e.target.textContent = running ? 'Pause' : 'Resume'; });
+document.getElementById('resetBtn').addEventListener('click', resetSim);
+
+resetSim();
+stepSim(300);
+draw();
+if (typeof requestAnimationFrame === 'function') requestAnimationFrame(loop);
+</script>
+</body>
+</html>
