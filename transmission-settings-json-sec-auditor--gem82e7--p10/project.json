@@ -1,0 +1,47 @@
+{
+  "slot": "P10",
+  "project_id": "transmission-settings-json-sec-auditor--gem82e7--p10",
+  "batch_id": "20270101-gem-82e7",
+  "name": "Transmission Daemon settings.json 离线 RPC 安全审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "面向 Transmission BitTorrent 守护进程 settings.json 的离线安全审计工具（10 条规则 TRNS-001~010），核查 RPC 鉴权关闭、全网卡监听、IP 白名单通配符、DNS Rebinding（CVE-2018-5702 类）主机白名单防护、RPC 密码加盐哈希格式、加密传输、下载后脚本执行及不安全 umask。",
+  "entry": "audit_transmission.py",
+  "references": [
+    {
+      "title": "Transmission Official Documentation — Editing Configuration Files",
+      "url": "https://github.com/transmission/transmission/blob/main/docs/Editing-Configuration-Files.md"
+    },
+    {
+      "title": "Project Zero / CVE-2018-5702 — Transmission DNS Rebinding Advisory",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2018-5702"
+    },
+    {
+      "title": "Transmission GitHub Repository",
+      "url": "https://github.com/transmission/transmission"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 检出 TRNS-005 未拦截通配 rpc-host-whitelist、TRNS-007 仅校验 '{' 前缀易被伪造、缺少非法 JSON 与布尔类型防护 → V3 已升级为正则校验 Transmission 加盐 SHA-1 格式（{[0-9a-fA-F]{40}.{8,}）、拦截通配 host-whitelist、捕获 JSONDecodeError 并排除 bool 误判，对抗单测全通过。"
+    }
+  ],
+  "demand_evidence": "Transmission RPC 曾因默认缺乏 Host 白名单校验暴露 CVE-2018-5702 DNS Rebinding 远程命令执行风险，且大量 NAS/家庭服务器配置中存在明文密码与通配白名单。"
+}

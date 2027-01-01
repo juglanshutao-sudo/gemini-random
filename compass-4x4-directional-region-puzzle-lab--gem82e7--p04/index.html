@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compass 4×4 指南针四向区域划分谜题实验室</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:24px; }
+  .app { max-width:740px; width:100%; background:var(--card); border-radius:16px; padding:24px; box-shadow:0 12px 36px rgba(0,0,0,.4); }
+  h1 { margin:0 0 8px; font-size:1.4rem; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:.92rem; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; align-items:center; }
+  button, select { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:8px 14px; cursor:pointer; font-size:.9rem; }
+  .palette { display:flex; gap:8px; margin-bottom:14px; justify-content:center; }
+  .swatch { padding:6px 14px; border-radius:8px; cursor:pointer; font-weight:700; border:2px solid transparent; color:#0f172a; }
+  .swatch.active { border-color:#fff; transform:scale(1.05); }
+  .board { display:grid; grid-template-columns:repeat(4,86px); gap:6px; justify-content:center; margin:16px 0; }
+  .cell { width:86px; height:86px; border-radius:10px; border:2px solid #475569; position:relative; cursor:pointer; user-select:none; background:#0f172a; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .cell.locked { cursor:default; box-shadow:0 0 0 2px #f8fafc inset; }
+  .c-n { position:absolute; top:3px; left:50%; transform:translateX(-50%); font-size:.82rem; }
+  .c-s { position:absolute; bottom:3px; left:50%; transform:translateX(-50%); font-size:.82rem; }
+  .c-w { position:absolute; left:6px; top:50%; transform:translateY(-50%); font-size:.82rem; }
+  .c-e { position:absolute; right:6px; top:50%; transform:translateY(-50%); font-size:.82rem; }
+  .c-dot { font-size:.75rem; opacity:.8; }
+  .status { text-align:center; padding:10px; border-radius:10px; background:#0f172a; font-size:.93rem; margin-top:12px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Compass 4×4 指南针四向区域划分谜题实验室</h1>
+  <p class="sub">规则：将 4×4 网格划分为 4 个四连通区域，每区恰含 1 个指南针格。指南针格的上/下/右/左数字分别代表同区域内位于该格北(r&lt;cr)、南(r&gt;cr)、东(c&gt;cc)、西(c&lt;cc)的格子数（对角格同时计入对应行向与列向）。</p>
+  <div class="toolbar">
+    <select id="levelSel"></select>
+    <button id="btnReset">重置</button>
+    <button id="btnSolve">显示唯一解</button>
+  </div>
+  <div class="palette" id="palette"></div>
+  <div class="board" id="board"></div>
+  <div class="status" id="status">先选择区域画笔颜色，再点击非指南针格进行划分。</div>
+</div>
+<script>
+const COLORS = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6'];
+const PUZZLES = [
+  {
+    name: "Level 1 · Four Winds Quadrant",
+    compasses: [
+      {r:0, c:1, req:[0,2,0,3]},
+      {r:1, c:3, req:[2,1,0,1]},
+      {r:2, c:1, req:[2,2,1,1]},
+      {r:3, c:2, req:[1,0,1,0]}
+    ],
+    solution: [[0,0,1,1],[0,2,2,1],[0,2,3,1],[2,2,3,3]]
+  },
+  {
+    name: "Level 2 · Crosswind Spiral",
+    compasses: [
+      {r:0, c:0, req:[0,1,2,0]},
+      {r:1, c:2, req:[1,1,3,0]},
+      {r:2, c:1, req:[1,1,0,2]},
+      {r:3, c:3, req:[1,0,0,3]}
+    ],
+    solution: [[0,0,0,1],[0,2,1,1],[2,2,3,1],[2,3,3,3]]
+  }
+];
+
+function isConnected(cells) {
+  if (!cells.length) return false;
+  const set = new Set(cells.map(([r, c]) => `${r},${c}`));
+  const stack = [cells[0]];
+  const vis = new Set([`${cells[0][0]},${cells[0][1]}`]);
+  while (stack.length) {
+    const [r, c] = stack.pop();
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const k = `${r+dr},${c+dc}`;
+      if (set.has(k) && !vis.has(k)) { vis.add(k); stack.push([r+dr, c+dc]); }
+    }
+  }
+  return vis.size === set.size;
+}
+
+function verifyCompassGrid(grid, compasses) {
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (grid[r][c] < 0) return { ok:false, reason:'incomplete' };
+  for (let i = 0; i < compasses.length; i++) {
+    const {r:cr, c:cc, req} = compasses[i];
+    if (grid[cr][cc] !== i) return { ok:false, reason:'compass-owner' };
+    const cells = [];
+    let n=0, s=0, e=0, w=0;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      if (grid[r][c] === i) {
+        cells.push([r, c]);
+        if (r < cr) n++;
+        if (r > cr) s++;
+        if (c > cc) e++;
+        if (c < cc) w++;
+      }
+    }
+    if (n !== req[0] || s !== req[1] || e !== req[2] || w !== req[3]) return { ok:false, reason:`clue-mismatch-${i}` };
+    if (!isConnected(cells)) return { ok:false, reason:`disconnected-${i}` };
+  }
+  return { ok:true, reason:'solved' };
+}
+
+if (typeof document !== 'undefined') {
+  let cur = 0, brush = 0;
+  let grid = [];
+  const sel = document.getElementById('levelSel');
+  const pal = document.getElementById('palette');
+  const boardEl = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  PUZZLES.forEach((p, i) => {
+    const opt = document.createElement('option');
+    opt.value = i; opt.textContent = p.name;
+    sel.appendChild(opt);
+  });
+  function initGrid() {
+    grid = Array.from({length:4}, () => Array(4).fill(-1));
+    PUZZLES[cur].compasses.forEach((cp, idx) => { grid[cp.r][cp.c] = idx; });
+  }
+  function render() {
+    const p = PUZZLES[cur];
+    pal.innerHTML = '';
+    COLORS.forEach((col, i) => {
+      const b = document.createElement('div');
+      b.className = 'swatch' + (brush === i ? ' active' : '');
+      b.style.background = col;
+      b.textContent = `区域 ${i+1}`;
+      b.onclick = () => { brush = i; render(); };
+      pal.appendChild(b);
+    });
+    const compMap = {};
+    p.compasses.forEach((cp, idx) => { compMap[`${cp.r},${cp.c}`] = {cp, idx}; });
+    boardEl.innerHTML = '';
+    for (let r = 0; r < 4; r++) {
+      for (let c = 0; c < 4; c++) {
+        const key = `${r},${c}`;
+        const cell = document.createElement('div');
+        cell.className = 'cell' + (compMap[key] ? ' locked' : '');
+        const owner = grid[r][c];
+        if (owner >= 0) {
+          cell.style.background = COLORS[owner];
+          cell.style.color = '#0f172a';
+        }
+        if (compMap[key]) {
+          const [n, s, e, w] = compMap[key].cp.req;
+          cell.innerHTML = `<span class="c-n">${n}</span><span class="c-s">${s}</span><span class="c-e">${e}</span><span class="c-w">${w}</span><span class="c-dot">✦</span>`;
+        } else {
+          cell.onclick = () => { grid[r][c] = (grid[r][c] === brush ? -1 : brush); render(); };
+        }
+        boardEl.appendChild(cell);
+      }
+    }
+    const res = verifyCompassGrid(grid, p.compasses);
+    if (res.ok) statusEl.textContent = '✅ 完美！四个区域全部四连通且严格满足所有指南针方向计数。';
+    else if (res.reason === 'incomplete') statusEl.textContent = '进行中：请为所有 16 个格子分配所属指南针区域。';
+    else statusEl.textContent = `⚠️ 校验未通过 (${res.reason})，请调整区域划分或连通性。`;
+  }
+  sel.onchange = () => { cur = Number(sel.value); initGrid(); render(); };
+  document.getElementById('btnReset').onclick = () => { initGrid(); render(); };
+  document.getElementById('btnSolve').onclick = () => { grid = PUZZLES[cur].solution.map(r => r.slice()); render(); };
+  initGrid(); render();
+}
+</script>
+</body>
+</html>

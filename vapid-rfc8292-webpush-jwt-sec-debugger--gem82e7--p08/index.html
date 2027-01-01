@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Web Push VAPID (RFC 8292) Authorization 头与 ES256 JWT 离线安全调试器</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .app { max-width:960px; margin:0 auto; background:var(--card); border-radius:16px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; }
+  textarea { width:100%; min-height:92px; background:#020617; color:#e2e8f0; border:1px solid #475569; border-radius:10px; padding:10px; font-family:ui-monospace,monospace; font-size:.85rem; box-sizing:border-box; }
+  .row { display:flex; gap:10px; margin:12px 0; flex-wrap:wrap; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:8px 14px; cursor:pointer; font-size:.88rem; }
+  pre { background:#020617; border-radius:10px; padding:12px; overflow:auto; font-size:.83rem; border:1px solid #334155; }
+  .item { padding:8px 12px; border-radius:8px; margin:6px 0; font-size:.88rem; }
+  .PASS { background:rgba(34,197,94,.15); border-left:4px solid var(--ok); }
+  .WARN { background:rgba(245,158,11,.15); border-left:4px solid var(--warn); }
+  .FAIL { background:rgba(239,68,68,.15); border-left:4px solid var(--err); }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Web Push VAPID (RFC 8292) Authorization 头与 ES256 JWT 离线安全调试器</h1>
+  <p class="sub">严格按 RFC 8292 离线解析 <code>Authorization: vapid t=&lt;JWT&gt;, k=&lt;P-256 PubKey&gt;</code>，核验 Base64URL、ES256 头、<code>aud</code> 纯 HTTPS Origin、<code>exp</code> 24 小时上限、<code>sub</code> 联系 URI 与 65 字节非压缩 P-256 公钥（<code>0x04</code> 前缀）。</p>
+  <textarea id="hdrIn" placeholder="粘贴 Authorization: vapid t=..., k=..."></textarea>
+  <div class="row">
+    <button id="btnAudit">执行 RFC 8292 安全审计</button>
+    <button id="btnSampleOk">载入合规样例</button>
+    <button id="btnSampleBad">载入高危误配样例</button>
+  </div>
+  <div id="findings"></div>
+  <pre id="decoded">{}</pre>
+</div>
+<script>
+function base64UrlDecodeBytes(str) {
+  if (typeof str !== 'string' || !/^[A-Za-z0-9_-]+$/.test(str)) {
+    throw new Error('Invalid Base64URL characters or illegal padding');
+  }
+  const pad = (4 - (str.length % 4)) % 4;
+  const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(pad);
+  if (typeof Buffer !== 'undefined') {
+    return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToUtf8(bytes) {
+  if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return Buffer.from(bytes).toString('utf8');
+}
+
+function parseVapidHeader(rawHeader) {
+  const s = String(rawHeader || '').trim().replace(/^Authorization\s*:\s*/i, '');
+  const m = s.match(/^([A-Za-z0-9_-]+)\s+(.+)$/);
+  if (!m) return { ok: false, error: 'Missing Authorization scheme' };
+  const scheme = m[1];
+  const rest = m[2].trim();
+  const params = {};
+  for (const part of rest.split(',')) {
+    const kv = part.trim().match(/^([a-zA-Z0-9_-]+)\s*=\s*"?([^",\s]+)"?$/);
+    if (kv) params[kv[1]] = kv[2];
+  }
+  return { ok: true, scheme, params };
+}
+
+function auditVapidHeader(rawHeader, nowSec = Math.floor(Date.now() / 1000)) {
+  const checks = [];
+  const add = (id, status, msg) => checks.push({ id, status, msg });
+  const parsed = parseVapidHeader(rawHeader);
+  if (!parsed.ok) {
+    add('VAPID-000', 'FAIL', parsed.error);
+    return { valid: false, checks, decoded: null };
+  }
+  if (parsed.scheme.toLowerCase() === 'vapid') {
+    add('VAPID-001', 'PASS', 'Scheme is RFC 8292 standard "vapid".');
+  } else if (parsed.scheme.toLowerCase() === 'webpush') {
+    add('VAPID-001', 'WARN', 'Scheme uses deprecated draft "WebPush" instead of RFC 8292 "vapid".');
+  } else {
+    add('VAPID-001', 'FAIL', `Unexpected scheme "${parsed.scheme}" (expected "vapid").`);
+  }
+
+  const token = parsed.params.t;
+  const pubKeyB64 = parsed.params.k;
+  if (!token) add('VAPID-002', 'FAIL', 'Missing JWT parameter "t".');
+  if (!pubKeyB64) add('VAPID-003', 'FAIL', 'Missing public key parameter "k".');
+
+  let header = null, payload = null, keyLen = 0, keyPrefix = null;
+  if (token) {
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      add('VAPID-004', 'FAIL', `JWT must have 3 dot-separated segments, found ${parts.length}.`);
+    } else {
+      try {
+        header = JSON.parse(bytesToUtf8(base64UrlDecodeBytes(parts[0])));
+        payload = JSON.parse(bytesToUtf8(base64UrlDecodeBytes(parts[1])));
+        const sigBytes = base64UrlDecodeBytes(parts[2]);
+        if (header.alg !== 'ES256') {
+          add('VAPID-005', 'FAIL', `JWT alg is "${header.alg}", RFC 8292 requires "ES256".`);
+        } else {
+          add('VAPID-005', 'PASS', 'JWT alg is ES256.');
+        }
+        if (header.typ && header.typ !== 'JWT') {
+          add('VAPID-006', 'WARN', `JWT typ is "${header.typ}" (recommended "JWT").`);
+        } else {
+          add('VAPID-006', 'PASS', 'JWT typ is valid.');
+        }
+        if (sigBytes.length !== 64) {
+          add('VAPID-007', 'FAIL', `ES256 raw R||S signature must be 64 bytes, found ${sigBytes.length}.`);
+        } else {
+          add('VAPID-007', 'PASS', 'ES256 signature length is 64 bytes (raw R||S).');
+        }
+        // aud check: RFC 8292 §2.1 origin of push resource (bare https://host[:port], no userinfo/path/query/hash)
+        let audOk = false;
+        if (typeof payload.aud === 'string') {
+          try {
+            const u = new URL(payload.aud);
+            audOk = u.protocol === 'https:' && !u.username && !u.password && u.pathname === '/' && !u.search && !u.hash && payload.aud === u.origin;
+          } catch (_) { audOk = false; }
+        }
+        if (!audOk) {
+          add('VAPID-008', 'FAIL', `Invalid aud "${payload.aud}": must be a bare https:// origin without userinfo, trailing slash, path, query, or fragment.`);
+        } else {
+          add('VAPID-008', 'PASS', `aud origin valid (${payload.aud}).`);
+        }
+        // exp check: numeric, > now, <= now + 86400
+        if (typeof payload.exp !== 'number' || !Number.isInteger(payload.exp)) {
+          add('VAPID-009', 'FAIL', 'Missing or non-integer exp claim.');
+        } else if (payload.exp <= nowSec) {
+          add('VAPID-009', 'FAIL', `JWT is expired (exp=${payload.exp} <= now=${nowSec}).`);
+        } else if (payload.exp - nowSec > 86400) {
+          add('VAPID-009', 'FAIL', `exp exceeds RFC 8292 24-hour maximum (${payload.exp - nowSec}s > 86400s).`);
+        } else {
+          add('VAPID-009', 'PASS', `exp within 24h window (+${payload.exp - nowSec}s).`);
+        }
+        // sub check: mailto: or https://
+        if (typeof payload.sub !== 'string' || (!/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(payload.sub) && !/^https:\/\/[^\s]+$/i.test(payload.sub))) {
+          add('VAPID-010', 'FAIL', `Invalid sub "${payload.sub}": must be mailto: or https:// contact URI.`);
+        } else {
+          add('VAPID-010', 'PASS', `sub contact URI valid (${payload.sub}).`);
+        }
+      } catch (e) {
+        add('VAPID-004', 'FAIL', `JWT decode error: ${e.message}`);
+      }
+    }
+  }
+  if (pubKeyB64) {
+    try {
+      const kb = base64UrlDecodeBytes(pubKeyB64);
+      keyLen = kb.length;
+      keyPrefix = kb[0];
+      if (kb.length !== 65 || kb[0] !== 0x04) {
+        add('VAPID-011', 'FAIL', `Public key k must be 65-byte uncompressed P-256 point starting with 0x04 (got len=${kb.length}, prefix=0x${(kb[0]||0).toString(16)}).`);
+      } else {
+        add('VAPID-011', 'PASS', 'Public key k is a valid 65-byte uncompressed P-256 point (0x04 || X || Y).');
+      }
+    } catch (e) {
+      add('VAPID-011', 'FAIL', `Public key Base64URL decode error: ${e.message}`);
+    }
+  }
+  const hasFail = checks.some(c => c.status === 'FAIL');
+  return { valid: !hasFail, checks, decoded: { scheme: parsed.scheme, header, payload, keyLen, keyPrefix } };
+}
+
+function makeSample(bad, nowSec = Math.floor(Date.now() / 1000)) {
+  const b64u = (u8) => {
+    let s = typeof Buffer !== 'undefined' ? Buffer.from(u8).toString('base64') : btoa(String.fromCharCode(...u8));
+    return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+  const encJson = (obj) => b64u(new Uint8Array(typeof Buffer !== 'undefined' ? Buffer.from(JSON.stringify(obj), 'utf8') : new TextEncoder().encode(JSON.stringify(obj))));
+  const hdr = bad ? { typ: 'JWT', alg: 'none' } : { typ: 'JWT', alg: 'ES256' };
+  const pay = bad
+    ? { aud: 'http://push.example.com/send', exp: nowSec + 172800, sub: 'admin-local' }
+    : { aud: 'https://fcm.googleapis.com', exp: nowSec + 43200, sub: 'mailto:ops@example.com' };
+  const sig = new Uint8Array(bad ? 32 : 64).fill(0x2a);
+  const pub = new Uint8Array(bad ? 33 : 65).fill(0x11);
+  pub[0] = bad ? 0x02 : 0x04;
+  return `Authorization: ${bad ? 'WebPush' : 'vapid'} t=${encJson(hdr)}.${encJson(pay)}.${b64u(sig)}, k=${b64u(pub)}`;
+}
+
+if (typeof document !== 'undefined') {
+  const inp = document.getElementById('hdrIn');
+  const outF = document.getElementById('findings');
+  const outD = document.getElementById('decoded');
+  function run() {
+    const res = auditVapidHeader(inp.value);
+    const escHtml = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    outF.innerHTML = res.checks.map(c => `<div class="item ${escHtml(c.status)}"><strong>[${escHtml(c.status)}] ${escHtml(c.id)}</strong>: ${escHtml(c.msg)}</div>`).join('');
+    outD.textContent = JSON.stringify(res.decoded, null, 2);
+  }
+  document.getElementById('btnAudit').onclick = run;
+  document.getElementById('btnSampleOk').onclick = () => { inp.value = makeSample(false); run(); };
+  document.getElementById('btnSampleBad').onclick = () => { inp.value = makeSample(true); run(); };
+  inp.value = makeSample(false);
+  run();
+}
+</script>
+</body>
+</html>

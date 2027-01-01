@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hénon-Heiles (1964) 星系势能哈密顿混沌与 Poincaré 截面实验室</title>
+<style>
+  :root { --bg:#0b1120; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:1080px; margin:0 auto; background:var(--card); border-radius:16px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:1.38rem; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:.9rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:16px; }
+  label { font-size:.88rem; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  button, select, input { background:#0f172a; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:6px 12px; font-size:.88rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  canvas { width:100%; height:380px; background:#020617; border-radius:12px; border:1px solid #334155; }
+  .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px; }
+  .metric { background:#0f172a; border-radius:10px; padding:10px 12px; }
+  .metric .k { font-size:.78rem; color:var(--muted); }
+  .metric .v { font-size:1.05rem; font-weight:700; color:var(--accent); margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hénon-Heiles (1964) 星系势能哈密顿混沌与 Poincaré 截面实验室</h1>
+  <p class="sub">哈密顿量 H(x,y,pₓ,pᵧ) = ½(pₓ² + pᵧ² + x² + y²) + x²y − ⅓y³，采用四阶辛积分 (Yoshida 4th-order Symplectic) 演化轨道并记录 x=0, pₓ&gt;0 处的 Poincaré 截面。</p>
+  <div class="controls">
+    <label>能量 E:
+      <select id="ePreset">
+        <option value="0.0833333333">E = 1/12 (近可积 KAM 环面)</option>
+        <option value="0.125" selected>E = 1/8 (混合相空间)</option>
+        <option value="0.1666666667">E = 1/6 (临界逃逸能量 / 强混沌)</option>
+      </select>
+    </label>
+    <label>步长 dt: <input id="dtIn" type="number" step="0.005" value="0.02" min="0.005" max="0.05"></label>
+    <button id="btnRun">重新计算截面</button>
+  </div>
+  <div class="grid">
+    <div><canvas id="cvOrbit" width="500" height="380"></canvas></div>
+    <div><canvas id="cvPoincare" width="500" height="380"></canvas></div>
+  </div>
+  <div class="metrics">
+    <div class="metric"><div class="k">能量 E</div><div class="v" id="mE">-</div></div>
+    <div class="metric"><div class="k">最大能量漂移 max|ΔH|</div><div class="v" id="mDrift">-</div></div>
+    <div class="metric"><div class="k">Poincaré 截面交点数</div><div class="v" id="mPts">-</div></div>
+    <div class="metric"><div class="k">相空间态</div><div class="v" id="mRegime">-</div></div>
+  </div>
+</div>
+<script>
+const C_YOSHIDA_W1 = 1 / (2 - Math.cbrt(2));
+const C_YOSHIDA_W0 = -Math.cbrt(2) * C_YOSHIDA_W1;
+const Y_C = [C_YOSHIDA_W1 / 2, (C_YOSHIDA_W0 + C_YOSHIDA_W1) / 2, (C_YOSHIDA_W0 + C_YOSHIDA_W1) / 2, C_YOSHIDA_W1 / 2];
+const Y_D = [C_YOSHIDA_W1, C_YOSHIDA_W0, C_YOSHIDA_W1, 0];
+
+function hamiltonian(x, y, px, py) {
+  return 0.5 * (px * px + py * py + x * x + y * y) + x * x * y - (y * y * y) / 3;
+}
+
+function stepSymplectic4(s, dt) {
+  let [x, y, px, py] = s;
+  for (let i = 0; i < 4; i++) {
+    x += Y_C[i] * dt * px;
+    y += Y_C[i] * dt * py;
+    if (Y_D[i] !== 0) {
+      const fx = -(x + 2 * x * y);
+      const fy = -(y + x * x - y * y);
+      px += Y_D[i] * dt * fx;
+      py += Y_D[i] * dt * fy;
+    }
+  }
+  return [x, y, px, py];
+}
+
+function integrateOrbit(E, y0, py0, dt, steps) {
+  const pot = 0.5 * y0 * y0 - (y0 * y0 * y0) / 3;
+  const rem = 2 * (E - pot) - py0 * py0;
+  if (rem <= 0) return { orbit: [], section: [], maxDrift: 0 };
+  let s = [0, y0, Math.sqrt(rem), py0];
+  const H0 = hamiltonian(...s);
+  const orbit = [];
+  const section = [];
+  let maxDrift = 0;
+  for (let i = 0; i < steps; i++) {
+    const prev = s;
+    s = stepSymplectic4(s, dt);
+    if (s[0] * s[0] + s[1] * s[1] > 25 || !Number.isFinite(s[0])) break;
+    if (i % 4 === 0 && orbit.length < 1800) orbit.push([s[0], s[1]]);
+    if (prev[0] < 0 && s[0] >= 0 && s[2] > 0) {
+      const alpha = -prev[0] / (s[0] - prev[0]);
+      const ys = prev[1] + alpha * (s[1] - prev[1]);
+      const pys = prev[3] + alpha * (s[3] - prev[3]);
+      section.push([ys, pys]);
+    }
+    const drift = Math.abs(hamiltonian(...s) - H0);
+    if (drift > maxDrift) maxDrift = drift;
+  }
+  return { orbit, section, maxDrift };
+}
+
+if (typeof document !== 'undefined') {
+  const cvO = document.getElementById('cvOrbit'), ctxO = cvO.getContext('2d');
+  const cvP = document.getElementById('cvPoincare'), ctxP = cvP.getContext('2d');
+  const palette = ['#38bdf8', '#f59e0b', '#34d399', '#f472b6', '#a78bfa'];
+  function run() {
+    const E = parseFloat(document.getElementById('ePreset').value);
+    const dt = parseFloat(document.getElementById('dtIn').value) || 0.02;
+    ctxO.fillStyle = '#020617'; ctxO.fillRect(0, 0, cvO.width, cvO.height);
+    ctxP.fillStyle = '#020617'; ctxP.fillRect(0, 0, cvP.width, cvP.height);
+    const inits = [[-0.2, 0.0], [0.0, 0.0], [0.15, 0.1], [-0.1, 0.18], [0.25, -0.05]];
+    let globalDrift = 0, totalPts = 0;
+    inits.forEach(([y0, py0], idx) => {
+      const res = integrateOrbit(E, y0, py0, dt, 10000);
+      if (res.maxDrift > globalDrift) globalDrift = res.maxDrift;
+      totalPts += res.section.length;
+      if (idx === 1 && res.orbit.length) {
+        ctxO.strokeStyle = palette[idx]; ctxO.lineWidth = 1; ctxO.beginPath();
+        res.orbit.forEach(([x, y], j) => {
+          const px = cvO.width / 2 + x * 240;
+          const py = cvO.height / 2 - y * 240;
+          if (j === 0) ctxO.moveTo(px, py); else ctxO.lineTo(px, py);
+        });
+        ctxO.stroke();
+      }
+      ctxP.fillStyle = palette[idx];
+      res.section.forEach(([y, py]) => {
+        const px = cvP.width / 2 + y * 260;
+        const ppy = cvP.height / 2 - py * 260;
+        ctxP.fillRect(px, ppy, 2.2, 2.2);
+      });
+    });
+    document.getElementById('mE').textContent = E.toFixed(5);
+    document.getElementById('mDrift').textContent = globalDrift.toExponential(2);
+    document.getElementById('mPts').textContent = String(totalPts);
+    document.getElementById('mRegime').textContent = E < 0.1 ? '近可积 KAM' : (E < 0.15 ? '混合相空间' : '强混沌临界');
+  }
+  document.getElementById('btnRun').onclick = run;
+  document.getElementById('ePreset').onchange = run;
+  run();
+}
+</script>
+</body>
+</html>
