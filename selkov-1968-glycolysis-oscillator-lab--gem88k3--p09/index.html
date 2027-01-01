@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sel'kov (1968) Glycolysis Oscillator & Hopf Bifurcation Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:1040px; margin:0 auto; background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 16px 40px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; margin-bottom:14px; background:#0f172a; padding:12px; border-radius:10px; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.86rem; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.85rem; }
+  button:hover { background:#0284c7; border-color:#38bdf8; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  canvas { width:100%; height:340px; background:#020617; border-radius:10px; border:1px solid #334155; display:block; }
+  .metrics { margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+  .card { background:#0f172a; padding:10px 12px; border-radius:8px; border:1px solid #334155; font-size:.85rem; }
+  .card b { display:block; font-size:1.05rem; color:var(--accent); margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sel'kov (1968) 糖酵解振荡器与双 Hopf 分岔相平面实验室</h1>
+  <p class="sub">无量纲 ODE：<code>dx/dt = -x + a·y + x²·y</code>，<code>dy/dt = b - a·y - x²·y</code>。唯一不动点 <code>(x*, y*) = (b, b/(a+b²))</code>，Jacobian 迹 <code>tr(J) = -(b⁴ + (2a-1)b² + a(a+1)) / (a+b²)</code>。当 <code>tr(J) &gt; 0</code> 时系统发生超临界 Hopf 分岔产生稳定极限环（RK4 积分至 <code>T=160</code>，取末段 25% 测量稳态振幅）。</p>
+  <div class="presets">
+    <button onclick="setPreset(0.08, 0.30)">低通量稳定焦点 (b=0.30)</button>
+    <button onclick="setPreset(0.08, 0.60)">极限环振荡区 (b=0.60)</button>
+    <button onclick="setPreset(0.08, 0.90)">高通量稳定焦点 (b=0.90)</button>
+  </div>
+  <div class="controls">
+    <label>参数 a (基础转化率): <span id="valA">0.080</span><input id="slA" type="range" min="0.01" max="0.20" step="0.005" value="0.08" oninput="update()" /></label>
+    <label>参数 b (底物输入通量): <span id="valB">0.600</span><input id="slB" type="range" min="0.10" max="1.20" step="0.01" value="0.60" oninput="update()" /></label>
+    <label>初值 x₀ (ADP): <span id="valX0">0.50</span><input id="slX0" type="range" min="0.05" max="2.50" step="0.05" value="0.50" oninput="update()" /></label>
+    <label>初值 y₀ (F6P): <span id="valY0">1.50</span><input id="slY0" type="range" min="0.05" max="3.50" step="0.05" value="1.50" oninput="update()" /></label>
+  </div>
+  <div class="grid">
+    <canvas id="phaseCanvas" width="480" height="340"></canvas>
+    <canvas id="timeCanvas" width="480" height="340"></canvas>
+  </div>
+  <div class="metrics" id="metrics"></div>
+</div>
+<script>
+function selkovRHS(x, y, a, b) {
+  const x2y = x * x * y;
+  return [-x + a * y + x2y, b - a * y - x2y];
+}
+
+function rk4Integrate(a, b, x0, y0, dt = 0.02, steps = 8000) {
+  const traj = new Array(steps + 1);
+  let x = x0, y = y0;
+  traj[0] = [x, y];
+  for (let i = 1; i <= steps; i++) {
+    const [k1x, k1y] = selkovRHS(x, y, a, b);
+    const [k2x, k2y] = selkovRHS(x + 0.5 * dt * k1x, y + 0.5 * dt * k1y, a, b);
+    const [k3x, k3y] = selkovRHS(x + 0.5 * dt * k2x, y + 0.5 * dt * k2y, a, b);
+    const [k4x, k4y] = selkovRHS(x + dt * k3x, y + dt * k3y, a, b);
+    x += (dt / 6) * (k1x + 2 * k2x + 2 * k3x + k4x);
+    y += (dt / 6) * (k1y + 2 * k2y + 2 * k3y + k4y);
+    traj[i] = [x, y];
+  }
+  return traj;
+}
+
+function analyzeSelkov(a, b, traj) {
+  const xStar = b, yStar = b / (a + b * b);
+  const trJ = -(Math.pow(b, 4) + (2 * a - 1) * b * b + a * (a + 1)) / (a + b * b);
+  const detJ = a + b * b;
+  const tail = traj.slice(Math.floor(traj.length * 0.75));
+  let xMin = Infinity, xMax = -Infinity;
+  for (const [x] of tail) { if (x < xMin) xMin = x; if (x > xMax) xMax = x; }
+  const amp = xMax - xMin;
+  return { xStar, yStar, trJ, detJ, amp, regime: trJ > 0 ? "LIMIT_CYCLE" : "STABLE_FOCUS" };
+}
+
+function setPreset(a, b) {
+  document.getElementById("slA").value = a;
+  document.getElementById("slB").value = b;
+  update();
+}
+
+function update() {
+  const a = parseFloat(document.getElementById("slA").value);
+  const b = parseFloat(document.getElementById("slB").value);
+  const x0 = parseFloat(document.getElementById("slX0").value);
+  const y0 = parseFloat(document.getElementById("slY0").value);
+  document.getElementById("valA").textContent = a.toFixed(3);
+  document.getElementById("valB").textContent = b.toFixed(3);
+  document.getElementById("valX0").textContent = x0.toFixed(2);
+  document.getElementById("valY0").textContent = y0.toFixed(2);
+  const traj = rk4Integrate(a, b, x0, y0, 0.02, 8000);
+  const info = analyzeSelkov(a, b, traj);
+  drawPhase(a, b, traj, info);
+  drawTime(traj, 0.02);
+  document.getElementById("metrics").innerHTML = `
+    <div class="card">不动点 (x*, y*)<b>(${info.xStar.toFixed(3)}, ${info.yStar.toFixed(3)})</b></div>
+    <div class="card">Jacobian 迹 tr(J)<b>${info.trJ >= 0 ? "+" : ""}${info.trJ.toFixed(4)}</b></div>
+    <div class="card">行列式 det(J)<b>${info.detJ.toFixed(4)}</b></div>
+    <div class="card">稳态振幅 Δx<b>${info.amp.toFixed(4)}</b></div>
+    <div class="card">动力学相态<b>${info.regime === "LIMIT_CYCLE" ? "稳定极限环振荡" : "渐近稳定焦点"}</b></div>
+  `;
+}
+
+function drawPhase(a, b, traj, info) {
+  const cv = document.getElementById("phaseCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 38;
+  ctx.clearRect(0, 0, W, H);
+  const maxX = 3.2, maxY = 4.2;
+  const tx = x => pad + (x / maxX) * (W - pad - 14);
+  const ty = y => H - pad - (y / maxY) * (H - pad - 18);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, 14); ctx.lineTo(pad, H - pad); ctx.lineTo(W - 14, H - pad); ctx.stroke();
+  // Nullclines
+  ctx.strokeStyle = "#f97316"; ctx.setLineDash([5, 4]); ctx.beginPath();
+  for (let i = 0; i <= 160; i++) {
+    const x = (i / 160) * maxX; const y = x / (a + x * x);
+    if (i === 0) ctx.moveTo(tx(x), ty(y)); else ctx.lineTo(tx(x), ty(y));
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "#a855f7"; ctx.beginPath();
+  for (let i = 0; i <= 160; i++) {
+    const x = (i / 160) * maxX; const y = b / (a + x * x);
+    if (i === 0) ctx.moveTo(tx(x), ty(y)); else ctx.lineTo(tx(x), ty(y));
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+  // Trajectory (stride 2 for smooth canvas rendering)
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.7; ctx.beginPath();
+  for (let i = 0; i < traj.length; i += 2) {
+    const [x, y] = traj[i];
+    if (i === 0) ctx.moveTo(tx(x), ty(y)); else ctx.lineTo(tx(x), ty(y));
+  }
+  ctx.stroke();
+  // Fixed point
+  ctx.fillStyle = info.trJ > 0 ? "#ef4444" : "#22c55e";
+  ctx.beginPath(); ctx.arc(tx(info.xStar), ty(info.yStar), 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "12px system-ui";
+  ctx.fillText("相平面 (x=ADP, y=F6P)  橙虚:dx/dt=0  紫虚:dy/dt=0", pad + 6, 20);
+}
+
+function drawTime(traj, dt) {
+  const cv = document.getElementById("timeCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 38;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, 14); ctx.lineTo(pad, H - pad); ctx.lineTo(W - 14, H - pad); ctx.stroke();
+  const maxY = 4.2, N = traj.length;
+  const tx = i => pad + (i / (N - 1)) * (W - pad - 14);
+  const ty = v => H - pad - (v / maxY) * (H - pad - 18);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 0; i < N; i += 2) {
+    const [x] = traj[i];
+    if (i === 0) ctx.moveTo(tx(i), ty(x)); else ctx.lineTo(tx(i), ty(x));
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 0; i < N; i += 2) {
+    const [, y] = traj[i];
+    if (i === 0) ctx.moveTo(tx(i), ty(y)); else ctx.lineTo(tx(i), ty(y));
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "12px system-ui";
+  ctx.fillText(`时间演化 t ∈ [0, ${((N - 1) * dt).toFixed(0)}]   蓝: x(t)  绿: y(t)`, pad + 6, 20);
+}
+
+if (typeof document !== "undefined") update();
+if (typeof module !== "undefined") module.exports = { rk4Integrate, analyzeSelkov };
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "slot": "P06",
+  "project_id": "crowdsec-yaml-ids-sec-auditor--gem88k3--p06",
+  "batch_id": "20270101-gem-88k3",
+  "name": "CrowdSec 协作式入侵防御引擎 `config.yaml` 离线安全审计器",
+  "category": "C",
+  "category_name": "离线安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_crowdsec.py",
+  "summary": "面向 CrowdSec LAPI/Agent 部署的离线 YAML 安全审计器，内置 CS-001 至 CS-011 共 11 条规则（非回环/IPv6 通配符 LAPI 缺 TLS、mTLS CA/OU 缺失、Prometheus 指标公网暴露、数据库弱口令/SQLite WAL、检测服务关闭、CAPI/profiles 缺失、root 运行插件与全局 force_simulation）。自测全通过（10 项检出，加固样例 100 分）。",
+  "references": [
+    {
+      "title": "CrowdSec Official Documentation — Configuration Reference (config.yaml)",
+      "url": "https://docs.crowdsec.net/docs/configuration/crowdsec_configuration/"
+    },
+    {
+      "title": "CrowdSec Local API (LAPI) TLS & Mutual TLS Hardening Guide",
+      "url": "https://docs.crowdsec.net/docs/local_api/tls_auth/"
+    },
+    {
+      "title": "CIS Linux Benchmark & Network Intrusion Detection Hardening Practices",
+      "url": "https://www.cisecurity.org/cis-benchmarks"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成历史 1,392 个项目零重叠查重并在 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成可运行核心实现、自测验证脚本及探索项目 12 种子对照实验与图表生成。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读子智能体评审（代码正确性、安全性、实验方法学与图表视觉核验）。"
+    },
+    {
+      "stage": "V3",
+      "note": "修复独立安全评审发现的 CRITICAL 漏洞：重写主机解析函数，使 CS-001/CS-003 严格拦截 IPv6 通配符 [::]:8080 与所有非回环 IP（如 10.0.0.5:8080）；修复 config_paths: null 及非字典 YAML 崩溃问题；将 force_simulation 独立编号为 CS-011 并独立于 simulation_path 触发；补充 CLI 异常处理。"
+    }
+  ],
+  "official_verdict": null
+}

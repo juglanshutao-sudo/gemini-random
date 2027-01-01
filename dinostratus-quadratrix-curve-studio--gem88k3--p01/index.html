@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Quadratrix of Dinostratus 迪诺斯特拉图斯割圆曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Quadratrix of Dinostratus 迪诺斯特拉图斯割圆曲线工作室</h1>
+<div class="sub">参数方程：x(t) = (2a/π)·t·cot(t), y(t) = (2a/π)·t ⇔ 隐式方程 y = x·tan(πy / 2a)，极限交点 x(0) = 2a/π</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.7854)">经典 π/4</button>
+      <button onclick="setPreset(1.5, 1.0472)">三等分 π/3</button>
+      <button onclick="setPreset(1.2, 0.35)">近轴极限</button>
+    </div>
+    <div>
+      <label>半径参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针参数 t (rad) <span id="vt">0.79</span></label>
+      <input id="st" type="range" min="-1.42" max="1.42" step="0.01" value="0.79">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact parametric Quadratrix of Hippias / Dinostratus:
+// x(t) = (2a/pi) * t * cot(t), y(t) = (2a/pi) * t, with removable limit x(0) = 2a/pi
+function quadPt(t, a) {
+  const c = (2 * a) / Math.PI;
+  if (Math.abs(t) < 1e-7) {
+    return { x: c * (1 - (t * t) / 3 - (t ** 4) / 45), y: c * t };
+  }
+  return { x: c * t / Math.tan(t), y: c * t };
+}
+
+function implicitResidual(x, y, a) {
+  // Exact implicit identity: y * cos(pi*y / (2a)) - x * sin(pi*y / (2a)) = 0
+  const arg = (Math.PI * y) / (2 * a);
+  return y * Math.cos(arg) - x * Math.sin(arg);
+}
+
+// Analytical curvature via exact derivatives x'(t), x''(t), y'(t) = 2a/pi, y''(t) = 0
+function analyticalCurvature(t, a) {
+  const c = (2 * a) / Math.PI;
+  if (Math.abs(t) < 1e-4) {
+    // Near t=0: x(t) = c*(1 - t^2/3), x'(0)=0, x''(0) = -2c/3, y'(0)=c => kappa(0) = |x''y'|/|y'|^3 = 2/(3c) = pi/(3a)
+    return Math.PI / (3 * a);
+  }
+  const s = Math.sin(t), cs = Math.cos(t);
+  const s2 = s * s, s3 = s2 * s;
+  const xp = c * (s * cs - t) / s2;
+  const xpp = c * (2 * t * cs - 2 * s) / s3;
+  const yp = c;
+  return Math.abs(xpp * yp) / Math.pow(xp * xp + yp * yp, 1.5);
+}
+
+function numericCurvature(t, a) {
+  const h = 1e-5;
+  const p0 = quadPt(t, a), pm = quadPt(t - h, a), pp = quadPt(t + h, a);
+  const xp = (pp.x - pm.x) / (2 * h), yp = (pp.y - pm.y) / (2 * h);
+  const xpp = (pp.x - 2 * p0.x + pm.x) / (h * h), ypp = (pp.y - 2 * p0.y + pm.y) / (h * h);
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(xp * xp + yp * yp, 1.5);
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, t) { sa.value = a; st.value = t; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 115, cx = W * 0.35, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+
+  // Axes & quarter-circle reference of radius a
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#475569'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(cx, cy, a * scale, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Quadratrix branch t in [-1.45, 1.45]
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  let first = true;
+  for (let i = -300; i <= 300; i++) {
+    const t = (i / 300) * 1.45;
+    const p = quadPt(t, a);
+    const [px, py] = toPx(p.x, p.y);
+    if (first) { ctx.moveTo(px, py); first = false; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Mark Dinostratus intercept (2a/pi, 0)
+  const [ix, iy] = toPx((2 * a) / Math.PI, 0);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(ix, iy, 5, 0, Math.PI * 2); ctx.fill();
+
+  // Probe point
+  const pt = quadPt(t0, a);
+  const [px, py] = toPx(pt.x, pt.y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const res = Math.abs(implicitResidual(pt.x, pt.y, a));
+  const ka = analyticalCurvature(t0, a), kn = numericCurvature(t0, a);
+  met.textContent =
+    `半径 a = ${a.toFixed(2)} | 割圆截距 2a/π = ${(2 * a / Math.PI).toFixed(5)}
+` +
+    `探针点: (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})
+` +
+    `隐式残差 |F| = ${res.toExponential(2)}
+` +
+    `解析曲率 κ = ${ka.toFixed(5)}
+` +
+    `数值曲率偏差 = ${Math.abs(ka - kn).toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

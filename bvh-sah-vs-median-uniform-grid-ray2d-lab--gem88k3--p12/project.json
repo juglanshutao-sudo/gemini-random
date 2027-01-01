@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "bvh-sah-vs-median-uniform-grid-ray2d-lab--gem88k3--p12",
+  "batch_id": "20270101-gem-88k3",
+  "name": "Binned SAH BVH（前向遍历）vs 中位数 BVH 与均匀网格 2D 光线求交探索实验",
+  "category": "D",
+  "category_name": "探索研发与对照基准实验室",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "entrypoint": "experiment.py",
+  "summary": "12 种子 2D AABB 光线求交对照实验（n=320, 250 光线/种子, df=11, t_crit=2.201，100% 命中精度）：引入前向有序 BVH 遍历后，Binned SAH 在聚簇场景（SAH 9.91 vs Median 15.17 次/光线，-34.70%, t=18.283）与均匀场景（16.14 vs 17.18，-6.06%, t=14.110）均显著优于中位数 BVH；但在有界 [0,1]² 2D 场景中 16×16 均匀网格 DDA 仅需 7.65 / 6.83 次测试（t=-7.976 / -75.766）。官方结论：有条件成立。",
+  "references": [
+    {
+      "title": "Wald, I. (2007) — On Fast Construction of SAH-Based Bounding Volume Hierarchies, IEEE Symposium on Interactive Ray Tracing",
+      "url": "https://doi.org/10.1109/RT.2007.4342588"
+    },
+    {
+      "title": "Pharr, M., Jakob, W., & Humphreys, G. (2023) — Physically Based Rendering (4th Ed., Chapter 7: Primitives and Intersection Acceleration)",
+      "url": "https://www.pbr-book.org/4ed/Primitives_and_Intersection_Acceleration/Bounding_Volume_Hierarchies"
+    },
+    {
+      "title": "Amanatides, J. & Woo, A. (1987) — A Fast Voxel Traversal Algorithm for Ray Tracing, Eurographics '87",
+      "url": "https://www.cse.yorku.ca/~amana/research/grid.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成历史 1,392 个项目零重叠查重并在 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成可运行核心实现、自测验证脚本及探索项目 12 种子对照实验与图表生成。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 3 名独立只读子智能体评审（代码正确性、安全性、实验方法学与图表视觉核验）。"
+    },
+    {
+      "stage": "V3",
+      "note": "根据 3 名独立评审意见完成 V3 实质升级：为 trace_bvh 实现前向有序子节点遍历与距离剪枝（聚簇 SAH 测试数由 14.13 降至 9.91、均匀由 25.71 降至 16.14），收紧结论判定逻辑并在 results.json 显式标注 2D 有界场景边界，重跑 12 种子并视觉复验图表。"
+    }
+  ],
+  "official_verdict": "有条件成立"
+}

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tusi Couple 纳西尔丁·图西双圆直线机构工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Tusi Couple 纳西尔丁·图西双圆直线机构工作室</h1>
+<div class="sub">内圆半径 r = R/2 沿外圆内滚：圆周点 (d=r) 严格做简谐直线运动 x=R·cos(θ), y=0；偏置点 (d≠r) 严格描出椭圆</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.5, 0.8)">纯直线 (d=R/2)</button>
+      <button onclick="setPreset(1.0, 0.25, 0.8)">内椭圆 (d=R/4)</button>
+      <button onclick="setPreset(1.0, 0.8, 0.8)">外椭圆 (d=0.8R)</button>
+    </div>
+    <div>
+      <label>外圆半径 R <span id="vr">1.00</span></label>
+      <input id="sr" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>描笔距内圆心 d <span id="vd">0.50</span></label>
+      <input id="sd" type="range" min="0.0" max="1.0" step="0.05" value="0.5">
+    </div>
+    <div>
+      <label>公转角 θ (rad) <span id="vt">0.80</span></label>
+      <input id="st" type="range" min="0" max="6.28" step="0.02" value="0.80">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Tusi Couple kinematics: inner circle center C = (r*cos(t), r*sin(t)), r = R/2,
+// rolling without slipping rotates inner circle by -2t relative to center vector => pen angle = -t
+function tusiPoint(t, R, d) {
+  const r = R / 2;
+  const cx = r * Math.cos(t), cy = r * Math.sin(t);
+  return { x: cx + d * Math.cos(-t), y: cy + d * Math.sin(-t), cx, cy, r };
+}
+
+function ellipseResidual(x, y, R, d) {
+  const r = R / 2;
+  const a = r + d, b = Math.abs(r - d);
+  if (b < 1e-12) return Math.abs(y); // exact straight line y = 0
+  return Math.abs((x * x) / (a * a) + (y * y) / (b * b) - 1.0);
+}
+
+function maxPathResidual(R, d) {
+  let maxR = 0;
+  for (let i = 0; i < 720; i++) {
+    const t = (2 * Math.PI * i) / 720;
+    const p = tusiPoint(t, R, d);
+    maxR = Math.max(maxR, ellipseResidual(p.x, p.y, R, d));
+  }
+  return maxR;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sr = document.getElementById('sr'), sd = document.getElementById('sd'), st = document.getElementById('st');
+const vr = document.getElementById('vr'), vd = document.getElementById('vd'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(R, d, t) { sr.value = R; sd.value = d; st.value = t; draw(); }
+
+function draw() {
+  const R = parseFloat(sr.value), d = parseFloat(sd.value), t0 = parseFloat(st.value);
+  vr.textContent = R.toFixed(2); vd.textContent = d.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 145, cx0 = W * 0.5, cy0 = H * 0.5;
+  const toPx = (x, y) => [cx0 + x * scale, cy0 - y * scale];
+  ctx.clearRect(0, 0, W, H);
+
+  // Outer circle
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(cx0, cy0, R * scale, 0, Math.PI * 2); ctx.stroke();
+
+  // Trajectory
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const t = (2 * Math.PI * i) / 360;
+    const p = tusiPoint(t, R, d);
+    const [px, py] = toPx(p.x, p.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Inner circle & pen arm at t0
+  const p0 = tusiPoint(t0, R, d);
+  const [icx, icy] = toPx(p0.cx, p0.cy);
+  const [px, py] = toPx(p0.x, p0.y);
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(icx, icy, p0.r * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(icx, icy); ctx.lineTo(px, py); ctx.stroke();
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const a = R / 2 + d, b = Math.abs(R / 2 - d);
+  const maxR = maxPathResidual(R, d);
+  met.textContent =
+    `外圆 R = ${R.toFixed(2)}, 内圆 r = ${(R / 2).toFixed(2)}, 臂长 d = ${d.toFixed(2)}
+` +
+    `轨迹半轴: a = ${a.toFixed(3)}, b = ${b.toFixed(3)}
+` +
+    `形态: ${b < 1e-9 ? '严格简谐直线 (y=0)' : '椭圆轨迹 (x/a)²+(y/b)²=1'}
+` +
+    `当前位置: (${p0.x.toFixed(4)}, ${p0.y.toFixed(4)})
+` +
+    `全周 720 点最大解析残差: ${maxR.toExponential(2)}`;
+}
+sr.addEventListener('input', draw); sd.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
