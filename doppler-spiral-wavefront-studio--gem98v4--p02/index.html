@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Doppler Spiral 多普勒螺旋与偏心波前几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Doppler Spiral 多普勒螺旋与偏心波前几何工作室</h1>
+<div class="sub">参数方程：x(t) = a(t·cos t + k·t)，y(t) = a·t·sin t（波源运动马赫数 k = v/c，含解析曲率与弧长验证）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.45, 8.0)">亚音速 k=0.45</button>
+      <button onclick="setPreset(1.0, 1.00, 8.0)">音速临界 k=1.0</button>
+      <button onclick="setPreset(1.0, 1.45, 8.0)">超音速 k=1.45</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="2.0" step="0.1" value="1.0"></div>
+    <div><label>马赫比 k = v/c <span id="vk">0.45</span></label><input id="sk" type="range" min="0.0" max="1.8" step="0.05" value="0.45"></div>
+    <div><label>探针参数 t (rad) <span id="vt">8.00</span></label><input id="st" type="range" min="0.5" max="18.0" step="0.25" value="8.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function dopplerPt(t, a, k) {
+  return [a * (t * Math.cos(t) + k * t), a * t * Math.sin(t)];
+}
+function dopplerDeriv(t, a, k) {
+  const dx = a * (Math.cos(t) - t * Math.sin(t) + k);
+  const dy = a * (Math.sin(t) + t * Math.cos(t));
+  const ddx = a * (-2 * Math.sin(t) - t * Math.cos(t));
+  const ddy = a * (2 * Math.cos(t) - t * Math.sin(t));
+  return { dx, dy, ddx, ddy };
+}
+function dopplerCurvature(t, a, k) {
+  const { dx, dy, ddx, ddy } = dopplerDeriv(t, a, k);
+  const spd2 = dx * dx + dy * dy;
+  return spd2 < 1e-12 ? 0 : Math.abs(dx * ddy - dy * ddx) / Math.pow(spd2, 1.5);
+}
+function dopplerArcLength(T, a, k, N = 600) {
+  const h = T / N;
+  const speed = t => { const d = dopplerDeriv(t, a, k); return Math.hypot(d.dx, d.dy); };
+  let s = speed(0) + speed(T);
+  for (let i = 1; i < N; i++) s += (i % 2 === 0 ? 2 : 4) * speed(i * h);
+  return (h / 3.0) * s;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sk = document.getElementById('sk'), st = document.getElementById('st');
+const va = document.getElementById('va'), vk = document.getElementById('vk'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, k, t) { sa.value = a; sk.value = k; st.value = t; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), k = parseFloat(sk.value), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vk.textContent = k.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W * 0.36, cy = H * 0.5, scale = 9.5;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Concentric shifted wavefront circles at discrete emission times
+  ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+  for (let m = 1; m <= 6; m++) {
+    const tm = m * Math.PI;
+    ctx.beginPath(); ctx.arc(cx + a * k * tm * scale, cy, a * tm * scale, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Doppler spiral trace
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+  const TMAX = 6 * Math.PI, N = 900;
+  for (let i = 0; i <= N; i++) {
+    const t = (TMAX * i) / N;
+    const [x, y] = dopplerPt(t, a, k);
+    const px = cx + x * scale, py = cy - y * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const [x0, y0] = dopplerPt(t0, a, k);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(cx + x0 * scale, cy - y0 * scale, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const kap = dopplerCurvature(t0, a, k);
+  const arc = dopplerArcLength(t0, a, k);
+  const regime = k < 1 ? '亚音速 (无包络锥)' : (k === 1 ? '音速临界 (马赫角 90°)' : `超音速 (马赫半角 ${(Math.asin(1 / k) * 180 / Math.PI).toFixed(2)}°)`);
+  met.textContent =
+    `探针坐标: (${x0.toFixed(3)}, ${y0.toFixed(3)})\n` +
+    `解析曲率 κ(t) = ${kap.toFixed(5)}\n` +
+    `弧长 L(0→${t0.toFixed(1)}) = ${arc.toFixed(4)}\n` +
+    `波前状态: ${regime}`;
+}
+sa.addEventListener('input', draw); sk.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

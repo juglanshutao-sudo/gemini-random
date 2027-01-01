@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Fill-a-Pix 4×4 邻域马赛克逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; background: #f8fafc; color: #0f172a; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 700; cursor: pointer; border-radius: 6px; user-select: none; }
+  .cell.filled { background: #1e293b; color: #38bdf8; }
+  .row { display: flex; gap: 8px; margin-top: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { margin-top: 12px; font-weight: 600; font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<h1>Fill-a-Pix 4×4 邻域马赛克逻辑谜题实验室</h1>
+<div class="sub">规则：每个数字表示其 3×3 摩尔邻域（含自身）内被涂黑的格子总数；数字格本身也可被涂黑。</div>
+<div class="grid" id="grid"></div>
+<div class="row">
+  <button onclick="loadPuz(0)">关卡 FP-1</button>
+  <button onclick="loadPuz(1)">关卡 FP-2</button>
+  <button onclick="showSol()">显示唯一解</button>
+  <button onclick="resetPuz()">重置</button>
+</div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "FP-1", "clues": {"1,1": 5, "1,3": 3, "2,0": 1, "2,2": 6, "3,2": 4, "3,3": 4}, "sol": [0, 1, 5, 6, 10, 11, 14, 15]}, {"name": "FP-2", "clues": {"0,0": 2, "0,1": 3, "0,2": 3, "0,3": 2, "1,0": 3, "1,1": 5, "1,2": 5, "1,3": 3, "2,0": 3, "2,1": 5, "2,2": 5, "2,3": 3, "3,0": 2, "3,1": 3, "3,2": 3, "3,3": 2}, "sol": [0, 3, 5, 6, 9, 10, 12, 15]}];
+let cur = 0, filled = new Set();
+
+function checkBoard(puz, fset) {
+  for (const [k, target] of Object.entries(puz.clues)) {
+    const [r, c] = k.split(",").map(Number);
+    let cnt = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && fset.has(nr * 4 + nc)) cnt++;
+    }
+    if (cnt !== target) return `线索 (${r},${c}) 邻域涂黑 ${cnt} 格，目标 ${target}`;
+  }
+  return "OK";
+}
+
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i / 4), c = i % 4, k = `${r},${c}`;
+    const div = document.createElement("div");
+    div.className = "cell" + (filled.has(i) ? " filled" : "");
+    if (k in puz.clues) div.textContent = puz.clues[k];
+    div.onclick = () => { if (filled.has(i)) filled.delete(i); else filled.add(i); render(); };
+    g.appendChild(div);
+  }
+  const msg = checkBoard(puz, filled);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ 恭喜通关 ${puz.name}（2¹⁶ 全空间唯一解）！` : msg;
+}
+function loadPuz(idx) { cur = idx; filled = new Set(); render(); }
+function showSol() { filled = new Set(PUZZLES[cur].sol); render(); }
+function resetPuz() { filled = new Set(); render(); }
+loadPuz(0);
+</script>
+</body>
+</html>

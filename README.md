@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1552 / 1552，探索 388，真实需求 486）
+## 作品总览（已完成 1568 / 1568，探索 392，真实需求 491）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1563,3 +1563,19 @@
 | P14 | `Willamowski-Rössler 化学反应混沌动力学与 Lyapunov 谱实验室` | E (经典非线性混沌动力学与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `willamowski-rossler-chemical-chaos-lab--gem97u3--p14/` |
 | P15 | `Huber M-估计 vs OLS / LAD-L1 / Theil-Sen 12 种子鲁棒回归对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `huber-reg-vs-ols-lad-theilsen-robust-lab--gem97u3--p15/` |
 | P16 | `Dutton Weak-Heap Sort & 优先队列零依赖引擎` | E (经典非线性混沌动力学与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `weak-heap-sort-pq-engine--gem97u3--p16/` |
+| P01 | `Galileo's Spiral 伽利略螺线极坐标运动学交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `galileo-spiral-polar-kinematics-studio--gem98v4--p01/` |
+| P02 | `Doppler Spiral 多普勒螺旋波前与马赫锥交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `doppler-spiral-wavefront-studio--gem98v4--p02/` |
+| P03 | `Canal View 4×4 运河视线单连通逻辑谜题实验室` | B (唯一解组合逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `canal-view-4x4-sightline-puzzle-lab--gem98v4--p03/` |
+| P04 | `Fill-a-Pix (Mosaic) 4×4 九宫格邻域计数逻辑谜题实验室` | B (唯一解组合逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `fillapix-4x4-neighborhood-mosaic-puzzle-lab--gem98v4--p04/` |
+| P05 | `SeaweedFS (security.toml / s3.json) 分布式对象存储离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `seaweedfs-toml-objectstore-sec-auditor--gem98v4--p05/` |
+| P06 | `VictoriaMetrics CLI Flags 时序数据库离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `victoriametrics-flags-tsdb-sec-auditor--gem98v4--p06/` |
+| P07 | `ChromaDB (.env) 向量数据库离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `chromadb-env-vectordb-sec-auditor--gem98v4--p07/` |
+| P08 | `SSHFP (RFC 4255 / 6594 / 7479) DNS 主机指纹记录离线安全调试器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `sshfp-rfc4255-dns-fingerprint-sec-debugger--gem98v4--p08/` |
+| P09 | `May-Leonard (1975) 三物种循环竞争异宿环动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `may-leonard-3species-cyclic-dynamics-lab--gem98v4--p09/` |
+| P10 | `DragonflyDB 内存缓存启动参数离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `dragonfly-flags-cache-sec-auditor--gem98v4--p10/` |
+| P11 | `Myers O(ND) vs Patience Diff vs DP-LCS vs Greedy Window 12 种子对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `myers-diff-vs-patience-lcs-naive-diff-lab--gem98v4--p11/` |
+| P12 | `Okapi BM25 vs TF-IDF Cosine vs Raw TF vs Boolean Jaccard 12 种子词法检索对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `bm25-vs-tfidf-boolean-overlap-ir-lab--gem98v4--p12/` |
+| P13 | `Temperature Scaling vs Platt Scaling vs Isotonic PAV 12 种子概率校准对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `platt-vs-temperature-isotonic-uncal-lab--gem98v4--p13/` |
+| P14 | `Hodgkin-Huxley (1952) 枪乌贼巨轴突动作电位门控动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `hodgkin-huxley-1952-action-potential-lab--gem98v4--p14/` |
+| P15 | `k-means++ vs Forgy Random vs Farthest-First vs Uniform Range 12 种子聚类初始化对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `kmeans-pp-vs-random-forgy-farthest-init-lab--gem98v4--p15/` |
+| P16 | `LWW-Element-Set (Last-Write-Wins) 无冲突复制数据类型状态引擎` | E (工程数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `lww-element-set-crdt-engine--gem98v4--p16/` |

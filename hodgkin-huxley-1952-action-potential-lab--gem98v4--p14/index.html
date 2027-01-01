@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hodgkin-Huxley (1952) 神经动作电位四维非线性动力学实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+</style>
+</head>
+<body>
+<h1>Hodgkin-Huxley (1952) 神经动作电位四维非线性动力学实验室</h1>
+<div class="sub">四维电导方程 (V, m, h, n)：调节注入电流 I_ext 观察阈下衰减、Hopf 分岔与周期性动作电位极限环</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="420"></canvas>
+  <div class="panel">
+    <div><label>注入电流 I_ext (μA/cm²) <span id="vi">10.0</span></label><input id="si" type="range" min="0" max="30" step="0.5" value="10.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function rates(V) {
+  const am = Math.abs(V+40) > 1e-6 ? 0.1*(V+40)/(1 - Math.exp(-(V+40)/10)) : 1.0;
+  const bm = 4.0*Math.exp(-(V+65)/18);
+  const ah = 0.07*Math.exp(-(V+65)/20);
+  const bh = 1.0/(1 + Math.exp(-(V+35)/10));
+  const an = Math.abs(V+55) > 1e-6 ? 0.01*(V+55)/(1 - Math.exp(-(V+55)/10)) : 0.1;
+  const bn = 0.125*Math.exp(-(V+65)/80);
+  return [am, bm, ah, bh, an, bn];
+}
+function deriv(s, I) {
+  const [V, m, h, n] = s, [am, bm, ah, bh, an, bn] = rates(V);
+  return [
+    I - 120*m*m*m*h*(V-50) - 36*n*n*n*n*(V+77) - 0.3*(V+54.387),
+    am*(1-m) - bm*m, ah*(1-h) - bh*h, an*(1-n) - bn*n
+  ];
+}
+function rk4(s, I, dt) {
+  const k1 = deriv(s, I);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), I);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), I);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), I);
+  return s.map((v,i)=>v + (dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const si = document.getElementById('si'), vi = document.getElementById('vi'), met = document.getElementById('met');
+function draw() {
+  const I = parseFloat(si.value); vi.textContent = I.toFixed(1);
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  const [am, bm, ah, bh, an, bn] = rates(-65);
+  let s = [-65, am/(am+bm), ah/(ah+bh), an/(an+bn)], dt = 0.02, steps = 4000;
+  let spikes = 0, peakV = -65, prevV = -65;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.8; ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const px = 20 + (W - 40) * (i / steps), py = H - 30 - ((s[0] + 90) / 140) * (H - 60);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    s = rk4(s, I, dt);
+    if (s[0] > peakV) peakV = s[0];
+    if (prevV < 0 && s[0] >= 0) spikes++;
+    prevV = s[0];
+  }
+  ctx.stroke();
+  met.textContent = `仿真时长: 80.0 ms (RK4 dt=0.02ms)\n动作电位峰数: ${spikes}\n峰值膜电位: ${peakV.toFixed(2)} mV\n放电频率: ${(spikes / 0.08).toFixed(1)} Hz`;
+}
+si.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
