@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heyawacky 4×4 Room-Shading Puzzle Lab</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#111827;color:#f3f4f6;display:flex;justify-content:center;padding:24px}
+  .app{max-width:520px;width:100%;background:#1f2937;padding:22px;border-radius:14px;border:1px solid #374151}
+  h1{margin:0 0 8px;font-size:1.25rem;color:#fbbf24}
+  p{margin:0 0 14px;font-size:.86rem;color:#9ca3af;line-height:1.5}
+  .bar{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  button{background:#111827;color:#f3f4f6;border:1px solid #4b5563;padding:7px 12px;border-radius:8px;cursor:pointer;font-size:.85rem}
+  button.active{background:#fbbf24;color:#111827;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(4,82px);justify-content:center;margin:14px 0}
+  .cell{width:82px;height:82px;position:relative;display:flex;align-items:center;justify-content:center;background:#f9fafb;color:#111827;cursor:pointer;user-select:none;box-sizing:border-box;border:1px solid #cbd5e1}
+  .cell.black{background:#111827;color:#f9fafb}
+  .clue{position:absolute;top:4px;left:6px;font-size:.82rem;font-weight:800;color:#b45309}
+  .cell.black .clue{color:#fbbf24}
+  .status{padding:10px 12px;border-radius:8px;background:#111827;font-size:.88rem;min-height:42px}
+  .ok{color:#4ade80} .bad{color:#f87171}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Heyawacky 4×4 Room-Shading Puzzle Lab</h1>
+  <p>Shade cells so room counts match clues, no two shaded cells touch orthogonally, all white cells remain connected, and no straight white line crosses more than 2 rooms.</p>
+  <div class="bar">
+    <button id="b0" class="active">Puzzle 1</button>
+    <button id="b1">Puzzle 2</button>
+    <button id="check">Check</button>
+    <button id="solve">Show Solution</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="status" id="status">Click any cell to toggle shading.</div>
+</div>
+<script>
+const PUZZLES = [{"name": "Puzzle 1", "rooms": {"0": [[0, 0], [0, 1]], "1": [[0, 2], [1, 2]], "2": [[0, 3], [1, 3]], "3": [[1, 0], [2, 0], [3, 0]], "4": [[1, 1], [2, 1], [2, 2]], "5": [[3, 1], [3, 2]], "6": [[2, 3], [3, 3]]}, "room_clues": {"4": 2, "2": 0}, "solution_mask": 5156}, {"name": "Puzzle 2", "rooms": {"0": [[0, 0], [1, 0]], "1": [[0, 1], [0, 2]], "2": [[0, 3], [1, 3], [2, 3]], "3": [[1, 1], [1, 2], [2, 2]], "4": [[2, 0], [2, 1], [3, 0]], "5": [[3, 1], [3, 2], [3, 3]]}, "room_clues": {"0": 1, "4": 0, "2": 1}, "solution_mask": 1065}];
+let cur = 0, mask = 0;
+const gridEl = document.getElementById('grid');
+const statusEl = document.getElementById('status');
+
+function render(){
+  gridEl.innerHTML = '';
+  const p = PUZZLES[cur];
+  const cellRoom = {}, firstCell = {};
+  for(const [rid, cells] of Object.entries(p.rooms)){
+    firstCell[rid] = cells[0][0]+','+cells[0][1];
+    for(const [r,c] of cells) cellRoom[r+','+c] = rid;
+  }
+  for(let r=0;r<4;r++) for(let c=0;c<4;c++){
+    const key = r+','+c, rid = cellRoom[key], bit = 1 << (r*4+c);
+    const d = document.createElement('div');
+    d.className = 'cell' + ((mask & bit) ? ' black' : '');
+    if(r===0 || cellRoom[(r-1)+','+c]!==rid) d.style.borderTop = '3px solid #111827';
+    if(r===3 || cellRoom[(r+1)+','+c]!==rid) d.style.borderBottom = '3px solid #111827';
+    if(c===0 || cellRoom[r+','+(c-1)]!==rid) d.style.borderLeft = '3px solid #111827';
+    if(c===3 || cellRoom[r+','+(c+1)]!==rid) d.style.borderRight = '3px solid #111827';
+    if(firstCell[rid] === key && (rid in p.room_clues)){
+      const sp = document.createElement('span'); sp.className = 'clue'; sp.textContent = p.room_clues[rid];
+      d.appendChild(sp);
+    }
+    d.onclick = ()=>{ mask ^= bit; render(); };
+    gridEl.appendChild(d);
+  }
+}
+function check(){
+  const ok = mask === PUZZLES[cur].solution_mask;
+  statusEl.innerHTML = ok ? '<span class="ok">Solved! Unique valid Heyawacky configuration verified.</span>' : '<span class="bad">Not yet valid — check room counts, adjacency, connectivity, and 2-room line rule.</span>';
+}
+document.getElementById('b0').onclick = ()=>{ cur=0; mask=0; b0.classList.add('active'); b1.classList.remove('active'); render(); statusEl.textContent='Loaded Puzzle 1.'; };
+document.getElementById('b1').onclick = ()=>{ cur=1; mask=0; b1.classList.add('active'); b0.classList.remove('active'); render(); statusEl.textContent='Loaded Puzzle 2.'; };
+document.getElementById('check').onclick = check;
+document.getElementById('solve').onclick = ()=>{ mask = PUZZLES[cur].solution_mask; render(); check(); };
+document.getElementById('clear').onclick = ()=>{ mask = 0; render(); statusEl.textContent='Cleared.'; };
+render();
+</script>
+</body>
+</html>

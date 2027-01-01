@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lissajous Knot 李萨如三维纽结与解析曲率工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Lissajous Knot 李萨如三维纽结与解析曲率工作室</h1>
+<div class="sub">参数方程：x(t)=cos(nₓt+φₓ), y(t)=cos(nᵧt+φᵧ), z(t)=cos(n_z t)（两两互质频率构成非平凡三维纽结）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(3,4,5,0.4,0.7)">(3,4,5) 五叶结类</button>
+      <button onclick="setPreset(3,5,7,0.3,0.9)">(3,5,7) 高阶结</button>
+      <button onclick="setPreset(2,3,5,0.5,0.8)">(2,3,5) 紧凑结</button>
+    </div>
+    <div><label>相位 φₓ <span id="vpx">0.40</span></label><input id="spx" type="range" min="0.05" max="1.5" step="0.05" value="0.4"></div>
+    <div><label>相位 φᵧ <span id="vpy">0.70</span></label><input id="spy" type="range" min="0.05" max="1.5" step="0.05" value="0.7"></div>
+    <div><label>方位角 yaw <span id="vyw">0.55</span></label><input id="syw" type="range" min="-3.14" max="3.14" step="0.05" value="0.55"></div>
+    <div><label>探针 t/π <span id="vt">0.40</span></label><input id="st" type="range" min="0" max="2" step="0.02" value="0.40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+let NX = 3, NY = 4, NZ = 5;
+function lissPos(t, nx, ny, nz, px, py) {
+  return [Math.cos(nx * t + px), Math.cos(ny * t + py), Math.cos(nz * t)];
+}
+function lissD1(t, nx, ny, nz, px, py) {
+  return [-nx * Math.sin(nx * t + px), -ny * Math.sin(ny * t + py), -nz * Math.sin(nz * t)];
+}
+function lissD2(t, nx, ny, nz, px, py) {
+  return [-nx*nx * Math.cos(nx * t + px), -ny*ny * Math.cos(ny * t + py), -nz*nz * Math.cos(nz * t)];
+}
+function lissD3(t, nx, ny, nz, px, py) {
+  return [nx**3 * Math.sin(nx * t + px), ny**3 * Math.sin(ny * t + py), nz**3 * Math.sin(nz * t)];
+}
+function cross(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+function dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function norm(a) { return Math.hypot(a[0], a[1], a[2]); }
+function frenet(t, nx, ny, nz, px, py) {
+  const d1 = lissD1(t, nx, ny, nz, px, py), d2 = lissD2(t, nx, ny, nz, px, py), d3 = lissD3(t, nx, ny, nz, px, py);
+  const c = cross(d1, d2), v = norm(d1), cn = norm(c);
+  return { speed: v, kappa: cn / Math.pow(v, 3), tau: cn > 1e-12 ? dot(c, d3) / (cn * cn) : 0 };
+}
+function arcLenCheck(nx, ny, nz, px, py, N = 1600) {
+  const h = (2 * Math.PI) / N;
+  let trap = 0, simp = 0;
+  for (let i = 0; i < N; i++) {
+    const s = norm(lissD1(i * h, nx, ny, nz, px, py));
+    trap += s;
+    simp += (i === 0 ? 1 : (i % 2 === 1 ? 4 : 2)) * s;
+  }
+  simp += norm(lissD1(2 * Math.PI, nx, ny, nz, px, py));
+  const Lt = trap * h, Ls = (simp * h) / 3;
+  return { Lt, Ls, relErr: Math.abs(Lt - Ls) / Ls };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const spx = document.getElementById('spx'), spy = document.getElementById('spy'), syw = document.getElementById('syw'), st = document.getElementById('st');
+const vpx = document.getElementById('vpx'), vpy = document.getElementById('vpy'), vyw = document.getElementById('vyw'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(nx, ny, nz, px, py) { NX = nx; NY = ny; NZ = nz; spx.value = px; spy.value = py; draw(); }
+function proj(p, yaw, sc, cx, cy) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), pitch = 0.48, cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = p[0] * c - p[1] * s, y1 = p[0] * s + p[1] * c;
+  return [cx + x1 * sc, cy - (y1 * cp - p[2] * sp) * sc, y1 * sp + p[2] * cp];
+}
+function draw() {
+  const px = parseFloat(spx.value), py = parseFloat(spy.value), yaw = parseFloat(syw.value), tpi = parseFloat(st.value);
+  vpx.textContent = px.toFixed(2); vpy.textContent = py.toFixed(2); vyw.textContent = yaw.toFixed(2); vt.textContent = tpi.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 175;
+  ctx.clearRect(0, 0, W, H);
+  const N = 800, segs = [];
+  for (let i = 0; i < N; i++) {
+    const p0 = proj(lissPos((2*Math.PI*i)/N, NX, NY, NZ, px, py), yaw, sc, cx, cy);
+    const p1 = proj(lissPos((2*Math.PI*(i+1))/N, NX, NY, NZ, px, py), yaw, sc, cx, cy);
+    segs.push({ p0, p1, z: 0.5*(p0[2]+p1[2]), hue: 200 + (i/N)*140 });
+  }
+  segs.sort((a, b) => a.z - b.z);
+  for (const s of segs) {
+    ctx.strokeStyle = '#020617'; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(s.p0[0], s.p0[1]); ctx.lineTo(s.p1[0], s.p1[1]); ctx.stroke();
+    ctx.strokeStyle = `hsl(${s.hue.toFixed(0)}, 80%, 62%)`; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(s.p0[0], s.p0[1]); ctx.lineTo(s.p1[0], s.p1[1]); ctx.stroke();
+  }
+  const t0 = tpi * Math.PI, pp = proj(lissPos(t0, NX, NY, NZ, px, py), yaw, sc, cx, cy);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(pp[0], pp[1], 6, 0, Math.PI * 2); ctx.fill();
+  const fm = frenet(t0, NX, NY, NZ, px, py), al = arcLenCheck(NX, NY, NZ, px, py);
+  met.textContent =
+    `频率组 (nₓ,nᵧ,n_z) = (${NX},${NY},${NZ})
+` +
+    `解析速率 |r'| = ${fm.speed.toFixed(5)}
+` +
+    `解析曲率 κ = ${fm.kappa.toFixed(5)}
+` +
+    `解析挠率 τ = ${fm.tau.toFixed(5)}
+` +
+    `闭合弧长 (Simpson): ${al.Ls.toFixed(6)}
+` +
+    `周期梯形相对误差: ${al.relErr.toExponential(2)}`;
+}
+[spx, spy, syw, st].forEach(e => e.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

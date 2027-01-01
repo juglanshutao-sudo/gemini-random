@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W3C Trusted Types & CSP DOM-XSS Offline Policy Debugger</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0;padding:22px}
+  .wrap{max-width:980px;margin:0 auto;display:grid;gap:16px}
+  h1{margin:0;font-size:1.35rem;color:#38bdf8}
+  .card{background:#111c33;border:1px solid #243554;border-radius:12px;padding:16px}
+  textarea,input,select{width:100%;background:#09101f;color:#e2e8f0;border:1px solid #334155;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:.86rem;box-sizing:border-box}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;padding:8px 14px;border-radius:8px;cursor:pointer}
+  button.primary{background:#38bdf8;color:#061224;font-weight:700;border-color:#38bdf8}
+  .finding{padding:10px 12px;border-radius:8px;margin-top:8px;border-left:4px solid #38bdf8;background:#0b1325}
+  .CRIT{border-left-color:#ef4444} .HIGH{border-left-color:#f97316} .MED{border-left-color:#eab308} .OK{border-left-color:#22c55e}
+  .badge{display:inline-block;font-size:.72rem;font-weight:700;padding:2px 7px;border-radius:5px;margin-right:6px;background:#1e293b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W3C Trusted Types &amp; CSP DOM-XSS Offline Policy Debugger</h1>
+  <div class="card">
+    <label for="csp">Content-Security-Policy Header</label>
+    <textarea id="csp" rows="3">default-src 'self'; script-src 'self' 'unsafe-inline'; require-trusted-types-for 'script'; trusted-types default *</textarea>
+    <div class="row">
+      <button class="primary" id="run">Analyze Policy &amp; Simulate Sink</button>
+      <button id="presetBad">Load Vulnerable Policy</button>
+      <button id="presetGood">Load Strict Hardened Policy</button>
+    </div>
+  </div>
+  <div class="card">
+    <label for="sink">Simulated DOM Sink &amp; Policy Name</label>
+    <div class="row">
+      <select id="sink" style="flex:1">
+        <option value="Element.innerHTML|TrustedHTML">Element.innerHTML (TrustedHTML)</option>
+        <option value="HTMLScriptElement.src|TrustedScriptURL">HTMLScriptElement.src (TrustedScriptURL)</option>
+        <option value="eval|TrustedScript">eval() / new Function() (TrustedScript)</option>
+        <option value="document.write|TrustedHTML">document.write() (TrustedHTML)</option>
+      </select>
+      <input id="polName" style="flex:1" value="app-sanitizer" placeholder="Policy name (e.g. app-sanitizer)">
+      <select id="inputKind" style="flex:1">
+        <option value="raw">Raw untrusted string (&lt;img onerror=alert(1)&gt;)</option>
+        <option value="typed">TrustedType object from policy</option>
+      </select>
+    </div>
+  </div>
+  <div class="card" id="out"></div>
+</div>
+<script>
+function escHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function parseCSP(header){
+  const map = {};
+  header.split(';').map(s=>s.trim()).filter(Boolean).forEach(part=>{
+    const toks = part.split(/\s+/);
+    const name = toks[0].toLowerCase();
+    if(!(name in map)) map[name] = toks.slice(1);
+  });
+  return map;
+}
+function analyze(header, sinkSpec, polName, inputKind){
+  const d = parseCSP(header);
+  const findings = [];
+  const reqTT = d['require-trusted-types-for'] || [];
+  const ttPol = d['trusted-types'] || [];
+  const scriptSrc = d['script-src'] || d['default-src'] || [];
+
+  const enforced = reqTT.includes("'script'");
+  const isNone = ('trusted-types' in d) && (ttPol.length === 0 || ttPol.includes("'none'"));
+  if(!enforced){
+    findings.push({sev:'CRIT', id:'TT-001', msg:"Missing `require-trusted-types-for 'script'` — DOM XSS sinks accept raw strings."});
+  }
+  if(ttPol.includes('*')){
+    findings.push({sev:'HIGH', id:'TT-002', msg:"Wildcard `*` in `trusted-types` allows arbitrary third-party scripts to register bypass policies."});
+  }
+  if(ttPol.includes("'allow-duplicates'")){
+    findings.push({sev:'MED', id:'TT-003', msg:"`'allow-duplicates'` allows policy name shadowing; remove unless strictly required by micro-frontends."});
+  }
+  if(ttPol.includes('default')){
+    findings.push({sev:'MED', id:'TT-004', msg:"A `default` fallback policy is active — audit it strictly to avoid silent raw-string passthrough."});
+  }
+  if(scriptSrc.includes("'unsafe-inline'") || scriptSrc.includes("'unsafe-eval'")){
+    findings.push({sev:'HIGH', id:'TT-005', msg:"`script-src` includes `'unsafe-inline'` or `'unsafe-eval'`, weakening defense-in-depth alongside Trusted Types."});
+  }
+  if(!('trusted-types' in d) && enforced){
+    findings.push({sev:'MED', id:'TT-006', msg:"`require-trusted-types-for 'script'` set without `trusted-types` allowlist — any policy name can be created."});
+  }
+
+  // Sink simulation
+  const [sinkName, reqType] = sinkSpec.split('|');
+  let sim = '';
+  if(!enforced){
+    sim = `ALLOWED (UNSAFE): ${sinkName} executed without Trusted Types enforcement.`;
+  } else if(inputKind === 'raw'){
+    if(!isNone && ttPol.includes('default')){
+      sim = `ROUTED TO default POLICY: Raw string passed to ${sinkName} invokes default.create${reqType.replace('Trusted','')}() before sink.`;
+    } else {
+      sim = `BLOCKED (TypeError): ${sinkName} rejected raw string because ${reqType} is required and no default policy is permitted.`;
+    }
+  } else {
+    if(isNone){
+      sim = `BLOCKED (CSP Policy Violation): Policy "${polName}" cannot be created because trusted-types is locked to 'none'.`;
+    } else {
+      const allowedPol = !('trusted-types' in d) || ttPol.includes('*') || ttPol.includes(polName);
+      sim = allowedPol
+        ? `ALLOWED (TYPED): Policy "${polName}" is permitted by CSP and produced ${reqType} for ${sinkName}.`
+        : `BLOCKED (CSP Policy Violation): Policy "${polName}" is not listed in trusted-types allowlist [${ttPol.join(', ')}].`;
+    }
+  }
+  return {findings, sim, score: Math.max(0, 100 - findings.reduce((s,f)=>s+(f.sev==='CRIT'?35:f.sev==='HIGH'?20:10), 0))};
+}
+function render(){
+  const res = analyze(
+    document.getElementById('csp').value,
+    document.getElementById('sink').value,
+    document.getElementById('polName').value.trim(),
+    document.getElementById('inputKind').value
+  );
+  const out = document.getElementById('out');
+  out.innerHTML = `<div><strong>Security Score: ${res.score}/100</strong></div>
+    <div class="finding OK"><span class="badge">SIMULATION</span>${escHtml(res.sim)}</div>` +
+    (res.findings.length ? res.findings.map(f=>`<div class="finding ${f.sev}"><span class="badge">${escHtml(f.id)} · ${escHtml(f.sev)}</span>${escHtml(f.msg)}</div>`).join('')
+    : `<div class="finding OK"><span class="badge">PASS</span>No Trusted Types / CSP misconfigurations detected.</div>`);
+}
+document.getElementById('run').onclick = render;
+document.getElementById('presetBad').onclick = ()=>{ document.getElementById('csp').value = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; trusted-types * 'allow-duplicates'"; render(); };
+document.getElementById('presetGood').onclick = ()=>{ document.getElementById('csp').value = "default-src 'self'; script-src 'self' 'strict-dynamic'; require-trusted-types-for 'script'; trusted-types app-sanitizer dompurify"; render(); };
+render();
+</script>
+</body>
+</html>

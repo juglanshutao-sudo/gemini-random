@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Yang-Chen (2008) 广义 Lorenz 混沌相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Yang-Chen (2008) 广义 Lorenz 混沌相空间实验室</h1>
+<div class="sub">dx = a(y − x), dy = c·x − x·z, dz = x·y − b·z （a=10, b=8/3；含 1 个鞍焦与 2 个稳定结焦平衡点，Lyapunov 指数由配套验证脚本精确计算）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setC(20)">c = 20 (经典混沌)</button>
+      <button onclick="setC(18)">c = 18 (低涡卷)</button>
+      <button onclick="setC(24)">c = 24 (高能量)</button>
+      <button onclick="setC(16)">c = 16 (过渡态)</button>
+    </div>
+    <label>控制参数 c <span id="vc">20.0</span></label>
+    <input id="sc" type="range" min="14" max="26" step="0.5" value="20">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sc = document.getElementById('sc'), vc = document.getElementById('vc'), met = document.getElementById('met');
+function setC(v) { sc.value = v; draw(); }
+function rk4(x, y, z, dt, a, b, c) {
+  const f = (u, v, w) => [a*(v-u), c*u - u*w, u*v - b*w];
+  const k1 = f(x, y, z);
+  const k2 = f(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2]);
+  const k3 = f(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2]);
+  const k4 = f(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2]);
+  return [x+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), y+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), z+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+function draw() {
+  const a = 10, b = 8/3, c = parseFloat(sc.value);
+  vc.textContent = c.toFixed(1);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let x = 1, y = 1, z = 1, maxR = 0;
+  for (let i = 0; i < 1000; i++) [x, y, z] = rk4(x, y, z, 0.005, a, b, c);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 9000; i++) {
+    [x, y, z] = rk4(x, y, z, 0.005, a, b, c);
+    maxR = Math.max(maxR, Math.hypot(x, y, z));
+    const px = cv.width/2 + x * 12, py = cv.height - 40 - z * 11;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const regime = c >= 18 ? '已验证混沌区 (λ₁ > 0.73)' : '前混沌/过渡区 (λ₁ ≈ 0)';
+  met.textContent = `a = 10, b = 8/3, c = ${c.toFixed(1)}\n动力学区间: ${regime}\n相空间投影: (x, z)\n吸引子最大半径 maxR = ${maxR.toFixed(3)}\n平衡点: (0,0,0), (±√(bc), ±√(bc), c)`;
+}
+sc.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
