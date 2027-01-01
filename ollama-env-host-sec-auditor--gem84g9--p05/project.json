@@ -1,0 +1,46 @@
+{
+  "slot": "P05",
+  "project_id": "ollama-env-host-sec-auditor--gem84g9--p05",
+  "batch_id": "20270101-gem-84g9",
+  "name": "Ollama `.env` / systemd 服务安全与资源配额审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "针对无内置鉴权的 Ollama 推理服务，离线审计 `.env`/systemd 环境变量中的全网卡暴露（OLLAMA_HOST）、CORS 通配/子域通配符（OLLAMA_ORIGINS）、调试日志泄露、并发/显存耗尽参数（OLLAMA_NUM_PARALLEL/MAX_LOADED_MODELS/KEEP_ALIVE）及临时目录模型存储风险，支持 JSON/文本报告与 CI 非零退出码。",
+  "entry": "ollama_sec_auditor.py",
+  "references": [
+    {
+      "title": "Ollama Official Docs — FAQ & Environment Variables",
+      "url": "https://github.com/ollama/ollama/blob/main/docs/faq.md"
+    },
+    {
+      "title": "Ollama Security Advisories & Exposure Discussions",
+      "url": "https://github.com/ollama/ollama/security"
+    },
+    {
+      "title": "OWASP API Security Top 10 — Broken Authentication",
+      "url": "https://owasp.org/API-Security/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：独立评审 Reviewer-B 检出 5 项边界缺陷（引号后行内注释、`::1` 误报、`/tmp2` 前缀误报、子域 CORS 通配符漏检、CLI 缺非零退出码）→ V3 全部修复并新增自测用例，自测全通过（insecure=7 findings score=0, hardened=0 findings score=100）。"
+    }
+  ]
+}

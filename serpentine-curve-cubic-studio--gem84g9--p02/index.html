@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Newton's Serpentine 牛顿蛇形三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Newton's Serpentine 牛顿蛇形三次曲线交互工作室</h1>
+<div class="sub">三次方程：x²y + a²y − abx = 0 ⇔ y(x) = abx / (x² + a²)（极值 (±a, ±b/2)，三拐点 (0,0) 与 (±√3a, ±√3b/4)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 2.0, 1.0)">标准 (a=1, b=2)</button>
+      <button onclick="setPreset(0.7, 3.0, 1.21)">陡峰 (a=0.7, b=3)</button>
+      <button onclick="setPreset(1.5, 2.2, 2.6)">宽波 (a=1.5, b=2.2)</button>
+    </div>
+    <div><label>尺度参数 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.4" max="2.5" step="0.05" value="1.0"></div>
+    <div><label>振幅参数 b <span id="vb">2.00</span></label><input id="sb" type="range" min="0.6" max="4.0" step="0.1" value="2.0"></div>
+    <div><label>探针横坐标 x₀ <span id="vx">1.00</span></label><input id="sx" type="range" min="-4.0" max="4.0" step="0.05" value="1.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function serpY(x, a, b) { return (a * b * x) / (x * x + a * a); }
+function serpCurvature(x, a, b) {
+  const d = x * x + a * a;
+  const yp = a * b * (a * a - x * x) / (d * d);
+  const ypp = 2 * a * b * x * (x * x - 3 * a * a) / (d * d * d);
+  return Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+}
+// Exact integral from 0 to L: (ab/2) * ln(1 + L^2/a^2)
+function verifyIntegral(a, b, L = 4.0) {
+  const exact = 0.5 * a * b * Math.log(1 + (L * L) / (a * a));
+  const N = 1200, h = L / N;
+  let simp = 0;
+  for (let i = 0; i <= N; i++) {
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    simp += w * serpY(i * h, a, b);
+  }
+  const num = simp * h / 3.0;
+  return { exact, num, relErr: Math.abs(num - exact) / Math.max(1e-12, exact) };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sx = document.getElementById('sx');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vx = document.getElementById('vx'), met = document.getElementById('met');
+function setPreset(a, b, x0) { sa.value = a; sb.value = b; sx.value = x0; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), x0 = parseFloat(sx.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vx.textContent = x0.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 72, cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -5; g <= 5; g += 1) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.5; ctx.beginPath();
+  for (let i = 0; i <= 500; i++) {
+    const x = -4.5 + 9.0 * i / 500;
+    const [px, py] = toPx(x, serpY(x, a, b));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Mark extrema (±a, ±b/2) in emerald and 3 inflection points in gold
+  ctx.fillStyle = '#34d399';
+  for (const sgn of [-1, 1]) {
+    const [px, py] = toPx(sgn * a, sgn * b / 2);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#fbbf24';
+  for (const ix of [0, -Math.sqrt(3) * a, Math.sqrt(3) * a]) {
+    const [px, py] = toPx(ix, serpY(ix, a, b));
+    ctx.beginPath(); ctx.arc(px, py, 4.0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const y0 = serpY(x0, a, b), kap = serpCurvature(x0, a, b);
+  const [px0, py0] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const integ = verifyIntegral(a, b, 4.0);
+  const res = Math.abs((x0 * x0 + a * a) * y0 - a * b * x0);
+  met.textContent =
+    `探针 P = (${x0.toFixed(2)}, ${y0.toFixed(4)})
+` +
+    `隐式残差 |F| = ${res.toExponential(2)}
+` +
+    `解析曲率 κ = ${kap.toFixed(5)}
+` +
+    `极值点: (±${a.toFixed(2)}, ±${(b / 2).toFixed(2)})
+` +
+    `拐点 x = 0, ±${(Math.sqrt(3) * a).toFixed(3)}
+` +
+    `∫₀⁴ y dx 解析=${integ.exact.toFixed(6)}
+` +
+    `Simpson相对误差 = ${integ.relErr.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); sx.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

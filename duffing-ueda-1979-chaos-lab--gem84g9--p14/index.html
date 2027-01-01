@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ueda (1979) 强迫非线性混沌振子相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #fb923c; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #ea580c; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Ueda (1979) 强迫非线性混沌振子相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx/dt = y, dy/dt = −0.05y − x³ + B·cos(φ), dφ/dt = 1 （上田睆亮经典日本吸引子，含 2π 频闪庞加莱截面点）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setB(7.0)">B = 7.0</button>
+      <button onclick="setB(7.5)">B = 7.5 (经典)</button>
+      <button onclick="setB(8.0)">B = 8.0</button>
+    </div>
+    <label>强迫振幅 B <span id="vb">7.5</span></label>
+    <input id="sb" type="range" min="6.5" max="8.5" step="0.1" value="7.5">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const LYAP_REF = { "7.0": "+0.11423", "7.5": "+0.09768", "8.0": "+0.11001" };
+function rhs(s, B) { return [s[1], -0.05 * s[1] - s[0] * s[0] * s[0] + B * Math.cos(s[2]), 1.0]; }
+function rk4(s, dt, B) {
+  const k1 = rhs(s, B);
+  const k2 = rhs([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], B);
+  const k3 = rhs([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], B);
+  const k4 = rhs([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], B);
+  return [s[0]+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, s[1]+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, s[2]+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d'), sb = document.getElementById('sb'), vb = document.getElementById('vb'), met = document.getElementById('met');
+function setB(v) { sb.value = v; draw(); }
+function draw() {
+  const B = parseFloat(sb.value); vb.textContent = B.toFixed(1);
+  let s = [1.0, 0.0, 0.0];
+  for (let i = 0; i < 2000; i++) s = rk4(s, 0.01, B);
+  const pts = [], poinc = []; let maxR = 0;
+  for (let i = 0; i < 8000; i++) {
+    s = rk4(s, 0.01, B);
+    pts.push([s[0], s[1]]);
+    if (i % 628 === 0) poinc.push([s[0], s[1]]);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1]));
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const scX = 52, scY = 26, cx = cv.width / 2, cy = cv.height / 2;
+  ctx.strokeStyle = 'rgba(251,146,60,0.45)'; ctx.lineWidth = 1.0; ctx.beginPath();
+  pts.forEach((p, i) => { const px = cx + p[0] * scX, py = cy - p[1] * scY; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+  ctx.stroke();
+  ctx.fillStyle = '#38bdf8';
+  poinc.forEach(p => { ctx.beginPath(); ctx.arc(cx + p[0] * scX, cy - p[1] * scY, 3.2, 0, Math.PI * 2); ctx.fill(); });
+  met.textContent = `参数 k = 0.05, B = ${B.toFixed(1)}
+(x, y) 平面 maxR = ${maxR.toFixed(3)}
+频闪庞加莱点数: ${poinc.length}
+Benettin λ₁ (Python): ${LYAP_REF[B.toFixed(1)] || "见 verify_ueda.py"}`;
+}
+sb.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

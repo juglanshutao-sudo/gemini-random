@@ -1,0 +1,46 @@
+{
+  "slot": "P11",
+  "project_id": "knuth-shuffle-vs-naive-swap-sortkey-bias-lab--gem84g9--p11",
+  "batch_id": "20270101-gem-84g9",
+  "name": "Knuth 洗牌 vs 朴素全范围交换 vs 随机键排序 vs Sattolo 偏差与性能探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "status": "已完成",
+  "summary": "12 种子（n=4 每种子 24,000 次排列统计 + n=20 不动点 + n=5,000 10次重复随机顺序计时）洗牌算法均匀性与速度对照实验，官方结论「有条件成立」：Knuth 严格无偏（TVD=0.01171, χ²=21.90 < 35.17），显著优于存在组合偏差的 Naive Swap（TVD=0.06652, t=38.06）与零不动点 Sattolo（TVD=0.75000）；但在 CPython n=5,000 下，依托 C 层 Timsort 的 Sort-Key（0.92 ms）反超纯 Python 循环 Knuth（1.06 ms, t=-35.93），故速度假设仅在同语言底层实现下成立。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Knuth (1997) — The Art of Computer Programming, Vol. 2: Seminumerical Algorithms (Algorithm P)",
+      "url": "https://www-cs-faculty.stanford.edu/~knuth/taocp.html"
+    },
+    {
+      "title": "Durstenfeld (1964) — Algorithm 235: Random Permutation (CACM)",
+      "url": "https://dl.acm.org/doi/10.1145/364520.364540"
+    },
+    {
+      "title": "Wilson (2004) — Overview of Sattolo's Algorithm",
+      "url": "https://algo.inria.fr/seminars/sem04-05/wilson.pdf"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）中 Reviewer-C 检出 `len(name)` 导致 `sortkey`/`sattolo` 种子冲突、缺少预热与随机执行顺序及固定 TVD 阈值过脆 → V3 改为显式算法索引种子、增加预热+10次重复+随机顺序+边界断言，并改用 TVD<0.02 且 χ²<35.17（df=23, α=0.05）判据，复跑维持诚实结论「有条件成立」，图表复检清晰。"
+    }
+  ]
+}

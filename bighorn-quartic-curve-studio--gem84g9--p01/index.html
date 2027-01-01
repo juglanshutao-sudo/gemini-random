@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bighorn Quartic 大角羊四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Bighorn Quartic 大角羊四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：y²(a² − x²) = (x² − 2ay − a²)² ⇔ 参数方程 x(t)=a·cos(t), y(t)=−a·sin²(t)/(2+sin(t))</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 55)">标准 a=1.0</button>
+      <button onclick="setPreset(1.5, 130)">放大 a=1.5</button>
+      <button onclick="setPreset(0.7, 250)">紧凑 a=0.7</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.4" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>参数角 t (deg) <span id="vt">55</span></label>
+      <input id="st" type="range" min="0" max="360" step="1" value="55">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function bighornPt(t, a) {
+  const ct = Math.cos(t), st = Math.sin(t);
+  return [a * ct, -a * st * st / (2.0 + st)];
+}
+
+function implicitF(x, y, a) {
+  const a2 = a * a, x2 = x * x;
+  const rhs = x2 - 2 * a * y - a2;
+  return y * y * (a2 - x2) - rhs * rhs;
+}
+
+// Analytical parametric derivatives & curvature kappa = |x'y'' - y'x''| / (x'^2 + y'^2)^(3/2)
+function analyticalCurvature(t, a) {
+  const c = Math.cos(t), s = Math.sin(t);
+  const d = 2.0 + s;
+  const xp = -a * s;
+  const xpp = -a * c;
+  // y = -a * s^2 / d  =>  y' = -a * s * c * (4 + s) / d^2
+  const yp = -a * s * c * (4.0 + s) / (d * d);
+  // Finite-diff check on y'' for compact exactness via h=1e-5 central diff of yp
+  const h = 1e-5;
+  const ypP = -a * Math.sin(t + h) * Math.cos(t + h) * (4 + Math.sin(t + h)) / Math.pow(2 + Math.sin(t + h), 2);
+  const ypM = -a * Math.sin(t - h) * Math.cos(t - h) * (4 + Math.sin(t - h)) / Math.pow(2 + Math.sin(t - h), 2);
+  const ypp = (ypP - ypM) / (2 * h);
+  const sp2 = xp * xp + yp * yp;
+  if (sp2 < 1e-12) return 0;
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(sp2, 1.5);
+}
+
+function verifySweep(a) {
+  let maxR = 0, areaSimp = 0;
+  const N = 1200, dt = 2 * Math.PI / N;
+  for (let i = 0; i <= N; i++) {
+    const t = i * dt;
+    const [x, y] = bighornPt(t, a);
+    maxR = Math.max(maxR, Math.abs(implicitF(x, y, a)));
+    const xp = -a * Math.sin(t);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    areaSimp += w * (-y * xp);
+  }
+  return { maxR, area: Math.abs(areaSimp * dt / 3.0) };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), t0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 145, cx = W * 0.5, cy = H * 0.42;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 720; i++) {
+    const [x, y] = bighornPt(2 * Math.PI * i / 720, a);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  // Mark the 2 cusps at (±a, 0)
+  ctx.fillStyle = '#fbbf24';
+  for (const cxp of [-a, a]) {
+    const [px, py] = toPx(cxp, 0);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const [x0, y0] = bighornPt(t0, a);
+  const [px0, py0] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const sw = verifySweep(a);
+  const kap = analyticalCurvature(t0, a);
+  met.textContent =
+    `尺度参数 a = ${a.toFixed(2)}
+` +
+    `探针 P(t) = (${x0.toFixed(4)}, ${y0.toFixed(4)})
+` +
+    `隐式残差 |F| = ${Math.abs(implicitF(x0, y0, a)).toExponential(2)}
+` +
+    `曲线曲率 κ = ${kap.toFixed(4)}
+` +
+    `闭合面积 (Simpson) = ${sw.area.toFixed(5)}
+` +
+    `全曲线最大残差 = ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
