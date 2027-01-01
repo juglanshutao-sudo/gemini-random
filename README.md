@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 768
-- **探索研发项目数**: 184
-- **真实需求项目数**: 230
+- **收录项目总数**: 784
+- **探索研发项目数**: 188
+- **真实需求项目数**: 235
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -780,3 +780,19 @@
 | `20270101-g48a` | P14 | **RESP3 (Redis Serialization Protocol v3) Wire Codec Engine** | E | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`resp3-redis-wire-codec-engine--g48a--p14`](./projects/resp3-redis-wire-codec-engine--g48a--p14/README.md) |
 | `20270101-g48a` | P15 | **Fibonacci & Elias Gamma/Delta Universal Bitstream Codec Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`fibonacci-elias-universal-codec-engine--g48a--p15`](./projects/fibonacci-elias-universal-codec-engine--g48a--p15/README.md) |
 | `20270101-g48a` | P16 | **BK-Tree Metric-Space Fuzzy Search Engine (True Damerau-Levenshtein & Levenshtein)** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`bk-tree-metric-fuzzy-search-engine--g48a--p16`](./projects/bk-tree-metric-fuzzy-search-engine--g48a--p16/README.md) |
+| `20270101-g49a` | P01 | **Minimum Spanning Tree (MST) 4-Algorithm Scaling Lab** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`minimum-spanning-tree-scaling-lab--g49a--p01`](./projects/minimum-spanning-tree-scaling-lab--g49a--p01/README.md) |
+| `20270101-g49a` | P02 | **2D Convex Hull 4-Algorithm Scaling Lab** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`convex-hull-2d-scaling-lab--g49a--p02`](./projects/convex-hull-2d-scaling-lab--g49a--p02/README.md) |
+| `20270101-g49a` | P03 | **Exact String Matching (KMP, BMH, Rabin-Karp, Naive) Scaling Lab** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`string-matching-kmp-bmh-rk-scaling-lab--g49a--p03`](./projects/string-matching-kmp-bmh-rk-scaling-lab--g49a--p03/README.md) |
+| `20270101-g49a` | P04 | **0/1 Knapsack 4-Solver Scaling Lab** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`zero-one-knapsack-solver-scaling-lab--g49a--p04`](./projects/zero-one-knapsack-solver-scaling-lab--g49a--p04/README.md) |
+| `20270101-g49a` | P05 | **GitLab Self-Managed CI/CD Hardening Auditor (CVE-2026-97229)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`gitlab-ci-selfmanaged-hardening-auditor--g49a--p05`](./projects/gitlab-ci-selfmanaged-hardening-auditor--g49a--p05/README.md) |
+| `20270101-g49a` | P06 | **Gitea Org-Mode & app.ini Hardening Auditor (CVE-2026-59774)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`gitea-orgmode-hardening-auditor--g49a--p06`](./projects/gitea-orgmode-hardening-auditor--g49a--p06/README.md) |
+| `20270101-g49a` | P07 | **HAProxy & Data Plane API Hardening Auditor (CVE-2026-109575 / CVE-2026-110353)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`haproxy-dataplane-h2-hardening-auditor--g49a--p07`](./projects/haproxy-dataplane-h2-hardening-auditor--g49a--p07/README.md) |
+| `20270101-g49a` | P08 | **Kong Gateway HTTP/2 Bomb Hardening Auditor (CVE-2026-49975 / CVE-2026-47774)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`kong-gateway-h2bomb-hardening-auditor--g49a--p08`](./projects/kong-gateway-h2bomb-hardening-auditor--g49a--p08/README.md) |
+| `20270101-g49a` | P09 | **RabbitMQ Stream Management Hardening Auditor (CVE-2026-67218)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`rabbitmq-stream-mgmt-hardening-auditor--g49a--p09`](./projects/rabbitmq-stream-mgmt-hardening-auditor--g49a--p09/README.md) |
+| `20270101-g49a` | P10 | **Lissajous & Damped 4-Pendulum Harmonograph Studio** | A | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`lissajous-harmonograph-studio--g49a--p10`](./projects/lissajous-harmonograph-studio--g49a--p10/README.md) |
+| `20270101-g49a` | P11 | **Hex Connection Board Game (DSU + UCT-MCTS) Studio** | B | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`hex-connection-dsu-mcts-studio--g49a--p11`](./projects/hex-connection-dsu-mcts-studio--g49a--p11/README.md) |
+| `20270101-g49a` | P12 | **Reversi / Othello Alpha-Beta Minimax Studio** | B | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`reversi-othello-minimax-studio--g49a--p12`](./projects/reversi-othello-minimax-studio--g49a--p12/README.md) |
+| `20270101-g49a` | P13 | **Voronoi Diagram & Lloyd Relaxation Studio** | D | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`voronoi-lloyd-relaxation-studio--g49a--p13`](./projects/voronoi-lloyd-relaxation-studio--g49a--p13/README.md) |
+| `20270101-g49a` | P14 | **RFC 8949 CBOR Deterministic Codec Engine** | E | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`cbor-rfc8949-codec-engine--g49a--p14`](./projects/cbor-rfc8949-codec-engine--g49a--p14/README.md) |
+| `20270101-g49a` | P15 | **Count-Min Sketch & HyperLogLog++ Streaming Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`count-min-sketch-hyperloglog-engine--g49a--p15`](./projects/count-min-sketch-hyperloglog-engine--g49a--p15/README.md) |
+| `20270101-g49a` | P16 | **Suffix Array (Prefix Doubling) & Kasai LCP String Index Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`suffix-array-lcp-kasai-engine--g49a--p16`](./projects/suffix-array-lcp-kasai-engine--g49a--p16/README.md) |
