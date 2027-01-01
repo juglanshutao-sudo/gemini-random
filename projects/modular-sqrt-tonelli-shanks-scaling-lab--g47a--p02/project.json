@@ -1,0 +1,41 @@
+{
+  "batch_id": "20270101-g47a",
+  "slot": "P02",
+  "slug": "modular-sqrt-tonelli-shanks-scaling-lab--g47a--p02",
+  "name": "Modular Square Root (Tonelli-Shanks vs Cipolla vs Cantor-Zassenhaus) Scaling Lab",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T06:30:00Z",
+  "summary": "Pure-Python empirical study of modular square root algorithms over 64–256-bit primes, mapping the exact 2-adic valuation v2(p-1) crossover where Cipolla and Cantor-Zassenhaus overtake Tonelli-Shanks.",
+  "references": [
+    {
+      "name": "SymPy sqrt_mod",
+      "url": "https://docs.sympy.org/latest/modules/ntheory.html",
+      "gap": "Uses Tonelli-Shanks by default without exposing side-by-side Cipolla or Cantor-Zassenhaus timing curves across extreme 2-adic valuations."
+    },
+    {
+      "name": "FLINT (nmod_poly / fmpz_mod)",
+      "url": "https://flintlib.org/",
+      "gap": "High-performance C library for polynomial factorization and modular arithmetic, not an educational scaling harness isolating v2(p-1) crossover thresholds."
+    },
+    {
+      "name": "SageMath Mod.sqrt()",
+      "url": "https://doc.sagemath.org/",
+      "gap": "Heavy mathematical suite wrapping PARI/FLINT; lacks lightweight standalone reproducible CSV/PNG crossover diagnostics."
+    }
+  ],
+  "evidence_urls": [],
+  "review_summary": "R1 (c_c6beaa45f42c3826 Algorithm), R2 (c_5a3c5c115a5d329c Benchmark), R3 (c_95b0aaa5a461aff8 Visualization)",
+  "v2_highlights": [
+    "256-bit p ≡ 3 mod 4 (v2=1, pure kernels validate=False): Tonelli-Shanks (93.79 us) and Fast p≡3 mod 4 (95.04 us) are ~6.9x faster than Cipolla (650.32 us) and 11.5x faster than Cantor-Zassenhaus (1076.70 us).",
+    "High 2-adic valuation (256-bit, v2=48): Cipolla (618.68 us) already overtakes Tonelli-Shanks (865.75 us) and Cantor-Zassenhaus (909.39 us).",
+    "256-bit v2-sweep crossover: Tonelli-Shanks degrades quadratically in v2 from 94.99 us (v2=1) -> 870.54 us (v2=64) -> 2176.87 us (v2=128) -> 3605.55 us (v2=192), while Cipolla remains flat at 505.17 us (7.1x faster at v2=192)."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}
