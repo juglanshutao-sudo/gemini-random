@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trisectrix of Ceva 切瓦三等分角线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trisectrix of Ceva 切瓦三等分角线交互工作室</h1>
+<div class="sub">极坐标方程 r(θ) = a·(1 + 2·cos(2θ))（经典三等分角极坐标曲线，外环与内环极坐标积分面积之和 ½∫₀²π r²dθ = 3πa²）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 20)">经典 a=1.0, θ=20°</button>
+      <button onclick="setPreset(1.3, 45)">放大 a=1.3, θ=45°</button>
+      <button onclick="setPreset(0.8, 75)">内环 a=0.8, θ=75°</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">20</span></label>
+      <input id="st" type="range" min="0" max="180" step="1" value="20">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function cevaR(th, a) { return a * (1 + 2 * Math.cos(2 * th)); }
+function cevaDR(th, a) { return -4 * a * Math.sin(2 * th); }
+function cevaD2R(th, a) { return -8 * a * Math.cos(2 * th); }
+
+function polarCurvature(th, a) {
+  const r = cevaR(th, a), dr = cevaDR(th, a), d2r = cevaD2R(th, a);
+  const den = Math.pow(r * r + dr * dr, 1.5);
+  return den < 1e-12 ? 0 : Math.abs(r * r + 2 * dr * dr - r * d2r) / den;
+}
+
+function numericCurvature(th, a) {
+  const h = 1e-5;
+  const pt = t => { const r = cevaR(t, a); return [r * Math.cos(t), r * Math.sin(t)]; };
+  const [x0, y0] = pt(th), [xp, yp] = pt(th + h), [xm, ym] = pt(th - h);
+  const dx = (xp - xm) / (2 * h), dy = (yp - ym) / (2 * h);
+  const d2x = (xp - 2 * x0 + xm) / (h * h), d2y = (yp - 2 * y0 + ym) / (h * h);
+  const den = Math.pow(dx * dx + dy * dy, 1.5);
+  return den < 1e-12 ? 0 : Math.abs(dx * d2y - dy * d2x) / den;
+}
+
+function simpsonArea(a, N = 1200) {
+  const h = (2 * Math.PI) / N;
+  let s = 0;
+  for (let i = 0; i <= N; i++) {
+    const r = cevaR(i * h, a);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    s += w * r * r;
+  }
+  return 0.5 * (h / 3) * s;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), st = document.getElementById("st");
+const va = document.getElementById("va"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5, sc = Math.min(78, 290 / (3 * a));
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.beginPath();
+  const M = 1200;
+  for (let i = 0; i <= M; i++) {
+    const t = (2 * Math.PI * i) / M, r = cevaR(t, a);
+    const px = cx + r * Math.cos(t) * sc, py = cy - r * Math.sin(t) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const r0 = cevaR(th, a), px0 = cx + r0 * Math.cos(th) * sc, py0 = cy - r0 * Math.sin(th) * sc;
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px0, py0, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const exactA = 3 * Math.PI * a * a, numA = simpsonArea(a);
+  const kapA = polarCurvature(th, a), kapN = numericCurvature(th, a);
+  met.textContent =
+    `尺度 a = ${a.toFixed(2)}, 极角 θ = ${deg}°\n` +
+    `r(θ) = ${r0.toFixed(5)}\n` +
+    `解析面积 3πa² = ${exactA.toFixed(6)}\n` +
+    `Simpson 面积  = ${numA.toFixed(6)}\n` +
+    `相对误差      = ${(Math.abs(numA - exactA) / exactA).toExponential(2)}\n` +
+    `解析曲率 κ    = ${kapA.toFixed(5)}\n` +
+    `数值曲率偏差  = ${Math.abs(kapA - kapN).toExponential(2)}`;
+}
+sa.addEventListener("input", draw); st.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

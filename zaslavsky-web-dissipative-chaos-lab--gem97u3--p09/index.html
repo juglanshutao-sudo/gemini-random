@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Zaslavsky (1978) 耗散踢转混沌映射相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 310px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Zaslavsky (1978) 耗散踢转混沌映射实验室</h1>
+<div class="sub">xₙ₊₁ = (xₙ + ν(1+μyₙ) + ενμcos(2πxₙ)) mod 1，yₙ₊₁ = e⁻ᴳ(yₙ + εcos(2πxₙ))（精确满足 λ₁ + λ₂ = −Γ）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setEps(0.3)">经典 ε=0.3</button>
+      <button onclick="setEps(0.5)">强混沌 ε=0.5</button>
+      <button onclick="setEps(0.8)">深混沌 ε=0.8</button>
+    </div>
+    <label>微扰强度 ε <span id="ve">0.30</span></label>
+    <input id="se" type="range" min="0.1" max="1.0" step="0.05" value="0.3">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const se = document.getElementById("se"), ve = document.getElementById("ve"), met = document.getElementById("met");
+function setEps(e) { se.value = e; draw(); }
+function draw() {
+  const eps = parseFloat(se.value), nu = 12.6695, gamma = 3.0;
+  ve.textContent = eps.toFixed(2);
+  const mu = (1 - Math.exp(-gamma)) / gamma, eg = Math.exp(-gamma);
+  let x = 0.1234, y = 0.2345;
+  for (let i = 0; i < 800; i++) {
+    const c = Math.cos(2 * Math.PI * x);
+    x = ((x + nu * (1 + mu * y) + eps * nu * mu * c) % 1 + 1) % 1;
+    y = eg * (y + eps * c);
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "rgba(56,189,248,0.65)";
+  let q10 = 1, q20 = 0, q11 = 0, q21 = 1, s1 = 0, s2 = 0, maxY = 0;
+  const N = 12000;
+  for (let i = 0; i < N; i++) {
+    const s = Math.sin(2 * Math.PI * x), c = Math.cos(2 * Math.PI * x);
+    const j00 = 1 - 2 * Math.PI * eps * nu * mu * s, j01 = nu * mu, j10 = -2 * Math.PI * eg * eps * s, j11 = eg;
+    const v10 = j00 * q10 + j01 * q20, v20 = j10 * q10 + j11 * q20;
+    const v11 = j00 * q11 + j01 * q21, v21 = j10 * q11 + j11 * q21;
+    const r11 = Math.hypot(v10, v20); q10 = v10 / r11; q20 = v20 / r11;
+    const proj = q10 * v11 + q20 * v21, w1 = v11 - proj * q10, w2 = v21 - proj * q20;
+    const r22 = Math.hypot(w1, w2); q11 = w1 / r22; q21 = w2 / r22;
+    s1 += Math.log(r11); s2 += Math.log(r22);
+    x = ((x + nu * (1 + mu * y) + eps * nu * mu * c) % 1 + 1) % 1;
+    y = eg * (y + eps * c);
+    maxY = Math.max(maxY, Math.abs(y));
+    ctx.fillRect(20 + x * (cv.width - 40), cv.height * 0.5 - y * 2400, 1.4, 1.4);
+  }
+  const l1 = s1 / N, l2 = s2 / N;
+  met.textContent = `ε = ${eps.toFixed(2)}, ν = ${nu}, Γ = ${gamma}\nλ₁ = ${l1.toFixed(5)}\nλ₂ = ${l2.toFixed(5)}\nλ₁ + λ₂ = ${(l1 + l2).toFixed(6)} (理论 −Γ = -3.0)\nmax|y| = ${maxY.toFixed(5)}`;
+}
+se.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

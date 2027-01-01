@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1536 / 1536，探索 384，真实需求 481）
+## 作品总览（已完成 1552 / 1552，探索 388，真实需求 486）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1547,3 +1547,19 @@
 | P14 | `Gauss Iterated Map (Mouse Map) 高斯迭代映射分岔与 Lyapunov 指数实验室` | A (经典几何曲线与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `gauss-iterated-map-chaos-lab--gem96t2--p14/` |
 | P15 | `Frequent Directions 流式矩阵素描 vs 高斯随机投影 / 行采样 / 精确 SVD 12 种子对照实验` | D (探索性统计与流式矩阵算法对照实验) | 探索 | V3 | 已完成 | 3 | `frequent-directions-vs-random-proj-colsample-exact-svd-lab--gem96t2--p15/` |
 | P16 | `Observed-Remove Set (OR-Set) 无冲突复制数据类型 (CRDT) 分布式状态同步引擎` | E (分布式状态同步与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `or-set-crdt-distributed-state-engine--gem96t2--p16/` |
+| P01 | `Trisectrix of Ceva 切瓦三等分角线交互工作室` | A (经典曲线与平面代数微分几何交互工作室) | 常规 | V3 | 已完成 | 1 | `trisectrix-of-ceva-cycloid-studio--gem97u3--p01/` |
+| P02 | `Taubin Sextic Heart Curve 六次代数心形曲线交互工作室` | A (经典曲线与平面代数微分几何交互工作室) | 常规 | V3 | 已完成 | 1 | `taubin-sextic-heart-curve-studio--gem97u3--p02/` |
+| P03 | `Shirokuro (White-Black Link) 4×4 黑白直连逻辑谜题实验室` | B (经典纸笔逻辑谜题唯一解交互实验室) | 常规 | V3 | 已完成 | 1 | `shirokuro-4x4-black-white-link-puzzle-lab--gem97u3--p03/` |
+| P04 | `Suraromu (Slalom) 4×4 顺序穿门单回路逻辑谜题实验室` | B (经典纸笔逻辑谜题唯一解交互实验室) | 常规 | V3 | 已完成 | 1 | `suraromu-4x4-slalom-gate-loop-puzzle-lab--gem97u3--p04/` |
+| P05 | `Watchtower (.env) Docker 自动更新配置离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `watchtower-env-autoupdate-sec-auditor--gem97u3--p05/` |
+| P06 | `Flarum (config.php) 论坛配置离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `flarum-config-forum-sec-auditor--gem97u3--p06/` |
+| P07 | `Blocky (config.yml) DNS 代理与广告拦截离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `blocky-yaml-dns-proxy-sec-auditor--gem97u3--p07/` |
+| P08 | `OpenSSH Certificate (PROTOCOL.certkeys) 离线二进制解码与安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `openssh-cert-format-sec-debugger--gem97u3--p08/` |
+| P09 | `Zaslavsky Web Map 耗散混沌相空间与 Lyapunov 谱实验室` | E (经典非线性混沌动力学与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `zaslavsky-web-dissipative-chaos-lab--gem97u3--p09/` |
+| P10 | `ezBookkeeping (app.ini) 自托管个人财务系统离线安全审计器` | C (真实生态配置与协议离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `ezbookkeeping-ini-finance-sec-auditor--gem97u3--p10/` |
+| P11 | `Johnson-Shasha 2Q 缓存 vs LRU / LFU / FIFO 12 种子淘汰策略对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `2q-cache-vs-lru-lfu-fifo-eviction-lab--gem97u3--p11/` |
+| P12 | `Shell Sort Ciura 增量序列 vs Knuth / 原始希尔 / 插入排序 12 种子对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `shell-sort-ciura-vs-shell-knuth-insertion-lab--gem97u3--p12/` |
+| P13 | `Waldspurger Stride 步长调度 vs Lottery / Round-Robin / SJF 12 种子公平性对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `stride-sched-vs-lottery-rr-sjf-fairness-lab--gem97u3--p13/` |
+| P14 | `Willamowski-Rössler 化学反应混沌动力学与 Lyapunov 谱实验室` | E (经典非线性混沌动力学与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `willamowski-rossler-chemical-chaos-lab--gem97u3--p14/` |
+| P15 | `Huber M-估计 vs OLS / LAD-L1 / Theil-Sen 12 种子鲁棒回归对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `huber-reg-vs-ols-lad-theilsen-robust-lab--gem97u3--p15/` |
+| P16 | `Dutton Weak-Heap Sort & 优先队列零依赖引擎` | E (经典非线性混沌动力学与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `weak-heap-sort-pq-engine--gem97u3--p16/` |
