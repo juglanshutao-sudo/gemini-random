@@ -2,9 +2,9 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 752
-- **探索研发项目数**: 180
-- **真实需求项目数**: 225
+- **收录项目总数**: 768
+- **探索研发项目数**: 184
+- **真实需求项目数**: 230
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
 - **统一展示页**: [_lab/catalog/index.html](./_lab/catalog/index.html)
 
@@ -764,3 +764,19 @@
 | `20270101-g47a` | P14 | **Quoted-Printable (RFC 2045) & MIME Q-Header (RFC 2047) Codec Engine** | E | 原创体验 |  | completed_local_pending_remote_push | R5 (c_8683272480e71a09 Studios & Engines QA) | [`quoted-printable-rfc2045-codec-engine--g47a--p14`](./projects/quoted-printable-rfc2045-codec-engine--g47a--p14/README.md) |
 | `20270101-g47a` | P15 | **Delta-of-Delta + ZigZag + Varint/RLE Time-Series Codec Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (c_8683272480e71a09 Studios & Engines QA) | [`delta-zigzag-rle-timeseries-codec-engine--g47a--p15`](./projects/delta-zigzag-rle-timeseries-codec-engine--g47a--p15/README.md) |
 | `20270101-g47a` | P16 | **Cartesian Tree + Euler Tour Sparse Table O(1) RMQ Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (c_8683272480e71a09 Studios & Engines QA) | [`cartesian-tree-rmq-engine--g47a--p16`](./projects/cartesian-tree-rmq-engine--g47a--p16/README.md) |
+| `20270101-g48a` | P01 | **All-Pairs Shortest Paths (APSP) 4-Algorithm Scaling Lab** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`all-pairs-shortest-path-scaling-lab--g48a--p01`](./projects/all-pairs-shortest-path-scaling-lab--g48a--p01/README.md) |
+| `20270101-g48a` | P02 | **Maximum Flow 4-Algorithm Scaling Lab (Dinic vs Push-Relabel vs Capacity Scaling)** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`max-flow-dinic-push-relabel-scaling-lab--g48a--p02`](./projects/max-flow-dinic-push-relabel-scaling-lab--g48a--p02/README.md) |
+| `20270101-g48a` | P03 | **Graph Coloring Quality & Scaling Lab (Greedy, Welsh-Powell, DSATUR, Exact B&B)** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`graph-coloring-dsatur-backtracking-scaling-lab--g48a--p03`](./projects/graph-coloring-dsatur-backtracking-scaling-lab--g48a--p03/README.md) |
+| `20270101-g48a` | P04 | **2-SAT Implication & Solver Scaling Lab (Tarjan SCC, Kosaraju SCC, DPLL, Papadimitriou)** | F | 探索研发 |  | completed_local_pending_remote_push | R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity) | [`two-sat-implication-solver-scaling-lab--g48a--p04`](./projects/two-sat-implication-solver-scaling-lab--g48a--p04/README.md) |
+| `20270101-g48a` | P05 | **Cisco ASA / FTD Configuration Hardening Auditor (CVE-2026-131524)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`cisco-asa-ftd-hardening-auditor--g48a--p05`](./projects/cisco-asa-ftd-hardening-auditor--g48a--p05/README.md) |
+| `20270101-g48a` | P06 | **Zimbra ZCS localconfig.xml SNMP Hardening Auditor (CVE-2026-73570)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`zimbra-snmp-hardening-auditor--g48a--p06`](./projects/zimbra-snmp-hardening-auditor--g48a--p06/README.md) |
+| `20270101-g48a` | P07 | **Fluent Bit Pipeline Hardening Auditor (CVE-2026-61674)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`fluent-bit-hardening-auditor--g48a--p07`](./projects/fluent-bit-hardening-auditor--g48a--p07/README.md) |
+| `20270101-g48a` | P08 | **PAN-OS XML Configuration Hardening Auditor (CVE-2026-0310 / CVE-2026-0343)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`panos-firewall-hardening-auditor--g48a--p08`](./projects/panos-firewall-hardening-auditor--g48a--p08/README.md) |
+| `20270101-g48a` | P09 | **BIND 9 named.conf Hardening Auditor (CVE-2026-80274 / CVE-2026-3593 / CVE-2026-13321)** | E | 真实需求 |  | completed_local_pending_remote_push | R4 (Security Auditors QA) | [`bind9-named-hardening-auditor--g48a--p09`](./projects/bind9-named-hardening-auditor--g48a--p09/README.md) |
+| `20270101-g48a` | P10 | **Cassini Oval & Lemniscate of Bernoulli Studio** | A | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`cassini-oval-lemniscate-studio--g48a--p10`](./projects/cassini-oval-lemniscate-studio--g48a--p10/README.md) |
+| `20270101-g48a` | P11 | **Breakthrough Pawn-Race Alpha-Beta Minimax Studio** | B | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`breakthrough-pawn-minimax-studio--g48a--p11`](./projects/breakthrough-pawn-minimax-studio--g48a--p11/README.md) |
+| `20270101-g48a` | P12 | **Dots and Boxes Chain-Tactics Alpha-Beta Studio** | B | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`dots-and-boxes-chain-minimax-studio--g48a--p12`](./projects/dots-and-boxes-chain-minimax-studio--g48a--p12/README.md) |
+| `20270101-g48a` | P13 | **Fermat Spiral & Golden-Angle Phyllotaxis Studio** | D | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`fermat-spiral-phyllotaxis-studio--g48a--p13`](./projects/fermat-spiral-phyllotaxis-studio--g48a--p13/README.md) |
+| `20270101-g48a` | P14 | **RESP3 (Redis Serialization Protocol v3) Wire Codec Engine** | E | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`resp3-redis-wire-codec-engine--g48a--p14`](./projects/resp3-redis-wire-codec-engine--g48a--p14/README.md) |
+| `20270101-g48a` | P15 | **Fibonacci & Elias Gamma/Delta Universal Bitstream Codec Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`fibonacci-elias-universal-codec-engine--g48a--p15`](./projects/fibonacci-elias-universal-codec-engine--g48a--p15/README.md) |
+| `20270101-g48a` | P16 | **BK-Tree Metric-Space Fuzzy Search Engine (True Damerau-Levenshtein & Levenshtein)** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`bk-tree-metric-fuzzy-search-engine--g48a--p16`](./projects/bk-tree-metric-fuzzy-search-engine--g48a--p16/README.md) |
