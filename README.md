@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1632 / 1632，探索 408，真实需求 511）
+## 作品总览（已完成 1648 / 1648，探索 412，真实需求 516）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1627,6 +1627,22 @@
 | P14 | `Vaidyanathan (2015) 三维二次非线性混沌系统 RK4 与李雅普诺夫指数实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `vaidyanathan-2015-chaos-lab--gem102z8--p14/` |
 | P15 | `大整数乘法（Toom-Cook-3 vs Karatsuba vs Schoolbook）12 种子交叉点对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `toom-cook-3-vs-karatsuba-schoolbook-mul-lab--gem102z8--p15/` |
 | P16 | `Earley 任意上下文无关文法（含左递归/空产生式/歧义）Chart 解析引擎` | E (经典算法与形式语言引擎) | 常规 | V3 | 已完成 | 1 | `earley-cfg-chart-parser-engine--gem102z8--p16/` |
+| P01 | `Torpedo Curve 鱼雷四次代数曲线交互几何工作室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `torpedo-curve-quartic-studio--gem103a9--p01/` |
+| P02 | `Oblique Strophoid 斜环索线三次曲线交互工作室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `strophoid-oblique-cubic-studio--gem103a9--p02/` |
+| P03 | `Tawa 4×4 金字塔黑格重力支撑逻辑谜题实验室` | B (益智逻辑谜题与算法验证) | 常规 | V3 | 已完成 | 1 | `tawa-4x4-pyramid-black-puzzle-lab--gem103a9--p03/` |
+| P04 | `Hebichigo 4×4 无碰蛇形条带逻辑谜题实验室` | B (益智逻辑谜题与算法验证) | 常规 | V3 | 已完成 | 1 | `hebichigo-4x4-snake-strip-puzzle-lab--gem103a9--p04/` |
+| P05 | `phpIPAM (config.php) IP 地址管理离线安全配置审计器` | C (安全审计与实用工程工具) | 需求 | V3 | 已完成 | 1 | `phpipam-config-ipam-sec-auditor--gem103a9--p05/` |
+| P06 | `Borgmatic (config.yaml) 自动化备份安全与可靠性审计器` | C (安全审计与实用工程工具) | 需求 | V3 | 已完成 | 1 | `borgmatic-yaml-backup-sec-auditor--gem103a9--p06/` |
+| P07 | `Prosody XMPP (prosody.cfg.lua) 即时通讯服务器安全审计器` | C (安全审计与实用工程工具) | 需求 | V3 | 已完成 | 1 | `prosody-cfg-xmpp-sec-auditor--gem103a9--p07/` |
+| P08 | `RFC 8617 ARC (Authenticated Received Chain) 邮件转发链安全调试器` | C (安全审计与实用工程工具) | 需求 | V3 | 已完成 | 1 | `arc-rfc8617-email-chain-sec-debugger--gem103a9--p08/` |
+| P09 | `Kingni (2014) 无平衡点隐藏吸引子三维混沌系统仿真实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `kingni-2014-no-eq-chaos-lab--gem103a9--p09/` |
+| P10 | `Quickwit (quickwit.yaml) 云原生分布式搜索引擎安全审计器` | C (安全审计与实用工程工具) | 需求 | V3 | 已完成 | 1 | `quickwit-yaml-search-sec-auditor--gem103a9--p10/` |
+| P11 | `低差异准蒙特卡洛积分（Halton vs Owen-Sobol vs LHS 分层 vs 朴素 MC）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `halton-vs-sobol-mc-stratified-qmc-lab--gem103a9--p11/` |
+| P12 | `自调整伸展树（Splay Tree）vs AVL vs Treap vs 朴素 BST 在 Zipf/均匀负载下的 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `splay-tree-vs-treap-bst-avl-ops-lab--gem103a9--p12/` |
+| P13 | `纯 Python 256 基数排序（LSD Radix）vs 三路快排 vs 堆排序 vs C Timsort 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `radix-sort-vs-timsort-quicksort-heapsort-lab--gem103a9--p13/` |
+| P14 | `Tamaševičius (2005) 简单二极管混沌振荡器三维相空间交互实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `tamasevicius-2005-oscillator-chaos-lab--gem103a9--p14/` |
+| P15 | `集合相似度估计（MinHash-128 vs MinHash-32 vs SimHash-64 代理）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `minhash-vs-simhash-exact-jaccard-sim-lab--gem103a9--p15/` |
+| P16 | `Binary Fuse Filter (Graf & Lemire 2022) 三元静态概率成员查询引擎` | C (安全审计与实用工程工具) | 常规 | V3 | 已完成 | 1 | `binary-fuse-filter-static-membership-engine--gem103a9--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tawa 4×4 堆叠涂黑逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { color: #38bdf8; margin: 0 0 6px; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; text-align: center; max-width: 560px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 6px; margin: 12px 0; }
+  .cell { width: 68px; height: 68px; border-radius: 8px; border: 2px solid #475569; background: #1e293b; color: #e2e8f0; font-size: 1.3rem; font-weight: 700; display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .cell.black { background: #0284c7; border-color: #38bdf8; }
+  .cell.clue { background: #334155; cursor: default; color: #fbbf24; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.88rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Tawa 4×4 堆叠涂黑逻辑谜题实验室</h1>
+<div class="sub">规则：数字格为白格，表示其正交相邻黑格总数；重力堆叠约束要求任意非底行黑格正下方必须也是黑格。全部关卡经 2¹⁶ 穷举严格唯一解。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 TW-1</button>
+  <button onclick="loadPuzzle(1)">关卡 TW-2</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"id": "TW-1", "clues": {"0": 1, "5": 2, "10": 1, "14": 2}}, {"id": "TW-2", "clues": {"2": 1, "5": 2, "8": 1, "15": 1}}];
+let cur = 0, black = new Set();
+function checkBoard(clues, bset) {
+  for (const k of Object.keys(clues)) if (bset.has(Number(k))) return "数字格不能涂黑";
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 4; c++) {
+      const idx = r * 4 + c;
+      if (bset.has(idx) && !bset.has((r + 1) * 4 + c)) return `悬空黑格 (${r+1},${c+1}) 缺少下方支撑`;
+    }
+  }
+  for (const [k, target] of Object.entries(clues)) {
+    const idx = Number(k), r = Math.floor(idx / 4), c = idx % 4;
+    let cnt = 0;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && bset.has(nr * 4 + nc)) cnt++;
+    }
+    if (cnt !== target) return `数字格 (${r+1},${c+1}) 需要 ${target} 个相邻黑格，当前 ${cnt}`;
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const div = document.createElement("div");
+    const isClue = String(i) in p.clues;
+    div.className = "cell" + (isClue ? " clue" : (black.has(i) ? " black" : ""));
+    div.textContent = isClue ? p.clues[String(i)] : "";
+    if (!isClue) div.onclick = () => { black.has(i) ? black.delete(i) : black.add(i); render(); };
+    g.appendChild(div);
+  }
+  const msg = checkBoard(p.clues, black);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${p.id} 全部约束满足（唯一解）` : `进行中：${msg}`;
+}
+function loadPuzzle(i) { cur = i; black = new Set(); render(); }
+function resetBoard() { black = new Set(); render(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>

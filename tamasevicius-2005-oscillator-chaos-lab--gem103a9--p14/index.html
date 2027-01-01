@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Tamaševičius (2005) Diode Chaotic Oscillator Lab</title>
+<style>
+  :root{--bg:#0b1020;--panel:#131b31;--ink:#e7eefc;--muted:#93a4c8;--accent:#38bdf8;--accent2:#f472b6;--border:#233154}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,sans-serif;display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+  aside{background:var(--panel);border-right:1px solid var(--border);padding:18px;display:flex;flex-direction:column;gap:14px}
+  h1{font-size:17px;margin:0;color:#fff}
+  .eq{background:#0d1426;border:1px solid var(--border);border-radius:8px;padding:10px;font:12px/1.6 ui-monospace,monospace;color:#bae6fd}
+  .ctrl label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .ctrl input[type=range]{width:100%;accent-color:var(--accent)}
+  .btns{display:flex;flex-wrap:wrap;gap:6px}
+  button{background:#1d2a4a;color:#e7eefc;border:1px solid #314574;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
+  button:hover{background:#283a66}
+  .kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{background:#0d1426;border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+  .card span{display:block;font-size:11px;color:var(--muted)}
+  .card strong{font-size:15px;color:#38bdf8;font-family:ui-monospace,monospace}
+  main{display:flex;flex-direction:column;padding:14px;gap:10px}
+  canvas{width:100%;height:calc(100vh - 70px);background:#070b16;border:1px solid var(--border);border-radius:10px;display:block}
+  .bar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<aside>
+  <h1>Tamaševičius (2005) Chaotic Oscillator</h1>
+  <div class="eq">
+    dx/dt = a·x − y − z<br>
+    dy/dt = x − b·y<br>
+    dz/dt = c·(k·max(0, x − 1) − z)
+  </div>
+  <div class="ctrl">
+    <label>Negative resistance a <span id="va">0.70</span></label>
+    <input id="a" type="range" min="0.50" max="0.85" step="0.01" value="0.70">
+  </div>
+  <div class="ctrl">
+    <label>Damping b <span id="vb">0.00</span></label>
+    <input id="b" type="range" min="0.00" max="0.15" step="0.01" value="0.00">
+  </div>
+  <div class="ctrl">
+    <label>RC rate c <span id="vc">1.50</span></label>
+    <input id="c" type="range" min="1.00" max="2.50" step="0.05" value="1.50">
+  </div>
+  <div class="ctrl">
+    <label>Diode gain k <span id="vk">15.0</span></label>
+    <input id="k" type="range" min="8.0" max="20.0" step="0.5" value="15.0">
+  </div>
+  <div class="ctrl">
+    <label>Azimuth θ <span id="vth">35°</span></label>
+    <input id="th" type="range" min="-180" max="180" step="1" value="35">
+  </div>
+  <div class="btns">
+    <button onclick="preset(0.70,0.00,1.50,15.0)">Canonical (a=0.70)</button>
+    <button onclick="preset(0.60,0.00,1.50,15.0)">Lower Scroll (a=0.60)</button>
+    <button onclick="preset(0.80,0.00,1.50,15.0)">Expanded Fold (a=0.80)</button>
+  </div>
+  <div class="kpi">
+    <div class="card"><span>Max Radius maxR</span><strong id="kR">—</strong></div>
+    <div class="card"><span>Lyapunov λ₁</span><strong id="kL">—</strong></div>
+    <div class="card"><span>Diode Active %</span><strong id="kD">—</strong></div>
+    <div class="card"><span>RK4 Steps</span><strong id="kN">18000</strong></div>
+  </div>
+</aside>
+<main>
+  <canvas id="cv" width="960" height="680"></canvas>
+  <div class="bar">
+    <span>Ref: Tamaševičius et al., Eur. J. Phys. 26(1):61 (2005) — Single-Op-Amp Diode Chaos</span>
+    <span>Cyan: diode off (x ≤ 1) · Magenta: diode conducting (x &gt; 1)</span>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+
+function rk4(x, y, z, a, b, c, k, dt) {
+  const f = (x, y, z) => {
+    const d = x > 1.0 ? k * (x - 1.0) : 0.0;
+    return [a*x - y - z, x - b*y, c*(d - z)];
+  };
+  const k1 = f(x, y, z);
+  const k2 = f(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2]);
+  const k3 = f(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2]);
+  const k4 = f(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2]);
+  return [
+    x + dt*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0])/6,
+    y + dt*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1])/6,
+    z + dt*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])/6
+  ];
+}
+
+function render() {
+  const a = +$('a').value, b = +$('b').value, c = +$('c').value, k = +$('k').value;
+  const th = (+$('th').value) * Math.PI / 180;
+  $('va').textContent = a.toFixed(2);
+  $('vb').textContent = b.toFixed(2);
+  $('vc').textContent = c.toFixed(2);
+  $('vk').textContent = k.toFixed(1);
+  $('vth').textContent = $('th').value + '°';
+
+  const dt = 0.005, trans = 6000, keep = 18000;
+  let x = 0.2, y = 0.1, z = 0.0;
+  let dx = 1e-6, dy = 0, dz = 0;
+  let maxR = 0, lyap = 0, lyapN = 0, active = 0;
+  const pts = [];
+  for (let i = 0; i < trans + keep; i++) {
+    const p2 = rk4(x+dx, y+dy, z+dz, a, b, c, k, dt);
+    const p1 = rk4(x, y, z, a, b, c, k, dt);
+    x = p1[0]; y = p1[1]; z = p1[2];
+    const nx = p2[0]-x, ny = p2[1]-y, nz = p2[2]-z;
+    const d = Math.hypot(nx, ny, nz);
+    if (d > 0) {
+      if (i >= trans) { lyap += Math.log(d / 1e-6); lyapN++; }
+      const s = 1e-6 / d;
+      dx = nx*s; dy = ny*s; dz = nz*s;
+    }
+    if (i >= trans) {
+      const r = Math.hypot(x, y, z);
+      if (r > maxR) maxR = r;
+      if (x > 1.0) active++;
+      if ((i - trans) % 2 === 0) pts.push([x, y, z]);
+    }
+  }
+  $('kR').textContent = maxR.toFixed(3);
+  $('kL').textContent = (lyap / (lyapN * dt)).toFixed(4);
+  $('kD').textContent = (100 * active / keep).toFixed(1) + '%';
+
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#070b16';
+  ctx.fillRect(0, 0, W, H);
+  const ct = Math.cos(th), st = Math.sin(th), phi = 0.42, cp = Math.cos(phi), sp = Math.sin(phi);
+  const scale = Math.min(W, H) / (Math.max(maxR, 3) * 2.1);
+  const proj = p => {
+    const rx = p[0]*ct - p[1]*st;
+    const ry = p[0]*st + p[1]*ct;
+    const rz = p[2] - 2.0;
+    return [W*0.5 + rx*scale, H*0.52 - (rz*cp - ry*sp)*scale];
+  };
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const q0 = proj(pts[i-1]), q1 = proj(pts[i]);
+    ctx.strokeStyle = pts[i][0] > 1.0 ? 'rgba(244,114,182,0.82)' : 'rgba(56,189,248,0.68)';
+    ctx.beginPath();
+    ctx.moveTo(q0[0], q0[1]);
+    ctx.lineTo(q1[0], q1[1]);
+    ctx.stroke();
+  }
+}
+
+function preset(a, b, c, k) {
+  $('a').value = a; $('b').value = b; $('c').value = c; $('k').value = k;
+  render();
+}
+['a','b','c','k','th'].forEach(id => $(id).addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
