@@ -3,7 +3,7 @@
 - **项目编号**：`centroid-decomp-tree-dist-engine--gem84g9--p16`
 - **所属批次**：`20270101-gem-84g9`（槽位 `P16`，类别 `C`）
 - **探索研发**：否 | **真实需求证据**：否 | **独立评审数**：1
-- **入口文件**：`centroid_tree_engine.py`
+- **入口文件**：`centroid_decomp.py`
 
 ## 简介
 
@@ -11,7 +11,7 @@
 
 ## 运行与验证
 
-运行 `python3 centroid_tree_engine.py` 执行 3,000 步正确性模糊测试与 4,000 节点性能基准。
+运行 `python3 centroid_decomp.py` 执行 3,000 步正确性模糊测试与 4,000 节点性能基准。
 
 ## 迭代与独立评审记录（V0–V3）
 
