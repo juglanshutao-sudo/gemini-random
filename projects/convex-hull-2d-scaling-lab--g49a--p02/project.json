@@ -1,0 +1,42 @@
+{
+  "batch_id": "20270101-g49a",
+  "slot": "P02",
+  "slug": "convex-hull-2d-scaling-lab--g49a--p02",
+  "name": "2D Convex Hull 4-Algorithm Scaling Lab",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T08:40:00Z",
+  "summary": "Pure-Python empirical scaling lab comparing Andrew's Monotone Chain, Graham Scan, Quickhull, and Jarvis March (Gift Wrapping) across uniform square, perturbed circle perimeter (h=n), and Gaussian disk distributions with exact-arithmetic orientation predicates.",
+  "references": [
+    {
+      "name": "SciPy spatial.ConvexHull (Qhull)",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.ConvexHull.html",
+      "gap": "C-compiled n-D Qhull wrapper without pure-Python educational comparison of Andrew vs. Graham vs. Quickhull vs. Jarvis output-sensitive O(nh) scaling."
+    },
+    {
+      "name": "CGAL 2D Convex Hulls",
+      "url": "https://doc.cgal.org/latest/Convex_hull_2/index.html",
+      "gap": "Heavy C++ computational geometry kernel rather than a lightweight reproducible Python scaling benchmark with IQR telemetry."
+    },
+    {
+      "name": "Shapely convex_hull (GEOS)",
+      "url": "https://github.com/shapely/shapely",
+      "gap": "GIS geometry library exposing a single hull implementation without multi-distribution algorithmic crossover experiments."
+    }
+  ],
+  "evidence_urls": [],
+  "review_summary": "R1 (Algorithm Correctness), R2 (Benchmark Methodology), R3 (Visualization & Data Integrity)",
+  "v2_highlights": [
+    "Uniform square (n=3000, hull_med=24): Andrew (11.4894 ms) and Quickhull (14.7191 ms) beat Graham (36.3931 ms) and Jarvis (56.3825 ms).",
+    "Circle perimeter (n=3000, hull_med=3000): Andrew (8.7000 ms [8.6668, 9.0223]) beats Graham (24.9799 ms) and Quickhull (71.1901 ms, 8.2x); Jarvis capped at n=700 already reaches 292.9455 ms [292.4297, 293.0369].",
+    "Gaussian disk (n=3000, hull_med=12): Quickhull (11.4998 ms) and Andrew (11.6450 ms) lead Jarvis (23.8492 ms) and Graham (27.4951 ms).",
+    "R1/R2/R3 V2 fixes: replaced float-overflowing squared-distance with math.hypot (fixing 1e155 OverflowError), used exact Fraction orientation on near-collinear large-magnitude floats, added seed-dependent angular jitter to circle_perimeter, switched x-axis to log scale with clean ticks, and added all-5-instance cross-algorithm hull verification."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}
