@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OAuth 2.0 RFC 8414 AS Metadata Security Debugger</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8;
+          --crit:#ef4444; --high:#f97316; --med:#eab308; --ok:#22c55e; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:16px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+  h1 { margin:0; font-size:1.15rem; }
+  .sub { color:var(--muted); font-size:0.85rem; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px 24px; max-width:1400px; margin:0 auto; }
+  @media(max-width:900px){ main { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  textarea { width:100%; min-height:340px; background:#0b1220; color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,SFMono-Regular,monospace; font-size:13px; resize:vertical; }
+  .btn-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; font-weight:600; cursor:pointer; font-size:0.85rem; }
+  button.sec { background:#334155; }
+  button:hover { opacity:0.9; }
+  .score-box { display:flex; align-items:center; gap:16px; margin-bottom:14px; padding:12px; background:#0b1220; border-radius:8px; }
+  .grade { font-size:2rem; font-weight:800; width:54px; height:54px; border-radius:10px; display:flex; align-items:center; justify-content:center; }
+  .finding { border-left:4px solid var(--accent); background:#0b1220; padding:10px 12px; border-radius:6px; margin-bottom:8px; }
+  .finding.CRITICAL { border-color:var(--crit); }
+  .finding.HIGH { border-color:var(--high); }
+  .finding.MEDIUM { border-color:var(--med); }
+  .badge { display:inline-block; font-size:0.72rem; font-weight:700; padding:2px 6px; border-radius:4px; margin-right:6px; }
+  .b-CRITICAL { background:#7f1d1d; color:#fecaca; }
+  .b-HIGH { background:#7c2d12; color:#fed7aa; }
+  .b-MEDIUM { background:#713f12; color:#fef08a; }
+  .rem { color:var(--muted); font-size:0.82rem; margin-top:4px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>OAuth 2.0 Authorization Server Metadata (RFC 8414) Security Debugger</h1>
+    <div class="sub">Offline validator for <code>/.well-known/oauth-authorization-server</code> against RFC 8414, RFC 7636 (PKCE) &amp; RFC 9700 (OAuth 2.0 Security BCP)</div>
+  </div>
+</header>
+<main>
+  <section class="card">
+    <div class="btn-row">
+      <button onclick="loadPreset('hardened')">Load Hardened AS</button>
+      <button class="sec" onclick="loadPreset('insecure')">Load Vulnerable AS</button>
+      <button onclick="runAudit()">Audit Metadata</button>
+    </div>
+    <textarea id="jsonInput" spellcheck="false"></textarea>
+  </section>
+  <section class="card">
+    <div class="score-box">
+      <div id="gradeBadge" class="grade" style="background:#14532d;color:#86efac;">A</div>
+      <div>
+        <div id="scoreText" style="font-size:1.1rem;font-weight:700;">Score: 100 / 100</div>
+        <div id="summaryText" class="sub">Ready</div>
+      </div>
+    </div>
+    <div id="findingsList"></div>
+  </section>
+</main>
+<script>
+const WEIGHTS = { CRITICAL: 30, HIGH: 20, MEDIUM: 10, LOW: 4 };
+
+const PRESETS = {
+  hardened: {
+    issuer: "https://auth.example.com",
+    authorization_endpoint: "https://auth.example.com/oauth2/authorize",
+    token_endpoint: "https://auth.example.com/oauth2/token",
+    jwks_uri: "https://auth.example.com/.well-known/jwks.json",
+    response_types_supported: ["code"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
+    token_endpoint_auth_methods_supported: ["private_key_jwt", "client_secret_basic"],
+    token_endpoint_auth_signing_alg_values_supported: ["ES256", "PS256"],
+    code_challenge_methods_supported: ["S256"],
+    authorization_response_iss_parameter_supported: true
+  },
+  insecure: {
+    issuer: "http://auth.example.com?debug=1",
+    authorization_endpoint: "http://auth.example.com/authorize",
+    token_endpoint: "http://auth.example.com/token",
+    jwks_uri: "http://auth.example.com/jwks.json",
+    response_types_supported: ["code", "token", "id_token token"],
+    grant_types_supported: ["authorization_code", "implicit", "password"],
+    token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
+    token_endpoint_auth_signing_alg_values_supported: ["none", "HS256"],
+    code_challenge_methods_supported: ["plain"],
+    authorization_response_iss_parameter_supported: false
+  }
+};
+
+function isHttpsUrl(str) {
+  if (typeof str !== "string" || !str.trim()) return false;
+  try {
+    const u = new URL(str);
+    return u.protocol === "https:";
+  } catch { return false; }
+}
+
+function auditRfc8414Metadata(raw) {
+  let doc;
+  if (typeof raw === "string") {
+    try { doc = JSON.parse(raw); }
+    catch (e) {
+      return { score: 0, grade: "F", finding_count: 1, findings: [{
+        id: "RFC8414-000", severity: "CRITICAL", field: "root",
+        message: "Invalid JSON payload: " + e.message,
+        remediation: "Provide a valid JSON object matching RFC 8414 Section 2."
+      }]};
+    }
+  } else {
+    doc = raw;
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    return { score: 0, grade: "F", finding_count: 1, findings: [{
+      id: "RFC8414-000", severity: "CRITICAL", field: "root",
+      message: "Metadata must be a JSON object.",
+      remediation: "Provide a top-level JSON object."
+    }]};
+  }
+
+  const findings = [];
+  const add = (id, severity, field, message, remediation) =>
+    findings.push({ id, severity, field, message, remediation });
+
+  // 1. issuer: REQUIRED, https, no query or fragment (RFC 8414 Sec 2)
+  if (!doc.issuer || typeof doc.issuer !== "string") {
+    add("RFC8414-001", "CRITICAL", "issuer",
+      "Missing required `issuer` identifier.",
+      "Set `issuer` to an exact HTTPS URL without query or fragment.");
+  } else {
+    try {
+      const u = new URL(doc.issuer);
+      if (u.protocol !== "https:" || u.search || u.hash || doc.issuer.includes("?") || doc.issuer.includes("#")) {
+        add("RFC8414-001", "CRITICAL", "issuer",
+          `Invalid issuer '${doc.issuer}': RFC 8414 requires https scheme with no query or fragment components.`,
+          "Use a clean `https://` origin/path without `?` or `#`.");
+      }
+    } catch {
+      add("RFC8414-001", "CRITICAL", "issuer",
+        `Malformed issuer URL '${doc.issuer}'.`,
+        "Set `issuer` to a valid HTTPS URL.");
+    }
+  }
+
+  // 2. Endpoint HTTPS enforcement
+  for (const ep of ["authorization_endpoint", "token_endpoint", "jwks_uri", "revocation_endpoint", "introspection_endpoint", "registration_endpoint", "device_authorization_endpoint"]) {
+    if (ep in doc && !isHttpsUrl(doc[ep])) {
+      add("RFC8414-002", "CRITICAL", ep,
+        `Endpoint \`${ep}\` ('${doc[ep]}') is not a valid HTTPS URL.`,
+        `Serve \`${ep}\` exclusively over TLS (https://).`);
+    }
+  }
+
+  // 3. Deprecated Implicit grant / token response_type (RFC 9700 Sec 2.1.2)
+  const rtypes = Array.isArray(doc.response_types_supported) ? doc.response_types_supported : [];
+  const gtypes = Array.isArray(doc.grant_types_supported) ? doc.grant_types_supported : [];
+  const hasImplicit = gtypes.includes("implicit") || rtypes.some(r => String(r).split(/\s+/).includes("token"));
+  if (hasImplicit) {
+    add("RFC8414-003", "HIGH", "response_types_supported",
+      "Implicit grant (`token` response_type or `implicit` grant_type) is enabled; forbidden by OAuth 2.0 Security BCP (RFC 9700).",
+      "Remove `implicit` and `token` response types; use Authorization Code + PKCE (`code`).");
+  }
+
+  // 4. Deprecated Resource Owner Password Credentials grant (RFC 9700 Sec 2.4)
+  if (gtypes.includes("password")) {
+    add("RFC8414-004", "HIGH", "grant_types_supported",
+      "Legacy `password` (ROPC) grant_type is advertised, exposing user credentials directly to clients.",
+      "Remove `password` from `grant_types_supported`.");
+  }
+
+  // 5. PKCE S256 support & plain deprecation (RFC 7636 / RFC 9700 Sec 2.1.1)
+  const pkce = Array.isArray(doc.code_challenge_methods_supported) ? doc.code_challenge_methods_supported : [];
+  if (!pkce.includes("S256")) {
+    add("RFC8414-005", "HIGH", "code_challenge_methods_supported",
+      "PKCE `S256` is not advertised in `code_challenge_methods_supported`.",
+      "Advertise `[\"S256\"]` and require PKCE for authorization code flows.");
+  }
+  if (pkce.includes("plain")) {
+    add("RFC8414-006", "MEDIUM", "code_challenge_methods_supported",
+      "Weak PKCE method `plain` is advertised; offers no protection against authorization code interception.",
+      "Remove `plain` and allow only `S256`.");
+  }
+
+  // 6. Signing algorithms must not include 'none' (RFC 8414 Sec 2)
+  const algs = Array.isArray(doc.token_endpoint_auth_signing_alg_values_supported)
+    ? doc.token_endpoint_auth_signing_alg_values_supported : [];
+  if (algs.map(a => String(a).toLowerCase()).includes("none")) {
+    add("RFC8414-007", "CRITICAL", "token_endpoint_auth_signing_alg_values_supported",
+      "Algorithm `none` is forbidden by RFC 8414 Section 2 for token endpoint JWT client authentication.",
+      "Remove `none` and use asymmetric algorithms (`ES256`, `PS256`, `RS256`).");
+  }
+
+  // 7. RFC 9207 mix-up defense (`authorization_response_iss_parameter_supported`)
+  if (doc.authorization_response_iss_parameter_supported !== true) {
+    add("RFC8414-008", "MEDIUM", "authorization_response_iss_parameter_supported",
+      "RFC 9207 `authorization_response_iss_parameter_supported` is not true, leaving multi-AS clients vulnerable to mix-up attacks.",
+      "Emit `iss` in authorization responses and set `authorization_response_iss_parameter_supported: true`.");
+  }
+
+  const penalty = findings.reduce((s, f) => s + (WEIGHTS[f.severity] || 0), 0);
+  const score = Math.max(0, 100 - penalty);
+  const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 55 ? "C" : score >= 35 ? "D" : "F";
+  return { score, grade, finding_count: findings.length, findings };
+}
+
+function loadPreset(name) {
+  if (typeof document === "undefined") return;
+  document.getElementById("jsonInput").value = JSON.stringify(PRESETS[name], null, 2);
+  runAudit();
+}
+
+function runAudit() {
+  if (typeof document === "undefined") return;
+  const res = auditRfc8414Metadata(document.getElementById("jsonInput").value);
+  const gb = document.getElementById("gradeBadge");
+  gb.textContent = res.grade;
+  gb.style.background = res.score >= 75 ? "#14532d" : res.score >= 55 ? "#713f12" : "#7f1d1d";
+  gb.style.color = res.score >= 75 ? "#86efac" : res.score >= 55 ? "#fef08a" : "#fecaca";
+  document.getElementById("scoreText").textContent = `Score: ${res.score} / 100`;
+  document.getElementById("summaryText").textContent = `${res.finding_count} security finding(s) detected`;
+  const list = document.getElementById("findingsList");
+  list.innerHTML = "";
+  if (res.findings.length === 0) {
+    const ok = document.createElement("div");
+    ok.style.color = "#86efac";
+    ok.textContent = "All RFC 8414 & RFC 9700 security checks passed.";
+    list.appendChild(ok);
+    return;
+  }
+  for (const f of res.findings) {
+    const div = document.createElement("div");
+    div.className = "finding " + f.severity;
+    const hdr = document.createElement("div");
+    const b = document.createElement("span");
+    b.className = "badge b-" + f.severity;
+    b.textContent = `${f.severity} ${f.id}`;
+    const fld = document.createElement("strong");
+    fld.textContent = f.field;
+    hdr.appendChild(b); hdr.appendChild(fld);
+    const msg = document.createElement("div");
+    msg.style.marginTop = "4px";
+    msg.textContent = f.message;
+    const rem = document.createElement("div");
+    rem.className = "rem";
+    rem.textContent = "Fix: " + f.remediation;
+    div.appendChild(hdr); div.appendChild(msg); div.appendChild(rem);
+    list.appendChild(div);
+  }
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  window.addEventListener("DOMContentLoaded", () => loadPreset("hardened"));
+}
+</script>
+</body>
+</html>

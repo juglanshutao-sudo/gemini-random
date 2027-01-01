@@ -1,0 +1,47 @@
+{
+  "slot": "P05",
+  "project_id": "gotosocial-yaml-fediverse-sec-auditor--gem81d6--p05",
+  "batch_id": "20270101-gem-81d6",
+  "name": "GoToSocial Fediverse 服务器 config.yaml 安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "零依赖兼容（支持 PyYAML 与内置回退解析器）Python CLI 审计器，覆盖 8 条 GoToSocial 核心安全规则（GTS-001~008），检测非 HTTPS 联邦协议、明文公网绑定、远程 Postgres 无 TLS、弱 OIDC 密钥、无审批开放注册及不安全 CORS/管理暴露。",
+  "entry": "audit_gotosocial.py",
+  "references": [
+    {
+      "title": "GoToSocial Official Configuration Reference",
+      "url": "https://docs.gotosocial.org/en/latest/configuration/general/"
+    },
+    {
+      "title": "GoToSocial Database & TLS Configuration Docs",
+      "url": "https://docs.gotosocial.org/en/latest/configuration/database/"
+    },
+    {
+      "title": "OWASP Configuration & Deployment Management Testing",
+      "url": "https://owasp.org/www-project-web-security-testing-guide/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 指出畸形 YAML 未捕获异常、内联列表逗号分割未识别引号及 localhost:5432/[::1]:5432 误报 GTS-003 → V3 全部修复并通过 --test 与专项回归测试（hardened=100, insecure=0/8 findings）。"
+    }
+  ],
+  "demand_evidence": "自托管 GoToSocial (ActivityPub Fediverse) 实例在生产部署中常因配置 protocol=http、绑定 0.0.0.0 且未启用 TLS、远程 PostgreSQL 使用 db-tls-mode=disable、弱 OIDC client-secret 或开放无审批注册，导致凭证泄漏与垃圾账号泛滥被全网拉黑（defederation）。"
+}

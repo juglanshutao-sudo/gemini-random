@@ -1,0 +1,48 @@
+{
+  "slot": "P12",
+  "project_id": "brent-method-vs-bisection-secant-newton-root-lab--gem81d6--p12",
+  "batch_id": "20270101-gem-81d6",
+  "name": "Brent 混合求根法 vs 二分/割线/Newton-Raphson 多态函数探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "status": "已完成",
+  "summary": "12 种子可复现一维非线性求根对照实验，官方结论「成立」：在光滑单峰（A: Brent 9.33 次且 12/12 收敛 vs Bisection 38.5 / Secant 12.33 / Newton 17.0）、高次扁平根（B: Brent 18.17 vs 26.33 / 18.42 / 30.83）及陡峭拐点非单调函数（C: Brent 10.42 次 12/12 收敛 vs Bisection 40.17 / Secant 101.33 仅 2/12 收敛 / Newton 120.0 0/12 全部发散）中，Brent 兼具 100% 括号收敛保证与显著最少的平均函数求值次数。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Brent (1973) — Algorithms for Minimization without Derivatives (Prentice-Hall)",
+      "url": "https://maths-people.anu.edu.au/~brent/pub/pub011.html"
+    },
+    {
+      "title": "SciPy Reference — scipy.optimize.brentq",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.brentq.html"
+    },
+    {
+      "title": "Press et al. — Numerical Recipes: Root Finding and Nonlinear Sets of Equations",
+      "url": "https://numerical.recipes/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）全部给出 PASS：Brent 反二次插值+二分回退实现严格遵循 Brent (1973)，12 种子配对检验与 36/36 全收敛记录完整，图表清晰无重叠。"
+    }
+  ],
+  "hypothesis": "假设 H1–H3：在光滑函数、扁平多阶根及含拐点易发散三类负载（12 种子）上，Brent 混合求根法在保持与二分法相同的 100% 括号收敛可靠性的同时，平均函数求值次数显著低于二分法，且在病态拐点负载（Regime C）上避免 Secant 与 Newton-Raphson 的发散失效。",
+  "failure_criteria": "若 Brent 在任一负载收敛率低于 100%，或在 12 种子配对 t 检验（df=11, t_crit=2.201）中未能显著少于 Bisection 求值次数，则结论降级或否证。"
+}

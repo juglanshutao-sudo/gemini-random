@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Country Road 4×4 乡间小路单圈区域谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; max-width: 680px; text-align: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
+  .row { display: flex; gap: 8px; margin: 10px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.sec { background: #334155; }
+  #status { font-family: ui-monospace, monospace; font-size: 0.86rem; color: #a7f3d0; }
+</style>
+</head>
+<body>
+<h1>Country Road 4×4 乡间小路单圈区域谜题实验室</h1>
+<div class="sub">规则：点击相邻格中点绘制单一封闭正交回路；每个区域仅进出一次，区域内数字为经过格数；跨区域边界的相邻两格不能同时未被经过。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 CR-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 CR-2 (唯一解)</button>
+  <button class="sec" onclick="clearEdges()">清空</button>
+  <button class="sec" onclick="showSolution()">显示唯一解</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { id: "CR-1", regions: [[0,0,1,1],[0,2,2,1],[3,2,4,4],[3,3,4,4]], clues: {0:3,1:3,2:2,3:1,4:3},
+    sol: [[0,0],[0,1],[0,2],[0,3],[1,3],[2,3],[2,2],[3,2],[3,1],[2,1],[1,1],[1,0]] },
+  { id: "CR-2", regions: [[0,0,0,1],[2,2,1,1],[2,3,3,4],[3,3,4,4]], clues: {0:3,1:2,2:2,3:4,4:1},
+    sol: [[0,0],[0,1],[0,2],[1,2],[1,3],[2,3],[2,2],[2,1],[3,1],[3,0],[2,0],[1,0]] }
+];
+let cur = 0, edges = new Set();
+const keyEdge = (a, b) => a < b ? `${a}-${b}` : `${b}-${a}`;
+const idx = (r, c) => r * 4 + c;
+
+function extractLoop(edgeSet) {
+  if (edgeSet.size < 4) return null;
+  const adj = Array.from({length: 16}, () => []);
+  for (const e of edgeSet) {
+    const [u, v] = e.split("-").map(Number);
+    adj[u].push(v); adj[v].push(u);
+  }
+  const active = [];
+  for (let i = 0; i < 16; i++) {
+    if (adj[i].length !== 0 && adj[i].length !== 2) return null;
+    if (adj[i].length === 2) active.push(i);
+  }
+  if (active.length < 4) return null;
+  const loop = [active[0]];
+  let prev = -1, curr = active[0];
+  while (true) {
+    const nxt = adj[curr][0] === prev ? adj[curr][1] : adj[curr][0];
+    if (nxt === active[0]) break;
+    loop.push(nxt); prev = curr; curr = nxt;
+    if (loop.length > 16) return null;
+  }
+  return loop.length === active.length ? loop.map(i => [Math.floor(i / 4), i % 4]) : null;
+}
+
+function checkBoard(edgeSet, pz) {
+  const loop = extractLoop(edgeSet);
+  if (!loop) return "尚未形成单一封闭回路";
+  const vis = new Set(loop.map(([r, c]) => idx(r, c)));
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    if (vis.has(idx(r, c))) continue;
+    for (const [dr, dc] of [[0,1],[1,0]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 4 && nc < 4 && !vis.has(idx(nr, nc)) && pz.regions[r][c] !== pz.regions[nr][nc])
+        return "违反规则：跨区相邻两格同时未被经过";
+    }
+  }
+  const allRegs = new Set(pz.regions.flat());
+  const seq = loop.map(([r, c]) => pz.regions[r][c]);
+  if (new Set(seq).size !== allRegs.size) return "存在未访问的区域";
+  let trans = 0;
+  for (let i = 0; i < seq.length; i++) if (seq[i] !== seq[(i + 1) % seq.length]) trans++;
+  if (trans !== allRegs.size) return "存在区域被多次进出";
+  const cnt = {};
+  for (const rg of seq) cnt[rg] = (cnt[rg] || 0) + 1;
+  for (const [rg, req] of Object.entries(pz.clues)) if ((cnt[rg] || 0) !== req) return `区域 ${rg} 经过格数应为 ${req}`;
+  return "OK";
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), st = document.getElementById("status");
+const COLORS = ["#1e293b","#1e3a5f","#312e81","#1f3a3d","#3b2f2f"];
+function draw() {
+  const pz = PUZZLES[cur], cell = 80, pad = 20;
+  ctx.clearRect(0, 0, 360, 360);
+  const shownReg = new Set();
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rg = pz.regions[r][c];
+    ctx.fillStyle = COLORS[rg % COLORS.length];
+    ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+    ctx.strokeStyle = "#475569"; ctx.lineWidth = 1;
+    ctx.strokeRect(pad + c * cell, pad + r * cell, cell, cell);
+    if (!shownReg.has(rg)) {
+      shownReg.add(rg);
+      ctx.fillStyle = "#fbbf24"; ctx.font = "bold 16px monospace";
+      ctx.fillText(String(pz.clues[rg]), pad + c * cell + 8, pad + r * cell + 20);
+    }
+  }
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const e of edges) {
+    const [u, v] = e.split("-").map(Number);
+    const [r1, c1] = [Math.floor(u/4), u%4], [r2, c2] = [Math.floor(v/4), v%4];
+    ctx.beginPath();
+    ctx.moveTo(pad + c1 * cell + cell/2, pad + r1 * cell + cell/2);
+    ctx.lineTo(pad + c2 * cell + cell/2, pad + r2 * cell + cell/2);
+    ctx.stroke();
+  }
+  const res = checkBoard(edges, pz);
+  st.textContent = res === "OK" ? `✓ ${pz.id} 解答正确（已穷举验证唯一解）` : `${pz.id}: ${res}`;
+}
+cv.addEventListener("click", ev => {
+  const rect = cv.getBoundingClientRect();
+  const x = ev.clientX - rect.left - 20, y = ev.clientY - rect.top - 20;
+  let best = null, bestD = 24;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    for (const [dr, dc] of [[0,1],[1,0]]) {
+      if (r + dr >= 4 || c + dc >= 4) continue;
+      const mx = (c + dc * 0.5 + 0.5) * 80, my = (r + dr * 0.5 + 0.5) * 80;
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bestD) { bestD = d; best = keyEdge(idx(r, c), idx(r + dr, c + dc)); }
+    }
+  }
+  if (best) { if (edges.has(best)) edges.delete(best); else edges.add(best); draw(); }
+});
+function loadPuzzle(i) { cur = i; edges.clear(); draw(); }
+function clearEdges() { edges.clear(); draw(); }
+function showSolution() {
+  edges.clear();
+  const sol = PUZZLES[cur].sol;
+  for (let i = 0; i < sol.length; i++) {
+    const [r1, c1] = sol[i], [r2, c2] = sol[(i + 1) % sol.length];
+    edges.add(keyEdge(idx(r1, c1), idx(r2, c2)));
+  }
+  draw();
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "slot": "P06",
+  "project_id": "snappymail-ini-webmail-sec-auditor--gem81d6--p06",
+  "batch_id": "20270101-gem-81d6",
+  "name": "SnappyMail Webmail application.ini 安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "零依赖 Python CLI 静态安全审计器，覆盖 9 条 SnappyMail application.ini 安全规则（SM-001~009），检测暴露管理后台与明文/弱密码、关闭上游 IMAP/SMTP TLS 证书校验、允许自签名证书、缺失点击劫持防护、SameSite=None、生产 Debug 与远程无 TLS PDO DSN。",
+  "entry": "audit_snappymail.py",
+  "references": [
+    {
+      "title": "SnappyMail Official GitHub & Configuration Wiki",
+      "url": "https://github.com/the-djmaze/snappymail"
+    },
+    {
+      "title": "PHP PDO PostgreSQL & MySQL DSN TLS Parameters",
+      "url": "https://www.php.net/manual/en/ref.pdo-pgsql.connection.php"
+    },
+    {
+      "title": "OWASP Web Security Testing Guide — Session & TLS",
+      "url": "https://owasp.org/www-project-web-security-testing-guide/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 指出 _parse_val 截断 PDO DSN 中分号、长明文 admin_password 绕过 SM-001 及 ssl=false 绕过 SM-009 → V3 改为仅剥离空白前缀注释、强制校验哈希前缀并用正则精确提取 host= 与有效 TLS 参数，自测与回归全过（hardened=100, insecure=0/9 findings）。"
+    }
+  ],
+  "demand_evidence": "自托管 SnappyMail 邮件客户端常因 application.ini 中开启 allow_admin_panel 却使用明文或默认密码、关闭 ssl.verify_certificate 导致 IMAP/SMTP 凭证遭中间人窃取，或开启 debug/level>=4 泄露认证日志，运维迫切需要离线静态基线审计。"
+}
