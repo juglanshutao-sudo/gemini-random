@@ -1,0 +1,39 @@
+{
+  "id": "rsyslog-hardening-auditor--g51a--p09",
+  "slug": "rsyslog-hardening-auditor--g51a--p09",
+  "batch_id": "20270102-g51a",
+  "slot": "P09",
+  "title": "Rsyslog Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Offline static security auditor for rsyslog.conf detecting CVE-2026-151656 / CVE-2026-151658 versions, dangerous omusrmsg actions, missing PrivDropToUser, StreamDriver.Mode=0 TLS bypasses, and unencrypted imtcp/imudp listeners.",
+  "key_finding": "Detects all 6 insecure findings across 5 rules on sample rsyslog.conf (rc=2, 5 SARIF rules, 6 results) without path-substring false positives.",
+  "review_summary": "Audited by R4 Security QA. V2 caught StreamDriver.Mode=\"0\" even when gtls/ossl driver is loaded, fixed -rc1 prerelease truncation, and replaced naive substring checks with directive-scoped regexes avoiding /var/log/omusrmsg-audit.log FPs; 2/2 unit tests & SARIF smoke test pass.",
+  "tests_passed": "2/2 unittest + SARIF 2.1.0 CLI rc=2",
+  "references": [
+    {
+      "name": "Rsyslog Official Security Advisories",
+      "url": "https://www.rsyslog.com/doc/index.html",
+      "gap": "Official docs lack an automated rsyslog.conf linter; our CLI parses both legacy `$Directive` and RainerScript `action()` syntax."
+    },
+    {
+      "name": "CIS Benchmark for Linux Logging",
+      "url": "https://www.cisecurity.org/cis-benchmarks",
+      "gap": "CIS checks file permissions broadly; our auditor catches StreamDriver.Mode=\"0\" TLS misconfigurations and omusrmsg LPE paths accurately."
+    },
+    {
+      "name": "Augeas Rsyslog Lens",
+      "url": "https://augeas.net/",
+      "gap": "Augeas focuses on config editing rather than CVE-anchored security auditing and SARIF 2.1.0 reporting."
+    }
+  ],
+  "cve_evidence": [
+    "CVE-2026-151656 (Rsyslog root LPE via arbitrary file overwrite in omusrmsg): https://www.cve.org/CVERecord?id=CVE-2026-151656",
+    "CVE-2026-151658 (Rsyslog remote crash DoS): https://nvd.nist.gov/vuln/detail/CVE-2026-151658"
+  ]
+}
