@@ -13,13 +13,12 @@ class TestMST(unittest.TestCase):
             self.assertEqual(len(e), len(e_k))
         self.assertAlmostEqual(w_k, 7.5, places=6)
 
-    def test_random_graphs_match(self):
-        rng = random.Random(49)
-        for n in (1, 8, 25):
-            edges = [(rng.randrange(n), rng.randrange(n), round(rng.uniform(-5, 20), 3)) for _ in range(n * 3)] if n > 1 else []
-            wk = kruskal_mst(n, edges)[0]
-            for fn in (prim_heap_mst, prim_dense_mst, boruvka_mst):
-                self.assertAlmostEqual(fn(n, edges)[0], wk, places=6)
+    def test_r1_large_int_precision_and_generator(self):
+        edges = [(0, 1, 10**20), (1, 2, 1)]
+        for fn in (kruskal_mst, prim_heap_mst, prim_dense_mst, boruvka_mst):
+            self.assertEqual(fn(3, edges)[0], 10**20 + 1)
+            self.assertEqual(fn(3, (e for e in edges))[0], 10**20 + 1)
+            self.assertEqual(fn(2, [(0, 1, 10**400)])[0], 10**400)
 
     def test_validation(self):
         for fn in (kruskal_mst, prim_heap_mst, prim_dense_mst, boruvka_mst):

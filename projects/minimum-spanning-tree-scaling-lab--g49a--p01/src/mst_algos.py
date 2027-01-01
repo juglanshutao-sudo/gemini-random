@@ -1,28 +1,42 @@
-"""Minimum Spanning Tree (MST) 4-algorithm suite: Kruskal, Prim Heap, Prim Dense, Boruvka."""
+"""Minimum Spanning Tree (MST) 4-algorithm suite (V2 hardened)."""
 from __future__ import annotations
 import heapq
 import math
-from typing import Dict, List, Tuple
+from typing import Dict, Iterable, List, Tuple, Union
 
-Edge = Tuple[int, int, float]
+Weight = Union[int, float]
+Edge = Tuple[int, int, Weight]
 
 
-def _validate_graph(n: int, edges: List[Edge]) -> None:
+def _validate_graph(n: int, edges: Iterable[Edge]) -> Tuple[List[Edge], bool]:
     if not isinstance(n, int) or isinstance(n, bool) or n < 0:
         raise ValueError(f"n must be a non-negative integer, got {n!r}")
-    for u, v, w in edges:
+    edge_list = list(edges)
+    all_int = True
+    for u, v, w in edge_list:
         if not (isinstance(u, int) and isinstance(v, int)) or isinstance(u, bool) or isinstance(v, bool):
             raise ValueError("Vertex indices must be integers")
         if not (0 <= u < n and 0 <= v < n):
             raise ValueError(f"Vertex out of range: ({u}, {v}) for n={n}")
-        if not isinstance(w, (int, float)) or isinstance(w, bool) or not math.isfinite(w):
-            raise ValueError(f"Edge weight must be finite, got {w!r}")
+        if not isinstance(w, (int, float)) or isinstance(w, bool):
+            raise ValueError(f"Edge weight must be int or float, got {w!r}")
+        if isinstance(w, float):
+            if not math.isfinite(w):
+                raise ValueError(f"Edge weight must be finite, got {w!r}")
+            all_int = False
+    return edge_list, all_int
 
 
-def kruskal_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
-    _validate_graph(n, edges)
+def _sum_weights(chosen: List[Edge], all_int: bool) -> Weight:
+    if all_int:
+        return sum(e[2] for e in chosen)
+    return math.fsum(e[2] for e in chosen)
+
+
+def kruskal_mst(n: int, edges: Iterable[Edge]) -> Tuple[Weight, List[Edge]]:
+    edge_list, all_int = _validate_graph(n, edges)
     if n <= 1:
-        return 0.0, []
+        return (0 if all_int else 0.0), []
     parent = list(range(n))
     rank = [0] * n
 
@@ -43,35 +57,32 @@ def kruskal_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
             rank[ra] += 1
         return True
 
-    sorted_edges = sorted((e for e in edges if e[0] != e[1]), key=lambda e: (e[2], e[0], e[1]))
-    total = 0.0
+    sorted_edges = sorted((e for e in edge_list if e[0] != e[1]), key=lambda e: (e[2], e[0], e[1]))
     chosen: List[Edge] = []
     for u, v, w in sorted_edges:
         if union(u, v):
-            total += w
             chosen.append((u, v, w))
             if len(chosen) == n - 1:
                 break
-    return total, chosen
+    return _sum_weights(chosen, all_int), chosen
 
 
-def prim_heap_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
-    _validate_graph(n, edges)
+def prim_heap_mst(n: int, edges: Iterable[Edge]) -> Tuple[Weight, List[Edge]]:
+    edge_list, all_int = _validate_graph(n, edges)
     if n <= 1:
-        return 0.0, []
-    adj: List[List[Tuple[int, float]]] = [[] for _ in range(n)]
-    for u, v, w in edges:
+        return (0 if all_int else 0.0), []
+    adj: List[List[Tuple[int, Weight]]] = [[] for _ in range(n)]
+    for u, v, w in edge_list:
         if u != v:
             adj[u].append((v, w))
             adj[v].append((u, w))
     visited = [False] * n
-    total = 0.0
     chosen: List[Edge] = []
     for start in range(n):
         if visited[start]:
             continue
         visited[start] = True
-        heap: List[Tuple[float, int, int]] = []
+        heap: List[Tuple[Weight, int, int]] = []
         for v, w in adj[start]:
             heapq.heappush(heap, (w, start, v))
         while heap:
@@ -79,58 +90,56 @@ def prim_heap_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
             if visited[v]:
                 continue
             visited[v] = True
-            total += w
             chosen.append((u, v, w))
             for nxt, nw in adj[v]:
                 if not visited[nxt]:
                     heapq.heappush(heap, (nw, v, nxt))
-    return total, chosen
+    return _sum_weights(chosen, all_int), chosen
 
 
-def prim_dense_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
-    _validate_graph(n, edges)
+def prim_dense_mst(n: int, edges: Iterable[Edge]) -> Tuple[Weight, List[Edge]]:
+    edge_list, all_int = _validate_graph(n, edges)
     if n <= 1:
-        return 0.0, []
-    INF = float("inf")
-    mat = [[INF] * n for _ in range(n)]
-    for u, v, w in edges:
-        if u != v and w < mat[u][v]:
+        return (0 if all_int else 0.0), []
+    mat: List[List[Union[Weight, None]]] = [[None] * n for _ in range(n)]
+    for u, v, w in edge_list:
+        if u != v and (mat[u][v] is None or w < mat[u][v]):  # type: ignore
             mat[u][v] = w
             mat[v][u] = w
     visited = [False] * n
-    key = [INF] * n
+    key: List[Union[Weight, None]] = [None] * n
     par = [-1] * n
-    total = 0.0
     chosen: List[Edge] = []
     for _ in range(n):
         u = -1
-        best = INF
+        best: Union[Weight, None] = None
         for i in range(n):
-            if not visited[i] and key[i] < best:
-                best = key[i]
-                u = i
+            if not visited[i] and key[i] is not None:
+                if best is None or key[i] < best:  # type: ignore
+                    best = key[i]
+                    u = i
         if u == -1:
             for i in range(n):
                 if not visited[i]:
                     u = i
-                    key[i] = 0.0
+                    key[i] = 0 if all_int else 0.0
                     break
         visited[u] = True
         if par[u] != -1:
-            total += key[u]
-            chosen.append((par[u], u, key[u]))
+            chosen.append((par[u], u, key[u]))  # type: ignore
         row = mat[u]
         for v in range(n):
-            if not visited[v] and row[v] < key[v]:
-                key[v] = row[v]
-                par[v] = u
-    return total, chosen
+            if not visited[v] and row[v] is not None:
+                if key[v] is None or row[v] < key[v]:  # type: ignore
+                    key[v] = row[v]
+                    par[v] = u
+    return _sum_weights(chosen, all_int), chosen
 
 
-def boruvka_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
-    _validate_graph(n, edges)
+def boruvka_mst(n: int, edges: Iterable[Edge]) -> Tuple[Weight, List[Edge]]:
+    edge_list, all_int = _validate_graph(n, edges)
     if n <= 1:
-        return 0.0, []
+        return (0 if all_int else 0.0), []
     parent = list(range(n))
     rank = [0] * n
 
@@ -151,11 +160,10 @@ def boruvka_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
             rank[ra] += 1
         return True
 
-    valid_edges = [(u, v, w) for u, v, w in edges if u != v]
-    total = 0.0
+    valid_edges = [(u, v, w) for u, v, w in edge_list if u != v]
     chosen: List[Edge] = []
     while True:
-        cheapest: Dict[int, Tuple[float, int, int, int]] = {}
+        cheapest: Dict[int, Tuple[Weight, int, int, int]] = {}
         for idx, (u, v, w) in enumerate(valid_edges):
             ru, rv = find(u), find(v)
             if ru == rv:
@@ -170,9 +178,8 @@ def boruvka_mst(n: int, edges: List[Edge]) -> Tuple[float, List[Edge]]:
         merged = False
         for w, _idx, u, v in cheapest.values():
             if union(u, v):
-                total += w
                 chosen.append((u, v, w))
                 merged = True
         if not merged:
             break
-    return total, chosen
+    return _sum_weights(chosen, all_int), chosen

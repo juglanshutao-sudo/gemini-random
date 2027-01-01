@@ -1,6 +1,16 @@
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const metricEl = document.getElementById("metric"), statusEl = document.getElementById("status");
-let sites = [], colors = [], stepCount = 0;
+let sites = [], colors = [], stepCount = 0, lastDpr = 0;
+
+function syncHiDPI() {
+  const dpr = window.devicePixelRatio || 1;
+  if (dpr !== lastDpr) {
+    lastDpr = dpr;
+    cv.width = Math.round(480 * dpr); cv.height = Math.round(480 * dpr);
+    cv.style.width = "480px"; cv.style.height = "480px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+}
 
 function initSites() {
   sites = Array.from({length: 14}, () => [Math.random(), Math.random()]);
@@ -9,6 +19,7 @@ function initSites() {
 }
 
 function draw() {
+  syncHiDPI();
   const G = 120, cell = 480 / G, m = metricEl.value;
   for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
     const px = (x + 0.5) / G, py = (y + 0.5) / G;
@@ -30,7 +41,8 @@ function draw() {
 
 function relaxOnce() {
   const G = 80, m = metricEl.value;
-  const sx = Array(sites.length).fill(0), sy = Array(sites.length).fill(0), cnt = Array(sites.length).fill(0);
+  const xs = Array.from({length: sites.length}, () => []);
+  const ys = Array.from({length: sites.length}, () => []);
   for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
     const px = (x + 0.5) / G, py = (y + 0.5) / G;
     let bi = 0, bd = 1e9;
@@ -39,9 +51,14 @@ function relaxOnce() {
       const d = m === "euclidean" ? dx * dx + dy * dy : Math.abs(dx) + Math.abs(dy);
       if (d < bd) { bd = d; bi = i; }
     }
-    sx[bi] += px; sy[bi] += py; cnt[bi]++;
+    xs[bi].push(px); ys[bi].push(py);
   }
-  sites = sites.map((s, i) => cnt[i] ? [sx[i] / cnt[i], sy[i] / cnt[i]] : s);
+  const med = arr => { const a = arr.slice().sort((u, v) => u - v); return a[a.length >> 1]; };
+  sites = sites.map((s, i) => {
+    if (!xs[i].length) return s;
+    if (m === "manhattan") return [med(xs[i]), med(ys[i])];
+    return [xs[i].reduce((a, b) => a + b, 0) / xs[i].length, ys[i].reduce((a, b) => a + b, 0) / ys[i].length];
+  });
   stepCount++; draw();
 }
 
@@ -54,4 +71,5 @@ cv.addEventListener("click", (e) => {
 document.getElementById("step").addEventListener("click", relaxOnce);
 document.getElementById("reset").addEventListener("click", initSites);
 metricEl.addEventListener("change", draw);
+window.addEventListener("resize", draw);
 initSites();

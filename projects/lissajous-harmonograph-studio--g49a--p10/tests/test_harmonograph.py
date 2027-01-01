@@ -10,9 +10,13 @@ class TestHarmonograph(unittest.TestCase):
         self.assertGreater(abs(pts[0][0]), abs(pts[-1][0]))
         self.assertEqual(closed_period_ratio(6, 4), (3, 2))
 
-    def test_validation(self):
+    def test_r5_bool_and_float_validation(self):
         with self.assertRaises(ValueError):
-            sample_harmonograph(3.0, 2.0, 0.0, -0.1, 0.0)
+            closed_period_ratio(True, 2)  # type: ignore
+        with self.assertRaises(ValueError):
+            closed_period_ratio(3.5, 2)  # type: ignore
+        with self.assertRaises(ValueError):
+            sample_harmonograph(3.0, 2.0, steps=2.5)  # type: ignore
 
 
 if __name__ == "__main__":

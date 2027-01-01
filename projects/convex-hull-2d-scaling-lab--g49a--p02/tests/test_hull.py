@@ -6,21 +6,22 @@ from hull_algos import andrew_monotone_chain, graham_scan, jarvis_march, quickhu
 class TestConvexHull(unittest.TestCase):
     def test_collinear_and_square(self):
         pts = [(0, 0), (1, 0), (2, 0), (2, 2), (0, 2), (1, 1), (0, 0)]
-        expected = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]
+        expected = [(0, 0), (2, 0), (2, 2), (0, 2)]
         for fn in (andrew_monotone_chain, graham_scan, jarvis_march, quickhull):
             self.assertEqual(fn(pts), expected)
 
-    def test_random_and_circle_agreement(self):
+    def test_r1_huge_coords_and_near_collinear_agreement(self):
+        huge = [(0.0, 0.0), (1e155, 0.0), (1e155, 1e155), (0.0, 1e155)]
+        for fn in (andrew_monotone_chain, graham_scan, jarvis_march, quickhull):
+            self.assertEqual(len(fn(huge)), 4)
         rng = random.Random(49)
-        pts = [(rng.uniform(-50, 50), rng.uniform(-50, 50)) for _ in range(120)]
-        ref = andrew_monotone_chain(pts)
-        for fn in (graham_scan, jarvis_march, quickhull):
-            self.assertEqual(fn(pts), ref)
-        circ = [(math.cos(2 * math.pi * i / 30), math.sin(2 * math.pi * i / 30)) for i in range(30)]
-        ref_c = andrew_monotone_chain(circ)
-        self.assertEqual(len(ref_c), 30)
-        for fn in (graham_scan, jarvis_march, quickhull):
-            self.assertEqual(len(fn(circ)), 30)
+        for _ in range(25):
+            base = [(rng.uniform(0, 1e12), rng.uniform(0, 1e12)) for _ in range(8)]
+            p0, p1 = base[0], base[1]
+            base.append(((p0[0] + p1[0]) / 2.0, (p0[1] + p1[1]) / 2.0))
+            ref = andrew_monotone_chain(base)
+            for fn in (graham_scan, jarvis_march, quickhull):
+                self.assertEqual(fn(base), ref)
 
     def test_validation(self):
         for fn in (andrew_monotone_chain, graham_scan, jarvis_march, quickhull):

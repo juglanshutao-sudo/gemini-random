@@ -9,15 +9,20 @@ class TestReversi(unittest.TestCase):
         self.assertEqual(len(g.legal_moves()), 4)
         m = g.best_move(depth=2)
         g.play(*m)
-        b, w = g.scores()
-        self.assertEqual((b, w), (4, 1))
+        self.assertEqual(g.scores(), (4, 1))
 
-    def test_validation(self):
+    def test_r5_terminal_turn0_guard_and_disc_eval(self):
         g = ReversiGame()
+        g.board = [[1] * 6 for _ in range(6)]
+        g.board[0][0] = g.board[0][5] = g.board[5][0] = g.board[5][5] = 2
+        g.turn = 0
+        self.assertEqual(g.legal_moves(), [])
+        self.assertGreater(g.evaluate(1), 0)
+        self.assertLess(g.evaluate(2), 0)
         with self.assertRaises(ValueError):
             g.play(0, 0)
         with self.assertRaises(ValueError):
-            g.best_move(depth=0)
+            g.best_move(depth=1)
 
 
 if __name__ == "__main__":

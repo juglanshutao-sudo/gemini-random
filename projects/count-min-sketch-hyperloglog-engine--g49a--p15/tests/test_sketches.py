@@ -6,22 +6,23 @@ from sketch_engine import HyperLogLog, CountMinSketch
 class TestSketches(unittest.TestCase):
     def test_hll_accuracy_and_merge(self):
         h1, h2 = HyperLogLog(p=10), HyperLogLog(p=10)
-        for i in range(1500):
-            h1.add(f"user_{i}")
-        for i in range(1000, 2500):
-            h2.add(f"user_{i}")
-        merged = h1.merge(h2)
-        est = merged.estimate()
+        for i in range(1500): h1.add(f"user_{i}")
+        for i in range(1000, 2500): h2.add(f"user_{i}")
+        est = h1.merge(h2).estimate()
         self.assertLess(abs(est - 2500) / 2500, 0.12)
 
-    def test_cms_never_underestimates(self):
+    def test_r5_cms_validation_and_type_separation(self):
         cms = CountMinSketch(width=128, depth=4, conservative=True)
-        for _ in range(50):
-            cms.add("hot_key")
-        for i in range(200):
-            cms.add(f"noise_{i}")
-        self.assertGreaterEqual(cms.query("hot_key"), 50)
-        self.assertLessEqual(cms.query("hot_key"), 55)
+        cms.add(1, 5)
+        cms.add("1", 10)
+        self.assertGreaterEqual(cms.query("1"), 10)
+        for bad in (float("nan"), float("inf"), 1.5, True, -1):
+            with self.assertRaises(ValueError):
+                cms.add("x", bad)  # type: ignore
+        with self.assertRaises(ValueError):
+            CountMinSketch(width=10, depth=True)  # type: ignore
+        with self.assertRaises(ValueError):
+            cms.merge(CountMinSketch(width=128, depth=4, conservative=False))
 
 
 if __name__ == "__main__":

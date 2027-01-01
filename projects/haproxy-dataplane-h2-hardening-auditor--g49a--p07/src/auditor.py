@@ -1,14 +1,27 @@
-"""Offline HAProxy / Data Plane API hardening auditor (CVE-2026-109575, CVE-2026-110353)."""
+"""Offline HAProxy / Data Plane API hardening auditor (V2, CVE-2026-109575, CVE-2026-110353)."""
 from __future__ import annotations
 import argparse, json, re, sys
 from typing import Dict, List, Optional, Tuple
+
+def strip_unquoted_comment(line: str, markers: str = "#") -> str:
+    in_s = False
+    in_d = False
+    for i, ch in enumerate(line):
+        if ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif ch in markers and not in_s and not in_d:
+            return line[:i]
+    return line
+
 
 def to_sarif(tool_name: str, findings: list, target: str) -> dict:
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
             "results": [{
                 "ruleId": f["rule_id"],
                 "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
@@ -23,29 +36,26 @@ def to_sarif(tool_name: str, findings: list, target: str) -> dict:
 
 
 def _parse_ver(s: str) -> Optional[Tuple[int, int, int, bool]]:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|dev|alpha|beta)[\w.-]*)?", s, re.IGNORECASE)
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|dev|alpha|beta|pre)[\w.-]*)?", s, re.IGNORECASE)
     if not m:
         return None
-    pre = bool(re.search(r"[-.](?:rc|dev|alpha|beta)", m.group(0), re.IGNORECASE))
+    pre = bool(re.search(r"[-.](?:rc|dev|alpha|beta|pre)", m.group(0), re.IGNORECASE))
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), pre
 
 
 def audit_config(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    lines = text.splitlines()
-    hap_ver = None
-    hap_line = 1
-    dp_ver = None
-    dp_line = 1
+    hap_ver, hap_line = None, 1
+    dp_ver, dp_line = None, 1
     has_mtls = False
     has_http_or_unix_dp = False
     has_h2_bind = None
     http_req_timeout_s = None
-    stats_no_auth = False
-    stats_line = 1
-    stats_enabled = False
+    section = "global"
+    sec_stats_enabled: Dict[str, int] = {}
+    sec_stats_auth: Dict[str, bool] = {}
 
-    for idx, raw in enumerate(lines, 1):
+    for idx, raw in enumerate(text.splitlines(), 1):
         s = raw.strip()
         if not s:
             continue
@@ -57,29 +67,34 @@ def audit_config(text: str) -> List[Dict]:
             if m2:
                 dp_ver, dp_line = m2.group(1), idx
             continue
-        code = s.split("#", 1)[0].strip()
+        code = strip_unquoted_comment(raw, "#").strip()
+        if not code:
+            continue
+        sec_m = re.match(r"^(global|defaults|frontend|backend|listen)(?:\s+(\S+))?", code, re.IGNORECASE)
+        if sec_m:
+            section = f"{sec_m.group(1).lower()}:{sec_m.group(2) or ''}"
+            continue
         if re.search(r"\b(tls_ca|client_ca_file|verify\s+required)\b", code, re.IGNORECASE):
             has_mtls = True
         if re.search(r"\b(scheme\s*:\s*(http|unix)|--scheme=(http|unix)|socket_path\s*:)", code, re.IGNORECASE):
             has_http_or_unix_dp = True
         if re.search(r"^bind\b.*\balpn\b.*\bh2\b", code, re.IGNORECASE):
             has_h2_bind = idx
-        tm = re.match(r"^timeout\s+http-request\s+(\d+)(ms|s|m)?\b", code, re.IGNORECASE)
+        tm = re.match(r"^timeout\s+http-request\s+(\d+)(ms|s|m|h|d)?\b", code, re.IGNORECASE)
         if tm:
             val, unit = int(tm.group(1)), (tm.group(2) or "ms").lower()
-            http_req_timeout_s = val / 1000.0 if unit == "ms" else (val * 60.0 if unit == "m" else float(val))
+            mult = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0, "d": 86400.0}[unit]
+            http_req_timeout_s = val * mult
         if re.match(r"^stats\s+enable\b", code, re.IGNORECASE):
-            stats_enabled = True
-            stats_line = idx
-        if re.match(r"^stats\s+auth\b", code, re.IGNORECASE):
-            stats_no_auth = False
-
-    if stats_enabled and not re.search(r"^\s*stats\s+auth\b", text, re.IGNORECASE | re.MULTILINE):
-        stats_no_auth = True
+            sec_stats_enabled[section] = idx
+        elif re.match(r"^no\s+stats\s+auth\b", code, re.IGNORECASE):
+            sec_stats_auth[section] = False
+        elif re.match(r"^stats\s+auth\b", code, re.IGNORECASE):
+            sec_stats_auth[section] = True
 
     if dp_ver:
         pv = _parse_ver(dp_ver)
-        if pv and (2, 2, 0) <= pv[:3] <= (3, 4, 3):
+        if pv and (2, 2, 0) <= pv[:3] and (pv[:3] <= (3, 4, 3) or (pv[:3] == (3, 4, 4) and pv[3])):
             if has_mtls and has_http_or_unix_dp:
                 findings.append({
                     "rule_id": "HAP-001", "severity": "CRITICAL", "cve": "CVE-2026-109575",
@@ -106,14 +121,15 @@ def audit_config(text: str) -> List[Dict]:
             "remediation": "Set `timeout http-request 10s` in defaults/frontend.",
             "line": has_h2_bind,
         })
-    if stats_no_auth:
-        findings.append({
-            "rule_id": "HAP-004", "severity": "HIGH", "cve": "CWE-306",
-            "title": "HAProxy stats UI enabled without authentication",
-            "detail": "`stats enable` found without a corresponding `stats auth` directive.",
-            "remediation": "Add `stats auth <user>:<strong-pass>` and restrict stats to loopback/admin subnets.",
-            "line": stats_line,
-        })
+    for sec, lno in sec_stats_enabled.items():
+        if not sec_stats_auth.get(sec, False):
+            findings.append({
+                "rule_id": "HAP-004", "severity": "HIGH", "cve": "CWE-306",
+                "title": f"HAProxy stats UI enabled without authentication in {sec}",
+                "detail": f"`stats enable` in {sec} lacks a scoped `stats auth` directive.",
+                "remediation": "Add `stats auth <user>:<strong-pass>` in the same section.",
+                "line": lno,
+            })
     return findings
 
 

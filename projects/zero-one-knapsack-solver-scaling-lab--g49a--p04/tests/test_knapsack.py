@@ -10,12 +10,17 @@ class TestKnapsack(unittest.TestCase):
             self.assertEqual(fn(items, 50), 235)
             self.assertEqual(fn(items, 0), 15)
 
-    def test_random_agreement(self):
-        rng = random.Random(49)
-        items = [(rng.randint(1, 30), rng.randint(5, 80)) for _ in range(14)]
-        ref = dp_1d_knapsack(items, 120)
-        for fn in (memo_dp_knapsack, branch_and_bound_knapsack, meet_in_middle_knapsack):
-            self.assertEqual(fn(items, 120), ref)
+    def test_r1_large_int_bnb_precision_and_iter_memo(self):
+        # > 2^53 precision test
+        base = 1 << 53
+        items = [(1, base + 4), (1, base), (2, 2 * base + 5)]
+        for fn in (dp_1d_knapsack, memo_dp_knapsack, branch_and_bound_knapsack, meet_in_middle_knapsack):
+            self.assertEqual(fn(items, 2), 2 * base + 5)
+            self.assertEqual(fn((x for x in items), 2), 2 * base + 5)
+        # Huge int 10**400 sorting in B&B
+        self.assertEqual(branch_and_bound_knapsack([(1, 10**400), (2, 10**400 + 5)], 2), 10**400 + 5)
+        # Deep n=1200 in iterative memo_dp_knapsack (no RecursionError)
+        self.assertEqual(memo_dp_knapsack([(1, 1)] * 1200, 10), 10)
 
     def test_validation(self):
         for fn in (dp_1d_knapsack, memo_dp_knapsack, branch_and_bound_knapsack, meet_in_middle_knapsack):

@@ -1,4 +1,4 @@
-"""Exact Single-Pattern String Matching: Naive, KMP, Boyer-Moore-Horspool, Rabin-Karp."""
+"""Exact Single-Pattern String Matching (V2: 61-bit prime Rabin-Karp with Unicode-safe base)."""
 from __future__ import annotations
 from typing import List
 
@@ -72,9 +72,7 @@ def bmh_search(text: str, pattern: str) -> List[int]:
             j -= 1
         if j < 0:
             out.append(i)
-            i += skip.get(text[i + last], m)
-        else:
-            i += skip.get(text[i + last], m)
+        i += skip.get(text[i + last], m)
     return out
 
 
@@ -85,8 +83,8 @@ def rabin_karp_search(text: str, pattern: str) -> List[int]:
         return list(range(n + 1))
     if m > n:
         return []
-    base = 257
-    mod = 1_000_000_007
+    base = 1_114_129  # > max Unicode codepoint 0x10FFFF
+    mod = (1 << 61) - 1  # Mersenne prime 2^61 - 1
     high = pow(base, m - 1, mod)
     ph = 0
     th = 0

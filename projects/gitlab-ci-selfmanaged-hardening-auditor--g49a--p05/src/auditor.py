@@ -1,14 +1,27 @@
-"""Offline GitLab CE/EE self-managed gitlab.rb hardening auditor (CVE-2026-97229)."""
+"""Offline GitLab CE/EE self-managed gitlab.rb hardening auditor (V2, CVE-2026-97229)."""
 from __future__ import annotations
 import argparse, json, re, sys
 from typing import Dict, List, Optional, Tuple
+
+def strip_unquoted_comment(line: str, markers: str = "#") -> str:
+    in_s = False
+    in_d = False
+    for i, ch in enumerate(line):
+        if ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif ch in markers and not in_s and not in_d:
+            return line[:i]
+    return line
+
 
 def to_sarif(tool_name: str, findings: list, target: str) -> dict:
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
             "results": [{
                 "ruleId": f["rule_id"],
                 "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
@@ -23,10 +36,10 @@ def to_sarif(tool_name: str, findings: list, target: str) -> dict:
 
 
 def _parse_ver(s: str) -> Optional[Tuple[int, int, int, bool]]:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|alpha|beta|pre)[\w.-]*)?", s, re.IGNORECASE)
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|alpha|beta|pre|dev)[\w.-]*)?", s, re.IGNORECASE)
     if not m:
         return None
-    is_pre = bool(re.search(r"[-.](?:rc|alpha|beta|pre)", m.group(0), re.IGNORECASE))
+    is_pre = bool(re.search(r"[-.](?:rc|alpha|beta|pre|dev)", m.group(0), re.IGNORECASE))
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), is_pre
 
 
@@ -45,55 +58,53 @@ def _is_vuln_cve_2026_97229(v: Tuple[int, int, int, bool]) -> bool:
 
 def audit_config(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    lines = text.splitlines()
-    ver_found = None
-    ver_line = 1
-    signup_enabled = None
-    signup_line = 1
+    ver_found, ver_line = None, 1
+    signup_enabled, signup_line = None, 1
     public_projects_allowed = True
-    ext_url_http = None
-    weak_secret = None
+    ext_url_val, ext_url_line = None, 1
+    secret_val, secret_line = None, 1
 
-    for idx, raw in enumerate(lines, 1):
+    for idx, raw in enumerate(text.splitlines(), 1):
         stripped = raw.strip()
-        if not stripped or stripped.startswith("#"):
-            # Allow version header comment like "# gitlab_version: 19.4.1"
-            vm = re.search(r"gitlab[_\s-]?version\s*[:=]\s*['\"]?([0-9]+\.[0-9]+\.[0-9]+[^\s'\"]*)", stripped, re.IGNORECASE)
-            if vm and not ver_found:
-                ver_found = vm.group(1)
-                ver_line = idx
+        if not stripped:
             continue
-        vm = re.search(r"gitlab_version\s*[:=]\s*['\"]([^'\"]+)['\"]", stripped, re.IGNORECASE)
+        if stripped.startswith("#"):
+            vm = re.search(r"gitlab[_\s-]?version\s*[:=]\s*['\"]?([0-9]+\.[0-9]+\.[0-9]+[^\s'\"]*)", stripped, re.IGNORECASE)
+            if vm:
+                ver_found, ver_line = vm.group(1), idx
+            continue
+        code = strip_unquoted_comment(raw, "#").strip()
+        if not code:
+            continue
+        vm = re.search(r"gitlab_version\s*[:=]\s*['\"]?([0-9]+\.[0-9]+\.[0-9]+[^\s'\"]*)['\"]?", code, re.IGNORECASE)
         if vm:
-            ver_found = vm.group(1)
-            ver_line = idx
-        if re.search(r"gitlab_rails\[['\"]gitlab_signup_enabled['\"]\]\s*=\s*true\b", stripped, re.IGNORECASE):
-            signup_enabled = True
-            signup_line = idx
-        elif re.search(r"gitlab_rails\[['\"]gitlab_signup_enabled['\"]\]\s*=\s*false\b", stripped, re.IGNORECASE):
-            signup_enabled = False
-        if re.search(r"gitlab_rails\[['\"]gitlab_default_projects_features_visibility['\"]\]\s*=\s*['\"]private['\"]", stripped, re.IGNORECASE) or \
-           re.search(r"gitlab_rails\[['\"]restricted_visibility_levels['\"]\]\s*=\s*\[.*public.*\]", stripped, re.IGNORECASE):
+            ver_found, ver_line = vm.group(1), idx
+        if re.search(r"gitlab_rails\[['\"]gitlab_signup_enabled['\"]\]\s*=\s*true\b", code, re.IGNORECASE):
+            signup_enabled, signup_line = True, idx
+        elif re.search(r"gitlab_rails\[['\"]gitlab_signup_enabled['\"]\]\s*=\s*false\b", code, re.IGNORECASE):
+            signup_enabled, signup_line = False, idx
+        rm = re.search(r"gitlab_rails\[['\"]restricted_visibility_levels['\"]\]\s*=\s*\[(.*)\]", code, re.IGNORECASE)
+        if rm:
+            public_projects_allowed = not bool(re.search(r"['\"]public['\"]", rm.group(1), re.IGNORECASE))
+        if re.search(r"gitlab_rails\[['\"]gitlab_default_projects_features_visibility['\"]\]\s*=\s*['\"]private['\"]", code, re.IGNORECASE):
             public_projects_allowed = False
-        um = re.match(r"external_url\s+['\"](http://[^'\"]+)['\"]", stripped, re.IGNORECASE)
+        um = re.match(r"external_url\s*(?:\(\s*)?['\"](https?://[^'\"]+)['\"]\s*\)?", code, re.IGNORECASE)
         if um:
-            ext_url_http = (um.group(1), idx)
-        sm = re.search(r"gitlab_rails\[['\"]secret_key_base['\"]\]\s*=\s*['\"]([^'\"]+)['\"]", stripped)
+            ext_url_val, ext_url_line = um.group(1), idx
+        sm = re.search(r"gitlab_rails\[['\"]secret_key_base['\"]\]\s*=\s*['\"]([^'\"]*)['\"]", code)
         if sm:
-            val = sm.group(1)
-            if len(val) < 32 or val.lower() in ("changeme", "secret", "gitlab_secret", "default"):
-                weak_secret = (val, idx)
+            secret_val, secret_line = sm.group(1), idx
 
-    if ver_found:
-        pv = _parse_ver(ver_found)
-        if pv and _is_vuln_cve_2026_97229(pv):
-            findings.append({
-                "rule_id": "GLB-001", "severity": "CRITICAL", "cve": "CVE-2026-97229",
-                "title": "Vulnerable self-managed GitLab release (CVSS 10.0 CI/CD regex compiler RCE)",
-                "detail": f"GitLab {ver_found} is affected by CVE-2026-97229 (fixed in 19.2.8, 19.3.4, 19.4.2).",
-                "remediation": "Upgrade GitLab CE/EE immediately to 19.2.8+, 19.3.4+, or 19.4.2+.",
-                "line": ver_line,
-            })
+    pv = _parse_ver(ver_found) if ver_found else None
+    is_vuln = bool(pv and _is_vuln_cve_2026_97229(pv))
+    if is_vuln:
+        findings.append({
+            "rule_id": "GLB-001", "severity": "CRITICAL", "cve": "CVE-2026-97229",
+            "title": "Vulnerable self-managed GitLab release (CVSS 10.0 CI/CD regex compiler RCE)",
+            "detail": f"GitLab {ver_found} is affected by CVE-2026-97229 (fixed in 19.2.8, 19.3.4, 19.4.2).",
+            "remediation": "Upgrade GitLab CE/EE immediately to 19.2.8+, 19.3.4+, or 19.4.2+.",
+            "line": ver_line,
+        })
     if signup_enabled is True:
         findings.append({
             "rule_id": "GLB-002", "severity": "HIGH", "cve": "CVE-2026-97229",
@@ -102,7 +113,7 @@ def audit_config(text: str) -> List[Dict]:
             "remediation": "Set gitlab_rails['gitlab_signup_enabled'] = false and require admin approval.",
             "line": signup_line,
         })
-    if public_projects_allowed and ver_found and _parse_ver(ver_found) and _is_vuln_cve_2026_97229(_parse_ver(ver_found)):
+    if public_projects_allowed and is_vuln:
         findings.append({
             "rule_id": "GLB-003", "severity": "HIGH", "cve": "CVE-2026-97229",
             "title": "Public project visibility not restricted on vulnerable GitLab instance",
@@ -110,22 +121,24 @@ def audit_config(text: str) -> List[Dict]:
             "remediation": "Restrict 'public' in gitlab_rails['restricted_visibility_levels'] = ['public'].",
             "line": ver_line,
         })
-    if ext_url_http:
+    if ext_url_val and ext_url_val.lower().startswith("http://"):
         findings.append({
             "rule_id": "GLB-004", "severity": "HIGH", "cve": "CWE-319",
             "title": "Plaintext HTTP external_url configured",
-            "detail": f"external_url '{ext_url_http[0]}' serves GitLab without TLS.",
+            "detail": f"external_url '{ext_url_val}' serves GitLab without TLS.",
             "remediation": "Switch external_url to https:// with valid TLS certificates.",
-            "line": ext_url_http[1],
+            "line": ext_url_line,
         })
-    if weak_secret:
-        findings.append({
-            "rule_id": "GLB-005", "severity": "HIGH", "cve": "CWE-798",
-            "title": "Weak or default secret_key_base configured",
-            "detail": "gitlab_rails['secret_key_base'] is too short (<32 chars) or uses a default placeholder.",
-            "remediation": "Generate a 128-hex-char cryptographic secret via `openssl rand -hex 64`.",
-            "line": weak_secret[1],
-        })
+    if secret_val is not None:
+        sv = secret_val.strip()
+        if len(sv) < 32 or sv.lower() in ("changeme", "secret", "gitlab_secret", "default"):
+            findings.append({
+                "rule_id": "GLB-005", "severity": "HIGH", "cve": "CWE-798",
+                "title": "Weak or default secret_key_base configured",
+                "detail": "gitlab_rails['secret_key_base'] is empty/whitespace, too short (<32 chars), or default.",
+                "remediation": "Generate a 128-hex-char cryptographic secret via `openssl rand -hex 64`.",
+                "line": secret_line,
+            })
     return findings
 
 

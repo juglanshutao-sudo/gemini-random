@@ -1,14 +1,27 @@
-"""Offline RabbitMQ rabbitmq.conf hardening auditor (CVE-2026-67218)."""
+"""Offline RabbitMQ rabbitmq.conf hardening auditor (V2, CVE-2026-67218)."""
 from __future__ import annotations
-import argparse, json, re, sys
+import argparse, ipaddress, json, re, sys
 from typing import Dict, List, Optional, Tuple
+
+def strip_unquoted_comment(line: str, markers: str = "#") -> str:
+    in_s = False
+    in_d = False
+    for i, ch in enumerate(line):
+        if ch == "'" and not in_d:
+            in_s = not in_s
+        elif ch == '"' and not in_s:
+            in_d = not in_d
+        elif ch in markers and not in_s and not in_d:
+            return line[:i]
+    return line
+
 
 def to_sarif(tool_name: str, findings: list, target: str) -> dict:
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0"}},
             "results": [{
                 "ruleId": f["rule_id"],
                 "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
@@ -23,10 +36,10 @@ def to_sarif(tool_name: str, findings: list, target: str) -> dict:
 
 
 def _parse_ver(s: str) -> Optional[Tuple[int, int, int, bool]]:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|alpha|beta)[\w.-]*)?", s, re.IGNORECASE)
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:[-.](?:rc|alpha|beta|pre|dev)[\w.-]*)?", s, re.IGNORECASE)
     if not m:
         return None
-    pre = bool(re.search(r"[-.](?:rc|alpha|beta)", m.group(0), re.IGNORECASE))
+    pre = bool(re.search(r"[-.](?:rc|alpha|beta|pre|dev)", m.group(0), re.IGNORECASE))
     return int(m.group(1)), int(m.group(2)), int(m.group(3)), pre
 
 
@@ -43,39 +56,59 @@ def _is_vuln_cve_2026_67218(v: Tuple[int, int, int, bool]) -> bool:
     return False
 
 
+def _is_unspecified(ip_str: str) -> bool:
+    h = ip_str.strip().strip("[]")
+    if h == "*":
+        return True
+    try:
+        return ipaddress.ip_address(h).is_unspecified
+    except ValueError:
+        return False
+
+
 def audit_config(text: str) -> List[Dict]:
     findings: List[Dict] = []
-    rmq_ver = None
-    ver_line = 1
+    rmq_ver, ver_line = None, 1
     stream_mgmt_enabled = False
-    stream_line = 1
-    guest_remote = None
-    mgmt_wildcard = None
-    weak_default_pass = None
+    guest_val, guest_line = None, 1
+    mgmt_ip, mgmt_line = None, 1
+    def_pass, pass_line = None, 1
 
     for idx, raw in enumerate(text.splitlines(), 1):
-        s = raw.strip()
+        s_raw = raw.strip()
+        if not s_raw:
+            continue
+        if s_raw.startswith("#"):
+            vm = re.search(r"rabbitmq[_\s-]?version\s*[:=]\s*([0-9]+\.[0-9]+\.[0-9]+[^\s]*)", s_raw, re.IGNORECASE)
+            if vm:
+                rmq_ver, ver_line = vm.group(1), idx
+            # Allow explicit header metadata `# enabled_plugins: [...]` only
+            em = re.match(r"^#\s*enabled_plugins\s*:\s*(.+)$", s_raw, re.IGNORECASE)
+            if em and re.search(r"\brabbitmq_stream_management\b", em.group(1), re.IGNORECASE):
+                stream_mgmt_enabled = True
+            continue
+        s = strip_unquoted_comment(raw, "#").strip()
         if not s:
             continue
-        if s.startswith("#"):
-            vm = re.search(r"rabbitmq[_\s-]?version\s*[:=]\s*([0-9]+\.[0-9]+\.[0-9]+[^\s]*)", s, re.IGNORECASE)
-            if vm and not rmq_ver:
-                rmq_ver, ver_line = vm.group(1), idx
-            if "rabbitmq_stream_management" in s:
-                stream_mgmt_enabled, stream_line = True, idx
-            continue
-        if "rabbitmq_stream_management" in s:
-            stream_mgmt_enabled, stream_line = True, idx
+        if re.search(r"\brabbitmq_stream_management\b", s, re.IGNORECASE):
+            if not re.search(r"rabbitmq_stream_management\s*=\s*false\b", s, re.IGNORECASE):
+                stream_mgmt_enabled = True
+            else:
+                stream_mgmt_enabled = False
         if "=" not in s:
             continue
         k, v = [x.strip() for x in s.split("=", 1)]
-        kl, vl = k.lower(), v.strip().strip("'\"").lower()
-        if kl == "loopback_users.guest" and vl == "false":
-            guest_remote = idx
-        elif kl == "management.tcp.ip" and vl in ("0.0.0.0", "::", "[::]"):
-            mgmt_wildcard = idx
-        elif kl == "default_pass" and (len(v.strip()) < 14 or vl in ("guest", "changeme", "password", "rabbitmq")):
-            weak_default_pass = idx
+        kl = k.lower()
+        unq = v.strip().strip("'\"")
+        vl = unq.lower()
+        if kl == "rabbitmq_version":
+            rmq_ver, ver_line = unq, idx
+        elif kl == "loopback_users.guest":
+            guest_val, guest_line = vl, idx
+        elif kl == "management.tcp.ip":
+            mgmt_ip, mgmt_line = vl, idx
+        elif kl == "default_pass":
+            def_pass, pass_line = unq, idx
 
     if rmq_ver:
         pv = _parse_ver(rmq_ver)
@@ -87,30 +120,32 @@ def audit_config(text: str) -> List[Dict]:
                 "remediation": "Upgrade to RabbitMQ 4.0.22+, 4.1.11+, or 4.2.6+ and disable rabbitmq_stream_management if unused.",
                 "line": ver_line,
             })
-    if guest_remote:
+    if guest_val == "false":
         findings.append({
             "rule_id": "RMQ-002", "severity": "CRITICAL", "cve": "CWE-798",
             "title": "Default guest user allowed from remote hosts",
             "detail": "loopback_users.guest = false permits remote login using default guest credentials.",
             "remediation": "Remove loopback_users.guest = false (keep guest loopback-only or delete guest user).",
-            "line": guest_remote,
+            "line": guest_line,
         })
-    if mgmt_wildcard:
+    if mgmt_ip and _is_unspecified(mgmt_ip):
         findings.append({
             "rule_id": "RMQ-003", "severity": "HIGH", "cve": "CVE-2026-67218",
             "title": "Management HTTP API exposed on wildcard interface",
-            "detail": "management.tcp.ip binds on 0.0.0.0/::, exposing HTTP management endpoints broadly.",
+            "detail": f"management.tcp.ip = {mgmt_ip} exposes HTTP management endpoints broadly.",
             "remediation": "Bind management.tcp.ip to 127.0.0.1 or a restricted admin VLAN with TLS.",
-            "line": mgmt_wildcard,
+            "line": mgmt_line,
         })
-    if weak_default_pass:
-        findings.append({
-            "rule_id": "RMQ-004", "severity": "HIGH", "cve": "CWE-521",
-            "title": "Weak or default RabbitMQ default_pass configured",
-            "detail": "default_pass is shorter than 14 characters or uses a known default value.",
-            "remediation": "Configure a strong 24+ character password and rotate default credentials.",
-            "line": weak_default_pass,
-        })
+    if def_pass is not None:
+        sv = def_pass.strip()
+        if len(sv) < 14 or sv.lower() in ("guest", "changeme", "password", "rabbitmq"):
+            findings.append({
+                "rule_id": "RMQ-004", "severity": "HIGH", "cve": "CWE-521",
+                "title": "Weak or default RabbitMQ default_pass configured",
+                "detail": "default_pass is shorter than 14 characters or uses a known default value.",
+                "remediation": "Configure a strong 24+ character password and rotate default credentials.",
+                "line": pass_line,
+            })
     return findings
 
 
