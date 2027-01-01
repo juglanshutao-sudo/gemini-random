@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1280 / 1280，探索 320，真实需求 401）
+## 作品总览（已完成 1296 / 1296，探索 324，真实需求 406）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1291,3 +1291,19 @@
 | P14 | `Kuramoto 耦合振子群体同步相变 (K_c = √(8/π)) 交互动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `kuramoto-coupled-oscillator-sync-lab--gem80c5--p14/` |
 | P15 | `PageRank Gauss-Seidel vs SOR / Aitken Δ² / Power 迭代收敛探索评测` | D () | 探索 | V0 | 已完成 | 3 | `pagerank-gauss-seidel-vs-power-aitken-lab--gem80c5--p15/` |
 | P16 | `隐式树堆 (Implicit Treap) 延迟反转/区间求和 Rope 序列引擎` | E () | 常规 | V0 | 已完成 | 1 | `implicit-treap-rope-seq-engine--gem80c5--p16/` |
+| P01 | `哑铃六次曲线 (Dumbbell Sextic) 交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `dumbbell-sextic-curve-studio--gem81d6--p01/` |
+| P02 | `凯罗伊德蔓叶四次曲线 (Kieroid Quartic) 交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `kieroid-cissoid-quartic-studio--gem81d6--p02/` |
+| P03 | `Country Road 4×4 区域单回路益智实验室` | B () | 常规 | V0 | 已完成 | 1 | `countryroad-4x4-region-loop-puzzle-lab--gem81d6--p03/` |
+| P04 | `Balance Loop 4×4 黑白珠平衡单回路益智实验室` | B () | 常规 | V0 | 已完成 | 1 | `balanceloop-4x4-pearl-loop-puzzle-lab--gem81d6--p04/` |
+| P05 | `GoToSocial Fediverse 服务器 config.yaml 安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `gotosocial-yaml-fediverse-sec-auditor--gem81d6--p05/` |
+| P06 | `SnappyMail Webmail application.ini 安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `snappymail-ini-webmail-sec-auditor--gem81d6--p06/` |
+| P07 | `Invoice Ninja 计费系统 .env 安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `invoiceninja-env-billing-sec-auditor--gem81d6--p07/` |
+| P08 | `OAuth 2.0 (RFC 8414) 授权服务器元数据安全调试器` | C () | 需求 | V0 | 已完成 | 1 | `oauth-rfc8414-as-metadata-sec-debugger--gem81d6--p08/` |
+| P09 | `Shilnikov (1965) 同宿鞍焦混沌动力学 3D 实验室` | A () | 常规 | V0 | 已完成 | 1 | `shilnikov-1965-homoclinic-chaos-lab--gem81d6--p09/` |
+| P10 | `qBittorrent.conf 客户端 WebUI 安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `qbittorrent-conf-client-sec-auditor--gem81d6--p10/` |
+| P11 | `Vose Alias vs 逆 CDF 二分/线性 vs 拒绝采样离散分布多负载探索评测` | D () | 探索 | V0 | 已完成 | 3 | `vose-alias-vs-inverse-cdf-rejection-discrete-lab--gem81d6--p11/` |
+| P12 | `Brent 混合求根法 vs 二分/割线/Newton-Raphson 多态函数探索评测` | D () | 探索 | V0 | 已完成 | 3 | `brent-method-vs-bisection-secant-newton-root-lab--gem81d6--p12/` |
+| P13 | `拉丁超立方采样 (LHS) vs 对偶变量/Halton QMC/粗略蒙特卡洛 4D 积分探索评测` | D () | 探索 | V0 | 已完成 | 3 | `latin-hypercube-vs-stratified-antithetic-mc-lab--gem81d6--p13/` |
+| P14 | `Muthuswamy-Chua (2010) 最简忆阻器混沌电路 3D 实验室` | A () | 常规 | V0 | 已完成 | 1 | `muthuswamy-chua-2010-memristor-chaos-lab--gem81d6--p14/` |
+| P15 | `Skip List vs AVL 树 vs Treap vs 有序数组有序字典多负载探索评测` | D () | 探索 | V0 | 已完成 | 3 | `skiplist-vs-avl-treap-sortedlist-dict-lab--gem81d6--p15/` |
+| P16 | `Min-Max Heap (Atkinson 1986) 双端优先队列算法引擎` | B () | 常规 | V0 | 已完成 | 1 | `minmax-heap-double-ended-pq-engine--gem81d6--p16/` |

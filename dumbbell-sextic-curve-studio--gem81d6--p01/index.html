@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Dumbbell Curve 哑铃六次代数曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Dumbbell Curve 哑铃六次代数曲线交互工作室</h1>
+<div class="sub">隐式六次方程：a⁴ y² = x⁴ (a² − x²)（解析闭合面积 A = (π/4)·a²，极大值点 x = ±a√(2/3)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.8165)">经典 a=1.0 (极大点)</button>
+      <button onclick="setPreset(1.5, 0.5)">放大 a=1.5</button>
+      <button onclick="setPreset(0.8, 0.6)">紧凑 a=0.8</button>
+    </div>
+    <div>
+      <label>半轴参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="2.0" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针位置 x₀/a <span id="vx">0.82</span></label>
+      <input id="sx" type="range" min="-0.98" max="0.98" step="0.01" value="0.82">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit sextic: F(x, y; a) = a^4 * y^2 - x^4 * (a^2 - x^2) = 0
+function implicitF(x, y, a) {
+  const a2 = a * a, x2 = x * x;
+  return a2 * a2 * y * y - x2 * x2 * (a2 - x2);
+}
+
+// Explicit upper branch: y(x) = (x^2 / a^2) * sqrt(a^2 - x^2)
+function dumbbellY(x, a) {
+  const rem = a * a - x * x;
+  if (rem < 0) return 0;
+  return (x * x / (a * a)) * Math.sqrt(rem);
+}
+
+// Exact analytical area: 4 * int_0^a (x^2/a^2) sqrt(a^2 - x^2) dx = (pi / 4) * a^2
+function exactArea(a) {
+  return (Math.PI / 4) * a * a;
+}
+
+// Numerical area via trig substitution x = a*sin(t), t in [0, pi/2] (removes endpoint singularity!)
+// 4 * int_0^{pi/2} (a^2 sin^2 t / a^2) * (a cos t) * (a cos t dt) = 4 a^2 int_0^{pi/2} sin^2(t) cos^2(t) dt
+function simpsonAreaTrig(a, N = 400) {
+  const h = (Math.PI / 2) / N;
+  let sum = 0;
+  for (let i = 0; i <= N; i++) {
+    const t = i * h;
+    const s = Math.sin(t), c = Math.cos(t);
+    const val = s * s * c * c;
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    sum += w * val;
+  }
+  return 4 * a * a * (h / 3) * sum;
+}
+
+// Exact analytical curvature of y(x) = (x^2/a^2)*sqrt(a^2 - x^2) for |x| < a
+function analyticalCurvature(x, a) {
+  const a2 = a * a, x2 = x * x;
+  const rem = a2 - x2;
+  if (rem <= 1e-10) return Infinity;
+  const sr = Math.sqrt(rem);
+  // y' = (2 a^2 x - 3 x^3) / (a^2 * sqrt(a^2 - x^2))
+  const yp = (2 * a2 * x - 3 * x2 * x) / (a2 * sr);
+  // y'' = (2 a^4 - 9 a^2 x^2 + 6 x^4) / (a^2 * (a^2 - x^2)^(3/2))
+  const ypp = (2 * a2 * a2 - 9 * a2 * x2 + 6 * x2 * x2) / (a2 * rem * sr);
+  return Math.abs(ypp) / Math.pow(1 + yp * yp, 1.5);
+}
+
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sx = document.getElementById('sx');
+const va = document.getElementById('va'), vx = document.getElementById('vx'), met = document.getElementById('met');
+
+function setPreset(a, xr) { sa.value = a; sx.value = xr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const xr = parseFloat(sx.value);
+  const x0 = xr * a;
+  va.textContent = a.toFixed(2);
+  vx.textContent = xr.toFixed(2);
+
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 140;
+  const cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -2.5; g <= 2.5; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot symmetric upper & lower branches
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4;
+  for (const sgn of [1, -1]) {
+    ctx.beginPath();
+    const M = 500;
+    for (let i = 0; i <= M; i++) {
+      const x = -a + (2 * a * i) / M;
+      const y = sgn * dumbbellY(x, a);
+      const [px, py] = toPx(x, y);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  // Mark origin tacnode (0,0) and 4 extrema (+-a*sqrt(2/3), +-2a/(3*sqrt(3)))
+  const xExt = a * Math.sqrt(2 / 3), yExt = (2 * a) / (3 * Math.sqrt(3));
+  ctx.fillStyle = '#fbbf24';
+  for (const [ex, ey] of [[0, 0], [xExt, yExt], [xExt, -yExt], [-xExt, yExt], [-xExt, -yExt]]) {
+    const [px, py] = toPx(ex, ey);
+    ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Probe point
+  const y0 = dumbbellY(x0, a);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aEx = exactArea(a);
+  const aNum = simpsonAreaTrig(a, 400);
+  const relErr = Math.abs(aEx - aNum) / aEx;
+  const res = Math.abs(implicitF(x0, y0, a));
+  const kap = analyticalCurvature(x0, a);
+  met.textContent =
+    `参数 a = ${a.toFixed(2)}
+` +
+    `解析面积 (π/4)a² = ${aEx.toFixed(6)}
+` +
+    `Simpson 积分面积 = ${aNum.toFixed(6)}
+` +
+    `相对误差 = ${relErr.toExponential(2)}
+` +
+    `探针 (${x0.toFixed(3)}, ${y0.toFixed(4)})
+` +
+    `|F(x₀,y₀)| = ${res.toExponential(2)}
+` +
+    `解析曲率 κ = ${kap.toFixed(4)}`;
+}
+sa.addEventListener('input', draw);
+sx.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

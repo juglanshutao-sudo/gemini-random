@@ -1,0 +1,48 @@
+{
+  "slot": "P13",
+  "project_id": "latin-hypercube-vs-stratified-antithetic-mc-lab--gem81d6--p13",
+  "batch_id": "20270101-gem-81d6",
+  "name": "拉丁超立方采样 (LHS) vs 对偶变量/Halton QMC/粗略蒙特卡洛 4D 积分探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "status": "已完成",
+  "summary": "12 种子（N=512）4D 蒙特卡洛方差缩减对照实验，官方结论「有条件成立」：在光滑可加 4D 积分（A: LHS 9.10e-05 vs Crude MC 0.044509, t=-22.45）与对称二次 4D 积分（B: LHS 3.00e-05 vs Crude MC 0.006562, t=-18.11）中 LHS 将 RMSE 降低 2–3 个数量级；但在高频振荡交互 4D 函数（C: LHS 0.011071 vs Crude MC 0.009291, t=+2.209）中边际分层失效，LHS 优势消失。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "McKay, Beckman & Conover (1979) — A Comparison of Three Methods for Selecting Values of Input Variables (Technometrics)",
+      "url": "https://www.jstor.org/stable/1268522"
+    },
+    {
+      "title": "Owen (1992) — A Central Limit Theorem for Latin Hypercube Sampling (JRSS-B)",
+      "url": "https://academic.oup.com/jrsssb/article/54/2/541/7027988"
+    },
+    {
+      "title": "SciPy Reference — scipy.stats.qmc (LatinHypercube & Halton)",
+      "url": "https://docs.scipy.org/doc/scipy/reference/stats.qmc.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-A/B 给 PASS，Reviewer-C 指出 Regime B 中 LHS 标签 3e-05 经 .4f 四舍五入显示为 0.0000 的视觉误导 → V3 已改为 mu<1e-3 自动切换科学计数法（9.10e-05 / 3.00e-05 / 3.74e-04），重跑并视觉复检图表清晰准确。"
+    }
+  ],
+  "hypothesis": "假设 H1–H3：在 4D 光滑可加与对称二次积分（N=512, 12 种子）上，LHS 凭借一维边际精确分层显著降低 RMSE 优于 Crude MC 与 Antithetic Variates；但在高频非线性交互振荡函数（Regime C）上，一维边际方差占比极低，LHS 的方差缩减优势将显著退化甚至消失。",
+  "failure_criteria": "若 Regime A/B 中 LHS 未显著优于 Crude MC（df=11, t_crit=2.201），或 Regime C 仍大幅领先而未出现预期退化边界，则结论须据此修正。"
+}
