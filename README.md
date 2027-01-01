@@ -2,7 +2,7 @@
 
 独立于 `codex-random` 的自主研发实验室仓库。本 README 与 `_lab/catalog/` 由 `_lab/scripts/build_catalog.py` 从各项目 `project.json` 确定性生成。
 
-- **收录项目总数**: 784
+- **收录项目总数**: 800
 - **探索研发项目数**: 188
 - **真实需求项目数**: 235
 - **项目说明书**: [Gemini_自主研发实验室_项目说明书_v1.md](./Gemini_自主研发实验室_项目说明书_v1.md)
@@ -796,3 +796,19 @@
 | `20270101-g49a` | P14 | **RFC 8949 CBOR Deterministic Codec Engine** | E | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`cbor-rfc8949-codec-engine--g49a--p14`](./projects/cbor-rfc8949-codec-engine--g49a--p14/README.md) |
 | `20270101-g49a` | P15 | **Count-Min Sketch & HyperLogLog++ Streaming Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`count-min-sketch-hyperloglog-engine--g49a--p15`](./projects/count-min-sketch-hyperloglog-engine--g49a--p15/README.md) |
 | `20270101-g49a` | P16 | **Suffix Array (Prefix Doubling) & Kasai LCP String Index Engine** | G | 原创体验 |  | completed_local_pending_remote_push | R5 (Studios & Systems Engines QA) | [`suffix-array-lcp-kasai-engine--g49a--p16`](./projects/suffix-array-lcp-kasai-engine--g49a--p16/README.md) |
+| `20270101-g50a` | P01 | **Strongly Connected Components (SCC) 4-Algorithm Empirical Scaling Lab** | F | 原创体验 | V3 | completed_local_pending_remote_push |  | [`strongly-connected-components-scaling-lab--g50a--p01`](./projects/strongly-connected-components-scaling-lab--g50a--p01/README.md) |
+| `20270101-g50a` | P02 | **K-Means Initialization & Triangle-Inequality Acceleration Scaling Lab** | F | 原创体验 | V3 | completed_local_pending_remote_push |  | [`k-means-clustering-init-scaling-lab--g50a--p02`](./projects/k-means-clustering-init-scaling-lab--g50a--p02/README.md) |
+| `20270101-g50a` | P03 | **Exact 1-NN Spatial Index Scaling Lab (KD-Tree, Ball-Tree, Uniform Grid & Curse of Dim)** | F | 原创体验 | V3 | completed_local_pending_remote_push |  | [`kd-tree-nearest-neighbor-scaling-lab--g50a--p03`](./projects/kd-tree-nearest-neighbor-scaling-lab--g50a--p03/README.md) |
+| `20270101-g50a` | P04 | **Exact Grid Pathfinding Scaling Lab (A*, Bidirectional A*, Bidirectional BFS & Dijkstra)** | F | 原创体验 | V3 | completed_local_pending_remote_push |  | [`grid-pathfinding-astar-bidir-scaling-lab--g50a--p04`](./projects/grid-pathfinding-astar-bidir-scaling-lab--g50a--p04/README.md) |
+| `20270101-g50a` | P05 | **Apache Tomcat server.xml Hardening Auditor (CVE-2026-136824 / 101296 / 103119)** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`tomcat-serverxml-hardening-auditor--g50a--p05`](./projects/tomcat-serverxml-hardening-auditor--g50a--p05/README.md) |
+| `20270101-g50a` | P06 | **PowerDNS Authoritative Hardening Auditor (SA-2026-14: CVE-2026-123757..124727)** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`powerdns-auth-hardening-auditor--g50a--p06`](./projects/powerdns-auth-hardening-auditor--g50a--p06/README.md) |
+| `20270101-g50a` | P07 | **strongSwan IPsec/swanctl Hardening Auditor (CVE-2026-132819 / 35330 / 35334)** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`strongswan-ipsec-hardening-auditor--g50a--p07`](./projects/strongswan-ipsec-hardening-auditor--g50a--p07/README.md) |
+| `20270101-g50a` | P08 | **FreeRADIUS EAP & clients.conf Hardening Auditor (CVE-2026-127029 / 127030)** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`freeradius-eap-hardening-auditor--g50a--p08`](./projects/freeradius-eap-hardening-auditor--g50a--p08/README.md) |
+| `20270101-g50a` | P09 | **Apache CouchDB local.ini Hardening Auditor (CVE-2026-147205 / 147198 / 147197)** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`couchdb-http-hardening-auditor--g50a--p09`](./projects/couchdb-http-hardening-auditor--g50a--p09/README.md) |
+| `20270101-g50a` | P10 | **Gray-Scott Reaction-Diffusion Interactive PDE Studio** | A | 原创体验 | V3 | completed_local_pending_remote_push |  | [`gray-scott-reaction-diffusion-studio--g50a--p10`](./projects/gray-scott-reaction-diffusion-studio--g50a--p10/README.md) |
+| `20270101-g50a` | P11 | **Gomoku / Renju Alpha-Beta AI Interactive Studio** | B | 原创体验 | V3 | completed_local_pending_remote_push |  | [`gomoku-renju-alphabeta-studio--g50a--p11`](./projects/gomoku-renju-alphabeta-studio--g50a--p11/README.md) |
+| `20270101-g50a` | P12 | **Checkers / English Draughts Minimax AI Studio** | B | 原创体验 | V3 | completed_local_pending_remote_push |  | [`checkers-draughts-minimax-studio--g50a--p12`](./projects/checkers-draughts-minimax-studio--g50a--p12/README.md) |
+| `20270101-g50a` | P13 | **Clifford Strange Attractor Log-Density & Lyapunov Studio** | D | 原创体验 | V3 | completed_local_pending_remote_push |  | [`clifford-attractor-density-studio--g50a--p13`](./projects/clifford-attractor-density-studio--g50a--p13/README.md) |
+| `20270101-g50a` | P14 | **SipHash-2-4 / 1-3 / 128-bit PRF & Streaming Codec Engine** | E | 原创体验 | V3 | completed_local_pending_remote_push |  | [`siphash-2-4-prf-codec-engine--g50a--p14`](./projects/siphash-2-4-prf-codec-engine--g50a--p14/README.md) |
+| `20270101-g50a` | P15 | **Cuckoo Filter Fingerprint & Transactional Kick-Out Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push |  | [`cuckoo-filter-fingerprint-engine--g50a--p15`](./projects/cuckoo-filter-fingerprint-engine--g50a--p15/README.md) |
+| `20270101-g50a` | P16 | **Standard MIDI File (SMF) & VLQ Binary Codec Engine** | G | 原创体验 | V3 | completed_local_pending_remote_push |  | [`midi-smf-vlq-codec-engine--g50a--p16`](./projects/midi-smf-vlq-codec-engine--g50a--p16/README.md) |
