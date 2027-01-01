@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Taubin Sextic Heart Curve 六次代数心形曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #fb7185; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #e11d48; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Taubin Sextic Heart Curve 六次代数心形曲线交互工作室</h1>
+<div class="sub">隐式六次方程 F(x, y; a) = (x² + y² − a²)³ − a·x²y³ = 0（经典六次代数心形，精确求根与闭合面积积分）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.40)">标准 a=1.0</button>
+      <button onclick="setPreset(1.3, 0.55)">放大 a=1.3</button>
+      <button onclick="setPreset(0.75, 0.25)">紧凑 a=0.75</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针纵坐标 y₀/a <span id="vy">0.40</span></label>
+      <input id="sy" type="range" min="-0.98" max="1.22" step="0.02" value="0.40">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function implicitF(x, y, a) {
+  const t = x * x + y * y - a * a;
+  return t * t * t - a * x * x * y * y * y;
+}
+
+// Solve (s + v^2 - 1)^3 - s * v^3 = 0 for s = (x/a)^2 >= 0 using bracketed bisection on fine grid
+function heartXRoots(y, a) {
+  const v = y / a, v2 = v * v, v3 = v2 * v;
+  const g = s => { const t = s + v2 - 1; return t * t * t - s * v3; };
+  const rawS = [];
+  const steps = 260, smax = 2.6;
+  let prevS = 0, prevG = g(0);
+  if (Math.abs(prevG) < 1e-12) rawS.push(0);
+  for (let i = 1; i <= steps; i++) {
+    const s = (smax * i) / steps, gv = g(s);
+    if (prevG * gv <= 0) {
+      let lo = prevS, hi = s, glo = prevG;
+      for (let it = 0; it < 60; it++) {
+        const mid = 0.5 * (lo + hi), gm = g(mid);
+        if (glo * gm <= 0) hi = mid; else { lo = mid; glo = gm; }
+      }
+      const sr = 0.5 * (lo + hi);
+      if (sr >= 0 && (!rawS.length || Math.abs(sr - rawS[rawS.length - 1]) > 1e-7)) {
+        rawS.push(sr);
+      }
+    }
+    prevS = s; prevG = gv;
+  }
+  return rawS.map(sr => Math.sqrt(sr) * a);
+}
+
+function enclosedArea(a, N = 800) {
+  // Integrate horizontal slice width 2*(x_outer - x_inner_if_two_roots) over y in [-a, 1.26*a]
+  const y0 = -a, y1 = 1.26 * a, h = (y1 - y0) / N;
+  let area = 0;
+  for (let i = 0; i <= N; i++) {
+    const y = y0 + i * h;
+    const xs = heartXRoots(y, a);
+    let width = 0;
+    if (xs.length === 1) width = 2 * xs[0];
+    else if (xs.length >= 2) width = 2 * (xs[xs.length - 1] - xs[0]);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 1 ? 4 : 2);
+    area += w * width;
+  }
+  return (h / 3) * area;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sy = document.getElementById("sy");
+const va = document.getElementById("va"), vy = document.getElementById("vy"), met = document.getElementById("met");
+
+function setPreset(a, yr) { sa.value = a; sy.value = yr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), yr = parseFloat(sy.value), y0 = yr * a;
+  va.textContent = a.toFixed(2); vy.textContent = yr.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.54, sc = Math.min(150, 185 / a);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.fillStyle = "#fb7185";
+  let maxRes = 0, pts = 0;
+  for (let i = 0; i <= 700; i++) {
+    const y = (-1.0 + 2.26 * i / 700) * a;
+    for (const x of heartXRoots(y, a)) {
+      maxRes = Math.max(maxRes, Math.abs(implicitF(x, y, a)));
+      pts++;
+      ctx.fillRect(cx + x * sc - 1.2, cy - y * sc - 1.2, 2.4, 2.4);
+      ctx.fillRect(cx - x * sc - 1.2, cy - y * sc - 1.2, 2.4, 2.4);
+    }
+  }
+  const pxs = heartXRoots(y0, a);
+  let pTxt = "无实交点";
+  if (pxs.length) {
+    const xOut = pxs[pxs.length - 1];
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath(); ctx.arc(cx + xOut * sc, cy - y0 * sc, 5.5, 0, Math.PI * 2); ctx.fill();
+    pTxt = `x = ±${xOut.toFixed(5)}\n|F(x₀,y₀)| = ${Math.abs(implicitF(xOut, y0, a)).toExponential(2)}`;
+  }
+  const area = enclosedArea(a, 400);
+  met.textContent =
+    `尺度参数 a = ${a.toFixed(2)}\n` +
+    `探针 y₀ = ${y0.toFixed(3)}\n` +
+    `${pTxt}\n` +
+    `扫描分支点数: ${pts}\n` +
+    `最大隐式残差: ${maxRes.toExponential(2)}\n` +
+    `闭合心形面积: ${area.toFixed(5)} (≈ ${(area / (a * a)).toFixed(4)}·a²)`;
+}
+sa.addEventListener("input", draw); sy.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

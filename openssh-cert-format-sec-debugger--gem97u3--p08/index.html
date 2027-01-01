@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenSSH Certificate (PROTOCOL.certkeys) Offline Binary Debugger</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --crit:#ef4444; --high:#f97316; --med:#eab308; --ok:#22c55e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:920px; margin:0 auto; background:var(--card); border-radius:14px; padding:20px; box-shadow:0 12px 30px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  .sub { color:var(--muted); font-size:.9rem; margin-bottom:14px; }
+  textarea { width:100%; min-height:92px; background:#0b1220; color:#93c5fd; border:1px solid #334155; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:.82rem; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:740px) { .grid { grid-template-columns:1fr; } }
+  .box { background:#0b1220; border:1px solid #334155; border-radius:10px; padding:12px; font-size:.86rem; }
+  pre { margin:0; white-space:pre-wrap; word-break:break-all; font-family:ui-monospace,monospace; font-size:.8rem; color:#cbd5e1; }
+  .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:.74rem; font-weight:700; margin-right:6px; }
+  .CRITICAL { background:rgba(239,68,68,.2); color:var(--crit); }
+  .HIGH { background:rgba(249,115,22,.2); color:var(--high); }
+  .MEDIUM { background:rgba(234,179,8,.2); color:var(--med); }
+  .OK { background:rgba(34,197,94,.2); color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>OpenSSH Certificate (PROTOCOL.certkeys) 离线二进制解码与安全审计器</h1>
+  <div class="sub">完全在浏览器本地按 OpenSSH 二进制线格式（RFC 4251 / PROTOCOL.certkeys）解析 ssh-ed25519-cert-v01@openssh.com 等证书，审计有效期、Principals、Critical Options 与 Extensions。</div>
+  <textarea id="certInput" placeholder="粘贴 OpenSSH *-cert.pub 整行内容..."></textarea>
+  <div class="bar">
+    <button id="btnParse">解析并审计</button>
+    <button id="btnInsecure">加载高危示例证书</button>
+    <button id="btnHardened">加载加固示例证书</button>
+  </div>
+  <div class="grid">
+    <div class="box"><strong>证书字段解码</strong><pre id="fieldsOut" style="margin-top:8px;"></pre></div>
+    <div class="box"><strong>安全审计结果</strong><div id="auditOut" style="margin-top:8px;"></div></div>
+  </div>
+</div>
+<script>
+const td = new TextDecoder();
+const te = new TextEncoder();
+
+function encodeU32(n) {
+  const b = new Uint8Array(4);
+  new DataView(b.buffer).setUint32(0, n >>> 0, false);
+  return b;
+}
+function encodeU64(bi) {
+  const b = new Uint8Array(8);
+  new DataView(b.buffer).setBigUint64(0, BigInt(bi), false);
+  return b;
+}
+function encodeStr(data) {
+  const bytes = typeof data === "string" ? te.encode(data) : data;
+  const out = new Uint8Array(4 + bytes.length);
+  out.set(encodeU32(bytes.length), 0);
+  out.set(bytes, 4);
+  return out;
+}
+function concatBytes(arrs) {
+  const len = arrs.reduce((s, a) => s + a.length, 0);
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const a of arrs) { out.set(a, off); off += a.length; }
+  return out;
+}
+function encodeMap(obj) {
+  const parts = [];
+  for (const k of Object.keys(obj).sort()) {
+    parts.push(encodeStr(k));
+    const v = obj[k];
+    parts.push(encodeStr(v ? encodeStr(v) : new Uint8Array(0)));
+  }
+  return encodeStr(concatBytes(parts));
+}
+function bytesToBase64(bytes) {
+  if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("base64");
+  let s = "";
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+function base64ToBytes(b64) {
+  if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function buildSampleEd25519Cert({ serial, certType, keyId, principals, validAfter, validBefore, criticalOptions, extensions }) {
+  const keyType = "ssh-ed25519-cert-v01@openssh.com";
+  const nonce = new Uint8Array(32).fill(0xab);
+  const pk = new Uint8Array(32).fill(0xcd);
+  const pBlob = encodeStr(concatBytes(principals.map(p => encodeStr(p))));
+  const sigKey = encodeStr(concatBytes([encodeStr("ssh-ed25519"), encodeStr(new Uint8Array(32).fill(0x11))]));
+  const sig = encodeStr(concatBytes([encodeStr("ssh-ed25519"), encodeStr(new Uint8Array(64).fill(0x22))]));
+  const blob = concatBytes([
+    encodeStr(keyType),
+    encodeStr(nonce),
+    encodeStr(pk),
+    encodeU64(serial),
+    encodeU32(certType),
+    encodeStr(keyId),
+    pBlob,
+    encodeU64(validAfter),
+    encodeU64(validBefore),
+    encodeMap(criticalOptions),
+    encodeMap(extensions),
+    encodeStr(new Uint8Array(0)),
+    sigKey,
+    sig
+  ]);
+  return `${keyType} ${bytesToBase64(blob)} ${keyId}`;
+}
+
+class Reader {
+  constructor(bytes) { this.b = bytes; this.v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); this.off = 0; }
+  u32() { if (this.off + 4 > this.b.length) throw new Error("Unexpected EOF (u32)"); const x = this.v.getUint32(this.off, false); this.off += 4; return x; }
+  u64() { if (this.off + 8 > this.b.length) throw new Error("Unexpected EOF (u64)"); const x = this.v.getBigUint64(this.off, false); this.off += 8; return x; }
+  bytes() { const n = this.u32(); if (this.off + n > this.b.length) throw new Error("Unexpected EOF (bytes)"); const s = this.b.subarray(this.off, this.off + n); this.off += n; return s; }
+  str() { return td.decode(this.bytes()); }
+  eof() { return this.off >= this.b.length; }
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function parseNameValueMap(buf) {
+  const r = new Reader(buf);
+  const out = Object.create(null);
+  while (!r.eof()) {
+    const name = r.str();
+    const data = r.bytes();
+    if (data.length === 0) out[name] = "";
+    else {
+      const inner = new Reader(data);
+      out[name] = inner.str();
+      if (!inner.eof()) throw new Error(`Option '${name}' contains trailing bytes`);
+    }
+  }
+  return out;
+}
+
+function parseOpenSSHCert(line) {
+  const parts = line.trim().split(/\s+/);
+  if (parts.length < 2) throw new Error("证书格式无效：至少需要 <key-type> <base64-blob>");
+  const raw = base64ToBytes(parts[1]);
+  const r = new Reader(raw);
+  const keyType = r.str();
+  if (parts[0] !== keyType) throw new Error(`证书头类型 (${parts[0]}) 与二进制 blob 类型 (${keyType}) 不一致`);
+  const nonce = r.bytes();
+  // Key-type specific public key fields (ed25519: 1 field; rsa: e,n; ecdsa: curve,q)
+  if (keyType.startsWith("ssh-ed25519-cert-v01")) { r.bytes(); }
+  else if (keyType.startsWith("ssh-rsa-cert-v01")) { r.bytes(); r.bytes(); }
+  else if (keyType.startsWith("ecdsa-sha2-")) { r.str(); r.bytes(); }
+  else throw new Error(`不支持的证书类型: ${keyType}`);
+  const serial = r.u64();
+  const certType = r.u32();
+  const keyId = r.str();
+  const pReader = new Reader(r.bytes());
+  const principals = [];
+  while (!pReader.eof()) principals.push(pReader.str());
+  const validAfter = r.u64();
+  const validBefore = r.u64();
+  const criticalOptions = parseNameValueMap(r.bytes());
+  const extensions = parseNameValueMap(r.bytes());
+  const reserved = r.bytes();
+  const sigKey = r.bytes();
+  const signature = r.bytes();
+  if (!r.eof()) throw new Error("证书二进制 blob 末尾存在多余字节");
+  return {
+    keyType, nonceLen: nonce.length, serial: serial.toString(),
+    certType: certType === 1 ? "USER (1)" : (certType === 2 ? "HOST (2)" : `UNKNOWN (${certType})`),
+    certTypeCode: certType, keyId, principals,
+    validAfter: validAfter.toString(), validBefore: validBefore.toString(),
+    criticalOptions, extensions, reservedLen: reserved.length,
+    sigKeyLen: sigKey.length, sigLen: signature.length
+  };
+}
+
+function auditOpenSSHCert(cert, nowSec = null) {
+  const findings = [];
+  const add = (id, severity, msg) => findings.push({ id, severity, msg });
+  const va = BigInt(cert.validAfter), vb = BigInt(cert.validBefore);
+  const MAX_U64 = 18446744073709551615n;
+  if (vb === MAX_U64 || va === 0n || vb < va) {
+    add("SSH-001", "CRITICAL", vb < va ? "证书有效期倒置（valid_before < valid_after），为畸形无效证书。" : "证书有效期未设上限或起点为 0（forever cert），泄露后无法自动过期。");
+  } else {
+    if ((vb - va) > 86400n * 30n) {
+      add("SSH-002", "HIGH", `证书有效期长达 ${Number((vb - va) / 86400n)} 天（>30天），建议缩短为小时级短签证书。`);
+    }
+    if (nowSec !== null && vb < BigInt(nowSec)) {
+      add("SSH-002", "HIGH", "证书已过期（valid_before 早于当前时间）。");
+    }
+  }
+  if (cert.principals.length === 0 || cert.principals.includes("*")) {
+    add("SSH-003", "CRITICAL", "valid_principals 为空或包含通配符 '*'（wildcard cert），可匹配任意用户名/主机名。");
+  } else if (cert.principals.includes("root")) {
+    add("SSH-004", "HIGH", "principals 包含特权账号 'root'，建议降权为普通运维账号配合 sudo 审计。");
+  }
+  if (cert.certTypeCode === 1) {
+    if (!cert.criticalOptions["source-address"]) {
+      add("SSH-005", "MEDIUM", "用户证书缺少 critical option 'source-address'，未限制来源网段。");
+    }
+    if ("permit-agent-forwarding" in cert.extensions) {
+      add("SSH-006", "HIGH", "启用了 'permit-agent-forwarding'，在被攻陷跳板机上可能被劫持 SSH Agent。");
+    }
+    if ("permit-port-forwarding" in cert.extensions) {
+      add("SSH-007", "MEDIUM", "启用了 'permit-port-forwarding'，可能被用于内网横向隧道穿透。");
+    }
+  }
+  if (cert.serial === "0") {
+    add("SSH-008", "MEDIUM", "serial=0 不利于证书吊销列表 (KRL) 精确追踪与审计。");
+  }
+  const w = { CRITICAL: 30, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + w[f.severity], 0));
+  return { score, findings };
+}
+
+const SAMPLE_INSECURE = buildSampleEd25519Cert({
+  serial: 0n, certType: 1, keyId: "ops-wildcard-2027",
+  principals: [], validAfter: 0n, validBefore: 18446744073709551615n,
+  criticalOptions: {},
+  extensions: { "permit-agent-forwarding": "", "permit-port-forwarding": "", "permit-pty": "" }
+});
+const SAMPLE_HARDENED = buildSampleEd25519Cert({
+  serial: 2027010101n, certType: 1, keyId: "alice-prod-8h",
+  principals: ["deploy"], validAfter: 1798761600n, validBefore: 1798848000n,
+  criticalOptions: { "source-address": "10.20.0.0/16" },
+  extensions: { "permit-pty": "" }
+});
+
+function runUI(val) {
+  const fieldsOut = document.getElementById("fieldsOut");
+  const auditOut = document.getElementById("auditOut");
+  try {
+    const parsed = parseOpenSSHCert(val);
+    const audited = auditOpenSSHCert(parsed);
+    fieldsOut.textContent = JSON.stringify(parsed, null, 2);
+    if (audited.findings.length === 0) {
+      auditOut.innerHTML = `<div><span class="badge OK">SCORE ${audited.score}/100</span>未发现高危配置问题。</div>`;
+    } else {
+      auditOut.innerHTML = `<div style="margin-bottom:8px;"><strong>安全评分：${audited.score}/100</strong></div>` +
+        audited.findings.map(f => `<div style="margin-bottom:6px;"><span class="badge ${escHtml(f.severity)}">${escHtml(f.id)} ${escHtml(f.severity)}</span>${escHtml(f.msg)}</div>`).join("");
+    }
+  } catch (e) {
+    fieldsOut.textContent = "解析失败：" + e.message;
+    auditOut.textContent = "";
+  }
+}
+
+if (typeof document !== "undefined" && document.getElementById("certInput")) {
+  const ta = document.getElementById("certInput");
+  document.getElementById("btnParse").addEventListener("click", () => runUI(ta.value));
+  document.getElementById("btnInsecure").addEventListener("click", () => { ta.value = SAMPLE_INSECURE; runUI(ta.value); });
+  document.getElementById("btnHardened").addEventListener("click", () => { ta.value = SAMPLE_HARDENED; runUI(ta.value); });
+  ta.value = SAMPLE_INSECURE;
+  runUI(ta.value);
+}
+</script>
+</body>
+</html>
