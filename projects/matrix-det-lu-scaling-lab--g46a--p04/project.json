@@ -1,0 +1,24 @@
+{
+  "slot": "P04",
+  "slug": "matrix-det-lu-scaling-lab--g46a--p04",
+  "name": "矩阵行列式浮点分解与无分数精确整数算法基准台 (LU Pivot vs Bareiss Exact vs QR Householder vs Cholesky)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "entry_point": "src/benchmark.py",
+  "summary": "在 $n=8..64$ 对称正定（严格对角占优）与一般稠密整数矩阵上，实测部分主元 LU、Bareiss 无分数精确整数消元、Householder QR 与 Cholesky 分解的 CPU 耗时与相对精确解误差。",
+  "core_mechanism": "V2 修复 `det_cholesky_spd` 未验证对称性导致非对称矩阵静默输出错误行列式的 P0 漏洞（R1），修复 `det_bareiss_exact` 静默截断浮点数与 `det_qr_householder` 极端尺度溢出（改用 `math.hypot`）（R1 P2），并在基准数据中逐点记录 `exact_det_bits` 与各浮点方法相对 Bareiss 的 `rel_err`（R2 P0）；同时通过真实视觉复验捕获并修复 X 轴 `\\times` 转义缺损。$n=64$ SPD（436-bit 精确值）实测：Cholesky 2.189 ms（`rel_err=1.88e-16`），LU 2.544 ms（`9.40e-16`），QR 7.471 ms（`1.07e-14`），Bareiss 16.942 ms（`0.00` 零误差）。",
+  "references": [
+    "https://github.com/numpy/numpy",
+    "https://github.com/sympy/sympy",
+    "https://github.com/flintlib/flint"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Algorithm Correctness, R2 Benchmark Methodology, R3 Visualization & Data Integrity)",
+  "review_summary": "R1 捕获 Cholesky 缺对称性校验（P0）、Bareiss 截断浮点与 QR 范数溢出；R2 指出需记录相对误差与精确位宽并提高 min_loops；V2 视觉复验还捕获并修复了 X 轴 LaTeX 转义问题。4/4 单测通过。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "batch_id": "20270101-g46a",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}

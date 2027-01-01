@@ -1,0 +1,27 @@
+{
+  "slot": "P06",
+  "slug": "casdoor-hardening-auditor--g46a--p06",
+  "name": "Casdoor IAM 离线安全加固审计器 (CVE-2026-52352)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "面向 Casdoor 开源身份认证系统的离线配置审计工具，覆盖 CVE-2026-52352（< v3.128.0）、`app.conf` 中 `runmode=dev` 调试模式、弱 `verificationSalt` 与 MySQL/PostgreSQL 端口公网暴露，支持 SARIF 2.1.0 CI 集成。",
+  "core_mechanism": "V2 修正 SARIF 工具标识为 `casdoor-auditor`（P0），将 `app.conf` 切换至 `parse_ini_sections` 并支持 `;` 行尾注释剥离（P1），按 Casdoor 服务作用域独立合并配置防止旁路服务 `runmode=prod` 覆盖（P0），并采用精确目标端口解析避免 `33060` 误报。",
+  "references": [
+    "https://github.com/casdoor/casdoor",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/Checkmarx/kics"
+  ],
+  "demand_evidence": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-52352",
+    "https://github.com/casdoor/casdoor/releases/tag/v3.128.0"
+  ],
+  "review_coverage": "1 independent reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 tool.driver.name 硬编码、app.conf 分号注释绕过、跨服务 runmode 覆盖与 33060 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=4, hardened=0）。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g46a",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}

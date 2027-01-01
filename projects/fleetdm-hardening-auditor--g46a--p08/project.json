@@ -1,0 +1,26 @@
+{
+  "slot": "P08",
+  "slug": "fleetdm-hardening-auditor--g46a--p08",
+  "name": "FleetDM 离线安全加固审计器 (CVE-2026-130762)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "面向 FleetDM（osquery 终端管理平台）的离线安全配置审计器，检测 CVE-2026-130762（< 4.92.0）、弱 `FLEET_AUTH_JWT_KEY`、`FLEET_SERVER_TLS` 关闭及 MySQL/Redis 后端端口公网暴露。",
+  "core_mechanism": "V2 修正 SARIF 标识为 `fleetdm-auditor`（P0），补全 `FLEET_SERVER_TLS=off` 识别并放宽服务识别支持 `fleet-server` 命名（P1），按服务作用域隔离环境变量（P0），并采用精确目标端口解析避免 `63790`/`33060` 误报。",
+  "references": [
+    "https://github.com/fleetdm/fleet",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://app.opencve.io/cve/?vendor=fleetdm"
+  ],
+  "review_coverage": "1 independent reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 tool.driver.name 硬编码、FLEET_SERVER_TLS=off 绕过、fleet-server 漏检与 63790 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=4, hardened=0）。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g46a",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}
