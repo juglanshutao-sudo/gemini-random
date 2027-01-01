@@ -1,0 +1,42 @@
+{
+  "batch_id": "20270101-g48a",
+  "slot": "P07",
+  "slug": "fluent-bit-hardening-auditor--g48a--p07",
+  "name": "Fluent Bit Pipeline Hardening Auditor (CVE-2026-61674)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T08:15:00Z",
+  "summary": "Zero-dependency offline security auditor supporting both Classic (.conf) and YAML (.yaml/.yml) Fluent Bit configs, detecting CVE-2026-61674 vulnerable versions (< 5.0.8) with out_forward Shared_Key/Empty_Shared_Key, disabled TLS/tls.verify Off, wildcard HTTP_Listen ([::]/0.0.0.0), and --supervisor amplification with SARIF 2.1.0 output.",
+  "references": [
+    {
+      "name": "Fluent Bit Official Config Validator",
+      "url": "https://github.com/fluent/fluent-bit",
+      "gap": "Validates syntax only; does not audit CVE-2026-61674 out_forward Shared_Key exposure, tls.verify Off, or supervisor blast radius."
+    },
+    {
+      "name": "Checkov",
+      "url": "https://github.com/bridgecrewio/checkov",
+      "gap": "Broad IaC scanner lacking dedicated Fluent Bit Classic + YAML pipeline security rules."
+    },
+    {
+      "name": "Kube-linter",
+      "url": "https://github.com/stackrox/kube-linter",
+      "gap": "Audits Kubernetes manifests rather than Fluent Bit internal [OUTPUT]/outputs pipeline configuration files."
+    }
+  ],
+  "evidence_urls": [
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-61674/"
+  ],
+  "review_summary": "R4 (Security Auditors QA)",
+  "v2_highlights": [
+    "Supports both Classic [SERVICE]/[OUTPUT] .conf and modern Fluent Bit YAML pipelines with zero external dependencies.",
+    "R4 V2 hardening: full-line comment stripping (preserving inline '#secret' values), tls.verify Off detection, Empty_Shared_Key False false-positive fix, IPv6 [::] wildcard detection, and prerelease version checks."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}
