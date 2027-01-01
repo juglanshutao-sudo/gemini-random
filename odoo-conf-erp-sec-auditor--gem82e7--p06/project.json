@@ -1,0 +1,47 @@
+{
+  "slot": "P06",
+  "project_id": "odoo-conf-erp-sec-auditor--gem82e7--p06",
+  "batch_id": "20270101-gem-82e7",
+  "name": "Odoo ERP odoo.conf 离线安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "面向 Odoo ERP 生产部署 odoo.conf 的离线安全审计工具（10 条规则 ODOO-001~010），检查 admin_passwd 是否缺失/弱口令/明文未哈希（$pbkdf2-sha512$）、list_db 暴露、proxy_mode、全网卡绑定、弱 db_password、通配 dbfilter、调试日志及 Worker 资源上限。",
+  "entry": "audit_odoo.py",
+  "references": [
+    {
+      "title": "Odoo Official Documentation — Deploying Odoo & Security",
+      "url": "https://www.odoo.com/documentation/18.0/administration/on_premise/deploy.html"
+    },
+    {
+      "title": "Odoo GitHub Repository",
+      "url": "https://github.com/odoo/odoo"
+    },
+    {
+      "title": "CIS / OWASP Configuration Hardening Guidelines",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 检出引号内含 ' # ' 被截断以及无空格分号注释处理缺陷 → V3 已调整为先解析带引号字符串再剥离行内注释，并补充带引号密码与紧邻分号注释对抗单测，全量复验通过（hardened=100）。"
+    }
+  ],
+  "demand_evidence": "Odoo 官方安全部署指南与真实攻防案例中，默认开启 list_db、明文 admin_passwd 与未配置 dbfilter 是公网 Odoo 实例最常见的未授权数据库接管风险。"
+}

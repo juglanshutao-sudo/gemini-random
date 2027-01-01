@@ -1,0 +1,46 @@
+{
+  "slot": "P15",
+  "project_id": "freivalds-vs-naive-strassen-matmul-verify-lab--gem82e7--p15",
+  "batch_id": "20270101-gem-82e7",
+  "name": "Freivalds 随机矩阵乘法校验 vs 朴素/Strassen/行抽样探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "部分成立",
+  "status": "已完成",
+  "summary": "12 种子可复现 64×64 矩阵乘法单元素篡改检测对照实验，官方结论「部分成立」：Freivalds (k=10 轮，4.30ms) 检出率达 99.17%（119/120，远超随机 4 行抽样的 4.17%），但受限于 n=64 规模与 k=10 常数开销，相对朴素 O(n³) 校验（9.60ms）仅加速 2.2×（未达预设 5× 目标），Strassen（leaf=16）耗时 11.94ms。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Freivalds (1977) — Probabilistic Machines Can Use Less Running Time (IFIP Congress)",
+      "url": "https://en.wikipedia.org/wiki/Freivalds%27_algorithm"
+    },
+    {
+      "title": "Strassen (1969) — Gaussian Elimination is not Optimal (Numerische Mathematik 13)",
+      "url": "https://link.springer.com/article/10.1007/BF02165411"
+    },
+    {
+      "title": "Mitzenmacher & Upfal — Probability and Computing: Randomized Algorithms",
+      "url": "https://www.cambridge.org/core/books/probability-and-computing/1492F14C7823B729094300338277510C"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审建议为 matmul_strassen 增加奇数维度安全回退守卫 → V3 已补充 (n % 2) != 0 回退至 matmul_naive 并重跑 12 种子全量实验，维持诚实结论「部分成立」。"
+    }
+  ]
+}

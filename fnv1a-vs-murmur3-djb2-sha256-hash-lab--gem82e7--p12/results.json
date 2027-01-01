@@ -1,0 +1,71 @@
+{
+  "seeds": [
+    201,
+    202,
+    203,
+    204,
+    205,
+    206,
+    207,
+    208,
+    209,
+    210,
+    211,
+    212
+  ],
+  "implementation_note": "SHA256_32 uses C-backed hashlib.sha256 while FNV1a_32/DJB2_32/Murmur3_32 are pure-Python loops; wall-clock ms reflects this boundary.",
+  "summary": {
+    "FNV1a_32": {
+      "mean_sac_bias": 0.07073974609375,
+      "mean_chi2_norm": 0.9363858363858365,
+      "mean_ms": 6.929214083432574
+    },
+    "DJB2_32": {
+      "mean_sac_bias": 0.2035064697265625,
+      "mean_chi2_norm": 2.7853479853479857,
+      "mean_ms": 6.261909000007411
+    },
+    "Murmur3_32": {
+      "mean_sac_bias": 0.0031840006510416665,
+      "mean_chi2_norm": 1.0036630036630036,
+      "mean_ms": 13.13123141668863
+    },
+    "SHA256_32": {
+      "mean_sac_bias": 0.002777099609375,
+      "mean_chi2_norm": 1.0034188034188034,
+      "mean_ms": 3.5506408332821593
+    }
+  },
+  "paired_t": {
+    "Murmur3_vs_FNV1a_sac_bias": {
+      "mean_diff": -0.06755574544270833,
+      "sd_diff": 0.006159897681092652,
+      "t_stat": -37.99088540353971,
+      "significant": true,
+      "deterministic": false
+    },
+    "Murmur3_vs_DJB2_sac_bias": {
+      "mean_diff": -0.20032246907552084,
+      "sd_diff": 0.012211315674721201,
+      "t_stat": -56.82740559311092,
+      "significant": true,
+      "deterministic": false
+    },
+    "Murmur3_vs_SHA256_sac_bias": {
+      "mean_diff": 0.0004069010416666667,
+      "sd_diff": 0.003168417134984162,
+      "t_stat": 0.4448740476988301,
+      "significant": false,
+      "deterministic": false
+    },
+    "FNV1a_vs_Murmur3_ms": {
+      "mean_diff": -6.202017333256056,
+      "sd_diff": 0.7221579828514488,
+      "t_stat": -29.75030224884199,
+      "significant": true,
+      "deterministic": false
+    }
+  },
+  "verdict": "成立",
+  "verdict_reason": "Murmur3_32 achieves SAC bias 0.0032 (<=0.02, indistinguishable from SHA256_32 0.0028), significantly outperforming FNV1a_32 (0.0707) and DJB2_32 (0.2035) on structured keys."
+}

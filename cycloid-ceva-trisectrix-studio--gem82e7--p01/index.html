@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cycloid of Ceva 切瓦摆线三等分角曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Cycloid of Ceva 切瓦摆线三等分角曲线交互工作室</h1>
+<div class="sub">极坐标方程 r(θ) = a(1 + 2·cos(2θ)) ⇔ 隐式六次方程 (x² + y²)³ = a²(3x² − y²)²（半周总极面积 = 3πa²/2）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 20)">标准 a=1.0</button>
+      <button onclick="setPreset(1.3, 45)">放大 a=1.3</button>
+      <button onclick="setPreset(0.7, 75)">紧凑 a=0.7</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.4" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">20</span></label>
+      <input id="st" type="range" min="0" max="180" step="1" value="20">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function cevaR(theta, a) {
+  return a * (1 + 2 * Math.cos(2 * theta));
+}
+function cevaPoint(theta, a) {
+  const r = cevaR(theta, a);
+  return { r, x: r * Math.cos(theta), y: r * Math.sin(theta) };
+}
+// Implicit sextic: (x^2 + y^2)^3 - a^2 (3x^2 - y^2)^2 = 0
+function implicitResidual(x, y, a) {
+  const r2 = x * x + y * y;
+  const rhs = a * (3 * x * x - y * y);
+  return r2 * r2 * r2 - rhs * rhs;
+}
+// Exact analytical polar curvature kappa = |r^2 + 2r'^2 - r*r''| / (r^2 + r'^2)^(3/2)
+function analyticalCurvature(theta, a) {
+  const r = a * (1 + 2 * Math.cos(2 * theta));
+  const rp = -4 * a * Math.sin(2 * theta);
+  const rpp = -8 * a * Math.cos(2 * theta);
+  const denom = Math.pow(r * r + rp * rp, 1.5);
+  return denom < 1e-12 ? 0 : Math.abs(r * r + 2 * rp * rp - r * rpp) / denom;
+}
+function numericCurvature(theta, a) {
+  const h = 1e-5;
+  const p0 = cevaPoint(theta - h, a), p1 = cevaPoint(theta, a), p2 = cevaPoint(theta + h, a);
+  const xp = (p2.x - p0.x) / (2 * h), yp = (p2.y - p0.y) / (2 * h);
+  const xpp = (p2.x - 2 * p1.x + p0.x) / (h * h), ypp = (p2.y - 2 * p1.y + p0.y) / (h * h);
+  const d = Math.pow(xp * xp + yp * yp, 1.5);
+  return d < 1e-12 ? 0 : Math.abs(xp * ypp - yp * xpp) / d;
+}
+// Simpson integration of (1/2) * integral_0^pi r(theta)^2 dtheta (exact = 1.5 * pi * a^2)
+function simpsonHalfPeriodArea(a, N = 1200) {
+  const h = Math.PI / N;
+  let sum = cevaR(0, a) ** 2 + cevaR(Math.PI, a) ** 2;
+  for (let i = 1; i < N; i++) {
+    const r = cevaR(i * h, a);
+    sum += (i % 2 === 0 ? 2 : 4) * r * r;
+  }
+  return 0.5 * (h / 3) * sum;
+}
+function exactHalfPeriodArea(a) {
+  return 1.5 * Math.PI * a * a;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), st = document.getElementById("st");
+const va = document.getElementById("va"), vt = document.getElementById("vt"), met = document.getElementById("met");
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 78;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.beginPath();
+  let maxRes = 0;
+  const M = 1000;
+  for (let i = 0; i <= M; i++) {
+    const t = Math.PI * i / M;
+    const pt = cevaPoint(t, a);
+    maxRes = Math.max(maxRes, Math.abs(implicitResidual(pt.x, pt.y, a)));
+    const [px, py] = toPx(pt.x, pt.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const p = cevaPoint(th, a);
+  const [px, py] = toPx(p.x, p.y);
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const kAna = analyticalCurvature(th, a), kNum = numericCurvature(th, a);
+  const aSim = simpsonHalfPeriodArea(a), aEx = exactHalfPeriodArea(a);
+  met.textContent =
+    `尺度 a = ${a.toFixed(2)}, θ = ${deg}°\n` +
+    `r(θ) = ${p.r.toFixed(4)} → (${p.x.toFixed(3)}, ${p.y.toFixed(3)})\n` +
+    `解析曲率 κ = ${kAna.toFixed(5)}\n` +
+    `数值曲率偏差 = ${Math.abs(kAna - kNum).toExponential(2)}\n` +
+    `极面积 (Simpson): ${aSim.toFixed(6)}\n` +
+    `极面积解析 3πa²/2: ${aEx.toFixed(6)}\n` +
+    `面积相对误差: ${(Math.abs(aSim - aEx) / aEx).toExponential(2)}\n` +
+    `全曲线最大六次残差: ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); st.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

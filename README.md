@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1296 / 1296，探索 324，真实需求 406）
+## 作品总览（已完成 1312 / 1312，探索 328，真实需求 411）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1307,3 +1307,19 @@
 | P14 | `Muthuswamy-Chua (2010) 最简忆阻器混沌电路 3D 实验室` | A () | 常规 | V0 | 已完成 | 1 | `muthuswamy-chua-2010-memristor-chaos-lab--gem81d6--p14/` |
 | P15 | `Skip List vs AVL 树 vs Treap vs 有序数组有序字典多负载探索评测` | D () | 探索 | V0 | 已完成 | 3 | `skiplist-vs-avl-treap-sortedlist-dict-lab--gem81d6--p15/` |
 | P16 | `Min-Max Heap (Atkinson 1986) 双端优先队列算法引擎` | B () | 常规 | V0 | 已完成 | 1 | `minmax-heap-double-ended-pq-engine--gem81d6--p16/` |
+| P01 | `切瓦三等分摆线 (Cycloid of Ceva) 交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `cycloid-ceva-trisectrix-studio--gem82e7--p01/` |
+| P02 | `笛卡尔卵形线 (Ovals of Descartes) 四次光学曲线工作室` | A () | 常规 | V0 | 已完成 | 1 | `ovals-of-descartes-quartic-studio--gem82e7--p02/` |
+| P03 | `Fill-a-Pix 4×4 3×3 邻域像素逻辑谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `fill-a-pix-4x4-neighborhood-puzzle-lab--gem82e7--p03/` |
+| P04 | `Compass 4×4 方向连通分区逻辑谜题实验室` | B () | 常规 | V0 | 已完成 | 1 | `compass-4x4-directional-region-puzzle-lab--gem82e7--p04/` |
+| P05 | `EspoCRM config.php 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `espocrm-config-php-sec-auditor--gem82e7--p05/` |
+| P06 | `Odoo ERP odoo.conf 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `odoo-conf-erp-sec-auditor--gem82e7--p06/` |
+| P07 | `Dolibarr ERP/CRM conf.php 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `dolibarr-conf-php-erp-sec-auditor--gem82e7--p07/` |
+| P08 | `VAPID (RFC 8292) Web Push JWT 离线安全诊断器` | C () | 需求 | V0 | 已完成 | 1 | `vapid-rfc8292-webpush-jwt-sec-debugger--gem82e7--p08/` |
+| P09 | `Hénon-Heiles (1964) 哈密顿混沌与庞加莱截面实验室` | A () | 常规 | V0 | 已完成 | 1 | `henon-heiles-1964-hamiltonian-chaos-lab--gem82e7--p09/` |
+| P10 | `Transmission Daemon settings.json 离线 RPC 安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `transmission-settings-json-sec-auditor--gem82e7--p10/` |
+| P11 | `P² (Jain-Chlamtac) vs 水塘抽样/GK/精确排序流式分位数探索评测` | D () | 探索 | V0 | 已完成 | 3 | `psquare-vs-reservoir-gk-exact-quantile-lab--gem82e7--p11/` |
+| P12 | `FNV-1a vs MurmurHash3 / DJB2 / SHA-256 哈希雪崩与分桶均匀性探索评测` | D () | 探索 | V0 | 已完成 | 3 | `fnv1a-vs-murmur3-djb2-sha256-hash-lab--gem82e7--p12/` |
+| P13 | `Atkin 筛 vs Eratosthenes / Sundaram / Mod-30 轮筛纯 Python 性能探索评测` | D () | 探索 | V0 | 已完成 | 3 | `sieve-atkin-vs-eratosthenes-sundaram-wheel-lab--gem82e7--p13/` |
+| P14 | `Morris-Lecar (1981) 神经元分岔与相平面动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `morris-lecar-1981-neuron-bifurcation-lab--gem82e7--p14/` |
+| P15 | `Freivalds 随机矩阵乘法校验 vs 朴素/Strassen/行抽样探索评测` | D () | 探索 | V0 | 已完成 | 3 | `freivalds-vs-naive-strassen-matmul-verify-lab--gem82e7--p15/` |
+| P16 | `Hashed Timing Wheel (Varghese-Lauck) O(1) 定时轮调度引擎` | B () | 常规 | V0 | 已完成 | 1 | `hashed-timing-wheel-scheduler-engine--gem82e7--p16/` |

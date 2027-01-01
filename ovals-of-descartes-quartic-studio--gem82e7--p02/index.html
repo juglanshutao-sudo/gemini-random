@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ovals of Descartes 笛卡尔卵形线四次光学曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Ovals of Descartes 笛卡尔卵形线四次光学曲线交互工作室</h1>
+<div class="sub">双极光学折射方程 r₁ + m·r₂ = a（焦点 F₁=(0,0), F₂=(c,0)，等价四次曲线 [(1−m²)(x²+y²)+2m²cx+a²−m²c²]² = 4a²(x²+y²)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.6, 1.8, 1.2)">双卵 m=0.6</button>
+      <button onclick="setPreset(1.0, 2.4, 1.0)">椭圆退化 m=1.0</button>
+      <button onclick="setPreset(1.33, 2.5, 1.2)">水折射 n=1.33</button>
+    </div>
+    <div>
+      <label>折射率比 m <span id="vm">1.50</span></label>
+      <input id="sm" type="range" min="1.0" max="2.2" step="0.05" value="1.5">
+    </div>
+    <div>
+      <label>光程常数 a <span id="va">2.20</span></label>
+      <input id="sa" type="range" min="1.6" max="3.6" step="0.1" value="2.2">
+    </div>
+    <div>
+      <label>焦距 c <span id="vc">1.00</span></label>
+      <input id="sc" type="range" min="0.5" max="1.8" step="0.1" value="1.0">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Solve (1 - m^2) r^2 + 2(m^2 c cos(th) - a) r + (a^2 - m^2 c^2) = 0 for r >= 0
+function ovalRadii(theta, m, a, c) {
+  const A = 1 - m * m;
+  const B = 2 * (m * m * c * Math.cos(theta) - a);
+  const C = a * a - m * m * c * c;
+  if (Math.abs(A) < 1e-10) {
+    // Degenerate ellipse (m=1): B*r + C = 0
+    if (Math.abs(B) < 1e-12) return [];
+    const r = -C / B;
+    return r >= 0 ? [r] : [];
+  }
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return [];
+  const sd = Math.sqrt(disc);
+  const out = [];
+  for (const r of [(-B - sd) / (2 * A), (-B + sd) / (2 * A)]) {
+    if (r >= 0) out.push(r);
+  }
+  return out.sort((u, v) => u - v);
+}
+function quarticResidual(x, y, m, a, c) {
+  const r2 = x * x + y * y;
+  const lhs = (1 - m * m) * r2 + 2 * m * m * c * x + a * a - m * m * c * c;
+  return lhs * lhs - 4 * a * a * r2;
+}
+function bipolarCheck(x, y, m, a, c) {
+  const r1 = Math.hypot(x, y);
+  const r2 = Math.hypot(x - c, y);
+  return Math.min(Math.abs(r1 + m * r2 - a), Math.abs(r1 - m * r2 - a), Math.abs(m * r2 - r1 - a));
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sm = document.getElementById("sm"), sa = document.getElementById("sa"), sc = document.getElementById("sc");
+const vm = document.getElementById("vm"), va = document.getElementById("va"), vc = document.getElementById("vc"), met = document.getElementById("met");
+function setPreset(m, a, c) { sm.value = m; sa.value = a; sc.value = c; draw(); }
+
+function draw() {
+  const m = parseFloat(sm.value), a = parseFloat(sa.value), c = parseFloat(sc.value);
+  vm.textContent = m.toFixed(2); va.textContent = a.toFixed(2); vc.textContent = c.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W * 0.42, cy = H * 0.5, scale = 55;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  const colors = ["#38bdf8", "#a78bfa"];
+  let maxQ = 0, maxB = 0, pts = 0;
+  const N = 720;
+  for (let branch = 0; branch < 2; branch++) {
+    ctx.strokeStyle = colors[branch]; ctx.lineWidth = 2.2; ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= N; i++) {
+      const th = (2 * Math.PI * i) / N;
+      const rs = ovalRadii(th, m, a, c);
+      if (branch >= rs.length) { started = false; continue; }
+      const r = rs[branch], x = r * Math.cos(th), y = r * Math.sin(th);
+      maxQ = Math.max(maxQ, Math.abs(quarticResidual(x, y, m, a, c)));
+      maxB = Math.max(maxB, bipolarCheck(x, y, m, a, c));
+      pts++;
+      const [px, py] = toPx(x, y);
+      if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  // Draw foci F1=(0,0) and F2=(c,0)
+  ctx.fillStyle = "#fbbf24";
+  for (const [fx, fy] of [[0, 0], [c, 0]]) {
+    const [px, py] = toPx(fx, fy);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  met.textContent =
+    `折射率比 m = ${m.toFixed(2)}\n光程常数 a = ${a.toFixed(2)}, 焦距 c = ${c.toFixed(2)}\n` +
+    `焦点 F₁=(0,0), F₂=(${c.toFixed(2)},0)\n` +
+    `采样点数: ${pts}\n` +
+    `最大双极方程残差: ${maxB.toExponential(2)}\n` +
+    `最大四次隐式残差: ${maxQ.toExponential(2)}`;
+}
+sm.addEventListener("input", draw); sa.addEventListener("input", draw); sc.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

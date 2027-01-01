@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Morris-Lecar (1981) 神经元电导分岔与极限环相平面实验室</title>
+<style>
+  :root { --bg:#0b1120; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#34d399; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:1080px; margin:0 auto; background:var(--card); border-radius:16px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:1.38rem; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:.9rem; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:16px; }
+  label { font-size:.88rem; color:var(--muted); display:flex; align-items:center; gap:8px; }
+  button, input { background:#0f172a; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:6px 12px; font-size:.88rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  canvas { width:100%; height:360px; background:#020617; border-radius:12px; border:1px solid #334155; }
+  .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:14px; }
+  .metric { background:#0f172a; border-radius:10px; padding:10px 12px; }
+  .metric .k { font-size:.78rem; color:var(--muted); }
+  .metric .v { font-size:1.05rem; font-weight:700; color:var(--accent); margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Morris-Lecar (1981) 神经元电导分岔与极限环相平面实验室</h1>
+  <p class="sub">二维膜电位 V 与钾通道激活变量 w 动力学模型，四阶 Runge-Kutta (RK4) 实时积分展示从静息态到 Hopf 分岔极限环放电的相变与 V-w 零斜线。</p>
+  <div class="controls">
+    <label>外加电流 I<sub>app</sub> (µA/cm²): <input id="iSlider" type="range" min="0" max="220" step="5" value="95"><span id="iVal">95</span></label>
+    <button id="bQuiet">静息态 (I=30)</button>
+    <button id="bSpike">极限环放电 (I=95)</button>
+    <button id="bFast">高频振荡 (I=150)</button>
+  </div>
+  <div class="grid">
+    <div><canvas id="cvTrace" width="500" height="360"></canvas></div>
+    <div><canvas id="cvPhase" width="500" height="360"></canvas></div>
+  </div>
+  <div class="metrics">
+    <div class="metric"><div class="k">外加电流 I<sub>app</sub></div><div class="v" id="mI">-</div></div>
+    <div class="metric"><div class="k">稳态膜电位幅值 (mV)</div><div class="v" id="mAmp">-</div></div>
+    <div class="metric"><div class="k">放电频率 (Hz)</div><div class="v" id="mFreq">-</div></div>
+    <div class="metric"><div class="k">动力学态</div><div class="v" id="mState">-</div></div>
+  </div>
+</div>
+<script>
+const ML = { C:20, gCa:4.4, gK:8.0, gL:2.0, VCa:120, VK:-84, VL:-60, V1:-1.2, V2:18, V3:2, V4:30, phi:0.04 };
+function mInf(V) { return 0.5 * (1 + Math.tanh((V - ML.V1) / ML.V2)); }
+function wInf(V) { return 0.5 * (1 + Math.tanh((V - ML.V3) / ML.V4)); }
+function tauW(V) { return 1 / Math.cosh((V - ML.V3) / (2 * ML.V4)); }
+
+function mlDeriv(V, w, Iapp) {
+  const dV = (Iapp - ML.gCa * mInf(V) * (V - ML.VCa) - ML.gK * w * (V - ML.VK) - ML.gL * (V - ML.VL)) / ML.C;
+  const dw = ML.phi * (wInf(V) - w) / tauW(V);
+  return [dV, dw];
+}
+
+function simulateML(Iapp, dt = 0.05, totalMs = 600) {
+  const steps = Math.floor(totalMs / dt);
+  let V = -50, w = wInf(-50);
+  const trace = [];
+  let peaks = 0, prevV = V, prevPrevV = V;
+  let vMin = Infinity, vMax = -Infinity;
+  for (let i = 0; i < steps; i++) {
+    const [k1v, k1w] = mlDeriv(V, w, Iapp);
+    const [k2v, k2w] = mlDeriv(V + 0.5*dt*k1v, w + 0.5*dt*k1w, Iapp);
+    const [k3v, k3w] = mlDeriv(V + 0.5*dt*k2v, w + 0.5*dt*k2w, Iapp);
+    const [k4v, k4w] = mlDeriv(V + dt*k3v, w + dt*k3w, Iapp);
+    V += (dt / 6) * (k1v + 2*k2v + 2*k3v + k4v);
+    w += (dt / 6) * (k1w + 2*k2w + 2*k3w + k4w);
+    const t = i * dt;
+    if (i % 4 === 0) trace.push([t, V, w]);
+    if (t >= 300) {
+      if (V < vMin) vMin = V;
+      if (V > vMax) vMax = V;
+      if (prevV < 0 && V >= 0) peaks++;
+    }
+    prevPrevV = prevV;
+    prevV = V;
+  }
+  const amp = vMax - vMin;
+  const freqHz = amp > 10 ? (peaks / 0.3) : 0;
+  return { trace, amp, freqHz };
+}
+
+if (typeof document !== 'undefined') {
+  const cvT = document.getElementById('cvTrace'), ctxT = cvT.getContext('2d');
+  const cvP = document.getElementById('cvPhase'), ctxP = cvP.getContext('2d');
+  const slider = document.getElementById('iSlider');
+  const iVal = document.getElementById('iVal');
+  function render(Iapp) {
+    slider.value = Iapp; iVal.textContent = String(Iapp);
+    const res = simulateML(Iapp);
+    ctxT.fillStyle = '#020617'; ctxT.fillRect(0, 0, cvT.width, cvT.height);
+    ctxT.strokeStyle = '#38bdf8'; ctxT.lineWidth = 1.6; ctxT.beginPath();
+    res.trace.forEach(([t, V], idx) => {
+      const x = (t / 600) * cvT.width;
+      const y = cvT.height - ((V + 80) / 140) * cvT.height;
+      if (idx === 0) ctxT.moveTo(x, y); else ctxT.lineTo(x, y);
+    });
+    ctxT.stroke();
+
+    ctxP.fillStyle = '#020617'; ctxP.fillRect(0, 0, cvP.width, cvP.height);
+    // V-nullcline & w-nullcline
+    ctxP.strokeStyle = '#f59e0b'; ctxP.lineWidth = 1.2; ctxP.beginPath();
+    for (let V = -75; V <= 55; V += 1) {
+      const wNull = (Iapp - ML.gCa * mInf(V) * (V - ML.VCa) - ML.gL * (V - ML.VL)) / (ML.gK * (V - ML.VK));
+      const x = ((V + 80) / 140) * cvP.width;
+      const y = cvP.height - wNull * cvP.height;
+      if (V === -75) ctxP.moveTo(x, y); else ctxP.lineTo(x, y);
+    }
+    ctxP.stroke();
+    ctxP.strokeStyle = '#94a3b8'; ctxP.beginPath();
+    for (let V = -75; V <= 55; V += 1) {
+      const x = ((V + 80) / 140) * cvP.width;
+      const y = cvP.height - wInf(V) * cvP.height;
+      if (V === -75) ctxP.moveTo(x, y); else ctxP.lineTo(x, y);
+    }
+    ctxP.stroke();
+    ctxP.strokeStyle = '#34d399'; ctxP.lineWidth = 1.6; ctxP.beginPath();
+    res.trace.forEach(([t, V, w], idx) => {
+      const x = ((V + 80) / 140) * cvP.width;
+      const y = cvP.height - w * cvP.height;
+      if (idx === 0) ctxP.moveTo(x, y); else ctxP.lineTo(x, y);
+    });
+    ctxP.stroke();
+    document.getElementById('mI').textContent = `${Iapp} µA/cm²`;
+    document.getElementById('mAmp').textContent = res.amp.toFixed(2);
+    document.getElementById('mFreq').textContent = res.freqHz.toFixed(2);
+    document.getElementById('mState').textContent = res.amp > 20 ? '极限环周期放电' : '稳定静息平衡点';
+  }
+  slider.oninput = () => render(parseFloat(slider.value));
+  document.getElementById('bQuiet').onclick = () => render(30);
+  document.getElementById('bSpike').onclick = () => render(95);
+  document.getElementById('bFast').onclick = () => render(150);
+  render(95);
+}
+</script>
+</body>
+</html>

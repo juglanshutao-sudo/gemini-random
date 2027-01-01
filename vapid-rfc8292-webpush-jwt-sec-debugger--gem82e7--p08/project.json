@@ -1,0 +1,47 @@
+{
+  "slot": "P08",
+  "project_id": "vapid-rfc8292-webpush-jwt-sec-debugger--gem82e7--p08",
+  "batch_id": "20270101-gem-82e7",
+  "name": "VAPID (RFC 8292) Web Push JWT 离线安全诊断器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "纯前端零外发离线 Web Push VAPID（RFC 8292）Authorization 请求头解析与安全诊断器，逐项核验 Base64URL 编码、ES256 签名算法头、65 字节未压缩 P-256 公钥（0x04 前缀）、aud Origin 合法性、exp 24 小时上限及 sub 联系方式格式。",
+  "entry": "index.html",
+  "references": [
+    {
+      "title": "IETF RFC 8292 — Voluntary Application Server Identification (VAPID) for Web Push",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8292"
+    },
+    {
+      "title": "IETF RFC 8030 — Generic Event Delivery Using HTTP Push",
+      "url": "https://datatracker.ietf.org/doc/html/rfc8030"
+    },
+    {
+      "title": "MDN Web Docs — Push API",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Push_API"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-B 检出两项主要缺陷：outF.innerHTML 未转义不可信 claim 存在 DOM XSS、VAPID-008 正则未拦截 userinfo（https://user@host）→ V3 已增加 HTML 实体转义 escHtml() 并改用 new URL(aud) 严格拒绝 userinfo/路径/查询串/尾斜杠，Node VM 复验通过。"
+    }
+  ],
+  "demand_evidence": "Web Push 开发者在对接 FCM/Mozilla/Apple Push 网关时常因 aud 附带路径/userinfo、exp 超过 24h 或公钥编码错误遭遇 401/403 拒签，且在线 JWT 调试器存在私钥/令牌泄露风险。"
+}

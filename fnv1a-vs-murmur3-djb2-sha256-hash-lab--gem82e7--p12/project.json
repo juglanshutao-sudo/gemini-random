@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "fnv1a-vs-murmur3-djb2-sha256-hash-lab--gem82e7--p12",
+  "batch_id": "20270101-gem-82e7",
+  "name": "FNV-1a vs MurmurHash3 / DJB2 / SHA-256 哈希雪崩与分桶均匀性探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "status": "已完成",
+  "summary": "12 种子可复现 32 位哈希函数雪崩效应（SAC 偏置）与低熵结构化键分桶 χ²/dof 评测，官方结论「成立」：Murmur3_32 的 SAC 偏置低至 0.0032（与 SHA256_32 的 0.0028 统计相当，且 χ²/dof=1.004），显著优于 FNV1a_32（0.0707）与 DJB2_32（0.2035，χ²/dof=2.785）。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Appleby — SMHasher & MurmurHash3 Specification",
+      "url": "https://github.com/aappleby/smhasher"
+    },
+    {
+      "title": "Fowler, Noll, Vo — The FNV Non-Cryptographic Hash Algorithm (IETF Draft)",
+      "url": "https://datatracker.ietf.org/doc/html/draft-eastlake-fnv"
+    },
+    {
+      "title": "NIST FIPS 180-4 — Secure Hash Standard (SHA-256)",
+      "url": "https://csrc.nist.gov/publications/detail/fips/180/4/final"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审建议将 χ² 归一化分母由 n_buckets 改为自由度 n_buckets−1=4095，并在 results.json 显式标注 hashlib.sha256（C 扩展）与纯 Python 循环的耗时口径差异 → V3 已全部补齐并重跑复验。"
+    }
+  ]
+}

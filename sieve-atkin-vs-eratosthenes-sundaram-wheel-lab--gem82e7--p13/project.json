@@ -1,0 +1,46 @@
+{
+  "slot": "P13",
+  "project_id": "sieve-atkin-vs-eratosthenes-sundaram-wheel-lab--gem82e7--p13",
+  "batch_id": "20270101-gem-82e7",
+  "name": "Atkin 筛 vs Eratosthenes / Sundaram / Mod-30 轮筛纯 Python 性能探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "status": "已完成",
+  "summary": "12 次随机顺序试验（N=200,000，π(N)=17,984 精确一致）对照评测，官方结论「成立」：在纯 Python 解释器环境下，Atkin 筛（23.40ms）因二次型内层循环开销显著慢于 Mod-30 轮筛（2.26ms，快 10.3×）、Sundaram 筛（2.35ms，快 10.0×）与字节切片 Eratosthenes 筛（3.75ms，快 6.2×）。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Atkin & Bernstein (2004) — Prime Sieves Using Binary Quadratic Forms (Math. Comp. 73)",
+      "url": "https://cr.yp.to/papers/primesieves-19990826.pdf"
+    },
+    {
+      "title": "Wikipedia — Sieve of Sundaram & Wheel Factorization",
+      "url": "https://en.wikipedia.org/wiki/Sieve_of_Sundaram"
+    },
+    {
+      "title": "OEIS A000720 — Prime Counting Function π(n)",
+      "url": "https://oeis.org/A000720"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：Reviewer-A 检出致命缺陷（FAIL）：sieve_odd_wheel_mod30 在偶数上界（如 limit=10）因 size=(limit//2)+1 越界多返回奇素数且小 limit 下切片越界 → V3 已修正为 size=(limit+1)//2 并加 size>4 / size>12 守卫，完成 limit∈[0, 1000] 全量 1,001 点四筛精确一致穷举回归测试，并修正结论倍率措辞，图表视觉复检无重叠。"
+    }
+  ]
+}
