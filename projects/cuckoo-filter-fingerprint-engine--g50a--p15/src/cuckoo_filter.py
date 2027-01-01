@@ -1,4 +1,4 @@
-"""Pure-Python Cuckoo Filter (Fan et al., CoNEXT 2014) with 4-slot buckets and deletion support."""
+"""Pure-Python Cuckoo Filter V2 (Fan et al., CoNEXT 2014) with transactional kick rollback on insert failure."""
 
 import hashlib
 import random
@@ -12,7 +12,8 @@ class CuckooFilter:
             raise ValueError("bucket_size must be int >= 1")
         if isinstance(fp_bits, bool) or not isinstance(fp_bits, int) or not (4 <= fp_bits <= 32):
             raise ValueError("fp_bits must be int in [4, 32]")
-        # Power-of-two number of buckets for XOR-closed alternate index
+        if isinstance(max_kicks, bool) or not isinstance(max_kicks, int) or max_kicks < 0:
+            raise ValueError("max_kicks must be int >= 0")
         num_buckets = 1
         target = max(1, (capacity + bucket_size - 1) // bucket_size)
         while num_buckets < target:
@@ -32,7 +33,7 @@ class CuckooFilter:
         h1 = int.from_bytes(digest[:8], "little")
         fp = int.from_bytes(digest[8:], "little") & self.fp_mask
         if fp == 0:
-            fp = 1  # Fingerprint must be non-zero
+            fp = 1
         return h1 & self.bucket_mask, fp
 
     def _alt_index(self, idx: int, fp: int) -> int:
@@ -50,24 +51,33 @@ class CuckooFilter:
             self.buckets[i2].append(fp)
             self.count += 1
             return True
+
+        # Transactional eviction log so failed insert rolls back cleanly with zero data loss
+        undo_log: list[tuple[int, int, int]] = []
         idx = i1 if self.rng.random() < 0.5 else i2
         cur_fp = fp
         for _ in range(self.max_kicks):
             slot = self.rng.randrange(self.bucket_size)
-            cur_fp, self.buckets[idx][slot] = self.buckets[idx][slot], cur_fp
+            old_fp = self.buckets[idx][slot]
+            undo_log.append((idx, slot, old_fp))
+            self.buckets[idx][slot] = cur_fp
+            cur_fp = old_fp
             idx = self._alt_index(idx, cur_fp)
             if len(self.buckets[idx]) < self.bucket_size:
                 self.buckets[idx].append(cur_fp)
                 self.count += 1
                 return True
+
+        # Rollback in reverse order
+        for u_idx, u_slot, u_old in reversed(undo_log):
+            self.buckets[u_idx][u_slot] = u_old
         return False
 
     def lookup(self, item: str | bytes) -> bool:
         i1, fp = self._hash_item(item)
         if fp in self.buckets[i1]:
             return True
-        i2 = self._alt_index(i1, fp)
-        return fp in self.buckets[i2]
+        return fp in self.buckets[self._alt_index(i1, fp)]
 
     def delete(self, item: str | bytes) -> bool:
         i1, fp = self._hash_item(item)

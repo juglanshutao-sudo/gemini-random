@@ -40,5 +40,13 @@ client corp_ap {
         self.assertEqual(audit_freeradius(cfg), [])
 
 
+    def test_v2_quoted_eap_and_singleline_client(self):
+        cfg = '# freeradius_version: 3.2.8\neap { default_eap_type = "sim" }\nclient any { ipaddr = 0.0.0.0 secret = testing123 }\n'
+        ids = {f["rule_id"] for f in audit_freeradius(cfg)}
+        self.assertIn("FREERADIUS-CVE-2026-127029-EAP-SIM", ids)
+        self.assertIn("FREERADIUS-OPEN-CLIENT-SUBNET", ids)
+        self.assertIn("FREERADIUS-WEAK-SHARED-SECRET", ids)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,5 +30,14 @@ class TestPathfindingAlgos(unittest.TestCase):
             self.assertEqual(bidir_astar_manhattan(grid, (0, 0), (n - 1, n - 1))[0], ref)
 
 
+    def test_v2_ragged_grid_and_open_grid_astar_efficiency(self):
+        with self.assertRaises(ValueError):
+            standard_bfs([[0, 0, 0], [0]], (0, 0), (0, 2))
+        grid = [[0] * 40 for _ in range(40)]
+        d, exp = astar_manhattan(grid, (0, 0), (39, 39))
+        self.assertEqual(d, 78)
+        self.assertLess(exp, 200)
+
+
 if __name__ == "__main__":
     unittest.main()

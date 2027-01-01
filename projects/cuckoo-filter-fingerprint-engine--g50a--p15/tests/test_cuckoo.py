@@ -20,5 +20,16 @@ class TestCuckooFilter(unittest.TestCase):
         self.assertLess(fps, 5)
 
 
+    def test_v2_failed_insert_rolls_back_cleanly(self):
+        cf = CuckooFilter(capacity=8, bucket_size=1, fp_bits=8, max_kicks=10, seed=42)
+        inserted = []
+        for i in range(12):
+            if cf.insert(f"item-{i}"):
+                inserted.append(f"item-{i}")
+        self.assertEqual(cf.count, len(inserted))
+        for it in inserted:
+            self.assertTrue(cf.lookup(it), f"Lost previously inserted item {it} after failed insert!")
+
+
 if __name__ == "__main__":
     unittest.main()

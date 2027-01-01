@@ -35,5 +35,12 @@ allow-axfr-ips=192.0.2.10/32
         self.assertEqual(audit_pdns(cfg), [])
 
 
+    def test_v2_append_syntax_and_cidr_exactness(self):
+        cfg = "# pdns_version: 5.1.6\nlaunch=gsqlite3\nlaunch+=bind\nautosecondary=yes\nallow-axfr-ips+=0.0.0.0/0\n"
+        ids = {f["rule_id"] for f in audit_pdns(cfg)}
+        self.assertIn("PDNS-CVE-2026-123757-BIND-AUTOSEC", ids)
+        self.assertIn("PDNS-OPEN-AXFR", ids)
+
+
 if __name__ == "__main__":
     unittest.main()

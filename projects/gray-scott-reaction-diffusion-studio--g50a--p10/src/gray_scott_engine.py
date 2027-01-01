@@ -1,4 +1,4 @@
-"""Pure-Python 2D Gray-Scott Reaction-Diffusion PDE stepper with periodic boundaries."""
+"""Pure-Python 2D Gray-Scott Reaction-Diffusion PDE stepper (V2 hardened: CFL stability & strict validation)."""
 
 import math
 
@@ -28,6 +28,11 @@ class GrayScottGrid:
         self.v = [[0.0] * width for _ in range(height)]
 
     def seed_square(self, cx: int, cy: int, radius: int = 3) -> None:
+        for name, val in (("cx", cx), ("cy", cy), ("radius", radius)):
+            if isinstance(val, bool) or not isinstance(val, int):
+                raise ValueError(f"{name} must be int")
+        if radius < 0:
+            raise ValueError("radius must be >= 0")
         for dy in range(-radius, radius + 1):
             for dx in range(-radius, radius + 1):
                 r = (cy + dy) % self.h
@@ -38,6 +43,8 @@ class GrayScottGrid:
     def step(self, dt: float = 1.0) -> None:
         if isinstance(dt, bool) or not isinstance(dt, (int, float)) or not math.isfinite(dt) or dt <= 0:
             raise ValueError("dt must be positive finite number")
+        if dt * max(self.du, self.dv) > 0.25:
+            raise ValueError("Explicit Euler CFL condition violated: require dt * max(du, dv) <= 0.25")
         h, w = self.h, self.w
         u, v = self.u, self.v
         nu = [[0.0] * w for _ in range(h)]
@@ -51,7 +58,6 @@ class GrayScottGrid:
             for c in range(w):
                 cm = (c - 1) % w
                 cp = (c + 1) % w
-                # 9-point isotropic Laplacian
                 lu = (0.2 * (ur[cm] + ur[cp] + urm[c] + urp[c])
                       + 0.05 * (urm[cm] + urm[cp] + urp[cm] + urp[cp]) - ur[c])
                 lv = (0.2 * (vr[cm] + vr[cp] + vrm[c] + vrp[c])
@@ -65,7 +71,8 @@ class GrayScottGrid:
 
     def telemetry(self) -> dict:
         n = self.w * self.h
-        u_mean = sum(sum(row) for row in self.u) / n
-        v_mean = sum(sum(row) for row in self.v) / n
-        v_max = max(max(row) for row in self.v)
-        return {"u_mean": round(u_mean, 6), "v_mean": round(v_mean, 6), "v_max": round(v_max, 6)}
+        return {
+            "u_mean": round(sum(sum(row) for row in self.u) / n, 6),
+            "v_mean": round(sum(sum(row) for row in self.v) / n, 6),
+            "v_max": round(max(max(row) for row in self.v), 6),
+        }

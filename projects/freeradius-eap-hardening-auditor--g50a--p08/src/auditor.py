@@ -1,4 +1,4 @@
-"""Offline FreeRADIUS EAP & clients.conf Hardening Auditor (CVE-2026-127029 / CVE-2026-127030)."""
+"""Offline FreeRADIUS EAP & clients.conf Hardening Auditor V2 (CVE-2026-127029 / CVE-2026-127030)."""
 
 import argparse
 import json
@@ -7,33 +7,45 @@ import sys
 from pathlib import Path
 
 
+import ipaddress
+import urllib.parse
+
+
 def parse_version(raw: str):
-    """Parse semver with prerelease flag: (major, minor, patch, is_prerelease)."""
-    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(?:[-_]([A-Za-z0-9.]+))?", raw.strip())
+    """Parse semver distinguishing true prereleases (rc/alpha/beta/pre/dev/M1) from distro patch suffixes (-1, -1ubuntu1)."""
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?(?:([-_~]?)([A-Za-z0-9.]+))?", raw.strip())
     if not m:
         return None
     maj, mn = int(m.group(1)), int(m.group(2))
     pat = int(m.group(3)) if m.group(3) is not None else 0
-    is_pre = bool(m.group(4))
+    sep, suffix = m.group(4) or "", (m.group(5) or "").lower()
+    is_pre = False
+    if suffix:
+        if sep == "~" or re.match(r"^(rc|alpha|beta|pre|dev|m\d+|snapshot)", suffix):
+            is_pre = True
     return (maj, mn, pat, is_pre)
 
 
 def ver_lt(v, target: tuple[int, int, int]) -> bool:
-    """True if v < target; prerelease on exact target (e.g., 3.5.4-rc1) counts as < 3.5.4."""
     maj, mn, pat, is_pre = v
     core = (maj, mn, pat)
-    if core < target:
-        return True
-    if core == target and is_pre:
-        return True
-    return False
+    return core < target or (core == target and is_pre)
 
 
 def strip_inline_comment(line: str, markers: str = "#;") -> str:
     in_sq = False
     in_dq = False
+    esc = False
     out = []
     for ch in line:
+        if esc:
+            out.append(ch)
+            esc = False
+            continue
+        if ch == "\\" and (in_sq or in_dq):
+            out.append(ch)
+            esc = True
+            continue
         if ch == "'" and not in_dq:
             in_sq = not in_sq
         elif ch == '"' and not in_sq:
@@ -52,17 +64,51 @@ def unquote(val: str) -> str:
 
 
 def is_wildcard_bind(val: str) -> bool:
-    s = unquote(val).lower().strip()
-    return bool(re.search(r"(^|[\s,:])(0\.0\.0\.0|\*|\[::\]|\[::0\]|:::|::0?($|[:/\s]))", s))
+    s = unquote(val).strip().lower()
+    if not s:
+        return False
+    for tok in re.split(r"[\s,]+", s):
+        if tok in ("*", "0.0.0.0", "::", "[::]", ":::"):
+            return True
+        host = tok
+        if host.startswith("[") and "]" in host:
+            host = host[1:host.index("]")]
+        elif host.count(":") == 1 and not host.startswith(":"):
+            host = host.split(":", 1)[0]
+        if "/" in host:
+            try:
+                net = ipaddress.ip_network(host, strict=False)
+                if net.prefixlen == 0:
+                    return True
+            except ValueError:
+                pass
+            continue
+        try:
+            if ipaddress.ip_address(host).is_unspecified:
+                return True
+        except ValueError:
+            pass
+    return False
 
 
 def to_sarif(tool_name: str, filepath: str, findings: list[dict]) -> dict:
     lvl_map = {"CRITICAL": "error", "HIGH": "error", "MEDIUM": "warning", "LOW": "note"}
+    sev_score = {"CRITICAL": "9.5", "HIGH": "8.0", "MEDIUM": "5.5", "LOW": "3.0"}
+    rules_seen = {}
+    for f in findings:
+        rid = f["rule_id"]
+        if rid not in rules_seen:
+            rules_seen[rid] = {
+                "id": rid,
+                "shortDescription": {"text": f["title"]},
+                "properties": {"security-severity": sev_score.get(f["severity"], "5.0")},
+            }
+    uri = urllib.parse.quote(filepath.replace("\\", "/"), safe="/:")
     return {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0"}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules_seen.values())}},
             "results": [
                 {
                     "ruleId": f["rule_id"],
@@ -70,7 +116,7 @@ def to_sarif(tool_name: str, filepath: str, findings: list[dict]) -> dict:
                     "message": {"text": f"{f['title']}: {f['detail']}"},
                     "locations": [{
                         "physicalLocation": {
-                            "artifactLocation": {"uri": filepath},
+                            "artifactLocation": {"uri": uri},
                             "region": {"startLine": max(1, int(f.get("line", 1)))}
                         }
                     }],
@@ -85,16 +131,16 @@ def to_sarif(tool_name: str, filepath: str, findings: list[dict]) -> dict:
 def audit_freeradius(text: str, version_override: str | None = None) -> list[dict]:
     findings: list[dict] = []
     ver_str = version_override
-    active_lines: list[tuple[int, str]] = []
+    cleaned_lines: list[tuple[int, str]] = []
 
     for lineno, raw in enumerate(text.splitlines(), 1):
-        if not ver_str:
-            m = re.search(r"freeradius[_\s-]*version\s*[:=]\s*([0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.]+)?)", raw, re.I)
+        if not version_override:
+            m = re.match(r"^\s*#\s*freeradius[_-]?version\s*[:=]\s*([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-_~]?[A-Za-z0-9.]+)?)", raw, re.I)
             if m:
                 ver_str = m.group(1)
         cleaned = strip_inline_comment(raw, "#")
         if cleaned:
-            active_lines.append((lineno, cleaned))
+            cleaned_lines.append((lineno, cleaned))
 
     if ver_str:
         v = parse_version(ver_str)
@@ -107,28 +153,29 @@ def audit_freeradius(text: str, version_override: str | None = None) -> list[dic
                 "detail": f"Detected FreeRADIUS {ver_str} (< 3.2.8); apply Red Hat / upstream security update.",
             })
 
-    for lineno, line in active_lines:
-        low = line.lower()
-        if re.match(r"^sim\s*\{", low) or re.search(r"default_eap_type\s*=\s*sim\b", low):
-            findings.append({
-                "rule_id": "FREERADIUS-CVE-2026-127029-EAP-SIM",
-                "severity": "CRITICAL",
-                "line": lineno,
-                "title": "EAP-SIM module enabled (CVE-2026-127029 stack buffer overflow DoS)",
-                "detail": "Disable EAP-SIM submodule or upgrade to patched FreeRADIUS.",
-            })
-        if re.match(r"^fast\s*\{", low) or re.search(r"default_eap_type\s*=\s*fast\b", low):
-            findings.append({
-                "rule_id": "FREERADIUS-CVE-2026-127030-EAP-FAST",
-                "severity": "CRITICAL",
-                "line": lineno,
-                "title": "EAP-FAST module enabled (CVE-2026-127030 session ticket stack overflow)",
-                "detail": "Comment out the `fast { ... }` block and do not set default_eap_type = fast.",
-            })
-        m_ip = re.match(r"ipaddr\s*=\s*(.+)$", line, re.I)
-        if m_ip:
+    # Join for multiline block detection (sim block and fast block)
+    joined = "\n".join(line for _, line in cleaned_lines)
+    if re.search(r"\bsim\s*\{", joined, re.I) or re.search(r"\bdefault_eap_type\s*=\s*[\"']?sim[\"']?\b", joined, re.I):
+        findings.append({
+            "rule_id": "FREERADIUS-CVE-2026-127029-EAP-SIM",
+            "severity": "CRITICAL",
+            "line": 1,
+            "title": "EAP-SIM module enabled (CVE-2026-127029 stack buffer overflow DoS)",
+            "detail": "Disable EAP-SIM submodule or upgrade to patched FreeRADIUS.",
+        })
+    if re.search(r"\bfast\s*\{", joined, re.I) or re.search(r"\bdefault_eap_type\s*=\s*[\"']?fast[\"']?\b", joined, re.I):
+        findings.append({
+            "rule_id": "FREERADIUS-CVE-2026-127030-EAP-FAST",
+            "severity": "CRITICAL",
+            "line": 1,
+            "title": "EAP-FAST module enabled (CVE-2026-127030 session ticket stack overflow)",
+            "detail": "Comment out the `fast { ... }` block and do not set default_eap_type = fast.",
+        })
+
+    for lineno, line in cleaned_lines:
+        for m_ip in re.finditer(r"\bipaddr\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s}]+)", line, re.I):
             ip = unquote(m_ip.group(1))
-            if ip in ("0.0.0.0/0", "::/0", "*"):
+            if is_wildcard_bind(ip):
                 findings.append({
                     "rule_id": "FREERADIUS-OPEN-CLIENT-SUBNET",
                     "severity": "HIGH",
@@ -136,8 +183,7 @@ def audit_freeradius(text: str, version_override: str | None = None) -> list[dic
                     "title": "Wildcard RADIUS client subnet",
                     "detail": f"ipaddr='{ip}' allows untrusted NAS sources on UDP/1812.",
                 })
-        m_sec = re.match(r"secret\s*=\s*(.+)$", line, re.I)
-        if m_sec:
+        for m_sec in re.finditer(r"\bsecret\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s}]+)", line, re.I):
             sec = unquote(m_sec.group(1)).strip()
             if sec.lower() in ("testing123", "secret", "password") or len(sec) < 16:
                 findings.append({

@@ -43,5 +43,10 @@ class TestSCCAlgos(unittest.TestCase):
             self.assertEqual(len(res[0]), n)
 
 
+    def test_bool_endpoint_rejected(self):
+        with self.assertRaises(ValueError):
+            tarjan_scc(3, [(True, 0)])
+
+
 if __name__ == "__main__":
     unittest.main()

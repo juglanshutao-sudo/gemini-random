@@ -1,4 +1,4 @@
-"""Four Strongly Connected Components (SCC) algorithms for directed graphs."""
+"""Four Strongly Connected Components (SCC) algorithms for directed graphs (V2 hardened)."""
 
 from collections import deque
 
@@ -8,6 +8,8 @@ def _normalize_adj(n: int, edges) -> list[list[int]]:
         raise ValueError("n must be a non-negative integer")
     adj: list[list[int]] = [[] for _ in range(n)]
     for u, v in edges:
+        if isinstance(u, bool) or isinstance(v, bool) or not isinstance(u, int) or not isinstance(v, int):
+            raise ValueError(f"Edge endpoints ({u!r}, {v!r}) must be integers")
         if not (0 <= u < n and 0 <= v < n):
             raise ValueError(f"Edge ({u}, {v}) out of range [0, {n})")
         adj[u].append(v)
@@ -179,7 +181,6 @@ def naive_bfs_scc(n: int, edges) -> list[list[int]]:
     for start in range(n):
         if assigned[start]:
             continue
-        # Forward BFS
         fwd = {start}
         q = deque([start])
         while q:
@@ -188,7 +189,6 @@ def naive_bfs_scc(n: int, edges) -> list[list[int]]:
                 if not assigned[w] and w not in fwd:
                     fwd.add(w)
                     q.append(w)
-        # Backward BFS restricted to fwd
         comp = [start]
         seen = {start}
         q = deque([start])

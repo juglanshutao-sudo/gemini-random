@@ -36,6 +36,8 @@ class GomokuBoard:
     def play(self, r: int, c: int) -> int:
         if self.is_over():
             raise ValueError("Game is already over")
+        if isinstance(r, bool) or isinstance(c, bool) or not isinstance(r, int) or not isinstance(c, int):
+            raise ValueError('Coordinates must be integers')
         if not (0 <= r < self.size and 0 <= c < self.size) or self.grid[r][c] != 0:
             raise ValueError("Illegal move")
         p = self.turn

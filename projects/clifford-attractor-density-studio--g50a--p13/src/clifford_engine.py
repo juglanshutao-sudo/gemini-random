@@ -20,6 +20,8 @@ def iterate_clifford(a: float, b: float, c: float, d: float, steps: int = 50000,
     a, b, c, d = (_check_finite(v, k) for k, v in (("a", a), ("b", b), ("c", c), ("d", d)))
     if isinstance(steps, bool) or not isinstance(steps, int) or steps <= 0:
         raise ValueError("steps must be positive int")
+    if isinstance(burn_in, bool) or not isinstance(burn_in, int) or burn_in < 0:
+        raise ValueError("burn_in must be non-negative int")
     x, y = 0.1, 0.1
     for _ in range(burn_in):
         x, y = math.sin(a * y) + c * math.cos(a * x), math.sin(b * x) + d * math.cos(b * y)
@@ -40,6 +42,8 @@ def iterate_clifford(a: float, b: float, c: float, d: float, steps: int = 50000,
         if norm > 1e-15:
             lyap_sum += math.log(norm)
             vx, vy = nvx / norm, nvy / norm
+        else:
+            lyap_sum += math.log(1e-15)
         x, y = math.sin(a * y) + c * math.cos(a * x), math.sin(b * x) + d * math.cos(b * y)
         if x < min_x: min_x = x
         if x > max_x: max_x = x

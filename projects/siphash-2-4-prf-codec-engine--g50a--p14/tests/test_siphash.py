@@ -28,5 +28,13 @@ class TestSipHash(unittest.TestCase):
             siphash(b"short", b"msg")
 
 
+    def test_v2_official_13_and_128_vectors_and_bool_reject(self):
+        key = bytes(range(16))
+        self.assertEqual(siphash(key, b"", 1, 3, 64), bytes.fromhex("dcc40f055801acab"))
+        self.assertEqual(siphash(key, b"", 2, 4, 128), bytes.fromhex("a3817f04ba25a8e66df67214c7550293"))
+        with self.assertRaises(ValueError):
+            siphash(key, b"x", True, 4, 64)
+
+
 if __name__ == "__main__":
     unittest.main()

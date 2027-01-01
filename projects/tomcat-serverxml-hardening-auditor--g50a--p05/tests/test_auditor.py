@@ -34,5 +34,13 @@ class TestTomcatAuditor(unittest.TestCase):
         self.assertEqual(audit_tomcat(xml), [])
 
 
+    def test_v2_ajp_default_loopback_and_whitespace_secretreq(self):
+        # Default AJP address is 127.0.0.1 in Tomcat 10/11, so secure secret + omitted address should pass
+        ok_xml = '<!-- tomcat_version: 11.0.30 --><Server port="-1"><Service name="C"><Connector port="8009" protocol="AJP/1.3" secretRequired="true" secret="VeryLongAjpSecret2026" /></Service></Server>'
+        self.assertEqual(audit_tomcat(ok_xml), [])
+        bad_xml = '<!-- tomcat_version: 11.0.30 --><Server port="-1"><Service name="C"><Connector port="8009" protocol="AJP/1.3" secretRequired=" false " /></Service></Server>'
+        self.assertIn("TOMCAT-CVE-2026-103119-AJP", {f["rule_id"] for f in audit_tomcat(bad_xml)})
+
+
 if __name__ == "__main__":
     unittest.main()

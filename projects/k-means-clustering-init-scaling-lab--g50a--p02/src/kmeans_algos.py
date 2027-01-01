@@ -1,4 +1,4 @@
-"""Four 2D K-Means algorithms: Lloyd (Random), K-Means++, Elkan Exact, and Mini-Batch."""
+"""Four 2D K-Means algorithms (V2 hardened: max_iter/batch_size validation, overflow-safe scaling)."""
 
 import math
 import random
@@ -10,10 +10,12 @@ def _sq_dist(a: tuple[float, float], b: tuple[float, float]) -> float:
     return dx * dx + dy * dy
 
 
-def _validate_points(points, k: int) -> list[tuple[float, float]]:
+def _validate_inputs(points, k: int, max_iter: int) -> list[tuple[float, float]]:
     pts = [(float(x), float(y)) for x, y in points]
     if isinstance(k, bool) or not isinstance(k, int) or k <= 0:
         raise ValueError("k must be a positive integer")
+    if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
+        raise ValueError("max_iter must be an integer >= 1")
     if len(pts) < k:
         raise ValueError("Number of points must be >= k")
     for x, y in pts:
@@ -22,10 +24,19 @@ def _validate_points(points, k: int) -> list[tuple[float, float]]:
     return pts
 
 
+def _scale_points(pts: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], float]:
+    max_abs = max(max(abs(x), abs(y)) for x, y in pts)
+    if max_abs > 1e100:
+        s = max_abs
+        return [(x / s, y / s) for x, y in pts], s
+    return pts, 1.0
+
+
 def compute_inertia(pts: list[tuple[float, float]], centers: list[tuple[float, float]], labels: list[int]) -> float:
     total = 0.0
     for p, c_idx in zip(pts, labels):
-        total += _sq_dist(p, centers[c_idx])
+        d = math.hypot(p[0] - centers[c_idx][0], p[1] - centers[c_idx][1])
+        total += d * d if d < 1e150 else float("inf")
     return total
 
 
@@ -59,7 +70,7 @@ def _init_kmeans_pp(pts: list[tuple[float, float]], k: int, rng: random.Random) 
     return centers
 
 
-def _lloyd_loop(pts: list[tuple[float, float]], centers: list[tuple[float, float]], max_iter: int) -> tuple[list[tuple[float, float]], list[int], float, int]:
+def _lloyd_loop(pts: list[tuple[float, float]], centers: list[tuple[float, float]], max_iter: int, scale: float):
     n = len(pts)
     k = len(centers)
     labels = [-1] * n
@@ -95,35 +106,40 @@ def _lloyd_loop(pts: list[tuple[float, float]], centers: list[tuple[float, float
             else:
                 new_centers.append(centers[c])
         centers = new_centers
-    return centers, labels, compute_inertia(pts, centers, labels), iters
+    orig_centers = [(cx * scale, cy * scale) for cx, cy in centers]
+    scaled_inertia = sum(_sq_dist(p, centers[c]) for p, c in zip(pts, labels))
+    inertia = scaled_inertia * (scale * scale) if scale == 1.0 else (scaled_inertia * scale * scale if scaled_inertia < 1e300 / (scale * scale) else float("inf"))
+    return orig_centers, labels, inertia, iters
 
 
 def lloyd_random(points, k: int, max_iter: int = 30, seed: int = 0):
-    pts = _validate_points(points, k)
+    pts = _validate_inputs(points, k, max_iter)
+    spts, scale = _scale_points(pts)
     rng = random.Random(seed)
-    centers = _init_random(pts, k, rng)
-    return _lloyd_loop(pts, centers, max_iter)
+    centers = _init_random(spts, k, rng)
+    return _lloyd_loop(spts, centers, max_iter, scale)
 
 
 def kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
-    pts = _validate_points(points, k)
+    pts = _validate_inputs(points, k, max_iter)
+    spts, scale = _scale_points(pts)
     rng = random.Random(seed)
-    centers = _init_kmeans_pp(pts, k, rng)
-    return _lloyd_loop(pts, centers, max_iter)
+    centers = _init_kmeans_pp(spts, k, rng)
+    return _lloyd_loop(spts, centers, max_iter, scale)
 
 
 def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
     """Exact triangle-inequality accelerated K-Means (Elkan 2003) initialized with K-Means++."""
-    pts = _validate_points(points, k)
+    pts = _validate_inputs(points, k, max_iter)
+    spts, scale = _scale_points(pts)
     rng = random.Random(seed)
-    centers = _init_kmeans_pp(pts, k, rng)
-    n = len(pts)
+    centers = _init_kmeans_pp(spts, k, rng)
+    n = len(spts)
 
-    # Initial exact assignment + bounds
     lower = [[0.0] * k for _ in range(n)]
     upper = [0.0] * n
     labels = [0] * n
-    for i, p in enumerate(pts):
+    for i, p in enumerate(spts):
         best_c = 0
         best_d = math.hypot(p[0] - centers[0][0], p[1] - centers[0][1])
         lower[i][0] = best_d
@@ -139,7 +155,6 @@ def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
     iters = 0
     for it in range(1, max_iter + 1):
         iters = it
-        # Center-to-center distances
         cc = [[0.0] * k for _ in range(k)]
         s_min = [math.inf] * k
         for c1 in range(k):
@@ -153,7 +168,7 @@ def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
                     s_min[c2] = half
 
         changed = False
-        for i, p in enumerate(pts):
+        for i, p in enumerate(spts):
             c_cur = labels[i]
             if upper[i] <= s_min[c_cur]:
                 continue
@@ -179,7 +194,7 @@ def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
         sx = [0.0] * k
         sy = [0.0] * k
         cnt = [0] * k
-        for (px, py), c in zip(pts, labels):
+        for (px, py), c in zip(spts, labels):
             sx[c] += px
             sy[c] += py
             cnt[c] += 1
@@ -187,10 +202,7 @@ def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
         new_centers = []
         shift = [0.0] * k
         for c in range(k):
-            if cnt[c] > 0:
-                nc = (sx[c] / cnt[c], sy[c] / cnt[c])
-            else:
-                nc = centers[c]
+            nc = (sx[c] / cnt[c], sy[c] / cnt[c]) if cnt[c] > 0 else centers[c]
             shift[c] = math.hypot(nc[0] - centers[c][0], nc[1] - centers[c][1])
             new_centers.append(nc)
         centers = new_centers
@@ -205,20 +217,26 @@ def elkan_kmeans_pp(points, k: int, max_iter: int = 30, seed: int = 0):
                 row[c] = v if v > 0.0 else 0.0
             upper[i] += shift[labels[i]]
 
-    return centers, labels, compute_inertia(pts, centers, labels), iters
+    orig_centers = [(cx * scale, cy * scale) for cx, cy in centers]
+    scaled_inertia = sum(_sq_dist(p, centers[c]) for p, c in zip(spts, labels))
+    inertia = scaled_inertia * (scale * scale) if scale == 1.0 else (scaled_inertia * scale * scale if scaled_inertia < 1e300 / (scale * scale) else float("inf"))
+    return orig_centers, labels, inertia, iters
 
 
 def minibatch_kmeans(points, k: int, max_iter: int = 30, batch_size: int = 64, seed: int = 0):
     """Mini-Batch K-Means (Sculley 2010) initialized with K-Means++."""
-    pts = _validate_points(points, k)
+    pts = _validate_inputs(points, k, max_iter)
+    if isinstance(batch_size, bool) or not isinstance(batch_size, int) or batch_size < 1:
+        raise ValueError("batch_size must be an integer >= 1")
+    spts, scale = _scale_points(pts)
     rng = random.Random(seed)
-    centers = _init_kmeans_pp(pts, k, rng)
-    n = len(pts)
+    centers = _init_kmeans_pp(spts, k, rng)
+    n = len(spts)
     b = min(n, max(k, batch_size))
     counts = [0] * k
 
     for _ in range(max_iter):
-        batch = [pts[rng.randrange(n)] for _ in range(b)]
+        batch = [spts[rng.randrange(n)] for _ in range(b)]
         assigns = []
         for px, py in batch:
             best_c = 0
@@ -235,11 +253,10 @@ def minibatch_kmeans(points, k: int, max_iter: int = 30, batch_size: int = 64, s
             counts[c] += 1
             eta = 1.0 / counts[c]
             cx, cy = centers[c]
-            centers[c] = ((1.0 - eta) * cx + eta * px, (1.0 - eta) * cy + eta * py)
+            centers[c] = (cx + eta * (px - cx), cy + eta * (py - cy))
 
-    # Final exact label assignment for inertia measurement
     labels = []
-    for px, py in pts:
+    for px, py in spts:
         best_c = 0
         cx, cy = centers[0]
         best_d = (px - cx) ** 2 + (py - cy) ** 2
@@ -250,4 +267,7 @@ def minibatch_kmeans(points, k: int, max_iter: int = 30, batch_size: int = 64, s
                 best_d = d
                 best_c = c
         labels.append(best_c)
-    return centers, labels, compute_inertia(pts, centers, labels), max_iter
+    orig_centers = [(cx * scale, cy * scale) for cx, cy in centers]
+    scaled_inertia = sum(_sq_dist(p, centers[c]) for p, c in zip(spts, labels))
+    inertia = scaled_inertia * (scale * scale) if scale == 1.0 else (scaled_inertia * scale * scale if scaled_inertia < 1e300 / (scale * scale) else float("inf"))
+    return orig_centers, labels, inertia, max_iter

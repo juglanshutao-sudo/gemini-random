@@ -15,11 +15,13 @@ class CheckersGame:
                 if (r + c) % 2 == 1:
                     self.board[r][c] = 1
         self.turn = 1
+        self.halfmove_clock = 0
 
     def clone(self) -> "CheckersGame":
         g = CheckersGame.__new__(CheckersGame)
         g.board = [row[:] for row in self.board]
         g.turn = self.turn
+        g.halfmove_clock = self.halfmove_clock
         return g
 
     def _dirs(self, piece: int) -> tuple[tuple[int, int], ...]:
@@ -89,6 +91,8 @@ class CheckersGame:
         elif p == -1 and rf == 7:
             p = -2
         self.board[rf][cf] = p
+        is_cap = any(abs(rb - ra) == 2 for (ra, _), (rb, _) in zip(path, path[1:]))
+        self.halfmove_clock = 0 if (is_cap or abs(p) == 1) else self.halfmove_clock + 1
         self.turn = -self.turn
 
     def evaluate(self, perspective: int) -> int:
@@ -109,7 +113,14 @@ class CheckersGame:
                     score -= 175
         return score if perspective == 1 else -score
 
+    def is_draw(self) -> bool:
+        return self.halfmove_clock >= 80
+
     def best_move(self, depth: int = 3) -> list[tuple[int, int]] | None:
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError('depth must be int >= 1')
+        if self.is_draw():
+            return None
         moves = self.legal_moves()
         if not moves:
             return None

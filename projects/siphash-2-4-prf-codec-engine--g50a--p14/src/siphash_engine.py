@@ -29,10 +29,10 @@ def siphash(key: bytes, msg: bytes, c_rounds: int = 2, d_rounds: int = 4, out_bi
         raise ValueError("SipHash key must be exactly 16 bytes")
     if not isinstance(msg, (bytes, bytearray)):
         raise ValueError("msg must be bytes or bytearray")
-    if out_bits not in (64, 128):
-        raise ValueError("out_bits must be 64 or 128")
-    if c_rounds < 1 or d_rounds < 1:
-        raise ValueError("c_rounds and d_rounds must be >= 1")
+    if isinstance(out_bits, bool) or not isinstance(out_bits, int) or out_bits not in (64, 128):
+        raise ValueError("out_bits must be int 64 or 128")
+    if isinstance(c_rounds, bool) or isinstance(d_rounds, bool) or not isinstance(c_rounds, int) or not isinstance(d_rounds, int) or c_rounds < 1 or d_rounds < 1:
+        raise ValueError("c_rounds and d_rounds must be int >= 1")
 
     k0, k1 = struct.unpack("<QQ", key)
     v0 = 0x736F6D6570736575 ^ k0

@@ -37,5 +37,13 @@ connections {
         self.assertEqual(audit_strongswan(cfg), [])
 
 
+    def test_v2_version0_and_sha1_96(self):
+        cfg = "# strongswan_version: 6.2.0\nconnections { v { version = 0\n proposals = aes128-sha1_96-modp2048\n remote { auth = eap_sim } } }\n"
+        ids = {f["rule_id"] for f in audit_strongswan(cfg)}
+        self.assertIn("STRONGSWAN-IKEV1-LEGACY", ids)
+        self.assertIn("STRONGSWAN-WEAK-PROPOSAL", ids)
+        self.assertIn("STRONGSWAN-EAP-SIM-AKA", ids)
+
+
 if __name__ == "__main__":
     unittest.main()

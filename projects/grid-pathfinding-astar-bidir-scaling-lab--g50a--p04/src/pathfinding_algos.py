@@ -1,4 +1,4 @@
-"""Four exact shortest-path grid search algorithms (4-neighbor unit-cost grids)."""
+"""Four exact shortest-path grid search algorithms (V2 hardened: ragged-grid check, -g A* tie-breaking)."""
 
 from collections import deque
 import heapq
@@ -10,6 +10,9 @@ def _validate_grid(grid, start, goal):
     if not grid or not grid[0]:
         raise ValueError("Grid must be non-empty")
     h, w = len(grid), len(grid[0])
+    for row in grid:
+        if len(row) != w:
+            raise ValueError("Grid rows must have uniform width")
     sr, sc = start
     gr, gc = goal
     if not (0 <= sr < h and 0 <= sc < w and 0 <= gr < h and 0 <= gc < w):
@@ -20,7 +23,6 @@ def _validate_grid(grid, start, goal):
 
 
 def standard_bfs(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[int, int]:
-    """Standard BFS (equivalent to Dijkstra on unit-cost grids). Returns (dist, expanded)."""
     h, w = _validate_grid(grid, start, goal)
     if start == goal:
         return 0, 0
@@ -30,8 +32,7 @@ def standard_bfs(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[i
     while q:
         r, c = q.popleft()
         expanded += 1
-        d = dist[(r, c)]
-        nd = d + 1
+        nd = dist[(r, c)] + 1
         for dr, dc in DIRS:
             nr, nc = r + dr, c + dc
             if 0 <= nr < h and 0 <= nc < w and not grid[nr][nc]:
@@ -45,7 +46,6 @@ def standard_bfs(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[i
 
 
 def bidir_bfs(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[int, int]:
-    """Bidirectional BFS expanding the smaller frontier each level. Returns (dist, expanded)."""
     h, w = _validate_grid(grid, start, goal)
     if start == goal:
         return 0, 0
@@ -87,7 +87,7 @@ def bidir_bfs(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[int,
 
 
 def astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[int, int]:
-    """Exact A* with admissible & consistent Manhattan heuristic. Returns (dist, expanded)."""
+    """Exact A* with admissible Manhattan heuristic and largest-g (-g) tie-breaking."""
     h, w = _validate_grid(grid, start, goal)
     if start == goal:
         return 0, 0
@@ -96,7 +96,8 @@ def astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -> tupl
     heap = [(abs(start[0] - gr) + abs(start[1] - gc), 0, start[0], start[1])]
     expanded = 0
     while heap:
-        _, g, r, c = heapq.heappop(heap)
+        _, neg_g, r, c = heapq.heappop(heap)
+        g = -neg_g
         if g > g_score.get((r, c), 10**18):
             continue
         if (r, c) == goal:
@@ -109,12 +110,12 @@ def astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -> tupl
                 nxt = (nr, nc)
                 if ng < g_score.get(nxt, 10**18):
                     g_score[nxt] = ng
-                    heapq.heappush(heap, (ng + abs(nr - gr) + abs(nc - gc), ng, nr, nc))
+                    heapq.heappush(heap, (ng + abs(nr - gr) + abs(nc - gc), -ng, nr, nc))
     return -1, expanded
 
 
 def bidir_astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -> tuple[int, int]:
-    """Exact Bidirectional A* with exact lower-bound termination (mu <= min_f_fwd + min_f_bwd? No: mu <= min(top_f, top_b))."""
+    """Exact Bidirectional A* with largest-g (-g) tie-breaking and admissible mu <= max(min_f_fwd, min_f_bwd) termination."""
     h, w = _validate_grid(grid, start, goal)
     if start == goal:
         return 0, 0
@@ -130,19 +131,17 @@ def bidir_astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -
     expanded = 0
 
     while hf and hb:
-        # Clean stale tops
-        while hf and hf[0][1] > g_f.get((hf[0][2], hf[0][3]), 10**18):
+        while hf and -hf[0][1] > g_f.get((hf[0][2], hf[0][3]), 10**18):
             heapq.heappop(hf)
-        while hb and hb[0][1] > g_b.get((hb[0][2], hb[0][3]), 10**18):
+        while hb and -hb[0][1] > g_b.get((hb[0][2], hb[0][3]), 10**18):
             heapq.heappop(hb)
         if not hf or not hb:
             break
-        # Admissible stopping condition: since h_f(u) <= d(u, goal) and h_b(v) <= d(start, v),
-        # any path through an unexpanded forward node has length >= f_f_min, and similarly >= f_b_min.
         if mu <= max(hf[0][0], hb[0][0]):
             break
         if hf[0][0] <= hb[0][0]:
-            _, g, r, c = heapq.heappop(hf)
+            _, neg_g, r, c = heapq.heappop(hf)
+            g = -neg_g
             u = (r, c)
             if u in closed_f:
                 continue
@@ -159,9 +158,10 @@ def bidir_astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -
                         g_f[nxt] = ng
                         if nxt in g_b and ng + g_b[nxt] < mu:
                             mu = ng + g_b[nxt]
-                        heapq.heappush(hf, (ng + abs(nr - gr) + abs(nc - gc), ng, nr, nc))
+                        heapq.heappush(hf, (ng + abs(nr - gr) + abs(nc - gc), -ng, nr, nc))
         else:
-            _, g, r, c = heapq.heappop(hb)
+            _, neg_g, r, c = heapq.heappop(hb)
+            g = -neg_g
             u = (r, c)
             if u in closed_b:
                 continue
@@ -178,5 +178,5 @@ def bidir_astar_manhattan(grid, start: tuple[int, int], goal: tuple[int, int]) -
                         g_b[nxt] = ng
                         if nxt in g_f and ng + g_f[nxt] < mu:
                             mu = ng + g_f[nxt]
-                        heapq.heappush(hb, (ng + abs(nr - sr) + abs(nc - sc), ng, nr, nc))
+                        heapq.heappush(hb, (ng + abs(nr - sr) + abs(nc - sc), -ng, nr, nc))
     return (-1 if mu == 10**18 else mu), expanded

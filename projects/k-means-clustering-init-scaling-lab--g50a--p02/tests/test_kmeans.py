@@ -38,5 +38,17 @@ class TestKMeansAlgos(unittest.TestCase):
             kmeans_pp([(0, 0), (1, 1)], k=True)
 
 
+    def test_v2_max_iter_and_large_coords(self):
+        with self.assertRaises(ValueError):
+            lloyd_random([(0, 0), (1, 1)], k=2, max_iter=0)
+        with self.assertRaises(ValueError):
+            minibatch_kmeans([(0, 0), (1, 1)], k=2, batch_size=-5)
+        pts = [(1e200, 0.0), (1e200 + 1e195, 0.0), (-1e200, 0.0), (-1e200 - 1e195, 0.0)]
+        for fn in (lloyd_random, kmeans_pp, elkan_kmeans_pp, minibatch_kmeans):
+            centers, labels, _, _ = fn(pts, k=2, max_iter=5, seed=0)
+            self.assertEqual(len(centers), 2)
+            self.assertEqual(len(labels), 4)
+
+
 if __name__ == "__main__":
     unittest.main()

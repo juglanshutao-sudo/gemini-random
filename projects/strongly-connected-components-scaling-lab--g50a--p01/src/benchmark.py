@@ -1,4 +1,4 @@
-"""Empirical scaling benchmark for 4 SCC algorithms across 3 graph regimes."""
+"""V2 empirical scaling benchmark for 4 SCC algorithms across 3 graph regimes (clean ticks, true O(V(V+E)) separation)."""
 
 import csv
 import json
@@ -10,6 +10,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker as ticker
 
 from src.scc_algos import tarjan_scc, kosaraju_scc, gabow_scc, naive_bfs_scc
 
@@ -20,18 +21,17 @@ ASSETS_DIR = ROOT / "assets"
 
 def gen_sparse_digraph(n: int, seed: int) -> list[tuple[int, int]]:
     rng = random.Random(seed)
-    m = 3 * n
-    edges = []
-    for _ in range(m):
+    edges = set()
+    target = 3 * n
+    while len(edges) < target:
         u = rng.randrange(n)
         v = rng.randrange(n)
         if u != v:
-            edges.append((u, v))
-    return edges
+            edges.add((u, v))
+    return list(edges)
 
 
 def gen_multi_ring_dag(n: int, seed: int) -> list[tuple[int, int]]:
-    """Condensation DAG of ~sqrt(n) medium cycles with random forward cross-edges."""
     rng = random.Random(seed)
     ring_sz = max(4, int(n ** 0.5))
     perm = list(range(n))
@@ -42,7 +42,7 @@ def gen_multi_ring_dag(n: int, seed: int) -> list[tuple[int, int]]:
         for i in range(len(blk)):
             edges.append((blk[i], blk[(i + 1) % len(blk)]))
     for bi in range(len(blocks) - 1):
-        for _ in range(2):
+        for _ in range(3):
             u = rng.choice(blocks[bi])
             bj = rng.randrange(bi + 1, len(blocks))
             v = rng.choice(blocks[bj])
@@ -50,12 +50,23 @@ def gen_multi_ring_dag(n: int, seed: int) -> list[tuple[int, int]]:
     return edges
 
 
-def gen_dense_digraph(n: int, seed: int) -> list[tuple[int, int]]:
+def gen_layered_dag_small_sccs(n: int, seed: int) -> list[tuple[int, int]]:
+    """Dense forward-layered DAG of 3-node cycles (scc_count ~ V/3) exposing Naive BFS O(V(V+E)) blowup."""
     rng = random.Random(seed)
+    perm = list(range(n))
+    rng.shuffle(perm)
+    blocks = [perm[i:i + 3] for i in range(0, n, 3)]
     edges = []
-    for u in range(n):
-        for v in range(n):
-            if u != v and rng.random() < 0.25:
+    for blk in blocks:
+        for i in range(len(blk)):
+            edges.append((blk[i], blk[(i + 1) % len(blk)]))
+    # Forward cross-edges across layers so forward BFS traverses O(V) nodes per small SCC
+    nb = len(blocks)
+    for bi in range(nb - 1):
+        for u in blocks[bi]:
+            for _ in range(3):
+                bj = rng.randrange(bi + 1, min(nb, bi + 25))
+                v = rng.choice(blocks[bj])
                 edges.append((u, v))
     return edges
 
@@ -73,13 +84,13 @@ def run_benchmark() -> None:
     regimes = [
         ("sparse_3v", "Sparse Digraph (E = 3V)", gen_sparse_digraph, [100, 250, 500, 1000, 2000]),
         ("multi_ring_dag", "Multi-Ring Condensation DAG", gen_multi_ring_dag, [100, 250, 500, 1000, 2000]),
-        ("dense_p25", "Dense Digraph (p = 0.25)", gen_dense_digraph, [60, 120, 200, 320, 450]),
+        ("layered_small_sccs", "Layered DAG of 3-Cycles (many SCCs)", gen_layered_dag_small_sccs, [100, 250, 500, 1000, 2000]),
     ]
     algos = [
         ("tarjan", "Tarjan (Iterative)", tarjan_scc, None),
         ("kosaraju", "Kosaraju (2-Pass)", kosaraju_scc, None),
         ("gabow", "Gabow (Path-Based)", gabow_scc, None),
-        ("naive_bfs", "Naive BFS (<=500 sparse/ring)", naive_bfs_scc, {"sparse_3v": 500, "multi_ring_dag": 500, "dense_p25": 450}),
+        ("naive_bfs", "Naive BFS (<=500)", naive_bfs_scc, 500),
     ]
 
     rows = []
@@ -92,19 +103,20 @@ def run_benchmark() -> None:
             instances = [gen_fn(n, 5000 + i * 97 + n) for i in range(5)]
             refs = [tarjan_scc(n, inst) for inst in instances]
             scc_med = int(statistics.median(len(r) for r in refs))
-            for algo_key, algo_label, fn, cap_map in algos:
-                if cap_map is not None and n > cap_map[reg_key]:
+            for algo_key, algo_label, fn, cap in algos:
+                if cap is not None and n > cap:
                     continue
-                samples_ms = []
                 for inst, ref in zip(instances, refs):
+                    assert fn(n, inst) == ref, f"Mismatch {algo_key} on {reg_key} n={n}"
+                samples_ms = []
+                for inst in instances:
                     best_t = None
                     for _ in range(repeats):
                         t0 = time.perf_counter()
-                        res = fn(n, inst)
+                        fn(n, inst)
                         dt = (time.perf_counter() - t0) * 1000.0
                         if best_t is None or dt < best_t:
                             best_t = dt
-                        assert res == ref, f"Mismatch {algo_key} on {reg_key} n={n}"
                     samples_ms.append(best_t)
                 p25, med, p75 = quartiles(samples_ms)
                 rows.append({
@@ -125,15 +137,13 @@ def run_benchmark() -> None:
         w = csv.DictWriter(f, fieldnames=["regime", "n", "algorithm", "median_ms", "p25_ms", "p75_ms", "scc_count_med"])
         w.writeheader()
         w.writerows(rows)
-
     (DATA_DIR / "benchmark_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
 
-    # Plot 1x3 panels with distinct linestyles & log axes
     styles = {
         "tarjan": ("#1f77b4", "-", "o", "Tarjan (Iterative)"),
         "kosaraju": ("#d62728", "--", "s", "Kosaraju (2-Pass)"),
         "gabow": ("#2ca02c", "-.", "^", "Gabow (Path-Based)"),
-        "naive_bfs": ("#ff7f0e", ":", "D", "Naive BFS (<=500 sparse/ring)"),
+        "naive_bfs": ("#ff7f0e", ":", "D", "Naive BFS (<=500)"),
     }
     fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), dpi=160)
     for ax, (reg_key, reg_label, _, sizes) in zip(axes, regimes):
@@ -151,7 +161,8 @@ def run_benchmark() -> None:
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xticks(sizes)
-        ax.get_xaxis().set_major_formatter(matplotlib.ticker.ScalarFormatter())
+        ax.xaxis.set_major_formatter(ticker.ScalarFormatter())
+        ax.xaxis.set_minor_formatter(ticker.NullFormatter())
         ax.set_title(reg_label, fontsize=11, fontweight="bold")
         ax.set_xlabel("Vertices (V)", fontsize=10)
         ax.grid(True, which="both", alpha=0.25)
@@ -162,7 +173,7 @@ def run_benchmark() -> None:
     fig.tight_layout(rect=[0, 0, 1, 0.92])
     fig.savefig(ASSETS_DIR / "benchmark.png", bbox_inches="tight", dpi=160)
     plt.close(fig)
-    print(f"P01 SCC benchmark complete: {len(rows)} rows")
+    print(f"P01 V2 SCC benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":
