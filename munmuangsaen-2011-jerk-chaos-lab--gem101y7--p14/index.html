@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Munmuangsaen-Srisuchinwong (2011) 极简 Jerk 混沌与 Lyapunov 实验室</title>
+<style>
+:root{--bg:#090d16;--card:#111827;--ink:#e5e7eb;--mut:#9ca3af;--acc:#10b981}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid #1f2937;border-radius:14px;padding:16px}
+h1{margin:0 0 6px;font-size:1.3rem;color:var(--acc)}.sub{color:var(--mut);font-size:.88rem;margin:0}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:12px 0}
+label{display:block;font-size:.84rem;color:var(--mut)}input[type=range]{width:100%}
+canvas{width:100%;height:420px;background:#030712;border-radius:12px;border:1px solid #1f2937;display:block}
+.kpi{display:flex;gap:16px;flex-wrap:wrap;font-size:.9rem;margin-top:8px}
+.kpi b{color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Munmuangsaen-Srisuchinwong (2011) 极简 Jerk 混沌与 Lyapunov 实验室</h1>
+    <p class="sub">模型：dx/dt = y, dy/dt = z, dz/dt = −a·z − y + |x| − 1（分段线性三阶极简 Jerk 混沌系统）。RK4 轨迹与 Benettin λ₁ 实时估计。</p>
+    <div class="ctrls">
+      <label>阻尼参数 a: <span id="vA">0.60</span><input id="sA" type="range" min="0.52" max="0.68" step="0.01" value="0.60"></label>
+      <label>视角方位 θ°: <span id="vT">40</span><input id="sT" type="range" min="0" max="360" step="5" value="40"></label>
+    </div>
+    <canvas id="cv" width="900" height="420"></canvas>
+    <div class="kpi" id="kpi"></div>
+  </div>
+</div>
+<script>
+function jerkDeriv(x, y, z, a) { return [y, z, -a*z - y + Math.abs(x) - 1.0]; }
+function rk4(s, dt, a) {
+  const [x,y,z] = s;
+  const k1 = jerkDeriv(x,y,z,a);
+  const k2 = jerkDeriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], a);
+  const k3 = jerkDeriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], a);
+  const k4 = jerkDeriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], a);
+  return [x+dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6, y+dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6, z+dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6];
+}
+function simulateJerk(a, steps=10000, dt=0.02) {
+  let p = [0.1, 0.0, 0.0];
+  for (let i=0;i<2000;i++) p = rk4(p, dt, a);
+  const eps = 1e-7; let q = [p[0]+eps, p[1], p[2]], acc = 0, maxR = 0;
+  const pts = [];
+  for (let i=0;i<steps;i++) {
+    p = rk4(p, dt, a); q = rk4(q, dt, a);
+    if (i%2===0) pts.push(p);
+    const r = Math.hypot(p[0],p[1],p[2]); if (r>maxR) maxR = r;
+    const dx=q[0]-p[0], dy=q[1]-p[1], dz=q[2]-p[2], d=Math.hypot(dx,dy,dz);
+    acc += Math.log(d/eps); const sc = eps/d;
+    q = [p[0]+dx*sc, p[1]+dy*sc, p[2]+dz*sc];
+  }
+  return { pts, lambda1: acc/(steps*dt), maxR };
+}
+function draw() {
+  const a=+sA.value, th=+sT.value*Math.PI/180;
+  vA.textContent=a.toFixed(2); vT.textContent=sT.value;
+  const {pts, lambda1, maxR} = simulateJerk(a);
+  const ctx = cv.getContext("2d"); ctx.clearRect(0,0,cv.width,cv.height);
+  const cx=cv.width/2, cy=cv.height/2, sc=75;
+  ctx.beginPath();
+  pts.forEach(([x,y,z],i)=>{
+    const u = x*Math.cos(th) - y*Math.sin(th), v = z - 0.3*(x*Math.sin(th)+y*Math.cos(th));
+    const px = cx + u*sc, py = cy - v*sc;
+    if (i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  });
+  ctx.strokeStyle="#10b981"; ctx.lineWidth=1.1; ctx.stroke();
+  kpi.innerHTML = `<span>Benettin λ₁: <b>${lambda1.toFixed(4)}</b></span><span>吸引子最大半径: <b>${maxR.toFixed(3)}</b></span><span>状态: <b>${lambda1>0.01?"混沌态":"非混沌/周期态"}</b></span>`;
+}
+if (typeof document !== "undefined") {
+  [sA,sT].forEach(el=>el.addEventListener("input", draw));
+  draw();
+}
+</script>
+</body>
+</html>

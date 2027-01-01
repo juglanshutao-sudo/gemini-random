@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1600 / 1600，探索 400，真实需求 501）
+## 作品总览（已完成 1616 / 1616，探索 404，真实需求 506）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1595,6 +1595,22 @@
 | P14 | `Pham-Jafari 无平衡点隐藏吸引子混沌系统 3D 交互实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `pham-jafari-hidden-attractor-chaos-lab--gem100x6--p14/` |
 | P15 | `Boyer-Moore 多数投票 (1-Pass / 2-Pass) vs HashCount / SortMedian / RandSample 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `boyer-moore-majority-vs-sort-hash-select-lab--gem100x6--p15/` |
 | P16 | `Tarjan 迭代式无向图桥、割点与点双连通分量 O(V+E) 引擎` | B (图论算法与离散结构引擎) | 常规 | V3 | 已完成 | 1 | `tarjan-bridge-articulation-graph-engine--gem100x6--p16/` |
+| P01 | `Knot Curve 纽结四次曲线隐式解析与曲率交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `knot-curve-quartic-studio--gem101y7--p01/` |
+| P02 | `Isoptic Curve of an Ellipse 椭圆等视角曲线与蒙日正交圆交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `isoptic-ellipse-orthoptic-studio--gem101y7--p02/` |
+| P03 | `Statues 4×4 雕像多联骨牌连通逻辑谜题实验室` | B (逻辑谜题与组合验证) | 常规 | V3 | 已完成 | 1 | `statues-4x4-polyomino-garden-puzzle-lab--gem101y7--p03/` |
+| P04 | `Tapa-Like Loop 4×4 邻域线索单回路逻辑谜题实验室` | B (逻辑谜题与组合验证) | 常规 | V3 | 已完成 | 1 | `tapa-like-loop-4x4-puzzle-lab--gem101y7--p04/` |
+| P05 | `Healthchecks 自托管 Cron 监控系统 (.env) 离线安全配置审计器` | C (安全审计与工程基础设施) | 需求 | V3 | 已完成 | 1 | `healthchecks-env-cron-sec-auditor--gem101y7--p05/` |
+| P06 | `Gogs 自托管 Git 服务 (app.ini) 离线安全配置审计器` | C (安全审计与工程基础设施) | 需求 | V3 | 已完成 | 1 | `gogs-ini-git-sec-auditor--gem101y7--p06/` |
+| P07 | `VerneMQ 分布式 MQTT Broker (vernemq.conf) 离线安全配置审计器` | C (安全审计与工程基础设施) | 需求 | V3 | 已完成 | 1 | `vernemq-conf-mqtt-sec-auditor--gem101y7--p07/` |
+| P08 | `W3C DID Document 去中心化标识符离线安全调试器` | C (安全审计与工程基础设施) | 需求 | V3 | 已完成 | 1 | `did-doc-w3c-security-debugger--gem101y7--p08/` |
+| P09 | `Vadasz (1999) 多孔介质热对流三维混沌与 Benettin Lyapunov 实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `vadasz-1999-porous-chaos-lab--gem101y7--p09/` |
+| P10 | `OneDev 自托管 DevOps 平台 (server.properties) 离线安全配置审计器` | C (安全审计与工程基础设施) | 需求 | V3 | 已完成 | 1 | `onedev-properties-devops-sec-auditor--gem101y7--p10/` |
+| P11 | `开放定址哈希探测（线性探测 vs 三角二次探测 vs 双重哈希）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `linear-vs-quadratic-double-hashing-probe-lab--gem101y7--p11/` |
+| P12 | `LSD 基数排序（Base-256）vs 快速/归并/堆排序与 C-Timsort 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `radix-lsd-vs-quicksort-mergesort-heapsort-lab--gem101y7--p12/` |
+| P13 | `二维双峰后验采样（随机游走 MH vs 精确 Gibbs / 独立 MH / SNIS / 拒绝采样）12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `mh-mcmc-vs-gibbs-rejection-importance-sampling-lab--gem101y7--p13/` |
+| P14 | `Munmuangsaen-Srisuchinwong (2011) 分段线性极简 Jerk 混沌实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `munmuangsaen-2011-jerk-chaos-lab--gem101y7--p14/` |
+| P15 | `ALP 十进制缩放无损浮点压缩 vs Gorilla XOR / Delta-Varint / Raw-64 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `alp-float-vs-gorilla-xor-zfp-raw64-ts-lab--gem101y7--p15/` |
+| P16 | `Google Maglev (NSDI 2016) 一致性哈希负载均衡查找表引擎` | C (安全审计与工程基础设施) | 常规 | V3 | 已完成 | 1 | `maglev-consistent-hashing-lb-engine--gem101y7--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Knot Curve 纽结四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Knot Curve 纽结四次曲线交互工作室</h1>
+<div class="sub">隐式四次方程：(x² − a²)² = a·y²·(3a + 2y) （自交二重点 (0, −a)，闭合叶环 y ∈ [−3a/2, a/2]）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, -0.35)">经典 a=1.0</button>
+      <button onclick="setPreset(1.3, 0.15)">放大 a=1.3</button>
+      <button onclick="setPreset(0.75, -0.8)">紧凑 a=0.75</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针纵坐标 y₀/a <span id="vy">-0.35</span></label>
+      <input id="sy" type="range" min="-1.50" max="0.50" step="0.02" value="-0.35">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function implicitF(x, y, a) {
+  const t = x * x - a * a;
+  return t * t - a * y * y * (3 * a + 2 * y);
+}
+function knotXBranches(y, a) {
+  const rad = a * (3 * a + 2 * y);
+  if (rad < -1e-12) return [];
+  const s = Math.abs(y) * Math.sqrt(Math.max(0, rad));
+  const out = [];
+  const u1 = a * a + s, u2 = a * a - s;
+  if (u1 >= -1e-12) out.push(Math.sqrt(Math.max(0, u1)));
+  if (u2 >= -1e-12 && Math.abs(u2 - u1) > 1e-11) out.push(Math.sqrt(Math.max(0, u2)));
+  return out.sort((m, n) => m - n);
+}
+function analyticalCurvature(x, y, a) {
+  const t = x * x - a * a;
+  const fx = 4 * x * t;
+  const fy = -6 * a * a * y - 6 * a * y * y;
+  const fxx = 12 * x * x - 4 * a * a;
+  const fxy = 0; // separable F(x,y) = (x^2-a^2)^2 - g(y), included explicitly for full implicit curvature form
+  const fyy = -6 * a * a - 12 * a * y;
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-12) return NaN;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+function maxResidualSweep(a) {
+  let maxR = 0, count = 0;
+  for (let i = -150; i <= 50; i++) {
+    const y = (i / 100) * a;
+    for (const x of knotXBranches(y, a)) {
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a)), Math.abs(implicitF(-x, y, a)));
+      count += (x === 0 ? 1 : 2);
+    }
+  }
+  return { maxR, count };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sy = document.getElementById('sy');
+const va = document.getElementById('va'), vy = document.getElementById('vy'), met = document.getElementById('met');
+function setPreset(a, yr) { sa.value = a; sy.value = yr; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), y0 = parseFloat(sy.value) * a;
+  va.textContent = a.toFixed(2); vy.textContent = (y0 / a).toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 145, cx = W * 0.5, cy = H * 0.42;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.fillStyle = '#38bdf8';
+  const N = 1600;
+  for (let i = 0; i <= N; i++) {
+    const y = (-1.5 + 2.0 * i / N) * a;
+    for (const x of knotXBranches(y, a)) {
+      const [px1, py1] = toPx(x, y), [px2, py2] = toPx(-x, y);
+      ctx.fillRect(px1 - 1, py1 - 1, 2.2, 2.2);
+      ctx.fillRect(px2 - 1, py2 - 1, 2.2, 2.2);
+    }
+  }
+  ctx.fillStyle = '#fbbf24';
+  for (const [sx, syPt] of [[0, -a], [0, a / 2]]) {
+    const [px, py] = toPx(sx, syPt);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const xs = knotXBranches(y0, a);
+  let probeInfo = '无实分支';
+  if (xs.length > 0) {
+    const xOut = xs[xs.length - 1];
+    const [px, py] = toPx(xOut, y0);
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const kappa = analyticalCurvature(xOut, y0, a);
+    const kappaStr = Number.isFinite(kappa) ? kappa.toFixed(4) : '奇点(无定义)';
+    probeInfo = `x = ±${xOut.toFixed(4)} (${xs.length} 正支)
+|F(x₀,y₀)| = ${Math.abs(implicitF(xOut, y0, a)).toExponential(2)}
+解析隐式曲率 κ = ${kappaStr}`;
+  }
+  const sw = maxResidualSweep(a);
+  met.textContent = `尺度参数 a = ${a.toFixed(2)}
+探针 y₀ = ${y0.toFixed(3)}
+${probeInfo}
+自交节点: (0, -${a.toFixed(2)})
+扫描点数: ${sw.count} (±x全分支)
+最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener('input', draw);
+sy.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

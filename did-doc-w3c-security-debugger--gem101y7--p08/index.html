@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W3C DID Document 去中心化标识符安全离线调试器</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--ink:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:14px}
+.card{background:var(--card);border:1px solid #334155;border-radius:14px;padding:16px}
+h1{margin:0 0 6px;font-size:1.3rem;color:var(--acc)}.sub{color:var(--mut);font-size:.88rem;margin:0}
+textarea{width:100%;min-height:220px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:12px;font-family:ui-monospace,monospace;font-size:.86rem;margin-top:10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+button{background:#0284c7;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+button.sec{background:#334155}
+.item{padding:10px 12px;border-radius:10px;background:#0f172a;border-left:4px solid var(--acc);margin-top:8px;font-size:.9rem}
+.CRITICAL{border-color:var(--bad)}.HIGH{border-color:#fb923c}.MEDIUM{border-color:var(--warn)}.OK{border-color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>W3C DID Document 去中心化标识符安全离线调试器</h1>
+    <p class="sub">完全离线校验 W3C DID Core 1.0 文档结构、私钥泄露（publicKeyJwk.d/p/q/dp/dq/qi/oth 及 privateKey* 字段）、弱密钥算法、未定义 verificationMethod 引用、非安全 serviceEndpoint 及控制器冲突。</p>
+    <div class="bar">
+      <button onclick="runAudit()">运行安全审计</button>
+      <button class="sec" onclick="loadSample('bad')">加载缺陷样本</button>
+      <button class="sec" onclick="loadSample('good')">加载合规样本</button>
+    </div>
+    <textarea id="inp"></textarea>
+    <div id="out"></div>
+  </div>
+</div>
+<script>
+const SAMPLES = {
+  bad: JSON.stringify({
+    "@context": ["https://www.w3.org/ns/did/v1"],
+    "id": "did:web:example.com",
+    "verificationMethod": [{
+      "id": "did:web:example.com#key-1",
+      "type": "JsonWebKey2020",
+      "controller": "did:web:attacker.invalid",
+      "publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo", "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}
+    }],
+    "authentication": ["did:web:example.com#missing-key"],
+    "service": [{"id": "did:web:example.com#hub", "type": "IdentityHub", "serviceEndpoint": "http://hub.example.com"}]
+  }, null, 2),
+  good: JSON.stringify({
+    "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/suites/jws-2020/v1"],
+    "id": "did:web:example.com",
+    "verificationMethod": [{
+      "id": "did:web:example.com#key-1",
+      "type": "JsonWebKey2020",
+      "controller": "did:web:example.com",
+      "publicKeyJwk": {"kty": "OKP", "crv": "Ed25519", "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}
+    }],
+    "authentication": ["did:web:example.com#key-1"],
+    "assertionMethod": ["did:web:example.com#key-1"],
+    "service": [{"id": "did:web:example.com#hub", "type": "IdentityHub", "serviceEndpoint": "https://hub.example.com"}]
+  }, null, 2)
+};
+
+const PRIVATE_JWK_KEYS = ["d", "p", "q", "dp", "dq", "qi", "oth"];
+const PRIVATE_VM_KEYS = ["privateKeyJwk", "privateKeyMultibase", "privateKeyHex", "privateKeyBase58"];
+const UNSAFE_EP_PREFIXES = ["http://", "ws://", "javascript:", "data:"];
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function collectEndpoints(ep) {
+  const out = [];
+  if (typeof ep === "string") {
+    out.push(ep);
+  } else if (Array.isArray(ep)) {
+    for (const item of ep) out.push(...collectEndpoints(item));
+  } else if (ep && typeof ep === "object") {
+    for (const v of Object.values(ep)) out.push(...collectEndpoints(v));
+  }
+  return out;
+}
+
+function inspectVm(vm, docId, add, scopeLabel) {
+  if (!vm || typeof vm !== "object" || Array.isArray(vm)) return;
+  const label = `${scopeLabel} ${vm.id || "?"}`;
+  const jwk = vm.publicKeyJwk;
+  if (jwk && typeof jwk === "object" && !Array.isArray(jwk)) {
+    const leaked = PRIVATE_JWK_KEYS.filter(k => k in jwk);
+    if (leaked.length) add("DID-003", "CRITICAL", `${label} 的 publicKeyJwk 泄露私钥参数 (${leaked.join("/")})！`);
+    if (jwk.kty === "RSA" && (typeof jwk.n !== "string" || jwk.n.length < 340))
+      add("DID-004", "HIGH", `${label} 使用弱 RSA 模长（<2048 位）。`);
+  }
+  const leakedFields = PRIVATE_VM_KEYS.filter(k => k in vm);
+  if (leakedFields.length)
+    add("DID-003", "CRITICAL", `${label} 包含私钥字段 (${leakedFields.join("/")})！`);
+  if (typeof vm.controller === "string" && docId && vm.controller !== docId)
+    add("DID-005", "MEDIUM", `${label} 的 controller (${vm.controller}) 与文档主体 id (${docId}) 不一致，请核验跨主体委派。`);
+}
+
+function auditDidDoc(raw) {
+  const findings = [];
+  const add = (id, sev, msg) => findings.push({id, sev, msg});
+  let doc;
+  try { doc = JSON.parse(raw); } catch (e) { return { score: 0, findings: [{id:"DID-000", sev:"CRITICAL", msg:"JSON 解析失败: " + e.message}] }; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+    return { score: 0, findings: [{id:"DID-000", sev:"CRITICAL", msg:"DID 文档根节点必须是 JSON Object。"}] };
+  }
+  if (typeof doc.id !== "string" || !/^did:[a-z0-9]+:[a-zA-Z0-9._:%-]+$/.test(doc.id))
+    add("DID-001", "CRITICAL", "缺少合法的 W3C DID Core 'id' 字段（did:<method>:<id>）。");
+  const ctx = Array.isArray(doc["@context"]) ? doc["@context"] : [doc["@context"]];
+  if (!ctx.includes("https://www.w3.org/ns/did/v1"))
+    add("DID-002", "HIGH", "@context 未包含规范根上下文 https://www.w3.org/ns/did/v1。");
+  const vms = Array.isArray(doc.verificationMethod) ? doc.verificationMethod : [];
+  const vmIds = new Set();
+  for (const vm of vms) {
+    if (vm && typeof vm === "object" && typeof vm.id === "string") vmIds.add(vm.id);
+    inspectVm(vm, doc.id, add, "verificationMethod");
+  }
+  for (const rel of ["authentication", "assertionMethod", "keyAgreement", "capabilityInvocation", "capabilityDelegation"]) {
+    const arr = Array.isArray(doc[rel]) ? doc[rel] : [];
+    for (const ref of arr) {
+      if (typeof ref === "string") {
+        const resolved = (ref.startsWith("#") && typeof doc.id === "string") ? (doc.id + ref) : null;
+        if (!vmIds.has(ref) && !(resolved && vmIds.has(resolved)))
+          add("DID-006", "HIGH", `${rel} 引用了未在 verificationMethod 中定义的悬空密钥 ID: ${ref}。`);
+      } else if (ref && typeof ref === "object" && !Array.isArray(ref)) {
+        inspectVm(ref, doc.id, add, `${rel}(embedded)`);
+      }
+    }
+  }
+  const svcs = Array.isArray(doc.service) ? doc.service : [];
+  for (const s of svcs) {
+    if (!s || typeof s !== "object") continue;
+    for (const ep of collectEndpoints(s.serviceEndpoint)) {
+      const low = ep.trim().toLowerCase();
+      if (UNSAFE_EP_PREFIXES.some(p => low.startsWith(p)))
+        add("DID-007", "HIGH", `服务端点 ${s.id || "?"} 使用不安全协议 (${ep})，建议改用 HTTPS/WSS。`);
+    }
+  }
+  const penalty = findings.reduce((a,f)=>a + (f.sev==="CRITICAL"?30:f.sev==="HIGH"?15:8), 0);
+  return { score: Math.max(0, 100 - penalty), findings };
+}
+
+function runAudit() {
+  const res = auditDidDoc(document.getElementById("inp").value);
+  const out = document.getElementById("out");
+  if (!res.findings.length) {
+    out.innerHTML = `<div class="item OK"><b>安全评分：${res.score}/100</b> — 未发现结构或密钥安全缺陷。</div>`;
+  } else {
+    out.innerHTML = `<div class="item"><b>安全评分：${res.score}/100</b>（共 ${res.findings.length} 项发现）</div>` +
+      res.findings.map(f => `<div class="item ${escHtml(f.sev)}"><b>[${escHtml(f.sev)}] ${escHtml(f.id)}</b>: ${escHtml(f.msg)}</div>`).join("");
+  }
+}
+function loadSample(k) { document.getElementById("inp").value = SAMPLES[k]; runAudit(); }
+if (typeof document !== "undefined") loadSample("bad");
+</script>
+</body>
+</html>

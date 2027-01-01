@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tapa-Like Loop 4×4 线索单圈谜题实验室</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--ink:#e2e8f0;--mut:#94a3b8;--acc:#a78bfa;--ok:#34d399}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+.wrap{max-width:860px;margin:0 auto;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid #334155;border-radius:14px;padding:18px}
+h1{margin:0 0 6px;font-size:1.35rem;color:var(--acc)}.sub{color:var(--mut);font-size:.9rem;margin:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+button{background:#7c3aed;color:#fff;border:none;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+button.sec{background:#334155}
+.grid{display:grid;grid-template-columns:repeat(4,74px);gap:6px;margin:16px 0}
+.cell{width:74px;height:74px;border-radius:10px;border:2px solid #475569;display:flex;align-items:center;justify-content:center;font-weight:700;cursor:pointer;user-select:none;background:#0f172a}
+.cell.loop{background:#7c3aed;color:#fff;border-color:#c4b5fd}
+.cell.clue{background:#334155;color:#fde68a;cursor:default}
+.status{padding:10px 12px;border-radius:10px;background:#0f172a;border:1px solid #334155;font-size:.92rem}
+.ok{color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Tapa-Like Loop 4×4 线索单圈谜题实验室</h1>
+    <p class="sub">规则：选择若干非线索格组成一条不自交、不分叉的单一正交闭合细胞环（每个环格恰好有 2 个正交相邻环格）；线索格中的数字表示其 8 邻域按顺时针排列的连续环格段长度集合。所有关卡经 2^16 穷举验证唯一解。</p>
+    <div class="bar">
+      <button onclick="loadPuzzle('TL-1')">关卡 TL-1 (4格环)</button>
+      <button onclick="loadPuzzle('TL-2')">关卡 TL-2 (12格环)</button>
+      <button class="sec" onclick="resetBoard()">重置</button>
+      <button class="sec" onclick="showSolution()">显示唯一解</button>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="status" class="status"></div>
+  </div>
+</div>
+<script>
+const CW8 = [[-1,-1],[-1,0],[-1,1],[0,1],[1,1],[1,0],[1,-1],[0,-1]];
+const PUZZLES = {
+  "TL-1": { clues: {0:[0], 1:[1]}, sol: [6,7,10,11] },
+  "TL-2": { clues: {5:[6], 6:[1,5]}, sol: [0,1,2,3,4,7,8,9,11,13,14,15] }
+};
+let curId = "TL-1", state = new Array(16).fill(0);
+
+function tapaSig(arr, idx) {
+  const r = Math.floor(idx/4), c = idx%4;
+  const ring = CW8.map(([dr,dc]) => (r+dr>=0 && r+dr<4 && c+dc>=0 && c+dc<4 && arr[(r+dr)*4+(c+dc)]===1) ? 1 : 0);
+  const sum = ring.reduce((a,b)=>a+b,0);
+  if (sum===0) return [0];
+  if (sum===8) return [8];
+  const z = ring.indexOf(0);
+  const rot = ring.slice(z).concat(ring.slice(0,z));
+  const runs = []; let cur = 0;
+  for (const x of rot) { if (x) cur++; else if (cur) { runs.push(cur); cur=0; } }
+  if (cur) runs.push(cur);
+  return runs.sort((a,b)=>a-b);
+}
+
+function evaluateLoop(pid, arr) {
+  const p = PUZZLES[pid];
+  const cells = []; for (let i=0;i<16;i++) if (arr[i]===1) cells.push(i);
+  const noClueHit = Object.keys(p.clues).every(k => arr[Number(k)]===0);
+  let degOk = cells.length >= 4, connOk = false;
+  const adj = {};
+  for (const u of cells) {
+    const ur = Math.floor(u/4), uc = u%4, nb = [];
+    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr=ur+dr, nc=uc+dc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4 && arr[nr*4+nc]===1) nb.push(nr*4+nc);
+    }
+    if (nb.length !== 2) degOk = false;
+    adj[u] = nb;
+  }
+  if (degOk && cells.length >= 4) {
+    const vis = new Set([cells[0]]), q = [cells[0]];
+    while (q.length) { const u = q.shift(); for (const v of adj[u]) if (!vis.has(v)) { vis.add(v); q.push(v); } }
+    connOk = vis.size === cells.length;
+  }
+  const cluesOk = Object.entries(p.clues).every(([k,sig]) => tapaSig(arr, Number(k)).join(",") === sig.join(","));
+  return { solved: noClueHit && degOk && connOk && cluesOk, degOk, connOk, cluesOk, len: cells.length };
+}
+
+function render() {
+  const p = PUZZLES[curId];
+  const g = document.getElementById("grid"); g.innerHTML = "";
+  for (let i=0;i<16;i++) {
+    const d = document.createElement("div");
+    const isClue = p.clues[i] !== undefined;
+    d.className = "cell " + (isClue ? "clue" : (state[i] ? "loop" : ""));
+    d.textContent = isClue ? p.clues[i].join(" / ") : (state[i] ? "●" : "");
+    if (!isClue) d.onclick = () => { state[i] ^= 1; render(); };
+    g.appendChild(d);
+  }
+  const ev = evaluateLoop(curId, state);
+  document.getElementById("status").innerHTML = ev.solved
+    ? `<span class="ok">✔ 恭喜解出唯一单圈解！</span>（环长 ${ev.len} 格）`
+    : `状态：2-正则度 ${ev.degOk?"✔":"✘"} ｜ 单圈连通 ${ev.connOk?"✔":"✘"} ｜ 全部 Tapa 线索满足 ${ev.cluesOk?"✔":"✘"}`;
+}
+function loadPuzzle(id) { curId = id; state = new Array(16).fill(0); render(); }
+function resetBoard() { loadPuzzle(curId); }
+function showSolution() { state = new Array(16).fill(0); PUZZLES[curId].sol.forEach(i=>state[i]=1); render(); }
+if (typeof document !== "undefined") loadPuzzle("TL-1");
+</script>
+</body>
+</html>
