@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Light Up (Akari) 4×4 Bulb Illumination Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --lit:#fef08a; --wall:#020617; --bad:#ef4444; --ok:#22c55e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; min-height:100vh; justify-content:center; padding:20px; }
+  .wrap { max-width:740px; width:100%; background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 16px 40px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.88rem; }
+  button.active, button:hover { background:#d97706; border-color:#fbbf24; }
+  .board { display:grid; grid-template-columns:repeat(4,86px); gap:3px; margin:12px auto; width:353px; background:#475569; padding:3px; border-radius:8px; }
+  .cell { width:86px; height:86px; display:flex; align-items:center; justify-content:center; font-size:1.6rem; font-weight:700; cursor:pointer; user-select:none; background:#f8fafc; color:#0f172a; border-radius:4px; }
+  .cell.lit { background:var(--lit); }
+  .cell.wall { background:var(--wall); color:#f8fafc; cursor:default; }
+  .cell.wall.ok { color:#4ade80; }
+  .cell.wall.bad { color:#f87171; }
+  .cell.conflict { background:#fecaca; outline:3px solid var(--bad); outline-offset:-3px; }
+  .status { margin-top:12px; padding:10px 12px; border-radius:8px; background:#0f172a; font-size:.9rem; line-height:1.5; }
+  .status.win { border:1px solid var(--ok); color:#86efac; }
+  .status.bad { border:1px solid var(--bad); color:#fca5a5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Light Up (Akari) 4×4 灯泡照明逻辑谜题实验室</h1>
+  <p class="sub">规则（Nikoli Akari）：在白格放置灯泡，照亮所在行和列直至黑墙；所有白格必须被照亮，任意两个灯泡不可互相照射，数字黑墙上下左右相邻的灯泡数必须严格等于该数字。所有关卡已通过 Python 穷举验证严格唯一解。</p>
+  <div class="bar">
+    <button id="btn0" class="active" onclick="loadPuzzle(0)">关卡 AK-1 (唯一解)</button>
+    <button id="btn1" onclick="loadPuzzle(1)">关卡 AK-2 (唯一解)</button>
+    <button onclick="resetBoard()">清空重置</button>
+    <button onclick="giveHint()">提示一步</button>
+    <button onclick="showSolution()">显示唯一解</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status" class="status"></div>
+</div>
+<script>
+const PUZZLES = [
+  { id: "AK-1", board: [".","1",".",".", ".",".",".","2", "2",".",".",".", ".",".","1","."], solution: [0,3,6,9,12,15] },
+  { id: "AK-2", board: [".",".","1",".", ".","2",".",".", ".",".","1",".", ".",".",".","."], solution: [1,7,9,12] }
+];
+let curIdx = 0;
+let bulbs = new Set();
+
+function evaluateLightUp(pz, bulbSet) {
+  const lit = new Set(bulbSet);
+  const conflictBulbs = new Set();
+  const wallStatus = {};
+  const issues = [];
+  for (const b of bulbSet) {
+    const r = Math.floor(b / 4), c = b % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && pz.board[nr * 4 + nc] === ".") {
+        const idx = nr * 4 + nc;
+        if (bulbSet.has(idx)) {
+          conflictBulbs.add(b); conflictBulbs.add(idx);
+        }
+        lit.add(idx);
+        nr += dr; nc += dc;
+      }
+    }
+  }
+  if (conflictBulbs.size > 0) issues.push("存在两个灯泡互相照射");
+  let whiteCount = 0;
+  for (let i = 0; i < 16; i++) {
+    const ch = pz.board[i];
+    if (ch === ".") whiteCount++;
+    else if (ch >= "0" && ch <= "4") {
+      const r = Math.floor(i / 4), c = i % 4;
+      let adj = 0;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && bulbSet.has(nr * 4 + nc)) adj++;
+      }
+      const need = parseInt(ch, 10);
+      wallStatus[i] = adj === need ? "ok" : (adj > need ? "bad" : "pending");
+      if (adj > need) issues.push(`黑墙(${r + 1},${c + 1}) 周围灯泡过多 (${adj}/${need})`);
+    }
+  }
+  const allWallsOk = Object.values(wallStatus).every(s => s === "ok");
+  const allLit = lit.size === whiteCount;
+  return { solved: allWallsOk && allLit && conflictBulbs.size === 0, lit, conflictBulbs, wallStatus, issues, litCount: lit.size, whiteCount };
+}
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  bulbs = new Set();
+  if (typeof document !== "undefined") {
+    document.getElementById("btn0").classList.toggle("active", idx === 0);
+    document.getElementById("btn1").classList.toggle("active", idx === 1);
+    render();
+  }
+}
+
+function resetBoard() { bulbs = new Set(); render(); }
+function giveHint() {
+  const next = PUZZLES[curIdx].solution.find(i => !bulbs.has(i));
+  if (next !== undefined) { bulbs.add(next); render(); }
+}
+function showSolution() { bulbs = new Set(PUZZLES[curIdx].solution); render(); }
+function toggleCell(i) {
+  if (PUZZLES[curIdx].board[i] !== ".") return;
+  if (bulbs.has(i)) bulbs.delete(i); else bulbs.add(i);
+  render();
+}
+
+function render() {
+  const pz = PUZZLES[curIdx];
+  const ev = evaluateLightUp(pz, bulbs);
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const ch = pz.board[i];
+    const div = document.createElement("div");
+    div.className = "cell";
+    if (ch !== ".") {
+      div.classList.add("wall");
+      if (ev.wallStatus[i] === "ok") div.classList.add("ok");
+      if (ev.wallStatus[i] === "bad") div.classList.add("bad");
+      div.textContent = ch === "#" ? "" : ch;
+    } else {
+      if (ev.lit.has(i)) div.classList.add("lit");
+      if (ev.conflictBulbs.has(i)) div.classList.add("conflict");
+      if (bulbs.has(i)) div.textContent = "💡";
+      div.onclick = () => toggleCell(i);
+    }
+    el.appendChild(div);
+  }
+  const st = document.getElementById("status");
+  if (ev.solved) {
+    st.className = "status win";
+    st.textContent = `✓ 通关！${pz.id} 全部 ${ev.whiteCount} 个白格已照亮，所有数字黑墙与无互射约束全部满足。`;
+  } else if (ev.issues.length > 0) {
+    st.className = "status bad";
+    st.textContent = `冲突：${ev.issues.join("；")}`;
+  } else {
+    st.className = "status";
+    st.textContent = `进行中：已照亮 ${ev.litCount}/${ev.whiteCount} 个白格，当前已放置 ${bulbs.size} 个灯泡。`;
+  }
+}
+
+if (typeof document !== "undefined") loadPuzzle(0);
+if (typeof module !== "undefined") module.exports = { PUZZLES, evaluateLightUp };
+</script>
+</body>
+</html>

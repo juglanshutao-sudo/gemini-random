@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1392 / 1392，探索 348，真实需求 436）
+## 作品总览（已完成 1408 / 1408，探索 352，真实需求 441）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1403,3 +1403,19 @@
 | P14 | `受击转子与 Chirikov 标准映射 (Standard Map) KAM 环面破裂实验室` | A (交互几何与动力系统可视化实验室) | 常规 | V3 | 已完成 | 1 | `kicked-rotor-chirikov-standard-map-lab--gem87j2--p14/` |
 | P15 | `tANS (有限状态熵 FSE) vs 规范霍夫曼、RLE 与原始定长编码 12 种子压缩探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `tans-fse-vs-huffman-rle-raw-entropy-lab--gem87j2--p15/` |
 | P16 | `顺序统计树堆 (Order-Statistic Treap) 动态秩与第 k 小引擎` | E (经典数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `order-statistic-treap-rank-engine--gem87j2--p16/` |
+| P01 | `狄诺斯特拉图斯割圆曲线 (Quadratrix of Dinostratus) 交互几何工作室` | A (交互数学与计算几何工作室) | 常规 | V3 | 已完成 | 1 | `dinostratus-quadratrix-curve-studio--gem88k3--p01/` |
+| P02 | `图西双圆 (Tusi Couple) 内摆线直线运动工作室` | A (交互数学与计算几何工作室) | 常规 | V3 | 已完成 | 1 | `tusi-couple-hypocycloid-studio--gem88k3--p02/` |
+| P03 | `离室距阵 (Hanare 4×4) 房间单圆距离逻辑谜题实验室` | B (形式化逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `hanare-4x4-room-distance-puzzle-lab--gem88k3--p03/` |
+| P04 | `美术馆点灯 (Light Up / Akari 4×4) 照明逻辑谜题实验室` | B (形式化逻辑谜题与求解器实验室) | 常规 | V3 | 已完成 | 1 | `lightup-4x4-bulb-illumination-puzzle-lab--gem88k3--p04/` |
+| P05 | `Mailcow 自托管邮件服务器 `mailcow.conf` 离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `mailcow-conf-mail-sec-auditor--gem88k3--p05/` |
+| P06 | `CrowdSec 协作式入侵防御引擎 `config.yaml` 离线安全审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `crowdsec-yaml-ids-sec-auditor--gem88k3--p06/` |
+| P07 | `Zot OCI 容器镜像仓库 `config.json` 离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `zot-json-oci-registry-sec-auditor--gem88k3--p07/` |
+| P08 | `W3C Trace Context 与 Baggage 离线协议校验及 PII/密钥防泄露调试器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `w3c-traceparent-baggage-sec-debugger--gem88k3--p08/` |
+| P09 | `Sel'kov (1968) 糖酵解振荡器与双 Hopf 分岔相平面实验室` | E (科学计算与非线性动力学仿真实验室) | 常规 | V3 | 已完成 | 1 | `selkov-1968-glycolysis-oscillator-lab--gem88k3--p09/` |
+| P10 | `LiveKit WebRTC SFU 媒体服务器 `livekit.yaml` 离线安全审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `livekit-yaml-webrtc-sec-auditor--gem88k3--p10/` |
+| P11 | `Brent 指数倍增判圈算法 vs Floyd 龟兔双指针与 HashSet 判圈对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `brent-cycle-vs-floyd-hashset-cycle-detect-lab--gem88k3--p11/` |
+| P12 | `Binned SAH BVH（前向遍历）vs 中位数 BVH 与均匀网格 2D 光线求交探索实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `bvh-sah-vs-median-uniform-grid-ray2d-lab--gem88k3--p12/` |
+| P13 | `SwissTable H2 控制字节分组探测 vs 线性探测、Robin Hood 与链地址法哈希表探索实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `swiss-table-ctrl-vs-linear-robinhood-dict-lab--gem88k3--p13/` |
+| P14 | `Izhikevich (2003) 脉冲神经元皮层放电模式实验室` | E (科学计算与非线性动力学仿真实验室) | 常规 | V3 | 已完成 | 1 | `izhikevich-2003-spiking-neuron-lab--gem88k3--p14/` |
+| P15 | `4-bit 计数布隆过滤器 vs 标准布隆、8-bit Cuckoo 过滤器与精确集合动态删除探索实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `counting-bloom-vs-bloom-cuckoo-hashset-lab--gem88k3--p15/` |
+| P16 | `Deap (Carlsson 1987) 双端堆优先队列引擎` | E (科学计算与高性能数据结构引擎) | 常规 | V3 | 已完成 | 1 | `deap-double-ended-heap-pq-engine--gem88k3--p16/` |

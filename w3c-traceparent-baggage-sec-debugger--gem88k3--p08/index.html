@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>W3C Trace Context &amp; Baggage Offline Security Debugger</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:960px; margin:0 auto; background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 16px 40px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.86rem; }
+  button:hover { background:#0284c7; border-color:#38bdf8; }
+  label { display:block; font-size:.86rem; margin:10px 0 4px; color:#cbd5e1; }
+  input, textarea { width:100%; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:8px 10px; font-family:ui-monospace,SFMono-Regular,monospace; font-size:.86rem; }
+  .out { margin-top:16px; display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .box { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:12px; font-size:.86rem; line-height:1.55; }
+  .tag { display:inline-block; padding:2px 7px; border-radius:999px; font-size:.75rem; font-weight:700; margin-right:6px; }
+  .tag.ok { background:#14532d; color:#86efac; }
+  .tag.bad { background:#7f1d1d; color:#fca5a5; }
+  .tag.warn { background:#78350f; color:#fde68a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>W3C Trace Context (traceparent / tracestate) &amp; Baggage 离线协议与安全调试器</h1>
+  <p class="sub">完全离线校验 W3C Trace Context Level 1/2 语法（版本、32位 hex trace-id 非全零、16位 hex parent-id 非全零、trace-flags 位掩码、tracestate 32 项 / 512 UTF-8 字节、值字符集与重复 vendor 键限制）以及 W3C Baggage 敏感信息/PII 泄露（JWT、API Key、Email、双重 URL 编码、Password/Token）与 180 项 / 8192 UTF-8 字节边界。</p>
+  <div class="bar">
+    <button onclick="loadSample('valid')">加载合规样例</button>
+    <button onclick="loadSample('leaky')">加载含 PII/密钥泄露与违规样例</button>
+    <button onclick="runAudit()">执行离线校验</button>
+  </div>
+  <label for="tp">traceparent Header</label>
+  <input id="tp" value="00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01" />
+  <label for="ts">tracestate Header</label>
+  <input id="ts" value="rojo=00f067aa0ba902b7,congo=t61rcWkgMzE" />
+  <label for="bg">baggage Header</label>
+  <textarea id="bg" rows="2">env=prod,tenant=acme-01,region=ap-northeast-1</textarea>
+  <div class="out">
+    <div class="box" id="parsedBox"></div>
+    <div class="box" id="findingsBox"></div>
+  </div>
+</div>
+<script>
+const HEX_RE = /^[0-9a-f]+$/;
+const VENDOR_KEY_RE = /^(?:[a-z][_0-9a-z\-*\/]{0,255}|[a-z0-9][_0-9a-z\-*\/]{0,240}@[a-z][_0-9a-z\-*\/]{0,13})$/;
+const TRACESTATE_VAL_RE = /^[\x20-\x2b\x2d-\x3c\x3e-\x7e]{0,255}[\x21-\x2b\x2d-\x3c\x3e-\x7e]$/;
+const SENSITIVE_KEY_RE = /(pass(word|wd)?|secret|token|auth|api[_-]?key|jwt|ssn|credit|card|session|cookie|bearer)/i;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+const JWT_RE = /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/;
+const APIKEY_VAL_RE = /(?:sk-(?:live|test|proj)-[A-Za-z0-9_-]{4,}|ghp_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16})/;
+
+function escHtml(s) {
+  return String(s).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function utf8ByteLen(s) {
+  if (typeof TextEncoder !== "undefined") return new TextEncoder().encode(s).length;
+  return unescape(encodeURIComponent(s)).length;
+}
+
+function decodeUpToTwice(raw) {
+  let cur = raw;
+  for (let i = 0; i < 2; i++) {
+    try {
+      const nxt = decodeURIComponent(cur);
+      if (nxt === cur) break;
+      cur = nxt;
+    } catch {
+      break;
+    }
+  }
+  return cur;
+}
+
+function auditHeaders(traceparent, tracestate, baggage) {
+  const findings = [];
+  const parsed = { traceparent: null, tracestate: [], baggage: [] };
+  const add = (id, sev, msg) => findings.push({ id, severity: sev, message: msg });
+
+  // 1. traceparent
+  const tp = (traceparent || "").trim();
+  const parts = tp.split("-");
+  if (parts.length < 4) {
+    add("W3C-TP-001", "CRITICAL", "traceparent 必须包含至少 4 个以 '-' 分隔的字段 (version-traceid-parentid-flags)。");
+  } else {
+    const [ver, tid, pid, flags] = parts;
+    if (ver.length !== 2 || !HEX_RE.test(ver) || ver === "ff") {
+      add("W3C-TP-002", "CRITICAL", `非法 version='${ver}'（须为 2 位小写十六进制且不可为 ff）。`);
+    }
+    if (ver === "00" && parts.length !== 4) {
+      add("W3C-TP-003", "HIGH", "version 00 严格只允许 4 段字段，不允许附加尾段。");
+    }
+    if (tid.length !== 32 || !HEX_RE.test(tid) || /^0+$/.test(tid)) {
+      add("W3C-TP-004", "CRITICAL", "trace-id 必须为 32 位小写十六进制且不能全零。");
+    }
+    if (pid.length !== 16 || !HEX_RE.test(pid) || /^0+$/.test(pid)) {
+      add("W3C-TP-005", "CRITICAL", "parent-id 必须为 16 位小写十六进制且不能全零。");
+    }
+    if (flags.length !== 2 || !HEX_RE.test(flags)) {
+      add("W3C-TP-006", "HIGH", `非法 trace-flags='${flags}'（须为 2 位小写十六进制）。`);
+    } else {
+      const fVal = parseInt(flags, 16);
+      const sampled = (fVal & 0x01) !== 0;
+      const randomBit = (fVal & 0x02) !== 0;
+      if ((fVal & ~0x03) !== 0) {
+        add("W3C-TP-007", "WARN", `trace-flags=0x${flags} 包含未定义的保留高位比特。`);
+      }
+      parsed.traceparent = { version: ver, traceId: tid, parentId: pid, flags, sampled, randomTraceId: randomBit };
+    }
+  }
+
+  // 2. tracestate
+  const ts = (tracestate || "").trim();
+  const tsBytes = utf8ByteLen(ts);
+  if (tsBytes > 512) {
+    add("W3C-TS-001", "WARN", `tracestate 长度 ${tsBytes} 字节超过 W3C 推荐的 512 字节上限。`);
+  }
+  if (ts) {
+    const members = ts.split(",").map(s => s.trim()).filter(Boolean);
+    if (members.length > 32) {
+      add("W3C-TS-002", "HIGH", `tracestate 包含 ${members.length} 个成员，超出规范上限 32。`);
+    }
+    const seen = new Set();
+    for (const m of members) {
+      const eq = m.indexOf("=");
+      if (eq <= 0) {
+        add("W3C-TS-003", "HIGH", `tracestate 成员缺少 '='：'${m}'`);
+        continue;
+      }
+      const k = m.slice(0, eq), v = m.slice(eq + 1);
+      if (!VENDOR_KEY_RE.test(k)) add("W3C-TS-004", "HIGH", `非法 tracestate 键名 '${k}'`);
+      if (seen.has(k)) add("W3C-TS-005", "HIGH", `tracestate 存在重复键 '${k}'`);
+      if (!TRACESTATE_VAL_RE.test(v)) {
+        add("W3C-TS-006", "HIGH", `非法 tracestate 值 '${v}'（须为 1–256 个可见 ASCII 字符，不可含 ','/'=' 或尾部空格）。`);
+      }
+      seen.add(k);
+      parsed.tracestate.push({ key: k, value: v });
+    }
+  }
+
+  // 3. baggage
+  const bg = (baggage || "").trim();
+  const bgBytes = utf8ByteLen(bg);
+  if (bgBytes > 8192) {
+    add("W3C-BG-001", "HIGH", `baggage 长度 ${bgBytes} 字节超出 W3C 8192 字节上限。`);
+  }
+  if (bg) {
+    const items = bg.split(",").map(s => s.trim()).filter(Boolean);
+    if (items.length > 180) {
+      add("W3C-BG-002", "HIGH", `baggage 成员数 ${items.length} 超出规范上限 180。`);
+    }
+    const seenBg = new Set();
+    for (const it of items) {
+      const [kv] = it.split(";");
+      const eq = kv.indexOf("=");
+      if (eq <= 0) {
+        add("W3C-BG-003", "HIGH", `baggage 条目格式无效：'${it}'`);
+        continue;
+      }
+      const k = kv.slice(0, eq).trim();
+      const rawV = kv.slice(eq + 1).trim();
+      const decodedV = decodeUpToTwice(rawV);
+      if (seenBg.has(k)) {
+        add("W3C-BG-004", "WARN", `baggage 存在重复键 '${k}'（下游网关合并行为不确定）。`);
+      }
+      seenBg.add(k);
+      parsed.baggage.push({ key: k, value: decodedV });
+      if (SENSITIVE_KEY_RE.test(k)) {
+        add("W3C-BG-SEC-001", "CRITICAL", `baggage 键 '${k}' 疑似携带凭证/密钥，将跨服务边界明文透传！`);
+      }
+      if (JWT_RE.test(decodedV)) {
+        add("W3C-BG-SEC-002", "CRITICAL", `baggage 键 '${k}' 的值检测到 JWT 令牌泄露！`);
+      }
+      if (EMAIL_RE.test(decodedV)) {
+        add("W3C-BG-SEC-003", "HIGH", `baggage 键 '${k}' 包含明文 Email PII ('${decodedV}')。`);
+      }
+      if (APIKEY_VAL_RE.test(decodedV)) {
+        add("W3C-BG-SEC-004", "CRITICAL", `baggage 键 '${k}' 的值匹配常见 API Key/Token 密钥前缀！`);
+      }
+    }
+  }
+
+  const valid = findings.filter(f => f.severity === "CRITICAL" || f.severity === "HIGH").length === 0;
+  return { valid, findings, parsed };
+}
+
+function loadSample(mode) {
+  if (mode === "valid") {
+    document.getElementById("tp").value = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    document.getElementById("ts").value = "rojo=00f067aa0ba902b7,congo=t61rcWkgMzE";
+    document.getElementById("bg").value = "env=prod,tenant=acme-01,region=ap-northeast-1";
+  } else {
+    document.getElementById("tp").value = "ff-00000000000000000000000000000000-0000000000000000-09";
+    document.getElementById("ts").value = "BadKey=1,rojo=abc,rojo=dup";
+    document.getElementById("bg").value = "user_email=alice%2540corp.com,custom_field=sk-live-1234567890,auth=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc123def456";
+  }
+  runAudit();
+}
+
+function runAudit() {
+  const res = auditHeaders(
+    document.getElementById("tp").value,
+    document.getElementById("ts").value,
+    document.getElementById("bg").value
+  );
+  document.getElementById("parsedBox").innerHTML =
+    `<strong>解析结果</strong><pre style="white-space:pre-wrap;margin:8px 0 0">${escHtml(JSON.stringify(res.parsed, null, 2))}</pre>`;
+  const fEl = document.getElementById("findingsBox");
+  if (res.findings.length === 0) {
+    fEl.innerHTML = `<span class="tag ok">PASS</span> <strong>全部 W3C 语法与防泄露检查通过。</strong>`;
+  } else {
+    fEl.innerHTML = `<strong>检测到 ${res.findings.length} 项问题：</strong><br/>` +
+      res.findings.map(f => {
+        const cls = f.severity === "WARN" ? "warn" : "bad";
+        return `<div style="margin-top:6px"><span class="tag ${cls}">${escHtml(f.severity)}</span><code>${escHtml(f.id)}</code> ${escHtml(f.message)}</div>`;
+      }).join("");
+  }
+}
+
+if (typeof document !== "undefined") runAudit();
+if (typeof module !== "undefined") module.exports = { auditHeaders, escHtml, utf8ByteLen };
+</script>
+</body>
+</html>

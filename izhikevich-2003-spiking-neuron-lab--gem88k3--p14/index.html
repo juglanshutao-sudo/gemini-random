@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Izhikevich (2003) Spiking Neuron Cortical Dynamics Lab</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:1040px; margin:0 auto; background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 16px 40px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.85rem; }
+  button:hover { background:#0284c7; border-color:#38bdf8; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:10px; margin-bottom:14px; background:#0f172a; padding:12px; border-radius:10px; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.84rem; }
+  .grid { display:grid; grid-template-columns:1.35fr 1fr; gap:14px; }
+  canvas { width:100%; height:330px; background:#020617; border-radius:10px; border:1px solid #334155; display:block; }
+  .metrics { margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+  .card { background:#0f172a; padding:10px 12px; border-radius:8px; border:1px solid #334155; font-size:.85rem; }
+  .card b { display:block; font-size:1.05rem; color:var(--accent); margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Izhikevich (2003) 脉冲神经元皮层放电模式实验室</h1>
+  <p class="sub">模型方程：<code>dv/dt = 0.04v² + 5v + 140 - u + I</code>，<code>du/dt = a(bv - u)</code>；若 <code>v ≥ 30 mV</code>，则重置 <code>v ← c, u ← u + d</code>（精细半步法 <code>dt=0.25 ms</code>，两个 <code>0.125 ms</code> 半步更新 <code>v</code>，与离线校验器 <code>verify_izhikevich.py</code> 严格数值一致）。</p>
+  <div class="presets">
+    <button onclick="applyPreset('RS')">RS 规则放电 (a=0.02,c=-65,d=8)</button>
+    <button onclick="applyPreset('IB')">IB 内在簇放电 (a=0.02,c=-55,d=4)</button>
+    <button onclick="applyPreset('CH')">CH 颤振放电 (a=0.02,c=-50,d=2)</button>
+    <button onclick="applyPreset('FS')">FS 快速放电 (a=0.10,c=-65,d=2)</button>
+  </div>
+  <div class="controls">
+    <label>a (恢复速率): <span id="vA">0.02</span><input id="slA" type="range" min="0.01" max="0.12" step="0.005" value="0.02" oninput="update()" /></label>
+    <label>b (敏感度): <span id="vB">0.20</span><input id="slB" type="range" min="0.15" max="0.30" step="0.01" value="0.20" oninput="update()" /></label>
+    <label>c (重置电位 mV): <span id="vC">-65</span><input id="slC" type="range" min="-70" max="-45" step="1" value="-65" oninput="update()" /></label>
+    <label>d (恢复增量): <span id="vD">8.0</span><input id="slD" type="range" min="0.5" max="10.0" step="0.5" value="8" oninput="update()" /></label>
+    <label>I (注入电流): <span id="vI">10.0</span><input id="slI" type="range" min="0" max="25" step="0.5" value="10" oninput="update()" /></label>
+  </div>
+  <div class="grid">
+    <canvas id="vCanvas" width="540" height="330"></canvas>
+    <canvas id="pCanvas" width="400" height="330"></canvas>
+  </div>
+  <div class="metrics" id="metrics"></div>
+</div>
+<script>
+const PRESETS = {
+  RS: { a: 0.02, b: 0.2, c: -65, d: 8, I: 10 },
+  IB: { a: 0.02, b: 0.2, c: -55, d: 4, I: 10 },
+  CH: { a: 0.02, b: 0.2, c: -50, d: 2, I: 10 },
+  FS: { a: 0.10, b: 0.2, c: -65, d: 2, I: 10 }
+};
+
+function simulateIzhikevich(a, b, c, d, Iamp, tMax = 300, dt = 0.25) {
+  let v = -65.0, u = b * v;
+  const steps = Math.round(tMax / dt);
+  const vs = [], us = [], spikes = [];
+  for (let s = 0; s < steps; s++) {
+    const t = s * dt;
+    v += (0.5 * dt) * (0.04 * v * v + 5 * v + 140 - u + Iamp);
+    v += (0.5 * dt) * (0.04 * v * v + 5 * v + 140 - u + Iamp);
+    u += dt * a * (b * v - u);
+    if (v >= 30.0) {
+      vs.push(30.0); us.push(u); spikes.push(t);
+      v = c; u += d;
+    } else {
+      vs.push(v); us.push(u);
+    }
+  }
+  const isis = [];
+  for (let i = 1; i < spikes.length; i++) isis.push(spikes[i] - spikes[i - 1]);
+  const meanISI = isis.length ? isis.reduce((s, x) => s + x, 0) / isis.length : null;
+  const rateHz = spikes.length / (tMax / 1000.0);
+  return { vs, us, spikes, meanISI, rateHz, dt };
+}
+
+function applyPreset(key) {
+  const p = PRESETS[key];
+  document.getElementById("slA").value = p.a;
+  document.getElementById("slB").value = p.b;
+  document.getElementById("slC").value = p.c;
+  document.getElementById("slD").value = p.d;
+  document.getElementById("slI").value = p.I;
+  update();
+}
+
+function update() {
+  const a = parseFloat(document.getElementById("slA").value);
+  const b = parseFloat(document.getElementById("slB").value);
+  const c = parseFloat(document.getElementById("slC").value);
+  const d = parseFloat(document.getElementById("slD").value);
+  const I = parseFloat(document.getElementById("slI").value);
+  document.getElementById("vA").textContent = a.toFixed(3);
+  document.getElementById("vB").textContent = b.toFixed(2);
+  document.getElementById("vC").textContent = c.toFixed(0);
+  document.getElementById("vD").textContent = d.toFixed(1);
+  document.getElementById("vI").textContent = I.toFixed(1);
+  const res = simulateIzhikevich(a, b, c, d, I, 300, 0.25);
+  drawTrace(res.vs);
+  drawPhase(res.vs, res.us);
+  document.getElementById("metrics").innerHTML = `
+    <div class="card">脉冲计数 (300 ms)<b>${res.spikes.length}</b></div>
+    <div class="card">平均放电率<b>${res.rateHz.toFixed(1)} Hz</b></div>
+    <div class="card">平均脉冲间隔 (ISI)<b>${res.meanISI ? res.meanISI.toFixed(2) + " ms" : "无连续脉冲"}</b></div>
+    <div class="card">首脉冲潜伏期<b>${res.spikes.length ? res.spikes[0].toFixed(2) + " ms" : "未触发"}</b></div>
+  `;
+}
+
+function drawTrace(vs) {
+  const cv = document.getElementById("vCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 38;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.beginPath(); ctx.moveTo(pad, 16); ctx.lineTo(pad, H - pad); ctx.lineTo(W - 14, H - pad); ctx.stroke();
+  const tx = t => pad + (t / (vs.length - 1)) * (W - pad - 14);
+  const ty = v => H - pad - ((v + 90) / 130) * (H - pad - 20);
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.6; ctx.beginPath();
+  vs.forEach((v, i) => { if (i === 0) ctx.moveTo(tx(i), ty(v)); else ctx.lineTo(tx(i), ty(v)); });
+  ctx.stroke();
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "12px system-ui";
+  ctx.fillText("膜电位 v(t) [mV]  (t ∈ [0, 300] ms, dt=0.25 ms)", pad + 6, 20);
+}
+
+function drawPhase(vs, us) {
+  const cv = document.getElementById("pCanvas"), ctx = cv.getContext("2d");
+  const W = cv.width, H = cv.height, pad = 38;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.beginPath(); ctx.moveTo(pad, 16); ctx.lineTo(pad, H - pad); ctx.lineTo(W - 14, H - pad); ctx.stroke();
+  const minU = Math.min(...us) - 2, maxU = Math.max(...us) + 2;
+  const tx = v => pad + ((v + 90) / 130) * (W - pad - 14);
+  const ty = u => H - pad - ((u - minU) / Math.max(1e-6, maxU - minU)) * (H - pad - 20);
+  ctx.strokeStyle = "#22c55e"; ctx.lineWidth = 1.4; ctx.beginPath();
+  vs.forEach((v, i) => { if (i === 0) ctx.moveTo(tx(v), ty(us[i])); else ctx.lineTo(tx(v), ty(us[i])); });
+  ctx.stroke();
+  ctx.fillStyle = "#cbd5e1"; ctx.font = "12px system-ui";
+  ctx.fillText("相平面 (v, u) 恢复轨迹", pad + 6, 20);
+}
+
+if (typeof document !== "undefined") update();
+if (typeof module !== "undefined") module.exports = { PRESETS, simulateIzhikevich };
+</script>
+</body>
+</html>

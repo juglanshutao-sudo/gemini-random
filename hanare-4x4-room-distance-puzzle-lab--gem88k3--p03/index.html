@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hanare 4×4 Room-Distance Puzzle Lab (Nikoli)</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --ink:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; min-height:100vh; justify-content:center; padding:20px; }
+  .wrap { max-width:760px; width:100%; background:var(--panel); border-radius:14px; padding:22px; box-shadow:0 16px 40px rgba(0,0,0,.35); }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:var(--muted); font-size:.9rem; line-height:1.5; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.88rem; }
+  button.active, button:hover { background:#0284c7; border-color:#38bdf8; }
+  .board { display:grid; grid-template-columns:repeat(4,86px); gap:0; margin:12px auto; width:344px; border:3px solid #f8fafc; }
+  .cell { width:86px; height:86px; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; cursor:pointer; user-select:none; border:1px dashed rgba(148,163,184,.35); transition:background .12s; }
+  .cell.bt { border-top:3px solid #f8fafc; }
+  .cell.bb { border-bottom:3px solid #f8fafc; }
+  .cell.bl { border-left:3px solid #f8fafc; }
+  .cell.br { border-right:3px solid #f8fafc; }
+  .cell.given { cursor:not-allowed; }
+  .room-size { position:absolute; top:4px; left:6px; font-size:.72rem; color:rgba(15,23,42,.75); font-weight:700; }
+  .circle { width:44px; height:44px; border-radius:50%; background:#0f172a; color:#f8fafc; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1rem; border:2px solid #f8fafc; }
+  .cell.given .circle { background:#0369a1; }
+  .cell.err { outline:3px solid var(--bad); outline-offset:-3px; }
+  .status { margin-top:12px; padding:10px 12px; border-radius:8px; background:#0f172a; font-size:.9rem; line-height:1.5; }
+  .status.win { border:1px solid var(--ok); color:#86efac; }
+  .status.bad { border:1px solid var(--bad); color:#fca5a5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hanare 4×4 房间距离差逻辑谜题实验室</h1>
+  <p class="sub">规则（Nikoli Hanare）：每个彩色房间内恰好放置 <strong>1 个圆圈</strong>（标有房间面积）；同一行或同一列中任意两个相邻圆圈之间的空格数必须等于两房间面积之差 <code>|A - B|</code>。已通过 Python <code>2^16</code> 穷举证实每关严格唯一解。</p>
+  <div class="bar">
+    <button id="btn0" class="active" onclick="loadPuzzle(0)">关卡 HN-1 (唯一解)</button>
+    <button id="btn1" onclick="loadPuzzle(1)">关卡 HN-2 (唯一解)</button>
+    <button onclick="resetBoard()">清空重置</button>
+    <button onclick="giveHint()">提示一步</button>
+    <button onclick="showSolution()">显示唯一解</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status" class="status"></div>
+</div>
+<script>
+const PUZZLES = [
+  { id: "HN-1", rooms: [0,0,0,1, 0,2,2,1, 3,2,4,1, 3,4,4,4], given: [3], solution: [1,3,6,8,14] },
+  { id: "HN-2", rooms: [0,0,1,1, 0,0,2,1, 3,2,2,4, 3,3,4,4], given: [2,12], solution: [2,4,6,11,12] }
+];
+const PALETTE = ["#fde68a", "#bfdbfe", "#bbf7d0", "#fecdd3", "#ddd6fe"];
+let curIdx = 0;
+let placed = new Set();
+
+function roomSizes(rooms) {
+  const m = {};
+  for (const r of rooms) m[r] = (m[r] || 0) + 1;
+  return m;
+}
+
+function evaluateBoard(pz, set) {
+  const sizes = roomSizes(pz.rooms);
+  const roomCnt = {};
+  const badCells = new Set();
+  const issues = [];
+  for (const idx of set) roomCnt[pz.rooms[idx]] = (roomCnt[pz.rooms[idx]] || 0) + 1;
+  for (const rid of Object.keys(sizes)) {
+    const c = roomCnt[rid] || 0;
+    if (c > 1) {
+      issues.push(`房间 #${rid} 放置了 ${c} 个圆圈（应为 1）`);
+      for (const idx of set) if (String(pz.rooms[idx]) === rid) badCells.add(idx);
+    }
+  }
+  for (let r = 0; r < 4; r++) {
+    const cols = [];
+    for (let c = 0; c < 4; c++) if (set.has(r * 4 + c)) cols.push(c);
+    for (let i = 0; i + 1 < cols.length; i++) {
+      const a = cols[i], b = cols[i + 1];
+      const gap = b - a - 1;
+      const need = Math.abs(sizes[pz.rooms[r * 4 + a]] - sizes[pz.rooms[r * 4 + b]]);
+      if (gap !== need) {
+        issues.push(`第 ${r + 1} 行圆圈间距 ${gap} ≠ 面积差 ${need}`);
+        badCells.add(r * 4 + a); badCells.add(r * 4 + b);
+      }
+    }
+  }
+  for (let c = 0; c < 4; c++) {
+    const rows = [];
+    for (let r = 0; r < 4; r++) if (set.has(r * 4 + c)) rows.push(r);
+    for (let i = 0; i + 1 < rows.length; i++) {
+      const a = rows[i], b = rows[i + 1];
+      const gap = b - a - 1;
+      const need = Math.abs(sizes[pz.rooms[a * 4 + c]] - sizes[pz.rooms[b * 4 + c]]);
+      if (gap !== need) {
+        issues.push(`第 ${c + 1} 列圆圈间距 ${gap} ≠ 面积差 ${need}`);
+        badCells.add(a * 4 + c); badCells.add(b * 4 + c);
+      }
+    }
+  }
+  const allRoomsOne = Object.keys(sizes).every(rid => (roomCnt[rid] || 0) === 1);
+  return { solved: allRoomsOne && issues.length === 0, issues, badCells, placedCount: set.size, totalRooms: Object.keys(sizes).length };
+}
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  placed = new Set(PUZZLES[idx].given);
+  if (typeof document !== "undefined") {
+    document.getElementById("btn0").classList.toggle("active", idx === 0);
+    document.getElementById("btn1").classList.toggle("active", idx === 1);
+    render();
+  }
+}
+
+function resetBoard() { loadPuzzle(curIdx); }
+
+function giveHint() {
+  const pz = PUZZLES[curIdx];
+  const next = pz.solution.find(i => !placed.has(i));
+  if (next !== undefined) { placed.add(next); render(); }
+}
+
+function showSolution() {
+  placed = new Set(PUZZLES[curIdx].solution);
+  render();
+}
+
+function toggleCell(i) {
+  const pz = PUZZLES[curIdx];
+  if (pz.given.includes(i)) return;
+  if (placed.has(i)) placed.delete(i); else placed.add(i);
+  render();
+}
+
+function render() {
+  const pz = PUZZLES[curIdx];
+  const sizes = roomSizes(pz.rooms);
+  const ev = evaluateBoard(pz, placed);
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i / 4), c = i % 4, rid = pz.rooms[i];
+    const div = document.createElement("div");
+    div.className = "cell";
+    if (r > 0 && pz.rooms[(r - 1) * 4 + c] !== rid) div.classList.add("bt");
+    if (r < 3 && pz.rooms[(r + 1) * 4 + c] !== rid) div.classList.add("bb");
+    if (c > 0 && pz.rooms[r * 4 + c - 1] !== rid) div.classList.add("bl");
+    if (c < 3 && pz.rooms[r * 4 + c + 1] !== rid) div.classList.add("br");
+    if (pz.given.includes(i)) div.classList.add("given");
+    if (ev.badCells.has(i)) div.classList.add("err");
+    div.style.background = PALETTE[rid % PALETTE.length];
+    div.onclick = () => toggleCell(i);
+    const lbl = document.createElement("span");
+    lbl.className = "room-size";
+    lbl.textContent = sizes[rid];
+    div.appendChild(lbl);
+    if (placed.has(i)) {
+      const cir = document.createElement("div");
+      cir.className = "circle";
+      cir.textContent = sizes[rid];
+      div.appendChild(cir);
+    }
+    board.appendChild(div);
+  }
+  const st = document.getElementById("status");
+  if (ev.solved) {
+    st.className = "status win";
+    st.textContent = `✓ 通关！${pz.id} 满足全部房间唯一性与行列面积差距离约束。`;
+  } else if (ev.issues.length > 0) {
+    st.className = "status bad";
+    st.textContent = `冲突：${ev.issues.join("；")}`;
+  } else {
+    st.className = "status";
+    st.textContent = `进行中：已放置 ${ev.placedCount}/${ev.totalRooms} 个房间圆圈（蓝色为初始给定圆圈）。`;
+  }
+}
+
+if (typeof document !== "undefined") loadPuzzle(0);
+if (typeof module !== "undefined") module.exports = { PUZZLES, evaluateBoard };
+</script>
+</body>
+</html>
