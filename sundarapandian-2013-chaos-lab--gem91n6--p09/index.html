@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sundarapandian-Pehlivan (2012) 三维混沌系统相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#090d16; color:#e2e8f0; display:flex; justify-content:center; padding:20px; }
+  .app { max-width:920px; width:100%; background:#111827; border-radius:14px; padding:22px; border:1px solid #1f2937; }
+  h1 { margin:0 0 6px; font-size:1.35rem; }
+  .eq { color:#38bdf8; font-family:ui-monospace,monospace; font-size:.92rem; margin-bottom:14px; }
+  .controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:14px; }
+  label { font-size:.85rem; color:#94a3b8; display:flex; flex-direction:column; gap:4px; }
+  canvas { width:100%; height:440px; background:#030712; border-radius:10px; border:1px solid #1f2937; display:block; }
+  .metrics { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; font-family:ui-monospace,monospace; font-size:.9rem; color:#a7f3d0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Sundarapandian-Pehlivan (2012) 三维混沌系统实验室</h1>
+  <div class="eq">dx/dt = a(y - x),  dy/dt = bx - xz,  dz/dt = xy - cz  (RK4 + Benettin 最大 Lyapunov 指数)</div>
+  <div class="controls">
+    <label>a = <span id="va">10.0</span><input id="pa" type="range" min="5" max="18" step="0.5" value="10" oninput="recompute()"></label>
+    <label>b = <span id="vb">40.0</span><input id="pb" type="range" min="25" max="55" step="1" value="40" oninput="recompute()"></label>
+    <label>c = <span id="vc">2.5</span><input id="pc" type="range" min="1.5" max="4.5" step="0.1" value="2.5" oninput="recompute()"></label>
+    <label>旋转角 θ = <span id="vth">0.6</span><input id="pth" type="range" min="0" max="6.28" step="0.05" value="0.6" oninput="recompute()"></label>
+  </div>
+  <canvas id="cv" width="880" height="440"></canvas>
+  <div class="metrics" id="metrics">计算中...</div>
+</div>
+<script>
+function deriv(s, a, b, c) {
+  return [a*(s[1]-s[0]), b*s[0]-s[0]*s[2], s[0]*s[1]-c*s[2]];
+}
+function rk4(s, dt, a, b, c) {
+  const k1 = deriv(s, a, b, c);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a, b, c);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a, b, c);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a, b, c);
+  return [
+    s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+function simulate(a=10, b=40, c=2.5, dt=0.005, warm=2000, steps=6000) {
+  let s = [1, 1, 1];
+  for (let i = 0; i < warm; i++) s = rk4(s, dt, a, b, c);
+  const eps = 1e-7;
+  let sp = [s[0]+eps, s[1], s[2]];
+  let acc = 0, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    s = rk4(s, dt, a, b, c);
+    sp = rk4(sp, dt, a, b, c);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+    const ds = Math.max(d, 1e-15);
+    acc += Math.log(ds / eps);
+    sp = [s[0]+(sp[0]-s[0])*(eps/d), s[1]+(sp[1]-s[1])*(eps/d), s[2]+(sp[2]-s[2])*(eps/d)];
+    if (i % 2 === 0) pts.push(s);
+  }
+  return { lambda1: acc / (steps * dt), maxR, pts };
+}
+function recompute() {
+  if (typeof document === 'undefined') return;
+  const a = +document.getElementById('pa').value, b = +document.getElementById('pb').value;
+  const c = +document.getElementById('pc').value, th = +document.getElementById('pth').value;
+  document.getElementById('va').textContent = a.toFixed(1);
+  document.getElementById('vb').textContent = b.toFixed(1);
+  document.getElementById('vc').textContent = c.toFixed(1);
+  document.getElementById('vth').textContent = th.toFixed(2);
+  const res = simulate(a, b, c);
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const ct = Math.cos(th), st = Math.sin(th);
+  ctx.beginPath();
+  res.pts.forEach((p, idx) => {
+    const px = p[0]*ct - p[1]*st;
+    const py = p[2] - 35;
+    const sx = cv.width*0.5 + px*9.5;
+    const sy = cv.height*0.55 - py*5.2;
+    if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  });
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1; ctx.stroke();
+  document.getElementById('metrics').textContent = `λ₁ (Benettin) = ${res.lambda1.toFixed(5)} | max‖x‖ = ${res.maxR.toFixed(3)} | 状态 = ${res.lambda1 > 0.05 ? '混沌吸引子' : '非混沌/周期'}`;
+}
+if (typeof document !== 'undefined') recompute();
+</script>
+</body>
+</html>

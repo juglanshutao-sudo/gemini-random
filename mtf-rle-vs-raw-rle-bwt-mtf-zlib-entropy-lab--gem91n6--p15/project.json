@@ -1,0 +1,51 @@
+{
+  "slot": "P15",
+  "project_id": "mtf-rle-vs-raw-rle-bwt-mtf-zlib-entropy-lab--gem91n6--p15",
+  "batch_id": "20270101-gem-91n6",
+  "tag": "gem91n6",
+  "name": "BWT+MTF+RLE vs MTF+RLE / Raw RLE / LZ77-W255 跨语料无损压缩比对比实验",
+  "category": "D",
+  "category_name": "探索性算法与系统基准实验",
+  "summary": "12 种子配对 t 检验（df=11, 4 KB 语料块）：BWT+MTF+RLE 在结构化日志 (0.3089) 与英文短语 (0.2450) 上均显著优于纯 Python LZ77-W255 (0.4218 / 0.3399)、MTF+RLE 与 Raw RLE；但在高熵随机字节上因 4B 主索引头轻微膨胀至 1.0098（反劣于 Raw RLE 1.0078），官方结论：有条件成立。",
+  "purpose": "12 种子配对 t 检验（df=11, 4 KB 语料块）：BWT+MTF+RLE 在结构化日志 (0.3089) 与英文短语 (0.2450) 上均显著优于纯 Python LZ77-W255 (0.4218 / 0.3399)、MTF+RLE 与 Raw RLE；但在高熵随机字节上因 4B 主索引头轻微膨胀至 1.0098（反劣于 Raw RLE 1.0078），官方结论：有条件成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "M. Burrows & D. J. Wheeler, A Block-Sorting Lossless Data Compression Algorithm (DEC SRC TR-124, 1994)",
+      "url": "https://www.hpl.hp.com/techreports/Compaq-DEC/SRC-RR-124.pdf"
+    },
+    {
+      "title": "J. L. Bentley et al., A Locally Adaptive Data Compression Scheme (Move-To-Front, CACM 1986)",
+      "url": "https://dl.acm.org/doi/10.1145/5684.5688"
+    },
+    {
+      "title": "J. Ziv & A. Lempel, A Universal Algorithm for Sequential Data Compression (IEEE Trans. IT, 1977)",
+      "url": "https://ieeexplore.ieee.org/document/1055714"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成主题去重立项、真实参照调研与核心设计规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行源码、自测/求解器/多种子基准实验并产出初始图表与数据。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 3 名独立子智能体评审，逐行核查算法保真度、边界条件与实验严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据 3 名独立评审为 bwt_encode 增加空字节串守卫、为 lz77_dec 增加 dist==0/越界回指守卫、修复 paired_t 零方差负均值分支，并在 README 中明确说明滑动窗口对比基线为纯 Python LZ77-W255（而非 C 扩展 zlib）。"
+    }
+  ],
+  "updated_at": "2027-01-01T16:10:00+09:00"
+}

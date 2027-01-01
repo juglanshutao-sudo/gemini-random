@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hotaru Beam 4×4 萤光折线谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0b1120; color:#f1f5f9; display:flex; justify-content:center; padding:24px; }
+  .app { max-width:760px; width:100%; background:#1e293b; border-radius:14px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+  h1 { margin:0 0 8px; font-size:1.4rem; }
+  .sub { color:#94a3b8; font-size:.9rem; margin-bottom:16px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  button { background:#334155; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:600; }
+  button.active, button:hover { background:#f59e0b; color:#0f172a; border-color:#f59e0b; }
+  svg { display:block; margin:12px auto; background:#0f172a; border-radius:12px; border:1px solid #334155; }
+  .status { text-align:center; padding:10px; border-radius:8px; background:#0f172a; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Hotaru Beam 4×4 萤光折线谜题实验室</h1>
+  <div class="sub">每个带数字与箭头的圆点沿箭头方向射出一条萤光束，恰好折弯指定次数（90°）到达另一个圆点；所有光束中间格互不交叉且每个圆点恰接收一条光束。</div>
+  <div class="bar">
+    <button id="b1" class="active" onclick="selectPuzzle('HB-1')">关卡 HB-1 (唯一解 · 14/16格)</button>
+    <button id="b2" onclick="selectPuzzle('HB-2')">关卡 HB-2 (唯一解)</button>
+    <button onclick="clearPaths()">清空光束</button>
+    <button onclick="verifyPaths()">校验解</button>
+    <button onclick="showSolution()">显示唯一解</button>
+  </div>
+  <svg id="board" width="380" height="380" viewBox="0 0 380 380"></svg>
+  <div id="status" class="status">点击圆点开始绘制，依次点击相邻格延伸至目标圆点。</div>
+</div>
+<script>
+const ARROWS = {U:'↑', D:'↓', L:'←', R:'→'};
+const DIRS = {U:[-1,0], D:[1,0], L:[0,-1], R:[0,1]};
+const COLORS = ['#38bdf8','#f59e0b','#34d399','#f472b6'];
+const PUZZLES = {
+  'HB-1': {
+    circles: [[1,'R',1],[8,'U',1],[9,'D',2],[15,'L',2]],
+    solution: [[1,2,3,7,11,15],[8,4,0,1],[9,13,12,8],[15,14,10,9]]
+  },
+  'HB-2': {
+    circles: [[1,'R',0],[3,'D',1],[9,'L',2],[13,'U',0]],
+    solution: [[1,2,3],[3,7,11,15,14,13],[9,8,4,0,1],[13,9]]
+  }
+};
+let curKey = 'HB-1';
+let paths = [];
+let activeIdx = -1;
+
+function countTurns(path) {
+  let turns = 0;
+  for (let i = 2; i < path.length; i++) {
+    const r0 = Math.floor(path[i-2]/4), c0 = path[i-2]%4;
+    const r1 = Math.floor(path[i-1]/4), c1 = path[i-1]%4;
+    const r2 = Math.floor(path[i]/4), c2 = path[i]%4;
+    if ((r1-r0)!==(r2-r1) || (c1-c0)!==(c2-c1)) turns++;
+  }
+  return turns;
+}
+
+function validateHotaru(key, candPaths) {
+  const p = PUZZLES[key];
+  const cSet = new Set(p.circles.map(c => c[0]));
+  if (candPaths.length !== p.circles.length) return { ok:false, msg:'光束数量不足' };
+  const usedMid = new Set(), usedTgt = new Set();
+  for (let i = 0; i < p.circles.length; i++) {
+    const [start, dir, reqTurns] = p.circles[i];
+    const path = candPaths[i];
+    if (!path || path.length < 2 || path[0] !== start) return { ok:false, msg:`第 ${i+1} 条光束起点错误` };
+    const [dr0, dc0] = DIRS[dir];
+    const r0 = Math.floor(start/4), c0 = start%4;
+    const r1 = Math.floor(path[1]/4), c1 = path[1]%4;
+    if (r1-r0 !== dr0 || c1-c0 !== dc0) return { ok:false, msg:`第 ${i+1} 条光束初始方向不符` };
+    const tgt = path[path.length-1];
+    if (!cSet.has(tgt) || tgt === start || usedTgt.has(tgt)) return { ok:false, msg:`第 ${i+1} 条光束终点无效或重复` };
+    usedTgt.add(tgt);
+    for (let k = 1; k < path.length - 1; k++) {
+      const m = path[k];
+      if (cSet.has(m) || usedMid.has(m)) return { ok:false, msg:`第 ${i+1} 条光束中间格冲突` };
+      usedMid.add(m);
+    }
+    if (countTurns(path) !== reqTurns) return { ok:false, msg:`第 ${i+1} 条光束折弯次数不等于 ${reqTurns}` };
+  }
+  return { ok:true, msg:'校验通过！满足所有 Hotaru Beam 折弯与不交叉唯一解约束。' };
+}
+
+function cellXY(idx) { return [45 + (idx%4)*95, 45 + Math.floor(idx/4)*95]; }
+
+function render() {
+  const svg = document.getElementById('board');
+  if (!svg) return;
+  const p = PUZZLES[curKey];
+  let html = '';
+  for (let i = 0; i < 16; i++) {
+    const [x, y] = cellXY(i);
+    html += `<rect x="${x-42}" y="${y-42}" width="84" height="84" rx="10" fill="#1e293b" stroke="#334155" stroke-width="2" onclick="clickCell(${i})" style="cursor:pointer"/>`;
+  }
+  paths.forEach((path, pi) => {
+    if (!path || path.length < 2) return;
+    const pts = path.map(idx => cellXY(idx).join(',')).join(' ');
+    html += `<polyline points="${pts}" fill="none" stroke="${COLORS[pi%4]}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>`;
+  });
+  p.circles.forEach(([idx, dir, turns], ci) => {
+    const [x, y] = cellXY(idx);
+    const stroke = activeIdx===ci ? '#ffffff' : COLORS[ci%4];
+    html += `<g onclick="clickCell(${idx})" style="cursor:pointer">
+      <circle cx="${x}" cy="${y}" r="26" fill="#0f172a" stroke="${stroke}" stroke-width="4"/>
+      <text x="${x}" y="${y+2}" fill="#f8fafc" font-size="18" font-weight="700" text-anchor="middle">${turns}${ARROWS[dir]}</text>
+    </g>`;
+  });
+  svg.innerHTML = html;
+}
+
+function clickCell(idx) {
+  const p = PUZZLES[curKey];
+  const ci = p.circles.findIndex(c => c[0] === idx);
+  if (activeIdx === -1) {
+    if (ci !== -1) { activeIdx = ci; paths[ci] = [idx]; render(); }
+    return;
+  }
+  const cur = paths[activeIdx];
+  const last = cur[cur.length-1];
+  const manh = Math.abs(Math.floor(idx/4)-Math.floor(last/4)) + Math.abs((idx%4)-(last%4));
+  if (manh === 1 && !cur.includes(idx)) {
+    cur.push(idx);
+    if (ci !== -1 && ci !== activeIdx) activeIdx = -1;
+    render();
+  } else if (ci !== -1) {
+    activeIdx = ci; paths[ci] = [idx]; render();
+  }
+}
+
+function selectPuzzle(k) {
+  curKey = k; paths = [[],[],[],[]]; activeIdx = -1;
+  if (typeof document !== 'undefined') {
+    document.getElementById('b1').className = k==='HB-1'?'active':'';
+    document.getElementById('b2').className = k==='HB-2'?'active':'';
+    document.getElementById('status').textContent = `已加载 ${k}。`;
+    render();
+  }
+}
+function clearPaths() { paths = [[],[],[],[]]; activeIdx = -1; render(); }
+function verifyPaths() { document.getElementById('status').textContent = validateHotaru(curKey, paths).msg; }
+function showSolution() { paths = PUZZLES[curKey].solution.map(a => [...a]); activeIdx = -1; render(); verifyPaths(); }
+if (typeof document !== 'undefined') selectPuzzle('HB-1');
+</script>
+</body>
+</html>
