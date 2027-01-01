@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1584 / 1584，探索 396，真实需求 496）
+## 作品总览（已完成 1600 / 1600，探索 400，真实需求 501）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1579,6 +1579,22 @@
 | P14 | `Hodgkin-Huxley (1952) 枪乌贼巨轴突动作电位门控动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `hodgkin-huxley-1952-action-potential-lab--gem98v4--p14/` |
 | P15 | `k-means++ vs Forgy Random vs Farthest-First vs Uniform Range 12 种子聚类初始化对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `kmeans-pp-vs-random-forgy-farthest-init-lab--gem98v4--p15/` |
 | P16 | `LWW-Element-Set (Last-Write-Wins) 无冲突复制数据类型状态引擎` | E (工程数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `lww-element-set-crdt-engine--gem98v4--p16/` |
+| P01 | `Seiffert 球面螺线（Jacobi 椭圆函数 AGM/Landen）3D 交互解析工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `seiffert-spherical-spiral-studio--gem100x6--p01/` |
+| P02 | `Theodorus 平方根螺线解析延拓与渐近常数交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `theodorus-spiral-analytic-studio--gem100x6--p02/` |
+| P03 | `Look-Air 4×4 方块视线逻辑谜题交互求解与唯一性验证室` | B (组合逻辑谜题与求解器) | 常规 | V3 | 已完成 | 1 | `look-air-4x4-square-sight-puzzle-lab--gem100x6--p03/` |
+| P04 | `Simple Gako 4×4 行列计数逻辑谜题交互求解实验室` | B (组合逻辑谜题与求解器) | 常规 | V3 | 已完成 | 1 | `simplegako-4x4-line-count-puzzle-lab--gem100x6--p04/` |
+| P05 | `Atuin Shell History Sync Server (server.toml/.env) 离线安全配置审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `atuin-toml-shell-sync-sec-auditor--gem100x6--p05/` |
+| P06 | `GoatCounter 自托管统计服务 (systemd/.env) 离线安全配置审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `goatcounter-analytics-sec-auditor--gem100x6--p06/` |
+| P07 | `FreeScout 自托管客服工单系统 (.env) 离线安全配置审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `freescout-env-helpdesk-sec-auditor--gem100x6--p07/` |
+| P08 | `RFC 9440 Client-Cert / Client-Cert-Chain mTLS 头部离线解析与安全调试器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `rfc9440-client-cert-mtls-header-debugger--gem100x6--p08/` |
+| P09 | `Rössler Prototype-4 三维混沌吸引子与 Benettin 最大 Lyapunov 指数实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `rossler-prototype4-chaos-lab--gem100x6--p09/` |
+| P10 | `Lychee 自托管相册系统 (.env) 离线安全配置审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `lychee-env-photo-gallery-sec-auditor--gem100x6--p10/` |
+| P11 | `Patience Sort vs Natural Timsort / Mergesort / Quicksort 12 种子比较开销探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `patiencesort-vs-timsort-mergesort-quicksort-lab--gem100x6--p11/` |
+| P12 | `A* vs Dijkstra / Greedy Best-First / Bidirectional BFS 40×40 网格寻路 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `astar-vs-dijkstra-greedy-bibfs-grid-lab--gem100x6--p12/` |
+| P13 | `Rendezvous (HRW) vs Modulo / Consistent Hash Ring / Jump Hash 12 种子重分布探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `rendezvous-hrw-vs-modulo-ring-jump-hash-lab--gem100x6--p13/` |
+| P14 | `Pham-Jafari 无平衡点隐藏吸引子混沌系统 3D 交互实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `pham-jafari-hidden-attractor-chaos-lab--gem100x6--p14/` |
+| P15 | `Boyer-Moore 多数投票 (1-Pass / 2-Pass) vs HashCount / SortMedian / RandSample 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `boyer-moore-majority-vs-sort-hash-select-lab--gem100x6--p15/` |
+| P16 | `Tarjan 迭代式无向图桥、割点与点双连通分量 O(V+E) 引擎` | B (图论算法与离散结构引擎) | 常规 | V3 | 已完成 | 1 | `tarjan-bridge-articulation-graph-engine--gem100x6--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

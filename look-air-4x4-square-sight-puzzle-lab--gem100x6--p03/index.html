@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Look-Air 4x4 Square-Sight Puzzle Lab (gem100x6-p03)</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:920px; margin:0 auto; display:grid; grid-template-columns:1fr 320px; gap:20px; }
+  @media (max-width:780px){ .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--card); border-radius:12px; padding:18px; border:1px solid #334155; }
+  h1 { margin:0 0 6px; font-size:20px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:14px; }
+  .board { display:grid; grid-template-columns:repeat(4,76px); gap:6px; justify-content:center; margin:16px 0; }
+  .cell { width:76px; height:76px; border-radius:10px; border:2px solid #475569; background:#0f172a; color:#f8fafc;
+          font-size:24px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none; transition:.12s; }
+  .cell.shaded { background:#38bdf8; color:#0f172a; border-color:#7dd3fc; }
+  .cell.bad { border-color:var(--bad); box-shadow:0 0 0 2px rgba(239,68,68,.4); }
+  .cell.ok { border-color:var(--ok); }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  button, select { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#475569; }
+  .status { padding:10px 12px; border-radius:8px; background:#0f172a; font-size:13px; line-height:1.5; border:1px solid #334155; }
+  .rules li { margin:6px 0; font-size:13px; color:#cbd5e1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Look-Air 4×4 方阵视界谜题实验室</h1>
+    <div class="sub">规则（Nikoli Look-Air）：涂黑格组成互不相邻的实心正方形块；同行或同列正交直视的两块正方形不能同尺寸；数字格表示其自身与四邻（共最多5格）中的涂黑格总数。</div>
+    <div class="bar">
+      <select id="presetSel">
+        <option value="0">谜题 LA-1（5线索 · 唯一解）</option>
+        <option value="1">谜题 LA-2（5线索 · 唯一解）</option>
+      </select>
+      <button id="btnClear">清空涂黑</button>
+      <button id="btnSolve">穷举求解 (2¹⁶)</button>
+      <button id="btnVerify">校验规则</button>
+    </div>
+    <div class="board" id="board"></div>
+    <div class="status" id="status">点击格子切换涂黑/留白，实时校验 Look-Air 三大约束。</div>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:16px;">约束诊断</h2>
+    <ul class="rules" id="diag">
+      <li>1. 每个涂黑连通块必须是 k×k 实心正方形。</li>
+      <li>2. 任意两块正方形不能共享正交边（已由连通块定义隐含），且在同水平或同垂直直线上彼此“看到”（中间无其他涂黑块阻挡）时，尺寸 k 必须不同。</li>
+      <li>3. 每个数字格的中心+上下左右涂黑格数等于该数字。</li>
+    </ul>
+    <div class="status" id="solverInfo" style="margin-top:12px;">内置 2¹⁶ 全空间精确验证器已就绪。</div>
+  </div>
+</div>
+<script>
+const N = 4;
+const PUZZLES = [
+  {
+    name: "LA-1",
+    clues: { 0: 1, 1: 2, 4: 1, 13: 1, 14: 0 },
+    solution: [0, 2, 3, 6, 7, 9]
+  },
+  {
+    name: "LA-2",
+    clues: { 1: 1, 5: 3, 8: 2, 14: 0, 15: 0 },
+    solution: [2, 3, 4, 6, 7, 9]
+  }
+];
+
+function checkLookAirMask(mask, clues) {
+  const g = Array.from({ length: N }, (_, r) =>
+    Array.from({ length: N }, (_, c) => (mask >> (r * N + c)) & 1)
+  );
+  // 1. Check clue counts (self + 4 orthogonal neighbors)
+  for (const k of Object.keys(clues)) {
+    const idx = Number(k), r = idx >> 2, c = idx & 3;
+    let cnt = g[r][c];
+    if (r > 0) cnt += g[r - 1][c];
+    if (r < N - 1) cnt += g[r + 1][c];
+    if (c > 0) cnt += g[r][c - 1];
+    if (c < N - 1) cnt += g[r][c + 1];
+    if (cnt !== clues[k]) return { ok: false, reason: `线索格 (${r},${c}) 需要 ${clues[k]} 个涂黑格，当前 ${cnt}` };
+  }
+  // 2. Connected components must be solid k x k squares
+  const compId = Array.from({ length: N }, () => Array(N).fill(-1));
+  const compSize = [];
+  let cid = 0;
+  for (let r = 0; r < N; r++) {
+    for (let c = 0; c < N; c++) {
+      if (g[r][c] === 1 && compId[r][c] === -1) {
+        const q = [[r, c]];
+        compId[r][c] = cid;
+        let minR = r, maxR = r, minC = c, maxC = c, cells = 0;
+        while (q.length) {
+          const [cr, cc] = q.shift();
+          cells++;
+          if (cr < minR) minR = cr;
+          if (cr > maxR) maxR = cr;
+          if (cc < minC) minC = cc;
+          if (cc > maxC) maxC = cc;
+          for (const [dr, dc] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+            const nr = cr + dr, nc = cc + dc;
+            if (nr >= 0 && nr < N && nc >= 0 && nc < N && g[nr][nc] === 1 && compId[nr][nc] === -1) {
+              compId[nr][nc] = cid;
+              q.push([nr, nc]);
+            }
+          }
+        }
+        const h = maxR - minR + 1, w = maxC - minC + 1;
+        if (h !== w || cells !== h * w) {
+          return { ok: false, reason: `连通块 #${cid + 1} (${h}×${w}, ${cells}格) 不是实心正方形` };
+        }
+        compSize.push(h);
+        cid++;
+      }
+    }
+  }
+  // 3. Sight-line constraint: two visible squares along a row or column cannot have same size
+  for (let r = 0; r < N; r++) {
+    let prev = -1;
+    for (let c = 0; c < N; c++) {
+      const id = compId[r][c];
+      if (id !== -1) {
+        if (prev !== -1 && prev !== id && compSize[prev] === compSize[id]) {
+          return { ok: false, reason: `第 ${r} 行两块尺寸为 ${compSize[id]} 的正方形彼此直视` };
+        }
+        prev = id;
+      }
+    }
+  }
+  for (let c = 0; c < N; c++) {
+    let prev = -1;
+    for (let r = 0; r < N; r++) {
+      const id = compId[r][c];
+      if (id !== -1) {
+        if (prev !== -1 && prev !== id && compSize[prev] === compSize[id]) {
+          return { ok: false, reason: `第 ${c} 列两块尺寸为 ${compSize[id]} 的正方形彼此直视` };
+        }
+        prev = id;
+      }
+    }
+  }
+  return { ok: true, squares: compSize.length, reason: `合法解！共 ${compSize.length} 个实心正方形块，所有线索与视界约束均满足。` };
+}
+
+function solveLookAirExact(clues) {
+  const sols = [];
+  for (let mask = 0; mask < (1 << 16); mask++) {
+    if (checkLookAirMask(mask, clues).ok) sols.push(mask);
+  }
+  return sols;
+}
+
+if (typeof document !== "undefined") {
+  let curIdx = 0;
+  let mask = 0;
+  const boardEl = document.getElementById("board");
+  const statusEl = document.getElementById("status");
+  const solverEl = document.getElementById("solverInfo");
+  const selEl = document.getElementById("presetSel");
+
+  function render() {
+    const p = PUZZLES[curIdx];
+    boardEl.innerHTML = "";
+    const chk = checkLookAirMask(mask, p.clues);
+    for (let i = 0; i < 16; i++) {
+      const div = document.createElement("div");
+      div.className = "cell" + (((mask >> i) & 1) ? " shaded" : "") + (chk.ok ? " ok" : "");
+      div.textContent = Object.prototype.hasOwnProperty.call(p.clues, i) ? String(p.clues[i]) : "";
+      div.onclick = () => { mask ^= (1 << i); render(); };
+      boardEl.appendChild(div);
+    }
+    statusEl.textContent = chk.reason;
+  }
+
+  selEl.onchange = () => { curIdx = Number(selEl.value); mask = 0; render(); };
+  document.getElementById("btnClear").onclick = () => { mask = 0; render(); };
+  document.getElementById("btnVerify").onclick = render;
+  document.getElementById("btnSolve").onclick = () => {
+    const sols = solveLookAirExact(PUZZLES[curIdx].clues);
+    if (sols.length) { mask = sols[0]; render(); }
+    solverEl.textContent = `2¹⁶ 穷举完成：共找到 ${sols.length} 个解（唯一性=${sols.length === 1 ? "PASS" : "FAIL"}）。`;
+  };
+  render();
+}
+if (typeof module !== "undefined") {
+  module.exports = { PUZZLES, checkLookAirMask, solveLookAirExact };
+}
+</script>
+</body>
+</html>

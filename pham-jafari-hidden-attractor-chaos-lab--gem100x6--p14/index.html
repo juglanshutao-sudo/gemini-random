@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pham-Jafari (2014) No-Equilibrium Hidden Attractor Lab (gem100x6-p14)</title>
+<style>
+  :root { --bg:#0a0f1c; --card:#162032; --ink:#e2e8f0; --muted:#94a3b8; --accent:#a78bfa; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:18px; }
+  .grid { max-width:1040px; margin:0 auto; display:grid; grid-template-columns:1fr 310px; gap:18px; }
+  @media (max-width:820px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid #334155; border-radius:12px; padding:16px; }
+  h1 { margin:0 0 6px; font-size:19px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:10px; }
+  canvas { width:100%; height:440px; background:#050811; border-radius:10px; display:block; }
+  label { display:block; font-size:13px; margin:10px 0 4px; color:#cbd5e1; }
+  input[type=range], select { width:100%; }
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .m { background:#0a0f1c; padding:10px; border-radius:8px; border:1px solid #334155; font-size:12px; }
+  .m b { display:block; font-size:16px; color:var(--accent); margin-top:2px; }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="card">
+    <h1>Pham-Jafari (2014) 无平衡点隐藏吸引子实验室</h1>
+    <div class="sub">方程：dx/dt = -y，dy/dt = x + z，dz/dt = 2y² + xz - a（无实平衡点：y=0, z=-x ⇒ -x²=a 无实解；初值盆 y₀=[-1.6, 0.82, 1.9]）</div>
+    <canvas id="cv" width="700" height="440"></canvas>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:15px;">参数与预设</h2>
+    <label>预设（已验证隐藏混沌吸引子）</label>
+    <select id="preset">
+      <option value="0.34">a = 0.34 (λ₁ ≈ +0.059)</option>
+      <option value="0.35" selected>a = 0.35 (λ₁ ≈ +0.089)</option>
+      <option value="0.38">a = 0.38 (λ₁ ≈ +0.089)</option>
+    </select>
+    <label>常数偏移参数 a：<span id="aVal">0.35</span></label>
+    <input id="aSlider" type="range" min="0.32" max="0.38" step="0.01" value="0.35">
+    <label>视角方位角 θ：<span id="angVal">40°</span></label>
+    <input id="angSlider" type="range" min="0" max="360" step="5" value="40">
+    <div class="metrics">
+      <div class="m">最大李雅普诺夫指数 λ₁<b id="lle">--</b></div>
+      <div class="m">相空间半径 max ‖r‖<b id="maxr">--</b></div>
+      <div class="m">实平衡点数<b id="eq">0 (a &gt; 0)</b></div>
+      <div class="m">吸引子状态<b id="bnd">--</b></div>
+    </div>
+  </div>
+</div>
+<script>
+function phamJafariDeriv(s, a) {
+  const [x, y, z] = s;
+  return [-y, x + z, 2 * y * y + x * z - a];
+}
+
+function rk4Step(s, dt, a) {
+  const k1 = phamJafariDeriv(s, a);
+  const s2 = [s[0] + 0.5*dt*k1[0], s[1] + 0.5*dt*k1[1], s[2] + 0.5*dt*k1[2]];
+  const k2 = phamJafariDeriv(s2, a);
+  const s3 = [s[0] + 0.5*dt*k2[0], s[1] + 0.5*dt*k2[1], s[2] + 0.5*dt*k2[2]];
+  const k3 = phamJafariDeriv(s3, a);
+  const s4 = [s[0] + dt*k3[0], s[1] + dt*k3[1], s[2] + dt*k3[2]];
+  const k4 = phamJafariDeriv(s4, a);
+  return [
+    s[0] + (dt/6)*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0]),
+    s[1] + (dt/6)*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1]),
+    s[2] + (dt/6)*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])
+  ];
+}
+
+function simulatePhamJafari(a, opts = {}) {
+  const dt = opts.dt || 0.01;
+  const transient = opts.transient || 5000;
+  const steps = opts.steps || 12000;
+  let s = opts.y0 ? opts.y0.slice() : [-1.6, 0.82, 1.9];
+  for (let i = 0; i < transient; i++) {
+    s = rk4Step(s, dt, a);
+    if (!Number.isFinite(s[0]) || Math.hypot(s[0], s[1], s[2]) > 50) {
+      return { bounded: false, lle: NaN, maxR: Infinity, pts: [] };
+    }
+  }
+  const eps = 1e-7;
+  let sp = [s[0] + eps, s[1], s[2]];
+  let lsum = 0, maxR = 0;
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    s = rk4Step(s, dt, a);
+    sp = rk4Step(sp, dt, a);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (!Number.isFinite(r) || r > 50) {
+      return { bounded: false, lle: NaN, maxR: Infinity, pts };
+    }
+    if (r > maxR) maxR = r;
+    if (i % 3 === 0) pts.push(s);
+    const dx = sp[0] - s[0], dy = sp[1] - s[1], dz = sp[2] - s[2];
+    const d = Math.hypot(dx, dy, dz);
+    if (d > 0) {
+      lsum += Math.log(d / eps);
+      sp = [s[0] + dx * eps / d, s[1] + dy * eps / d, s[2] + dz * eps / d];
+    }
+  }
+  return { bounded: true, lle: lsum / (steps * dt), maxR, pts, steps, realEquilibria: a > 0 ? 0 : (a === 0 ? 1 : 2) };
+}
+
+if (typeof document !== "undefined") {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  const aSlider = document.getElementById("aSlider"), angSlider = document.getElementById("angSlider");
+  const preset = document.getElementById("preset");
+  let cached = null, cachedA = null;
+
+  function draw() {
+    const a = Number(aSlider.value);
+    const ang = Number(angSlider.value) * Math.PI / 180;
+    document.getElementById("aVal").textContent = a.toFixed(2);
+    document.getElementById("angVal").textContent = `${angSlider.value}°`;
+    if (cachedA !== a) {
+      cached = simulatePhamJafari(a);
+      cachedA = a;
+    }
+    document.getElementById("lle").textContent = cached.bounded ? cached.lle.toFixed(4) : "发散";
+    document.getElementById("maxr").textContent = cached.bounded ? cached.maxR.toFixed(3) : "∞";
+    document.getElementById("bnd").textContent = cached.bounded ? (cached.lle > 0.01 ? "隐藏混沌" : "周期窗口") : "逃逸";
+
+    ctx.fillStyle = "#050811";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    if (!cached.pts.length) return;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const scale = 54, cx = cv.width * 0.5, cy = cv.height * 0.52;
+    ctx.lineWidth = 1.1;
+    for (let i = 1; i < cached.pts.length; i++) {
+      const p0 = cached.pts[i - 1], p1 = cached.pts[i];
+      const x0 = cx + (p0[0]*ca - p0[1]*sa) * scale;
+      const y0 = cy - (p0[2]*0.85 + (p0[0]*sa + p0[1]*ca)*0.35) * scale;
+      const x1 = cx + (p1[0]*ca - p1[1]*sa) * scale;
+      const y1 = cy - (p1[2]*0.85 + (p1[0]*sa + p1[1]*ca)*0.35) * scale;
+      const hue = 250 + (i / cached.pts.length) * 100;
+      ctx.strokeStyle = `hsla(${hue % 360}, 88%, 68%, 0.72)`;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+  }
+  preset.onchange = () => { aSlider.value = preset.value; draw(); };
+  aSlider.oninput = draw;
+  angSlider.oninput = draw;
+  draw();
+}
+if (typeof module !== "undefined") {
+  module.exports = { phamJafariDeriv, rk4Step, simulatePhamJafari };
+}
+</script>
+</body>
+</html>

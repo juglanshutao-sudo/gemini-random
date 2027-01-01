@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Spiral of Theodorus 西奥多罗斯平方根螺旋与解析渐近工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Spiral of Theodorus 西奥多罗斯平方根螺旋与渐近工作室</h1>
+<div class="sub">直角三角形链 r_n = √n, θ_n = Σ arctan(1/√k), 渐近展开 θ_n = 2√n + K_T + O(n⁻¹/²), K_T ≈ −2.1577829967</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setN(17)">经典首圈 N=17</button>
+      <button onclick="setN(50)">多圈 N=50</button>
+      <button onclick="setN(120)">渐近 N=120</button>
+    </div>
+    <div><label>直角三角形数 N <span id="vn">17</span></label><input id="sn" type="range" min="3" max="150" step="1" value="17"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const K_THEODORUS = -2.157782996659446;
+
+function buildTheodorus(N) {
+  const pts = [{ n: 1, x: 1, y: 0, r: 1, theta: 0 }];
+  let x = 1, y = 0, theta = 0;
+  let maxHypErr = 0;
+  for (let k = 1; k < N; k++) {
+    const r = Math.hypot(x, y);
+    // Unit perpendicular step (-y/r, x/r)
+    const nx = x - y / r;
+    const ny = y + x / r;
+    const nr = Math.hypot(nx, ny);
+    maxHypErr = Math.max(maxHypErr, Math.abs(nr - Math.sqrt(k + 1)));
+    theta += Math.atan(1.0 / Math.sqrt(k));
+    x = nx; y = ny;
+    pts.push({ n: k + 1, x, y, r: nr, theta });
+  }
+  const last = pts[pts.length - 1];
+  const asympTheta = 2.0 * Math.sqrt(N) + K_THEODORUS;
+  const asympErr = Math.abs(last.theta - asympTheta);
+  const totalArea = pts.slice(0, -1).reduce((acc, p) => acc + 0.5 * Math.sqrt(p.n), 0);
+  return { pts, maxHypErr, lastTheta: last.theta, asympTheta, asympErr, totalArea };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sn = document.getElementById("sn"), vn = document.getElementById("vn"), met = document.getElementById("met");
+function setN(n) { sn.value = n; draw(); }
+
+function draw() {
+  const N = parseInt(sn.value, 10);
+  vn.textContent = N;
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  const res = buildTheodorus(N);
+  const maxR = Math.sqrt(N) + 0.6;
+  const scale = (Math.min(W, H) * 0.44) / maxR;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  for (let i = 0; i < res.pts.length - 1; i++) {
+    const a = res.pts[i], b = res.pts[i + 1];
+    const [ax, ay] = toPx(a.x, a.y), [bx, by] = toPx(b.x, b.y);
+    ctx.fillStyle = `hsla(${(i * 21) % 360}, 70%, 55%, 0.24)`;
+    ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ax, ay); ctx.lineTo(bx, by); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  res.pts.forEach((p, idx) => {
+    const [px, py] = toPx(p.x, p.y);
+    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  met.textContent =
+    `顶点总数 N = ${N} (外径 √N = ${Math.sqrt(N).toFixed(4)})
+` +
+    `最大斜边残差 |r_k-√k|: ${res.maxHypErr.toExponential(2)}
+` +
+    `精确累积角 θ_N: ${res.lastTheta.toFixed(6)} rad
+` +
+    `渐近式 2√N+K_T: ${res.asympTheta.toFixed(6)} rad
+` +
+    `渐近误差 |Δθ|: ${res.asympErr.toExponential(2)}
+` +
+    `总三角面积 Σ½√k: ${res.totalArea.toFixed(4)}`;
+}
+sn.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>
