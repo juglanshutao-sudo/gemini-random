@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import json
+import platform
 import random
 import statistics
 import time
@@ -30,12 +32,16 @@ REPEATS = 9
 TARGET_CPU_S = 0.015
 
 
-def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
+def _measure_ms(fn: Callable[[], int]) -> dict[str, float | int]:
     fn()
-    t0 = time.process_time()
-    fn()
-    dt = max(time.process_time() - t0, 1e-9)
-    loops = max(1, min(300, int(TARGET_CPU_S / dt)))
+    gc.collect()
+    cal: list[float] = []
+    for _ in range(3):
+        t0 = time.process_time()
+        fn()
+        cal.append(max(time.process_time() - t0, 1e-9))
+    dt = statistics.median(cal)
+    loops = max(1, min(50000, int(TARGET_CPU_S / dt)))
     samples: list[float] = []
     for _ in range(REPEATS):
         s0 = time.process_time()
@@ -51,6 +57,7 @@ def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
         "q1_ms": q1,
         "q3_ms": q3,
         "iqr_ms": q3 - q1,
+        "loops": loops,
     }
 
 
@@ -89,6 +96,7 @@ def run_benchmark() -> dict:
     payload = {
         "benchmark": "lis-algorithm-scaling-lab",
         "timer": "time.process_time",
+        "python_version": platform.python_version(),
         "sizes": SIZES,
         "dp_cap": DP_CAP,
         "repeats": REPEATS,
@@ -102,10 +110,10 @@ def run_benchmark() -> dict:
 
 def _plot(payload: dict) -> None:
     styles = {
-        "Quadratic DP O(n^2)": ("#CC79A7", "D", ":"),
-        "Patience Binary": ("#0072B2", "o", "-"),
-        "Fenwick BIT": ("#009E73", "^", "-."),
-        "Segment Tree": ("#E69F00", "s", "--"),
+        "Quadratic DP O(n^2)": ("#CC79A7", "D", ":", r"Quadratic DP $O(n^2)$"),
+        "Patience Binary": ("#0072B2", "o", "-", "Patience Binary"),
+        "Fenwick BIT": ("#009E73", "^", "-.", "Fenwick BIT"),
+        "Segment Tree": ("#E69F00", "s", "--", "Segment Tree"),
     }
     titles = [
         ("uniform_random", "Uniform Random Sequences"),
@@ -115,13 +123,13 @@ def _plot(payload: dict) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.9), sharey=True)
     for ax, (key, title) in zip(axes, titles):
         rows = payload["regimes"][key]
-        for alg, (color, marker, ls) in styles.items():
+        for alg, (color, marker, ls, label) in styles.items():
             pts = [(r["n"], r["algorithms"][alg]) for r in rows if alg in r["algorithms"]]
             vx = [p[0] for p in pts]
             med = [p[1]["median_ms"] for p in pts]
             q1 = [p[1]["q1_ms"] for p in pts]
             q3 = [p[1]["q3_ms"] for p in pts]
-            ax.plot(vx, med, label=alg, color=color, marker=marker, linestyle=ls, linewidth=2.0, markersize=6,
+            ax.plot(vx, med, label=label, color=color, marker=marker, linestyle=ls, linewidth=2.0, markersize=6,
                     markerfacecolor="white" if marker == "s" else color)
             ax.fill_between(vx, q1, q3, color=color, alpha=0.18)
         ax.set_xscale("log", base=2)
@@ -131,7 +139,7 @@ def _plot(payload: dict) -> None:
         ax.set_xlabel("Sequence Length ($n$)")
         ax.set_title(title, fontweight="bold")
         ax.grid(True, which="major", linestyle=":", alpha=0.45)
-        ax.text(0.04, 0.92, f"Capped: DP <= {DP_CAP}", transform=ax.transAxes,
+        ax.text(0.04, 0.92, rf"Capped: DP $\leq$ {DP_CAP}", transform=ax.transAxes,
                 fontsize=8.5, color="#445", bbox=dict(boxstyle="round,pad=0.25", fc="#f4f6f9", ec="#cbd5e1"))
     axes[0].set_ylabel("Median CPU Time (ms, log)")
     handles, labels = axes[0].get_legend_handles_labels()
@@ -149,4 +157,4 @@ if __name__ == "__main__":
         last = rows[-1]
         print(f"=== {reg} (n={last['n']}) ===")
         for alg, st in last["algorithms"].items():
-            print(f"  {alg:22s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f})")
+            print(f"  {alg:22s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f}, loops={st['loops']})")

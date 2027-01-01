@@ -44,3 +44,25 @@ class TestAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestZitadelV2Regressions(unittest.TestCase):
+    def test_two_part_tag_and_sarif_cve(self) -> None:
+        import tempfile
+        from src.engine import to_sarif
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  zitadel:\n"
+                "    image: ghcr.io/zitadel/zitadel:v4.21\n"
+                "  sidecar:\n"
+                "    image: busybox:1.36.1\n"
+            )
+            findings = audit_directory(p)
+            ids = {f.rule_id for f in findings}
+            self.assertIn("ZITADEL-IMG-UNPINNED", ids)
+            self.assertIn("ZITADEL-CVE-2026-155592", ids)
+            sarif = to_sarif("zitadel-auditor", findings)
+            rules_by_id = {r["id"]: r for r in sarif["runs"][0]["tool"]["driver"]["rules"]}
+            self.assertEqual(rules_by_id["ZITADEL-CVE-2026-155592"]["properties"]["cve"], "CVE-2026-155592")

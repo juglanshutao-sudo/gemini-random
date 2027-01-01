@@ -191,18 +191,22 @@ class ScapegoatTree(Generic[K, V]):
         return out
 
     def verify_invariants(self) -> None:
-        """Explicit ValueError checks (safe under python3 -O)."""
+        """Explicit ValueError checks including Scapegoat height bound (safe under python3 -O)."""
         keys: List[K] = []
+        max_depth = 0
 
-        def dfs(node: Optional[_Node[K, V]]) -> int:
+        def dfs(node: Optional[_Node[K, V]], depth: int) -> int:
+            nonlocal max_depth
             if node is None:
                 return 0
-            lsz = dfs(node.left)
+            if depth > max_depth:
+                max_depth = depth
+            lsz = dfs(node.left, depth + 1)
             keys.append(node.key)
-            rsz = dfs(node.right)
+            rsz = dfs(node.right, depth + 1)
             return 1 + lsz + rsz
 
-        actual_size = dfs(self._root)
+        actual_size = dfs(self._root, 0)
         if actual_size != self._size:
             raise ValueError(f"Size mismatch: actual={actual_size}, tracked={self._size}")
         for i in range(1, len(keys)):
@@ -210,3 +214,5 @@ class ScapegoatTree(Generic[K, V]):
                 raise ValueError("BST ordering violated")
         if self._size > 0 and self._size < self.alpha * self._max_size - 1e-9:
             raise ValueError("Lazy-deletion rebuild threshold violated")
+        if self._size > 0 and max_depth > math.floor(self._h_alpha(self._max_size)) + 1:
+            raise ValueError(f"Scapegoat height bound violated: max_depth={max_depth}, bound={math.floor(self._h_alpha(self._max_size)) + 1}")

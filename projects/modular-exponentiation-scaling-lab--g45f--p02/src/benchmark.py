@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import json
+import platform
 import random
 import statistics
 import time
@@ -29,12 +31,16 @@ REPEATS = 9
 TARGET_CPU_S = 0.015
 
 
-def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
+def _measure_ms(fn: Callable[[], int]) -> dict[str, float | int]:
     fn()
-    t0 = time.process_time()
-    fn()
-    dt = max(time.process_time() - t0, 1e-9)
-    loops = max(1, min(400, int(TARGET_CPU_S / dt)))
+    gc.collect()
+    cal: list[float] = []
+    for _ in range(3):
+        t0 = time.process_time()
+        fn()
+        cal.append(max(time.process_time() - t0, 1e-9))
+    dt = statistics.median(cal)
+    loops = max(1, min(50000, int(TARGET_CPU_S / dt)))
     samples: list[float] = []
     for _ in range(REPEATS):
         s0 = time.process_time()
@@ -50,6 +56,7 @@ def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
         "q1_ms": q1,
         "q3_ms": q3,
         "iqr_ms": q3 - q1,
+        "loops": loops,
     }
 
 
@@ -83,6 +90,7 @@ def run_benchmark() -> dict:
     payload = {
         "benchmark": "modular-exponentiation-scaling-lab",
         "timer": "time.process_time",
+        "python_version": platform.python_version(),
         "bits": BITS,
         "repeats": REPEATS,
         "regimes": regimes,
@@ -122,6 +130,9 @@ def _plot(payload: dict) -> None:
         ax.set_xlabel("Modulus & Exponent Bit Length (bits)")
         ax.set_title(title, fontweight="bold")
         ax.grid(True, which="major", linestyle=":", alpha=0.45)
+        if key == "sparse_hamming8":
+            ax.text(0.04, 0.90, "Montgomery Ladder: constant op-count\n(invariant to Hamming weight)", transform=ax.transAxes,
+                    fontsize=8.5, color="#445", va="top", bbox=dict(boxstyle="round,pad=0.25", fc="#f4f6f9", ec="#cbd5e1"))
     axes[0].set_ylabel(r"Median CPU Time per $a^e \;\mathrm{mod}\; m$ (ms, log)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.suptitle("Modular Exponentiation Scaling Across Exponent Densities (CPU Median & IQR)", fontsize=13, fontweight="bold", y=0.98)
@@ -138,4 +149,4 @@ if __name__ == "__main__":
         last = rows[-1]
         print(f"=== {reg} ({last['bits']}b) ===")
         for alg, st in last["algorithms"].items():
-            print(f"  {alg:22s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f})")
+            print(f"  {alg:22s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f}, loops={st['loops']})")

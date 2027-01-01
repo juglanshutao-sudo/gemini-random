@@ -5,6 +5,11 @@ from __future__ import annotations
 from typing import List
 
 
+def _check_int(name: str, val: int) -> None:
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise TypeError(f"{name} must be an integer, not {type(val).__name__}")
+
+
 class BitWriter:
     def __init__(self) -> None:
         self._buf = bytearray()
@@ -22,6 +27,9 @@ class BitWriter:
             self._nbits = 0
 
     def write_bits(self, value: int, width: int) -> None:
+        _check_int("width", width)
+        if width < 0:
+            raise ValueError("width must be >= 0")
         for shift in range(width - 1, -1, -1):
             self.write_bit((value >> shift) & 1)
 
@@ -53,6 +61,9 @@ class BitReader:
         return bit
 
     def read_bits(self, width: int) -> int:
+        _check_int("width", width)
+        if width < 0:
+            raise ValueError("width must be >= 0")
         val = 0
         for _ in range(width):
             val = (val << 1) | self.read_bit()
@@ -62,6 +73,7 @@ class BitReader:
 def encode_elias_gamma(values: List[int]) -> tuple[bytes, int]:
     w = BitWriter()
     for n in values:
+        _check_int("value", n)
         if n < 1:
             raise ValueError("Elias Gamma requires positive integers >= 1")
         k = n.bit_length() - 1
@@ -85,6 +97,7 @@ def decode_elias_gamma(data: bytes, total_bits: int) -> List[int]:
 def encode_elias_delta(values: List[int]) -> tuple[bytes, int]:
     w = BitWriter()
     for n in values:
+        _check_int("value", n)
         if n < 1:
             raise ValueError("Elias Delta requires positive integers >= 1")
         l = n.bit_length()
@@ -109,11 +122,13 @@ def decode_elias_delta(data: bytes, total_bits: int) -> List[int]:
 
 
 def encode_golomb_rice(values: List[int], k: int) -> tuple[bytes, int]:
+    _check_int("k", k)
     if k < 0:
         raise ValueError("Golomb-Rice parameter k must be >= 0")
     w = BitWriter()
     mask = (1 << k) - 1
     for n in values:
+        _check_int("value", n)
         if n < 0:
             raise ValueError("Golomb-Rice requires non-negative integers >= 0")
         q = n >> k
@@ -126,6 +141,7 @@ def encode_golomb_rice(values: List[int], k: int) -> tuple[bytes, int]:
 
 
 def decode_golomb_rice(data: bytes, total_bits: int, k: int) -> List[int]:
+    _check_int("k", k)
     if k < 0:
         raise ValueError("Golomb-Rice parameter k must be >= 0")
     r = BitReader(data, total_bits)

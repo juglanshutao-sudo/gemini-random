@@ -1,4 +1,4 @@
-"""Knight's Tour solver using Warnsdorff's rule + Pohl tie-breaking + closed-tour pruning."""
+"""Knight's Tour solver using Warnsdorff's rule + Pohl lookahead tie-breaking + closed-tour pruning."""
 
 from __future__ import annotations
 
@@ -26,19 +26,13 @@ def verify_tour(n: int, tour: List[Tuple[int, int]], closed: bool = False) -> bo
     return True
 
 
-def solve_knight_tour(n: int, start: Tuple[int, int] = (0, 0), closed: bool = False, max_nodes: int = 200000) -> Optional[List[Tuple[int, int]]]:
-    if n < 5:
-        raise ValueError("Board size n must be >= 5 for a Knight's Tour")
+def _try_solve(n: int, start: Tuple[int, int], closed: bool, max_nodes: int, mode: int) -> Optional[List[Tuple[int, int]]]:
     sr, sc = start
-    if not (0 <= sr < n and 0 <= sc < n):
-        raise ValueError("Start square out of bounds")
-    if closed and (n % 2 == 1):
-        return None  # Odd x Odd boards have no closed Knight's Tour (bipartite parity)
-
     visited = [[False] * n for _ in range(n)]
     path: List[Tuple[int, int]] = [(sr, sc)]
     visited[sr][sc] = True
     total = n * n
+    mid = (n - 1) / 2.0
     nodes = 0
 
     def degree(r: int, c: int) -> int:
@@ -48,6 +42,14 @@ def solve_knight_tour(n: int, start: Tuple[int, int] = (0, 0), closed: bool = Fa
             if 0 <= nr < n and 0 <= nc < n and not visited[nr][nc]:
                 cnt += 1
         return cnt
+
+    def second_degree_sum(r: int, c: int) -> int:
+        s = 0
+        for dr, dc in MOVES:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < n and 0 <= nc < n and not visited[nr][nc]:
+                s += degree(nr, nc)
+        return s
 
     def dfs(r: int, c: int) -> bool:
         nonlocal nodes
@@ -66,13 +68,17 @@ def solve_knight_tour(n: int, start: Tuple[int, int] = (0, 0), closed: bool = Fa
                 deg = degree(nr, nc)
                 if deg == 0 and step + 1 < total:
                     continue
-                # For closed tours, prefer visiting neighbors of start later so an exit remains
                 start_pen = 1 if (closed and is_knight_move((nr, nc), (sr, sc)) and step + 1 < total) else 0
-                # Roth/Pohl tie-break: prefer squares further from center
-                center_dist = -(abs(nr - (n - 1) / 2.0) + abs(nc - (n - 1) / 2.0))
-                cands.append((deg, start_pen, center_dist, nr, nc))
+                sq_dist = -((nr - mid) ** 2 + (nc - mid) ** 2)
+                if mode == 0:
+                    key = (deg, sq_dist, start_pen, nr, nc)
+                elif mode == 1:
+                    key = (deg, start_pen, sq_dist, nr, nc)
+                else:
+                    key = (deg, second_degree_sum(nr, nc), sq_dist, start_pen, nr, nc)
+                cands.append((key, nr, nc))
         cands.sort()
-        for _, _, _, nr, nc in cands:
+        for _, nr, nc in cands:
             visited[nr][nc] = True
             path.append((nr, nc))
             if dfs(nr, nc):
@@ -82,3 +88,22 @@ def solve_knight_tour(n: int, start: Tuple[int, int] = (0, 0), closed: bool = Fa
         return False
 
     return path if dfs(sr, sc) else None
+
+
+def solve_knight_tour(n: int, start: Tuple[int, int] = (0, 0), closed: bool = False, max_nodes: int = 200000) -> Optional[List[Tuple[int, int]]]:
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise TypeError("Board size n must be an integer")
+    if n < 5:
+        raise ValueError("Board size n must be >= 5 for a Knight's Tour")
+    sr, sc = start
+    if not (0 <= sr < n and 0 <= sc < n):
+        raise ValueError("Start square out of bounds")
+    if closed and (n % 2 == 1):
+        return None  # Odd x Odd boards have no closed Knight's Tour (bipartite parity)
+
+    budget_per_mode = max(5000, max_nodes // 3)
+    for mode in (0, 1, 2):
+        res = _try_solve(n, start, closed, budget_per_mode, mode)
+        if res is not None:
+            return res
+    return None

@@ -52,8 +52,12 @@ def _checksum4(payload: bytes) -> bytes:
 
 
 def b58check_encode(version: int, payload: bytes) -> str:
+    if isinstance(version, bool) or not isinstance(version, int):
+        raise TypeError("version must be an integer")
     if not (0 <= version <= 255):
         raise ValueError("version byte must be in 0..255")
+    if not isinstance(payload, (bytes, bytearray)):
+        raise TypeError("payload must be bytes or bytearray")
     body = bytes([version]) + bytes(payload)
     return b58encode(body + _checksum4(body))
 

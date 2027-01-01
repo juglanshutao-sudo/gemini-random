@@ -26,3 +26,13 @@ class TestChomp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestChompV2Regressions(unittest.TestCase):
+    def test_bounds_and_bool_rejected(self) -> None:
+        with self.assertRaises(TypeError):
+            make_board(True, 2)
+        with self.assertRaises(ValueError):
+            make_board(0, 3)
+        with self.assertRaises(ValueError):
+            apply_bite((3, 3), 2, 0)

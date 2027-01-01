@@ -44,3 +44,20 @@ class TestAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGraylogV2Regressions(unittest.TestCase):
+    def test_prerelease_6_3_12_rc1_and_case_insensitive_conf(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  graylog:\n"
+                "    image: graylog/graylog:6.3.12-rc1\n"
+            )
+            (p / "server.conf").write_text("PASSWORD_SECRET = short\n")
+            findings = audit_directory(p)
+            ids = {f.rule_id for f in findings}
+            self.assertIn("GRAYLOG-CVE-2026-55867", ids)
+            self.assertIn("GRAYLOG-WEAK-PASSWORD-SECRET", ids)

@@ -16,11 +16,15 @@ def polygon_bbox(poly: Sequence[Point]) -> Tuple[float, float, float, float]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def _point_on_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float, eps: float = 1e-12) -> bool:
-    cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
-    if abs(cross) > eps * (abs(bx - ax) + abs(by - ay) + 1.0):
+def _point_on_segment(px: float, py: float, ax: float, ay: float, bx: float, by: float, rel_eps: float = 1e-12) -> bool:
+    dx = bx - ax
+    dy = by - ay
+    scale = max(abs(dx), abs(dy), abs(px - ax), abs(py - ay), 1e-300)
+    cross = dx * (py - ay) - dy * (px - ax)
+    if abs(cross) > rel_eps * scale * scale:
         return False
-    return min(ax, bx) - eps <= px <= max(ax, bx) + eps and min(ay, by) - eps <= py <= max(ay, by) + eps
+    pad = rel_eps * max(abs(ax), abs(bx), abs(ay), abs(by), scale)
+    return min(ax, bx) - pad <= px <= max(ax, bx) + pad and min(ay, by) - pad <= py <= max(ay, by) + pad
 
 
 def pip_ray_casting(pt: Point, poly: Sequence[Point]) -> bool:
@@ -70,7 +74,9 @@ def pip_bbox_ray(pt: Point, poly: Sequence[Point], bbox: Tuple[float, float, flo
     if bbox is None:
         bbox = polygon_bbox(poly)
     px, py = pt
-    if px < bbox[0] - 1e-12 or px > bbox[2] + 1e-12 or py < bbox[1] - 1e-12 or py > bbox[3] + 1e-12:
+    pad_x = 1e-12 * max(abs(bbox[2] - bbox[0]), abs(bbox[0]), abs(bbox[2]), 1e-300)
+    pad_y = 1e-12 * max(abs(bbox[3] - bbox[1]), abs(bbox[1]), abs(bbox[3]), 1e-300)
+    if px < bbox[0] - pad_x or px > bbox[2] + pad_x or py < bbox[1] - pad_y or py > bbox[3] + pad_y:
         return False
     return pip_ray_casting(pt, poly)
 
@@ -79,13 +85,24 @@ def _cross(o: Point, a: Point, b: Point) -> float:
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
+def _cross_tol(o: Point, a: Point, b: Point, rel_eps: float = 1e-12) -> float:
+    s1 = max(abs(a[0] - o[0]), abs(a[1] - o[1]), 1e-300)
+    s2 = max(abs(b[0] - o[0]), abs(b[1] - o[1]), 1e-300)
+    return rel_eps * s1 * s2
+
+
 def pip_convex_binary(pt: Point, poly: Sequence[Point]) -> bool:
     """O(log V) sector binary search for strictly CCW convex polygons."""
     n = len(poly)
     if n < 3:
         raise ValueError("Polygon must have at least 3 vertices")
     p0 = poly[0]
-    if _cross(p0, poly[1], pt) < -1e-12 or _cross(p0, poly[-1], pt) > 1e-12:
+    orient = _cross(p0, poly[1], poly[-1])
+    if orient <= _cross_tol(p0, poly[1], poly[-1]):
+        raise ValueError("Polygon must be strictly counter-clockwise and non-degenerate")
+    if _cross(p0, poly[1], pt) < -_cross_tol(p0, poly[1], pt):
+        return False
+    if _cross(p0, poly[-1], pt) > _cross_tol(p0, poly[-1], pt):
         return False
     lo, hi = 1, n - 1
     while hi - lo > 1:
@@ -94,7 +111,7 @@ def pip_convex_binary(pt: Point, poly: Sequence[Point]) -> bool:
             lo = mid
         else:
             hi = mid
-    return _cross(poly[lo], poly[lo + 1], pt) >= -1e-12
+    return _cross(poly[lo], poly[lo + 1], pt) >= -_cross_tol(poly[lo], poly[lo + 1], pt)
 
 
 def make_regular_convex(v: int, radius: float = 100.0) -> list[Point]:

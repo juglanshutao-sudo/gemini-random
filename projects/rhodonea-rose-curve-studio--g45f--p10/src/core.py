@@ -6,17 +6,23 @@ import math
 from typing import List, Tuple
 
 
+def _check_int(name: str, val: int) -> None:
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise TypeError(f"{name} must be an integer, not {type(val).__name__}")
+
+
 def rose_properties(p: int, q: int, a: float = 1.0) -> dict[str, float | int]:
+    _check_int("p", p)
+    _check_int("q", q)
     if p <= 0 or q <= 0:
         raise ValueError("p and q must be positive integers")
-    if not math.isfinite(a) or a <= 0:
+    if isinstance(a, bool) or not isinstance(a, (int, float)) or not math.isfinite(a) or a <= 0:
         raise ValueError("amplitude a must be positive and finite")
     g = math.gcd(p, q)
     pr, qr = p // g, q // g
     both_odd = (pr % 2 == 1) and (qr % 2 == 1)
     period = qr * math.pi if both_odd else 2.0 * qr * math.pi
     petals = pr if both_odd else 2 * pr
-    # Exact polar area over one full non-repeating trace (for integer k=p when q=1: a^2*pi/4 if odd else a^2*pi/2)
     area_exact = 0.25 * a * a * period
     return {
         "p_reduced": pr,
@@ -28,6 +34,7 @@ def rose_properties(p: int, q: int, a: float = 1.0) -> dict[str, float | int]:
 
 
 def sample_rose(p: int, q: int, a: float = 1.0, steps: int = 1200) -> List[Tuple[float, float]]:
+    _check_int("steps", steps)
     if steps < 16:
         raise ValueError("steps must be >= 16")
     props = rose_properties(p, q, a)

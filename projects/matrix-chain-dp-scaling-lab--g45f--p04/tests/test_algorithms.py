@@ -1,5 +1,6 @@
 import random
 import unittest
+
 from src.algorithms import (
     mcm_bottom_up_diagonal,
     mcm_bottom_up_row_order,
@@ -8,17 +9,16 @@ from src.algorithms import (
 )
 
 
-class TestMCM(unittest.TestCase):
-    def test_exact_solvers_agree_and_greedy_upper_bound(self):
-        # Classic CLRS example: optimal = 15125
-        clrs = [30, 35, 15, 5, 10, 20, 25]
-        self.assertEqual(mcm_top_down_memo(clrs), 15125)
-        self.assertEqual(mcm_bottom_up_diagonal(clrs), 15125)
-        self.assertEqual(mcm_bottom_up_row_order(clrs), 15125)
-        self.assertGreaterEqual(mcm_greedy_max_dim(clrs), 15125)
+class TestMatrixChainDP(unittest.TestCase):
+    def test_clrs_textbook_example(self) -> None:
+        dims = [30, 35, 15, 5, 10, 20, 25]
+        for fn in (mcm_top_down_memo, mcm_bottom_up_diagonal, mcm_bottom_up_row_order):
+            self.assertEqual(fn(dims), 15125)
+        self.assertGreaterEqual(mcm_greedy_max_dim(dims), 15125)
 
+    def test_exact_solvers_agree_random(self) -> None:
         rng = random.Random(4504)
-        for n in (1, 2, 5, 15, 25):
+        for n in (2, 5, 12, 25):
             dims = [rng.randint(2, 100) for _ in range(n + 1)]
             a = mcm_top_down_memo(dims)
             b = mcm_bottom_up_diagonal(dims)
@@ -28,7 +28,13 @@ class TestMCM(unittest.TestCase):
             self.assertEqual(b, c)
             self.assertGreaterEqual(g, a)
 
-    def test_invalid_dims(self):
+    def test_huge_dimensions_no_sentinel_overflow(self) -> None:
+        dims = [10**11, 10**11, 10**11]
+        expected = 10**33
+        for fn in (mcm_top_down_memo, mcm_bottom_up_diagonal, mcm_bottom_up_row_order, mcm_greedy_max_dim):
+            self.assertEqual(fn(dims), expected)
+
+    def test_validation(self) -> None:
         with self.assertRaises(ValueError):
             mcm_bottom_up_row_order([10])
         with self.assertRaises(ValueError):

@@ -26,3 +26,9 @@ class TestRhodonea(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRoseV2Regressions(unittest.TestCase):
+    def test_bool_rejected(self) -> None:
+        with self.assertRaises(TypeError):
+            rose_properties(True, 2)

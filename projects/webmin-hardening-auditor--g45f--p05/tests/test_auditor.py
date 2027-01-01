@@ -44,3 +44,33 @@ class TestAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestWebminV2Regressions(unittest.TestCase):
+    def test_prerelease_long_ports_sarif_cve_and_no_fp_on_busybox(self) -> None:
+        import tempfile
+        from src.engine import to_sarif
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  webmin:\n"
+                "    image: webmin/webmin:2.690-rc1\n"
+                "    ports:\n"
+                "      - target: 10000\n"
+                "        published: 10000\n"
+                "        host_ip: 0.0.0.0\n"
+                "  helper:\n"
+                "    image: busybox:1.36.1\n"
+            )
+            (p / "miniserv.conf").write_text("PAM_CONV=1\nPAMANY=root\n")
+            findings = audit_directory(p)
+            ids = {f.rule_id for f in findings}
+            self.assertIn("WEBMIN-CVE-2026-156569", ids)
+            self.assertIn("WEBMIN-PUBLIC-PORT", ids)
+            self.assertIn("WEBMIN-PAM-ROOT-EXPOSURE", ids)
+            # busybox must not trigger Webmin CVE
+            self.assertEqual(sum(1 for f in findings if f.rule_id == "WEBMIN-CVE-2026-156569"), 1)
+            sarif = to_sarif("webmin-auditor", findings)
+            rules_by_id = {r["id"]: r for r in sarif["runs"][0]["tool"]["driver"]["rules"]}
+            self.assertEqual(rules_by_id["WEBMIN-CVE-2026-156569"]["properties"]["cve"], "CVE-2026-156569")

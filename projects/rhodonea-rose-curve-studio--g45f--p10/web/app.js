@@ -52,10 +52,17 @@
       requestAnimationFrame(tick);
     }
   }
-  pEl.addEventListener("input", () => { progress = 1; render(); });
-  qEl.addEventListener("input", () => { progress = 1; render(); });
+  function onSlider() {
+    running = false;
+    btn.textContent = "Replay";
+    progress = 1;
+    render();
+  }
+  pEl.addEventListener("input", onSlider);
+  qEl.addEventListener("input", onSlider);
   btn.addEventListener("click", () => {
     running = !running;
+    if (running && progress >= 1) progress = 0.02;
     btn.textContent = running ? "Pause" : "Resume";
     if (running) requestAnimationFrame(tick);
   });

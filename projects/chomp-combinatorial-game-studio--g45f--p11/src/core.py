@@ -8,7 +8,14 @@ from typing import Optional, Tuple
 State = Tuple[int, ...]
 
 
+def _check_int(name: str, val: int) -> None:
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise TypeError(f"{name} must be an integer, not {type(val).__name__}")
+
+
 def make_board(rows: int, cols: int) -> State:
+    _check_int("rows", rows)
+    _check_int("cols", cols)
     if rows < 1 or cols < 1:
         raise ValueError("rows and cols must be >= 1")
     return tuple([cols] * rows)
@@ -16,6 +23,8 @@ def make_board(rows: int, cols: int) -> State:
 
 def apply_bite(state: State, r: int, c: int) -> State:
     """Eat square (r, c) and everything with row >= r and col >= c (poison is (0, 0))."""
+    _check_int("r", r)
+    _check_int("c", c)
     if r < 0 or r >= len(state) or c < 0 or c >= state[r]:
         raise ValueError("Invalid bite coordinate")
     new_rows = []
@@ -32,8 +41,8 @@ def apply_bite(state: State, r: int, c: int) -> State:
 @lru_cache(maxsize=None)
 def is_winning(state: State) -> bool:
     """Return True iff the player to move has a forced win (poison is (0, 0))."""
-    if state == (1,):
-        return False  # Only poison square left -> current player loses
+    if not state or state == (1,):
+        return False
     for r, length in enumerate(state):
         for c in range(length):
             if r == 0 and c == 0:

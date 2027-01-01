@@ -21,3 +21,11 @@ class TestNQueens(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNQueensV2Regressions(unittest.TestCase):
+    def test_min_conflicts_rejects_non_positive(self) -> None:
+        with self.assertRaises(ValueError):
+            solve_min_conflicts(0)
+        with self.assertRaises(ValueError):
+            solve_min_conflicts(-3)

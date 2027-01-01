@@ -44,3 +44,28 @@ class TestAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMailcowV2Regressions(unittest.TestCase):
+    def test_compose_skip_sogo_and_prerelease_sogo(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  sogo:\n"
+                "    image: mailcow/sogo:5.12.15-rc1\n"
+                "    environment:\n"
+                "      - SKIP_SOGO=y\n"
+            )
+            findings = audit_directory(p)
+            self.assertNotIn("SOGO-CVE-2026-160795", {f.rule_id for f in findings})
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  sogo:\n"
+                "    image: mailcow/sogo:5.12.15-rc1\n"
+            )
+            findings = audit_directory(p)
+            self.assertIn("SOGO-CVE-2026-160795", {f.rule_id for f in findings})

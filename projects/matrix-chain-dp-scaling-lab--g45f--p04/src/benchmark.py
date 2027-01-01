@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import json
+import platform
 import random
 import statistics
 import time
@@ -26,15 +28,20 @@ PLOT_PATH = ROOT / "assets" / "benchmark.png"
 
 SIZES = [15, 30, 45, 60, 90, 120]
 REPEATS = 9
+GREEDY_EVAL_SAMPLES = 20
 TARGET_CPU_S = 0.015
 
 
-def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
+def _measure_ms(fn: Callable[[], int]) -> dict[str, float | int]:
     fn()
-    t0 = time.process_time()
-    fn()
-    dt = max(time.process_time() - t0, 1e-9)
-    loops = max(1, min(300, int(TARGET_CPU_S / dt)))
+    gc.collect()
+    cal: list[float] = []
+    for _ in range(3):
+        t0 = time.process_time()
+        fn()
+        cal.append(max(time.process_time() - t0, 1e-9))
+    dt = statistics.median(cal)
+    loops = max(1, min(50000, int(TARGET_CPU_S / dt)))
     samples: list[float] = []
     for _ in range(REPEATS):
         s0 = time.process_time()
@@ -50,20 +57,43 @@ def _measure_ms(fn: Callable[[], None]) -> dict[str, float]:
         "q1_ms": q1,
         "q3_ms": q3,
         "iqr_ms": q3 - q1,
+        "loops": loops,
     }
+
+
+def _gen_dims(reg: str, n: int, rng: random.Random) -> list[int]:
+    if reg == "uniform_dims":
+        return [rng.randint(10, 200) for _ in range(n + 1)]
+    return [int(2 ** rng.uniform(2, 11)) for _ in range(n + 1)]
 
 
 def run_benchmark() -> dict:
     rng = random.Random(4504)
     regimes = {"uniform_dims": [], "skewed_log_dims": []}
     for n in SIZES:
-        u_dims = [rng.randint(10, 200) for _ in range(n + 1)]
-        s_dims = [int(2 ** rng.uniform(2, 11)) for _ in range(n + 1)]
-        for reg, dims in [("uniform_dims", u_dims), ("skewed_log_dims", s_dims)]:
+        for reg in ("uniform_dims", "skewed_log_dims"):
+            dims_samples = [_gen_dims(reg, n, rng) for _ in range(GREEDY_EVAL_SAMPLES)]
+            gaps: list[float] = []
+            for d in dims_samples:
+                oc = mcm_bottom_up_row_order(d)
+                gc_cost = mcm_greedy_max_dim(d)
+                gaps.append(((gc_cost - oc) / oc) * 100.0 if oc else 0.0)
+            gaps.sort()
+            gq1 = statistics.median(gaps[: len(gaps) // 2])
+            gq3 = statistics.median(gaps[(len(gaps) + 1) // 2 :])
+
+            dims = dims_samples[0]
             opt_cost = mcm_bottom_up_row_order(dims)
             greedy_cost = mcm_greedy_max_dim(dims)
-            gap_pct = ((greedy_cost - opt_cost) / opt_cost) * 100.0 if opt_cost else 0.0
-            row = {"n": n, "greedy_gap_pct": gap_pct, "algorithms": {}}
+            row = {
+                "n": n,
+                "opt_cost": opt_cost,
+                "greedy_cost": greedy_cost,
+                "greedy_gap_median_pct": round(statistics.median(gaps), 3),
+                "greedy_gap_iqr_pct": round(gq3 - gq1, 3),
+                "greedy_gap_max_pct": round(max(gaps), 3),
+                "algorithms": {},
+            }
             for name, fn in [
                 ("Top-Down Memo", mcm_top_down_memo),
                 ("Bottom-Up Diagonal", mcm_bottom_up_diagonal),
@@ -76,8 +106,10 @@ def run_benchmark() -> dict:
     payload = {
         "benchmark": "matrix-chain-dp-scaling-lab",
         "timer": "time.process_time",
+        "python_version": platform.python_version(),
         "sizes": SIZES,
         "repeats": REPEATS,
+        "greedy_eval_samples": GREEDY_EVAL_SAMPLES,
         "regimes": regimes,
     }
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -94,13 +126,14 @@ def _plot(payload: dict) -> None:
         "Greedy Max-Dim (Approx)": ("#009E73", "^", "-."),
     }
     titles = [
-        ("uniform_dims", "Uniform Dimensions ($d_i \in [10, 200]$)"),
-        ("skewed_log_dims", "Log-Skewed Dimensions ($d_i \in [4, 2048]$)"),
+        ("uniform_dims", r"Uniform Dimensions ($d_i \in [10, 200]$)"),
+        ("skewed_log_dims", r"Log-Skewed Dimensions ($d_i \in [4, 2048]$)"),
     ]
     fig, axes = plt.subplots(1, 2, figsize=(13, 4.9), sharey=True)
     for ax, (key, title) in zip(axes, titles):
         rows = payload["regimes"][key]
-        max_gap = max(r["greedy_gap_pct"] for r in rows)
+        peak_row = max(rows, key=lambda r: r["greedy_gap_max_pct"])
+        med_peak = max(rows, key=lambda r: r["greedy_gap_median_pct"])
         for alg, (color, marker, ls) in styles.items():
             vx = [r["n"] for r in rows]
             med = [r["algorithms"][alg]["median_ms"] for r in rows]
@@ -114,8 +147,14 @@ def _plot(payload: dict) -> None:
         ax.set_xlabel("Chain Length ($n$ matrices)")
         ax.set_title(title, fontweight="bold")
         ax.grid(True, which="major", linestyle=":", alpha=0.45)
-        ax.text(0.04, 0.92, f"Greedy max cost gap: +{max_gap:.2f}%", transform=ax.transAxes,
-                fontsize=8.5, color="#445", bbox=dict(boxstyle="round,pad=0.25", fc="#f4f6f9", ec="#cbd5e1"))
+        ax.text(
+            0.04, 0.92,
+            f"Greedy gap (M={GREEDY_EVAL_SAMPLES}): peak med +{med_peak['greedy_gap_median_pct']:.1f}% (n={med_peak['n']})\n"
+            f"max +{peak_row['greedy_gap_max_pct']:.1f}% (n={peak_row['n']})",
+            transform=ax.transAxes,
+            fontsize=8.2, color="#445", va="top",
+            bbox=dict(boxstyle="round,pad=0.25", fc="#f4f6f9", ec="#cbd5e1"),
+        )
     axes[0].set_ylabel("Median CPU Time (ms, log)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.suptitle("Matrix Chain Multiplication DP vs Greedy Scaling (CPU Median & IQR)", fontsize=13, fontweight="bold", y=0.98)
@@ -130,6 +169,6 @@ if __name__ == "__main__":
     res = run_benchmark()
     for reg, rows in res["regimes"].items():
         last = rows[-1]
-        print(f"=== {reg} (n={last['n']}, greedy_gap=+{last['greedy_gap_pct']:.2f}%) ===")
+        print(f"=== {reg} (n={last['n']}, greedy_med=+{last['greedy_gap_median_pct']:.2f}%, greedy_max=+{last['greedy_gap_max_pct']:.2f}%) ===")
         for alg, st in last["algorithms"].items():
-            print(f"  {alg:26s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f})")
+            print(f"  {alg:26s}: {st['median_ms']:8.4f} ms (IQR {st['iqr_ms']:.4f}, loops={st['loops']})")

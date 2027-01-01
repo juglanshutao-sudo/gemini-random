@@ -37,3 +37,16 @@ class TestUniversalCodecs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEliasV2Regressions(unittest.TestCase):
+    def test_negative_width_and_bool_rejected(self) -> None:
+        from src.engine import BitWriter, BitReader
+        w = BitWriter()
+        with self.assertRaises(ValueError):
+            w.write_bits(1, -1)
+        r = BitReader(b"\xff", 8)
+        with self.assertRaises(ValueError):
+            r.read_bits(-1)
+        with self.assertRaises(TypeError):
+            encode_elias_gamma([True])

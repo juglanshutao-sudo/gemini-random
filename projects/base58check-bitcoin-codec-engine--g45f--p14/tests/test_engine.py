@@ -33,3 +33,17 @@ class TestBase58Check(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBase58V2Regressions(unittest.TestCase):
+    def test_empty_payload_max_version_and_validation(self) -> None:
+        enc = b58check_encode(0, b"")
+        self.assertEqual(b58check_decode(enc), (0, b""))
+        enc255 = b58check_encode(0xFF, b"\x01\x02")
+        self.assertEqual(b58check_decode(enc255), (0xFF, b"\x01\x02"))
+        with self.assertRaises(TypeError):
+            b58check_encode(True, b"a")
+        with self.assertRaises(ValueError):
+            b58check_encode(256, b"a")
+        with self.assertRaises(TypeError):
+            b58encode("not-bytes")

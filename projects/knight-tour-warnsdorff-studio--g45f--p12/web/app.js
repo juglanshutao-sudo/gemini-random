@@ -10,29 +10,52 @@
     const vis = Array.from({ length: n }, () => Array(n).fill(false));
     const path = [[0, 0]];
     vis[0][0] = true;
-    const deg = (r, c) => MOVES.reduce((acc, [dr, dc]) => {
-      const nr = r + dr, nc = c + dc;
-      return acc + (nr >= 0 && nr < n && nc >= 0 && nc < n && !vis[nr][nc] ? 1 : 0);
-    }, 0);
-    for (let step = 1; step < n * n; step++) {
-      const [r, c] = path[path.length - 1];
-      let best = null;
+    const total = n * n;
+    const mid = (n - 1) / 2;
+    let nodes = 0;
+    const maxNodes = 50000;
+
+    function deg(r, c) {
+      let acc = 0;
+      for (const [dr, dc] of MOVES) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < n && nc >= 0 && nc < n && !vis[nr][nc]) acc++;
+      }
+      return acc;
+    }
+
+    function dfs(r, c) {
+      const step = path.length;
+      if (step === total) return true;
+      if (++nodes > maxNodes) return false;
+      const cands = [];
       for (const [dr, dc] of MOVES) {
         const nr = r + dr, nc = c + dc;
         if (nr >= 0 && nr < n && nc >= 0 && nc < n && !vis[nr][nc]) {
           const d = deg(nr, nc);
-          if (!best || d < best[0]) best = [d, nr, nc];
+          if (d === 0 && step + 1 < total) continue;
+          const dist = -((nr - mid) * (nr - mid) + (nc - mid) * (nc - mid));
+          cands.push([d, dist, nr, nc]);
         }
       }
-      if (!best) break;
-      vis[best[1]][best[2]] = true;
-      path.push([best[1], best[2]]);
+      cands.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+      for (const [, , nr, nc] of cands) {
+        vis[nr][nc] = true;
+        path.push([nr, nc]);
+        if (dfs(nr, nc)) return true;
+        path.pop();
+        vis[nr][nc] = false;
+      }
+      return false;
     }
+
+    dfs(0, 0);
     return path;
   }
 
   function render() {
-    const n = Math.max(5, Math.min(12, Number(nEl.value) || 8));
+    const n = Math.max(5, Math.min(12, Math.trunc(Number(nEl.value)) || 8));
+    nEl.value = String(n);
     const tour = solve(n);
     const cell = cv.width / n;
     ctx.clearRect(0, 0, cv.width, cv.height);
@@ -55,7 +78,10 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     tour.forEach(([r, c], idx) => ctx.fillText(String(idx + 1), (c + 0.5) * cell, (r + 0.5) * cell));
-    info.textContent = `Board ${n}x${n} | Visited ${tour.length}/${n * n} squares`;
+    const complete = tour.length === n * n;
+    info.textContent = complete
+      ? `Board ${n}x${n} | Complete tour: ${tour.length}/${n * n} squares`
+      : `Board ${n}x${n} | Incomplete (${tour.length}/${n * n} squares, node limit reached)`;
   }
 
   document.getElementById("runBtn").addEventListener("click", render);

@@ -44,3 +44,26 @@ class TestAuditor(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGogsV2Regressions(unittest.TestCase):
+    def test_prerelease_and_ini_section_scoping(self) -> None:
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "docker-compose.yml").write_text(
+                "services:\n"
+                "  gogs:\n"
+                "    image: gogs/gogs:0.14.3-rc1\n"
+            )
+            (p / "app.ini").write_text(
+                "[other]\n"
+                "SECRET_KEY = short\n"
+                "[service]\n"
+                "REQUIRE_SIGNIN_VIEW = false\n"
+            )
+            findings = audit_directory(p)
+            ids = {f.rule_id for f in findings}
+            self.assertIn("GOGS-CVE-2026-52799", ids)
+            self.assertIn("GOGS-REQUIRE-SIGNIN-FALSE", ids)
+            self.assertNotIn("GOGS-WEAK-SECRET-KEY", ids)

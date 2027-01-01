@@ -24,3 +24,14 @@ class TestKnightTour(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestKnightV2Regressions(unittest.TestCase):
+    def test_open_11_and_closed_10_12(self) -> None:
+        t11 = solve_knight_tour(11, (0, 0), closed=False)
+        self.assertIsNotNone(t11)
+        self.assertTrue(verify_tour(11, t11, closed=False))
+        for n in (6, 8, 10, 12):
+            tc = solve_knight_tour(n, (0, 0), closed=True)
+            self.assertIsNotNone(tc, f"Closed tour failed for n={n}")
+            self.assertTrue(verify_tour(n, tc, closed=True))

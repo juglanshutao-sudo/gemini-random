@@ -14,26 +14,38 @@ def _validate_dims(dims: Sequence[int]) -> int:
 
 
 def mcm_top_down_memo(dims: Sequence[int]) -> int:
+    """Explicit-stack iterative top-down memoized MCM solver (immune to RecursionError)."""
     n = _validate_dims(dims)
+    if n == 1:
+        return 0
     memo: dict[tuple[int, int], int] = {}
-
-    def solve(i: int, j: int) -> int:
+    stack: list[tuple[int, int, bool]] = [(0, n - 1, False)]
+    while stack:
+        i, j, expanded = stack.pop()
         if i == j:
-            return 0
+            continue
         key = (i, j)
         if key in memo:
-            return memo[key]
-        di = dims[i]
-        dj1 = dims[j + 1]
-        best = 10**30
-        for k in range(i, j):
-            cost = solve(i, k) + solve(k + 1, j) + di * dims[k + 1] * dj1
-            if cost < best:
-                best = cost
-        memo[key] = best
-        return best
-
-    return solve(0, n - 1)
+            continue
+        if not expanded:
+            stack.append((i, j, True))
+            for k in range(i, j):
+                if i < k and (i, k) not in memo:
+                    stack.append((i, k, False))
+                if k + 1 < j and (k + 1, j) not in memo:
+                    stack.append((k + 1, j, False))
+        else:
+            di = dims[i]
+            dj1 = dims[j + 1]
+            best = (0 if i == i else memo[(i, i)]) + (0 if i + 1 == j else memo[(i + 1, j)]) + di * dims[i + 1] * dj1
+            for k in range(i + 1, j):
+                left = 0 if i == k else memo[(i, k)]
+                right = 0 if k + 1 == j else memo[(k + 1, j)]
+                cost = left + right + di * dims[k + 1] * dj1
+                if cost < best:
+                    best = cost
+            memo[key] = best
+    return memo[(0, n - 1)]
 
 
 def mcm_bottom_up_diagonal(dims: Sequence[int]) -> int:
@@ -44,9 +56,9 @@ def mcm_bottom_up_diagonal(dims: Sequence[int]) -> int:
             j = i + length - 1
             di = dims[i]
             dj1 = dims[j + 1]
-            best = 10**30
             row_i = dp[i]
-            for k in range(i, j):
+            best = row_i[i] + dp[i + 1][j] + di * dims[i + 1] * dj1
+            for k in range(i + 1, j):
                 cost = row_i[k] + dp[k + 1][j] + di * dims[k + 1] * dj1
                 if cost < best:
                     best = cost
@@ -65,8 +77,8 @@ def mcm_bottom_up_row_order(dims: Sequence[int]) -> int:
         for j in range(i + 1, n):
             dj1 = dims[j + 1]
             col_j = dp_t[j]
-            best = 10**30
-            for k in range(i, j):
+            best = row_i[i] + col_j[i + 1] + di * dims[i + 1] * dj1
+            for k in range(i + 1, j):
                 cost = row_i[k] + col_j[k + 1] + di * dims[k + 1] * dj1
                 if cost < best:
                     best = cost

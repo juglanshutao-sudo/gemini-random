@@ -7,6 +7,8 @@ from typing import List, Optional
 
 
 def count_n_queens(n: int) -> int:
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise TypeError("n must be an integer")
     if n < 1:
         raise ValueError("n must be >= 1")
     full = (1 << n) - 1
@@ -28,6 +30,8 @@ def count_n_queens(n: int) -> int:
 
 
 def solve_first_n_queens(n: int) -> Optional[List[int]]:
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise TypeError("n must be an integer")
     if n < 1:
         raise ValueError("n must be >= 1")
     full = (1 << n) - 1
@@ -59,6 +63,10 @@ def verify_n_queens(board: List[int]) -> bool:
 
 
 def solve_min_conflicts(n: int, seed: int = 45, max_steps: int = 20000) -> Optional[List[int]]:
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise TypeError("n must be an integer")
+    if n < 1:
+        raise ValueError("n must be >= 1")
     if n in (2, 3):
         return None
     if n == 1:
@@ -77,7 +85,6 @@ def solve_min_conflicts(n: int, seed: int = 45, max_steps: int = 20000) -> Optio
         if not conflicted:
             return board
         r = rng.choice(conflicted)
-        best_c = board[r]
         best_cnt = n + 1
         ties = []
         for c in range(n):
