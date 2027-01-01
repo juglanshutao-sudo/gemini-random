@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Coupled Logistic Map (Kaneko 1984) 耦合混沌映射与 Lyapunov 谱实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Coupled Logistic Map (Kaneko 1984) 耦合混沌映射与 Lyapunov 谱实验室</h1>
+<div class="sub">xₙ₊₁ = (1−ε)r·xₙ(1−xₙ) + ε·r·yₙ(1−yₙ)，yₙ₊₁ = (1−ε)r·yₙ(1−yₙ) + ε·r·xₙ(1−xₙ)（实时 2×2 QR Lyapunov 谱）</div>
+<div class="wrap">
+  <canvas id="cv" width="520" height="520"></canvas>
+  <div class="panel">
+    <div><label>控制参数 r <span id="vr">3.96</span></label><input id="sr" type="range" min="3.40" max="4.00" step="0.01" value="3.96"></div>
+    <div><label>耦合强度 ε <span id="ve">0.08</span></label><input id="se" type="range" min="0.00" max="0.45" step="0.01" value="0.08"></div>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+function computeCoupled(r, eps, nBurn = 1000, nSteps = 8000) {
+  let x = 0.23, y = 0.71;
+  for (let i = 0; i < nBurn; i++) {
+    const fx = r * x * (1 - x), fy = r * y * (1 - y);
+    x = (1 - eps) * fx + eps * fy; y = (1 - eps) * fy + eps * fx;
+  }
+  let q1x = 1, q1y = 0, q2x = 0, q2y = 1, s1 = 0, s2 = 0;
+  const pts = [];
+  for (let i = 0; i < nSteps; i++) {
+    const dfx = r * (1 - 2 * x), dfy = r * (1 - 2 * y);
+    const j00 = (1 - eps) * dfx, j01 = eps * dfy, j10 = eps * dfx, j11 = (1 - eps) * dfy;
+    const v1x = j00 * q1x + j01 * q1y, v1y = j10 * q1x + j11 * q1y;
+    const v2x = j00 * q2x + j01 * q2y, v2y = j10 * q2x + j11 * q2y;
+    const n1 = Math.hypot(v1x, v1y) || 1e-15;
+    q1x = v1x / n1; q1y = v1y / n1;
+    const proj = v2x * q1x + v2y * q1y;
+    const u2x = v2x - proj * q1x, u2y = v2y - proj * q1y;
+    const n2 = Math.hypot(u2x, u2y) || 1e-15;
+    q2x = u2x / n2; q2y = u2y / n2;
+    s1 += Math.log(n1); s2 += Math.log(n2);
+    const fx = r * x * (1 - x), fy = r * y * (1 - y);
+    x = (1 - eps) * fx + eps * fy; y = (1 - eps) * fy + eps * fx;
+    pts.push([x, y]);
+  }
+  return { pts, l1: s1 / nSteps, l2: s2 / nSteps };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sr = document.getElementById('sr'), se = document.getElementById('se');
+function draw() {
+  const r = parseFloat(sr.value), eps = parseFloat(se.value);
+  document.getElementById('vr').textContent = r.toFixed(2);
+  document.getElementById('ve').textContent = eps.toFixed(2);
+  const { pts, l1, l2 } = computeCoupled(r, eps);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+  for (const [x, y] of pts) ctx.fillRect(20 + x * 480, 500 - y * 480, 1.8, 1.8);
+  const regime = (l1 > 0 && l2 > 0) ? "超混沌 (Hyperchaos, λ₁>0, λ₂>0)" : (l1 > 0 ? "混沌 (Chaos, λ₁>0)" : "周期/同步态");
+  document.getElementById('met').textContent =
+    `r = ${r.toFixed(2)}, ε = ${eps.toFixed(2)}\nλ₁ = ${l1.toFixed(5)}\nλ₂ = ${l2.toFixed(5)}\n动力学态: ${regime}`;
+}
+sr.addEventListener('input', draw); se.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

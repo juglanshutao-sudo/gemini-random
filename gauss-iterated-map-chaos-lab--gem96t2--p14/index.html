@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Gauss Iterated Map 高斯迭代映射分岔与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f472b6; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Gauss Iterated Map 高斯迭代映射分岔与 Lyapunov 实验室</h1>
+<div class="sub">xₙ₊₁ = exp(−α·xₙ²) + β，解析 Lyapunov 指数 λ = (1/N) Σ ln|−2αxₙ·exp(−αxₙ²)|（小鼠形分岔图）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="460"></canvas>
+  <div class="panel">
+    <div><label>陡度参数 α <span id="va">6.20</span></label><input id="sa" type="range" min="4.0" max="8.0" step="0.1" value="6.2"></div>
+    <div><label>偏移参数 β <span id="vb">-0.50</span></label><input id="sb" type="range" min="-1.0" max="0.2" step="0.01" value="-0.50"></div>
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+function lyapunovGauss(alpha, beta, nBurn = 1000, nSteps = 10000) {
+  let x = 0.1, s = 0;
+  for (let i = 0; i < nBurn; i++) x = Math.exp(-alpha * x * x) + beta;
+  for (let i = 0; i < nSteps; i++) {
+    const df = Math.abs(-2 * alpha * x * Math.exp(-alpha * x * x));
+    s += Math.log(Math.max(df, 1e-15));
+    x = Math.exp(-alpha * x * x) + beta;
+  }
+  return s / nSteps;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb');
+function draw() {
+  const alpha = parseFloat(sa.value), beta = parseFloat(sb.value);
+  document.getElementById('va').textContent = alpha.toFixed(2);
+  document.getElementById('vb').textContent = beta.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  // Bifurcation diagram over beta in [-1.0, 0.2]
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+  for (let px = 0; px < W; px += 2) {
+    const b = -1.0 + (1.2 * px) / W;
+    let x = 0.1;
+    for (let i = 0; i < 200; i++) x = Math.exp(-alpha * x * x) + b;
+    for (let i = 0; i < 80; i++) {
+      x = Math.exp(-alpha * x * x) + b;
+      const py = H - ((x + 1.1) / 2.2) * H;
+      ctx.fillRect(px, py, 1.5, 1.5);
+    }
+  }
+  const bx = ((beta + 1.0) / 1.2) * W;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx, H); ctx.stroke();
+  const lam = lyapunovGauss(alpha, beta);
+  document.getElementById('met').textContent =
+    `α = ${alpha.toFixed(2)}, β = ${beta.toFixed(2)}
+解析 Lyapunov 指数 λ = ${lam.toFixed(5)}
+状态: ${lam > 0 ? '混沌 (λ > 0)' : '周期/不动点 (λ ≤ 0)'}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

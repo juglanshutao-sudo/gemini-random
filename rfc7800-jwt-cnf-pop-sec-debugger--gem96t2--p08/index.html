@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 7800 JWT Proof-of-Possession (cnf) Security Debugger</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131b31; --border:#243256; --fg:#e8eefc; --muted:#9fb0d6; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:ui-sans-serif,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:1.5rem; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:.92rem; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
+  textarea { width:100%; height:170px; background:#090e1c; color:#cfe0ff; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:.83rem; resize:vertical; }
+  .btns { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  button { background:#1d2b4f; color:var(--fg); border:1px solid #354b80; border-radius:8px; padding:7px 12px; cursor:pointer; font-size:.85rem; }
+  button:hover { background:#273a69; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.75rem; font-weight:700; margin-right:6px; }
+  .CRITICAL { background:#450a0a; color:#fca5a5; }
+  .HIGH { background:#431407; color:#fdba74; }
+  .MEDIUM { background:#422006; color:#fde047; }
+  .PASS { background:#052e16; color:#86efac; }
+  pre { background:#090e1c; border:1px solid var(--border); border-radius:8px; padding:10px; overflow:auto; font-size:.8rem; max-height:240px; }
+  .finding { border-left:3px solid var(--err); background:#0f162a; padding:8px 10px; margin-bottom:8px; border-radius:4px; font-size:.86rem; }
+  .finding.MEDIUM { border-left-color:var(--warn); }
+  @media (max-width:860px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>RFC 7800 JWT Proof-of-Possession (<code>cnf</code>) Offline Security Debugger</h1>
+  <p class="sub">100% 本地离线解析 JWT Header/Payload 与 <code>cnf</code> 确认声明（RFC 7800 / RFC 8705 mTLS / RFC 9449 DPoP），零网络上传。</p>
+  <div class="card" style="margin-bottom:16px">
+    <div class="btns">
+      <button onclick="loadPreset('vuln')">加载漏洞示例 (Leaked Private JWK + HTTP jku)</button>
+      <button onclick="loadPreset('dpop')">加载合规示例 (RFC 9449 DPoP jkt)</button>
+      <button onclick="loadPreset('mtls')">加载合规示例 (RFC 8705 mTLS x5t#S256)</button>
+      <button onclick="runAudit()">执行安全审计</button>
+    </div>
+    <textarea id="jwtInput" placeholder="粘贴 JWT (header.payload.signature)"></textarea>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <h3>审计结果 <span id="scoreBadge" class="badge PASS">READY</span></h3>
+      <div id="findingsBox"></div>
+    </div>
+    <div class="card">
+      <h3>解码视图 (Header &amp; Payload)</h3>
+      <pre id="decodedBox">{}</pre>
+    </div>
+  </div>
+</div>
+<script>
+const PRIVATE_JWK_FIELDS = new Set(["d", "p", "q", "dp", "dq", "qi", "oth", "k"]);
+const B64URL_43_RE = /^[A-Za-z0-9_-]{43}$/;
+const INTERNAL_HOST_RE = /^(localhost|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|169\.254\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[?::1\]?|\[?::\]?|\[?f[cd][0-9a-f]{2}:.*\]?)$/i;
+
+function escHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function b64urlDecode(str) {
+  if (typeof str !== "string" || !/^[A-Za-z0-9_-]+$/.test(str)) {
+    throw new Error("Invalid Base64URL encoding");
+  }
+  const pad = (4 - (str.length % 4)) % 4;
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(pad);
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(b64, "base64").toString("utf8");
+  }
+  const bin = atob(b64);
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder("utf-8").decode(bytes);
+}
+
+function b64urlEncodeObj(obj) {
+  const json = JSON.stringify(obj);
+  if (typeof Buffer !== "undefined") {
+    return Buffer.from(json, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  const bytes = new TextEncoder().encode(json);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function auditJwtCnf(token) {
+  const findings = [];
+  const parts = String(token || "").trim().split(".");
+  if (parts.length !== 3) {
+    return { score: 0, findings: [{ rule_id: "CNF-000", severity: "CRITICAL", message: "JWT must contain exactly 3 dot-separated segments." }], header: null, payload: null };
+  }
+  let header, payload;
+  try {
+    header = JSON.parse(b64urlDecode(parts[0]));
+    payload = JSON.parse(b64urlDecode(parts[1]));
+  } catch (e) {
+    return { score: 0, findings: [{ rule_id: "CNF-000", severity: "CRITICAL", message: "Failed to decode JWT JSON: " + e.message }], header: null, payload: null };
+  }
+  if (!isPlainObject(header) || !isPlainObject(payload)) {
+    return { score: 0, findings: [{ rule_id: "CNF-000", severity: "CRITICAL", message: "JWT header and payload must both be JSON objects." }], header, payload };
+  }
+
+  // CNF-001: Missing or non-object cnf claim
+  const cnf = payload.cnf;
+  if (!isPlainObject(cnf)) {
+    findings.push({ rule_id: "CNF-001", severity: "HIGH", message: "Missing or non-object 'cnf' confirmation claim (RFC 7800 §3.1)." });
+  } else {
+    // CNF-002: Private key material leaked inside cnf.jwk
+    if (isPlainObject(cnf.jwk)) {
+      const leaked = Object.keys(cnf.jwk).filter(k => PRIVATE_JWK_FIELDS.has(k));
+      if (leaked.length > 0) {
+        findings.push({ rule_id: "CNF-002", severity: "CRITICAL", message: "Private/symmetric key parameter(s) leaked in plaintext cnf.jwk: " + leaked.join(", ") });
+      }
+      // CNF-003: Unencrypted symmetric oct key in cnf.jwk
+      if (cnf.jwk.kty === "oct") {
+        findings.push({ rule_id: "CNF-003", severity: "CRITICAL", message: "Symmetric key (kty='oct') placed in cnf.jwk; RFC 7800 §3.3 requires cnf.jwe encryption." });
+      }
+    }
+
+    // CNF-004: Insecure HTTP or private-IP cnf.jku URL (SSRF / MITM)
+    if (typeof cnf.jku === "string") {
+      try {
+        const u = new URL(cnf.jku);
+        if (u.protocol !== "https:") {
+          findings.push({ rule_id: "CNF-004", severity: "CRITICAL", message: "cnf.jku must use HTTPS (RFC 7800 §3.5); got " + u.protocol });
+        }
+        if (INTERNAL_HOST_RE.test(u.hostname)) {
+          findings.push({ rule_id: "CNF-004", severity: "HIGH", message: "cnf.jku targets internal/loopback host (" + u.hostname + "), creating SSRF risk." });
+        }
+      } catch (_) {
+        findings.push({ rule_id: "CNF-004", severity: "HIGH", message: "Malformed cnf.jku URL." });
+      }
+    }
+
+    // CNF-005: Malformed jkt (RFC 9449) or x5t#S256 (RFC 8705) SHA-256 thumbprint
+    for (const field of ["jkt", "x5t#S256"]) {
+      if (cnf[field] !== undefined && (typeof cnf[field] !== "string" || !B64URL_43_RE.test(cnf[field]))) {
+        findings.push({ rule_id: "CNF-005", severity: "HIGH", message: `cnf['${field}'] is not a valid 43-char Base64URL SHA-256 thumbprint.` });
+      }
+    }
+
+    // CNF-006: Ambiguous multiple confirmation methods in one cnf object
+    const methods = ["jwk", "jwe", "jku", "kid", "jkt", "x5t#S256"].filter(k => cnf[k] !== undefined);
+    if (methods.length > 1) {
+      findings.push({ rule_id: "CNF-006", severity: "MEDIUM", message: "Multiple confirmation methods present (" + methods.join(", ") + "); verify resource server binding precedence." });
+    }
+    if (methods.length === 1 && methods[0] === "kid") {
+      findings.push({ rule_id: "CNF-006", severity: "MEDIUM", message: "cnf uses only 'kid' without cryptographic thumbprint (jkt/x5t#S256); ensure strict key-registry scoping." });
+    }
+  }
+
+  // CNF-007: alg=none or missing signature
+  const alg = String(header.alg || "").toLowerCase();
+  if (!alg || alg === "none" || !parts[2]) {
+    findings.push({ rule_id: "CNF-007", severity: "CRITICAL", message: "Unsigned JWT (alg='none' or empty signature) invalidates PoP confirmation binding." });
+  }
+
+  // CNF-008: Missing exp/iat, inverted exp<=iat, or excessive PoP token TTL (> 3600s)
+  if (typeof payload.exp !== "number" || typeof payload.iat !== "number") {
+    findings.push({ rule_id: "CNF-008", severity: "HIGH", message: "Missing numeric 'iat' or 'exp' claim; PoP tokens require short bounded lifetimes." });
+  } else if (payload.exp <= payload.iat) {
+    findings.push({ rule_id: "CNF-008", severity: "HIGH", message: `Invalid PoP token window: exp (${payload.exp}) <= iat (${payload.iat}).` });
+  } else if (payload.exp - payload.iat > 3600) {
+    findings.push({ rule_id: "CNF-008", severity: "MEDIUM", message: `PoP token lifetime (${payload.exp - payload.iat}s) exceeds recommended 3600s window.` });
+  }
+
+  const weights = { CRITICAL: 25, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + (weights[f.severity] || 5), 0));
+  return { score, findings, header, payload };
+}
+
+const PRESETS = {
+  vuln: b64urlEncodeObj({ alg: "none", typ: "JWT" }) + "." + b64urlEncodeObj({
+    iss: "https://auth.example.com", sub: "alice", iat: 1700000000, exp: 1700090000,
+    cnf: {
+      jwk: { kty: "oct", k: "super_secret_symmetric_key", d: "leaked_priv" },
+      jku: "http://172.16.0.5:8080/jwks.json",
+      jkt: "short_bad_thumbprint"
+    }
+  }) + ".",
+  dpop: b64urlEncodeObj({ alg: "ES256", typ: "at+jwt", kid: "as-key-2027" }) + "." + b64urlEncodeObj({
+    iss: "https://auth.example.com", sub: "alice", iat: 1700000000, exp: 1700000900,
+    cnf: { jkt: "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" }
+  }) + ".dummysignaturebytes",
+  mtls: b64urlEncodeObj({ alg: "RS256", typ: "at+jwt" }) + "." + b64urlEncodeObj({
+    iss: "https://auth.example.com", sub: "svc-billing", iat: 1700000000, exp: 1700001800,
+    cnf: { "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2" }
+  }) + ".dummysignaturebytes"
+};
+
+function loadPreset(name) {
+  if (typeof document === "undefined") return;
+  document.getElementById("jwtInput").value = PRESETS[name];
+  runAudit();
+}
+
+function runAudit() {
+  if (typeof document === "undefined") return;
+  const res = auditJwtCnf(document.getElementById("jwtInput").value);
+  const badge = document.getElementById("scoreBadge");
+  badge.textContent = "SCORE " + res.score + "/100";
+  badge.className = "badge " + (res.score === 100 ? "PASS" : res.score >= 70 ? "MEDIUM" : "CRITICAL");
+  document.getElementById("decodedBox").textContent = JSON.stringify({ header: res.header, payload: res.payload }, null, 2);
+  const box = document.getElementById("findingsBox");
+  if (res.findings.length === 0) {
+    box.innerHTML = '<div class="finding" style="border-left-color:#22c55e"><span class="badge PASS">PASS</span>未检测到 RFC 7800/8705/9449 确认声明安全缺陷。</div>';
+  } else {
+    box.innerHTML = res.findings.map(f => `<div class="finding ${escHtml(f.severity)}"><span class="badge ${escHtml(f.severity)}">${escHtml(f.rule_id)} · ${escHtml(f.severity)}</span>${escHtml(f.message)}</div>`).join("");
+  }
+}
+
+if (typeof document !== "undefined") {
+  loadPreset("vuln");
+}
+if (typeof module !== "undefined") {
+  module.exports = { auditJwtCnf, escHtml, PRESETS };
+}
+</script>
+</body>
+</html>

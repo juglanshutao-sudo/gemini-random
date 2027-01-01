@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Radiodrome (Bouguer 1732) 追逐曲线微分几何交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Radiodrome (Bouguer 1732) 追逐曲线微分几何交互工作室</h1>
+<div class="sub">精确追逐方程：y(x) = (a/2)[(x/a)^(1+1/k)/(1+1/k) − (x/a)^(1−1/k)/(1−1/k)] + ak/(k²−1)（速度比 k = vₚ/vₜ &gt; 1）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 2.0, 0.5)">经典 k=2.0</button>
+      <button onclick="setPreset(1.0, 1.4, 0.4)">紧追 k=1.4</button>
+      <button onclick="setPreset(1.2, 3.0, 0.6)">高速 k=3.0</button>
+    </div>
+    <div><label>初始间距 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>速度比 k = vₚ/vₜ <span id="vk">2.00</span></label><input id="sk" type="range" min="1.2" max="4.0" step="0.05" value="2.0"></div>
+    <div><label>探针位置 x/a <span id="vx">0.50</span></label><input id="sx" type="range" min="0.05" max="0.98" step="0.01" value="0.5"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Radiodrome y(x), y'(x), y''(x), curvature kappa(x), and ODE residual |x*y'' - (1/k)*sqrt(1+y'^2)|
+function radiodromeEval(x, a, k) {
+  const u = x / a;
+  const p1 = 1 + 1 / k;
+  const p2 = 1 - 1 / k;
+  const y = 0.5 * a * (Math.pow(u, p1) / p1 - Math.pow(u, p2) / p2) + (a * k) / (k * k - 1);
+  const dy = 0.5 * (Math.pow(u, 1 / k) - Math.pow(u, -1 / k));
+  const d2y = (1 / (2 * k * a)) * (Math.pow(u, 1 / k - 1) + Math.pow(u, -1 / k - 1));
+  const ds = Math.sqrt(1 + dy * dy);
+  const odeRes = Math.abs(x * d2y - ds / k);
+  const kappa = Math.abs(d2y) / Math.pow(1 + dy * dy, 1.5);
+  return { y, dy, d2y, kappa, odeRes };
+}
+
+function exactInterceptAndArc(a, k) {
+  const yInt = (a * k) / (k * k - 1);
+  const arcExact = (a * k * k) / (k * k - 1);
+  return { yInt, arcExact };
+}
+
+// Non-singular Simpson numerical arc length over [0, a] for ALL k > 1:
+// S = (a/2) * int_0^1 (u^(1/k) + u^(-1/k)) du.
+// Substitute u = s^p with p = 2*k/(k-1) > 2 => du = p * s^(p-1) ds:
+//   u^(1/k) du = p * s^((k+3)/(k-1)) ds,  u^(-1/k) du = p * s ds.
+// Both terms are C^2+ and vanish smoothly at s = 0 for every k > 1.
+function simpsonArcLength(a, k, n = 1000) {
+  const p = (2 * k) / (k - 1);
+  const exp1 = (k + 3) / (k - 1);
+  const f = (s) => 0.5 * a * p * (Math.pow(s, exp1) + s);
+  const h = 1.0 / n;
+  let sum = f(0.0) + f(1.0);
+  for (let i = 1; i < n; i++) {
+    sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  }
+  return (sum * h) / 3.0;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sk = document.getElementById('sk'), sx = document.getElementById('sx');
+const va = document.getElementById('va'), vk = document.getElementById('vk'), vx = document.getElementById('vx'), met = document.getElementById('met');
+
+function setPreset(a, k, xr) { sa.value = a; sk.value = k; sx.value = xr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), k = parseFloat(sk.value), xr = parseFloat(sx.value);
+  va.textContent = a.toFixed(2); vk.textContent = k.toFixed(2); vx.textContent = xr.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const { yInt, arcExact } = exactInterceptAndArc(a, k);
+  const maxY = Math.max(yInt * 1.15, a * 1.1);
+  const scale = Math.min((W - 120) / Math.max(a * 1.2, 1.0), (H - 80) / maxY);
+  const ox = 80, oy = H - 45;
+  const toPx = (x, y) => [ox + x * scale, oy - y * scale];
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(ox, 15); ctx.lineTo(ox, H - 15); ctx.moveTo(15, oy); ctx.lineTo(W - 15, oy); ctx.stroke();
+
+  // Target path along y-axis
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 2.5;
+  const [tx0, ty0] = toPx(0, 0), [tx1, ty1] = toPx(0, yInt);
+  ctx.beginPath(); ctx.moveTo(tx0, ty0); ctx.lineTo(tx1, ty1); ctx.stroke();
+
+  // Radiodrome curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  let maxOde = 0;
+  for (let i = 0; i <= 400; i++) {
+    const x = Math.max(1e-5, (i / 400) * a);
+    const e = radiodromeEval(x, a, k);
+    if (i > 0) maxOde = Math.max(maxOde, e.odeRes);
+    const [px, py] = toPx(x, e.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Probe point & tangent to target
+  const x0 = xr * a;
+  const ev = radiodromeEval(x0, a, k);
+  const yTarget = ev.y - x0 * ev.dy; // tangent intercept on y-axis
+  const [ppx, ppy] = toPx(x0, ev.y);
+  const [tpx, tpy] = toPx(0, yTarget);
+  ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(ppx, ppy); ctx.lineTo(tpx, tpy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.arc(tx1, ty1, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const arcNum = simpsonArcLength(a, k);
+  const arcRelErr = Math.abs(arcNum - arcExact) / arcExact;
+  met.textContent =
+    `截获高度 Y_int = ${yInt.toFixed(5)}\n` +
+    `解析弧长 S_exact = ${arcExact.toFixed(5)}\n` +
+    `Simpson 弧长 = ${arcNum.toFixed(5)} (相对误差 ${arcRelErr.toExponential(2)})\n` +
+    `探针 (x₀, y₀) = (${x0.toFixed(3)}, ${ev.y.toFixed(4)})\n` +
+    `切线瞄准目标 y_T = ${yTarget.toFixed(4)}\n` +
+    `曲率 κ(x₀) = ${ev.kappa.toFixed(4)}\n` +
+    `最大 ODE 残差 = ${maxOde.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); sk.addEventListener('input', draw); sx.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

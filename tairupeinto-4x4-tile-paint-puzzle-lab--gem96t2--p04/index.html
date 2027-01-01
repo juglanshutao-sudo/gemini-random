@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tairupeinto (Tilepaint) 4×4 区域涂黑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #34d399; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  svg { background: #1e293b; border: 1px solid #334155; border-radius: 10px; }
+  #msg { margin-top: 12px; font-weight: bold; min-height: 24px; }
+</style>
+</head>
+<body>
+<h1>Tairupeinto (Tilepaint) 4×4 区域涂黑谜题实验室</h1>
+<div class="sub">规则：点击任意区域将其整体涂黑或留白（同一粗框区域必须全黑或全白），使每行每列黑格数与外侧线索完全匹配。</div>
+<div class="row">
+  <button onclick="loadPuzzle('TP-1')">关卡 TP-1（唯一解）</button>
+  <button onclick="loadPuzzle('TP-2')">关卡 TP-2（唯一解）</button>
+  <button onclick="resetBoard()">清空</button>
+</div>
+<svg id="board" width="340" height="340" viewBox="0 0 340 340"></svg>
+<div id="msg"></div>
+<script>
+const PUZZLES = {
+  "TP-1": {
+    regions: [[0,1,4],[2,3],[5,6,9],[7,11],[8,12,13],[10,14,15]],
+    rowClues: [2,2,2,2], colClues: [2,3,2,1],
+  },
+  "TP-2": {
+    regions: [[0,4,8],[1,2],[3,7],[5,6,10],[9,12,13],[11,14,15]],
+    rowClues: [2,4,3,2], colClues: [3,1,3,4],
+  },
+};
+const PALETTE = ["#334155","#3b4c63","#2e4057","#3f4e68","#35465d","#2d3e53"];
+let cur = "TP-1", painted = new Set();
+
+function checkBoard(puz, paintedSet) {
+  const grid = new Array(16).fill(0);
+  puz.regions.forEach((cells, ri) => { if (paintedSet.has(ri)) cells.forEach(c => grid[c] = 1); });
+  for (let r = 0; r < 4; r++) {
+    const s = grid[r*4]+grid[r*4+1]+grid[r*4+2]+grid[r*4+3];
+    if (s !== puz.rowClues[r]) return `第 ${r+1} 行当前 ${s} 黑格（需 ${puz.rowClues[r]}）`;
+  }
+  for (let c = 0; c < 4; c++) {
+    const s = grid[c]+grid[4+c]+grid[8+c]+grid[12+c];
+    if (s !== puz.colClues[c]) return `第 ${c+1} 列当前 ${s} 黑格（需 ${puz.colClues[c]}）`;
+  }
+  return "OK";
+}
+
+function loadPuzzle(k) { cur = k; painted.clear(); render(); }
+function resetBoard() { painted.clear(); render(); }
+function toggleReg(ri) { if (painted.has(ri)) painted.delete(ri); else painted.add(ri); render(); }
+
+function render() {
+  const puz = PUZZLES[cur];
+  const cellReg = new Array(16).fill(0);
+  puz.regions.forEach((cells, ri) => cells.forEach(c => cellReg[c] = ri));
+  const cell = 64, ox = 56, oy = 56;
+  let html = "";
+  for (let c = 0; c < 4; c++) html += `<text x="${ox+(c+0.5)*cell}" y="${oy-16}" fill="#34d399" font-size="18" font-weight="bold" text-anchor="middle">${puz.colClues[c]}</text>`;
+  for (let r = 0; r < 4; r++) html += `<text x="${ox-20}" y="${oy+(r+0.62)*cell}" fill="#34d399" font-size="18" font-weight="bold" text-anchor="middle">${puz.rowClues[r]}</text>`;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const id = r*4+c, ri = cellReg[id];
+    const fill = painted.has(ri) ? "#0f172a" : "#e2e8f0";
+    html += `<rect x="${ox+c*cell}" y="${oy+r*cell}" width="${cell}" height="${cell}" fill="${fill}" stroke="#94a3b8" stroke-width="1" style="cursor:pointer" onclick="toggleReg(${ri})"/>`;
+  }
+  // Thick region borders
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const ri = cellReg[r*4+c], x = ox+c*cell, y = oy+r*cell;
+    if (r === 0 || cellReg[(r-1)*4+c] !== ri) html += `<line x1="${x}" y1="${y}" x2="${x+cell}" y2="${y}" stroke="#f59e0b" stroke-width="3.5"/>`;
+    if (r === 3 || cellReg[(r+1)*4+c] !== ri) html += `<line x1="${x}" y1="${y+cell}" x2="${x+cell}" y2="${y+cell}" stroke="#f59e0b" stroke-width="3.5"/>`;
+    if (c === 0 || cellReg[r*4+c-1] !== ri) html += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y+cell}" stroke="#f59e0b" stroke-width="3.5"/>`;
+    if (c === 3 || cellReg[r*4+c+1] !== ri) html += `<line x1="${x+cell}" y1="${y}" x2="${x+cell}" y2="${y+cell}" stroke="#f59e0b" stroke-width="3.5"/>`;
+  }
+  document.getElementById("board").innerHTML = html;
+  const st = checkBoard(puz, painted);
+  const m = document.getElementById("msg");
+  m.textContent = st === "OK" ? `✓ ${cur} 通关！（唯一解已验证）` : st;
+  m.style.color = st === "OK" ? "#22c55e" : "#fbbf24";
+}
+render();
+</script>
+</body>
+</html>

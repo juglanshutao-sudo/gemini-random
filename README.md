@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1520 / 1520，探索 380，真实需求 476）
+## 作品总览（已完成 1536 / 1536，探索 384，真实需求 481）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1531,3 +1531,19 @@
 | P14 | `Qi (2008) 四维三次交叉项强混沌/超混沌系统相空间实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `qi-4d-hyperchaos-2008-lab--gem95s1--p14/` |
 | P15 | `模平方根 Tonelli-Shanks vs Cipolla 与 p≡3(mod 4) 闭式解 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `tonelli-shanks-vs-cipolla-brute-modsqrt-lab--gem95s1--p15/` |
 | P16 | `Vantage-Point Tree (VP-Tree, Yianilos 1993) 通用度量空间精确 k-NN 与半径搜索引擎` | E (经典数据结构与空间索引算法引擎) | 常规 | V3 | 已完成 | 1 | `vptree-metric-knn-search-engine--gem95s1--p16/` |
+| P01 | `Radiodrome (Bouguer 1732) 追逐曲线微分几何交互工作室` | A (经典几何曲线与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `radiodrome-pursuit-curve-studio--gem96t2--p01/` |
+| P02 | `Diacaustic 折射焦散包络线几何光学交互工作室` | A (经典几何曲线与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `diacaustic-refraction-envelope-studio--gem96t2--p02/` |
+| P03 | `Simple Loop 4×4 哈密顿单回路逻辑谜题实验室` | B (经典逻辑谜题唯一解验证与交互工作室) | 常规 | V3 | 已完成 | 1 | `simpleloop-4x4-hamiltonian-loop-puzzle-lab--gem96t2--p03/` |
+| P04 | `Tairupeinto (Tilepaint) 4×4 区域整块涂黑逻辑谜题实验室` | B (经典逻辑谜题唯一解验证与交互工作室) | 常规 | V3 | 已完成 | 1 | `tairupeinto-4x4-tile-paint-puzzle-lab--gem96t2--p04/` |
+| P05 | `Homepage (settings.yaml / .env) 自托管仪表盘离线安全审计器` | C (真实安全配置审计与协议离线调试器) | 需求 | V3 | 已完成 | 1 | `homepage-yaml-dashboard-sec-auditor--gem96t2--p05/` |
+| P06 | `Glances (glances.conf) 系统监控服务离线安全配置审计器` | C (真实安全配置审计与协议离线调试器) | 需求 | V3 | 已完成 | 1 | `glances-conf-monitor-sec-auditor--gem96t2--p06/` |
+| P07 | `Focalboard (config.json) 自托管看板离线安全配置审计器` | C (真实安全配置审计与协议离线调试器) | 需求 | V3 | 已完成 | 1 | `focalboard-json-kanban-sec-auditor--gem96t2--p07/` |
+| P08 | `RFC 7800 JWT Proof-of-Possession (cnf) 离线安全调试器` | C (真实安全配置审计与协议离线调试器) | 需求 | V3 | 已完成 | 1 | `rfc7800-jwt-cnf-pop-sec-debugger--gem96t2--p08/` |
+| P09 | `Coupled Logistic Map (Kaneko 1984) 耦合混沌映射与 Lyapunov 谱实验室` | A (经典几何曲线与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `coupled-logistic-map-chaos-lab--gem96t2--p09/` |
+| P10 | `Donetick (selfhosted.yaml) 自托管家务协作平台离线安全审计器` | C (真实安全配置审计与协议离线调试器) | 需求 | V3 | 已完成 | 1 | `donetick-yaml-chore-sec-auditor--gem96t2--p10/` |
+| P11 | `Benjamini-Hochberg (FDR) vs Bonferroni / Holm / 未校正多重检验 12 种子对照实验` | D (探索性统计与流式矩阵算法对照实验) | 探索 | V3 | 已完成 | 3 | `benjamini-hochberg-vs-bonferroni-holm-unadjusted-fdr-lab--gem96t2--p11/` |
+| P12 | `双样本 Wald SPRT vs 固定样本 / Pocock / O'Brien-Fleming 序贯 A/B 测试 12 种子对照实验` | D (探索性统计与流式矩阵算法对照实验) | 探索 | V3 | 已完成 | 3 | `sprt-wald-vs-fixed-sample-group-seq-abtest-lab--gem96t2--p12/` |
+| P13 | `控制变量法 (Control Variate) vs 对偶变量 / 分层采样 / 朴素蒙特卡洛积分 12 种子对照实验` | D (探索性统计与流式矩阵算法对照实验) | 探索 | V3 | 已完成 | 3 | `control-variate-vs-antithetic-naive-mc-integration-lab--gem96t2--p13/` |
+| P14 | `Gauss Iterated Map (Mouse Map) 高斯迭代映射分岔与 Lyapunov 指数实验室` | A (经典几何曲线与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `gauss-iterated-map-chaos-lab--gem96t2--p14/` |
+| P15 | `Frequent Directions 流式矩阵素描 vs 高斯随机投影 / 行采样 / 精确 SVD 12 种子对照实验` | D (探索性统计与流式矩阵算法对照实验) | 探索 | V3 | 已完成 | 3 | `frequent-directions-vs-random-proj-colsample-exact-svd-lab--gem96t2--p15/` |
+| P16 | `Observed-Remove Set (OR-Set) 无冲突复制数据类型 (CRDT) 分布式状态同步引擎` | E (分布式状态同步与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `or-set-crdt-distributed-state-engine--gem96t2--p16/` |

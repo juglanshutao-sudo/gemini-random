@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Simple Loop 4×4 单环哈密顿谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  svg { background: #1e293b; border: 1px solid #334155; border-radius: 10px; }
+  #msg { margin-top: 12px; font-weight: bold; min-height: 24px; }
+</style>
+</head>
+<body>
+<h1>Simple Loop 4×4 单环哈密顿谜题实验室</h1>
+<div class="sub">规则：点击相邻白格之间的边，画一条不自交的单一闭合回路，恰好穿过全部白色方格（避开黑色障碍格）。</div>
+<div class="row">
+  <button onclick="loadPuzzle('SL-1')">关卡 SL-1（唯一解）</button>
+  <button onclick="loadPuzzle('SL-2')">关卡 SL-2（唯一解）</button>
+  <button onclick="clearEdges()">清空连线</button>
+</div>
+<svg id="board" width="320" height="320" viewBox="0 0 320 320"></svg>
+<div id="msg"></div>
+<script>
+const N = 4;
+const EDGES = [];
+for (let r = 0; r < N; r++) for (let c = 0; c < N - 1; c++) EDGES.push([r * N + c, r * N + c + 1]);
+for (let r = 0; r < N - 1; r++) for (let c = 0; c < N; c++) EDGES.push([r * N + c, (r + 1) * N + c]);
+
+const PUZZLES = {
+  "SL-1": new Set([0, 6]),
+  "SL-2": new Set([0, 1, 4, 10]),
+};
+let curName = "SL-1", active = new Set();
+
+function checkLoop(blocked, edgeSet) {
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (!blocked.has(i)) whites.push(i);
+  const adj = new Map(whites.map(w => [w, []]));
+  for (const idx of edgeSet) {
+    const [u, v] = EDGES[idx];
+    if (blocked.has(u) || blocked.has(v)) return "边触碰了黑格";
+    adj.get(u).push(v); adj.get(v).push(u);
+  }
+  for (const w of whites) {
+    if (adj.get(w).length !== 2) return `白格 (${Math.floor(w/4)+1},${w%4+1}) 度数为 ${adj.get(w).length}（需为 2）`;
+  }
+  // Check single connected loop
+  const seen = new Set([whites[0]]);
+  const q = [whites[0]];
+  while (q.length) {
+    const u = q.shift();
+    for (const v of adj.get(u)) if (!seen.has(v)) { seen.add(v); q.push(v); }
+  }
+  if (seen.size !== whites.length) return "存在多个分离小环（需为单一闭环）";
+  return "OK";
+}
+
+function loadPuzzle(name) { curName = name; active.clear(); render(); }
+function clearEdges() { active.clear(); render(); }
+function toggleEdge(i) { if (active.has(i)) active.delete(i); else active.add(i); render(); }
+
+function render() {
+  const blk = PUZZLES[curName];
+  const svg = document.getElementById("board");
+  const cell = 70, pad = 20;
+  let html = "";
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const id = r * N + c;
+    const fill = blk.has(id) ? "#020617" : "#f8fafc";
+    html += `<rect x="${pad+c*cell}" y="${pad+r*cell}" width="${cell}" height="${cell}" fill="${fill}" stroke="#475569" stroke-width="1.5"/>`;
+  }
+  EDGES.forEach(([u, v], idx) => {
+    if (blk.has(u) || blk.has(v)) return;
+    const x1 = pad + (u % N + 0.5) * cell, y1 = pad + (Math.floor(u / N) + 0.5) * cell;
+    const x2 = pad + (v % N + 0.5) * cell, y2 = pad + (Math.floor(v / N) + 0.5) * cell;
+    const on = active.has(idx);
+    html += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? '#0284c7' : 'rgba(148,163,184,0.28)'}" stroke-width="${on ? 7 : 5}" stroke-linecap="round" style="cursor:pointer" onclick="toggleEdge(${idx})"/>`;
+  });
+  svg.innerHTML = html;
+  const st = checkLoop(blk, active);
+  const m = document.getElementById("msg");
+  m.textContent = st === "OK" ? `✓ ${curName} 通关！（唯一解已验证）` : st;
+  m.style.color = st === "OK" ? "#22c55e" : "#fbbf24";
+}
+render();
+</script>
+</body>
+</html>
