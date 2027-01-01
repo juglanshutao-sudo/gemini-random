@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1568 / 1568，探索 392，真实需求 491）
+## 作品总览（已完成 1584 / 1584，探索 396，真实需求 496）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1579,3 +1579,19 @@
 | P14 | `Hodgkin-Huxley (1952) 枪乌贼巨轴突动作电位门控动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `hodgkin-huxley-1952-action-potential-lab--gem98v4--p14/` |
 | P15 | `k-means++ vs Forgy Random vs Farthest-First vs Uniform Range 12 种子聚类初始化对照实验` | D (探索性系统算法与鲁棒统计 12 种子对照实验) | 探索 | V3 | 已完成 | 3 | `kmeans-pp-vs-random-forgy-farthest-init-lab--gem98v4--p15/` |
 | P16 | `LWW-Element-Set (Last-Write-Wins) 无冲突复制数据类型状态引擎` | E (工程数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `lww-element-set-crdt-engine--gem98v4--p16/` |
+| P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
+| P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
+| P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |
+| P04 | `Mejilink 4×4 拼块周界单环逻辑谜题与唯一解验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `mejilink-4x4-tile-loop-puzzle-lab--gem99w5--p04/` |
+| P05 | `Pomerium (config.yaml) 零信任身份代理离线安全审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `pomerium-yaml-zero-trust-sec-auditor--gem99w5--p05/` |
+| P06 | `ESPHome (YAML) 物联网固件配置离线安全审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `esphome-yaml-iot-sec-auditor--gem99w5--p06/` |
+| P07 | `Ory Kratos (kratos.yml) 身份认证引擎离线安全审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `kratos-yaml-ory-auth-sec-auditor--gem99w5--p07/` |
+| P08 | `Biscuit Datalog 离线授权令牌策略安全调试器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `biscuit-datalog-token-sec-debugger--gem99w5--p08/` |
+| P09 | `Hartley Oscillator 混沌振荡电路三维相空间与 Lyapunov 实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `hartley-oscillator-chaos-lab--gem99w5--p09/` |
+| P10 | `BunkerWeb (.env) 开源 WAF 环境变量离线安全审计器` | C (工程安全审计与离线调试) | 需求 | V3 | 已完成 | 1 | `bunkerweb-env-waf-sec-auditor--gem99w5--p10/` |
+| P11 | `Binary Insertion Sort vs Standard Insertion, Shell (Ciura) & Quicksort 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `binary-insertion-vs-insertion-shell-quicksort-lab--gem99w5--p11/` |
+| P12 | `Stein Binary GCD vs Euclidean Mod, Lehmer-Step & Even-Hybrid 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `binary-gcd-stein-vs-euclidean-lehmer-gcd-lab--gem99w5--p12/` |
+| P13 | `Pairwise vs Kahan, Neumaier & Naive 浮点求和精度 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `pairwise-vs-kahan-neumaier-naive-summation-lab--gem99w5--p13/` |
+| P14 | `Murali-Lakshmanan-Chua (MLC) 非自治驱动混沌电路相平面与 Poincaré 实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `murali-lakshmanan-chua-chaos-lab--gem99w5--p14/` |
+| P15 | `Bounded-Load Consistent Hashing (c=1.25) vs Ring, HRW & Jump Hash 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bounded-load-consistent-hash-vs-ring-hrw-jump-lab--gem99w5--p15/` |
+| P16 | `Persistent Segment Tree (主席树) 静态区间第 k 小与版本快照引擎` | E (算法与数据结构核心引擎) | 常规 | V3 | 已完成 | 1 | `persistent-segtree-range-kth-engine--gem99w5--p16/` |
