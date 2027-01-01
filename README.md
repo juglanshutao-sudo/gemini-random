@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1504 / 1504，探索 376，真实需求 471）
+## 作品总览（已完成 1520 / 1520，探索 380，真实需求 476）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1515,3 +1515,19 @@
 | P14 | `Cai (2007) 四翼三维混沌吸引子与 Lyapunov 指数交互实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `cai-2007-four-wing-chaos-lab--gem94r9--p14/` |
 | P15 | `滑动窗口日志限流 vs 固定窗口 / 令牌桶 / 漏桶 GCRA 边界突发 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `sliding-window-log-vs-fixed-token-leaky-ratelimit-lab--gem94r9--p15/` |
 | P16 | `2 的幂掩码单生产者单消费者 (SPSC) 环形缓冲区队列引擎` | E (高性能数据结构与并发原语引擎) | 常规 | V3 | 已完成 | 1 | `ring-buffer-spsc-lockfree-queue-engine--gem94r9--p16/` |
+| P01 | `Figure-Eight Knot (4₁) 8 字结三维参数曲线与曲率挠率工作室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `figure-eight-knot-3d-projection-studio--gem95s1--p01/` |
+| P02 | `Lissajous Knot (3,4,5) 三维李萨如谐波结与 Frenet 标架工作室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `lissajous-knot-3d-harmonic-studio--gem95s1--p02/` |
+| P03 | `Tasukuea 4×4 正方形黑块连通与数字线索逻辑谜题实验室` | B (经典逻辑谜题与约束求解器交互实验室) | 常规 | V3 | 已完成 | 1 | `tasukuea-4x4-square-clues-puzzle-lab--gem95s1--p03/` |
+| P04 | `Heyawacky 4×4 房间涂黑连通与无三连跨房约束逻辑谜题实验室` | B (经典逻辑谜题与约束求解器交互实验室) | 常规 | V3 | 已完成 | 1 | `heyawacky-4x4-room-shading-puzzle-lab--gem95s1--p04/` |
+| P05 | `CryptPad (config.js / JSON) 端到端加密与沙箱域安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `cryptpad-config-e2ee-sec-auditor--gem95s1--p05/` |
+| P06 | `Redmine (configuration.yml / .env) 缺陷追踪系统安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `redmine-config-tracker-sec-auditor--gem95s1--p06/` |
+| P07 | `AzuraCast (azuracast.env) 自托管网络电台安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `azuracast-env-radio-sec-auditor--gem95s1--p07/` |
+| P08 | `W3C Trusted Types & CSP DOM-XSS 离线策略审计与 Sink 仿真调试器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `trusted-types-csp-dom-xss-debugger--gem95s1--p08/` |
+| P09 | `Yang-Chen (2008) 广义 Lorenz 混沌系统相空间与 Lyapunov 指数实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `yang-chen-2008-chaos-lab--gem95s1--p09/` |
+| P10 | `Flowise (.env) LLM 工作流编排平台安全配置审计器` | C (安全配置审计与协议离线安全调试器) | 需求 | V3 | 已完成 | 1 | `flowise-env-llm-workflow-sec-auditor--gem95s1--p10/` |
+| P11 | `Nginx 平滑加权轮询 (Smooth WRR) vs 经典 WRR / 加权随机 / P2C 负载均衡 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `smooth-wrr-vs-classic-wrr-rand-p2c-lb-lab--gem95s1--p11/` |
+| P12 | `数论变换 NTT (mod 998244353) vs 朴素乘法与 Float64 复数 FFT 多项式乘法 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `ntt-mod998244353-vs-schoolbook-fft-poly-lab--gem95s1--p12/` |
+| P13 | `离散对数 Baby-Step Giant-Step (BSGS) vs Pollard's Rho 与暴力枚举 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `bsgs-vs-pollard-rho-brute-dlog-lab--gem95s1--p13/` |
+| P14 | `Qi (2008) 四维三次交叉项强混沌/超混沌系统相空间实验室` | A (代数曲线、经典几何与混沌动力学交互实验室) | 常规 | V3 | 已完成 | 1 | `qi-4d-hyperchaos-2008-lab--gem95s1--p14/` |
+| P15 | `模平方根 Tonelli-Shanks vs Cipolla 与 p≡3(mod 4) 闭式解 12 种子对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `tonelli-shanks-vs-cipolla-brute-modsqrt-lab--gem95s1--p15/` |
+| P16 | `Vantage-Point Tree (VP-Tree, Yianilos 1993) 通用度量空间精确 k-NN 与半径搜索引擎` | E (经典数据结构与空间索引算法引擎) | 常规 | V3 | 已完成 | 1 | `vptree-metric-knn-search-engine--gem95s1--p16/` |
