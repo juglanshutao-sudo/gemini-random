@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T02:58:40.319046+00:00",
-  "total_projects": 736,
-  "exploration_count": 176,
-  "demand_count": 220,
+  "generated_at": "2027-01-01T06:30:41.311635+00:00",
+  "total_projects": 752,
+  "exploration_count": 180,
+  "demand_count": 225,
   "projects": [
     {
       "batch_id": "20261230-g10p",
@@ -20951,6 +20951,692 @@
       "tests_passed": true,
       "dir": "minmax-heap-depq-engine--g46a--p16",
       "path": "projects/minmax-heap-depq-engine--g46a--p16"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P01",
+      "slug": "longest-common-subsequence-scaling-lab--g47a--p01",
+      "name": "Longest Common Subsequence (LCS) 5-Algorithm Scaling Lab",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Pure-Python empirical scaling lab comparing 5 LCS paradigms across length-only and full-reconstruction tracks (2D DP, 2-Row DP, Hirschberg divide-and-conquer, Hunt-Szymanski sparse match-list, and Myers/Allison-Dix Bit-Parallel) over DNA (|Sigma|=4), Sparse (|Sigma|=64), and exact 95% similarity regimes.",
+      "references": [
+        {
+          "name": "GNU diffutils (Myers O(ND) diff)",
+          "url": "https://www.gnu.org/software/diffutils/",
+          "gap": "Production C diff engine focused on line-level edit scripts; lacks side-by-side algorithmic scaling benchmarks across Hirschberg, Hunt-Szymanski, and bit-parallel LCS tracks."
+        },
+        {
+          "name": "RapidFuzz (C++ bit-parallel LCS)",
+          "url": "https://github.com/rapidfuzz/RapidFuzz",
+          "gap": "Highly optimized SIMD/bit-parallel library without comparative empirical curves showing the exact alphabet-sparsity crossover against Hunt-Szymanski and classic DP."
+        },
+        {
+          "name": "Python difflib (SequenceMatcher)",
+          "url": "https://docs.python.org/3/library/difflib.html",
+          "gap": "Uses Ratcliff/Obershelp heuristic rather than exact optimal LCS; does not expose Hirschberg linear-space reconstruction or Myers bit-parallel scoring."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R1 (c_c6beaa45f42c3826 Algorithm), R2 (c_5a3c5c115a5d329c Benchmark), R3 (c_95b0aaa5a461aff8 Visualization)",
+      "v2_highlights": [
+        "DNA alphabet (|Sigma|=4, n=320): Bit-Parallel (len) reaches 0.0677 ms (97.4x faster than 2-Row DP len 6.5919 ms); on full reconstruction, Hunt-Szymanski (5.2579 ms) edges out 2D DP (7.0117 ms) and Hirschberg (14.2918 ms).",
+        "Sparse alphabet (|Sigma|=64, n=320): Hunt-Szymanski (full) drops to 0.3803 ms (18.0x faster than 2D DP 6.8548 ms and 36.4x faster than Hirschberg 13.8525 ms), while Bit-Parallel (len) stays constant at 0.0704 ms.",
+        "Exact 95% similarity (|Sigma|=4, n=320): Bit-Parallel (len) 0.0691 ms, Hunt-Szymanski (full) 5.1473 ms, 2D DP (full) 6.7658 ms."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "longest-common-subsequence-scaling-lab--g47a--p01",
+      "path": "projects/longest-common-subsequence-scaling-lab--g47a--p01"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P02",
+      "slug": "modular-sqrt-tonelli-shanks-scaling-lab--g47a--p02",
+      "name": "Modular Square Root (Tonelli-Shanks vs Cipolla vs Cantor-Zassenhaus) Scaling Lab",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Pure-Python empirical study of modular square root algorithms over 64–256-bit primes, mapping the exact 2-adic valuation v2(p-1) crossover where Cipolla and Cantor-Zassenhaus overtake Tonelli-Shanks.",
+      "references": [
+        {
+          "name": "SymPy sqrt_mod",
+          "url": "https://docs.sympy.org/latest/modules/ntheory.html",
+          "gap": "Uses Tonelli-Shanks by default without exposing side-by-side Cipolla or Cantor-Zassenhaus timing curves across extreme 2-adic valuations."
+        },
+        {
+          "name": "FLINT (nmod_poly / fmpz_mod)",
+          "url": "https://flintlib.org/",
+          "gap": "High-performance C library for polynomial factorization and modular arithmetic, not an educational scaling harness isolating v2(p-1) crossover thresholds."
+        },
+        {
+          "name": "SageMath Mod.sqrt()",
+          "url": "https://doc.sagemath.org/",
+          "gap": "Heavy mathematical suite wrapping PARI/FLINT; lacks lightweight standalone reproducible CSV/PNG crossover diagnostics."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R1 (c_c6beaa45f42c3826 Algorithm), R2 (c_5a3c5c115a5d329c Benchmark), R3 (c_95b0aaa5a461aff8 Visualization)",
+      "v2_highlights": [
+        "256-bit p ≡ 3 mod 4 (v2=1, pure kernels validate=False): Tonelli-Shanks (93.79 us) and Fast p≡3 mod 4 (95.04 us) are ~6.9x faster than Cipolla (650.32 us) and 11.5x faster than Cantor-Zassenhaus (1076.70 us).",
+        "High 2-adic valuation (256-bit, v2=48): Cipolla (618.68 us) already overtakes Tonelli-Shanks (865.75 us) and Cantor-Zassenhaus (909.39 us).",
+        "256-bit v2-sweep crossover: Tonelli-Shanks degrades quadratically in v2 from 94.99 us (v2=1) -> 870.54 us (v2=64) -> 2176.87 us (v2=128) -> 3605.55 us (v2=192), while Cipolla remains flat at 505.17 us (7.1x faster at v2=192)."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "modular-sqrt-tonelli-shanks-scaling-lab--g47a--p02",
+      "path": "projects/modular-sqrt-tonelli-shanks-scaling-lab--g47a--p02"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P03",
+      "slug": "articulation-bridges-graph-scaling-lab--g47a--p03",
+      "name": "Graph Bridges & Articulation Points (Tarjan Recursive/Iterative vs Schmidt Chains vs Naive BFS) Lab",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Empirical graph-connectivity scaling lab comparing recursive Tarjan low-link DFS, stack-safe iterative Tarjan DFS, Schmidt 2013 chain decomposition, and naive edge-deletion BFS across sparse random, ring-of-cycles, and high-degree sparse topologies.",
+      "references": [
+        {
+          "name": "NetworkX bridges / articulation_points",
+          "url": "https://networkx.org/documentation/stable/reference/algorithms/bridges.html",
+          "gap": "Implements Chain Decomposition / Tarjan separately without comparative multi-topology latency curves or stack-depth stress tests."
+        },
+        {
+          "name": "igraph (C graph library)",
+          "url": "https://igraph.org/",
+          "gap": "C-core library without pure-Python pedagogical comparison of iterative vs recursive low-link DFS overhead."
+        },
+        {
+          "name": "Schmidt (2013) Simple Test on 2-Vertex- and 2-Edge-Connectivity",
+          "url": "https://doi.org/10.1016/j.ipl.2013.01.016",
+          "gap": "Theoretical paper; this lab implements and empirically benchmarks chain decomposition directly against Tarjan and Naive BFS."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R1 (c_c6beaa45f42c3826 Algorithm), R2 (c_5a3c5c115a5d329c Benchmark), R3 (c_95b0aaa5a461aff8 Visualization)",
+      "v2_highlights": [
+        "Sparse ER (E ≈ 2.2V, |V|=2000): Tarjan Rec (AP+Br) 1.1696 ms vs Tarjan Iter (AP+Br) 1.7412 ms vs Schmidt Chains (Br) 2.2796 ms; at |V|=250, Naive BFS (Br, capped) takes 16.9156 ms (136.5x slower than Tarjan Rec 0.1239 ms).",
+        "Ring-of-Cycles Chain (|V|=2000): Tarjan Rec 0.9042 ms, Tarjan Iter 0.9512 ms, Schmidt Chains 1.3142 ms.",
+        "High-Degree Sparse (E ≈ 12V, |V|=2000): Tarjan Rec 4.8972 ms, Tarjan Iter 9.7371 ms, Schmidt Chains 12.2954 ms."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "articulation-bridges-graph-scaling-lab--g47a--p03",
+      "path": "projects/articulation-bridges-graph-scaling-lab--g47a--p03"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P04",
+      "slug": "discrete-log-bsgs-pollard-scaling-lab--g47a--p04",
+      "name": "Discrete Logarithm (Brute Force vs BSGS vs Pollard Rho vs Pohlig-Hellman) Scaling Lab",
+      "category": "F",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Empirical cryptanalysis scaling lab comparing Brute Force, Baby-Step Giant-Step (BSGS), Pollard's Rho (Floyd cycle-finding), and pre-factored Pohlig-Hellman over safe prime subgroups vs 31-smooth order groups.",
+      "references": [
+        {
+          "name": "SymPy discrete_log",
+          "url": "https://docs.sympy.org/latest/modules/ntheory.html#sympy.ntheory.residue_ntheory.discrete_log",
+          "gap": "Dispatches heuristically to BSGS/Rho/PH under one wrapper; does not plot comparative scaling curves across prime vs smooth subgroup orders."
+        },
+        {
+          "name": "PARI/GP znlog",
+          "url": "https://pari.math.u-bordeaux.fr/",
+          "gap": "Uses index calculus for large prime fields; lacks isolated pure-Python comparison of generic square-root algorithms vs Pohlig-Hellman."
+        },
+        {
+          "name": "SageMath discrete_log",
+          "url": "https://doc.sagemath.org/",
+          "gap": "Monolithic CAS environment rather than a lightweight reproducible benchmark with pre-factored order isolation."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R1 (c_c6beaa45f42c3826 Algorithm), R2 (c_5a3c5c115a5d329c Benchmark), R3 (c_95b0aaa5a461aff8 Visualization)",
+      "v2_highlights": [
+        "Safe prime subgroup (26-bit order q): BSGS (0.7003 ms) and Pohlig-Hellman (0.6970 ms) are 5.3x faster than Pollard Rho (3.7428 ms); at 18-bit order, Brute Force takes 2.6662 ms (64.1x slower than BSGS 0.0416 ms).",
+        "31-Smooth order group (26-bit order): Pre-factored Pohlig-Hellman collapses to 0.0393 ms — 20.5x faster than BSGS (0.8064 ms) and 187.5x faster than Pollard Rho (7.3697 ms)."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "discrete-log-bsgs-pollard-scaling-lab--g47a--p04",
+      "path": "projects/discrete-log-bsgs-pollard-scaling-lab--g47a--p04"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P05",
+      "slug": "trigger-dev-hardening-auditor--g47a--p05",
+      "name": "Trigger.dev Self-Hosted Docker Compose Hardening Auditor (CVE-2026-114087)",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency offline security auditor for self-hosted Trigger.dev Docker Compose and .env deployments, detecting CVE-2026-114087 vulnerable versions (< 4.5.6), hardcoded MAGIC_LINK_SECRET, unset WHITELISTED_EMAILS, unauthenticated Redis/Postgres/ClickHouse endpoints, and exposed DB ports with SARIF 2.1.0 output.",
+      "references": [
+        {
+          "name": "Trivy (Aqua Security)",
+          "url": "https://github.com/aquasecurity/trivy",
+          "gap": "General-purpose IaC/CVE scanner; lacks dedicated Trigger.dev self-hosted Compose semantic rules for MAGIC_LINK_SECRET and WHITELISTED_EMAILS."
+        },
+        {
+          "name": "Checkov (Bridgecrew)",
+          "url": "https://github.com/bridgecrewio/checkov",
+          "gap": "Broad Terraform/Compose policy framework without Trigger.dev CVE-2026-114087 application-layer secret & Redis URI authority checks."
+        },
+        {
+          "name": "Dockle",
+          "url": "https://github.com/goodwithtech/dockle",
+          "gap": "Audits container images rather than multi-service Docker Compose environment and secret hygiene."
+        }
+      ],
+      "evidence_urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-114087"
+      ],
+      "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+      "v2_highlights": [
+        "6 security rules (TRG-001..TRG-006) mapped to CVE-2026-114087 with JSON & SARIF 2.1.0 output.",
+        "R4 V2 hardening: comment-aware parsing, prerelease semver handling, scoped port-exposure check, RFC 3986 REDIS_URL authority parsing, multi-occurrence secret preservation, mutually exclusive CLI flags, and graceful file/UTF-8 error handling."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "trigger-dev-hardening-auditor--g47a--p05",
+      "path": "projects/trigger-dev-hardening-auditor--g47a--p05"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P06",
+      "slug": "openbao-hardening-auditor--g47a--p06",
+      "name": "OpenBao HCL/JSON Server Configuration Hardening Auditor (CVE-2026-104088)",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency offline HCL/JSON hardening auditor for OpenBao server configurations targeting CVE-2026-104088 / GHSA-rh46-vc3j-w2w3 (< 2.6.2), plaintext listeners (`tls_disable`), `disable_mlock`, insecure `api_addr`, and unauthenticated telemetry endpoints with SARIF 2.1.0 output.",
+      "references": [
+        {
+          "name": "HashiCorp Vault / OpenBao Policy Tools",
+          "url": "https://openbao.org/docs/configuration/",
+          "gap": "Validates HCL syntax at startup but does not run offline CI security hardening audits or emit SARIF 2.1.0 reports."
+        },
+        {
+          "name": "tfsec / Trivy Config",
+          "url": "https://github.com/aquasecurity/trivy",
+          "gap": "Targets Terraform HCL rather than OpenBao server daemon HCL/JSON operational hardening rules."
+        },
+        {
+          "name": "KICS (Checkmarx)",
+          "url": "https://github.com/Checkmarx/kics",
+          "gap": "Heavy Go/Rego engine without OpenBao 2.6.2 CVE-2026-104088 inline auth/workflow configuration checks."
+        }
+      ],
+      "evidence_urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-104088"
+      ],
+      "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+      "v2_highlights": [
+        "5 rules (BAO-001..BAO-005) covering CVE-2026-104088 version floor, TLS listener enforcement, mlock, HTTPS api_addr, and telemetry auth.",
+        "R4 P0 fix: quote-aware HCL lexer preserves `https://` URLs while stripping `//`, `#`, and `/* ... */` block comments; supports JSON booleans and avoids false positives on exporter comments."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "openbao-hardening-auditor--g47a--p06",
+      "path": "projects/openbao-hardening-auditor--g47a--p06"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P07",
+      "slug": "apisix-hardening-auditor--g47a--p07",
+      "name": "Apache APISIX & Ingress Controller Hardening Auditor (CVE-2026-156463 / CVE-2026-124719)",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency offline YAML auditor for Apache APISIX (`config.yaml`) and APISIX Ingress Controller manifests, detecting CVE-2026-156463 (Ingress 2.0.0–2.2.0 secret disclosure), CVE-2026-124719 (APISIX < 3.20.0), default Admin API keys, unrestricted `0.0.0.0/0` Admin allowlists, and plaintext etcd endpoints with SARIF 2.1.0 output.",
+      "references": [
+        {
+          "name": "APISIX Helm Chart Linter",
+          "url": "https://github.com/apache/apisix-helm-chart",
+          "gap": "Validates Kubernetes YAML schema only; does not flag default APISIX Admin API keys, wildcard allowlists, or CVE-2026-156463/124719 version ranges."
+        },
+        {
+          "name": "kube-linter (StackRox)",
+          "url": "https://github.com/stackrox/kube-linter",
+          "gap": "Focuses on generic Pod security contexts rather than APISIX-specific `deployment.admin` and `etcd.host` TLS configurations."
+        },
+        {
+          "name": "Datree",
+          "url": "https://github.com/datreeio/datree",
+          "gap": "Requires custom Rego policies to inspect APISIX Admin key entropy and dual-CVE image tags."
+        }
+      ],
+      "evidence_urls": [
+        "https://www.cve.org/CVERecord?id=CVE-2026-156463",
+        "https://docs.api7.ai/security/advisories/CVE-2026-124719"
+      ],
+      "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+      "v2_highlights": [
+        "5 rules (APX-001..APX-005) auditing dual 2026 CVEs, default Admin API key (`edd1c9f034335f136f87ad84b625c8f1`), wildcard `allow_admin`, and HTTP etcd hosts.",
+        "R4 V2 hardening: scoped `admin_key`/`allow_admin` blocks so unrelated `key:` or `0.0.0.0/0` entries do not false-positive; supports custom mirror registries and portless `http://etcd` URIs."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "apisix-hardening-auditor--g47a--p07",
+      "path": "projects/apisix-hardening-auditor--g47a--p07"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P08",
+      "slug": "pfsense-hardening-auditor--g47a--p08",
+      "name": "pfSense config.xml Offline Hardening Auditor (CVE-2026-92182 / ZDI-26-960)",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency offline XML auditor for pfSense `config.xml` backups, targeting CVE-2026-92182 (`xmlrpc.php` LDAP/RADIUS auth bypass to Root RCE), WAN-exposed WebGUI/XMLRPC rules, HTTP WebGUI protocol, weak SSH auth (`sshdkeyonly`), and default admin exposure with SARIF 2.1.0 output.",
+      "references": [
+        {
+          "name": "pfSense Config Backup Diff",
+          "url": "https://docs.netgate.com/pfsense/en/latest/backup/index.html",
+          "gap": "Tracks configuration diffs only; performs no offline vulnerability or firewall-exposure analysis."
+        },
+        {
+          "name": "Lynis (CISOfy)",
+          "url": "https://github.com/CISOfy/lynis",
+          "gap": "Requires live host execution on FreeBSD/Linux; cannot audit exported `config.xml` files offline in CI."
+        },
+        {
+          "name": "Nipper / Firewall Auditors",
+          "url": "https://www.titania.com/",
+          "gap": "Commercial enterprise tooling; lacks lightweight zero-dependency SARIF auditing for CVE-2026-92182."
+        }
+      ],
+      "evidence_urls": [
+        "https://pellera.com/blog/pfsense-authentication-bypass-cve-2026-92182-rce/"
+      ],
+      "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+      "v2_highlights": [
+        "5 rules (PFS-001..PFS-005) covering CVE-2026-92182 LDAP/RADIUS + XMLRPC sync exposure, WAN management port ranges, HTTP WebGUI, SSH password auth, and DNS rebind/HTTP referer checks.",
+        "R4 P0 fix: rejects XML DOCTYPE/ENTITY declarations (XXE/billion-laughs defense), handles malformed XML gracefully, validates `<pfsense>` root, skips `<disabled/>` rules, parses port ranges, and flags `sshdkeyonly=both`."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "pfsense-hardening-auditor--g47a--p08",
+      "path": "projects/pfsense-hardening-auditor--g47a--p08"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P09",
+      "slug": "opnsense-hardening-auditor--g47a--p09",
+      "name": "OPNsense config.xml Offline Hardening Auditor (CVE-2026-58391 & CVE-2026-119423)",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency offline XML auditor for OPNsense `config.xml` backups, targeting CVE-2026-58391 (stored XSS in alias/category descriptions `< 26.1.11`), CVE-2026-119423 (core log injection `< 26.7.8`), HTTP WebGUI, root/password SSH login, and insecure syslog/remote-access settings with SARIF 2.1.0 output.",
+      "references": [
+        {
+          "name": "OPNsense Security Audit Tool (`opnsense-audit`)",
+          "url": "https://docs.opnsense.org/manual/firmware.html",
+          "gap": "Runs live `pkg audit` on the firewall appliance; cannot scan offline `config.xml` backups for stored XSS payloads or SSH/WebGUI misconfigurations."
+        },
+        {
+          "name": "OpenSCAP",
+          "url": "https://www.open-scap.org/",
+          "gap": "Targets RHEL/Debian/OVAL host profiles without native OPNsense `config.xml` semantic rules."
+        },
+        {
+          "name": "Semgrep XML Rules",
+          "url": "https://semgrep.dev/",
+          "gap": "Generic pattern matching without OPNsense firmware semver range logic or dual-CVE SARIF mapping."
+        }
+      ],
+      "evidence_urls": [
+        "https://www.cve.org/CVERecord?id=CVE-2026-119423",
+        "https://www.sentinelone.com/vulnerability-database/cve-2026-58391/"
+      ],
+      "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+      "v2_highlights": [
+        "5 rules (OPN-001..OPN-005) auditing firmware version floors (26.1.11 / 26.7.8), stored XSS vectors in alias/category descriptions, HTTP WebGUI, SSH root/password auth, and WAN management exposure.",
+        "R4 P0 fix: blocks XML DOCTYPE/ENTITY (XXE defense), handles malformed XML gracefully, eliminates benign-quote false positives in `OPN-002`, handles self-closing `<enabled/>` tags, and parses prerelease firmware tags."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "opnsense-hardening-auditor--g47a--p09",
+      "path": "projects/opnsense-hardening-auditor--g47a--p09"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P10",
+      "slug": "epicycloid-caustic-envelope-studio--g47a--p10",
+      "name": "Epicycloid & Optical Caustic Envelope Studio",
+      "category": "A",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Interactive HiDPI Canvas geometry studio and Python analytical engine exploring epicycloids (Cardioid, Nephroid, Ranunculoid) and modular-multiplication optical caustic envelopes (`k -> m*k mod N`) with closed-form arc length, enclosed area, and cusp invariants.",
+      "references": [
+        {
+          "name": "Desmos Graphing Calculator",
+          "url": "https://www.desmos.com/calculator",
+          "gap": "General parametric plotter; does not couple rolling-circle kinematics with modular chord caustic envelopes and closed-form cusp/area telemetry."
+        },
+        {
+          "name": "GeoGebra",
+          "url": "https://www.geogebra.org/",
+          "gap": "Manual construction required to link epicycloid rolling circles with `N`-point modular caustic envelopes."
+        },
+        {
+          "name": "Mathologer Times Tables Cardioid Visualizer",
+          "url": "https://www.youtube.com/watch?v=qhbuKbxJsk8",
+          "gap": "Inspirational mathematical demonstration; this studio unifies real-time rolling-circle kinematics, caustic chords, and verified Python analytical geometry."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "Closed-form Python verification of epicycloid arc length `8*r*(k+1)` against numerical quadrature and cardioid cusp geometry (`3/3` unit tests PASS).",
+        "R5 V2 hardening: rejects `NaN`/`Inf`/bool parameters in Python engine, stops `requestAnimationFrame` loop cleanly when paused (zero idle CPU burn), and adds `.stats { white-space: pre-line; }`."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "epicycloid-caustic-envelope-studio--g47a--p10",
+      "path": "projects/epicycloid-caustic-envelope-studio--g47a--p10"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P11",
+      "slug": "connect-four-bitboard-studio--g47a--p11",
+      "name": "Connect Four 64-Bit Bitboard & Alpha-Beta Negamax Studio",
+      "category": "B",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Interactive HiDPI Canvas Connect Four studio backed by a 64-bit bitboard representation (`7x6` board with sentinel top row), `O(1)` 4-direction bitwise win detection, center-column move ordering, and alpha-beta negamax AI with exact Python/JS engine parity.",
+      "references": [
+        {
+          "name": "Pascal Pons Connect 4 Solver",
+          "url": "https://connect4.gamesolver.org/",
+          "gap": "C++ strong solver web demo; lacks paired Python bitboard engine and transparent interactive evaluation/bitboard inspection."
+        },
+        {
+          "name": "John Tromp Fhourstones",
+          "url": "https://tromp.github.io/c4/fhour.html",
+          "gap": "CLI C benchmark solver without an interactive visual HiDPI browser studio."
+        },
+        {
+          "name": "Lichess / BoardGameArena Connect Four",
+          "url": "https://boardgamearena.com/",
+          "gap": "Multiplayer game portals without open bitboard inspection or educational alpha-beta depth controls."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "64-bit bitboard `is_win()` uses 4 shift-and-mask operations (`1, 7, 6, 8`); center-first move ordering `[3,2,4,1,5,0,6]` with alpha-beta pruning (`2/2` unit tests PASS).",
+        "R5 V2 hardening: terminal-win guard prevents playing after victory, generation token cancels stale `setTimeout` AI moves on Reset, Python/JS evaluation parity verified, and `.stats` line breaks fixed."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "connect-four-bitboard-studio--g47a--p11",
+      "path": "projects/connect-four-bitboard-studio--g47a--p11"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P12",
+      "slug": "mancala-kalah-minimax-studio--g47a--p12",
+      "name": "Mancala (Kalah 6x4) Alpha-Beta Minimax Studio",
+      "category": "B",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Interactive HiDPI Canvas Kalah (6-pit, 4-seed) Mancala studio with exact extra-turn and opposite-pit capture rules, terminal stone-sweep scoring, and alpha-beta minimax AI with paired Python/JS engines.",
+      "references": [
+        {
+          "name": "Irving, Donkers & Uiterwijk (2000) Solving Kalah",
+          "url": "https://project.dke.maastrichtuniversity.nl/games/files/phd/Irving_thesis.pdf",
+          "gap": "Academic solver study without a playable HiDPI browser UI or lightweight Python reference engine."
+        },
+        {
+          "name": "BoardGameArena Kalah",
+          "url": "https://boardgamearena.com/",
+          "gap": "Closed multiplayer platform without inspectable minimax search depth or heuristic telemetry."
+        },
+        {
+          "name": "Coolmath Games Mancala",
+          "url": "https://www.coolmathgames.com/0-mancala",
+          "gap": "Casual web game without deterministic alpha-beta engine or automated unit-testable rule verification."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "Full Kalah rule fidelity: extra turns on landing in own store, opposite-pit captures on empty own pit, and end-game sweep (`2/2` unit tests PASS).",
+        "R5 V2 hardening: input validation on pit counts/seeds, `gameGen` token eliminating `setTimeout` reset races, synchronized terminal `* 100` scoring parity between Python and JS, and `.stats` CSS fix."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "mancala-kalah-minimax-studio--g47a--p12",
+      "path": "projects/mancala-kalah-minimax-studio--g47a--p12"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P13",
+      "slug": "ford-circles-farey-studio--g47a--p13",
+      "name": "Ford Circles & Farey Sequence Tangency Studio",
+      "category": "D",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Interactive HiDPI Canvas number-theory studio visualizing Farey sequences `F_n`, mediant generation, and mutually tangent Ford circles centered at `(p/q, 1/(2q^2))` with radius `1/(2q^2)` plus interactive pan/zoom and tangency verification.",
+      "references": [
+        {
+          "name": "Wolfram Demonstrations: Ford Circles",
+          "url": "https://demonstrations.wolfram.com/FordCircles/",
+          "gap": "Requires Wolfram CDF player; does not run natively in modern browsers with smooth HiDPI pan/zoom."
+        },
+        {
+          "name": "Numberphile / Wikipedia Ford Circles Gallery",
+          "url": "https://en.wikipedia.org/wiki/Ford_circle",
+          "gap": "Static SVG illustrations without interactive order sliders, zoomable mediant inspection, or verified Python tangency tests."
+        },
+        {
+          "name": "Desmos Ford Circles",
+          "url": "https://www.desmos.com/",
+          "gap": "Limited by expression count for higher Farey orders; lacks dedicated tangency-pair inspector."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "Exact Stern-Brocot / Farey sequence generation and Euclidean tangency verification `|p1*q2 - p2*q1| == 1` (`2/2` unit tests PASS).",
+        "R5 V2 hardening: rejects `q <= 0`, floats, and bools in Python `ford_circle()` and `farey_sequence()`; adds `.stats { white-space: pre-line; }`."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "ford-circles-farey-studio--g47a--p13",
+      "path": "projects/ford-circles-farey-studio--g47a--p13"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P14",
+      "slug": "quoted-printable-rfc2045-codec-engine--g47a--p14",
+      "name": "Quoted-Printable (RFC 2045) & MIME Q-Header (RFC 2047) Codec Engine",
+      "category": "E",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Strict, zero-dependency Python implementation of RFC 2045 Quoted-Printable encoding/decoding (76-char soft line wrapping, trailing whitespace escaping, binary-safe bare LF preservation) and RFC 2047 Q-encoded MIME headers with automatic <=75-char encoded-word splitting.",
+      "references": [
+        {
+          "name": "Python stdlib quopri",
+          "url": "https://docs.python.org/3/library/quopri.html",
+          "gap": "Does not provide RFC 2047 <=75-char encoded-word splitting or strict non-ASCII/malformed-hex rejection modes."
+        },
+        {
+          "name": "Python email.header",
+          "url": "https://docs.python.org/3/library/email.header.html",
+          "gap": "Higher-level MIME wrapper; does not expose a standalone educational RFC 2045/2047 byte-level codec with strict mode."
+        },
+        {
+          "name": "Rust quoted_printable crate",
+          "url": "https://docs.rs/quoted_printable/",
+          "gap": "Rust ecosystem crate; this project delivers a pure-Python strict reference engine with RFC 2047 word-splitting."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "R5 P0 fixes: replaced loose `int(hx, 16)` (which accepted `=+1`, `= 1`, `=\\rD`) with strict `[0-9A-Fa-f]{2}` validation; preserved bare `\\n` without `\\r\\n` binary corruption; enforced RFC 2047 <=75-char encoded-word chunking (`2/2` unit tests PASS)."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "quoted-printable-rfc2045-codec-engine--g47a--p14",
+      "path": "projects/quoted-printable-rfc2045-codec-engine--g47a--p14"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P15",
+      "slug": "delta-zigzag-rle-timeseries-codec-engine--g47a--p15",
+      "name": "Delta-of-Delta + ZigZag + Varint/RLE Time-Series Codec Engine",
+      "category": "G",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency time-series integer compression engine combining 2nd-order Delta-of-Delta (Gorilla-style) encoding, ZigZag signed-to-unsigned mapping, LEB128 varint framing, and zero-run RLE with hardened int64 wrap-around and zip-bomb decoding guards.",
+      "references": [
+        {
+          "name": "Facebook Gorilla (Pelkonen et al., VLDB 2015)",
+          "url": "https://www.vldb.org/pvldb/vol8/p1816-teller.pdf",
+          "gap": "Bit-level production C++ TSDB codec; this engine implements a clean byte-aligned Delta-of-Delta + ZigZag + Varint + Zero-RLE variant in pure Python."
+        },
+        {
+          "name": "Apache Parquet DELTA_BINARY_PACKED",
+          "url": "https://parquet.apache.org/docs/file-format/data-pages/encodings/",
+          "gap": "Block-level columnar format tightly coupled to Parquet metadata; lacks a standalone lightweight codec."
+        },
+        {
+          "name": "Prometheus TSDB XOR/Varint Chunk Encoding",
+          "url": "https://prometheus.io/docs/prometheus/latest/storage/",
+          "gap": "Embedded Go storage engine rather than an inspectable, unit-tested standalone codec."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "Achieves high compression on regular-interval timestamps via Delta-of-Delta + Zero-RLE (`2/2` unit tests PASS).",
+        "R5 P0 fix: eliminates signed int64 Delta/DoD `OverflowError` via arbitrary-precision ZigZag varints, rejects overlong/truncated varints, and enforces `max_count` zip-bomb guard on RLE decoding."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "delta-zigzag-rle-timeseries-codec-engine--g47a--p15",
+      "path": "projects/delta-zigzag-rle-timeseries-codec-engine--g47a--p15"
+    },
+    {
+      "batch_id": "20270101-g47a",
+      "slot": "P16",
+      "slug": "cartesian-tree-rmq-engine--g47a--p16",
+      "name": "Cartesian Tree + Euler Tour Sparse Table O(1) RMQ Engine",
+      "category": "G",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "version": "V3",
+      "status": "completed_local_pending_remote_push",
+      "updated_at": "2027-01-01T06:30:00Z",
+      "summary": "Zero-dependency Python range-minimum-query (RMQ) engine implementing O(n) monotonic-stack Cartesian Tree construction, O(n) Euler Tour + depth reduction to ±1 RMQ, and O(n log n) / O(1) Sparse Table LCA queries with runtime-checked structural invariants.",
+      "references": [
+        {
+          "name": "Bender & Farach-Colton (2000) The LCA Problem Revisited",
+          "url": "https://doi.org/10.1007/10719839_9",
+          "gap": "Foundational theoretical paper; this engine provides a clean, invariant-verified Python implementation of the Cartesian-Tree -> Euler-Tour -> Sparse-Table pipeline."
+        },
+        {
+          "name": "CP-Algorithms Sparse Table & Cartesian Tree",
+          "url": "https://cp-algorithms.com/data_structures/sparse-table.html",
+          "gap": "Separate C++ competitive-programming snippets without integrated structural invariant verification or `python3 -O` safety."
+        },
+        {
+          "name": "SciPy / NumPy argmin slicing",
+          "url": "https://numpy.org/",
+          "gap": "O(n) per-query scan rather than O(1) preprocessed RMQ."
+        }
+      ],
+      "evidence_urls": [],
+      "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+      "v2_highlights": [
+        "Exhaustively verified against brute-force `min` across all `(l, r)` subranges on random and adversarial arrays (`2/2` unit tests PASS under both `python3` and `python3 -O`).",
+        "R5 V2 hardening: rejects `NaN` inputs at construction and validates both Cartesian heap/inorder invariants AND Euler-tour adjacency/first-occurrence invariants using explicit `if`/`ValueError` checks (safe under `-O`)."
+      ],
+      "sandbox_constraints": [
+        "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+        "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+      ],
+      "dir": "cartesian-tree-rmq-engine--g47a--p16",
+      "path": "projects/cartesian-tree-rmq-engine--g47a--p16"
     }
   ]
 }
