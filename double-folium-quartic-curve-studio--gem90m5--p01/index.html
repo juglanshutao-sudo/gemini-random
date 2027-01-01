@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Double Folium 双叶线四次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Double Folium 双叶线四次曲线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = 4a·cos(θ)·sin²(θ) ⇔ 隐式四次方程 (x² + y²)² = 4a·x·y²（双叶总面积 A = ½πa²）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 55)">标准 a=1.0</button>
+      <button onclick="setPreset(1.3, 45)">放大 a=1.3</button>
+      <button onclick="setPreset(0.75, 65)">紧凑 a=0.75</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">55</span></label>
+      <input id="st" type="range" min="-85" max="85" step="1" value="55">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function foliumR(th, a) {
+  const s = Math.sin(th);
+  return 4 * a * Math.cos(th) * s * s;
+}
+function foliumDR(th, a) {
+  const s = Math.sin(th), c = Math.cos(th);
+  return 4 * a * (2 * s * c * c - s * s * s);
+}
+function foliumDDR(th, a) {
+  const s = Math.sin(th), c = Math.cos(th);
+  return 4 * a * (2 * c * c * c - 7 * s * s * c);
+}
+function implicitF(x, y, a) {
+  const r2 = x * x + y * y;
+  return r2 * r2 - 4 * a * x * y * y;
+}
+function polarCurvature(th, a) {
+  const r = foliumR(th, a), rp = foliumDR(th, a), rpp = foliumDDR(th, a);
+  const den = Math.pow(r * r + rp * rp, 1.5);
+  return den < 1e-12 ? Infinity : Math.abs(r * r + 2 * rp * rp - r * rpp) / den;
+}
+function simpsonArea(a, N = 1200) {
+  const lo = -Math.PI / 2, hi = Math.PI / 2, h = (hi - lo) / N;
+  let s = 0;
+  for (let i = 0; i <= N; i++) {
+    const th = lo + i * h;
+    const r = foliumR(th, a);
+    const w = (i === 0 || i === N) ? 1 : (i % 2 === 0 ? 2 : 4);
+    s += w * 0.5 * r * r;
+  }
+  return s * h / 3;
+}
+function exactArea(a) { return 0.5 * Math.PI * a * a; }
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const sc = Math.min((W * 0.68) / Math.max(a, 0.4), (H * 0.42) / Math.max(1.32 * a, 0.4)), cx = W * 0.22, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -2; g <= 4; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  let maxRes = 0;
+  for (let i = 0; i <= 720; i++) {
+    const th = -Math.PI / 2 + Math.PI * i / 720;
+    const r = foliumR(th, a), x = r * Math.cos(th), y = r * Math.sin(th);
+    maxRes = Math.max(maxRes, Math.abs(implicitF(x, y, a)));
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const r0 = foliumR(th0, a), x0 = r0 * Math.cos(th0), y0 = r0 * Math.sin(th0);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const aNum = simpsonArea(a), aEx = exactArea(a);
+  met.textContent =
+    `尺度 a = ${a.toFixed(2)}, 探针 θ = ${deg}°\n` +
+    `r(θ) = ${r0.toFixed(4)}  (${x0.toFixed(3)}, ${y0.toFixed(3)})\n` +
+    `解析曲率 κ = ${(Number.isFinite(polarCurvature(th0, a)) ? polarCurvature(th0, a).toFixed(4) : '发散/未定义 (尖点)')}\n` +
+    `解析总面积 ½πa² = ${aEx.toFixed(8)}\n` +
+    `Simpson 积分面积 = ${aNum.toFixed(8)}\n` +
+    `面积相对误差 = ${(Math.abs(aNum - aEx) / aEx).toExponential(2)}\n` +
+    `最大隐式残差 |F| = ${maxRes.toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

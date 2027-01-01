@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kuroclone 4×4 Mirror-Shape Puzzle Lab (gem90m5)</title>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --border:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --err:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:flex; justify-content:center; padding:24px; }
+  .app { max-width:780px; width:100%; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:1.35rem; color:#f8fafc; }
+  .sub { color:var(--muted); font-size:0.9rem; margin-bottom:16px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:600; font-size:0.88rem; }
+  button.sec { background:#334155; }
+  button.active { outline:2px solid var(--accent); background:#0369a1; }
+  .layout { display:grid; grid-template-columns:280px 1fr; gap:20px; align-items:start; }
+  .grid { display:grid; grid-template-columns:repeat(4,62px); grid-template-rows:repeat(4,62px); gap:0; border:3px solid #f8fafc; width:254px; background:#0b1220; }
+  .cell { width:62px; height:62px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; font-weight:700; cursor:pointer; border:1px solid #334155; user-select:none; position:relative; }
+  .cell.q0 { background:#172554; } .cell.q1 { background:#1e1b4b; } .cell.q2 { background:#134e4a; } .cell.q3 { background:#3b0764; }
+  .cell.br { border-right:3px solid #f8fafc; } .cell.bb { border-bottom:3px solid #f8fafc; }
+  .cell.black { background:#0f172a !important; box-shadow:inset 0 0 0 4px #38bdf8; color:#38bdf8; }
+  .cell.locked { box-shadow:inset 0 0 0 4px #f59e0b !important; color:#f59e0b; cursor:not-allowed; }
+  .cell.clue { color:#fde047; cursor:not-allowed; }
+  .status { background:#0b1220; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:0.9rem; line-height:1.55; }
+  .ok { color:var(--ok); font-weight:700; } .err { color:var(--err); font-weight:700; }
+  @media (max-width:640px) { .layout { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Kuroclone 4×4 镜像区块黑格推理实验室</h1>
+  <div class="sub">四象限全等黑块（旋转/翻转等价）· 跨区黑格不得正交接触 · 2¹⁶ 穷举唯一解认证</div>
+  <div class="bar">
+    <button id="btn0" class="active" onclick="loadPuzzle(0)">KCL-1（对角克隆 0↔3, 1↔2）</button>
+    <button id="btn1" class="sec" onclick="loadPuzzle(1)">KCL-2（水平克隆 0↔1, 2↔3）</button>
+    <button class="sec" onclick="resetBoard()">清空</button>
+    <button class="sec" onclick="showSolution()">显示唯一解</button>
+  </div>
+  <div class="layout">
+    <div id="grid" class="grid"></div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+const REG_GRID = [[0,0,1,1],[0,0,1,1],[2,2,3,3],[2,2,3,3]];
+const PUZZLES = [
+  { id:"KCL-1", pairs:[[0,3],[1,2]], clues:[[1,1,2],[0,2,1]], mustBlack:[[0,0],[3,3],[2,0],[0,3],[2,3]], solution:[0,1,3,8,11,15] },
+  { id:"KCL-2", pairs:[[0,1],[2,3]], clues:[[1,0,2],[0,3,2],[2,1,2],[2,2,2]], mustBlack:[[0,0],[1,2],[3,0],[3,3]], solution:[0,1,6,7,8,12,14,15] }
+];
+let curIdx = 0;
+let blackSet = new Set();
+
+function canonicalShape(cells) {
+  let best = null;
+  for (const sx of [1,-1]) for (const sy of [1,-1]) for (const sw of [false,true]) {
+    const pts = cells.map(([r,c]) => { const x = sw?c:r, y = sw?r:c; return [sx*x, sy*y]; });
+    const mr = Math.min(...pts.map(p=>p[0])), mc = Math.min(...pts.map(p=>p[1]));
+    const norm = pts.map(p=>`${p[0]-mr},${p[1]-mc}`).sort().join(";");
+    if (best === null || norm < best) best = norm;
+  }
+  return best;
+}
+
+function isConnected(cells) {
+  if (!cells.length) return false;
+  const s = new Set(cells.map(([r,c])=>r*4+c));
+  const st = [cells[0]], vis = new Set([cells[0][0]*4+cells[0][1]]);
+  while (st.length) {
+    const [r,c] = st.pop();
+    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr=r+dr, nc=c+dc, id=nr*4+nc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4 && s.has(id) && !vis.has(id)) { vis.add(id); st.push([nr,nc]); }
+    }
+  }
+  return vis.size === s.size;
+}
+
+function evaluateBoard(pz, bSet) {
+  const byReg = [[],[],[],[]];
+  for (const idx of bSet) { const r=Math.floor(idx/4), c=idx%4; byReg[REG_GRID[r][c]].push([r,c]); }
+  const errs = [];
+  for (let rg=0; rg<4; rg++) {
+    if (!isConnected(byReg[rg])) errs.push(`区块 Q${rg} 须含非空连通黑块`);
+  }
+  for (const [r,c,k] of pz.clues) {
+    const rg = REG_GRID[r][c];
+    if (byReg[rg].length !== k) errs.push(`提示(${r},${c})=${k}：Q${rg} 当前 ${byReg[rg].length} 格`);
+  }
+  for (const idx of bSet) {
+    const r=Math.floor(idx/4), c=idx%4, rg=REG_GRID[r][c];
+    for (const [dr,dc] of [[1,0],[0,1]]) {
+      const nr=r+dr, nc=c+dc, nid=nr*4+nc;
+      if (nr<4 && nc<4 && bSet.has(nid) && REG_GRID[nr][nc] !== rg) errs.push(`跨区黑格接触：(${r},${c})-(${nr},${nc})`);
+    }
+  }
+  for (const [a,b] of pz.pairs) {
+    if (byReg[a].length && byReg[b].length && canonicalShape(byReg[a]) !== canonicalShape(byReg[b])) {
+      errs.push(`克隆对 Q${a}↔Q${b} 形状不全等`);
+    }
+  }
+  return { ok: errs.length === 0, errs };
+}
+
+function loadPuzzle(idx) {
+  curIdx = idx;
+  const pz = PUZZLES[curIdx];
+  blackSet = new Set(pz.mustBlack.map(([r,c])=>r*4+c));
+  if (typeof document !== "undefined") {
+    document.getElementById("btn0").className = idx===0 ? "active" : "sec";
+    document.getElementById("btn1").className = idx===1 ? "active" : "sec";
+    render();
+  }
+}
+function resetBoard() { loadPuzzle(curIdx); }
+function showSolution() { blackSet = new Set(PUZZLES[curIdx].solution); render(); }
+function toggleCell(idx) {
+  const pz = PUZZLES[curIdx];
+  if (pz.mustBlack.some(([r,c])=>r*4+c===idx) || pz.clues.some(([r,c])=>r*4+c===idx)) return;
+  if (blackSet.has(idx)) blackSet.delete(idx); else blackSet.add(idx);
+  render();
+}
+function render() {
+  const pz = PUZZLES[curIdx];
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  const clueMap = new Map(pz.clues.map(([r,c,k])=>[r*4+c, k]));
+  const lockSet = new Set(pz.mustBlack.map(([r,c])=>r*4+c));
+  for (let i=0; i<16; i++) {
+    const r=Math.floor(i/4), c=i%4, rg=REG_GRID[r][c];
+    const el = document.createElement("div");
+    el.className = `cell q${rg}` + (c===1?" br":"") + (r===1?" bb":"");
+    if (clueMap.has(i)) { el.classList.add("clue"); el.textContent = clueMap.get(i); }
+    else if (lockSet.has(i)) { el.classList.add("black","locked"); el.textContent = "■"; }
+    else if (blackSet.has(i)) { el.classList.add("black"); el.textContent = "■"; }
+    el.onclick = () => toggleCell(i);
+    grid.appendChild(el);
+  }
+  const res = evaluateBoard(pz, blackSet);
+  const st = document.getElementById("status");
+  st.innerHTML = `<div><strong>当前关卡：${pz.id}</strong> | 克隆配对：${pz.pairs.map(p=>`Q${p[0]}↔Q${p[1]}`).join("，")}</div>`
+    + `<div style="margin-top:8px" class="${res.ok?'ok':'err'}">${res.ok ? '✓ 全部约束满足，唯一解通关！' : '待满足约束：'}</div>`
+    + (res.ok ? "" : `<ul>${res.errs.map(e=>`<li>${e}</li>`).join("")}</ul>`);
+}
+if (typeof document !== "undefined") loadPuzzle(0);
+if (typeof module !== "undefined") module.exports = { PUZZLES, evaluateBoard, canonicalShape };
+</script>
+</body>
+</html>

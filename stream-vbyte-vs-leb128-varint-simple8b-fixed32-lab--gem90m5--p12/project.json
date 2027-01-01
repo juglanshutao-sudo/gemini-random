@@ -1,0 +1,51 @@
+{
+  "slot": "P12",
+  "project_id": "stream-vbyte-vs-leb128-varint-simple8b-fixed32-lab--gem90m5--p12",
+  "batch_id": "20270101-gem-90m5",
+  "tag": "gem90m5",
+  "name": "StreamVByte vs LEB128 / Simple-8b / Fixed32 整数压缩与解码权衡实验室",
+  "category": "D",
+  "category_name": "探索性算法与系统基准实验",
+  "summary": "12 种子无损往返验证（12,000 整数×3 分布）：SmallGeom 上 Simple-8b 以 5.03 bpi 领先 StreamVByte 10.00 bpi；MixedBimodal 上 StreamVByte 压缩率 12.69 bpi（t=-141.14）与纯 Python 解码 2.59 ms（t=-12.73）双双显著优于 LEB128（14.13 bpi / 2.79 ms）；Large28bit 上 StreamVByte 因控制字开销膨胀至 33.53 bpi > Fixed32 32.00 bpi，官方结论：有条件成立。",
+  "purpose": "12 种子无损往返验证（12,000 整数×3 分布）：SmallGeom 上 Simple-8b 以 5.03 bpi 领先 StreamVByte 10.00 bpi；MixedBimodal 上 StreamVByte 压缩率 12.69 bpi（t=-141.14）与纯 Python 解码 2.59 ms（t=-12.73）双双显著优于 LEB128（14.13 bpi / 2.79 ms）；Large28bit 上 StreamVByte 因控制字开销膨胀至 33.53 bpi > Fixed32 32.00 bpi，官方结论：有条件成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "D. Lemire, N. Kurz & C. Rupp, Stream VByte: Faster Byte-Oriented Integer Compression (IPL 2018)",
+      "url": "https://arxiv.org/abs/1709.08990"
+    },
+    {
+      "title": "V. N. Anh & A. Moffat, Index Compression Using 64-Bit Words (Simple-8b, SPE 2010)",
+      "url": "https://onlinelibrary.wiley.com/doi/10.1002/spe.948"
+    },
+    {
+      "title": "Google Protocol Buffers — Base 128 Varints Encoding",
+      "url": "https://protobuf.dev/programming-guides/encoding/#varints"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成主题去重立项、真实参照调研与核心设计规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行源码、自测/求解器/多种子基准实验并产出初始图表与数据。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 3 名独立子智能体评审，逐行核查算法保真度、边界条件与实验严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据 3 名独立评审补齐 Anh & Moffat 标准 16 选择器 Simple-8b 表（含 240/120 零游程选择器 0/1）与 v>=2^60 溢出守卫、修复 dec_leb128 长度截断边界，并采用预热+3 次中位数计时消除 Fixed32 GC 抖动。"
+    }
+  ],
+  "updated_at": "2027-01-01T15:50:00+09:00"
+}

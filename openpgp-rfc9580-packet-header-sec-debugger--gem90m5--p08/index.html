@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenPGP RFC 9580 Packet Header & Security Debugger (gem90m5)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#162033; --border:#2b3b55; --text:#e2e8f0; --muted:#94a3b8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --acc:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; display:flex; justify-content:center; }
+  .wrap { max-width:960px; width:100%; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:0.88rem; margin-bottom:14px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:8px; padding:8px 14px; cursor:pointer; font-weight:600; font-size:0.86rem; }
+  button.sec { background:#334155; }
+  textarea { width:100%; height:150px; background:#060b16; color:#a5f3fc; border:1px solid var(--border); border-radius:10px; padding:12px; font-family:ui-monospace,monospace; font-size:0.82rem; }
+  .out { margin-top:14px; background:#060b16; border:1px solid var(--border); border-radius:10px; padding:14px; font-size:0.88rem; line-height:1.55; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .err { color:var(--err); }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { border:1px solid var(--border); padding:6px 8px; text-align:left; font-size:0.84rem; }
+  th { background:#1e293b; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>OpenPGP (RFC 9580) 数据包头解析与密码安全调试器</h1>
+  <div class="sub">离线解析 ASCII Armor / CRC-24 (0x864CFB) / 新旧包头格式 / v6 Ed25519 &amp; SEIPD v2 (AEAD) / 弱算法审计</div>
+  <div class="bar">
+    <button onclick="loadPreset('secure')">载入 RFC 9580 v6 安全样本 (Ed25519 + SEIPD v2)</button>
+    <button class="sec" onclick="loadPreset('legacy')">载入高危遗留样本 (v4 SHA-1 + 3DES + SEIPD v1)</button>
+    <button onclick="runAudit()">解析并审计</button>
+  </div>
+  <textarea id="inp" spellcheck="false"></textarea>
+  <div class="out" id="out"></div>
+</div>
+<script>
+const PACKET_NAMES = {
+  1:"PKESK (Public-Key Encrypted Session Key)", 2:"Signature", 3:"SKESK", 6:"Public-Key",
+  9:"SED (Legacy Unauthenticated!)", 11:"Literal Data", 13:"User ID", 18:"SEIPD (Symmetrically Encrypted & Integrity Protected)"
+};
+const PUB_ALGOS = { 1:"RSA", 17:"DSA (Deprecated)", 18:"ECDH", 19:"ECDSA", 22:"EdDSALegacy", 27:"Ed25519 (RFC 9580)", 28:"Ed448 (RFC 9580)" };
+const HASH_ALGOS = { 1:"MD5 (Broken)", 2:"SHA-1 (Deprecated)", 8:"SHA-256", 9:"SHA-384", 10:"SHA-512" };
+const SYM_ALGOS = { 1:"IDEA (Deprecated)", 2:"3DES (Deprecated)", 3:"CAST5 (Deprecated)", 7:"AES-128", 8:"AES-192", 9:"AES-256" };
+
+function crc24(bytes) {
+  let crc = 0xB704CE;
+  for (const b of bytes) {
+    crc ^= (b << 16);
+    for (let i = 0; i < 8; i++) {
+      crc <<= 1;
+      if (crc & 0x1000000) crc ^= 0x1864CFB;
+    }
+  }
+  return crc & 0xFFFFFF;
+}
+
+function b64ToBytes(b64) {
+  const clean = b64.replace(/\s+/g, "");
+  if (typeof Buffer !== "undefined") return Uint8Array.from(Buffer.from(clean, "base64"));
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToB64(bytes) {
+  if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("base64");
+  let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s);
+}
+
+function buildArmor(label, bytes, omitCrc = false) {
+  const body = bytesToB64(bytes);
+  const c = crc24(bytes);
+  const crcBytes = new Uint8Array([(c >> 16) & 255, (c >> 8) & 255, c & 255]);
+  return `-----BEGIN ${label}-----\n\n${body}\n${omitCrc ? "" : "=" + bytesToB64(crcBytes) + "\n"}-----END ${label}-----`;
+}
+
+function parseOpenPGP(armorText) {
+  const lines = armorText.trim().split(/\r?\n/);
+  let inBody = false, bodyLines = [], crcLine = null, blockType = "UNKNOWN";
+  for (const raw of lines) {
+    const line = raw.trim();
+    const mBegin = line.match(/^-----BEGIN ([A-Z0-9 ]+)-----$/);
+    if (mBegin) { blockType = mBegin[1]; continue; }
+    if (line.startsWith("-----END ")) break;
+    if (!inBody) { if (line === "") inBody = true; continue; }
+    if (line.startsWith("=")) { crcLine = line.slice(1); break; }
+    bodyLines.push(line);
+  }
+  const bytes = b64ToBytes(bodyLines.join(""));
+  let crcStatus = "ABSENT";
+  const calcCrc = crc24(bytes);
+  if (crcLine) {
+    const cb = b64ToBytes(crcLine);
+    const given = (cb[0] << 16) | (cb[1] << 8) | cb[2];
+    crcStatus = given === calcCrc ? "VALID" : `MISMATCH (got 0x${given.toString(16)}, calc 0x${calcCrc.toString(16)})`;
+  }
+  const packets = [];
+  const findings = [];
+  if (crcStatus.startsWith("MISMATCH")) findings.push({ sev:"HIGH", id:"PGP-CRC", msg:"ASCII Armor CRC-24 校验失败，数据包可能损坏或被篡改。" });
+  let pos = 0;
+  while (pos < bytes.length) {
+    const hdr = bytes[pos++];
+    if ((hdr & 0x80) === 0) { findings.push({ sev:"HIGH", id:"PGP-HDR", msg:`偏移 ${pos-1} 处包头最高位非 1，非法 OpenPGP 包。` }); break; }
+    const isNew = (hdr & 0x40) !== 0;
+    let tag, bodyLen;
+    if (isNew) {
+      tag = hdr & 0x3F;
+      const b1 = bytes[pos++];
+      if (b1 < 192) bodyLen = b1;
+      else if (b1 < 224) bodyLen = ((b1 - 192) << 8) + bytes[pos++] + 192;
+      else if (b1 === 255) { bodyLen = ((bytes[pos]<<24)|(bytes[pos+1]<<16)|(bytes[pos+2]<<8)|bytes[pos+3]) >>> 0; pos += 4; }
+      else {
+        // RFC 9580 §4.2.2.4 Partial Body Length (224..254): collect partial chunks until final length
+        const chunks = [];
+        let curB = b1;
+        while (true) {
+          if (curB >= 224 && curB <= 254) {
+            const cLen = (1 << (curB & 0x1F)) >>> 0;
+            chunks.push(bytes.slice(pos, pos + cLen));
+            pos += cLen;
+            if (pos >= bytes.length) break;
+            curB = bytes[pos++];
+          } else {
+            let fLen = 0;
+            if (curB < 192) fLen = curB;
+            else if (curB < 224) fLen = ((curB - 192) << 8) + bytes[pos++] + 192;
+            else if (curB === 255) { fLen = ((bytes[pos]<<24)|(bytes[pos+1]<<16)|(bytes[pos+2]<<8)|bytes[pos+3]) >>> 0; pos += 4; }
+            chunks.push(bytes.slice(pos, pos + fLen));
+            pos += fLen;
+            break;
+          }
+        }
+        bodyLen = chunks.reduce((acc, c) => acc + c.length, 0);
+        var partialBody = new Uint8Array(bodyLen);
+        let off = 0;
+        for (const c of chunks) { partialBody.set(c, off); off += c.length; }
+      }
+    } else {
+      tag = (hdr >> 2) & 0x0F;
+      const lt = hdr & 0x03;
+      if (lt === 0) bodyLen = bytes[pos++];
+      else if (lt === 1) { bodyLen = (bytes[pos]<<8)|bytes[pos+1]; pos += 2; }
+      else if (lt === 2) { bodyLen = ((bytes[pos]<<24)|(bytes[pos+1]<<16)|(bytes[pos+2]<<8)|bytes[pos+3]) >>> 0; pos += 4; }
+      else bodyLen = bytes.length - pos;
+    }
+    const body = typeof partialBody !== "undefined" && partialBody ? partialBody : bytes.slice(pos, pos + bodyLen);
+    if (typeof partialBody !== "undefined" && partialBody) { partialBody = null; } else { pos += bodyLen; }
+    let detail = "";
+    if (tag === 6 && body.length >= 6) {
+      const ver = body[0], alg = body[5];
+      detail = `v${ver}, algo=${PUB_ALGOS[alg] || alg}`;
+      if (ver < 4) findings.push({ sev:"CRITICAL", id:"PGP-KEY-VER", msg:`公钥版本 v${ver} 已淘汰，易受指纹伪造攻击。` });
+      if (alg === 17) findings.push({ sev:"HIGH", id:"PGP-DSA", msg:"检测到已废弃 DSA 公钥算法，建议迁移至 Ed25519 (RFC 9580 v6)。" });
+    } else if (tag === 2 && body.length >= 4) {
+      const ver = body[0], pub = body[2], hash = body[3];
+      detail = `v${ver}, pub=${PUB_ALGOS[pub] || pub}, hash=${HASH_ALGOS[hash] || hash}`;
+      if (hash === 1 || hash === 2) findings.push({ sev:"CRITICAL", id:"PGP-WEAK-HASH", msg:`签名使用弱哈希 ${HASH_ALGOS[hash]}，存在碰撞伪造风险。` });
+    } else if (tag === 9) {
+      detail = "Unauthenticated Legacy SED";
+      findings.push({ sev:"CRITICAL", id:"PGP-SED", msg:"Tag 9 无完整性保护加密包（易受 EFAIL 篡改），须升级至 SEIPD v2 (AEAD)。" });
+    } else if (tag === 18 && body.length >= 1) {
+      const ver = body[0];
+      if (ver === 2 && body.length >= 4) {
+        const sym = body[1], aead = body[2];
+        detail = `SEIPD v2 (RFC 9580 AEAD), sym=${SYM_ALGOS[sym] || sym}, aead=${aead===1?"EAX":aead===2?"OCB":aead===3?"GCM":aead}`;
+        if (sym <= 3) findings.push({ sev:"HIGH", id:"PGP-WEAK-SYM", msg:`对称加密算法 ${SYM_ALGOS[sym]} 已废弃，请改用 AES-256。` });
+      } else {
+        detail = `SEIPD v${ver} (Legacy CFB+MDC)`;
+        findings.push({ sev:"MEDIUM", id:"PGP-SEIPD-V1", msg:"使用旧版 SEIPD v1 (CFB+MDC)，建议迁移至 RFC 9580 SEIPD v2 (AEAD)。" });
+      }
+    }
+    packets.push({ format: isNew ? "New" : "Legacy", tag, name: PACKET_NAMES[tag] || `Tag ${tag}`, length: bodyLen, detail });
+  }
+  const w = { CRITICAL:30, HIGH:20, MEDIUM:10 };
+  const score = Math.max(0, 100 - findings.reduce((a,f)=>a+(w[f.sev]||5), 0));
+  return { blockType, byteLength: bytes.length, crcStatus, packets, findings, score };
+}
+
+const PRESETS = {
+  // v6 Public Key (tag 6, new hdr 0xC6, len 10: ver=6, ts=4B, alg=27 Ed25519, keylen=4B) + SEIPD v2 (tag 18, 0xD2, len 6: ver=2, sym=9 AES-256, aead=2 OCB, chunk=6, payload=2B)
+  secure: buildArmor("PGP MESSAGE", new Uint8Array([0xC6,10, 6, 0x67,0x74,0x00,0x01, 27, 0,0,0,0, 0xD2,6, 2, 9, 2, 6, 0xAA,0xBB]), false),
+  // v4 Sig (tag 2, old hdr 0x88, len 6: ver=4, type=0, pub=17 DSA, hash=2 SHA-1, hlen=0,0) + Legacy Tag 9 SED (0xC9, len 3) + SEIPD v1 (0xD2, len 3, ver=1)
+  legacy: buildArmor("PGP MESSAGE", new Uint8Array([0x88,6, 4, 0, 17, 2, 0, 0, 0xC9,3, 1,2,3, 0xD2,3, 1, 0xAA,0xBB]), false)
+};
+
+function loadPreset(k) {
+  document.getElementById("inp").value = PRESETS[k];
+  runAudit();
+}
+function runAudit() {
+  const res = parseOpenPGP(document.getElementById("inp").value);
+  const rows = res.packets.map(p=>`<tr><td>${p.format}</td><td>${p.tag} (${p.name})</td><td>${p.length} B</td><td>${p.detail || "-"}</td></tr>`).join("");
+  const fhtml = res.findings.length
+    ? `<ul>${res.findings.map(f=>`<li class="${f.sev==='CRITICAL'||f.sev==='HIGH'?'err':'warn'}">[${f.sev}] ${f.id}: ${f.msg}</li>`).join("")}</ul>`
+    : `<div class="ok">✓ 符合 RFC 9580 现代安全基线，未发现弱算法或包结构风险。</div>`;
+  document.getElementById("out").innerHTML =
+    `<div><strong>区块类型：</strong>${res.blockType} | <strong>载荷字节：</strong>${res.byteLength} B | <strong>CRC-24：</strong>${res.crcStatus} | <strong>安全评分：</strong>${res.score}/100</div>` +
+    `<table><thead><tr><th>包头格式</th><th>Packet Tag</th><th>长度</th><th>解析详情</th></tr></thead><tbody>${rows}</tbody></table>` +
+    `<div style="margin-top:10px"><strong>安全审计结果：</strong>${fhtml}</div>`;
+}
+if (typeof document !== "undefined") loadPreset("secure");
+if (typeof module !== "undefined") module.exports = { crc24, parseOpenPGP, PRESETS };
+</script>
+</body>
+</html>
