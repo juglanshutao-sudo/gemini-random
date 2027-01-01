@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1648 / 1648，探索 412，真实需求 516）
+## 作品总览（已完成 1664 / 1664，探索 416，真实需求 521）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1643,6 +1643,22 @@
 | P14 | `Tamaševičius (2005) 简单二极管混沌振荡器三维相空间交互实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `tamasevicius-2005-oscillator-chaos-lab--gem103a9--p14/` |
 | P15 | `集合相似度估计（MinHash-128 vs MinHash-32 vs SimHash-64 代理）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `minhash-vs-simhash-exact-jaccard-sim-lab--gem103a9--p15/` |
 | P16 | `Binary Fuse Filter (Graf & Lemire 2022) 三元静态概率成员查询引擎` | C (安全审计与实用工程工具) | 常规 | V3 | 已完成 | 1 | `binary-fuse-filter-static-membership-engine--gem103a9--p16/` |
+| P01 | `Scarabée 圣甲虫六次极坐标代数曲线交互工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `scarabee-sextic-polar-curve-studio--gem104b1--p01/` |
+| P02 | `Kapteyn-Bessel 级数与开普勒方程求解交互几何实验室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `kapteyn-lemniscate-series-curve-studio--gem104b1--p02/` |
+| P03 | `Strimko 4×4 溪流拉丁方约束谜题交互实验室` | B (约束满足与逻辑谜题引擎) | 常规 | V3 | 已完成 | 1 | `strimko-4x4-stream-latin-puzzle-lab--gem104b1--p03/` |
+| P04 | `Double Choco 4×4 双色巧克力全等分割谜题实验室` | B (约束满足与逻辑谜题引擎) | 常规 | V3 | 已完成 | 1 | `dbchoco-4x4-double-choco-puzzle-lab--gem104b1--p04/` |
+| P05 | `Pocket ID (.env) OIDC 与 Passkey 生产配置安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `pocketid-env-oidc-passkey-sec-auditor--gem104b1--p05/` |
+| P06 | `Tinyauth (.env) Forward-Auth 网关配置安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `tinyauth-env-forward-auth-sec-auditor--gem104b1--p06/` |
+| P07 | `frp (frps/frpc .toml) 内网穿透隧道安全配置审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `frp-toml-tunnel-sec-auditor--gem104b1--p07/` |
+| P08 | `DNS NAPTR (RFC 3403) 正则重写与安全基线交互调试器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `naptr-rfc3403-dns-sec-debugger--gem104b1--p08/` |
+| P09 | `Baker's Map 广义面包师映射二维耗散混沌与 Lyapunov 实验室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `bakers-map-2d-dissipative-chaos-lab--gem104b1--p09/` |
+| P10 | `Cloudflare Tunnel (cloudflared config.yaml) 入站安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `cloudflared-yaml-tunnel-sec-auditor--gem104b1--p10/` |
+| P11 | `Boldi-Vigna Zeta 编码 (k=3) vs Elias Gamma/Delta/LEB128 通用整数压缩 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `zeta-coding-vs-elias-gamma-delta-varint-lab--gem104b1--p11/` |
+| P12 | `Berry-Ravindran 双字符跳跃串匹配 vs BMH/KMP/朴素算法 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `berry-ravindran-vs-bmh-kmp-naive-string-lab--gem104b1--p12/` |
+| P13 | `Symmerge 原地旋转归并排序 vs O(n) 归并/三路快排/堆排序 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `wikisort-block-vs-mergesort-quicksort-heapsort-lab--gem104b1--p13/` |
+| P14 | `Vallis (1986) 厄尔尼诺-南方涛动 (ENSO) 混沌吸引子实验室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `vallis-el-nino-1986-chaos-lab--gem104b1--p14/` |
+| P15 | `确定性 1-2-3 跳表 vs 随机跳表/非平衡 BST/静态二分 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `deterministic-skip-vs-rand-skiplist-bst-bsearch-lab--gem104b1--p15/` |
+| P16 | `Symmetric Min-Max Heap (SMMH) 对称双端优先队列引擎` | B (算法引擎与数据结构) | 常规 | V3 | 已完成 | 1 | `smmh-double-ended-pq-engine--gem104b1--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

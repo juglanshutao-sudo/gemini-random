@@ -1,0 +1,51 @@
+{
+  "slot": "P06",
+  "project_id": "tinyauth-env-forward-auth-sec-auditor--gem104b1--p06",
+  "batch_id": "20270102-gem-104b1",
+  "tag": "gem104b1",
+  "name": "Tinyauth (.env) Forward-Auth 网关配置安全审计器",
+  "category": "C",
+  "category_name": "安全配置审计与协议调试",
+  "summary": "覆盖 TA-001 至 TA-010 共 10 项 Tinyauth Forward-Auth 安全基线规则；V3 修复 Docker Compose 中 $$ 转义 bcrypt 哈希（$$2a$$10$$...）误报 CRITICAL 的重大缺陷，以及逗号纯空白 OAUTH_WHITELIST（' , '）绕过漏洞，并补充回归自测。",
+  "purpose": "覆盖 TA-001 至 TA-010 共 10 项 Tinyauth Forward-Auth 安全基线规则；V3 修复 Docker Compose 中 $$ 转义 bcrypt 哈希（$$2a$$10$$...）误报 CRITICAL 的重大缺陷，以及逗号纯空白 OAUTH_WHITELIST（' , '）绕过漏洞，并补充回归自测。",
+  "entry": "audit_tinyauth.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Tinyauth Official Documentation — Configuration & Users",
+      "url": "https://tinyauth.app/docs/reference/configuration/"
+    },
+    {
+      "title": "Docker Compose — Interpolation & $$ Escaping Specification",
+      "url": "https://docs.docker.com/reference/compose-file/interpolation/"
+    },
+    {
+      "title": "OWASP Session Management Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,648 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 B（MAJOR_FIX）：指出 TA-004 提示用户用 Docker Compose $$ 转义却在正则校验时直接误报 $$2a$$10$$... 为 CRITICAL，且 TA-005 对 ' , ' 空白逗号白名单存在绕过。"
+    },
+    {
+      "stage": "V3",
+      "summary": "在 TA-004 先将 $$ 归一为 $ 再验证标准 bcrypt 格式，在 TA-005 按逗号切分清洗非空项检查，并新增 Compose $$ 与空白逗号白名单回归测试（全部 PASS，安全基线 100/100）。"
+    }
+  ],
+  "demand_evidence": "自托管反向代理 Forward-Auth 网关 Tinyauth 在 Traefik/Caddy 部署中常因 Docker Compose $$ bcrypt 转义、明文 USERS、缺失或通配符 OAUTH_WHITELIST、COOKIE_SECURE=false 与禁用登录重试限制引发认证绕过。"
+}

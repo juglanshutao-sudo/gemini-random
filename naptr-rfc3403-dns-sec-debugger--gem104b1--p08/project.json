@@ -1,0 +1,51 @@
+{
+  "slot": "P08",
+  "project_id": "naptr-rfc3403-dns-sec-debugger--gem104b1--p08",
+  "batch_id": "20270102-gem-104b1",
+  "tag": "gem104b1",
+  "name": "DNS NAPTR (RFC 3403) 正则重写与安全基线交互调试器",
+  "category": "C",
+  "category_name": "安全配置审计与协议调试",
+  "summary": "浏览器端 RFC 3403 NAPTR 记录解析、order/preference 排序、AUS 重写仿真与 10 项安全审计工具；V3 修复合规 SIP 预设转义符缺陷（\\+81）、改用支持反斜杠转义的分隔符扫描器、收敛 ReDoS 正则误报并在 URI 协议检查前执行 trim。",
+  "purpose": "浏览器端 RFC 3403 NAPTR 记录解析、order/preference 排序、AUS 重写仿真与 10 项安全审计工具；V3 修复合规 SIP 预设转义符缺陷（\\+81）、改用支持反斜杠转义的分隔符扫描器、收敛 ReDoS 正则误报并在 URI 协议检查前执行 trim。",
+  "entry": "index.html",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "IETF RFC 3403 — Dynamic Delegation Discovery System (DDDS) Part Three: DNS Database",
+      "url": "https://datatracker.ietf.org/doc/html/rfc3403"
+    },
+    {
+      "title": "IETF RFC 3263 — Session Initiation Protocol (SIP): Locating SIP Servers",
+      "url": "https://datatracker.ietf.org/doc/html/rfc3263"
+    },
+    {
+      "title": "OWASP — Regular Expression Denial of Service (ReDoS)",
+      "url": "https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,648 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "独立评审 B（MAJOR_FIX）：发现合规 SIP 预设中 '\\+81' 少一层转义导致自身报 NAPTR-009、简单 split(delim) 破坏转义分隔符 '\\!'、ReDoS 正则误杀良性 '^.*foo.*$' 且 subst 前导空格可绕过危险协议检查。"
+    },
+    {
+      "stage": "V3",
+      "summary": "修复预设为 '\\\\+81'、实现转义感知状态机拆分器、精准匹配嵌套量词/分支量词 ReDoS 并在协议检测前对 subst.trim()；Node VM 全套回归测试全部 PASS。"
+    }
+  ],
+  "demand_evidence": "VoIP/ENUM/SIPS 运维中 DNS NAPTR 记录的 regexp 替换规则易因 order/preference 排序错误、regexp/replacement 互斥违规、恶意 URI scheme（javascript:/data:）或灾难性回溯 ReDoS 正则引发解析器 DoS 或路由劫持。"
+}

@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Kapteyn (1893) 贝塞尔级数轨道曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Kapteyn (1893) 贝塞尔级数开普勒方程交互工作室</h1>
+<div class="sub">开普勒方程 E − e·sin(E) = M 的 Kapteyn 贝塞尔级数解：E(M) = M + Σ_{n=1}^{N} (2/n)·Jₙ(n·e)·sin(n·M)</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.30, 12)">中偏心 e=0.30</button>
+      <button onclick="setPreset(0.65, 16)">高偏心 e=0.65</button>
+      <button onclick="setPreset(0.85, 22)">彗星轨道 e=0.85</button>
+    </div>
+    <div><label>偏心率 e <span id="ve">0.65</span></label><input id="se" type="range" min="0.05" max="0.90" step="0.01" value="0.65"></div>
+    <div><label>Kapteyn 截断阶数 N <span id="vn">16</span></label><input id="sn" type="range" min="1" max="26" step="1" value="16"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Bessel function of the first kind J_n(z) via power series (exact for |z| < 25, n >= 1)
+function besselJ(n, z) {
+  let term = Math.pow(z / 2, n);
+  for (let k = 2; k <= n; k++) term /= k;
+  let sum = term;
+  const z2_4 = -(z * z) / 4;
+  for (let k = 1; k <= 60; k++) {
+    term *= z2_4 / (k * (n + k));
+    sum += term;
+    if (Math.abs(term) < 1e-16 * Math.abs(sum)) break;
+  }
+  return sum;
+}
+
+function kapteynE(M, e, N) {
+  let E = M;
+  for (let n = 1; n <= N; n++) {
+    E += (2 / n) * besselJ(n, n * e) * Math.sin(n * M);
+  }
+  return E;
+}
+
+function newtonKeplerE(M, e) {
+  let E = M + e * Math.sin(M);
+  for (let i = 0; i < 15; i++) {
+    const f = E - e * Math.sin(E) - M;
+    const fp = 1 - e * Math.cos(E);
+    E -= f / fp;
+    if (Math.abs(f) < 1e-14) break;
+  }
+  return E;
+}
+
+function verifyKapteyn(e, N) {
+  let maxErr = 0, maxKeplerRes = 0;
+  for (let i = 0; i <= 360; i++) {
+    const M = (2 * Math.PI * i) / 360;
+    const Ek = kapteynE(M, e, N);
+    const En = newtonKeplerE(M, e);
+    maxErr = Math.max(maxErr, Math.abs(Ek - En));
+    maxKeplerRes = Math.max(maxKeplerRes, Math.abs(Ek - e * Math.sin(Ek) - M));
+  }
+  return { maxErr, maxKeplerRes };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const se = document.getElementById('se'), sn = document.getElementById('sn');
+const ve = document.getElementById('ve'), vn = document.getElementById('vn'), met = document.getElementById('met');
+
+function setPreset(e, n) { se.value = e; sn.value = n; draw(); }
+
+function draw() {
+  const e = parseFloat(se.value), N = parseInt(sn.value, 10);
+  ve.textContent = e.toFixed(2); vn.textContent = N;
+  const W = cv.width, H = cv.height, scale = 170, cx = W * 0.56, cy = H * 0.5;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Exact Kepler orbit vs Kapteyn N-term orbit: x = cos(E) - e, y = sqrt(1-e^2)*sin(E)
+  const b = Math.sqrt(1 - e * e);
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const M = (2 * Math.PI * i) / 360, E = newtonKeplerE(M, e);
+    const px = cx + (Math.cos(E) - e) * scale, py = cy - b * Math.sin(E) * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const M = (2 * Math.PI * i) / 360, E = kapteynE(M, e, N);
+    const px = cx + (Math.cos(E) - e) * scale, py = cy - b * Math.sin(E) * scale;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Focus star at (0,0)
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const v = verifyKapteyn(e, N);
+  met.textContent =
+    `偏心率 e = ${e.toFixed(2)}, 阶数 N = ${N}
+` +
+    `轨道半短轴 b/a = ${b.toFixed(5)}
+` +
+    `vs Newton 精确解 max|ΔE| = ${v.maxErr.toExponential(2)}
+` +
+    `开普勒方程残差 max|E-e·sinE-M| = ${v.maxKeplerRes.toExponential(2)}`;
+}
+se.addEventListener('input', draw); sn.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
