@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kaplan-Yorke Map Chaos & Lyapunov Dimension Lab (gem90m5)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#162033; --border:#2b3b55; --text:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; display:flex; justify-content:center; }
+  .wrap { max-width:960px; width:100%; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:20px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:0.88rem; margin-bottom:14px; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:14px; background:#0f172a; padding:12px; border-radius:10px; }
+  label { font-size:0.88rem; display:flex; align-items:center; gap:8px; }
+  canvas { width:100%; height:420px; background:#060b16; border:1px solid var(--border); border-radius:10px; display:block; }
+  .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; }
+  .card { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .k { font-size:0.78rem; color:var(--muted); } .v { font-size:1.08rem; font-weight:700; color:var(--accent); margin-top:4px; }
+  @media (max-width:640px) { .metrics { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Kaplan-Yorke 映射混沌吸引子与李雅普诺夫维数实验室</h1>
+  <div class="sub">xₙ₊₁ = 2xₙ mod 1（素数分母防二进制坍塌）, yₙ₊₁ = α yₙ + cos(4π xₙ) · 理论维数 D_KY = 1 + ln(2) / ln(1/α)</div>
+  <div class="controls">
+    <label>收缩率 α: <input id="alpha" type="range" min="0.10" max="0.49" step="0.01" value="0.20" oninput="draw()"><span id="alphaVal">0.20</span></label>
+    <label>采样点数 N: <input id="npts" type="range" min="2000" max="15000" step="1000" value="8000" oninput="draw()"><span id="nVal">8000</span></label>
+  </div>
+  <canvas id="cv" width="900" height="420"></canvas>
+  <div class="metrics">
+    <div class="card"><div class="k">λ₁ = ln(2)</div><div class="v" id="mL1">-</div></div>
+    <div class="card"><div class="k">λ₂ = ln(α)</div><div class="v" id="mL2">-</div></div>
+    <div class="card"><div class="k">Kaplan-Yorke 维数 D_KY</div><div class="v" id="mDky">-</div></div>
+    <div class="card"><div class="k">实测 max|y|（上界 1/(1-α)）</div><div class="v" id="mMaxY">-</div></div>
+  </div>
+</div>
+<script>
+const PRIME_MOD = 1000000007;
+function simulateKaplanYorke(alpha, nPts) {
+  let num = 123456789;
+  let y = 0.0;
+  for (let i = 0; i < 300; i++) {
+    const x = num / PRIME_MOD;
+    y = alpha * y + Math.cos(4 * Math.PI * x);
+    num = (num * 2) % PRIME_MOD;
+  }
+  const pts = [];
+  let maxY = 0;
+  for (let i = 0; i < nPts; i++) {
+    const x = num / PRIME_MOD;
+    y = alpha * y + Math.cos(4 * Math.PI * x);
+    num = (num * 2) % PRIME_MOD;
+    if (Math.abs(y) > maxY) maxY = Math.abs(y);
+    pts.push([x, y]);
+  }
+  const l1 = Math.LN2;
+  const l2 = Math.log(alpha);
+  const dky = 1 + l1 / (-l2);
+  return { pts, l1, l2, dky, maxY, bound: 1 / (1 - alpha) };
+}
+function draw() {
+  const alpha = parseFloat(document.getElementById("alpha").value);
+  const nPts = parseInt(document.getElementById("npts").value, 10);
+  document.getElementById("alphaVal").textContent = alpha.toFixed(2);
+  document.getElementById("nVal").textContent = nPts;
+  const res = simulateKaplanYorke(alpha, nPts);
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#060b16"; ctx.fillRect(0, 0, cv.width, cv.height);
+  const yLim = Math.max(2.1, res.bound * 1.08);
+  ctx.fillStyle = "rgba(56,189,248,0.55)";
+  for (const [x, y] of res.pts) {
+    const px = 30 + x * (cv.width - 60);
+    const py = cv.height / 2 - (y / yLim) * (cv.height / 2 - 20);
+    ctx.fillRect(px, py, 1.5, 1.5);
+  }
+  document.getElementById("mL1").textContent = res.l1.toFixed(5);
+  document.getElementById("mL2").textContent = res.l2.toFixed(5);
+  document.getElementById("mDky").textContent = res.dky.toFixed(5);
+  document.getElementById("mMaxY").textContent = `${res.maxY.toFixed(4)} / ${res.bound.toFixed(4)}`;
+}
+if (typeof document !== "undefined") draw();
+if (typeof module !== "undefined") module.exports = { simulateKaplanYorke };
+</script>
+</body>
+</html>

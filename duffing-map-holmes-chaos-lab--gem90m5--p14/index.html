@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Duffing Map (Holmes) Chaos & Lyapunov Lab (gem90m5)</title>
+<style>
+  :root { --bg:#0b1120; --panel:#162033; --border:#2b3b55; --text:#e2e8f0; --muted:#94a3b8; --accent:#f472b6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; display:flex; justify-content:center; }
+  .wrap { max-width:960px; width:100%; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:20px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; }
+  .sub { color:var(--muted); font-size:0.88rem; margin-bottom:14px; }
+  .controls { display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:14px; background:#0f172a; padding:12px; border-radius:10px; }
+  label { font-size:0.88rem; display:flex; align-items:center; gap:8px; }
+  canvas { width:100%; height:420px; background:#060b16; border:1px solid var(--border); border-radius:10px; display:block; }
+  .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; }
+  .card { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px; }
+  .k { font-size:0.78rem; color:var(--muted); } .v { font-size:1.08rem; font-weight:700; color:var(--accent); margin-top:4px; }
+  @media (max-width:640px) { .metrics { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Holmes 离散 Duffing 映射混沌吸引子与最大李雅普诺夫指数实验室</h1>
+  <div class="sub">xₙ₊₁ = yₙ, yₙ₊₁ = -b xₙ + a yₙ - yₙ³ · 雅可比行列式 det(J) = b（常耗散相体积收缩）</div>
+  <div class="controls">
+    <label>非线性增益 a: <input id="pa" type="range" min="2.50" max="2.76" step="0.01" value="2.75" oninput="draw()"><span id="aVal">2.75</span></label>
+    <label>耗散系数 b: <input id="pb" type="range" min="0.10" max="0.25" step="0.01" value="0.20" oninput="draw()"><span id="bVal">0.20</span></label>
+  </div>
+  <canvas id="cv" width="900" height="420"></canvas>
+  <div class="metrics">
+    <div class="card"><div class="k">最大李雅普诺夫指数 λ₁</div><div class="v" id="mL1">-</div></div>
+    <div class="card"><div class="k">λ₂ = ln(b) - λ₁</div><div class="v" id="mL2">-</div></div>
+    <div class="card"><div class="k">Kaplan-Yorke 维数 D_KY</div><div class="v" id="mDky">-</div></div>
+    <div class="card"><div class="k">吸引子半径 max|x,y|</div><div class="v" id="mR">-</div></div>
+  </div>
+</div>
+<script>
+function simulateDuffing(a, b, nPts) {
+  let x = 0.1, y = 0.1;
+  for (let i = 0; i < 600; i++) {
+    const nx = y, ny = -b * x + a * y - y * y * y;
+    if (!Number.isFinite(ny) || Math.abs(ny) > 1e6) return { diverged: true, pts: [], l1: NaN, l2: NaN, dky: NaN, maxR: Infinity };
+    x = nx; y = ny;
+  }
+  const pts = [];
+  let vx = 1.0, vy = 0.0, sumLog = 0.0, maxR = 0.0;
+  for (let i = 0; i < nPts; i++) {
+    const nx = y, ny = -b * x + a * y - y * y * y;
+    const nvx = vy, nvy = -b * vx + (a - 3 * y * y) * vy;
+    const norm = Math.hypot(nvx, nvy);
+    sumLog += Math.log(norm);
+    vx = nvx / norm; vy = nvy / norm;
+    x = nx; y = ny;
+    maxR = Math.max(maxR, Math.abs(x), Math.abs(y));
+    pts.push([x, y]);
+  }
+  const l1 = sumLog / nPts;
+  const l2 = Math.log(b) - l1;
+  const dky = l1 > 0 ? 1 + l1 / (-l2) : 0;
+  return { diverged: false, pts, l1, l2, dky, maxR };
+}
+function draw() {
+  const a = parseFloat(document.getElementById("pa").value);
+  const b = parseFloat(document.getElementById("pb").value);
+  document.getElementById("aVal").textContent = a.toFixed(2);
+  document.getElementById("bVal").textContent = b.toFixed(2);
+  const res = simulateDuffing(a, b, 10000);
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#060b16"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!res.diverged) {
+    const lim = Math.max(2.1, res.maxR * 1.1);
+    ctx.fillStyle = "rgba(244,114,182,0.55)";
+    for (const [x, y] of res.pts) {
+      const px = cv.width / 2 + (x / lim) * (cv.width / 2 - 30);
+      const py = cv.height / 2 - (y / lim) * (cv.height / 2 - 20);
+      ctx.fillRect(px, py, 1.5, 1.5);
+    }
+  }
+  document.getElementById("mL1").textContent = res.diverged ? "发散" : res.l1.toFixed(5);
+  document.getElementById("mL2").textContent = res.diverged ? "-" : res.l2.toFixed(5);
+  document.getElementById("mDky").textContent = res.diverged ? "-" : res.dky.toFixed(5);
+  document.getElementById("mR").textContent = res.diverged ? "∞" : res.maxR.toFixed(4);
+}
+if (typeof document !== "undefined") draw();
+if (typeof module !== "undefined") module.exports = { simulateDuffing };
+</script>
+</body>
+</html>

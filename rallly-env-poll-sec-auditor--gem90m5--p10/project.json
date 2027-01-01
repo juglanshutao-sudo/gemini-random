@@ -1,0 +1,52 @@
+{
+  "slot": "P10",
+  "project_id": "rallly-env-poll-sec-auditor--gem90m5--p10",
+  "batch_id": "20270101-gem-90m5",
+  "tag": "gem90m5",
+  "name": "Rallly 自建日程投票平台 `.env` 离线安全配置审计器",
+  "category": "C",
+  "category_name": "工程安全/开发运维实用工具",
+  "summary": "面向开源自建日程投票工具 Rallly 的 `.env` 离线安全配置审计 CLI，检出低熵 SECRET_PASSWORD、明文 NEXT_PUBLIC_BASE_URL、无 SSL/弱口令 PostgreSQL DATABASE_URL、明文 SMTP 及未限制 ALLOWED_EMAILS（RAL-01..07）。",
+  "purpose": "面向开源自建日程投票工具 Rallly 的 `.env` 离线安全配置审计 CLI，检出低熵 SECRET_PASSWORD、明文 NEXT_PUBLIC_BASE_URL、无 SSL/弱口令 PostgreSQL DATABASE_URL、明文 SMTP 及未限制 ALLOWED_EMAILS（RAL-01..07）。",
+  "entry": "audit_rallly.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Rallly Self-Hosting Environment Variables Documentation",
+      "url": "https://support.rallly.co/self-hosting/environment-variables"
+    },
+    {
+      "title": "Rallly Official GitHub Repository",
+      "url": "https://github.com/lukevella/rallly"
+    },
+    {
+      "title": "PostgreSQL Documentation — libpq SSL Support (sslmode)",
+      "url": "https://www.postgresql.org/docs/current/libpq-ssl.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成主题去重立项、真实参照调研与核心设计规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行源码、自测/求解器/多种子基准实验并产出初始图表与数据。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立子智能体评审，逐行核查算法保真度、边界条件与实验严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据独立评审扩展 RAL-03 接受 `sslmode=verify-ca`，并修正自测安全样本中未转义的 `@` 字符（避免 URI 歧义），自测 vuln_score=0 (7 findings), safe_score=100。"
+    }
+  ],
+  "updated_at": "2027-01-01T15:50:00+09:00",
+  "demand_evidence": "Rallly 常作为 Doodle 的自建开源替代部署于团队内网或公网，未配置 ALLOWED_EMAILS 与弱 SECRET_PASSWORD 会导致未授权建投票与 SMTP 垃圾信中继风险。"
+}

@@ -5,9 +5,9 @@
 - 项目说明书：[`Gemini_自主研发实验室_项目说明书_v1.md`](Gemini_自主研发实验室_项目说明书_v1.md)
 - 仓库规则：[`AGENTS.md`](AGENTS.md)
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
-- 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
+- 当前批次账本：[`_lab/batches/20270101-gem-90m5/report.md`](_lab/batches/20270101-gem-90m5/report.md)
 
-## 作品总览（已完成 1424 / 1424，探索 356，真实需求 446）
+## 作品总览（已完成 1440 / 1440，探索 360，真实需求 451）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1435,3 +1435,19 @@
 | P14 | `阿诺德猫映射 (Arnold's Cat Map) 环面遍历混沌与庞加莱复现实验室` | E (动力系统与非线性混沌可视化) | 常规 | V3 | 已完成 | 1 | `arnold-cat-map-ergodic-chaos-lab--gem89l4--p14/` |
 | P15 | `Litwin 线性哈希 (Linear Hashing) vs 可扩展哈希与 2× 链式全局扩容对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `linear-hashing-vs-extendible-chaining-rehash-lab--gem89l4--p15/` |
 | P16 | `空心堆 (Hollow Heap) O(1) 摊还 Decrease-Key 优先队列引擎` | F (高级数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `hollow-heap-decreasekey-pq-engine--gem89l4--p16/` |
+| P01 | `双叶线四次代数曲线 (Double Folium) 极坐标与曲率交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `double-folium-quartic-curve-studio--gem90m5--p01/` |
+| P02 | `圆渐开线齿轮廓线 (Involute of a Circle) 切线绳长与曲率交互工作室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `involute-circle-gear-tooth-studio--gem90m5--p02/` |
+| P03 | `黑影克隆 (Kuroclone 4×4) 区域全等涂黑逻辑谜题实验室` | B (逻辑谜题与博弈实验) | 常规 | V3 | 已完成 | 1 | `kuroclone-4x4-mirror-shape-puzzle-lab--gem90m5--p03/` |
+| P04 | `修学旅馆 (Shugaku 4×4) 枕被床位与走廊连通逻辑谜题实验室` | B (逻辑谜题与博弈实验) | 常规 | V3 | 已完成 | 1 | `shugaku-4x4-pillar-corridor-puzzle-lab--gem90m5--p04/` |
+| P05 | `Apache Guacamole `guacamole.properties` 远程桌面网关离线安全配置审计器` | C (工程安全/开发运维实用工具) | 需求 | V3 | 已完成 | 1 | `guacamole-props-remote-sec-auditor--gem90m5--p05/` |
+| P06 | `RustDesk 自建中继 (`hbbs`/`hbbr`) `.env` 离线安全配置审计器` | C (工程安全/开发运维实用工具) | 需求 | V3 | 已完成 | 1 | `rustdesk-env-relay-sec-auditor--gem90m5--p06/` |
+| P07 | `Pelican / Pterodactyl 游戏服务器面板 `.env` 离线安全配置审计器` | C (工程安全/开发运维实用工具) | 需求 | V3 | 已完成 | 1 | `pelican-panel-env-game-sec-auditor--gem90m5--p07/` |
+| P08 | `OpenPGP (RFC 9580) 二进制包头与 ASCII Armor 离线安全调试器` | C (工程安全/开发运维实用工具) | 需求 | V3 | 已完成 | 1 | `openpgp-rfc9580-packet-header-sec-debugger--gem90m5--p08/` |
+| P09 | `Kaplan-Yorke 耗散混沌映射与分形维数 ($D_{KY}$) 动力系统实验室` | E (非线性动力系统与混沌) | 常规 | V3 | 已完成 | 1 | `kaplan-yorke-map-chaos-lab--gem90m5--p09/` |
+| P10 | `Rallly 自建日程投票平台 `.env` 离线安全配置审计器` | C (工程安全/开发运维实用工具) | 需求 | V3 | 已完成 | 1 | `rallly-env-poll-sec-auditor--gem90m5--p10/` |
+| P11 | `AnchorHash vs Ketama / Jump / Modulo 任意节点摘除一致性哈希对比实验室` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `anchor-hash-vs-ketama-jump-mod-shard-lab--gem90m5--p11/` |
+| P12 | `StreamVByte vs LEB128 / Simple-8b / Fixed32 整数压缩与解码权衡实验室` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `stream-vbyte-vs-leb128-varint-simple8b-fixed32-lab--gem90m5--p12/` |
+| P13 | `Levenshtein 通用编码 vs Elias Gamma / Delta / Fibonacci 码长缩放实验室` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `levenshtein-coding-vs-elias-gamma-delta-fib-lab--gem90m5--p13/` |
+| P14 | `Holmes 离散 Duffing 混沌映射与奇异吸引子动力系统实验室` | E (非线性动力系统与混沌) | 常规 | V3 | 已完成 | 1 | `duffing-map-holmes-chaos-lab--gem90m5--p14/` |
+| P15 | `PDQSort vs Introsort / Heapsort / Mergesort 退化模式排序对比实验室` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `pdqsort-vs-introsort-heapsort-mergesort-bench-lab--gem90m5--p15/` |
+| P16 | `双亲堆 (Beap / Bi-Parental Heap) 原地隐式优先队列与 O(√n) 精确检索发动机` | F (算法/数据结构引擎) | 常规 | V3 | 已完成 | 1 | `beap-bi-parental-heap-engine--gem90m5--p16/` |
