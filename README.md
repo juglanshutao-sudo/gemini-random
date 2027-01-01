@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1312 / 1312，探索 328，真实需求 411）
+## 作品总览（已完成 1328 / 1328，探索 332，真实需求 416）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1323,3 +1323,19 @@
 | P14 | `Morris-Lecar (1981) 神经元分岔与相平面动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `morris-lecar-1981-neuron-bifurcation-lab--gem82e7--p14/` |
 | P15 | `Freivalds 随机矩阵乘法校验 vs 朴素/Strassen/行抽样探索评测` | D () | 探索 | V0 | 已完成 | 3 | `freivalds-vs-naive-strassen-matmul-verify-lab--gem82e7--p15/` |
 | P16 | `Hashed Timing Wheel (Varghese-Lauck) O(1) 定时轮调度引擎` | B () | 常规 | V0 | 已完成 | 1 | `hashed-timing-wheel-scheduler-engine--gem82e7--p16/` |
+| P01 | `卡西尼卵形线 (Ovals of Cassini) 四次代数曲线交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `ovals-of-cassini-quartic-studio--gem83f8--p01/` |
+| P02 | `波西米亚穹顶 (Bohemian Dome) 四次代数曲面交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `bohemian-dome-quartic-surface-studio--gem83f8--p02/` |
+| P03 | `4×4 摩天楼可见度逻辑谜题实验室 (Towers / Skyscrapers)` | B () | 常规 | V0 | 已完成 | 1 | `towers-4x4-visibility-puzzle-lab--gem83f8--p03/` |
+| P04 | `4×4 不等号拉丁方逻辑谜题实验室 (Unequal / Futoshiki)` | B () | 常规 | V0 | 已完成 | 1 | `unequal-4x4-inequality-puzzle-lab--gem83f8--p04/` |
+| P05 | `Sonarr (config.xml) 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `sonarr-xml-media-sec-auditor--gem83f8--p05/` |
+| P06 | `Radarr (config.xml) 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `radarr-xml-media-sec-auditor--gem83f8--p06/` |
+| P07 | `Prowlarr (config.xml) 索引器离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `prowlarr-xml-indexer-sec-auditor--gem83f8--p07/` |
+| P08 | `WebSocket (RFC 6455) 握手校验与 CSWSH 安全调试器` | C () | 需求 | V0 | 已完成 | 1 | `websocket-rfc6455-handshake-sec-debugger--gem83f8--p08/` |
+| P09 | `Lorenz-96 (1996) 五维环耦合大气混沌动力学实验室` | A () | 常规 | V0 | 已完成 | 1 | `lorenz-96-highdim-chaos-lab--gem83f8--p09/` |
+| P10 | `Dockge (compose.yaml / .env) 离线安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `dockge-env-compose-sec-auditor--gem83f8--p10/` |
+| P11 | `Tarjan 单遍 vs Kosaraju 双遍 vs Gabow 路径强连通分量 (SCC) 探索评测` | D () | 探索 | V0 | 已完成 | 3 | `tarjan-scc-vs-kosaraju-gabow-graph-lab--gem83f8--p11/` |
+| P12 | `Brent 指数步长 vs Floyd 龟兔赛跑 vs HashSet 环检测算法探索评测` | D () | 探索 | V0 | 已完成 | 3 | `floyd-cycle-vs-brent-hashset-detect-lab--gem83f8--p12/` |
+| P13 | `Karatsuba vs 竖式乘法 vs Toom-3 大整数乘法交叉点探索评测` | D () | 探索 | V0 | 已完成 | 3 | `karatsuba-mul-vs-schoolbook-toom3-bigint-lab--gem83f8--p13/` |
+| P14 | `Ueda (1979) 日式受迫非线性振子混沌实验室` | A () | 常规 | V0 | 已完成 | 1 | `ueda-oscillator-forced-chaos-lab--gem83f8--p14/` |
+| P15 | `KD-Tree vs Ball-Tree vs 暴力扫描高维最近邻维度灾难探索评测` | D () | 探索 | V0 | 已完成 | 3 | `kd-tree-nn-vs-ball-tree-bruteforce-dim-lab--gem83f8--p15/` |
+| P16 | `O(1) 频次桶双向链表 LFU 缓存淘汰引擎` | E () | 常规 | V0 | 已完成 | 1 | `lfu-cache-o1-eviction-engine--gem83f8--p16/` |

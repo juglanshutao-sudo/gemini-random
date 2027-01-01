@@ -1,0 +1,46 @@
+{
+  "slot": "P05",
+  "project_id": "sonarr-xml-media-sec-auditor--gem83f8--p05",
+  "batch_id": "20270101-gem-83f8",
+  "name": "Sonarr (config.xml) 离线安全配置审计器",
+  "category": "C",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "status": "已完成",
+  "summary": "面向 Sonarr (端口 8989) config.xml 的零依赖离线安全配置审计工具，覆盖认证缺失、非回环地址 DisabledForLocalAddresses 绕过、低熵/弱 ApiKey、明文全网卡监听、SSL 证书空口令、trace/debug 密钥泄露与 XXE/DTD 拒绝等 12 项规则，--self-test 实测不安全配置 0 分（8 项告警）、加固配置 100 分。",
+  "entry": "sonarr_sec_auditor.py",
+  "references": [
+    {
+      "title": "Servarr Wiki — Sonarr Settings & Authentication",
+      "url": "https://wiki.servarr.com/sonarr/settings"
+    },
+    {
+      "title": "Sonarr GitHub Repository",
+      "url": "https://github.com/Sonarr/Sonarr"
+    },
+    {
+      "title": "OWASP XML External Entity (XXE) Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 1 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：独立评审 Reviewer-B 检出 XXE/DTD 缺防、根节点未校验、低熵 32 位 ApiKey（如 'a'*32）漏报及非回环 IP+DisabledForLocalAddresses 漏报 → V3 已增加 XML-001/XML-002 拒绝规则、十六进制+唯一字符熵校验与全非回环主机检测，--self-test 全通过（insecure=0/8 findings, hardened=100）。"
+    }
+  ]
+}

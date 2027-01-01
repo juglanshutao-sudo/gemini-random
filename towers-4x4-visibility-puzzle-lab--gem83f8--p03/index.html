@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Towers 4x4 Visibility Puzzle Lab</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --accent:#38bdf8; --ok:#22c55e; --err:#ef4444; --txt:#f1f5f9; }
+  body { font-family: system-ui, sans-serif; background:var(--bg); color:var(--txt); margin:0; padding:24px; display:flex; flex-direction:column; align-items:center; }
+  h1 { margin:0 0 8px; font-size:1.5rem; }
+  .sub { color:#94a3b8; margin-bottom:16px; font-size:0.9rem; }
+  .controls { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  button, select { background:var(--card); color:var(--txt); border:1px solid #334155; padding:8px 12px; border-radius:6px; cursor:pointer; font-size:0.9rem; }
+  button:hover { border-color:var(--accent); }
+  .board { display:grid; grid-template-columns: repeat(6, 54px); gap:6px; background:var(--card); padding:16px; border-radius:12px; }
+  .clue { display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--accent); font-size:1.1rem; }
+  .clue.ok { color:var(--ok); }
+  .clue.bad { color:var(--err); }
+  .cell { width:54px; height:54px; background:#0f172a; border:2px solid #334155; border-radius:8px; color:var(--txt); font-size:1.3rem; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; user-select:none; }
+  .cell:hover { border-color:var(--accent); }
+  .cell.conflict { border-color:var(--err); background:#450a0a; }
+  #status { margin-top:16px; font-weight:600; min-height:24px; }
+</style>
+</head>
+<body>
+<h1>Towers 4×4 Visibility Puzzle Lab</h1>
+<div class="sub">Place towers of height 1–4 (Latin square) so edge clues match visible taller buildings.</div>
+<div class="controls">
+  <select id="lvl"></select>
+  <button id="checkBtn">Check</button>
+  <button id="hintBtn">Hint</button>
+  <button id="solveBtn">Solve</button>
+  <button id="resetBtn">Reset</button>
+</div>
+<div class="board" id="board"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "Level 1 \u2014 Skyline Classic", "top": [4, 2, 2, 1], "bottom": [1, 2, 3, 3], "left": [4, 2, 2, 1], "right": [1, 2, 3, 3], "solution": [[1, 2, 3, 4], [2, 1, 4, 3], [3, 4, 2, 1], [4, 3, 1, 2]]}, {"name": "Level 2 \u2014 Twin Ridges", "top": [2, 3, 2, 1], "bottom": [1, 2, 3, 3], "left": [2, 3, 2, 1], "right": [1, 2, 3, 3], "solution": [[3, 1, 2, 4], [1, 2, 4, 3], [2, 4, 3, 1], [4, 3, 1, 2]]}];
+let curIdx = 0;
+let grid = Array.from({length:4}, () => Array(4).fill(0));
+
+function visibleCount(seq) {
+  let mx = 0, cnt = 0;
+  for (const v of seq) { if (v > mx) { mx = v; cnt++; } }
+  return cnt;
+}
+
+function init() {
+  const sel = document.getElementById('lvl');
+  PUZZLES.forEach((p, i) => {
+    const o = document.createElement('option');
+    o.value = i; o.textContent = p.name;
+    sel.appendChild(o);
+  });
+  sel.onchange = () => { curIdx = +sel.value; reset(); };
+  document.getElementById('checkBtn').onclick = () => render(true);
+  document.getElementById('hintBtn').onclick = giveHint;
+  document.getElementById('solveBtn').onclick = () => {
+    grid = PUZZLES[curIdx].solution.map(r => r.slice());
+    render(true);
+  };
+  document.getElementById('resetBtn').onclick = reset;
+  reset();
+}
+
+function reset() {
+  grid = Array.from({length:4}, () => Array(4).fill(0));
+  render(false);
+  document.getElementById('status').textContent = 'Click cells to cycle height 1–4.';
+}
+
+function giveHint() {
+  const sol = PUZZLES[curIdx].solution;
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) {
+    if (grid[r][c] !== sol[r][c]) {
+      grid[r][c] = sol[r][c];
+      render(false);
+      document.getElementById('status').textContent = `Hint applied at row ${r+1}, col ${c+1} -> ${sol[r][c]}.`;
+      return;
+    }
+  }
+}
+
+function render(showStatus) {
+  const p = PUZZLES[curIdx];
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  let conflicts = 0, filled = 0;
+  for (let r=0; r<4; r++) for (let c=0; c<4; c++) if (grid[r][c] > 0) filled++;
+
+  for (let br=0; br<6; br++) {
+    for (let bc=0; bc<6; bc++) {
+      const el = document.createElement('div');
+      if ((br===0||br===5) && (bc===0||bc===5)) {
+        board.appendChild(el);
+      } else if (br===0) {
+        const c = bc-1;
+        const col = [0,1,2,3].map(r => grid[r][c]);
+        el.className = 'clue' + (col.every(Boolean) ? (visibleCount(col)===p.top[c] ? ' ok':' bad') : '');
+        el.textContent = p.top[c];
+        board.appendChild(el);
+      } else if (br===5) {
+        const c = bc-1;
+        const col = [3,2,1,0].map(r => grid[r][c]);
+        el.className = 'clue' + (col.every(Boolean) ? (visibleCount(col)===p.bottom[c] ? ' ok':' bad') : '');
+        el.textContent = p.bottom[c];
+        board.appendChild(el);
+      } else if (bc===0) {
+        const r = br-1;
+        const row = grid[r];
+        el.className = 'clue' + (row.every(Boolean) ? (visibleCount(row)===p.left[r] ? ' ok':' bad') : '');
+        el.textContent = p.left[r];
+        board.appendChild(el);
+      } else if (bc===5) {
+        const r = br-1;
+        const row = grid[r].slice().reverse();
+        el.className = 'clue' + (row.every(Boolean) ? (visibleCount(row)===p.right[r] ? ' ok':' bad') : '');
+        el.textContent = p.right[r];
+        board.appendChild(el);
+      } else {
+        const r = br-1, c = bc-1, v = grid[r][c];
+        const dupRow = v > 0 && grid[r].filter(x => x===v).length > 1;
+        const dupCol = v > 0 && [0,1,2,3].filter(rr => grid[rr][c]===v).length > 1;
+        if (dupRow || dupCol) conflicts++;
+        el.className = 'cell' + ((dupRow || dupCol) ? ' conflict' : '');
+        el.textContent = v || '';
+        el.onclick = () => { grid[r][c] = (grid[r][c] + 1) % 5; render(false); };
+        board.appendChild(el);
+      }
+    }
+  }
+  if (showStatus) {
+    const allCluesOk = [0,1,2,3].every(i =>
+      visibleCount([0,1,2,3].map(r=>grid[r][i]))===p.top[i] &&
+      visibleCount([3,2,1,0].map(r=>grid[r][i]))===p.bottom[i] &&
+      visibleCount(grid[i])===p.left[i] &&
+      visibleCount(grid[i].slice().reverse())===p.right[i]
+    );
+    document.getElementById('status').textContent = (filled===16 && conflicts===0 && allCluesOk)
+      ? 'Solved! All Latin square and skyline visibility clues satisfied.'
+      : `Filled ${filled}/16, conflicts: ${conflicts}.`;
+  }
+}
+init();
+</script>
+</body>
+</html>

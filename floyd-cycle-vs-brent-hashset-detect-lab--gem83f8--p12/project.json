@@ -1,0 +1,46 @@
+{
+  "slot": "P12",
+  "project_id": "floyd-cycle-vs-brent-hashset-detect-lab--gem83f8--p12",
+  "batch_id": "20270101-gem-83f8",
+  "name": "Brent 指数步长 vs Floyd 龟兔赛跑 vs HashSet 环检测算法探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "status": "已完成",
+  "summary": "12 种子三类 ρ-图拓扑（短尾长环/均衡/长尾短环）多基线环检测探索评测，官方结论「有条件成立」：在 O(1) 额外空间下，Brent 相对 Floyd 显著减少 f(x) 求值次数 13.94% / 17.85% / 30.08%（t=10.412 / 4.572 / 12.460，仅长尾短环越过 ≥20% 预设阈值）；但 V3 持久化墙钟配对检验诚实揭示：当 f(x) 为廉价数组索引时，Brent 因额外分支开销反而比 Floyd 慢 1.137×–1.368×（t=-4.552..-5.930），仅在昂贵 f(x)（如密码学哈希/Pollard's rho）下优势才转化为墙钟加速。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Brent (1980) — An Improved Monte Carlo Factorization Algorithm (BIT Numerical Mathematics)",
+      "url": "https://link.springer.com/article/10.1007/BF01933190"
+    },
+    {
+      "title": "Knuth — The Art of Computer Programming, Vol. 2 (Exercise 3.1.6: Cycle Detection)",
+      "url": "https://www-cs-faculty.stanford.edu/~knuth/taocp.html"
+    },
+    {
+      "title": "Wikipedia — Cycle Detection (Floyd & Brent Algorithms)",
+      "url": "https://en.wikipedia.org/wiki/Cycle_detection"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）指出 V1 计算了墙钟 t 值但未写入 results.json 且图表未呈现墙钟反超现象 → V3 已持久化 paired_t_ms、sig_ms、brent_vs_floyd_ms_ratio，增加随机顺序与中位数计时，并升级为求值次数+墙钟耗时双子图（含误差棒），诚实记录廉价 f(x) 下墙钟开销，官方结论「有条件成立」。"
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bohemian Dome 波西米亚穹顶四次曲面交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Bohemian Dome 波西米亚穹顶四次曲面交互工作室</h1>
+<div class="sub">参数曲面：x = a·cos(u), y = b·cos(v) + a·sin(u), z = c·sin(v)（平移扫掠经典四次代数曲面）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div><label>半径 a <span id="va">1.00</span></label><input id="sa" type="range" min="0.5" max="1.8" step="0.05" value="1.0"></div>
+    <div><label>半径 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.5" max="1.8" step="0.05" value="1.0"></div>
+    <div><label>高度 c <span id="vc">1.00</span></label><input id="sc" type="range" min="0.5" max="1.8" step="0.05" value="1.0"></div>
+    <div><label>视角方位 yaw (deg) <span id="vy">35</span></label><input id="sy" type="range" min="0" max="360" step="2" value="35"></div>
+    <div><label>视角仰角 pitch (deg) <span id="vp">24</span></label><input id="sp" type="range" min="-80" max="80" step="2" value="24"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact point & implicit quartic residual for a=b=c or general (a,b,c):
+// From x=a cos u => a sin u = +/- sqrt(a^2-x^2), y - a sin u = b cos v, z = c sin v
+// => ((y - a sin u)/b)^2 + (z/c)^2 = 1 => implicit residual on exact parametric point
+function domePoint(u, v, a, b, c) {
+  return [a * Math.cos(u), b * Math.cos(v) + a * Math.sin(u), c * Math.sin(v)];
+}
+// Exact implicit equation: ((y^2 + a^2 - x^2)/b^2 + z^2/c^2 - 1)^2 - 4*(a^2 - x^2)*y^2 / b^4 = 0
+function domeImplicitF(x, y, z, a, b, c) {
+  const s2 = a * a - x * x;
+  const lhs = (y * y + s2) / (b * b) + (z * z) / (c * c) - 1.0;
+  return lhs * lhs - 4.0 * s2 * y * y / Math.pow(b, 4);
+}
+// Surface area via 2D midpoint/trapezoidal quadrature of |r_u x r_v|
+function surfaceArea(a, b, c, nu = 64, nv = 64) {
+  const du = (2 * Math.PI) / nu, dv = (2 * Math.PI) / nv;
+  let area = 0, maxR = 0;
+  for (let i = 0; i < nu; i++) {
+    const u = (i + 0.5) * du, su = Math.sin(u), cu = Math.cos(u);
+    for (let j = 0; j < nv; j++) {
+      const v = (j + 0.5) * dv, sv = Math.sin(v), cv = Math.cos(v);
+      // r_u = (-a sin u, a cos u, 0), r_v = (0, -b sin v, c cos v)
+      const nx = a * c * cu * cv;
+      const ny = a * c * su * cv;
+      const nz = a * b * su * sv;
+      area += Math.hypot(nx, ny, nz) * du * dv;
+      const [x, y, z] = domePoint(u, v, a, b, c);
+      maxR = Math.max(maxR, Math.abs(domeImplicitF(x, y, z, a, b, c)));
+    }
+  }
+  return { area, maxR };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sb = document.getElementById("sb"), sc = document.getElementById("sc");
+const sy = document.getElementById("sy"), sp = document.getElementById("sp");
+const va = document.getElementById("va"), vb = document.getElementById("vb"), vc = document.getElementById("vc"), vy = document.getElementById("vy"), vp = document.getElementById("vp"), met = document.getElementById("met");
+function project(x, y, z, yaw, pitch, scale) {
+  const cy = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), spt = Math.sin(pitch);
+  const x1 = x * cy - y * syw, y1 = x * syw + y * cy;
+  const z2 = z * cp - y1 * spt;
+  return [cv.width / 2 + x1 * scale, cv.height / 2 - z2 * scale];
+}
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), c = parseFloat(sc.value);
+  const yaw = parseFloat(sy.value) * Math.PI / 180, pitch = parseFloat(sp.value) * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vc.textContent = c.toFixed(2);
+  vy.textContent = sy.value; vp.textContent = sp.value;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const scale = Math.min(cv.width, cv.height) * 0.42 / Math.max(a + b, c, 1e-6);
+  const NU = 32, NV = 32;
+  ctx.strokeStyle = "rgba(167,139,250,0.45)"; ctx.lineWidth = 1;
+  for (let i = 0; i < NU; i++) {
+    const u = (i / NU) * Math.PI * 2;
+    ctx.beginPath();
+    for (let j = 0; j <= NV; j++) {
+      const [x, y, z] = domePoint(u, (j / NV) * Math.PI * 2, a, b, c);
+      const [px, py] = project(x, y, z, yaw, pitch, scale);
+      j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(56,189,248,0.45)";
+  for (let j = 0; j < NV; j++) {
+    const v = (j / NV) * Math.PI * 2;
+    ctx.beginPath();
+    for (let i = 0; i <= NU; i++) {
+      const [x, y, z] = domePoint((i / NU) * Math.PI * 2, v, a, b, c);
+      const [px, py] = project(x, y, z, yaw, pitch, scale);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  const st = surfaceArea(a, b, c);
+  met.textContent = `参数: a=${a.toFixed(2)}, b=${b.toFixed(2)}, c=${c.toFixed(2)}
+表面积 (64×64 求积): ${st.area.toFixed(6)}
+四次隐式最大残差: ${st.maxR.toExponential(2)}`;
+}
+for (const el of [sa, sb, sc, sy, sp]) el.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

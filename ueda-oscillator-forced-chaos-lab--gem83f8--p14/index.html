@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ueda (1979) 日式受迫非线性振子混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #f472b6; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .ctrl { display: flex; gap: 10px; margin: 10px 0; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .met { font-family: ui-monospace, monospace; font-size: 0.84rem; color: #cbd5e1; }
+</style>
+</head>
+<body>
+<h1>Ueda (1979) 日式受迫非线性振子混沌实验室</h1>
+<div class="sub">x'' + k·x' + x³ = B·cos(t)（k=0.05，展示相轨迹与频闪 Poincaré 截面点，Lyapunov 指数由配套 Python 验证器精确计算）</div>
+<div class="ctrl"><button onclick="run(6.5)">B=6.5</button><button onclick="run(7.5)">B=7.5 (经典日式吸引子)</button><button onclick="run(8.5)">B=8.5</button></div>
+<canvas id="cv" width="660" height="480"></canvas>
+<div class="met" id="met"></div>
+<script>
+function rhs(x, y, t, k, B) { return [y, -k * y - x * x * x + B * Math.cos(t)]; }
+function rk4(x, y, t, dt, k, B) {
+  const [k1x, k1y] = rhs(x, y, t, k, B);
+  const [k2x, k2y] = rhs(x + 0.5*dt*k1x, y + 0.5*dt*k1y, t + 0.5*dt, k, B);
+  const [k3x, k3y] = rhs(x + 0.5*dt*k2x, y + 0.5*dt*k2y, t + 0.5*dt, k, B);
+  const [k4x, k4y] = rhs(x + dt*k3x, y + dt*k3y, t + dt, k, B);
+  return [x + dt*(k1x + 2*k2x + 2*k3x + k4x)/6, y + dt*(k1y + 2*k2y + 2*k3y + k4y)/6];
+}
+function run(B) {
+  const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const k = 0.05, stepsPerPeriod = 200, dt = (2 * Math.PI) / stepsPerPeriod;
+  let x = 2.5, y = 0.0, t = 0.0, maxR = 0;
+  for (let i = 0; i < stepsPerPeriod * 15; i++) { [x, y] = rk4(x, y, t, dt, k, B); t += dt; }
+  ctx.strokeStyle = "rgba(244,114,182,0.28)"; ctx.lineWidth = 1; ctx.beginPath();
+  const poincare = [];
+  for (let p = 0; p < 180; p++) {
+    for (let s = 0; s < stepsPerPeriod; s++) {
+      [x, y] = rk4(x, y, t, dt, k, B); t += dt;
+      maxR = Math.max(maxR, Math.hypot(x, y));
+      if (p < 30) {
+        const px = cv.width/2 + x * 75, py = cv.height/2 - y * 28;
+        (p === 0 && s === 0) ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+    }
+    poincare.push([x, y]);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#38bdf8";
+  for (const [px0, py0] of poincare) ctx.fillRect(cv.width/2 + px0*75 - 1.5, cv.height/2 - py0*28 - 1.5, 3, 3);
+  document.getElementById("met").textContent = `k=0.05, B=${B.toFixed(1)} | Poincaré 频闪点数=${poincare.length} | maxR=${maxR.toFixed(3)}`;
+}
+run(7.5);
+</script>
+</body>
+</html>

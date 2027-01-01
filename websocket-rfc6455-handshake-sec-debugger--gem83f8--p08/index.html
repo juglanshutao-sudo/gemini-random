@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebSocket (RFC 6455) Handshake & CSWSH Security Debugger</title>
+<style>
+  :root { --bg:#0b1120; --panel:#111827; --border:#1f2937; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; --txt:#f1f5f9; }
+  body { font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--txt); margin:0; padding:24px; max-width:960px; margin-inline:auto; }
+  h1 { font-size:1.5rem; margin:0 0 6px; }
+  .sub { color:#94a3b8; margin-bottom:16px; font-size:0.9rem; }
+  textarea { width:100%; height:170px; background:var(--panel); color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:12px; font-family:ui-monospace,monospace; font-size:0.85rem; box-sizing:border-box; }
+  .row { display:flex; gap:10px; margin:12px 0; flex-wrap:wrap; align-items:center; }
+  input { background:var(--panel); color:var(--txt); border:1px solid var(--border); border-radius:6px; padding:8px 10px; flex:1; min-width:220px; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; font-weight:600; }
+  button.sec { background:#334155; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px; margin-top:14px; }
+  .mono { font-family:ui-monospace,monospace; background:#0f172a; padding:6px 8px; border-radius:6px; display:inline-block; word-break:break-all; }
+  .finding { padding:8px 10px; border-radius:6px; margin-top:8px; border-left:4px solid var(--warn); background:#0f172a; }
+  .finding.CRITICAL { border-color:var(--err); }
+  .finding.OK { border-color:var(--ok); }
+</style>
+</head>
+<body>
+<h1>WebSocket (RFC 6455) Handshake &amp; CSWSH Security Debugger</h1>
+<div class="sub">Offline pure-JS SHA-1 <code>Sec-WebSocket-Accept</code> calculator, RFC 6455 header validator, and Cross-Site WebSocket Hijacking (CSWSH) auditor.</div>
+
+<textarea id="rawReq">GET /chat HTTP/1.1
+Host: ws.example.com
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+Sec-WebSocket-Version: 13
+Origin: https://evil.attacker.test
+Cookie: sessionid=abc123def456</textarea>
+
+<div class="row">
+  <input id="allowedOrigins" value="https://app.example.com, https://ws.example.com" placeholder="Allowed Origins (comma-separated)">
+  <button id="auditBtn">Inspect &amp; Compute Accept</button>
+  <button class="sec" id="rfcVecBtn">Load RFC 6455 Test Vector</button>
+</div>
+
+<div class="card" id="output"></div>
+
+<script>
+const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
+
+function sha1Bytes(str) {
+  const utf8 = unescape(encodeURIComponent(str));
+  const msg = [];
+  for (let i = 0; i < utf8.length; i++) msg.push(utf8.charCodeAt(i));
+  const bitLen = msg.length * 8;
+  msg.push(0x80);
+  while ((msg.length % 64) !== 56) msg.push(0);
+  const hi = Math.floor(bitLen / 0x100000000);
+  const lo = bitLen >>> 0;
+  msg.push((hi >>> 24) & 0xff, (hi >>> 16) & 0xff, (hi >>> 8) & 0xff, hi & 0xff);
+  msg.push((lo >>> 24) & 0xff, (lo >>> 16) & 0xff, (lo >>> 8) & 0xff, lo & 0xff);
+
+  let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+  const w = new Uint32Array(80);
+  const rotl = (n, b) => ((n << b) | (n >>> (32 - b))) >>> 0;
+
+  for (let i = 0; i < msg.length; i += 64) {
+    for (let j = 0; j < 16; j++) {
+      w[j] = ((msg[i+j*4]<<24)|(msg[i+j*4+1]<<16)|(msg[i+j*4+2]<<8)|msg[i+j*4+3]) >>> 0;
+    }
+    for (let j = 16; j < 80; j++) w[j] = rotl(w[j-3] ^ w[j-8] ^ w[j-14] ^ w[j-16], 1);
+    let a = h0, b = h1, c = h2, d = h3, e = h4;
+    for (let j = 0; j < 80; j++) {
+      let f, k;
+      if (j < 20) { f = (b & c) | ((~b) & d); k = 0x5A827999; }
+      else if (j < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+      else if (j < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+      else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+      const temp = (rotl(a, 5) + f + e + k + w[j]) >>> 0;
+      e = d; d = c; c = rotl(b, 30); b = a; a = temp;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+  }
+  const out = [];
+  for (const h of [h0, h1, h2, h3, h4]) out.push((h>>>24)&0xff, (h>>>16)&0xff, (h>>>8)&0xff, h&0xff);
+  return out;
+}
+
+function bytesToBase64(bytes) {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let res = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i], b1 = i+1 < bytes.length ? bytes[i+1] : 0, b2 = i+2 < bytes.length ? bytes[i+2] : 0;
+    const trip = (b0 << 16) | (b1 << 8) | b2;
+    res += chars[(trip >> 18) & 63] + chars[(trip >> 12) & 63];
+    res += (i+1 < bytes.length) ? chars[(trip >> 6) & 63] : "=";
+    res += (i+2 < bytes.length) ? chars[trip & 63] : "=";
+  }
+  return res;
+}
+
+function computeAccept(key) {
+  return bytesToBase64(sha1Bytes(key.trim() + WS_GUID));
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+}
+
+function isLoopbackHttpOrigin(origin) {
+  try {
+    const u = new URL(origin);
+    return u.protocol === "http:" && new Set(["localhost", "127.0.0.1", "[::1]", "::1"]).has(u.hostname.toLowerCase());
+  } catch (_) {
+    return false;
+  }
+}
+
+function auditHandshake(raw, allowedStr) {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n").filter(l => l.trim().length > 0);
+  const reqLine = lines[0] || "";
+  const headers = {};
+  const duplicates = new Set();
+  for (let i = 1; i < lines.length; i++) {
+    const idx = lines[i].indexOf(":");
+    if (idx > 0) {
+      const k = lines[i].slice(0, idx).trim().toLowerCase();
+      const v = lines[i].slice(idx + 1).trim();
+      if (Object.prototype.hasOwnProperty.call(headers, k)) duplicates.add(k);
+      headers[k] = v;
+    }
+  }
+  const findings = [];
+  for (const dup of duplicates) {
+    findings.push({sev: "MEDIUM", msg: `Duplicate HTTP header '${dup}' detected; potential proxy/backend header smuggling risk.`});
+  }
+  if (!/^GET\s+\S+\s+HTTP\/1\.1$/i.test(reqLine)) {
+    findings.push({sev: "CRITICAL", msg: "Request line must be HTTP/1.1 GET per RFC 6455 §4.1."});
+  }
+  if ((headers["upgrade"] || "").toLowerCase() !== "websocket") {
+    findings.push({sev: "CRITICAL", msg: "Missing or invalid Upgrade: websocket header."});
+  }
+  const connTokens = (headers["connection"] || "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
+  if (!connTokens.includes("upgrade")) {
+    findings.push({sev: "CRITICAL", msg: "Connection header must contain exact 'Upgrade' token."});
+  }
+  if (headers["sec-websocket-version"] !== "13") {
+    findings.push({sev: "HIGH", msg: `Sec-WebSocket-Version is '${headers["sec-websocket-version"] || ""}', expected '13'.`});
+  }
+  const key = headers["sec-websocket-key"] || "";
+  let accept = "";
+  if (!/^[A-Za-z0-9+/]{22}==$/.test(key)) {
+    findings.push({sev: "CRITICAL", msg: "Sec-WebSocket-Key must be a 16-byte Base64 nonce (22 chars + '==')."});
+  } else {
+    accept = computeAccept(key);
+  }
+  const allowed = allowedStr.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  const origin = (headers["origin"] || "").toLowerCase();
+  const hasCookie = Boolean(headers["cookie"]);
+  if (!origin) {
+    findings.push({sev: "HIGH", msg: "Missing Origin header; browser clients always send Origin. Reject unknown/empty Origin for cookie-authenticated endpoints."});
+  } else if (allowed.length > 0 && !allowed.includes(origin)) {
+    findings.push({sev: hasCookie ? "CRITICAL" : "HIGH", msg: `CSWSH Risk: Origin '${headers["origin"]}' is not in allowlist${hasCookie ? " and ambient Cookie authentication is present!" : "."}`});
+  }
+  if (origin.startsWith("http://") && !isLoopbackHttpOrigin(origin)) {
+    findings.push({sev: "MEDIUM", msg: "Cleartext HTTP Origin detected; prefer wss:// over TLS."});
+  }
+  return { reqLine, headers, accept, findings };
+}
+
+if (typeof document !== "undefined") {
+  function run() {
+    const res = auditHandshake(document.getElementById("rawReq").value, document.getElementById("allowedOrigins").value);
+    const out = document.getElementById("output");
+    let html = `<div><strong>Computed Sec-WebSocket-Accept:</strong> <span class="mono">${escapeHtml(res.accept || "(invalid key)")}</span></div>`;
+    if (res.findings.length === 0) {
+      html += `<div class="finding OK"><strong>PASS:</strong> Valid RFC 6455 handshake and Origin allowlist matched.</div>`;
+    } else {
+      for (const f of res.findings) {
+        html += `<div class="finding ${escapeHtml(f.sev)}"><strong>[${escapeHtml(f.sev)}]</strong> ${escapeHtml(f.msg)}</div>`;
+      }
+    }
+    out.innerHTML = html;
+  }
+  document.getElementById("auditBtn").onclick = run;
+  document.getElementById("rfcVecBtn").onclick = () => {
+    document.getElementById("rawReq").value = "GET /chat HTTP/1.1\nHost: server.example.com\nUpgrade: websocket\nConnection: Upgrade\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\nOrigin: https://app.example.com\nSec-WebSocket-Version: 13";
+    run();
+  };
+  run();
+}
+</script>
+</body>
+</html>
