@@ -1,0 +1,50 @@
+{
+  "slot": "P06",
+  "project_id": "netbox-config-ipam-sec-auditor--gem102z8--p06",
+  "batch_id": "20270102-gem-102z8",
+  "tag": "gem102z8",
+  "name": "NetBox (configuration.py) DCIM/IPAM 离线 AST 安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全审计与工程工具",
+  "summary": "基于 Python ast 模块的零执行离线安全审计器，安全解析 NetBox configuration.py，精准识别 15 类风险（含 DEBUG 布尔与整型真值检测、环境变量读取白名单校验、IPv6 回环 [::1] 识别、ALLOWED_HOSTS 通配符、Redis/PostgreSQL 凭证硬编码与语法错误防护）。",
+  "purpose": "基于 Python ast 模块的零执行离线安全审计器，安全解析 NetBox configuration.py，精准识别 15 类风险（含 DEBUG 布尔与整型真值检测、环境变量读取白名单校验、IPv6 回环 [::1] 识别、ALLOWED_HOSTS 通配符、Redis/PostgreSQL 凭证硬编码与语法错误防护）。",
+  "entry": "audit_netbox.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "NetBox Official Documentation — Configuration Parameters",
+      "url": "https://netboxlabs.com/docs/netbox/en/stable/configuration/"
+    },
+    {
+      "title": "Django Deployment Checklist — Security Settings",
+      "url": "https://docs.djangoproject.com/en/stable/howto/deployment/checklist/"
+    },
+    {
+      "title": "CIS Benchmarks & OWASP ASVS Configuration Guidelines",
+      "url": "https://owasp.org/www-project-application-security-verification-standard/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,616 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 审计器/解析引擎或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验统计严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据独立评审（Reviewer-B）收紧 _is_env_call() 白名单仅认可 os.environ.get / os.getenv / environ.get / read_secret，将 [::1] 加入 LOOPBACK_HOSTS，并扩展 DEBUG 规则检测整型真值（如 DEBUG = 1）。复验自测 PASS（insecure_findings=15, hardened_score=100, syntax_guard=OK）。"
+    }
+  ]
+}

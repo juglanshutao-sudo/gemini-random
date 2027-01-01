@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1616 / 1616，探索 404，真实需求 506）
+## 作品总览（已完成 1632 / 1632，探索 408，真实需求 511）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1611,6 +1611,22 @@
 | P14 | `Munmuangsaen-Srisuchinwong (2011) 分段线性极简 Jerk 混沌实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `munmuangsaen-2011-jerk-chaos-lab--gem101y7--p14/` |
 | P15 | `ALP 十进制缩放无损浮点压缩 vs Gorilla XOR / Delta-Varint / Raw-64 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `alp-float-vs-gorilla-xor-zfp-raw64-ts-lab--gem101y7--p15/` |
 | P16 | `Google Maglev (NSDI 2016) 一致性哈希负载均衡查找表引擎` | C (安全审计与工程基础设施) | 常规 | V3 | 已完成 | 1 | `maglev-consistent-hashing-lb-engine--gem101y7--p16/` |
+| P01 | `Trisectrix of Longchamps 三角三等分三次曲线与三渐近线交互工作室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `trisectrix-longchamps-cubic-studio--gem102z8--p01/` |
+| P02 | `Cissoid of Zahradnik 扎赫拉德尼克三次蔓叶线与有理参数化交互工作室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `cissoid-zahradnik-cubic-studio--gem102z8--p02/` |
+| P03 | `Sujiko 3×3 四圆交点求和数独逻辑谜题实验室` | B (极简解谜与逻辑谜题) | 常规 | V3 | 已完成 | 1 | `sujiko-3x3-circle-sum-puzzle-lab--gem102z8--p03/` |
+| P04 | `Bimaru 4×4 战舰单人逻辑谜题与不相邻舰队唯一解实验室` | B (极简解谜与逻辑谜题) | 常规 | V3 | 已完成 | 1 | `bimaru-4x4-battleship-solitaire-puzzle-lab--gem102z8--p04/` |
+| P05 | `PostgREST (postgrest.conf) REST API 离线安全配置审计器` | C (真实需求安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `postgrest-conf-api-sec-auditor--gem102z8--p05/` |
+| P06 | `NetBox (configuration.py) DCIM/IPAM 离线 AST 安全配置审计器` | C (真实需求安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `netbox-config-ipam-sec-auditor--gem102z8--p06/` |
+| P07 | `MediaWiki (LocalSettings.php) 企业知识库离线安全配置审计器` | C (真实需求安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `mediawiki-localsettings-sec-auditor--gem102z8--p07/` |
+| P08 | `OpenID Connect (.well-known/openid-configuration) 离线安全审计与调试器` | C (真实需求安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `oidc-discovery-wellknown-sec-debugger--gem102z8--p08/` |
+| P09 | `Bao-Liu (2008) 三维超混沌/混沌吸引子 RK4 与 Benettin 李雅普诺夫实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `bao-liu-2008-chaos-lab--gem102z8--p09/` |
+| P10 | `Mautic (.env) 开源营销自动化平台离线安全配置审计器` | C (真实需求安全审计与工程工具) | 需求 | V3 | 已完成 | 1 | `mautic-env-marketing-sec-auditor--gem102z8--p10/` |
+| P11 | `DAG 拓扑排序算法（Kahn FIFO vs 迭代后序 DFS vs Kahn 最小堆）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `kahn-topo-vs-dfs-heap-dag-lab--gem102z8--p11/` |
+| P12 | `字符串匹配算法（Crochemore-Perrin Two-Way vs KMP vs BMH vs Naive）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `two-way-string-vs-kmp-bmh-naive-lab--gem102z8--p12/` |
+| P13 | `熵编码压缩对比（32-bit Range Coding vs Static Huffman vs Byte RLE vs Raw-8）12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `range-coding-vs-huffman-rle-raw8-lab--gem102z8--p13/` |
+| P14 | `Vaidyanathan (2015) 三维二次非线性混沌系统 RK4 与李雅普诺夫指数实验室` | A (视觉艺术与物理数学仿真) | 常规 | V3 | 已完成 | 1 | `vaidyanathan-2015-chaos-lab--gem102z8--p14/` |
+| P15 | `大整数乘法（Toom-Cook-3 vs Karatsuba vs Schoolbook）12 种子交叉点对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `toom-cook-3-vs-karatsuba-schoolbook-mul-lab--gem102z8--p15/` |
+| P16 | `Earley 任意上下文无关文法（含左递归/空产生式/歧义）Chart 解析引擎` | E (经典算法与形式语言引擎) | 常规 | V3 | 已完成 | 1 | `earley-cfg-chart-parser-engine--gem102z8--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

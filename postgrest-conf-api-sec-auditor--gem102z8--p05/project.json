@@ -1,0 +1,50 @@
+{
+  "slot": "P05",
+  "project_id": "postgrest-conf-api-sec-auditor--gem102z8--p05",
+  "batch_id": "20270102-gem-102z8",
+  "tag": "gem102z8",
+  "name": "PostgREST (postgrest.conf) REST API 离线安全配置审计器",
+  "category": "C",
+  "category_name": "真实需求安全审计与工程工具",
+  "summary": "纯 Python 标准库离线安全审计器，静态解析 postgrest.conf，检测 12 类高危风险（含 JWK JSON 结构校验、PostgreSQL URI 协议与多重 sslmode 参数核查、CORS 逗号切分通配符检测、特权匿名角色、OpenAPI 暴露与服务端绑定风险）并输出 0–100 安全评分与修复建议。",
+  "purpose": "纯 Python 标准库离线安全审计器，静态解析 postgrest.conf，检测 12 类高危风险（含 JWK JSON 结构校验、PostgreSQL URI 协议与多重 sslmode 参数核查、CORS 逗号切分通配符检测、特权匿名角色、OpenAPI 暴露与服务端绑定风险）并输出 0–100 安全评分与修复建议。",
+  "entry": "audit_postgrest.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "PostgREST Official Documentation — Configuration Reference",
+      "url": "https://docs.postgrest.org/en/stable/references/configuration.html"
+    },
+    {
+      "title": "PostgREST Official Documentation — Security & Roles",
+      "url": "https://docs.postgrest.org/en/stable/explanations/db_authz.html"
+    },
+    {
+      "title": "OWASP API Security Top 10 (2023)",
+      "url": "https://owasp.org/API-Security/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,616 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 审计器/解析引擎或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验统计严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "根据独立评审（Reviewer-B）修复四项边界逻辑：以 json.loads() 校验 { 开头 jwt-secret 是否含合法 kty/keys；检查 URI 中所有/末位 sslmode 参数；校验 postgres/postgresql 协议头；按逗号切分 CORS 头精准识别通配符 *。复验自测 PASS（insecure_findings=12, hardened_score=100, edge_findings=5）。"
+    }
+  ]
+}

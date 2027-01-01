@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Sujiko 3×3 圆圈四格和数独谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .board { position: relative; display: grid; grid-template-columns: repeat(3, 74px); gap: 6px; background: #1e293b; padding: 14px; border-radius: 12px; border: 1px solid #334155; }
+  .cell { width: 74px; height: 74px; text-align: center; font-size: 1.4rem; font-weight: 700; border-radius: 8px; border: 1px solid #475569; background: #020617; color: #e2e8f0; }
+  .cell.clue { background: #1e3a5f; color: #7dd3fc; }
+  .cir { position: absolute; width: 32px; height: 32px; border-radius: 50%; background: #f59e0b; color: #0f172a; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; pointer-events: none; box-shadow: 0 0 0 2px #0f172a; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #msg { font-family: ui-monospace, monospace; font-size: 0.86rem; margin-top: 6px; }
+</style>
+</head>
+<body>
+<h1>Sujiko 3×3 圆圈四格和数独谜题实验室</h1>
+<div class="sub">填入 1–9 不重复数字，使每个交点圆圈数值等于其周围 4 格之和（两道内置关卡均经 9!=362,880 全排列穷举确认唯一解）</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 SJ-1</button>
+  <button onclick="loadPuzzle(1)">关卡 SJ-2</button>
+  <button onclick="checkBoard()">校验解答</button>
+</div>
+<div class="board" id="board"></div>
+<div id="msg"></div>
+<script>
+const PUZZLES = [
+  { name: "SJ-1", circles: [18, 25, 17, 22], clues: { 0: 4, 2: 9, 6: 2, 8: 5 } },
+  { name: "SJ-2", circles: [20, 15, 24, 19], clues: { 0: 8, 2: 1, 6: 9, 8: 2 } },
+];
+let cur = 0;
+function loadPuzzle(idx) {
+  cur = idx;
+  const pz = PUZZLES[idx], b = document.getElementById("board");
+  b.innerHTML = "";
+  for (let i = 0; i < 9; i++) {
+    const inp = document.createElement("input");
+    inp.className = "cell" + (i in pz.clues ? " clue" : "");
+    inp.id = "c" + i; inp.maxLength = 1;
+    if (i in pz.clues) { inp.value = pz.clues[i]; inp.readOnly = true; }
+    b.appendChild(inp);
+  }
+  const pos = [[75, 75], [155, 75], [75, 155], [155, 155]];
+  pz.circles.forEach((v, k) => {
+    const d = document.createElement("div");
+    d.className = "cir"; d.style.left = pos[k][0] + "px"; d.style.top = pos[k][1] + "px";
+    d.textContent = v; b.appendChild(d);
+  });
+  document.getElementById("msg").textContent = `已加载 ${pz.name}（唯一解已验证）`;
+}
+function checkGrid(vals, pz) {
+  if (vals.some(v => !Number.isInteger(v) || v < 1 || v > 9)) return "存在空白或非法数字（需 1–9）";
+  if (new Set(vals).size !== 9) return "存在重复数字";
+  const sums = [vals[0]+vals[1]+vals[3]+vals[4], vals[1]+vals[2]+vals[4]+vals[5], vals[3]+vals[4]+vals[6]+vals[7], vals[4]+vals[5]+vals[7]+vals[8]];
+  for (let k = 0; k < 4; k++) if (sums[k] !== pz.circles[k]) return `圆圈 #${k+1} 应为 ${pz.circles[k]}，当前为 ${sums[k]}`;
+  return "OK";
+}
+function checkBoard() {
+  const vals = Array.from({ length: 9 }, (_, i) => parseInt(document.getElementById("c" + i).value, 10));
+  const res = checkGrid(vals, PUZZLES[cur]);
+  document.getElementById("msg").textContent = res === "OK" ? `✓ ${PUZZLES[cur].name} 解答完全正确（唯一解）！` : `✗ ${res}`;
+}
+loadPuzzle(0);
+</script>
+</body>
+</html>
