@@ -1,4 +1,4 @@
-"""Analytical geometry engine for Cassini ovals and Bernoulli lemniscates."""
+"""Analytical geometry engine for Cassini ovals (V2): dimensionless ratio scaling avoids OverflowError."""
 from __future__ import annotations
 import math
 from typing import List, Tuple
@@ -10,7 +10,6 @@ def _check_pos(name: str, v: float):
 
 
 def classify_cassini(a: float, b: float) -> str:
-    """Classify Cassini oval topology by ratio b/a."""
     _check_pos("a", a)
     _check_pos("b", b)
     ratio = b / a
@@ -24,28 +23,28 @@ def classify_cassini(a: float, b: float) -> str:
 
 
 def sample_cassini_polar(a: float, b: float, steps: int = 360) -> List[Tuple[float, float]]:
-    """Return Cartesian (x, y) points on |P-F1|*|P-F2| = b^2 with foci at (+-a, 0)."""
     _check_pos("a", a)
     _check_pos("b", b)
     if isinstance(steps, bool) or not isinstance(steps, int) or steps < 8:
         raise ValueError("steps must be an int >= 8")
     pts: List[Tuple[float, float]] = []
-    a2, b4 = a * a, b ** 4
+    q = b / a  # dimensionless ratio avoids a^2 / b^4 overflow for large a, b
+    q4 = q ** 4
     for i in range(steps):
         th = 2.0 * math.pi * i / steps
         c2 = math.cos(2.0 * th)
-        disc = b4 - (a2 * math.sin(2.0 * th)) ** 2
+        s2 = math.sin(2.0 * th)
+        disc = q4 - s2 * s2
         if disc < 0.0:
             continue
         sq = math.sqrt(disc)
-        for r2 in (a2 * c2 + sq, a2 * c2 - sq):
-            if r2 >= 0.0:
-                r = math.sqrt(r2)
+        for u2 in (c2 + sq, c2 - sq):
+            if u2 >= 0.0:
+                r = a * math.sqrt(u2)
                 pts.append((r * math.cos(th), r * math.sin(th)))
     return pts
 
 
 def lemniscate_area(a: float) -> float:
-    """Exact enclosed area of Bernoulli lemniscate (b = a): A = 2 * a^2."""
     _check_pos("a", a)
     return 2.0 * a * a

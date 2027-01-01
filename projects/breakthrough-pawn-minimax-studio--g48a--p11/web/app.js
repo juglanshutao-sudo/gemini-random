@@ -1,8 +1,13 @@
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
 const statsEl = document.getElementById("stats");
-const N = 8, CELL = 60;
+const N = 8, CELL = 60, LOGICAL = N * CELL;
 let grid = [], turn = 1, winner = 0, selected = null, gameGen = 0, timerId = null;
+
+function hasPieces(g, side) {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c] === side) return true;
+  return false;
+}
 
 function init() {
   gameGen++;
@@ -48,21 +53,21 @@ function aiMove() {
   for (const [r1, c1, r2, c2] of mvs) {
     const g2 = grid.map((row) => row.slice());
     g2[r2][c2] = -1; g2[r1][c1] = 0;
-    const val = r2 === N - 1 ? -10000 : evalBoard(g2);
+    const val = (r2 === N - 1 || !hasPieces(g2, 1)) ? -10000 : evalBoard(g2);
     if (val < bestVal) { bestVal = val; best = [r1, c1, r2, c2]; }
   }
   if (myGen !== gameGen) return;
   const [r1, c1, r2, c2] = best;
   grid[r2][c2] = -1; grid[r1][c1] = 0;
-  if (r2 === N - 1) winner = -1;
+  if (r2 === N - 1 || !hasPieces(grid, 1)) winner = -1;
   turn = 1;
   draw();
 }
 
 function draw() {
   const dpr = window.devicePixelRatio || 1;
-  cv.style.width = "480px"; cv.style.height = "480px";
-  cv.width = 480 * dpr; cv.height = 480 * dpr;
+  cv.style.width = `${LOGICAL}px`; cv.style.height = `${LOGICAL}px`;
+  cv.width = LOGICAL * dpr; cv.height = LOGICAL * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
     ctx.fillStyle = (r + c) % 2 === 0 ? "#1e293b" : "#0f172a";
@@ -82,15 +87,16 @@ function draw() {
 cv.onclick = (e) => {
   if (winner !== 0 || turn !== 1) return;
   const rect = cv.getBoundingClientRect();
-  const c = Math.floor((e.clientX - rect.left) / CELL);
-  const r = Math.floor((e.clientY - rect.top) / CELL);
+  const c = Math.floor(((e.clientX - rect.left) * LOGICAL / rect.width) / CELL);
+  const r = Math.floor(((e.clientY - rect.top) * LOGICAL / rect.height) / CELL);
+  if (r < 0 || r >= N || c < 0 || c >= N) return;
   if (grid[r][c] === 1) { selected = [r, c]; draw(); return; }
   if (selected) {
     const mvs = legalMoves(grid, 1);
     const ok = mvs.some(([r1, c1, r2, c2]) => r1 === selected[0] && c1 === selected[1] && r2 === r && c2 === c);
     if (ok) {
       grid[r][c] = 1; grid[selected[0]][selected[1]] = 0; selected = null;
-      if (r === 0) { winner = 1; draw(); return; }
+      if (r === 0 || !hasPieces(grid, -1)) { winner = 1; draw(); return; }
       turn = -1; draw();
       const myGen = gameGen;
       timerId = setTimeout(() => { if (myGen === gameGen) aiMove(); }, 180);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Offline Zimbra Collaboration (ZCS) localconfig.xml hardening auditor targeting CVE-2026-73570 (CISA KEV)."""
-import argparse, json, re, sys
+"""Offline Zimbra localconfig.xml auditor (V2): ipaddress validation, prerelease semver, duplicate keys, namespaces."""
+import argparse, ipaddress, json, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -33,39 +33,60 @@ def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
 
 
-def _ver_tuple(v: str):
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", v)
-    return tuple(int(x) for x in m.groups()) if m else None
+def _ver_key(v: str):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?", v)
+    if not m:
+        return None
+    pre = m.group(4)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, pre or "")
+
+
+def _is_private_host(host: str) -> bool:
+    h = host.strip().lower()
+    if h == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(h.strip("[]"))
+        return ip.is_loopback or any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+    except ValueError:
+        return False
 
 
 def audit_config(xml_text: str) -> list[dict]:
-    if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", xml_text, re.IGNORECASE):
+    no_comments = re.sub(r"<!--.*?-->", "", xml_text, flags=re.DOTALL)
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", no_comments, re.IGNORECASE):
         raise ValueError("Refusing XML with DOCTYPE/ENTITY declarations (XXE protection)")
     root = ET.fromstring(xml_text)
-    if root.tag.lower() != "localconfig":
+    if root.tag.split("}", 1)[-1].lower() != "localconfig":
         raise ValueError(f"Expected <localconfig> root element, got <{root.tag}>")
-    kv = {}
-    for key_el in root.findall("key"):
-        name = key_el.attrib.get("name", "").strip()
-        val_el = key_el.find("value")
-        val = (val_el.text or "").strip() if val_el is not None else ""
-        kv[name] = val
+
+    kv: dict[str, list[str]] = {}
+    for el in root:
+        if el.tag.split("}", 1)[-1].lower() != "key":
+            continue
+        name = el.attrib.get("name", "").strip()
+        val = ""
+        for ch in el:
+            if ch.tag.split("}", 1)[-1].lower() == "value":
+                val = (ch.text or "").strip()
+                break
+        kv.setdefault(name, []).append(val)
 
     findings = []
-    ver = kv.get("zimbra_version", "")
-    vt = _ver_tuple(ver)
-    snmp_on = kv.get("snmp_notify", "").lower() in ("true", "1", "yes")
-    if vt and vt < (10, 1, 20) and snmp_on:
+    vers = kv.get("zimbra_version", [])
+    vuln_ver = any((vk := _ver_key(v)) is not None and vk < (10, 1, 20, 1, "") for v in vers)
+    snmp_on = any(v.lower() in ("true", "1", "yes") for v in kv.get("snmp_notify", []))
+    if vuln_ver and snmp_on:
         findings.append({
             "rule_id": "ZCS-001", "severity": "CRITICAL", "cve": "CVE-2026-73570",
             "title": "Zimbra < 10.1.20 with snmp_notify enabled (unauthenticated OS command injection)",
-            "detail": f"zimbra_version={ver} with snmp_notify=true is actively exploited under CVE-2026-73570.",
+            "detail": f"zimbra_version={vers} with snmp_notify=true is actively exploited under CVE-2026-73570.",
             "remediation": "Upgrade to Zimbra 10.1.20+ immediately and disable zimbra-snmp if unused.",
             "line": 1,
         })
@@ -78,35 +99,35 @@ def audit_config(xml_text: str) -> list[dict]:
             "line": 1,
         })
 
-    trap_host = kv.get("snmp_trap_host", "")
-    if trap_host and not re.match(r"^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost$)", trap_host):
-        findings.append({
-            "rule_id": "ZCS-003", "severity": "HIGH", "cve": "CWE-200",
-            "title": "External or non-RFC1918 snmp_trap_host configured",
-            "detail": f"snmp_trap_host={trap_host} sends SNMP alerts outside private networks.",
-            "remediation": "Point snmp_trap_host strictly to an internal monitoring collector.",
-            "line": 1,
-        })
+    for trap_host in kv.get("snmp_trap_host", []):
+        if trap_host and not _is_private_host(trap_host):
+            findings.append({
+                "rule_id": "ZCS-003", "severity": "HIGH", "cve": "CWE-200",
+                "title": "External or non-private snmp_trap_host configured",
+                "detail": f"snmp_trap_host={trap_host} is not a private/loopback IP or localhost.",
+                "remediation": "Point snmp_trap_host strictly to an internal monitoring collector IP.",
+                "line": 1,
+            })
 
-    mail_mode = kv.get("zimbraMailMode", "").lower()
-    if mail_mode in ("http", "mixed", "both"):
-        findings.append({
-            "rule_id": "ZCS-004", "severity": "HIGH", "cve": "CWE-319",
-            "title": "Plaintext HTTP mail mode enabled",
-            "detail": f"zimbraMailMode={mail_mode} permits unencrypted webmail sessions.",
-            "remediation": "Set zimbraMailMode=https (or redirect) via zmtlsctl.",
-            "line": 1,
-        })
+    for mail_mode in kv.get("zimbraMailMode", []):
+        if mail_mode.lower() in ("http", "mixed", "both"):
+            findings.append({
+                "rule_id": "ZCS-004", "severity": "HIGH", "cve": "CWE-319",
+                "title": "Plaintext HTTP mail mode enabled",
+                "detail": f"zimbraMailMode={mail_mode} permits unencrypted webmail sessions.",
+                "remediation": "Set zimbraMailMode=https (or redirect) via zmtlsctl.",
+                "line": 1,
+            })
 
-    ldap_pw = kv.get("zimbra_ldap_password", "")
-    if ldap_pw and (len(ldap_pw) < 14 or ldap_pw.lower() in ("zimbra", "password", "changeme", "admin123")):
-        findings.append({
-            "rule_id": "ZCS-005", "severity": "HIGH", "cve": "CWE-521",
-            "title": "Weak or default zimbra_ldap_password detected",
-            "detail": "LDAP service password is weak or shorter than 14 characters.",
-            "remediation": "Rotate zimbra_ldap_password with a high-entropy 24+ char secret.",
-            "line": 1,
-        })
+    for ldap_pw in kv.get("zimbra_ldap_password", []):
+        if ldap_pw and (len(ldap_pw) < 14 or ldap_pw.lower() in ("zimbra", "password", "changeme", "admin123")):
+            findings.append({
+                "rule_id": "ZCS-005", "severity": "HIGH", "cve": "CWE-521",
+                "title": "Weak or default zimbra_ldap_password detected",
+                "detail": "LDAP service password is weak or shorter than 14 characters.",
+                "remediation": "Rotate zimbra_ldap_password with a high-entropy 24+ char secret.",
+                "line": 1,
+            })
     return findings
 
 

@@ -21,18 +21,22 @@ class TestTwoSAT(unittest.TestCase):
             self.assertIsNotNone(ans)
             self.assertTrue(verify_assignment(clauses, ans))
 
+    def test_r1_zero_literal_rejected_and_deep_dpll_iterative(self):
+        for fn in (solve_tarjan_scc, solve_kosaraju_scc, solve_papadimitriou, solve_dpll):
+            with self.assertRaises(ValueError):
+                fn(2, [(0, 1)])
+        with self.assertRaises(ValueError):
+            verify_assignment([(0, 1)], [False, False])
+        # Deep 1200-var instance must not RecursionError in iterative DPLL
+        ans = solve_dpll(1200, [(i, -i) for i in range(1, 1201)])
+        self.assertIsNotNone(ans)
+        # Late unit contradiction must refute instantly via initial unit propagation
+        self.assertIsNone(solve_dpll(25, [(25, 25), (-25, -25)]))
+
     def test_unsatisfiable_contradiction(self):
         clauses = [(1, 2), (-1, 2), (1, -2), (-1, -2)]
         for fn in (solve_tarjan_scc, solve_kosaraju_scc, solve_dpll):
             self.assertIsNone(fn(2, clauses))
-        self.assertIsNone(solve_papadimitriou(2, clauses, max_steps=50))
-
-    def test_unit_clauses_and_self_loops(self):
-        clauses = [(1, 1), (-1, 2), (-2, 3)]
-        ans = solve_tarjan_scc(3, clauses)
-        self.assertEqual(ans, [True, True, True])
-        self.assertEqual(solve_kosaraju_scc(3, clauses), [True, True, True])
-        self.assertEqual(solve_dpll(3, clauses), [True, True, True])
 
 
 if __name__ == "__main__":

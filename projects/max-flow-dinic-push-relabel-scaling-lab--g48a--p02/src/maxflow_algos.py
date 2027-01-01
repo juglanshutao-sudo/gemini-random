@@ -1,4 +1,4 @@
-"""Maximum Flow algorithms: Edmonds-Karp, Dinic, Push-Relabel (FIFO), and Capacity Scaling."""
+"""Maximum Flow algorithms (V2): iterative Dinic DFS, dynamic push bound, strict int/bounds validation."""
 from __future__ import annotations
 from collections import deque
 from typing import List, Tuple
@@ -6,24 +6,33 @@ from typing import List, Tuple
 EdgeSpec = Tuple[int, int, int]
 
 
-def _build_residual(n: int, edges: List[EdgeSpec]):
+def _validate_and_build(n: int, edges: List[EdgeSpec], s: int, t: int):
+    if isinstance(n, bool) or not isinstance(n, int) or n <= 0:
+        raise ValueError("n must be positive int")
+    if not (0 <= s < n and 0 <= t < n):
+        raise ValueError("s and t must be in [0, n)")
     adj: List[List[List[int]]] = [[] for _ in range(n)]
+    max_src_cap = 0
     for u, v, c in edges:
-        if c < 0:
-            raise ValueError("Edge capacities must be non-negative")
+        if isinstance(c, bool) or not isinstance(c, int) or c < 0:
+            raise ValueError("Edge capacities must be non-negative integers")
+        if not (0 <= u < n and 0 <= v < n):
+            raise ValueError("Edge endpoints out of range")
         if u == v or c == 0:
             continue
+        if u == s:
+            max_src_cap += c
         fwd = [v, c, len(adj[v])]
         bwd = [u, 0, len(adj[u])]
         adj[u].append(fwd)
         adj[v].append(bwd)
-    return adj
+    return adj, max(1, max_src_cap)
 
 
 def edmonds_karp(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
+    adj, cap_bound = _validate_and_build(n, edges, s, t)
     if s == t:
         return 0
-    adj = _build_residual(n, edges)
     flow = 0
     while True:
         parent = [None] * n
@@ -39,11 +48,13 @@ def edmonds_karp(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
                     q.append(v)
         if parent[t] is None:
             break
-        push = 10**18
+        push = cap_bound
         cur = t
         while cur != s:
             u, idx = parent[cur]
-            push = min(push, adj[u][idx][1])
+            c = adj[u][idx][1]
+            if c < push:
+                push = c
             cur = u
         cur = t
         while cur != s:
@@ -57,9 +68,10 @@ def edmonds_karp(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
 
 
 def dinic(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
+    """Stack-safe iterative Dinic blocking-flow algorithm."""
+    adj, cap_bound = _validate_and_build(n, edges, s, t)
     if s == t:
         return 0
-    adj = _build_residual(n, edges)
     flow = 0
     while True:
         level = [-1] * n
@@ -74,34 +86,42 @@ def dinic(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
         if level[t] == -1:
             break
         it = [0] * n
-
-        def dfs(u: int, pushed: int) -> int:
-            if u == t or pushed == 0:
-                return pushed
-            while it[u] < len(adj[u]):
-                e = adj[u][it[u]]
-                v, cap, rev = e
-                if cap > 0 and level[v] == level[u] + 1:
-                    tr = dfs(v, pushed if pushed < cap else cap)
-                    if tr > 0:
-                        e[1] -= tr
-                        adj[v][rev][1] += tr
-                        return tr
-                it[u] += 1
-            return 0
-
+        # Iterative blocking flow DFS
         while True:
-            pushed = dfs(s, 10**18)
-            if pushed == 0:
+            path_u = [s]
+            path_e: List[List[int]] = []
+            while path_u and path_u[-1] != t:
+                u = path_u[-1]
+                advanced = False
+                while it[u] < len(adj[u]):
+                    e = adj[u][it[u]]
+                    v, cap, _ = e
+                    if cap > 0 and level[v] == level[u] + 1:
+                        path_e.append(e)
+                        path_u.append(v)
+                        advanced = True
+                        break
+                    it[u] += 1
+                if not advanced:
+                    path_u.pop()
+                    if path_e:
+                        path_e.pop()
+                        it[path_u[-1]] += 1
+            if not path_u:
                 break
-            flow += pushed
+            push = min(e[1] for e in path_e)
+            for e in path_e:
+                v, _, rev = e
+                e[1] -= push
+                adj[v][rev][1] += push
+            flow += push
     return flow
 
 
 def push_relabel_fifo(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
+    adj, _ = _validate_and_build(n, edges, s, t)
     if s == t:
         return 0
-    adj = _build_residual(n, edges)
     height = [0] * n
     height[s] = n
     excess = [0] * n
@@ -139,12 +159,12 @@ def push_relabel_fifo(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
                 else:
                     cur[u] += 1
             else:
-                min_h = 10**9
+                min_h = float("inf")
                 for v, cap, _ in adj[u]:
                     if cap > 0 and height[v] < min_h:
                         min_h = height[v]
-                if min_h < 10**9:
-                    height[u] = min_h + 1
+                if min_h != float("inf"):
+                    height[u] = int(min_h) + 1
                 else:
                     break
                 cur[u] = 0
@@ -152,9 +172,9 @@ def push_relabel_fifo(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
 
 
 def capacity_scaling(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
+    adj, cap_bound = _validate_and_build(n, edges, s, t)
     if s == t:
         return 0
-    adj = _build_residual(n, edges)
     max_cap = max((c for _, _, c in edges), default=0)
     if max_cap == 0:
         return 0
@@ -175,11 +195,13 @@ def capacity_scaling(n: int, edges: List[EdgeSpec], s: int, t: int) -> int:
                         q.append(v)
             if parent[t] is None:
                 break
-            push = 10**18
+            push = cap_bound
             cur = t
             while cur != s:
                 u, idx = parent[cur]
-                push = min(push, adj[u][idx][1])
+                c = adj[u][idx][1]
+                if c < push:
+                    push = c
                 cur = u
             cur = t
             while cur != s:

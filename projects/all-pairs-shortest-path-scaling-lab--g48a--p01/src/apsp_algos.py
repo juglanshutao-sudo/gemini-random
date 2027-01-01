@@ -1,4 +1,4 @@
-"""All-Pairs Shortest Path algorithms: Floyd-Warshall, Johnson, Repeated Dijkstra, Repeated Bellman-Ford."""
+"""All-Pairs Shortest Path algorithms (V2): strict finite-weight validation & IEEE-754 reweight clamping."""
 from __future__ import annotations
 import heapq
 import math
@@ -8,16 +8,28 @@ INF = float("inf")
 AdjList = List[List[Tuple[int, float]]]
 
 
+def _validate_graph(n: int, adj: AdjList) -> None:
+    if isinstance(n, bool) or not isinstance(n, int) or n < 0:
+        raise ValueError("n must be a non-negative integer")
+    if len(adj) != n:
+        raise ValueError("adj length must equal n")
+    for u in range(n):
+        for v, w in adj[u]:
+            if not (0 <= v < n):
+                raise ValueError(f"Vertex index out of range: {v}")
+            if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w):
+                raise ValueError(f"Edge weights must be finite numbers, got {w!r}")
+
+
 def floyd_warshall(n: int, adj: AdjList) -> List[List[float]]:
-    """O(V^3) dynamic programming APSP supporting negative edges (no negative cycles)."""
-    if n < 0:
-        raise ValueError("n must be non-negative")
+    _validate_graph(n, adj)
     dist = [[INF] * n for _ in range(n)]
     for u in range(n):
         dist[u][u] = 0.0
         for v, w in adj[u]:
-            if w < dist[u][v]:
-                dist[u][v] = float(w)
+            fw = float(w)
+            if fw < dist[u][v]:
+                dist[u][v] = fw
     for k in range(n):
         dk = dist[k]
         for i in range(n):
@@ -52,7 +64,7 @@ def _dijkstra_from(n: int, adj: AdjList, src: int) -> List[float]:
 
 
 def repeated_dijkstra(n: int, adj: AdjList) -> List[List[float]]:
-    """O(V * (V + E) log V) APSP for non-negative edge weights."""
+    _validate_graph(n, adj)
     for u in range(n):
         for _, w in adj[u]:
             if w < 0:
@@ -61,13 +73,13 @@ def repeated_dijkstra(n: int, adj: AdjList) -> List[List[float]]:
 
 
 def johnson_apsp(n: int, adj: AdjList) -> List[List[float]]:
-    """O(V * E + V * (V + E) log V) APSP via Bellman-Ford potential reweighting + Dijkstra."""
+    _validate_graph(n, adj)
     h = [0.0] * n
     edges: List[Tuple[int, int, float]] = []
     for u in range(n):
         for v, w in adj[u]:
             edges.append((u, v, float(w)))
-    for _ in range(n - 1):
+    for _ in range(max(0, n - 1)):
         changed = False
         for u, v, w in edges:
             if h[u] + w < h[v]:
@@ -81,7 +93,7 @@ def johnson_apsp(n: int, adj: AdjList) -> List[List[float]]:
     reweighted: AdjList = [[] for _ in range(n)]
     for u in range(n):
         hu = h[u]
-        reweighted[u] = [(v, w + hu - h[v]) for v, w in adj[u]]
+        reweighted[u] = [(v, max(0.0, float(w) + hu - h[v])) for v, w in adj[u]]
     res: List[List[float]] = []
     for s in range(n):
         d = _dijkstra_from(n, reweighted, s)
@@ -91,7 +103,7 @@ def johnson_apsp(n: int, adj: AdjList) -> List[List[float]]:
 
 
 def repeated_bellman_ford(n: int, adj: AdjList) -> List[List[float]]:
-    """O(V^2 * E) baseline APSP supporting negative weights."""
+    _validate_graph(n, adj)
     edges: List[Tuple[int, int, float]] = []
     for u in range(n):
         for v, w in adj[u]:
@@ -100,7 +112,7 @@ def repeated_bellman_ford(n: int, adj: AdjList) -> List[List[float]]:
     for s in range(n):
         d = [INF] * n
         d[s] = 0.0
-        for _ in range(n - 1):
+        for _ in range(max(0, n - 1)):
             changed = False
             for u, v, w in edges:
                 du = d[u]

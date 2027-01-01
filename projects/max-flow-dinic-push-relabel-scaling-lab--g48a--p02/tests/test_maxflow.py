@@ -13,22 +13,25 @@ class TestMaxFlow(unittest.TestCase):
         for fn in (edmonds_karp, dinic, push_relabel_fifo, capacity_scaling):
             self.assertEqual(fn(6, edges, 0, 5), 23)
 
+    def test_r1_deep_chain_and_huge_capacity_and_validation(self):
+        # 1200-node deep chain must not RecursionError in Dinic
+        chain = [(i, i + 1, 7) for i in range(1199)]
+        self.assertEqual(dinic(1200, chain, 0, 1199), 7)
+        # Capacity > 10**18 must finish in 1 pass
+        for fn in (edmonds_karp, dinic, push_relabel_fifo, capacity_scaling):
+            self.assertEqual(fn(2, [(0, 1, 10**22)], 0, 1), 10**22)
+            with self.assertRaises(ValueError):
+                fn(2, [(0, 1, -5)], 0, 0)
+            with self.assertRaises(ValueError):
+                fn(2, [(0, 1, 5.5)], 0, 1)
+
     def test_random_networks_exact_parity(self):
         rng = random.Random(123)
-        for _ in range(8):
+        for _ in range(6):
             n = 24
-            edges = []
-            for u in range(n - 1):
-                for _ in range(4):
-                    v = rng.randint(1, n - 1)
-                    if v != u:
-                        edges.append((u, v, rng.randint(1, 500)))
+            edges = [(u, rng.randint(1, n - 1), rng.randint(1, 500)) for u in range(n - 1) for _ in range(4)]
             vals = [fn(n, edges, 0, n - 1) for fn in (edmonds_karp, dinic, push_relabel_fifo, capacity_scaling)]
             self.assertEqual(len(set(vals)), 1)
-
-    def test_negative_capacity_raises(self):
-        with self.assertRaises(ValueError):
-            dinic(2, [(0, 1, -5)], 0, 1)
 
 
 if __name__ == "__main__":

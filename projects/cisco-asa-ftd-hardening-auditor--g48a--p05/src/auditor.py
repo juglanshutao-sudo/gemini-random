@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline Cisco ASA / FTD running-config hardening auditor targeting CVE-2026-131524 (CISA KEV)."""
+"""Offline Cisco ASA / FTD running-config auditor (V2): indented webvpn scoping, full headers, IPv6/0-0 rules."""
 import argparse, json, re, sys
 from pathlib import Path
 
@@ -32,75 +32,88 @@ def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
 
 
 def _parse_ver(s: str):
-    m = re.search(r"(\d+)\.(\d+)(?:\((\d+)\)|\.(\d+))?", s)
+    m = re.search(r"(\d+)\.(\d+)(?:\((\d+)\)(\d+)?|\.(\d+)(?:\.(\d+))?)?", s)
     if not m:
         return None
-    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or m.group(4) or 0))
+    maj, mn = int(m.group(1)), int(m.group(2))
+    patch = int(m.group(3) or m.group(5) or 0)
+    interim = int(m.group(4) or m.group(6) or 0)
+    return (maj, mn, patch, interim)
 
 
 def audit_config(text: str) -> list[dict]:
     findings = []
-    lines = text.splitlines()
-    vuln_ver = False
+    asa_ver = None
+    ftd_ver = None
     ver_line = 1
     ver_str = ""
-    webvpn_ifaces = []
-    ikev2_ifaces = []
+    in_webvpn = False
+    webvpn_ifaces: dict[str, int] = {}
+    ikev2_ifaces: list[tuple[int, str]] = []
 
-    for idx, raw in enumerate(lines, 1):
-        line = raw.strip()
-        if not line or line.startswith("!"):
+    for idx, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("!"):
+            if stripped.startswith("!"):
+                in_webvpn = False
             continue
-        low = line.lower()
+        indented = len(raw) > len(raw.lstrip(" \t"))
+        low = stripped.lower()
 
-        m_asa = re.match(r"^asa\s+version\s+([\d.()]+)", low)
-        m_ftd = re.match(r"^ftd\s+version\s+([\d.()]+)", low)
+        if not indented:
+            if re.match(r"^webvpn\s*$", low):
+                in_webvpn = True
+                continue
+            else:
+                in_webvpn = False
+
+        if in_webvpn and indented:
+            m_no = re.match(r"^no\s+enable\s+(\S+)", low)
+            m_en = re.match(r"^enable\s+(\S+)", low)
+            if m_no:
+                webvpn_ifaces.pop(m_no.group(1), None)
+            elif m_en:
+                webvpn_ifaces[m_en.group(1)] = idx
+            continue
+
+        m_asa = re.match(r"^(?:cisco\s+adaptive\s+security\s+appliance\s+software|asa)\s+version\s+([\d.()]+)", low)
+        m_ftd = re.match(r"^(?:cisco\s+)?(?:firepower\s+threat\s+defense|ftd)\s+version\s+([\d.()]+)", low)
         if m_asa:
             ver_str = m_asa.group(1)
-            v = _parse_ver(ver_str)
-            if v and v < (9, 20, 4):
-                vuln_ver = True
-                ver_line = idx
+            asa_ver = _parse_ver(ver_str)
+            ver_line = idx
         elif m_ftd:
             ver_str = m_ftd.group(1)
-            v = _parse_ver(ver_str)
-            if v and v < (10, 0, 2):
-                vuln_ver = True
-                ver_line = idx
+            ftd_ver = _parse_ver(ver_str)
+            ver_line = idx
 
-        if re.match(r"^enable\s+\S+", low) and not low.startswith("enable password"):
-            pass
-        if re.match(r"^webvpn\b", low):
-            webvpn_ifaces.append((idx, line))
-        if re.match(r"^enable\s+(outside|wan|untrust|internet)\b", low):
-            webvpn_ifaces.append((idx, line))
         if re.search(r"^crypto\s+ikev2\s+enable\s+\S+.*client-services", low):
-            ikev2_ifaces.append((idx, line))
+            ikev2_ifaces.append((idx, stripped))
 
-        if re.match(r"^telnet\s+0\.0\.0\.0\s+0\.0\.0\.0\b", low):
+        if re.match(r"^telnet\s+(?:0(?:\.0\.0\.0)?\s+0(?:\.0\.0\.0)?|::/0)\b", low):
             findings.append({
                 "rule_id": "ASA-003", "severity": "HIGH", "cve": "CWE-319",
                 "title": "Unrestricted plaintext Telnet management enabled",
-                "detail": f"Line {idx} exposes Telnet management to 0.0.0.0/0.",
+                "detail": f"Line {idx} exposes Telnet management to any source.",
                 "remediation": "Remove telnet rules and restrict SSH management to dedicated jump hosts.",
                 "line": idx,
             })
-        if re.match(r"^http\s+0\.0\.0\.0\s+0\.0\.0\.0\b", low):
+        if re.match(r"^http\s+(?:0(?:\.0\.0\.0)?\s+0(?:\.0\.0\.0)?|::/0)\b", low):
             findings.append({
                 "rule_id": "ASA-004", "severity": "HIGH", "cve": "CWE-284",
-                "title": "Unrestricted ASDM HTTPS management access (0.0.0.0/0)",
-                "detail": f"Line {idx} allows ASDM management from any IPv4 address.",
+                "title": "Unrestricted ASDM HTTPS management access (0.0.0.0/0 or ::/0)",
+                "detail": f"Line {idx} allows ASDM management from any address.",
                 "remediation": "Restrict `http <subnet> <mask> <mgmt-iface>` to internal admin subnets only.",
                 "line": idx,
             })
-        if re.match(r"^snmp-server\s+community\s+(public|private)\b", low):
+        if re.match(r"^snmp-server\s+(?:host\s+.*\s+)?community\s+(public|private)\b", low):
             findings.append({
                 "rule_id": "ASA-005", "severity": "MEDIUM", "cve": "CWE-798",
                 "title": "Default SNMPv1/v2c community string configured",
@@ -109,16 +122,19 @@ def audit_config(text: str) -> list[dict]:
                 "line": idx,
             })
 
-    if vuln_ver and (webvpn_ifaces or ikev2_ifaces):
+    vuln_asa = asa_ver is not None and asa_ver < (9, 20, 4, 0)
+    vuln_ftd = ftd_ver is not None and ftd_ver < (10, 0, 2, 0)
+    has_vpn = bool(webvpn_ifaces) or bool(ikev2_ifaces)
+    if (vuln_asa or vuln_ftd) and has_vpn:
         findings.append({
             "rule_id": "ASA-001", "severity": "CRITICAL", "cve": "CVE-2026-131524",
             "title": "Cisco ASA/FTD vulnerable to CVE-2026-131524 unauthenticated VPN RCE",
             "detail": f"Version {ver_str} with active SSL VPN / IKEv2 client-services is exposed to CVE-2026-131524.",
-            "remediation": "Upgrade immediately to fixed September/December 2026 release (ASA >= 9.20(4) / FTD >= 10.0.2).",
+            "remediation": "Upgrade immediately to fixed release (ASA >= 9.20(4) / FTD >= 10.0.2).",
             "line": ver_line,
         })
-    elif webvpn_ifaces or ikev2_ifaces:
-        line_no = (webvpn_ifaces or ikev2_ifaces)[0][0]
+    elif has_vpn:
+        line_no = next(iter(webvpn_ifaces.values())) if webvpn_ifaces else ikev2_ifaces[0][0]
         findings.append({
             "rule_id": "ASA-002", "severity": "MEDIUM", "cve": "CVE-2026-131524",
             "title": "Exposed SSL VPN / IKEv2 client-services listener detected",
@@ -133,8 +149,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Cisco ASA/FTD Offline Hardening Auditor (CVE-2026-131524)")
     ap.add_argument("config_file", help="Path to ASA/FTD running-config")
     grp = ap.add_mutually_exclusive_group()
-    grp.add_argument("--json", action="store_true", help="Output JSON")
-    grp.add_argument("--sarif", action="store_true", help="Output SARIF 2.1.0")
+    grp.add_argument("--json", action="store_true")
+    grp.add_argument("--sarif", action="store_true")
     args = ap.parse_args(argv)
     try:
         text = Path(args.config_file).read_text(encoding="utf-8")

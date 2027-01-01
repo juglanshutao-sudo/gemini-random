@@ -1,4 +1,4 @@
-"""Bit-level Universal Integer Prefix Codecs: Elias Gamma, Elias Delta, and Fibonacci (Zeckendorf)."""
+"""Bit-level Universal Integer Prefix Codecs (V2): strict zero-padding bit validation."""
 from __future__ import annotations
 from typing import List
 
@@ -18,9 +18,13 @@ def _unpack_bits(data: bytes) -> str:
     pad = data[0]
     if pad > 7:
         raise ValueError("Invalid bit padding header")
+    if len(data) == 1:
+        if pad != 0:
+            raise ValueError("Non-zero padding header with empty payload")
+        return ""
+    if pad > 0 and (data[-1] & ((1 << pad) - 1)) != 0:
+        raise ValueError("Non-zero padding bits in trailing byte")
     bits = "".join(f"{b:08b}" for b in data[1:])
-    if pad > len(bits):
-        raise ValueError("Corrupted bit payload")
     return bits[:-pad] if pad else bits
 
 
@@ -32,11 +36,7 @@ def _check_positive_ints(nums: List[int]):
 
 def elias_gamma_encode(nums: List[int]) -> bytes:
     _check_positive_ints(nums)
-    parts = []
-    for x in nums:
-        b = bin(x)[2:]
-        parts.append("0" * (len(b) - 1) + b)
-    return _pack_bits("".join(parts))
+    return _pack_bits("".join("0" * (len(b := bin(x)[2:]) - 1) + b for x in nums))
 
 
 def elias_gamma_decode(data: bytes, max_count: int = 1_000_000) -> List[int]:
@@ -47,8 +47,7 @@ def elias_gamma_decode(data: bytes, max_count: int = 1_000_000) -> List[int]:
             raise ValueError("Decoded count exceeded max_count")
         z = 0
         while i < n and bits[i] == "0":
-            z += 1
-            i += 1
+            z += 1; i += 1
         if i + z + 1 > n:
             raise ValueError("Truncated Elias-Gamma codeword")
         out.append(int(bits[i:i + z + 1], 2))
@@ -61,8 +60,7 @@ def elias_delta_encode(nums: List[int]) -> bytes:
     parts = []
     for x in nums:
         bx = bin(x)[2:]
-        lx = len(bx)
-        bl = bin(lx)[2:]
+        bl = bin(len(bx))[2:]
         parts.append("0" * (len(bl) - 1) + bl + bx[1:])
     return _pack_bits("".join(parts))
 
@@ -75,8 +73,7 @@ def elias_delta_decode(data: bytes, max_count: int = 1_000_000) -> List[int]:
             raise ValueError("Decoded count exceeded max_count")
         z = 0
         while i < n and bits[i] == "0":
-            z += 1
-            i += 1
+            z += 1; i += 1
         if i + z + 1 > n:
             raise ValueError("Truncated Elias-Delta length prefix")
         lx = int(bits[i:i + z + 1], 2)
@@ -103,7 +100,6 @@ def fibonacci_encode(nums: List[int]) -> bytes:
     fibs = _fib_up_to(max(nums))
     parts = []
     for x in nums:
-        # Zeckendorf greedy decomposition
         idx = len(fibs) - 1
         while fibs[idx] > x:
             idx -= 1
@@ -111,9 +107,7 @@ def fibonacci_encode(nums: List[int]) -> bytes:
         rem = x
         while idx >= 0 and rem > 0:
             if fibs[idx] <= rem:
-                code[idx] = "1"
-                rem -= fibs[idx]
-                idx -= 2
+                code[idx] = "1"; rem -= fibs[idx]; idx -= 2
             else:
                 idx -= 1
         parts.append("".join(code) + "1")
@@ -122,25 +116,18 @@ def fibonacci_encode(nums: List[int]) -> bytes:
 
 def fibonacci_decode(data: bytes, max_count: int = 1_000_000) -> List[int]:
     bits = _unpack_bits(data)
-    out = []
-    fibs = [1, 2]
-    cur = 0
-    idx = 0
-    prev_one = False
+    out, fibs, cur, idx, prev_one = [], [1, 2], 0, 0, False
     for ch in bits:
         if ch == "1":
             if prev_one:
                 if len(out) >= max_count:
                     raise ValueError("Decoded count exceeded max_count")
                 out.append(cur)
-                cur = 0
-                idx = 0
-                prev_one = False
+                cur = 0; idx = 0; prev_one = False
                 continue
             while idx >= len(fibs):
                 fibs.append(fibs[-1] + fibs[-2])
-            cur += fibs[idx]
-            prev_one = True
+            cur += fibs[idx]; prev_one = True
         else:
             prev_one = False
         idx += 1

@@ -1,4 +1,4 @@
-"""Benchmark P02: Maximum Flow scaling across Layered DAG, Sparse Random, and High-Capacity Mesh."""
+"""Benchmark P02 (V2): 5-instance true quartiles, warmup+3 repeats, asymmetric log error bars, actual_v/e logging."""
 import csv, json, pathlib, random, statistics, time
 import matplotlib
 matplotlib.use("Agg")
@@ -40,7 +40,6 @@ def gen_network(n: int, regime: str, seed: int):
                     edges.append((u, v, rng.randint(1, 200)))
         return n, edges, s, t
     else:
-        # High-capacity mixed-scale network
         s, t = 0, n - 1
         for u in range(n - 1):
             edges.append((u, u + 1, rng.randint(1000, 100000)))
@@ -52,8 +51,18 @@ def gen_network(n: int, regime: str, seed: int):
         return n, edges, s, t
 
 
+def time_inst(fn, tot, edges, s, t, repeats=3):
+    fn(tot, edges, s, t)
+    ts = []
+    for _ in range(repeats):
+        t0 = time.perf_counter()
+        fn(tot, edges, s, t)
+        ts.append((time.perf_counter() - t0) * 1000.0)
+    return statistics.median(ts)
+
+
 def main():
-    ns = [30, 60, 100, 160, 240]
+    ns = [30, 60, 100, 160, 220]
     regimes = [
         ("layered_dag", "Layered Flow DAG (5 Layers)"),
         ("sparse_random", "Sparse Random Network (E ≈ 4V)"),
@@ -61,31 +70,27 @@ def main():
     ]
     algos = [
         ("Edmonds-Karp", edmonds_karp),
-        ("Dinic", dinic),
-        ("Push-Relabel (FIFO)", push_relabel_fifo),
+        ("Dinic (Iter)", dinic),
+        ("Push-Relabel (FIFO, no gap)", push_relabel_fifo),
         ("Capacity Scaling", capacity_scaling),
     ]
     rows = []
     for regime, _ in regimes:
         for n in ns:
-            instances = [gen_network(n, regime, 2000 + n * 13 + i) for i in range(3)]
+            instances = [gen_network(n, regime, 2000 + n * 13 + i) for i in range(5)]
+            act_v = instances[0][0]
+            act_e = len(instances[0][1])
             for name, fn in algos:
-                samples = []
-                for tot, edges, s, t in instances:
-                    t0 = time.perf_counter()
-                    fn(tot, edges, s, t)
-                    samples.append((time.perf_counter() - t0) * 1000.0)
-                samples.sort()
+                samples = sorted(time_inst(fn, tot, edges, s, t, repeats=2 if n >= 160 else 3)
+                                 for tot, edges, s, t in instances)
+                q25, med, q75 = samples[1], samples[2], samples[3]
                 rows.append({
-                    "regime": regime,
-                    "n": n,
-                    "algorithm": name,
-                    "median_ms": round(statistics.median(samples), 4),
-                    "iqr_ms": round(samples[-1] - samples[0], 4),
+                    "regime": regime, "n": n, "actual_v": act_v, "actual_e": act_e, "algorithm": name,
+                    "p25_ms": round(q25, 4), "median_ms": round(med, 4), "p75_ms": round(q75, 4),
                 })
 
     with (DATA_DIR / "benchmark_results.csv").open("w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=["regime", "n", "algorithm", "median_ms", "iqr_ms"])
+        w = csv.DictWriter(f, fieldnames=["regime", "n", "actual_v", "actual_e", "algorithm", "p25_ms", "median_ms", "p75_ms"])
         w.writeheader()
         w.writerows(rows)
     (DATA_DIR / "benchmark_summary.json").write_text(
@@ -94,31 +99,37 @@ def main():
 
     styles = {
         "Edmonds-Karp": ("#dc2626", "x"),
-        "Dinic": ("#059669", "D"),
-        "Push-Relabel (FIFO)": ("#7c3aed", "s"),
+        "Dinic (Iter)": ("#059669", "D"),
+        "Push-Relabel (FIFO, no gap)": ("#7c3aed", "s"),
         "Capacity Scaling": ("#2563eb", "o"),
     }
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), sharey=True)
+    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.1), sharey=True)
+    handles_map = {}
     for ax, (regime, title) in zip(axes, regimes):
         sub = [r for r in rows if r["regime"] == regime]
         for algo, (col, mk) in styles.items():
             pts = [r for r in sub if r["algorithm"] == algo]
-            ax.errorbar([r["n"] for r in pts], [r["median_ms"] for r in pts],
-                        yerr=[r["iqr_ms"] / 2.0 for r in pts], label=algo,
-                        color=col, marker=mk, linewidth=2.0, markersize=6, capsize=3)
+            xs = [r["n"] for r in pts]
+            meds = [r["median_ms"] for r in pts]
+            lo = [max(0.0, r["median_ms"] - r["p25_ms"]) for r in pts]
+            hi = [max(0.0, r["p75_ms"] - r["median_ms"]) for r in pts]
+            eb = ax.errorbar(xs, meds, yerr=[lo, hi], label=algo, color=col, marker=mk,
+                             linewidth=2.0, markersize=6, capsize=3)
+            handles_map[algo] = eb
         ax.set_title(title, fontsize=11, fontweight="bold")
         ax.set_xlabel("Target Vertices |V|", fontsize=10)
         ax.set_yscale("log")
         ax.set_xticks(ns)
         ax.grid(True, which="both", linestyle="--", alpha=0.35)
-    axes[0].set_ylabel("CPU Median Time (ms, log scale, ±IQR/2)", fontsize=10)
-    axes[2].legend(loc="lower right", fontsize=8.5, framealpha=0.92)
-    fig.suptitle("Maximum Flow Scaling (V1): Edmonds-Karp vs Dinic vs Push-Relabel vs Capacity Scaling",
-                 fontsize=13, fontweight="bold", y=0.99)
-    fig.tight_layout(rect=[0, 0, 1, 0.94])
+    axes[0].set_ylabel("CPU Median Time (ms, log scale, IQR [p25, p75])", fontsize=10)
+    fig.suptitle("Maximum Flow Scaling (V2): 5-Instance Median & True IQR",
+                 fontsize=13, fontweight="bold", y=0.98)
+    fig.legend(list(handles_map.values()), list(handles_map.keys()),
+               loc="upper center", bbox_to_anchor=(0.5, 0.925), ncol=4, fontsize=9, frameon=True)
+    fig.tight_layout(rect=[0, 0, 1, 0.87])
     fig.savefig(ASSETS_DIR / "benchmark.png", dpi=150)
     plt.close(fig)
-    print(f"P02 benchmark complete: {len(rows)} rows")
+    print(f"P02 V2 benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

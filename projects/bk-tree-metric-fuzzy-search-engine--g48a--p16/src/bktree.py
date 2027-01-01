@@ -1,4 +1,4 @@
-"""Burkhard-Keller (BK-Tree) metric-space fuzzy search engine with triangle-inequality pruning."""
+"""Burkhard-Keller (BK-Tree) metric fuzzy search engine (V2): true Damerau-Levenshtein metric & strict validation."""
 from __future__ import annotations
 from typing import Callable, Dict, Generic, List, Optional, Tuple, TypeVar
 
@@ -19,19 +19,40 @@ def levenshtein(a: str, b: str) -> int:
 
 
 def damerau_levenshtein(a: str, b: str) -> int:
+    """True Damerau-Levenshtein distance (unrestricted transpositions, satisfies triangle inequality)."""
     la, lb = len(a), len(b)
-    dp = [[0] * (lb + 1) for _ in range(la + 1)]
+    max_d = la + lb
+    d = [[0] * (lb + 2) for _ in range(la + 2)]
+    d[0][0] = max_d
     for i in range(la + 1):
-        dp[i][0] = i
+        d[i + 1][0] = max_d
+        d[i + 1][1] = i
     for j in range(lb + 1):
-        dp[0][j] = j
+        d[0][j + 1] = max_d
+        d[1][j + 1] = j
+    da: Dict[str, int] = {}
     for i in range(1, la + 1):
+        db = 0
         for j in range(1, lb + 1):
+            i1 = da.get(b[j - 1], 0)
+            j1 = db
             cost = 0 if a[i - 1] == b[j - 1] else 1
-            dp[i][j] = min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost)
-            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
-                dp[i][j] = min(dp[i][j], dp[i - 2][j - 2] + 1)
-    return dp[la][lb]
+            if cost == 0:
+                db = j
+            d[i + 1][j + 1] = min(
+                d[i][j] + cost,
+                d[i + 1][j] + 1,
+                d[i][j + 1] + 1,
+                d[i1][j1] + (i - i1 - 1) + 1 + (j - j1 - 1),
+            )
+        da[a[i - 1]] = i
+    return d[la + 1][lb + 1]
+
+
+def _check_dist(d: int) -> int:
+    if isinstance(d, bool) or not isinstance(d, int) or d < 0:
+        raise ValueError(f"Metric must return non-negative int, got {d!r}")
+    return d
 
 
 class _Node(Generic[T]):
@@ -55,9 +76,7 @@ class BKTree(Generic[T]):
             return True
         cur = self.root
         while True:
-            d = self.metric(item, cur.item)
-            if d < 0:
-                raise ValueError("Metric must return non-negative integers")
+            d = _check_dist(self.metric(item, cur.item))
             if d == 0:
                 return False
             nxt = cur.children.get(d)
@@ -68,7 +87,6 @@ class BKTree(Generic[T]):
             cur = nxt
 
     def query(self, target: T, max_dist: int) -> Tuple[List[Tuple[int, T]], int]:
-        """Return (sorted [(dist, item), ...], nodes_visited)."""
         if isinstance(max_dist, bool) or not isinstance(max_dist, int) or max_dist < 0:
             raise ValueError("max_dist must be non-negative int")
         if self.root is None:
@@ -79,12 +97,15 @@ class BKTree(Generic[T]):
         while stack:
             node = stack.pop()
             visited += 1
-            d = self.metric(target, node.item)
+            d = _check_dist(self.metric(target, node.item))
             if d <= max_dist:
                 hits.append((d, node.item))
             lo, hi = d - max_dist, d + max_dist
             for edge_d, child in node.children.items():
                 if lo <= edge_d <= hi:
                     stack.append(child)
-        hits.sort(key=lambda x: (x[0], x[1]))
+        try:
+            hits.sort(key=lambda x: (x[0], x[1]))
+        except TypeError:
+            hits.sort(key=lambda x: (x[0], repr(x[1])))
         return hits, visited

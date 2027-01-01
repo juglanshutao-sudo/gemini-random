@@ -7,13 +7,15 @@ const cVal = document.getElementById("cVal");
 const statsEl = document.getElementById("stats");
 const GOLDEN = 360 * (1 - 1 / ((1 + Math.sqrt(5)) / 2));
 
-function draw() {
+function resizeHiDPI() {
   const dpr = window.devicePixelRatio || 1;
   cv.style.width = "600px"; cv.style.height = "520px";
   cv.width = 600 * dpr; cv.height = 520 * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, 600, 520);
+}
 
+function draw() {
+  ctx.clearRect(0, 0, 600, 520);
   const deg = parseFloat(angEl.value);
   const n = parseInt(cntEl.value, 10);
   aVal.textContent = deg.toFixed(2);
@@ -36,4 +38,6 @@ Fibonacci Parastichies prominent near 137.5078° (13, 21, 34, 55)`;
 document.getElementById("goldBtn").onclick = () => { angEl.value = GOLDEN.toFixed(2); draw(); };
 angEl.oninput = draw;
 cntEl.oninput = draw;
+window.addEventListener("resize", () => { resizeHiDPI(); draw(); });
+resizeHiDPI();
 draw();

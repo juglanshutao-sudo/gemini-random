@@ -1,8 +1,8 @@
-"""Breakthrough (8x8) chess-pawn game engine with Alpha-Beta Minimax AI."""
+"""Breakthrough (8x8) chess-pawn game engine (V2): depth>=1 validation & d<=0 base case."""
 from __future__ import annotations
 from typing import List, Optional, Tuple
 
-Move = Tuple[int, int, int, int]  # (r1, c1, r2, c2)
+Move = Tuple[int, int, int, int]
 
 
 class BreakthroughBoard:
@@ -13,8 +13,8 @@ class BreakthroughBoard:
         self.grid = [[0] * size for _ in range(size)]
         for r in range(2):
             for c in range(size):
-                self.grid[r][c] = -1  # Black (AI, moves down +1)
-                self.grid[size - 1 - r][c] = 1  # White (Human, moves up -1)
+                self.grid[r][c] = -1
+                self.grid[size - 1 - r][c] = 1
         self.turn = 1
         self.winner = 0
 
@@ -50,9 +50,9 @@ class BreakthroughBoard:
     def apply(self, mv: Move) -> None:
         if self.winner != 0:
             raise ValueError("Game is already over")
-        r1, c1, r2, c2 = mv
         if mv not in self.legal_moves():
             raise ValueError(f"Illegal move: {mv}")
+        r1, c1, r2, c2 = mv
         self.grid[r2][c2] = self.turn
         self.grid[r1][c1] = 0
         if (self.turn == 1 and r2 == 0) or (self.turn == -1 and r2 == self.size - 1):
@@ -75,11 +75,12 @@ class BreakthroughBoard:
                     adv = n - 1 - r
                     score += 10 + adv * adv
                 elif p == -1:
-                    adv = r
-                    score -= 10 + adv * adv
+                    score -= 10 + r * r
         return score
 
     def best_move(self, depth: int = 3) -> Optional[Move]:
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError("depth must be int >= 1")
         moves = self.legal_moves()
         if not moves:
             return None
@@ -88,7 +89,7 @@ class BreakthroughBoard:
         best_val = -10**9 if maximizing else 10**9
 
         def alphabeta(node: "BreakthroughBoard", d: int, alpha: int, beta: int) -> int:
-            if d == 0 or node.winner != 0:
+            if d <= 0 or node.winner != 0:
                 return node.evaluate()
             mvs = node.legal_moves()
             if not mvs:
@@ -96,8 +97,7 @@ class BreakthroughBoard:
             if node.turn == 1:
                 v = -10**9
                 for m in mvs:
-                    ch = node.clone()
-                    ch.apply(m)
+                    ch = node.clone(); ch.apply(m)
                     v = max(v, alphabeta(ch, d - 1, alpha, beta))
                     alpha = max(alpha, v)
                     if alpha >= beta:
@@ -106,8 +106,7 @@ class BreakthroughBoard:
             else:
                 v = 10**9
                 for m in mvs:
-                    ch = node.clone()
-                    ch.apply(m)
+                    ch = node.clone(); ch.apply(m)
                     v = min(v, alphabeta(ch, d - 1, alpha, beta))
                     beta = min(beta, v)
                     if alpha >= beta:
@@ -115,8 +114,7 @@ class BreakthroughBoard:
                 return v
 
         for mv in moves:
-            ch = self.clone()
-            ch.apply(mv)
+            ch = self.clone(); ch.apply(mv)
             val = alphabeta(ch, depth - 1, -10**9, 10**9)
             if (maximizing and val > best_val) or ((not maximizing) and val < best_val):
                 best_val = val

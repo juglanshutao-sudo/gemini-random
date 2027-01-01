@@ -15,10 +15,13 @@ class TestUniversalCodec(unittest.TestCase):
             (elias_delta_encode, elias_delta_decode),
             (fibonacci_encode, fibonacci_decode),
         ]:
-            raw = enc(data)
-            self.assertEqual(dec(raw), data)
+            self.assertEqual(dec(enc(data)), data)
+            self.assertEqual(dec(enc([])), [])
 
-    def test_invalid_inputs_rejected(self):
+    def test_r5_dirty_padding_and_invalid_inputs_rejected(self):
+        for dec in (elias_gamma_decode, elias_delta_decode, fibonacci_decode):
+            with self.assertRaises(ValueError):
+                dec(bytes([6, 0b11111111]))
         for bad in ([0], [-1], [True]):
             with self.assertRaises(ValueError):
                 fibonacci_encode(bad)

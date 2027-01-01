@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline ISC BIND 9 named.conf hardening auditor targeting CVE-2026-80274 & CVE-2026-3593."""
+"""Offline ISC BIND 9 named.conf auditor (V2): multiline block parsing, ACL resolution, !any handling, prerelease."""
 import argparse, json, re, sys
 from pathlib import Path
 
@@ -32,14 +32,13 @@ def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
 
 
 def _strip_comments(text: str) -> str:
-    # Quote-aware stripping for /* */, //, and # comments while preserving line count
     out = []
     i, n = 0, len(text)
     in_str = False
@@ -75,18 +74,31 @@ def _strip_comments(text: str) -> str:
     return "".join(out)
 
 
-def _ver_tuple(v: str):
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", v)
-    return tuple(int(x) for x in m.groups()) if m else None
+def _ver_key(v: str):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?", v)
+    if not m:
+        return None
+    pre = m.group(4)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, pre or "")
+
+
+def _body_allows_any(body: str, open_acls: set[str]) -> bool:
+    tokens = [t.strip().lower() for t in body.split(";") if t.strip()]
+    for tok in tokens:
+        if tok.startswith("!"):
+            continue
+        if tok == "any" or tok in open_acls:
+            return True
+    return False
 
 
 def audit_config(text: str) -> list[dict]:
     findings = []
-    ver_m = re.search(r"bind\s*(\d+\.\d+\.\d+)", text, re.IGNORECASE)
-    if ver_m:
-        ver_str = ver_m.group(1)
-        vt = _ver_tuple(ver_str)
-        if vt and vt < (9, 20, 29):
+    ver_matches = re.findall(r"bind\s*(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)", text, re.IGNORECASE)
+    if ver_matches:
+        ver_str = ver_matches[-1]
+        vk = _ver_key(ver_str)
+        if vk and vk < (9, 20, 29, 1, ""):
             findings.append({
                 "rule_id": "BND-001", "severity": "CRITICAL", "cve": "CVE-2026-80274",
                 "title": "BIND 9 < 9.20.29 vulnerable to unsigned NSEC DoS crash (CVE-2026-80274)",
@@ -96,40 +108,52 @@ def audit_config(text: str) -> list[dict]:
             })
 
     clean = _strip_comments(text)
-    for idx, line in enumerate(clean.splitlines(), 1):
-        low = line.lower()
-        if re.search(r"allow-recursion\s*\{[^}]*\bany\b", low):
+    open_acls: set[str] = set()
+    for m in re.finditer(r'\bacl\s+"?([A-Za-z0-9_.-]+)"?\s*\{([^}]*)\}', clean, re.IGNORECASE | re.DOTALL):
+        if _body_allows_any(m.group(2), set()):
+            open_acls.add(m.group(1).lower())
+
+    for m in re.finditer(r"\ballow-recursion\s*\{([^}]*)\}", clean, re.IGNORECASE | re.DOTALL):
+        if _body_allows_any(m.group(1), open_acls):
+            ln = clean.count("\n", 0, m.start()) + 1
             findings.append({
                 "rule_id": "BND-002", "severity": "HIGH", "cve": "CWE-406",
-                "title": "Open DNS recursion enabled (allow-recursion { any; })",
-                "detail": f"Line {idx} permits recursive queries from any client (amplification/DoS risk).",
+                "title": "Open DNS recursion enabled (allow-recursion)",
+                "detail": f"Line {ln} permits recursive queries from any client (amplification/DoS risk).",
                 "remediation": "Restrict allow-recursion to trusted internal ACLs only.",
-                "line": idx,
+                "line": ln,
             })
-        if re.search(r"allow-transfer\s*\{[^}]*\bany\b", low):
+
+    for m in re.finditer(r"\ballow-transfer\s*\{([^}]*)\}", clean, re.IGNORECASE | re.DOTALL):
+        if _body_allows_any(m.group(1), open_acls):
+            ln = clean.count("\n", 0, m.start()) + 1
             findings.append({
                 "rule_id": "BND-003", "severity": "HIGH", "cve": "CWE-200",
-                "title": "Unrestricted AXFR zone transfer (allow-transfer { any; })",
-                "detail": f"Line {idx} allows any host to dump full DNS zone records.",
+                "title": "Unrestricted AXFR zone transfer (allow-transfer)",
+                "detail": f"Line {ln} allows any host to dump full DNS zone records.",
                 "remediation": "Set `allow-transfer { none; };` or restrict to TSIG-authenticated secondaries.",
-                "line": idx,
+                "line": ln,
             })
-        if re.search(r"dnssec-validation\s+no\s*;", low):
-            findings.append({
-                "rule_id": "BND-004", "severity": "HIGH", "cve": "CWE-345",
-                "title": "DNSSEC validation explicitly disabled",
-                "detail": f"Line {idx} sets `dnssec-validation no;`.",
-                "remediation": "Set `dnssec-validation auto;`.",
-                "line": idx,
-            })
-        if re.search(r"listen-on\b.*\bhttp\b", low):
-            findings.append({
-                "rule_id": "BND-005", "severity": "MEDIUM", "cve": "CVE-2026-3593",
-                "title": "DNS-over-HTTPS (DoH) listener enabled",
-                "detail": f"Line {idx} exposes BIND DoH listener (CVE-2026-3593 UAF surface on < 9.20.23).",
-                "remediation": "Ensure BIND >= 9.20.29 or terminate DoH behind a hardened reverse proxy.",
-                "line": idx,
-            })
+
+    for m in re.finditer(r"\bdnssec-validation\s+no\s*;", clean, re.IGNORECASE | re.DOTALL):
+        ln = clean.count("\n", 0, m.start()) + 1
+        findings.append({
+            "rule_id": "BND-004", "severity": "HIGH", "cve": "CWE-345",
+            "title": "DNSSEC validation explicitly disabled",
+            "detail": f"Line {ln} sets `dnssec-validation no;`.",
+            "remediation": "Set `dnssec-validation auto;`.",
+            "line": ln,
+        })
+
+    for m in re.finditer(r"\blisten-on\b[^;\{]*\bhttp\b", clean, re.IGNORECASE | re.DOTALL):
+        ln = clean.count("\n", 0, m.start()) + 1
+        findings.append({
+            "rule_id": "BND-005", "severity": "MEDIUM", "cve": "CVE-2026-3593",
+            "title": "DNS-over-HTTPS (DoH) listener enabled",
+            "detail": f"Line {ln} exposes BIND DoH listener (CVE-2026-3593 UAF surface on < 9.20.23).",
+            "remediation": "Ensure BIND >= 9.20.29 or terminate DoH behind a hardened reverse proxy.",
+            "line": ln,
+        })
     return findings
 
 

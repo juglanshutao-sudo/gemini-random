@@ -1,7 +1,7 @@
 const cv = document.getElementById("cv");
 const ctx = cv.getContext("2d");
 const statsEl = document.getElementById("stats");
-const R = 3, C = 3, PAD = 60, STEP = 100;
+const R = 3, C = 3, PAD = 60, STEP = 100, LOGICAL = 420;
 let h = [], v = [], owner = [], scores = { 1: 0, "-1": 0 }, turn = 1, gameGen = 0, timerId = null;
 
 function init() {
@@ -33,7 +33,6 @@ function aiTurn() {
   const mvs = [];
   for (let r = 0; r <= R; r++) for (let c = 0; c < C; c++) if (!h[r][c]) mvs.push(["h", r, c]);
   for (let r = 0; r < R; r++) for (let c = 0; c <= C; c++) if (!v[r][c]) mvs.push(["v", r, c]);
-  // Prioritize completing a 3-sided box, else avoid creating a 3-sided box
   let pick = mvs[0], best = -1e9;
   for (const [k, r, c] of mvs) {
     if (k === "h") h[r][c] = true; else v[r][c] = true;
@@ -59,10 +58,10 @@ function aiTurn() {
 
 function draw() {
   const dpr = window.devicePixelRatio || 1;
-  cv.style.width = "420px"; cv.style.height = "420px";
-  cv.width = 420 * dpr; cv.height = 420 * dpr;
+  cv.style.width = `${LOGICAL}px`; cv.style.height = `${LOGICAL}px`;
+  cv.width = LOGICAL * dpr; cv.height = LOGICAL * dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, 420, 420);
+  ctx.clearRect(0, 0, LOGICAL, LOGICAL);
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
     if (owner[r][c] !== 0) {
       ctx.fillStyle = owner[r][c] === 1 ? "rgba(56,189,248,0.35)" : "rgba(244,63,94,0.35)";
@@ -83,14 +82,18 @@ function draw() {
     ctx.beginPath(); ctx.arc(PAD + c * STEP, PAD + r * STEP, 6, 0, 2 * Math.PI); ctx.fill();
   }
   const over = scores[1] + scores[-1] === R * C;
+  const msg = over
+    ? (scores[1] === scores[-1] ? "Draw!" : scores[1] > scores[-1] ? "You Win!" : "AI Wins!")
+    : (turn === 1 ? "Your turn" : "AI thinking...");
   statsEl.textContent = `You: ${scores[1]} | AI: ${scores[-1]}
-` + (over ? (scores[1] > scores[-1] ? "You Win!" : "AI Wins!") : (turn === 1 ? "Your turn" : "AI thinking..."));
+${msg}`;
 }
 
 cv.onclick = (e) => {
   if (turn !== 1 || scores[1] + scores[-1] === R * C) return;
   const rect = cv.getBoundingClientRect();
-  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const x = (e.clientX - rect.left) * LOGICAL / rect.width;
+  const y = (e.clientY - rect.top) * LOGICAL / rect.height;
   let best = null, bestD = 18;
   for (let r = 0; r <= R; r++) for (let c = 0; c < C; c++) {
     const d = Math.hypot(x - (PAD + (c + 0.5) * STEP), y - (PAD + r * STEP));

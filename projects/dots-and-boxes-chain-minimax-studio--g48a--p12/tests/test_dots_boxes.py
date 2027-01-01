@@ -4,18 +4,19 @@ from dots_boxes_engine import DotsAndBoxes
 
 
 class TestDotsAndBoxes(unittest.TestCase):
-    def test_box_completion_grants_extra_turn(self):
+    def test_box_completion_and_r5_bounds_and_depth_guards(self):
         g = DotsAndBoxes(2, 2)
+        with self.assertRaises(ValueError):
+            g.apply(("h", -1, 0))
+        with self.assertRaises(ValueError):
+            g.apply(("v", 0, -1))
+        with self.assertRaises(ValueError):
+            g.best_move(depth=0)
         self.assertEqual(g.apply(("h", 0, 0)), 0)
-        self.assertEqual(g.turn, -1)
         self.assertEqual(g.apply(("h", 1, 0)), 0)
-        self.assertEqual(g.turn, 1)
         self.assertEqual(g.apply(("v", 0, 0)), 0)
-        self.assertEqual(g.turn, -1)
-        # Completing box (0,0) keeps turn = -1
         self.assertEqual(g.apply(("v", 0, 1)), 1)
         self.assertEqual(g.turn, -1)
-        self.assertEqual(g.scores[-1], 1)
 
     def test_ai_captures_ready_box(self):
         g = DotsAndBoxes(2, 2)

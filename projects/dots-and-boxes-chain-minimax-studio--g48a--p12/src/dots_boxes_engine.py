@@ -1,8 +1,8 @@
-"""Dots and Boxes engine with extra-turn box capture and chain-aware Alpha-Beta AI."""
+"""Dots and Boxes engine (V2): strict edge bounds validation, depth>=1 guard."""
 from __future__ import annotations
 from typing import List, Optional, Tuple
 
-Edge = Tuple[str, int, int]  # ('h', r, c) or ('v', r, c)
+Edge = Tuple[str, int, int]
 
 
 class DotsAndBoxes:
@@ -44,11 +44,17 @@ class DotsAndBoxes:
 
     def apply(self, edge: Edge) -> int:
         kind, r, c = edge
+        if any(isinstance(x, bool) or not isinstance(x, int) for x in (r, c)):
+            raise ValueError("Edge indices must be ints")
         if kind == "h":
+            if not (0 <= r <= self.rows and 0 <= c < self.cols):
+                raise ValueError("Horizontal edge out of bounds")
             if self.h[r][c]:
                 raise ValueError("Edge already claimed")
             self.h[r][c] = True
         elif kind == "v":
+            if not (0 <= r < self.rows and 0 <= c <= self.cols):
+                raise ValueError("Vertical edge out of bounds")
             if self.v[r][c]:
                 raise ValueError("Edge already claimed")
             self.v[r][c] = True
@@ -73,12 +79,13 @@ class DotsAndBoxes:
         diff = self.scores[1] - self.scores[-1]
         if self.is_over():
             return diff * 100
-        # Penalize leaving 3-sided boxes for the opponent
         three_sided = sum(1 for r in range(self.rows) for c in range(self.cols)
                           if self.owner[r][c] == 0 and self._box_sides(r, c) == 3)
         return diff * 10 + (3 * three_sided if self.turn == 1 else -3 * three_sided)
 
     def best_move(self, depth: int = 3) -> Optional[Edge]:
+        if isinstance(depth, bool) or not isinstance(depth, int) or depth < 1:
+            raise ValueError("depth must be int >= 1")
         mvs = self.legal_moves()
         if not mvs:
             return None
@@ -87,13 +94,12 @@ class DotsAndBoxes:
         best_val = -10**9 if maximizing else 10**9
 
         def ab(node: "DotsAndBoxes", d: int, alpha: int, beta: int) -> int:
-            if d == 0 or node.is_over():
+            if d <= 0 or node.is_over():
                 return node.evaluate()
             if node.turn == 1:
                 v = -10**9
                 for m in node.legal_moves():
-                    ch = node.clone()
-                    ch.apply(m)
+                    ch = node.clone(); ch.apply(m)
                     v = max(v, ab(ch, d - 1, alpha, beta))
                     alpha = max(alpha, v)
                     if alpha >= beta:
@@ -102,8 +108,7 @@ class DotsAndBoxes:
             else:
                 v = 10**9
                 for m in node.legal_moves():
-                    ch = node.clone()
-                    ch.apply(m)
+                    ch = node.clone(); ch.apply(m)
                     v = min(v, ab(ch, d - 1, alpha, beta))
                     beta = min(beta, v)
                     if alpha >= beta:
@@ -111,8 +116,7 @@ class DotsAndBoxes:
                 return v
 
         for mv in mvs:
-            ch = self.clone()
-            ch.apply(mv)
+            ch = self.clone(); ch.apply(mv)
             val = ab(ch, depth - 1, -10**9, 10**9)
             if (maximizing and val > best_val) or ((not maximizing) and val < best_val):
                 best_val = val

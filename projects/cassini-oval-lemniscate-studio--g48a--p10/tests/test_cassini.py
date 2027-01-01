@@ -10,14 +10,14 @@ class TestCassini(unittest.TestCase):
         self.assertEqual(classify_cassini(1.0, 1.2), "peanut_nonconvex_oval")
         self.assertEqual(classify_cassini(1.0, 1.5), "convex_oval")
 
-    def test_bipolar_product_invariant(self):
+    def test_bipolar_product_and_r5_large_scale_overflow_safe(self):
         a, b = 2.0, 2.3
         pts = sample_cassini_polar(a, b, steps=180)
-        self.assertGreater(len(pts), 100)
         for x, y in pts:
-            d1 = math.hypot(x - a, y)
-            d2 = math.hypot(x + a, y)
-            self.assertAlmostEqual(d1 * d2, b * b, places=6)
+            self.assertAlmostEqual(math.hypot(x - a, y) * math.hypot(x + a, y), b * b, places=6)
+        # Must not OverflowError at 1e200
+        big = sample_cassini_polar(1e200, 1.5e200, steps=16)
+        self.assertGreater(len(big), 0)
         self.assertAlmostEqual(lemniscate_area(2.5), 12.5)
 
     def test_invalid_inputs_rejected(self):

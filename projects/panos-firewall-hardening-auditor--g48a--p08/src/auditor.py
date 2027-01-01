@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline Palo Alto PAN-OS running-config.xml hardening auditor targeting CVE-2026-0310 & CVE-2026-0343."""
+"""Offline PAN-OS running-config.xml auditor (V2): missing <service>/<permitted-ip> defaults, prerelease, findall."""
 import argparse, json, re, sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -33,28 +33,32 @@ def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
 
 
-def _ver_tuple(v: str):
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", v)
-    return tuple(int(x) for x in m.groups()) if m else None
+def _ver_key(v: str):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?", v)
+    if not m:
+        return None
+    pre = m.group(4)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, pre or "")
 
 
 def audit_config(xml_text: str) -> list[dict]:
-    if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", xml_text, re.IGNORECASE):
+    no_comments = re.sub(r"<!--.*?-->", "", xml_text, flags=re.DOTALL)
+    if re.search(r"<!\s*(DOCTYPE|ENTITY)\b", no_comments, re.IGNORECASE):
         raise ValueError("Refusing XML with DOCTYPE/ENTITY declarations (XXE protection)")
     root = ET.fromstring(xml_text)
-    if root.tag.lower() != "config":
+    if root.tag.split("}", 1)[-1].lower() != "config":
         raise ValueError(f"Expected <config> root element, got <{root.tag}>")
     findings = []
 
     ver = root.attrib.get("version", "") or (root.findtext(".//sw-version") or "")
-    vt = _ver_tuple(ver)
-    if vt and vt < (12, 2, 3):
+    vk = _ver_key(ver)
+    if vk and vk < (12, 2, 3, 1, ""):
         findings.append({
             "rule_id": "PAN-001", "severity": "CRITICAL", "cve": "CVE-2026-0310",
             "title": "PAN-OS < 12.2.3 vulnerable to XML buffer overflow Root RCE (CVE-2026-0310)",
@@ -63,38 +67,50 @@ def audit_config(xml_text: str) -> list[dict]:
             "line": 1,
         })
 
-    for entry in root.findall(".//deviceconfig/system/permitted-ip/entry"):
-        ip = entry.attrib.get("name", "").strip()
-        if ip in ("0.0.0.0/0", "::/0", "any"):
+    systems = root.findall(".//deviceconfig/system")
+    for sys_el in systems:
+        entries = sys_el.findall("permitted-ip/entry")
+        if not entries:
             findings.append({
                 "rule_id": "PAN-002", "severity": "CRITICAL", "cve": "CVE-2026-0310",
-                "title": "Unrestricted management interface permitted-ip (0.0.0.0/0)",
-                "detail": f"Management interface permits {ip}, exposing XML/API surfaces to unauthenticated RCE.",
+                "title": "Management interface missing permitted-ip allowlist (defaults to any)",
+                "detail": "No <permitted-ip> entries configured under deviceconfig/system.",
                 "remediation": "Restrict permitted-ip strictly to a dedicated jump-box subnet.",
                 "line": 1,
             })
+        else:
+            for entry in entries:
+                ip = entry.attrib.get("name", "").strip().lower()
+                if ip in ("0.0.0.0/0", "::/0", "any"):
+                    findings.append({
+                        "rule_id": "PAN-002", "severity": "CRITICAL", "cve": "CVE-2026-0310",
+                        "title": "Unrestricted management interface permitted-ip (0.0.0.0/0)",
+                        "detail": f"Management interface permits {ip}, exposing XML/API surfaces to unauthenticated RCE.",
+                        "remediation": "Restrict permitted-ip strictly to a dedicated jump-box subnet.",
+                        "line": 1,
+                    })
 
-    svc = root.find(".//deviceconfig/system/service")
-    if svc is not None:
-        if (svc.findtext("disable-http") or "no").strip().lower() != "yes":
+        svc = sys_el.find("service")
+        dis_http = (svc.findtext("disable-http") if svc is not None else None) or "no"
+        dis_tel = (svc.findtext("disable-telnet") if svc is not None else None) or "no"
+        if dis_http.strip().lower() != "yes":
             findings.append({
                 "rule_id": "PAN-003", "severity": "HIGH", "cve": "CWE-319",
                 "title": "Plaintext HTTP management service not disabled",
-                "detail": "deviceconfig/system/service/disable-http is not set to yes.",
+                "detail": "deviceconfig/system/service/disable-http is absent or not set to yes.",
                 "remediation": "Set `<disable-http>yes</disable-http>`.",
                 "line": 1,
             })
-        if (svc.findtext("disable-telnet") or "no").strip().lower() != "yes":
+        if dis_tel.strip().lower() != "yes":
             findings.append({
                 "rule_id": "PAN-004", "severity": "HIGH", "cve": "CWE-319",
                 "title": "Plaintext Telnet management service not disabled",
-                "detail": "deviceconfig/system/service/disable-telnet is not set to yes.",
+                "detail": "deviceconfig/system/service/disable-telnet is absent or not set to yes.",
                 "remediation": "Set `<disable-telnet>yes</disable-telnet>`.",
                 "line": 1,
             })
 
-    snmp_v2 = root.find(".//deviceconfig/system/snmp-setting/access-setting/version/v2c")
-    if snmp_v2 is not None:
+    for snmp_v2 in root.findall(".//deviceconfig/system/snmp-setting/access-setting/version/v2c"):
         comm = (snmp_v2.findtext("snmp-community-string") or "").strip().lower()
         if comm in ("public", "private", ""):
             findings.append({

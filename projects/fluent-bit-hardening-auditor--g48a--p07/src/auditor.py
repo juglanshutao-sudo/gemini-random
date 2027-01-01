@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Offline Fluent Bit configuration hardening auditor targeting CVE-2026-61674 (GHSA-jrp8-r9hx-gf73)."""
+"""Offline Fluent Bit auditor (V2): classic .conf + YAML support, prerelease semver, tls.verify, no # truncation."""
 import argparse, json, re, sys
 from pathlib import Path
+try:
+    import yaml
+except ImportError:
+    yaml = None
 
 def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
     rules = {}
@@ -32,23 +36,47 @@ def to_sarif(tool_name: str, target: str, findings: list[dict]) -> dict:
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": list(rules.values())}},
+            "tool": {"driver": {"name": tool_name, "version": "2.0.0", "rules": list(rules.values())}},
             "results": results,
         }],
     }
 
 
-def _parse_ver(s: str):
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", s)
-    return tuple(int(x) for x in m.groups()) if m else None
+def _ver_key(s: str):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z0-9.]+))?", s)
+    if not m:
+        return None
+    pre = m.group(4)
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0 if pre else 1, pre or "")
 
 
-def audit_config(text: str) -> list[dict]:
-    findings = []
+def _is_truthy(v) -> bool:
+    return str(v).strip().lower() in ("on", "true", "1", "yes")
+
+
+def _extract_sections(text: str, is_yaml: bool):
+    sections = []
+    if is_yaml:
+        if yaml is None:
+            raise ValueError("PyYAML is required to audit YAML Fluent Bit configs")
+        doc = yaml.safe_load(text) or {}
+        if isinstance(doc, dict):
+            if isinstance(doc.get("service"), dict):
+                kv = {"_line": 1}
+                for k, v in doc["service"].items():
+                    kv[str(k).lower()] = (str(v), 1)
+                sections.append(("SERVICE", kv))
+            outs = doc.get("pipeline", {}).get("outputs", []) if isinstance(doc.get("pipeline"), dict) else []
+            for o in outs:
+                if isinstance(o, dict):
+                    kv = {"_line": 1}
+                    for k, v in o.items():
+                        kv[str(k).lower()] = (str(v), 1)
+                    sections.append(("OUTPUT", kv))
+        return sections
+
     section = ""
     sec_kv = {}
-    sections = []
-
     for idx, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -62,26 +90,30 @@ def audit_config(text: str) -> list[dict]:
             continue
         m_kv = re.match(r"^([A-Za-z0-9_.-]+)\s+(.+)$", line)
         if m_kv:
-            k = m_kv.group(1).strip().lower()
-            v = m_kv.group(2).strip().split("#")[0].strip()
-            sec_kv[k] = (v, idx)
+            sec_kv[m_kv.group(1).strip().lower()] = (m_kv.group(2).strip(), idx)
     if section:
         sections.append((section.upper(), sec_kv))
+    return sections
 
-    # Version check in comments or service metadata
-    ver_m = re.search(r"fluent-?bit[:\s=v]+(\d+\.\d+\.\d+)", text, re.IGNORECASE)
+
+def audit_config(text: str, filename: str = "") -> list[dict]:
+    findings = []
+    is_yaml = filename.lower().endswith((".yaml", ".yml")) or bool(re.search(r"^\s*(service|pipeline)\s*:", text, re.MULTILINE))
+    sections = _extract_sections(text, is_yaml)
+
+    ver_matches = re.findall(r"fluent-?bit[:\s=v/]+(\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?)", text, re.IGNORECASE)
     vuln_ver = False
     ver_str = ""
-    if ver_m:
-        ver_str = ver_m.group(1)
-        vt = _parse_ver(ver_str)
-        if vt and (0, 11, 0) <= vt <= (5, 0, 7):
+    if ver_matches:
+        ver_str = ver_matches[-1]
+        vk = _ver_key(ver_str)
+        if vk and (0, 11, 0, 0, "") <= vk < (5, 0, 8, 1, ""):
             vuln_ver = True
 
     for sec_name, kv in sections:
         if sec_name == "SERVICE":
             sup = kv.get("supervisor", ("", 1))
-            if sup[0].lower() in ("on", "true", "1"):
+            if _is_truthy(sup[0]):
                 findings.append({
                     "rule_id": "FLB-002", "severity": "HIGH", "cve": "CVE-2026-61674",
                     "title": "Fluent Bit --supervisor fork-respawn mode enabled",
@@ -89,38 +121,40 @@ def audit_config(text: str) -> list[dict]:
                     "remediation": "Disable Supervisor mode and rely on systemd/Kubernetes restarts.",
                     "line": sup[1],
                 })
-            http_on = kv.get("http_server", ("", 1))[0].lower() in ("on", "true", "1")
+            http_on = _is_truthy(kv.get("http_server", ("", 1))[0])
             http_listen = kv.get("http_listen", ("0.0.0.0", 1))
-            if http_on and http_listen[0] in ("0.0.0.0", "::"):
+            host_norm = http_listen[0].strip().strip("[]")
+            if http_on and host_norm in ("0.0.0.0", "::"):
                 findings.append({
                     "rule_id": "FLB-004", "severity": "HIGH", "cve": "CWE-284",
-                    "title": "Unauthenticated Fluent Bit HTTP monitoring server exposed on 0.0.0.0",
+                    "title": "Unauthenticated Fluent Bit HTTP monitoring server exposed externally",
                     "detail": f"HTTP_Server On bound to {http_listen[0]} exposes metrics/health externally.",
                     "remediation": "Bind HTTP_Listen to 127.0.0.1 or disable HTTP_Server.",
                     "line": http_listen[1],
                 })
         elif sec_name == "OUTPUT":
-            name_val = kv.get("name", ("", 1))[0].lower()
-            if name_val == "forward":
-                has_key = "shared_key" in kv or "empty_shared_key" in kv
+            if kv.get("name", ("", 1))[0].lower() == "forward":
+                has_shared = "shared_key" in kv and kv["shared_key"][0] != ""
+                has_empty = "empty_shared_key" in kv and _is_truthy(kv["empty_shared_key"][0])
                 tls_val = kv.get("tls", ("off", kv["_line"]))
-                if vuln_ver and has_key:
+                tls_verify = kv.get("tls.verify", ("on", kv["_line"]))
+                if vuln_ver and (has_shared or has_empty):
                     findings.append({
                         "rule_id": "FLB-001", "severity": "CRITICAL", "cve": "CVE-2026-61674",
-                        "title": "Fluent Bit <= 5.0.7 out_forward stack buffer overflow (RCE)",
+                        "title": "Fluent Bit < 5.0.8 out_forward stack buffer overflow (RCE)",
                         "detail": f"Fluent Bit {ver_str} uses out_forward with Shared_Key/Empty_Shared_Key (CVE-2026-61674).",
                         "remediation": "Upgrade to Fluent Bit >= 5.0.8 immediately and enforce mTLS on out_forward.",
                         "line": kv["_line"],
                     })
-                if tls_val[0].lower() not in ("on", "true", "1"):
+                if not _is_truthy(tls_val[0]) or not _is_truthy(tls_verify[0]):
                     findings.append({
                         "rule_id": "FLB-003", "severity": "HIGH", "cve": "CVE-2026-61674",
-                        "title": "out_forward output lacks TLS encryption",
-                        "detail": "out_forward transmits logs without TLS, enabling upstream impersonation.",
+                        "title": "out_forward output lacks verified TLS encryption",
+                        "detail": "out_forward has tls Off or tls.verify Off, enabling upstream impersonation.",
                         "remediation": "Set `tls On` and `tls.verify On` with mutual TLS certificates.",
                         "line": tls_val[1],
                     })
-                if "empty_shared_key" in kv and kv["empty_shared_key"][0].lower() in ("true", "on", "1"):
+                if has_empty:
                     findings.append({
                         "rule_id": "FLB-005", "severity": "MEDIUM", "cve": "CWE-287",
                         "title": "Empty_Shared_Key enabled on out_forward",
@@ -133,17 +167,17 @@ def audit_config(text: str) -> list[dict]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Fluent Bit Offline Hardening Auditor (CVE-2026-61674)")
-    ap.add_argument("config_file", help="Path to fluent-bit.conf")
+    ap.add_argument("config_file", help="Path to fluent-bit.conf or fluent-bit.yaml")
     grp = ap.add_mutually_exclusive_group()
     grp.add_argument("--json", action="store_true")
     grp.add_argument("--sarif", action="store_true")
     args = ap.parse_args(argv)
     try:
         text = Path(args.config_file).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        print(f"Error reading '{args.config_file}': {exc}", file=sys.stderr)
+        findings = audit_config(text, filename=args.config_file)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(f"Error auditing '{args.config_file}': {exc}", file=sys.stderr)
         return 1
-    findings = audit_config(text)
     if args.sarif:
         print(json.dumps(to_sarif("fluent-bit-auditor", args.config_file, findings), indent=2))
     elif args.json:

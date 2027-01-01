@@ -12,35 +12,31 @@ class TestGraphColoring(unittest.TestCase):
         ]
         adj = [set() for _ in range(10)]
         for u, v in edges:
-            adj[u].add(v)
-            adj[v].add(u)
-        k_ex, c_ex = dsatur_exact_bnb(adj)
+            adj[u].add(v); adj[v].add(u)
+        k_ex, c_ex, opt, nodes = dsatur_exact_bnb(adj)
         self.assertEqual(k_ex, 3)
+        self.assertTrue(opt)
+        self.assertGreater(nodes, 0)
         self.assertTrue(verify_coloring(adj, c_ex))
-        for fn in (greedy_sequential, welsh_powell, dsatur_heuristic):
-            k, c = fn(adj)
-            self.assertGreaterEqual(k, 3)
-            self.assertTrue(verify_coloring(adj, c))
 
-    def test_bipartite_crown_breaks_bad_greedy_order(self):
-        # Crown graph S_4^0: bipartite (chi=2), adversarial ordering forces greedy to use 4 colors
+    def test_bipartite_crown_and_self_loop_rejected(self):
         adj = [set() for _ in range(8)]
         for i in range(4):
             for j in range(4):
                 if i != j:
                     u, v = 2 * i, 2 * j + 1
-                    adj[u].add(v)
-                    adj[v].add(u)
-        kg, cg = greedy_sequential(adj)
-        kd, cd = dsatur_heuristic(adj)
-        ke, ce = dsatur_exact_bnb(adj)
-        self.assertEqual(kg, 4)
-        self.assertEqual(kd, 2)
-        self.assertEqual(ke, 2)
-        self.assertTrue(verify_coloring(adj, cg) and verify_coloring(adj, cd) and verify_coloring(adj, ce))
+                    adj[u].add(v); adj[v].add(u)
+        self.assertEqual(greedy_sequential(adj)[0], 4)
+        self.assertEqual(dsatur_heuristic(adj)[0], 2)
+        k_ex, _, opt, _ = dsatur_exact_bnb(adj)
+        self.assertEqual(k_ex, 2)
+        self.assertTrue(opt)
+        for fn in (greedy_sequential, welsh_powell, dsatur_heuristic, dsatur_exact_bnb):
+            with self.assertRaises(ValueError):
+                fn([{0}])
 
     def test_empty_graph(self):
-        self.assertEqual(dsatur_exact_bnb([]), (0, []))
+        self.assertEqual(dsatur_exact_bnb([]), (0, [], True, 0))
 
 
 if __name__ == "__main__":

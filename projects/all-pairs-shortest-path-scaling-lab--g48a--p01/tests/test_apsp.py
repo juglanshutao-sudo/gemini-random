@@ -13,36 +13,31 @@ class TestAPSP(unittest.TestCase):
                 if u != v and rng.random() < 0.25:
                     adj[u].append((v, rng.randint(1, 20)))
         fw = floyd_warshall(n, adj)
-        jo = johnson_apsp(n, adj)
-        dj = repeated_dijkstra(n, adj)
-        bf = repeated_bellman_ford(n, adj)
-        self.assertEqual(fw, jo)
-        self.assertEqual(fw, dj)
-        self.assertEqual(fw, bf)
+        self.assertEqual(fw, johnson_apsp(n, adj))
+        self.assertEqual(fw, repeated_dijkstra(n, adj))
+        self.assertEqual(fw, repeated_bellman_ford(n, adj))
 
-    def test_negative_edges_no_cycle(self):
-        # DAG-structured negative weights guaranteed cycle-free
-        adj = [
-            [(1, 4), (2, 5)],
-            [(2, -3), (3, 6)],
-            [(3, 2)],
-            [(4, -1)],
-            [],
-        ]
+    def test_negative_edges_and_cycles(self):
+        adj = [[(1, 4), (2, 5)], [(2, -3), (3, 6)], [(3, 2)], [(4, -1)], []]
         fw = floyd_warshall(5, adj)
-        jo = johnson_apsp(5, adj)
-        bf = repeated_bellman_ford(5, adj)
-        self.assertEqual(fw, jo)
-        self.assertEqual(fw, bf)
+        self.assertEqual(fw, johnson_apsp(5, adj))
+        self.assertEqual(fw, repeated_bellman_ford(5, adj))
         self.assertEqual(fw[0][4], 2.0)
         with self.assertRaises(ValueError):
             repeated_dijkstra(5, adj)
-
-    def test_negative_cycle_detection(self):
-        adj = [[(1, 1)], [(2, -3)], [(0, 1)]]
+        cyc = [[(1, 1)], [(2, -3)], [(0, 1)]]
         for fn in (floyd_warshall, johnson_apsp, repeated_bellman_ford):
             with self.assertRaises(ValueError):
-                fn(3, adj)
+                fn(3, cyc)
+
+    def test_r1_nonfinite_and_negative_n_rejected(self):
+        for fn in (floyd_warshall, johnson_apsp, repeated_dijkstra, repeated_bellman_ford):
+            with self.assertRaises(ValueError):
+                fn(-1, [])
+            with self.assertRaises(ValueError):
+                fn(2, [[(1, float("nan"))], []])
+            with self.assertRaises(ValueError):
+                fn(2, [[(1, float("-inf"))], []])
 
 
 if __name__ == "__main__":
