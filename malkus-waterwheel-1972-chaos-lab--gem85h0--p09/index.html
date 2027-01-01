@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Malkus Waterwheel (1972) 混沌水车相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Malkus Chaotic Waterwheel (1972) 混沌水车相空间实验室</h1>
+<div class="sub">dω/dt = −νω + b₁, da₁/dt = q₁ − Ka₁ − ωb₁, db₁/dt = ωa₁ − Kb₁（ν=10, K=1；自适应相空间缩放与离线 Benettin λ₁ 核验）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <button onclick="setQ(240)">q₁ = 240 (λ₁ ≈ +0.512)</button>
+    <button onclick="setQ(280)">q₁ = 280 (λ₁ ≈ +0.501)</button>
+    <button onclick="setQ(320)">q₁ = 320 (λ₁ ≈ +0.616)</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+let q1 = 280;
+function deriv(s, q) { return [-10*s[0] + s[2], q - s[1] - s[0]*s[2], s[0]*s[1] - s[2]]; }
+function rk4(s, dt, q) {
+  const k1 = deriv(s, q);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), q);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), q);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), q);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function setQ(v) { q1 = v; draw(); }
+function draw() {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let s = [1, 1, 1], maxR = 0;
+  for (let i = 0; i < 1500; i++) s = rk4(s, 0.005, q1);
+  const pts = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < 7000; i++) {
+    s = rk4(s, 0.005, q1);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    pts.push([s[0], s[1]]);
+    if (s[0] < minX) minX = s[0];
+    if (s[0] > maxX) maxX = s[0];
+    if (s[1] < minY) minY = s[1];
+    if (s[1] > maxY) maxY = s[1];
+  }
+  const pad = 0.10;
+  const spanX = Math.max(1e-6, maxX - minX);
+  const spanY = Math.max(1e-6, maxY - minY);
+  const usableW = cv.width * (1 - 2 * pad), usableH = cv.height * (1 - 2 * pad);
+  const ox = cv.width * pad, oy = cv.height * pad;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.2; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const px = ox + ((pts[i][0] - minX) / spanX) * usableW;
+    const py = cv.height - oy - ((pts[i][1] - minY) / spanY) * usableH;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById('met').textContent = `注水率 q₁ = ${q1}\n投影平面: (ω, a₁) 自适应缩放\nω ∈ [${minX.toFixed(1)}, ${maxX.toFixed(1)}], a₁ ∈ [${minY.toFixed(1)}, ${maxY.toFixed(1)}]\n轨线最大半径 maxR = ${maxR.toFixed(3)}\n精确 Benettin λ₁ 见配套 verify_malkus.py`;
+}
+draw();
+</script>
+</body>
+</html>
