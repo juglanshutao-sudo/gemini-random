@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 9440 Client-Cert & Client-Cert-Chain mTLS Header Debugger (gem100x6-p08)</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
+  .wrap { max-width:980px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid #334155; border-radius:12px; padding:18px; margin-bottom:16px; }
+  h1 { margin:0 0 6px; font-size:20px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  textarea { width:100%; min-height:110px; background:#0b1120; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  button { background:#334155; color:var(--ink); border:1px solid #475569; border-radius:8px; padding:8px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#475569; }
+  .finding { padding:10px 12px; border-radius:8px; background:#0b1120; border-left:4px solid var(--accent); margin:8px 0; font-size:13px; }
+  .finding.HIGH, .finding.CRITICAL { border-left-color:var(--bad); }
+  .finding.MEDIUM { border-left-color:var(--warn); }
+  .finding.OK { border-left-color:var(--ok); }
+  code { background:#0b1120; padding:2px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>RFC 9440 Client-Cert &amp; Client-Cert-Chain mTLS 头部离线安全调试器</h1>
+    <div class="sub">依据 IETF RFC 9440 (Client-Cert HTTP Header Field) 与 RFC 8941 (Structured Field Byte Sequences) 解析反向代理透传的 mTLS 客户端证书头，离线检测语法违规、非 DER X.509 载荷、头部注入与未剥离多值伪造风险。</div>
+    <textarea id="hdrInput" spellcheck="false">Client-Cert: :MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A:
+Client-Cert-Chain: :MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A:, :MIIBCgKCAQEA:</textarea>
+    <div class="bar">
+      <button id="btnAudit">解析与审计</button>
+      <button id="btnSampleBad">加载违规示例</button>
+      <button id="btnSampleGood">加载合规示例</button>
+    </div>
+    <div id="out"></div>
+  </div>
+</div>
+<script>
+function escapeHtml(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function decodeBase64Bytes(b64) {
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(b64) || b64.length % 4 !== 0) return null;
+  if (typeof Buffer !== "undefined") {
+    return Uint8Array.from(Buffer.from(b64, "base64"));
+  }
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function checkDerSequence(bytes) {
+  if (!bytes || bytes.length < 4) return { ok: false, reason: "字节长度过短 (<4B)，不可能是有效 DER X.509 证书" };
+  if (bytes[0] !== 0x30) return { ok: false, reason: `首字节为 0x${bytes[0].toString(16).padStart(2,"0")}，非 ASN.1 SEQUENCE (0x30)` };
+  const lenByte = bytes[1];
+  let contentLen = 0, hdrLen = 2;
+  if ((lenByte & 0x80) === 0) {
+    contentLen = lenByte;
+  } else {
+    const nBytes = lenByte & 0x7f;
+    if (nBytes === 0 || nBytes > 4 || bytes.length < 2 + nBytes || bytes[2] === 0) {
+      return { ok: false, reason: "非法或非规范 ASN.1 DER 长格式长度编码" };
+    }
+    for (let i = 0; i < nBytes; i++) contentLen = contentLen * 256 + bytes[2 + i];
+    if (contentLen < 128) {
+      return { ok: false, reason: "非规范 DER 长格式长度编码（<128B 必须使用短格式）" };
+    }
+    hdrLen = 2 + nBytes;
+  }
+  const expectedTotal = hdrLen + contentLen;
+  if (expectedTotal !== bytes.length) {
+    return { ok: false, reason: `DER 长度声明为 ${expectedTotal}B，但实际解码为 ${bytes.length}B（截断或尾随脏字节）` };
+  }
+  return { ok: true, totalBytes: bytes.length, contentLen };
+}
+
+function parseSfByteSequenceItem(raw) {
+  const s = raw.trim();
+  const m = s.match(/^:([A-Za-z0-9+/=]*):(\s*;.*)?$/);
+  if (!m) return { ok: false, reason: "不符合 RFC 8941 Byte Sequence 语法 (:base64:)" };
+  const b64 = m[1];
+  const params = (m[2] || "").trim();
+  const bytes = decodeBase64Bytes(b64);
+  if (!bytes) return { ok: false, reason: "Base64 字符或填充非法" };
+  return { ok: true, b64, params, bytes };
+}
+
+function auditRfc9440Headers(rawText) {
+  const findings = [];
+  const parsed = { clientCertCount: 0, chainItems: 0, validDerCount: 0 };
+  const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let sawClientCert = false;
+  let sawChain = false;
+
+  for (const line of lines) {
+    const idx = line.indexOf(":");
+    if (idx < 0) continue;
+    const name = line.slice(0, idx).trim();
+    const val = line.slice(idx + 1).trim();
+    const lname = name.toLowerCase();
+
+    if (lname === "client-cert") {
+      parsed.clientCertCount++;
+      if (sawClientCert) {
+        findings.push({
+          rule_id: "RFC9440-001", severity: "CRITICAL", header: name,
+          message: "检测到重复的 Client-Cert 头部！RFC 9440 §2 规定 Client-Cert 必须是单个 Item；代理未剥离入站同名头会导致 mTLS 身份伪造。"
+        });
+      }
+      sawClientCert = true;
+      if (val.includes(",")) {
+        findings.push({
+          rule_id: "RFC9440-002", severity: "HIGH", header: name,
+          message: "Client-Cert 包含逗号分隔的多个值（可能由代理合并客户端伪造头所致）。"
+        });
+      }
+      if (/-----BEGIN CERTIFICATE-----/i.test(val)) {
+        findings.push({
+          rule_id: "RFC9440-003", severity: "HIGH", header: name,
+          message: "检测到 PEM 文本而非 RFC 9440 要求的 DER 字节序列（:base64:）。"
+        });
+        continue;
+      }
+      const item = parseSfByteSequenceItem(val);
+      if (!item.ok) {
+        findings.push({ rule_id: "RFC9440-004", severity: "HIGH", header: name, message: `Client-Cert 语法错误：${item.reason}` });
+      } else {
+        if (item.params) {
+          findings.push({ rule_id: "RFC9440-005", severity: "MEDIUM", header: name, message: `Client-Cert 携带非标准参数 '${item.params}'，RFC 9440 未定义参数，接收端应警惕解析歧义。` });
+        }
+        const der = checkDerSequence(item.bytes);
+        if (!der.ok) {
+          findings.push({ rule_id: "RFC9440-006", severity: "HIGH", header: name, message: `Client-Cert DER 校验失败：${der.reason}` });
+        } else {
+          parsed.validDerCount++;
+        }
+      }
+    } else if (lname === "client-cert-chain") {
+      sawChain = true;
+      const rawItems = val.split(",").map(x => x.trim());
+      if (rawItems.some(x => x.length === 0)) {
+        findings.push({ rule_id: "RFC9440-007", severity: "HIGH", header: name, message: "Client-Cert-Chain 包含空项或尾随逗号（违反 RFC 8941 List 语法）。" });
+      }
+      const items = rawItems.filter(Boolean);
+      for (let i = 0; i < items.length; i++) {
+        parsed.chainItems++;
+        const it = parseSfByteSequenceItem(items[i]);
+        if (!it.ok) {
+          findings.push({ rule_id: "RFC9440-007", severity: "HIGH", header: name, message: `Client-Cert-Chain 第 ${i + 1} 项语法错误：${it.reason}` });
+        } else {
+          if (it.params) {
+            findings.push({ rule_id: "RFC9440-005", severity: "MEDIUM", header: name, message: `Client-Cert-Chain 第 ${i + 1} 项携带非标准参数 '${it.params}'。` });
+          }
+          const der = checkDerSequence(it.bytes);
+          if (!der.ok) {
+            findings.push({ rule_id: "RFC9440-008", severity: "HIGH", header: name, message: `Client-Cert-Chain 第 ${i + 1} 项 DER 校验失败：${der.reason}` });
+          } else {
+            parsed.validDerCount++;
+          }
+        }
+      }
+    } else if (lname === "x-ssl-client-cert" || lname === "x-forwarded-client-cert") {
+      findings.push({
+        rule_id: "RFC9440-009", severity: "MEDIUM", header: name,
+        message: `检测到非标准遗留头 ${name} 与 RFC 9440 混用，需确保入口网关统一剥离所有客户端证书头。`
+      });
+    }
+  }
+
+  if (sawChain && !sawClientCert) {
+    findings.push({
+      rule_id: "RFC9440-010", severity: "HIGH", header: "Client-Cert-Chain",
+      message: "RFC 9440 §2.2 规定不应在缺少 Client-Cert 头的情况下单独发送 Client-Cert-Chain。"
+    });
+  }
+
+  return { parsed, findings };
+}
+
+if (typeof document !== "undefined") {
+  const inp = document.getElementById("hdrInput");
+  const out = document.getElementById("out");
+  // Minimal valid DER ASN.1 SEQUENCE (0x30 0x06 0x02 0x01 0x01 0x02 0x01 0x02 -> base64: MAYCAQECAQIA -> wait exact 8 bytes: 30 06 02 01 01 02 01 02 -> MAYCAQECAQIA is 9 bytes; 8 bytes is MAYCAQECAQI=)
+  const GOOD_DER_B64 = "MAYCAQECAQI=";
+  inp.value = `Client-Cert: :${GOOD_DER_B64}:\nClient-Cert-Chain: :${GOOD_DER_B64}:`;
+
+  function run() {
+    const res = auditRfc9440Headers(inp.value);
+    if (!res.findings.length) {
+      out.innerHTML = `<div class="finding OK"><b>PASS</b> — 语法与 ASN.1 DER 长度校验全部通过（Client-Cert=${res.parsed.clientCertCount}，Chain项=${res.parsed.chainItems}，有效DER=${res.parsed.validDerCount}）。</div>`;
+      return;
+    }
+    out.innerHTML = res.findings.map(f =>
+      `<div class="finding ${escapeHtml(f.severity)}"><b>[${escapeHtml(f.severity)}] ${escapeHtml(f.rule_id)}</b> (${escapeHtml(f.header)}): ${escapeHtml(f.message)}</div>`
+    ).join("");
+  }
+  document.getElementById("btnAudit").onclick = run;
+  document.getElementById("btnSampleGood").onclick = () => {
+    inp.value = `Client-Cert: :${GOOD_DER_B64}:\nClient-Cert-Chain: :${GOOD_DER_B64}:`;
+    run();
+  };
+  document.getElementById("btnSampleBad").onclick = () => {
+    inp.value = `Client-Cert: :${GOOD_DER_B64}:;foo=1\nClient-Cert: :AAAA:\nX-Forwarded-Client-Cert: By=spiffe://cluster.local`;
+    run();
+  };
+  run();
+}
+if (typeof module !== "undefined") {
+  module.exports = { auditRfc9440Headers, parseSfByteSequenceItem, checkDerSequence, decodeBase64Bytes };
+}
+</script>
+</body>
+</html>
