@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Chirikov Standard Map 踢转子庞加莱截面与辛混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 8px; margin: 10px 0; align-items: center; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .met { font-family: ui-monospace, monospace; font-size: 0.82rem; color: #cbd5e1; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Chirikov Standard Map 踢转子庞加莱截面与辛混沌实验室</h1>
+<div class="sub">保面积辛映射：pₙ₊₁ = (pₙ + K·sin θₙ) mod 2π, θₙ₊₁ = (θₙ + pₙ₊₁) mod 2π（det J ≡ 1，黄金均值临界值 Kc ≈ 0.971635）</div>
+<div class="row">
+  <button onclick="render(0.5)">K=0.50 (KAM 环面主导)</button>
+  <button onclick="render(0.971635)">K=0.9716 (Greene 临界点)</button>
+  <button onclick="render(2.5)">K=2.50 (混合岛链与混沌海)</button>
+  <button onclick="render(5.0)">K=5.00 (全域强混沌)</button>
+</div>
+<canvas id="cv" width="540" height="540"></canvas>
+<div class="met" id="met"></div>
+<script>
+const TWO_PI = 2 * Math.PI;
+const mod2pi = x => ((x % TWO_PI) + TWO_PI) % TWO_PI;
+
+function lyapEst(K, steps = 4000) {
+  let th = 1.23, p = 2.34, vx = 1, vy = 0, s = 0;
+  for (let i = 0; i < steps; i++) {
+    const c = K * Math.cos(th);
+    const nvx = (1 + c) * vx + vy, nvy = c * vx + vy;
+    const nm = Math.hypot(nvx, nvy);
+    s += Math.log(nm); vx = nvx / nm; vy = nvy / nm;
+    p = mod2pi(p + K * Math.sin(th)); th = mod2pi(th + p);
+  }
+  return s / steps;
+}
+
+function render(K) {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const colors = ['#38bdf8','#34d399','#a78bfa','#f59e0b','#f43f5e','#22d3ee','#fb923c','#818cf8'];
+  const nOrbits = 36, steps = 420;
+  for (let o = 0; o < nOrbits; o++) {
+    let th = ((o % 6) + 0.5) / 6 * TWO_PI;
+    let p = (Math.floor(o / 6) + 0.5) / 6 * TWO_PI;
+    ctx.fillStyle = colors[o % colors.length];
+    for (let i = 0; i < steps; i++) {
+      p = mod2pi(p + K * Math.sin(th));
+      th = mod2pi(th + p);
+      ctx.fillRect((th / TWO_PI) * cv.width, cv.height - (p / TWO_PI) * cv.height, 1.6, 1.6);
+    }
+  }
+  const l1 = lyapEst(K);
+  document.getElementById('met').textContent = `K=${K.toFixed(4)} | 36 条轨道×420 步庞加莱截面 | 典型轨道 λ₁≈${l1.toFixed(4)} | 辛行列式 det(J)≡1.000000`;
+}
+render(0.971635);
+</script>
+</body>
+</html>
