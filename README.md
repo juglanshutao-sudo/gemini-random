@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1472 / 1472，探索 368，真实需求 461）
+## 作品总览（已完成 1488 / 1488，探索 372，真实需求 466）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1483,3 +1483,19 @@
 | P14 | `Duffing-Holmes 受迫双阱混沌振子与频闪庞加莱截面交互实验室` | A (数学/几何/物理交互工作室) | 常规 | V3 | 已完成 | 1 | `duffing-holmes-forced-chaos-lab--gem92p7--p14/` |
 | P15 | `Balanced Winnow vs Perceptron / PA-I / Logistic SGD 稀疏与稠密在线学习对比实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `winnow-vs-perceptron-pa-online-sparse-lab--gem92p7--p15/` |
 | P16 | `双数组前缀树 (Double-Array Trie / Cedar) 紧凑内存前缀检索与冲突重定位引擎` | E (数据结构、算法与系统引擎) | 常规 | V3 | 已完成 | 1 | `double-array-trie-cedar-prefix-engine--gem92p7--p16/` |
+| P01 | `双支三次椭圆卵形线 (Bipartite Cubic Elliptic Oval) 曲率与闭合卵面积交互工作室` | A (代数曲线与经典几何交互可视化) | 常规 | V3 | 已完成 | 1 | `bipartite-cubic-elliptic-oval-studio--gem93q8--p01/` |
+| P02 | `基佩特正弦螺线 (Kiepert Curve, r³ = a³ cos 3θ) 极坐标曲率与叶面积交互工作室` | A (代数曲线与经典几何交互可视化) | 常规 | V3 | 已完成 | 1 | `kiepert-sinusoidal-spiral-curve-studio--gem93q8--p02/` |
+| P03 | `Putteria 4×4 区域数字孤立约束逻辑谜题与唯一解求解实验室` | B (逻辑谜题与约束满足交互实验室) | 常规 | V3 | 已完成 | 1 | `putteria-4x4-region-number-puzzle-lab--gem93q8--p03/` |
+| P04 | `Four Cells 4×4 四连格边界度数逻辑谜题与全划分枚举实验室` | B (逻辑谜题与约束满足交互实验室) | 常规 | V3 | 已完成 | 1 | `fourcells-4x4-tetromino-degree-puzzle-lab--gem93q8--p04/` |
+| P05 | `Invidious config.yml 自托管视频前端离线安全配置审计器` | C (真实运维安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `invidious-yml-youtube-sec-auditor--gem93q8--p05/` |
+| P06 | `Tautulli config.ini Plex 监控服务离线安全配置审计器` | C (真实运维安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `tautulli-ini-media-sec-auditor--gem93q8--p06/` |
+| P07 | `Invoice Ninja .env Laravel 计费系统离线安全配置审计器` | C (真实运维安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `invoice-ninja-env-billing-sec-auditor--gem93q8--p07/` |
+| P08 | `RFC 6265 / 6265bis Set-Cookie 安全响应头离线解析与加固调试器` | C (真实运维安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `rfc6265-set-cookie-sec-debugger--gem93q8--p08/` |
+| P09 | `受迫阻尼非线性单摆 (Forced Damped Pendulum) 相空间与 Lyapunov 混沌实验室` | E (非线性动力学、混沌吸引子与加密数据结构) | 常规 | V3 | 已完成 | 1 | `pendulum-forced-chaos-lab--gem93q8--p09/` |
+| P10 | `Tiny Tiny RSS (TT-RSS) .env 自托管订阅源离线安全配置审计器` | C (真实运维安全配置审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `tt-rss-env-feed-sec-auditor--gem93q8--p10/` |
+| P11 | `Kahan vs Neumaier vs Klein 二阶补偿求和与朴素浮点求和精度/耗时对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `kahan-neumaier-klein-vs-naive-sum-lab--gem93q8--p11/` |
+| P12 | `Welford vs Chan 分块归并 vs 两遍扫描与朴素方差数值稳定性对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `welford-vs-chan-twopass-naive-variance-lab--gem93q8--p12/` |
+| P13 | `K-Means++ vs Forgy vs Random-Partition 聚类初始化收敛与 SSE 对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `kmeans-plusplus-vs-forgy-random-part-lab--gem93q8--p13/` |
+| P14 | `Malasoma 三次非线性 Jerk 混沌吸引子 (d³x/dt³ = −aẍ + xẋ² − x) 交互实验室` | E (非线性动力学、混沌吸引子与加密数据结构) | 常规 | V3 | 已完成 | 1 | `jerk-cubic-nonlinear-chaos-lab--gem93q8--p14/` |
+| P15 | `Brent vs Floyd vs Gosper 与 HashSet 函数图判环算法求值次数与空间对照实验` | D (探索性算法与系统基准实验) | 探索 | V3 | 已完成 | 3 | `brent-vs-floyd-gosper-cycle-detect-lab--gem93q8--p15/` |
+| P16 | `以太坊黄皮书 Hex-Prefix Merkle Patricia Trie (MPT) 状态根与存在/不存在证明引擎` | E (非线性动力学、混沌吸引子与加密数据结构) | 常规 | V3 | 已完成 | 1 | `merkle-patricia-trie-proof-engine--gem93q8--p16/` |

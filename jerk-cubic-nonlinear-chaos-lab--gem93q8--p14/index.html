@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Malasoma (2000) 三次 Jerk 非线性混沌相空间与 Lyapunov 实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #c084fc; font-size: 1.35rem; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #9333ea; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Malasoma (2000) 三次 Jerk 非线性混沌相空间与 Lyapunov 实验室</h1>
+<div class="sub">dx/dt = y，dy/dt = z，dz/dt = −a·z + x·y² − x（极简宇称对称三次急动混沌系统，实时 RK4 与 Benettin λ₁）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setA(2.03)">强混沌 a=2.03</button>
+      <button onclick="setA(2.04)">经典 a=2.04</button>
+      <button onclick="setA(2.05)">温和 a=2.05</button>
+    </div>
+    <div><label>阻尼参数 a: <span id="va">2.04</span></label><input id="sa" type="range" min="2.03" max="2.08" step="0.005" value="2.04" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(x, y, z, a) { return [y, z, -a * z + x * y * y - x]; }
+function rk4(x, y, z, a, dt) {
+  const k1 = deriv(x, y, z, a);
+  const k2 = deriv(x+0.5*dt*k1[0], y+0.5*dt*k1[1], z+0.5*dt*k1[2], a);
+  const k3 = deriv(x+0.5*dt*k2[0], y+0.5*dt*k2[1], z+0.5*dt*k2[2], a);
+  const k4 = deriv(x+dt*k3[0], y+dt*k3[1], z+dt*k3[2], a);
+  return [x+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), y+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), z+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sa = document.getElementById("sa"), va = document.getElementById("va"), met = document.getElementById("met");
+function setA(v) { sa.value = v; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), dt = 0.015; va.textContent = a.toFixed(3);
+  let x = 0, y = 0.96, z = 0;
+  for (let i = 0; i < 2000; i++) [x, y, z] = rk4(x, y, z, a, dt);
+  const eps = 1e-7; let x2 = x + eps, y2 = y, z2 = z, lsum = 0, maxR = 0;
+  const W = cv.width, H = cv.height; ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#c084fc";
+  const steps = 9000;
+  for (let i = 0; i < steps; i++) {
+    [x, y, z] = rk4(x, y, z, a, dt);
+    [x2, y2, z2] = rk4(x2, y2, z2, a, dt);
+    maxR = Math.max(maxR, Math.hypot(x, y, z));
+    const d = Math.hypot(x2 - x, y2 - y, z2 - z);
+    lsum += Math.log(d / eps);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) break;
+    if (d > 1e-30) { const s = eps / d; x2 = x + (x2-x)*s; y2 = y + (y2-y)*s; z2 = z + (z2-z)*s; }
+    ctx.fillRect(W * 0.5 + x * 78, H * 0.5 - y * 78, 1.4, 1.4);
+  }
+  const lam = lsum / (steps * dt);
+  met.textContent = `阻尼参数 a = ${a.toFixed(3)}
+实时 Benettin λ₁ ≈ ${lam >= 0 ? "+" : ""}${lam.toFixed(4)}
+吸引子最大半径 maxR = ${maxR.toFixed(4)}`;
+}
+sa.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RFC 6265bis Set-Cookie Security &amp; Prefix Debugger</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --border: #e2e8f0; --accent: #2563eb; --crit: #dc2626; --high: #ea580c;
+    --med: #d97706; --low: #0284c7; --ok: #16a34a; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+  main { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; display: grid; gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  button { border: 1px solid var(--border); background: #fff; color: var(--ink); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 500; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: #1d4ed8; color: #fff; }
+  textarea { width: 100%; min-height: 104px; font-family: var(--mono); font-size: 0.85rem; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; resize: vertical; background: #fbfdff; color: var(--ink); }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+  .controls label { display: inline-flex; align-items: center; gap: 6px; }
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .metric { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .metric .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .metric .val { font-size: 1.45rem; font-weight: 700; margin-top: 4px; }
+  .cookie-block { border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-top: 14px; }
+  .cookie-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 10px; }
+  .cookie-name { font-family: var(--mono); font-weight: 700; font-size: 0.98rem; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; color: #fff; }
+  .b-CRITICAL { background: var(--crit); } .b-HIGH { background: var(--high); }
+  .b-MEDIUM { background: var(--med); } .b-LOW { background: var(--low); } .b-OK { background: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.84rem; margin: 10px 0; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; background: #f8fafc; }
+  code { font-family: var(--mono); font-size: 0.82rem; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+  .finding { border-left: 4px solid var(--border); padding: 7px 10px; margin: 6px 0; background: #f8fafc; border-radius: 0 6px 6px 0; font-size: 0.85rem; }
+  .f-CRITICAL { border-color: var(--crit); } .f-HIGH { border-color: var(--high); }
+  .f-MEDIUM { border-color: var(--med); } .f-LOW { border-color: var(--low); }
+  .hardened-box { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 12px; margin-top: 10px; font-family: var(--mono); font-size: 0.82rem; word-break: break-all; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>RFC 6265bis Set-Cookie Security &amp; Prefix Debugger</h1>
+    <p>100% offline parser, prefix validator (__Host- / __Secure-), CHIPS Partitioned &amp; SameSite auditor, and hardened header generator</p>
+  </div>
+  <button class="primary" id="btnAudit">Audit Headers</button>
+</header>
+
+<main>
+  <section class="card">
+    <div class="presets">
+      <button data-preset="insecure">Preset 1: Insecure Session</button>
+      <button data-preset="broken_host">Preset 2: Broken __Host- Prefix</button>
+      <button data-preset="chips">Preset 3: CHIPS Partitioned Cookie</button>
+      <button data-preset="hardened">Preset 4: Hardened Banking Session</button>
+    </div>
+    <textarea id="headerInput" spellcheck="false" aria-label="Set-Cookie headers"></textarea>
+    <div class="controls">
+      <label><input type="checkbox" id="httpsOrigin" checked /> Delivered over HTTPS origin</label>
+      <span>Paste one or multiple <code>Set-Cookie:</code> response headers (one per line).</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div id="resultsContainer"></div>
+  </section>
+</main>
+
+<script>
+const PRESETS = {
+  insecure: "Set-Cookie: session_id=eyJhbGciOiJIUzI1NiJ9.payload; Path=/; Domain=.example.com; Max-Age=63072000",
+  broken_host: "Set-Cookie: __Host-auth_token=abc123def456; Domain=app.example.com; Path=/admin; SameSite=None",
+  chips: "Set-Cookie: __Host-embed_pref=dark; Secure; HttpOnly; Path=/; SameSite=None; Partitioned; Max-Age=2592000",
+  hardened: "Set-Cookie: __Host-sid=9f8e7d6c5b4a3f2e1d0c9b8a; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=3600"
+};
+
+const PENALTY = { CRITICAL: 25, HIGH: 15, MEDIUM: 8, LOW: 3 };
+const MAX_AGE_CAP = 34560000; // 400 days (RFC 6265bis)
+const AUTH_NAME_RE = /(sess|sid|auth|token|jwt|csrf|xsrf|login|user|id)/i;
+const TOKEN_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+function escHtml(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function splitSemicolonsQuoteAware(str) {
+  const out = [];
+  let cur = "", inQuote = false, esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === "\\" && inQuote) { cur += ch; esc = true; continue; }
+    if (ch === '"') { inQuote = !inQuote; cur += ch; continue; }
+    if (ch === ";" && !inQuote) { if (cur.trim()) out.push(cur.trim()); cur = ""; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+function parseSetCookie(rawLine) {
+  const line = rawLine.trim().replace(/^set-cookie\s*:\s*/i, "");
+  const parts = splitSemicolonsQuoteAware(line);
+  if (parts.length === 0) return null;
+  const nv = parts[0];
+  const eq = nv.indexOf("=");
+  const name = eq >= 0 ? nv.slice(0, eq).trim() : "";
+  const value = eq >= 0 ? nv.slice(eq + 1).trim() : nv;
+  const attrs = {};
+  const dupAttrs = [];
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i];
+    const idx = p.indexOf("=");
+    const k = (idx >= 0 ? p.slice(0, idx) : p).trim().toLowerCase();
+    const v = idx >= 0 ? p.slice(idx + 1).trim() : true;
+    if (Object.prototype.hasOwnProperty.call(attrs, k)) dupAttrs.push(k);
+    attrs[k] = v;
+  }
+  return { raw: rawLine.trim(), name, value, attrs, dupAttrs };
+}
+
+function auditCookie(parsed, httpsOrigin) {
+  const findings = [];
+  let browserRejected = false;
+  const { name, value, attrs, dupAttrs } = parsed;
+
+  if (!name || !TOKEN_RE.test(name)) {
+    findings.push({ id: "CK-01", sev: "CRITICAL", msg: "Invalid or empty cookie name token per RFC 6265.", fix: "Use an RFC 7230 token for the cookie name." });
+    browserRejected = true;
+  }
+  if (/[\x00-\x1F\x7F]/.test(value)) {
+    findings.push({ id: "CK-02", sev: "CRITICAL", msg: "Cookie value contains forbidden ASCII control characters.", fix: "Remove control characters or Base64URL-encode the value." });
+    browserRejected = true;
+  }
+  if (dupAttrs.length > 0) {
+    findings.push({ id: "CK-03", sev: "MEDIUM", msg: "Duplicate attributes detected: " + dupAttrs.join(", ") + " (last wins per RFC 6265).", fix: "Remove duplicate attributes to avoid parser ambiguity." });
+  }
+
+  const hasSecure = Object.prototype.hasOwnProperty.call(attrs, "secure");
+  const hasHttpOnly = Object.prototype.hasOwnProperty.call(attrs, "httponly");
+  const hasDomain = Object.prototype.hasOwnProperty.call(attrs, "domain");
+  const pathVal = typeof attrs.path === "string" ? attrs.path : null;
+  const sameSiteRaw = typeof attrs.samesite === "string" ? attrs.samesite : null;
+  const sameSite = sameSiteRaw ? sameSiteRaw.toLowerCase() : null;
+  const hasPartitioned = Object.prototype.hasOwnProperty.call(attrs, "partitioned");
+
+  // Prefix checks (RFC 6265bis)
+  if (name.startsWith("__Host-")) {
+    if (!hasSecure || !httpsOrigin) {
+      findings.push({ id: "CK-04", sev: "CRITICAL", msg: "__Host- prefix requires the Secure attribute and an HTTPS origin; browsers will REJECT this cookie.", fix: "Add `Secure` and deliver over HTTPS." });
+      browserRejected = true;
+    }
+    if (hasDomain) {
+      findings.push({ id: "CK-05", sev: "CRITICAL", msg: "__Host- prefix forbids the Domain attribute; browsers will REJECT this cookie.", fix: "Remove the `Domain` attribute so the cookie is host-only." });
+      browserRejected = true;
+    }
+    if (pathVal !== "/") {
+      const shownPath = (pathVal !== null && pathVal !== "") ? pathVal : "unset";
+      findings.push({ id: "CK-06", sev: "CRITICAL", msg: "__Host- prefix requires `Path=/` (found " + shownPath + "); browsers will REJECT this cookie.", fix: "Set `Path=/`." });
+      browserRejected = true;
+    }
+  } else if (name.startsWith("__Secure-")) {
+    if (!hasSecure || !httpsOrigin) {
+      findings.push({ id: "CK-07", sev: "CRITICAL", msg: "__Secure- prefix requires the Secure attribute and an HTTPS origin; browsers will REJECT this cookie.", fix: "Add `Secure` and serve over HTTPS." });
+      browserRejected = true;
+    }
+  }
+
+  // SameSite checks
+  if (sameSite && !["strict", "lax", "none"].includes(sameSite)) {
+    findings.push({ id: "CK-08", sev: "HIGH", msg: "Invalid SameSite value '" + sameSiteRaw + "' (expected Strict, Lax, or None).", fix: "Set `SameSite=Lax` or `SameSite=Strict`." });
+  }
+  if (sameSite === "none" && !hasSecure) {
+    findings.push({ id: "CK-09", sev: "CRITICAL", msg: "SameSite=None without Secure is REJECTED by modern browsers (Chrome/Firefox/Safari).", fix: "Add `Secure` or switch to `SameSite=Lax`." });
+    browserRejected = true;
+  }
+  if (!sameSite) {
+    findings.push({ id: "CK-10", sev: "MEDIUM", msg: "SameSite attribute omitted (browsers default to Lax, but explicit SameSite avoids cross-browser drift).", fix: "Explicitly set `SameSite=Lax` or `SameSite=Strict`." });
+  }
+
+  // CHIPS Partitioned check
+  if (hasPartitioned && !hasSecure) {
+    findings.push({ id: "CK-11", sev: "CRITICAL", msg: "Partitioned (CHIPS) cookies MUST include the Secure attribute.", fix: "Add `Secure` alongside `Partitioned`." });
+    browserRejected = true;
+  }
+
+  // Auth/Session heuristic checks
+  const isSensitive = AUTH_NAME_RE.test(name);
+  if (!hasSecure) {
+    findings.push({ id: "CK-12", sev: isSensitive ? "CRITICAL" : "HIGH", msg: "Missing `Secure` attribute; cookie can be transmitted over cleartext HTTP.", fix: "Add `Secure`." });
+  }
+  if (isSensitive && !hasHttpOnly) {
+    findings.push({ id: "CK-13", sev: "HIGH", msg: "Likely session/auth cookie is missing `HttpOnly`, exposing it to `document.cookie` XSS theft.", fix: "Add `HttpOnly`." });
+  }
+  if (hasDomain && isSensitive) {
+    findings.push({ id: "CK-14", sev: "MEDIUM", msg: "Explicit `Domain=" + attrs.domain + "` broadens scope to all subdomains (subdomain takeover/XSS pivot risk).", fix: "Omit `Domain` to keep the cookie host-only (and prefer `__Host-` prefix)." });
+  }
+
+  // Max-Age 400-day cap check
+  if (Object.prototype.hasOwnProperty.call(attrs, "max-age")) {
+    const rawMa = typeof attrs["max-age"] === "string" ? attrs["max-age"].trim() : "";
+    const ma = /^-?\d+$/.test(rawMa) ? Number(rawMa) : NaN;
+    if (!Number.isInteger(ma)) {
+      findings.push({ id: "CK-15", sev: "MEDIUM", msg: "Invalid non-integer Max-Age value: " + (rawMa || "<empty>"), fix: "Use an integer number of seconds for Max-Age." });
+    } else if (ma > MAX_AGE_CAP) {
+      findings.push({ id: "CK-16", sev: "LOW", msg: "Max-Age (" + ma + "s) exceeds the RFC 6265bis 400-day browser cap (34,560,000s) and will be clamped.", fix: "Set Max-Age <= 34560000 (or shorter for session cookies, e.g. 3600-86400)." });
+    }
+  }
+
+  const penalty = findings.reduce((acc, f) => acc + (PENALTY[f.sev] || 5), 0);
+  const score = Math.max(0, 100 - penalty);
+  const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
+
+  // Build recommended hardened header
+  const safeBaseName = (name && TOKEN_RE.test(name)) ? name : "session_id";
+  const cleanName = safeBaseName.startsWith("__Host-") || safeBaseName.startsWith("__Secure-") ? safeBaseName : (isSensitive ? "__Host-" + safeBaseName : safeBaseName);
+  const recParts = [cleanName + "=" + value, "Secure"];
+  if (isSensitive || hasHttpOnly) recParts.push("HttpOnly");
+  recParts.push("Path=/");
+  const recSameSite = sameSite === "none" ? "None" : (sameSite === "strict" || isSensitive ? "Strict" : "Lax");
+  recParts.push("SameSite=" + recSameSite);
+  if (hasPartitioned) recParts.push("Partitioned");
+  if (Object.prototype.hasOwnProperty.call(attrs, "max-age")) {
+    const ma = Number(attrs["max-age"]);
+    if (Number.isInteger(ma) && ma > 0) recParts.push("Max-Age=" + Math.min(ma, MAX_AGE_CAP));
+  }
+  const recommended = "Set-Cookie: " + recParts.join("; ");
+
+  return { parsed, findings, score, grade, browserRejected, recommended };
+}
+
+function renderAudit() {
+  const raw = document.getElementById("headerInput").value;
+  const httpsOrigin = document.getElementById("httpsOrigin").checked;
+  const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const reports = lines.map(parseSetCookie).filter(Boolean).map(p => auditCookie(p, httpsOrigin));
+
+  const avgScore = reports.length ? Math.round(reports.reduce((a, r) => a + r.score, 0) / reports.length) : 0;
+  const totalFindings = reports.reduce((a, r) => a + r.findings.length, 0);
+  const rejectedCount = reports.filter(r => r.browserRejected).length;
+
+  document.getElementById("summaryGrid").innerHTML =
+    `<div class="metric"><div class="label">Cookies Parsed</div><div class="val">${reports.length}</div></div>` +
+    `<div class="metric"><div class="label">Average Score</div><div class="val">${avgScore}/100</div></div>` +
+    `<div class="metric"><div class="label">Total Findings</div><div class="val">${totalFindings}</div></div>` +
+    `<div class="metric"><div class="label">Browser Rejected</div><div class="val" style="color:${rejectedCount ? "var(--crit)" : "var(--ok)"}">${rejectedCount}</div></div>`;
+
+  const container = document.getElementById("resultsContainer");
+  if (!reports.length) {
+    container.innerHTML = "<p>Enter at least one <code>Set-Cookie:</code> header above.</p>";
+    return;
+  }
+
+  container.innerHTML = reports.map(r => {
+    const attrRows = Object.entries(r.parsed.attrs).map(([k, v]) =>
+      `<tr><td><code>${escHtml(k)}</code></td><td><code>${escHtml(v === true ? "(flag)" : v)}</code></td></tr>`
+    ).join("") || `<tr><td colspan="2">No attributes set</td></tr>`;
+
+    const findingHtml = r.findings.length ? r.findings.map(f =>
+      `<div class="finding f-${escHtml(f.sev)}"><span class="badge b-${escHtml(f.sev)}">${escHtml(f.sev)}</span> <strong>${escHtml(f.id)}</strong>: ${escHtml(f.msg)}<br><small>Fix: ${escHtml(f.fix)}</small></div>`
+    ).join("") : `<div class="finding"><span class="badge b-OK">PASS</span> No RFC 6265bis security issues detected.</div>`;
+
+    const statusBadge = r.browserRejected
+      ? `<span class="badge b-CRITICAL">REJECTED BY BROWSER</span>`
+      : `<span class="badge b-OK">ACCEPTED</span>`;
+
+    return `<div class="cookie-block">
+      <div class="cookie-head">
+        <span class="cookie-name">${escHtml(r.parsed.name || "(empty)")}</span>
+        <div>${statusBadge} <span class="badge b-${r.grade === "A" ? "OK" : r.grade === "F" ? "CRITICAL" : "MEDIUM"}">Score ${r.score}/100 (${r.grade})</span></div>
+      </div>
+      <table><thead><tr><th>Attribute</th><th>Value</th></tr></thead><tbody>${attrRows}</tbody></table>
+      ${findingHtml}
+      <div class="hardened-box"><strong>Recommended Hardened Header:</strong><br>${escHtml(r.recommended)}</div>
+    </div>`;
+  }).join("");
+}
+
+if (typeof document !== "undefined") {
+  document.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.getElementById("headerInput").value = PRESETS[btn.dataset.preset];
+      renderAudit();
+    });
+  });
+  document.getElementById("btnAudit").addEventListener("click", renderAudit);
+  document.getElementById("httpsOrigin").addEventListener("change", renderAudit);
+  document.getElementById("headerInput").value = PRESETS.broken_host;
+  renderAudit();
+}
+if (typeof module !== "undefined") {
+  module.exports = { parseSetCookie, auditCookie, escHtml, PRESETS };
+}
+</script>
+</body>
+</html>
