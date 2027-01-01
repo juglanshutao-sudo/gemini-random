@@ -30,9 +30,9 @@
 <header>
   <h1>Gemini Random 自主研发实验室 · 统一作品入口</h1>
   <div class="stats">
-    <span>收录项目：720</span>
-    <span>探索研发：172</span>
-    <span>真实需求：215</span>
+    <span>收录项目：736</span>
+    <span>探索研发：176</span>
+    <span>真实需求：220</span>
   </div>
 </header>
 <main>
@@ -7954,6 +7954,182 @@
       <div class="links">
         <a href="../../projects/scapegoat-tree-balanced-bst-engine--g45f--p16/README.md">项目说明</a>
         <a href="../../projects/scapegoat-tree-balanced-bst-engine--g45f--p16/src/engine.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g46a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P01 · 模逆与蒙哥马利批量求逆及 CRT 扩展性基准台 (Ext-GCD vs Binary Ext-GCD vs Fermat vs Montgomery Batch)</h2>
+      <p class="desc">在纯 Python 单线程 `time.process_time()`（关闭 GC）计时下，系统评测 64–2048 位素数模数下扩展欧几里得、二进制扩展 GCD、费马小定理幂模、内置 `pow(a,-1,p)`、蒙哥马利批量求逆（k=64）以及 2–16 个 64 位素数模数增量 CRT 重构的 CPU 中位数耗时与 IQR。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 补全 `crt_combine` 全模数合法性校验与 `modinv_fermat_prime` Miller-Rabin 素性检查（R1 P0/P1），补齐第 3 面板增量 CRT 重构基准并统一批量求逆输出列表构造以消除测量不对称（R2 P0/P1），提高 `min_loops=3` 并禁用计时区间 GC（R2/R3）。2048 位实测：Montgomery Batch (k=64) 均摊 28.262 µs/inv（IQR 0.046），较 C 内置 `pow(a,-1,p)`（221.916 µs/inv）快 7.85×，较纯 Python Extended GCD（334.946 µs/inv）快 11.85×；16 个 64 位素数（1024-bit 乘积）增量 CRT 仅 46.125 µs。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 发现 crt_combine 未校验 moduli[0] 且 modinv_fermat_prime 未检查素性；R2 指出标题含 CRT 但未评测 crt_combine 且批量循环存在测量不对称；R3 指出高耗时点 loops=1 与非 raw 字符串。V2 全部修复并通过 4/4 单测与三面板 PNG 视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/modinv-crt-scaling-lab--g46a--p01/README.md">项目说明</a>
+        <a href="../../projects/modinv-crt-scaling-lab--g46a--p01/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g46a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P02 · 标量求根算法收敛与重根退化基准台 (Bisection vs Secant vs Newton-Raphson vs Brent-Dekker)</h2>
+      <p class="desc">在严格域容差 `xtol`（`ftol=0.0`）与关闭 GC 的 CPU 计时下，横评二分法、割线法、牛顿-拉夫逊法与 Brent-Dekker 混合法在光滑三次方程、指数超越方程及三重根 $(x-1.25)^3=0$ 上从 $10^{-3}$ 到 $10^{-13}$ 的耗时、迭代次数、`nfev` 与真实根误差。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 根治 V1 以 `|f(x)| &lt;= tol` 提前退出导致三重根真实根误差达 3e-5 的 P0 缺陷（R1/R2/R3），改为独立 `xtol`/`ftol` 并用无下溢符号判定 `_same_sign`、有限值检查与割线零斜率异常保护，同时记录 `nfev`/`ndev`/`abs_err` 并为 Y 轴添加显式数字刻度 `[0.5, 1, 2, 5, 10, 20]`。严格 `xtol=1e-13` 实测：光滑三次方程牛顿法仅 1.182 µs（6 iter, err=0），三重根下二分法稳定 7.142 µs（45 iter, err=2.84e-14），而牛顿退化至线性 14.054 µs（74 iter），割线 18.588 µs（104 iter），Brent-Dekker 37.051 µs（90 iter）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1/R2/R3 一致指出残差早停在三重根上造成 ~8 个数量级精度失真；R1 还发现 NaN/下溢/零斜率缺陷；R3 指出对数 Y 轴仅显示单一 10^0 刻度。V2 全部修复并通过 4/4 单测与 PNG 视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/root-finding-scalar-scaling-lab--g46a--p02/README.md">项目说明</a>
+        <a href="../../projects/root-finding-scalar-scaling-lab--g46a--p02/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g46a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P03 · 完全背包最小硬币找零多范式求解基准台 (Bottom-Up DP vs Top-Down Memo vs BFS vs Branch-and-Bound)</h2>
+      <p class="desc">对比自底向上一维 DP、显式栈去重记忆化搜索、无权最短路 BFS 与降序分支定界（含 GCD 不可达剪枝）在标准美元币制、非规范稠密币制与大间距素数币制（$A=100..4000$）上的 CPU 耗时缩放规律。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 严格拒绝非正数/布尔面额输入，为迭代 Top-Down Memo 增加 `scheduled` 位图去重以消除 $O(A\cdot|C|)$ 栈膨胀，为 Branch-and-Bound 增加 `amount % gcd(*coins) != 0` 快速不可达剪枝（R1 P2），并在基准图中补充 `A mod 139` 锯齿剪枝深度注释与结果一致性门禁（R2/R3）。$A=4000$ 实测：分支定界在三类币制下均仅 0.0054–0.0161 ms，较自底向上 1D DP（0.723–0.962 ms）快 45×–144×，BFS 0.826–1.005 ms，Top-Down Memo 2.088–2.435 ms。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 发现非正币值被静默忽略、Top-Down 栈重复压入及 B&amp;B 缺少 GCD 不可达预检；R2/R3 指出需增加一致性校验、GC 禁用与素数币制锯齿说明。V2 全部修复并通过 3/3 单测与 PNG 视觉复验。</p>
+      <div class="links">
+        <a href="../../projects/coin-change-dp-scaling-lab--g46a--p03/README.md">项目说明</a>
+        <a href="../../projects/coin-change-dp-scaling-lab--g46a--p03/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="F">
+      <div class="meta"><span class="badge cat">20270101-g46a · F</span><span class="badge exp">探索研发</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P04 · 矩阵行列式浮点分解与无分数精确整数算法基准台 (LU Pivot vs Bareiss Exact vs QR Householder vs Cholesky)</h2>
+      <p class="desc">在 $n=8..64$ 对称正定（严格对角占优）与一般稠密整数矩阵上，实测部分主元 LU、Bareiss 无分数精确整数消元、Householder QR 与 Cholesky 分解的 CPU 耗时与相对精确解误差。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修复 `det_cholesky_spd` 未验证对称性导致非对称矩阵静默输出错误行列式的 P0 漏洞（R1），修复 `det_bareiss_exact` 静默截断浮点数与 `det_qr_householder` 极端尺度溢出（改用 `math.hypot`）（R1 P2），并在基准数据中逐点记录 `exact_det_bits` 与各浮点方法相对 Bareiss 的 `rel_err`（R2 P0）；同时通过真实视觉复验捕获并修复 X 轴 `\times` 转义缺损。$n=64$ SPD（436-bit 精确值）实测：Cholesky 2.189 ms（`rel_err=1.88e-16`），LU 2.544 ms（`9.40e-16`），QR 7.471 ms（`1.07e-14`），Bareiss 16.942 ms（`0.00` 零误差）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R1 捕获 Cholesky 缺对称性校验（P0）、Bareiss 截断浮点与 QR 范数溢出；R2 指出需记录相对误差与精确位宽并提高 min_loops；V2 视觉复验还捕获并修复了 X 轴 LaTeX 转义问题。4/4 单测通过。</p>
+      <div class="links">
+        <a href="../../projects/matrix-det-lu-scaling-lab--g46a--p04/README.md">项目说明</a>
+        <a href="../../projects/matrix-det-lu-scaling-lab--g46a--p04/src/benchmark.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P05 · Collabora Online CODE 离线安全加固审计器 (CVE-2026-110447 CISA KEV)</h2>
+      <p class="desc">面向自托管 Nextcloud/Collabora Online Built-in CODE Server 的零依赖离线配置审计工具，覆盖 CISA KEV CVE-2026-110447（&lt; 26.4.303 OS 命令注入）、9980 WOPI 端口公网暴露、SSL 终止缺失、弱管理口令与特权容器检测，输出 Text/JSON/SARIF 2.1.0。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 采纳 R4 全部整改：修正 SARIF `tool.driver.name` 为 `collabora-code-auditor`（P0），改为按匹配服务独立评估环境变量以杜绝跨服务覆盖绕过（P0），先剥离列表项行尾 `#` 注释再切分键值（P0），修复长语法 IPv6 `host_ip: &quot;::1&quot;` 误报与 `codercom/code-server` 误匹配（P0），并改用 `parse_port_target` 精确匹配容器端口 9980（P1）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 CLI/SARIF 工具名硬编码、全局 env_map 跨服务覆盖、引号环境变量行尾注释丢失、长语法 IPv6 ::1 误报、code-server 子串误报及端口子串误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=5, hardened=0）。</p>
+      <div class="links">
+        <a href="../../projects/collabora-code-hardening-auditor--g46a--p05/README.md">项目说明</a>
+        <a href="../../projects/collabora-code-hardening-auditor--g46a--p05/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P06 · Casdoor IAM 离线安全加固审计器 (CVE-2026-52352)</h2>
+      <p class="desc">面向 Casdoor 开源身份认证系统的离线配置审计工具，覆盖 CVE-2026-52352（&lt; v3.128.0）、`app.conf` 中 `runmode=dev` 调试模式、弱 `verificationSalt` 与 MySQL/PostgreSQL 端口公网暴露，支持 SARIF 2.1.0 CI 集成。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修正 SARIF 工具标识为 `casdoor-auditor`（P0），将 `app.conf` 切换至 `parse_ini_sections` 并支持 `;` 行尾注释剥离（P1），按 Casdoor 服务作用域独立合并配置防止旁路服务 `runmode=prod` 覆盖（P0），并采用精确目标端口解析避免 `33060` 误报。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 tool.driver.name 硬编码、app.conf 分号注释绕过、跨服务 runmode 覆盖与 33060 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=4, hardened=0）。</p>
+      <div class="links">
+        <a href="../../projects/casdoor-hardening-auditor--g46a--p06/README.md">项目说明</a>
+        <a href="../../projects/casdoor-hardening-auditor--g46a--p06/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P07 · Teleport 离线安全加固审计器 (CVE-2026-150024 &amp; CVE-2026-150025)</h2>
+      <p class="desc">面向 Gravitational Teleport 部署的离线安全审计器，检测 CVE-2026-150024（17.5.0–19.0.2 硬件密钥代理 `$TMPDIR` 劫持）、CVE-2026-150025（Proxy 桌面 DoS）、共享 `/tmp` 环境变量与 Auth 3025 端口公网暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修正 SARIF 标识为 `teleport-auditor`（P0），采用 `posixpath.normpath` 规范化 `TMPDIR` 阻断 `/tmp/` 与 `/tmp/teleport/` 子目录绕过（P1），按服务作用域隔离环境变量杜绝 sidecar 覆盖绕过（P0），精确匹配容器端口 3025 并正确拦截预发布版本 `19.0.3-rc1`。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现跨服务 TMPDIR 覆盖绕过、/tmp/ 尾斜杠与子目录绕过、tool.driver.name 硬编码与 30250 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=4, hardened=0）。</p>
+      <div class="links">
+        <a href="../../projects/teleport-hardening-auditor--g46a--p07/README.md">项目说明</a>
+        <a href="../../projects/teleport-hardening-auditor--g46a--p07/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P08 · FleetDM 离线安全加固审计器 (CVE-2026-130762)</h2>
+      <p class="desc">面向 FleetDM（osquery 终端管理平台）的离线安全配置审计器，检测 CVE-2026-130762（&lt; 4.92.0）、弱 `FLEET_AUTH_JWT_KEY`、`FLEET_SERVER_TLS` 关闭及 MySQL/Redis 后端端口公网暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修正 SARIF 标识为 `fleetdm-auditor`（P0），补全 `FLEET_SERVER_TLS=off` 识别并放宽服务识别支持 `fleet-server` 命名（P1），按服务作用域隔离环境变量（P0），并采用精确目标端口解析避免 `63790`/`33060` 误报。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 tool.driver.name 硬编码、FLEET_SERVER_TLS=off 绕过、fleet-server 漏检与 63790 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=4, hardened=0）。</p>
+      <div class="links">
+        <a href="../../projects/fleetdm-hardening-auditor--g46a--p08/README.md">项目说明</a>
+        <a href="../../projects/fleetdm-hardening-auditor--g46a--p08/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge dem">真实需求</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P09 · Proxmox VE 离线安全加固审计器 (CVE-2026-157312 / 137688 / 158251)</h2>
+      <p class="desc">面向 Proxmox VE 虚拟化宿主机 `pveversion -v` 导出文本与管理代理 Compose 的离线安全审计工具，覆盖 CVSS 9.9 CVE-2026-157312（spiceterm/vncterm 宿主机 root RCE）、CVE-2026-137688（pve-qemu-kvm &lt; 11.1.3-5）、CVSS 9.1 CVE-2026-158251（libpve-network-perl &lt; 1.1.2）、EOL VE 8 与 8006/3128 端口公网暴露。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 修正 SARIF 标识为 `proxmox-ve-auditor`（P0），实现完整 Debian 版本解析（支持 `epoch:` 与 `~` 预发布/backport 排序如 `3.4.3~bpo12+1 &lt; 3.4.3` 且 `1:10.9.9-9 &gt; 0:11.1.3-5`）（P1），放宽 `pveversion` 文件名发现并精确匹配 8006/3128 目标端口。</p>
+      <p class="rev"><strong>评审与验证：</strong>R4 发现 tool.driver.name 硬编码、Debian epoch 与 ~bpo 排序缺失、pveversion-output.txt 文件名漏检及 80060 端口误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=7, hardened=0）。</p>
+      <div class="links">
+        <a href="../../projects/proxmox-ve-hardening-auditor--g46a--p09/README.md">项目说明</a>
+        <a href="../../projects/proxmox-ve-hardening-auditor--g46a--p09/src/cli.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="A">
+      <div class="meta"><span class="badge cat">20270101-g46a · A</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P10 · 内摆线与渐屈线解析几何交互工作室 (Deltoid / Astroid / Rational p/q)</h2>
+      <p class="desc">解析计算任意有理比 $k=p/q$ 内摆线（三尖瓣线、星形线、Tusi 偶线等）的精确弧长、简单闭曲线面积与缩放渐屈线（Evolute），并提供自适应缩放与 HiDPI Canvas 交互工作室。</p>
+      <p class="mech"><strong>核心机制：</strong>Python 核心精确验证闭合弧长 $8r(p_r-q_r)$ 与简单面积 $\pi(R-r)(R-2r)$ 并与数值折线积分核对；V2 采纳 R5 建议移除硬编码 0.55 渐屈线缩放，改为依据 $k/(k-2)$ 自动适配画布视野、显式标注 $k\le 2$ 退化渐屈线并支持 `devicePixelRatio` HiDPI 渲染。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 指出硬编码 0.55 渐屈线缩放导致脱节与裁切、k&lt;=2 无提示、缺 HiDPI 适配及非简单曲线测试不足。V2 全部修复并通过 3/3 单测与 `node --check`。</p>
+      <div class="links">
+        <a href="../../projects/hypocycloid-evolute-studio--g46a--p10/README.md">项目说明</a>
+        <a href="../../projects/hypocycloid-evolute-studio--g46a--p10/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20270101-g46a · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P11 · 64 位位棋盘黑白棋与机动性-角点 Alpha-Beta 工作室</h2>
+      <p class="desc">基于 64 位位棋盘（8 方向位掩码并行移位）实现的黑白棋引擎与交互工作室，结合角点权重、行动力差值与终局精确判胜的 Alpha-Beta 搜索。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 采纳 R5 整改：将终局胜负分提升至 `±10000 + diff` 消除与非终局启发式（最高 106）的重叠（P1），在 `best_move` 根节点维护 `alpha` 剪枝窗口并校验位棋盘重叠/越界（P1）；前端升级为真正 3-ply Alpha-Beta AI、增加终局胜负横幅与 HiDPI Canvas 适配（P2）。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现终局分与启发式分值重叠、根节点未收窄 alpha、前端 AI 仅 1-ply 贪心及缺终局提示。V2 全部修复并通过 2/2 单测与 `node --check`。</p>
+      <div class="links">
+        <a href="../../projects/othello-reversi-bitboard-studio--g46a--p11/README.md">项目说明</a>
+        <a href="../../projects/othello-reversi-bitboard-studio--g46a--p11/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="B">
+      <div class="meta"><span class="badge cat">20270101-g46a · B</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P12 · 15 数码可解性奇偶校验与可采纳线性冲突 IDA* 工作室</h2>
+      <p class="desc">实现 15 数码置换逆序奇偶可解性校验、Hansson-Mayer-Yung 可采纳曼哈顿+线性冲突启发式与 IDA* 最优求解器，配套防回退洗牌与实时启发式 HUD 的 Canvas 交互界面。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 根治 R5 发现的两大 P0 缺陷：将过度计数的两两逆序线性冲突重写为标准可采纳最小移除图算法（`[4,3,2,1]` 精确返回 14 而非 20），并在 `web/app.js` 点击处理中增加 `0..3` 边界护栏防止 `board[-1]` 写入 `undefined`；同时将 `bound &lt; 80` 修正为 `bound &lt;= 80` 覆盖 15 数码上帝之数 80、`validate_board` 拒绝布尔值、前端同步展示线性冲突并禁止洗牌即时回退。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 捕获线性冲突不可采纳（P0）与前端点击越界破坏棋盘（P0），以及 bound&lt;80 漏掉 80 步解和布尔值绕过校验（P1）。V2 全部修复并通过 2/2 单测与 `node --check`。</p>
+      <div class="links">
+        <a href="../../projects/fifteen-puzzle-idastar-studio--g46a--p12/README.md">项目说明</a>
+        <a href="../../projects/fifteen-puzzle-idastar-studio--g46a--p12/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="D">
+      <div class="meta"><span class="badge cat">20270101-g46a · D</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P13 · 乌拉姆素数螺旋与萨克斯阿基米德螺旋及欧拉多项式工作室</h2>
+      <p class="desc">在统一 Canvas 工作室中对比 Ulam 正方形素数螺旋与 Sacks 阿基米德螺旋（$r=\sqrt{n},\theta=2\pi\sqrt{n}$），高亮欧拉素数多项式 $n^2+n+41$ 连续 40 项素数轨迹，并配套 $O(1)$ 精确整数坐标核心。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 采纳 R5 P1 建议，将 `ulam_coord` 的浮点 `math.sqrt` 替换为精确整数 `k = (math.isqrt(n - 1) + 1) // 2`，消除 $n \ge 2^{53}$ 附近的奇数平方舍入错位；前端补充 HiDPI 缩放，单测新增 $2^{53}$ 超大整数坐标与 Sacks 坐标回归验证。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 ulam_coord 在 2^53 附近存在 float64 精度丢失及前端缺 HiDPI 缩放。V2 改用 math.isqrt 精确整数公式并补齐 HiDPI 与大整数单测（2/2 通过，`node --check` 通过）。</p>
+      <div class="links">
+        <a href="../../projects/ulam-sacks-prime-spiral-studio--g46a--p13/README.md">项目说明</a>
+        <a href="../../projects/ulam-sacks-prime-spiral-studio--g46a--p13/web/index.html">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="E">
+      <div class="meta"><span class="badge cat">20270101-g46a · E</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P14 · 零依赖 POSIX UUencode、XXencode 与 Usenet yEnc (CRC32) 编解码引擎</h2>
+      <p class="desc">纯 Python 零依赖实现历史经典二进制文本传输编码三件套：POSIX UUencode、EBCDIC 安全 XXencode 与高密度 Usenet yEnc（含 NUL/CR/LF/=/行首点号转义与 CRC32 校验）。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 采纳 R5 P1 整改：为 `uu_decode`/`xx_decode` 增加单行长度 `&lt;= 45`、编码体长度 4 的倍数与截断校验，避免畸形行静默返回空字节；为 `yenc_encode` 拒绝 `line_len &lt; 1`；为 `yenc_decode` 增加 `=ybegin`/`=yend` `size=` 一致性校验与 CRC32 十六进制格式校验。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 uu_decode/xx_decode 静默截断畸形行、yenc_encode 允许 line_len&lt;=0 及 yenc_decode 未校验 size= 与 CRC 格式。V2 全部修复并通过 2/2 全 256 字节与对抗单测。</p>
+      <div class="links">
+        <a href="../../projects/uuencode-xxencode-yenc-codec-engine--g46a--p14/README.md">项目说明</a>
+        <a href="../../projects/uuencode-xxencode-yenc-codec-engine--g46a--p14/src/engine.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g46a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P15 · Frame-of-Reference (FOR) + Delta + ZigZag + 定宽位打包列存整数编解码引擎</h2>
+      <p class="desc">实现列式数据库核心无损整数压缩块格式：Frame-of-Reference (FOR) 基准偏移编码、Delta + ZigZag 差分有符号映射与任意位宽定宽位打包（含 `bit_width=0` 常量块）。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 采纳 R5 P1 整改：在 `pack_fixed_width`/`unpack_fixed_width` 中显式拒绝 `bool` 类型，在 FOR 与 Delta-ZigZag 编码前验证有符号 64 位整数边界（抛出 `ValueError` 而非底层 `struct.error`），并在解码端严格校验块字节长度以拒绝尾部垃圾字节；单测覆盖 64 位极值 `[-(1&lt;&lt;63), (1&lt;&lt;63)-1]`、空块与常量块。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 发现 pack/unpack 接受 bool、超出 int64 抛原始 struct.error 及解码忽略尾部垃圾字节。V2 全部修复并通过 2/2 单测（含 64-bit 极值与压缩率验证）。</p>
+      <div class="links">
+        <a href="../../projects/for-bitpack-integer-codec-engine--g46a--p15/README.md">项目说明</a>
+        <a href="../../projects/for-bitpack-integer-codec-engine--g46a--p15/src/engine.py">运行入口</a>
+      </div>
+    </article>
+    <article class="card" data-cat="G">
+      <div class="meta"><span class="badge cat">20270101-g46a · G</span><span class="badge st">V3 · completed_local_pending_remote_push</span></div>
+      <h2>P16 · Atkinson-Sack-Santoro-Strothotte 双端优先队列 Min-Max Heap 引擎</h2>
+      <p class="desc">基于 1986 年 Atkinson 等人经典论文实现的原地 $O(n)$ 建堆、$O(1)$ 查极值、$O(\log n)$ 双端弹出（`pop_min`/`pop_max`）Min-Max Heap 双端优先队列，内置 `-O` 安全不变式验证器。</p>
+      <p class="mech"><strong>核心机制：</strong>V2 经 R5 全面审计确认核心算法零缺陷（含重复键、`size=1/2/3` 边界与 `python3 -O` 下显式 `ValueError` 不变式校验），按 R5 P2 建议补齐 `replace_min`、`replace_max` 与 `__bool__` 便捷接口，并新增全重复元素与小尺寸边界显式回归单测。</p>
+      <p class="rev"><strong>评审与验证：</strong>R5 确认核心算法与 -O 安全验证器零缺陷，建议补齐 replace_min/replace_max/__bool__ 与显式小尺寸/重复键测试。V2 全部补齐并在常规与 `python3 -O` 模式下 2/2 通过。</p>
+      <div class="links">
+        <a href="../../projects/minmax-heap-depq-engine--g46a--p16/README.md">项目说明</a>
+        <a href="../../projects/minmax-heap-depq-engine--g46a--p16/src/engine.py">运行入口</a>
       </div>
     </article></main>
 </body>
