@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Guilloché Epitrochoid Rosette 扭索外摆线玫瑰交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Guilloché Epitrochoid Rosette 扭索外摆线玫瑰交互工作室</h1>
+<div class="sub">参数方程：x(t)=(R+r)cos t − d·cos((R+r)t/r), y(t)=(R+r)sin t − d·sin((R+r)t/r)（R/r 为正整数瓣数 m）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(5,1,1.4)">5 瓣古典扭索</button>
+      <button onclick="setPreset(8,1,1.8)">8 瓣钞票花纹</button>
+      <button onclick="setPreset(12,1,0.9)">12 瓣精细玫瑰</button>
+    </div>
+    <div><label>定圆半径 R (整数瓣数 m=R/r) <span id="vR">5</span></label><input id="sR" type="range" min="2" max="16" step="1" value="5"></div>
+    <div><label>动圆半径 r <span id="vr">1.0</span></label><input id="sr" type="range" min="1" max="1" step="1" value="1"></div>
+    <div><label>笔尖偏心距 d <span id="vd">1.40</span></label><input id="sd" type="range" min="0.2" max="2.5" step="0.05" value="1.4"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function epitrochoid(t, R, r, d) {
+  const s = R + r, k = s / r;
+  return {
+    x: s * Math.cos(t) - d * Math.cos(k * t),
+    y: s * Math.sin(t) - d * Math.sin(k * t),
+    dx: -s * Math.sin(t) + k * d * Math.sin(k * t),
+    dy: s * Math.cos(t) - k * d * Math.cos(k * t),
+  };
+}
+
+// Closed-form signed Green's area for integer m = R/r over t in [0, 2*pi]:
+// (1/2) * int_0^{2pi} (x*dy - y*dx) dt = pi * ((R+r)^2 + ((R+r)/r)*d^2)
+function exactSignedArea(R, r, d) {
+  const s = R + r, k = s / r;
+  return Math.PI * (s * s + k * d * d);
+}
+
+function numericGreenAreaAndArc(R, r, d, N = 2400) {
+  const dt = (2 * Math.PI) / N;
+  let areaSum = 0, arcSum = 0;
+  for (let i = 0; i < N; i++) {
+    const t = i * dt;
+    const p = epitrochoid(t, R, r, d);
+    areaSum += 0.5 * (p.x * p.dy - p.y * p.dx) * dt;
+    arcSum += Math.hypot(p.dx, p.dy) * dt;
+  }
+  return { area: areaSum, arc: arcSum };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sR = document.getElementById('sR'), sr = document.getElementById('sr'), sd = document.getElementById('sd');
+const vR = document.getElementById('vR'), vr = document.getElementById('vr'), vd = document.getElementById('vd'), met = document.getElementById('met');
+
+function setPreset(R, r, d) { sR.value = R; sr.value = r; sd.value = d; draw(); }
+
+function draw() {
+  const R = parseFloat(sR.value), r = parseFloat(sr.value), d = parseFloat(sd.value);
+  vR.textContent = R.toFixed(0); vr.textContent = r.toFixed(1); vd.textContent = d.toFixed(2);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  const maxRad = R + r + d;
+  const sc = Math.min(W, H) * 0.43 / maxRad;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+
+  // Subtle multi-phase guilloche bands
+  const phases = [0, 0.08, 0.16];
+  const cols = ['#a78bfa', '#38bdf8', '#34d399'];
+  phases.forEach((ph, idx) => {
+    ctx.strokeStyle = cols[idx]; ctx.lineWidth = idx === 0 ? 1.8 : 0.9;
+    ctx.beginPath();
+    const M = 1800;
+    for (let i = 0; i <= M; i++) {
+      const t = (i / M) * 2 * Math.PI;
+      const p = epitrochoid(t + ph, R, r, d);
+      const [px, py] = toPx(p.x, p.y);
+      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  });
+
+  const aEx = exactSignedArea(R, r, d);
+  const num = numericGreenAreaAndArc(R, r, d, 2400);
+  const relErr = Math.abs(num.area - aEx) / aEx;
+  met.textContent =
+    `花瓣数 m = R/r = ${(R / r).toFixed(0)}
+` +
+    `解析格林有向面积: ${aEx.toFixed(6)}
+` +
+    `数值周期梯形面积: ${num.area.toFixed(6)}
+` +
+    `面积相对误差: ${relErr.toExponential(2)}
+` +
+    `单周期总弧长 L: ${num.arc.toFixed(4)}`;
+}
+[sR, sr, sd].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

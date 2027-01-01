@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Pedal Curve of an Ellipse 椭圆垂足曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.8rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Pedal Curve of an Ellipse 椭圆垂足曲线交互工作室</h1>
+<div class="sub">给定椭圆 x=a·cos t, y=b·sin t 与垂足点 P₀(p,q)，垂足轨迹 Q(t) 为 P₀ 到切线的垂足；中心垂足面积严格等于 π(a²+b²)/2</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(2.2,1.2,0,0)">中心垂足 (0,0)</button>
+      <button onclick="setPreset(2.2,1.2,1.8439,0)">焦点垂足 (辅助圆)</button>
+      <button onclick="setPreset(2.2,1.2,1.2,0.8)">偏心垂足</button>
+    </div>
+    <div><label>半长轴 a <span id="va">2.20</span></label><input id="sa" type="range" min="1.0" max="2.8" step="0.05" value="2.2"></div>
+    <div><label>半短轴 b <span id="vb">1.20</span></label><input id="sb" type="range" min="0.5" max="2.4" step="0.05" value="1.2"></div>
+    <div><label>垂足点 p <span id="vp">0.00</span></label><input id="sp" type="range" min="-2.2" max="2.2" step="0.05" value="0"></div>
+    <div><label>垂足点 q <span id="vq">0.00</span></label><input id="sq" type="range" min="-1.8" max="1.8" step="0.05" value="0"></div>
+    <div><label>切点参数 t (deg) <span id="vt">40</span></label><input id="st" type="range" min="0" max="360" step="1" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact foot of perpendicular Q(t) from pedal point (p, q) onto ellipse tangent:
+// Tangent line: (cos t / a) x + (sin t / b) y - 1 = 0  <=>  nx*x + ny*y = c0
+function pedalPoint(t, a, b, p, q) {
+  const ct = Math.cos(t), st = Math.sin(t);
+  const nx = ct / a, ny = st / b;
+  const n2 = nx * nx + ny * ny;
+  const lam = (1 - nx * p - ny * q) / n2;
+  const qx = p + lam * nx, qy = q + lam * ny;
+  return { x: qx, y: qy, ex: a * ct, ey: b * st, tx: -a * st, ty: b * ct };
+}
+
+function orthogonalityResidual(t, a, b, p, q) {
+  const pt = pedalPoint(t, a, b, p, q);
+  const dot = (pt.x - p) * pt.tx + (pt.y - q) * pt.ty;
+  const tang = (pt.x * Math.cos(t)) / a + (pt.y * Math.sin(t)) / b - 1;
+  return Math.max(Math.abs(dot), Math.abs(tang));
+}
+
+// Closed-form area of ellipse pedal curve with respect to (p, q):
+// Wait: at focus p=c=sqrt(a^2-b^2), q=0, pedal curve is auxiliary circle x^2+y^2=a^2 of area pi*a^2!
+// Check: (pi/2)*(a^2 + b^2 + (a^2 - b^2)) = pi*a^2! Exact!
+function exactPedalArea(a, b, p, q) {
+  return 0.5 * Math.PI * (a * a + b * b + p * p + q * q);
+}
+
+// Polygonal shoelace area approximation O(1/N^2)
+function numericPedalArea(a, b, p, q, N = 720) {
+  const dt = (2 * Math.PI) / N;
+  let sum = 0;
+  for (let i = 0; i < N; i++) {
+    const t0 = i * dt, t1 = (i + 1) * dt;
+    const p0 = pedalPoint(t0, a, b, p, q);
+    const p1 = pedalPoint(t1, a, b, p, q);
+    sum += 0.5 * (p0.x * p1.y - p1.x * p0.y);
+  }
+  return Math.abs(sum);
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const ids = ['sa','sb','sp','sq','st'].map(id => document.getElementById(id));
+const [sa, sb, sp, sq, st] = ids;
+const va = document.getElementById('va'), vb = document.getElementById('vb'),
+      vp = document.getElementById('vp'), vq = document.getElementById('vq'),
+      vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b, p, q) { sa.value = a; sb.value = b; sp.value = p; sq.value = q; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), b = parseFloat(sb.value), p = parseFloat(sp.value), q = parseFloat(sq.value);
+  const tDeg = parseFloat(st.value), t = tDeg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  vp.textContent = p.toFixed(2); vq.textContent = q.toFixed(2); vt.textContent = tDeg.toFixed(0);
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 78;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Ellipse
+  ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const th = i * Math.PI / 180;
+    const [px, py] = toPx(a * Math.cos(th), b * Math.sin(th));
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Pedal curve
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let maxRes = 0;
+  for (let i = 0; i <= 720; i++) {
+    const th = (i / 720) * 2 * Math.PI;
+    const pt = pedalPoint(th, a, b, p, q);
+    maxRes = Math.max(maxRes, orthogonalityResidual(th, a, b, p, q));
+    const [px, py] = toPx(pt.x, pt.y);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Probe tangent & perpendicular
+  const cur = pedalPoint(t, a, b, p, q);
+  const [ex, ey] = toPx(cur.ex, cur.ey);
+  const [qx, qy] = toPx(cur.x, cur.y);
+  const [px0, py0] = toPx(p, q);
+  ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(qx, qy); ctx.stroke();
+  ctx.strokeStyle = '#f43f5e'; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(qx, qy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const [x, y, col] of [[px0, py0, '#f43f5e'], [ex, ey, '#f59e0b'], [qx, qy, '#22c55e']]) {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 4.8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const aEx = exactPedalArea(a, b, p, q);
+  const aNum = numericPedalArea(a, b, p, q, 720);
+  const relErr = Math.abs(aNum - aEx) / aEx;
+  met.textContent =
+    `Q(t) = (${cur.x.toFixed(4)}, ${cur.y.toFixed(4)})
+` +
+    `最大正交/切线残差: ${maxRes.toExponential(2)}
+` +
+    `Steiner 解析面积: ${aEx.toFixed(6)}
+` +
+    `数值格林面积 (N=720): ${aNum.toFixed(6)}
+` +
+    `面积相对误差: ${relErr.toExponential(2)}`;
+}
+ids.forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

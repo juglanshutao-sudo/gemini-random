@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1376 / 1376，探索 344，真实需求 431）
+## 作品总览（已完成 1392 / 1392，探索 348，真实需求 436）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1387,3 +1387,19 @@
 | P14 | `扎斯拉夫斯基 (Zaslavskii 1978) 二维耗散混沌映射交互实验室` | A (交互几何与数学可视化实验室) | 常规 | V3 | 已完成 | 1 | `zaslavskii-1978-dissipative-chaos-map-lab--gem86i1--p14/` |
 | P15 | `Brent 一维抛物线插值优化 vs 黄金分割、斐波那契与三分搜索 12 种子探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `brent-opt-vs-golden-section-fibonacci-1d-lab--gem86i1--p15/` |
 | P16 | `最小费用最大流 (SPFA vs Johnson 势能 Dijkstra) 双引擎交叉验证库` | E (工程算法内核与交叉验证引擎) | 常规 | V3 | 已完成 | 1 | `min-cost-max-flow-spfa-johnson-engine--gem86i1--p16/` |
+| P01 | `椭圆垂足曲线 (Pedal Curve of Ellipse) 交互几何工作室` | A (交互几何与动力系统可视化实验室) | 常规 | V3 | 已完成 | 1 | `pedal-curve-ellipse-geometry-studio--gem87j2--p01/` |
+| P02 | `玑镂防伪外摆线花环 (Guilloché Epitrochoid Rosette) 交互工作室` | A (交互几何与动力系统可视化实验室) | 常规 | V3 | 已完成 | 1 | `guilloche-epitrochoid-rosette-studio--gem87j2--p02/` |
+| P03 | `波斯尼亚之路 (Bosnian Road 4×4) 蛇形闭环逻辑谜题实验室` | B (组合逻辑谜题与唯一解求解实验室) | 常规 | V3 | 已完成 | 1 | `bosnian-road-4x4-snake-puzzle-lab--gem87j2--p03/` |
+| P04 | `绕行环路 (Detour 4×4) 区域转弯计数逻辑谜题实验室` | B (组合逻辑谜题与唯一解求解实验室) | 常规 | V3 | 已完成 | 1 | `detour-4x4-region-turn-puzzle-lab--gem87j2--p04/` |
+| P05 | `Taiga 自托管敏捷项目管理 `.env` 安全配置审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `taiga-env-agile-sec-auditor--gem87j2--p05/` |
+| P06 | `OpenProject 自托管企业项目管理 `.env` 安全审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `openproject-env-pm-sec-auditor--gem87j2--p06/` |
+| P07 | `PrivateBin 零知识加密粘贴板 `conf.php` (INI) 安全审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `privatebin-ini-paste-sec-auditor--gem87j2--p07/` |
+| P08 | `SD-JWT (RFC 9901) 选择性披露离线解码与哈希核验调试器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `sd-jwt-rfc9901-selective-disclosure-debugger--gem87j2--p08/` |
+| P09 | `四维 Rössler 超混沌系统 (4D Hyperchaos) 交互相空间实验室` | A (交互几何与动力系统可视化实验室) | 常规 | V3 | 已完成 | 1 | `rossler-hyperchaos-4d-lab--gem87j2--p09/` |
+| P10 | `Wakapi 编程统计自托管服务 `config.yml` 安全审计器` | C (真实运维需求与离线安全审计工具) | 需求 | V3 | 已完成 | 1 | `wakapi-yml-codingstats-sec-auditor--gem87j2--p10/` |
+| P11 | `Aberth-Ehrlich 三次收敛 vs Durand-Kerner、Newton 降阶与伴随矩阵 QR 多项式求根探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `aberth-ehrlich-vs-durand-kerner-newton-polyroot-lab--gem87j2--p11/` |
+| P12 | `指数倾斜重要性采样 (Importance Sampling) vs 粗蒙特卡洛、对偶与分层采样稀有事件探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `importance-sampling-vs-mc-stratified-antithetic-rare-event-lab--gem87j2--p12/` |
+| P13 | `3-Opt vs 2-Opt、Or-Opt 与最近邻 TSP 局部搜索质量-延迟权衡探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `3opt-vs-2opt-oropt-nearest-neighbor-tsp-lab--gem87j2--p13/` |
+| P14 | `受击转子与 Chirikov 标准映射 (Standard Map) KAM 环面破裂实验室` | A (交互几何与动力系统可视化实验室) | 常规 | V3 | 已完成 | 1 | `kicked-rotor-chirikov-standard-map-lab--gem87j2--p14/` |
+| P15 | `tANS (有限状态熵 FSE) vs 规范霍夫曼、RLE 与原始定长编码 12 种子压缩探索实验室` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `tans-fse-vs-huffman-rle-raw-entropy-lab--gem87j2--p15/` |
+| P16 | `顺序统计树堆 (Order-Statistic Treap) 动态秩与第 k 小引擎` | E (经典数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `order-statistic-treap-rank-engine--gem87j2--p16/` |

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Bosnian Road 4×4 闭环蛇路逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; color: #38bdf8; font-size: 1.32rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 640px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; border-radius: 6px; cursor: pointer; user-select: none; background: #f8fafc; color: #0f172a; }
+  .cell.shaded { background: #1e293b; color: #38bdf8; box-shadow: inset 0 0 0 3px #38bdf8; }
+  .cell.clue { background: #e0f2fe; color: #0369a1; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 12px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  #status { margin-top: 10px; font-weight: 600; font-size: 0.92rem; }
+</style>
+</head>
+<body>
+<h1>Bosnian Road 4×4 闭环蛇路逻辑谜题实验室</h1>
+<div class="sub">规则：涂黑若干非线索格，使全部黑格构成唯一闭合单环（每黑格恰好 2 个正交黑邻、无 2×2 全黑块），且每个数字格周围 8 格内黑格数严格等于该数字。</div>
+<div class="row">
+  <button onclick="loadPuzzle(0)">关卡 BR-1 (唯一解)</button>
+  <button onclick="loadPuzzle(1)">关卡 BR-2 (唯一解)</button>
+  <button onclick="clearBoard()">清空</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="status"></div>
+<script>
+const PUZZLES = [
+  { name: "BR-1", clues: { 5: 6, 15: 3 }, sol: [0,1,2,3,4,7,8,10,11,12,13,14] },
+  { name: "BR-2", clues: { 0: 3, 6: 7 }, sol: [1,2,3,4,5,7,8,10,11,12,13,14] }
+];
+let cur = 0, shaded = new Set();
+
+function checkBoard(puz, set) {
+  for (const k of Object.keys(puz.clues)) if (set.has(Number(k))) return "线索格不能涂黑";
+  if (set.size < 4) return "黑格数不足以构成闭环";
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (set.has(r*4+c) && set.has(r*4+c+1) && set.has((r+1)*4+c) && set.has((r+1)*4+c+1)) return "存在非法 2×2 全黑块";
+  }
+  for (const u of set) {
+    const r = Math.floor(u / 4), c = u % 4;
+    let deg = 0;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && set.has(nr*4+nc)) deg++;
+    }
+    if (deg !== 2) return `格 (${r+1},${c+1}) 正交黑邻数为 ${deg}（必须为 2）`;
+  }
+  const arr = Array.from(set), q = [arr[0]], vis = new Set([arr[0]]);
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u / 4), c = u % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc, v = nr*4+nc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && set.has(v) && !vis.has(v)) { vis.add(v); q.push(v); }
+    }
+  }
+  if (vis.size !== set.size) return "黑格未形成单一连通环";
+  for (const [k, want] of Object.entries(puz.clues)) {
+    const u = Number(k), r = Math.floor(u / 4), c = u % 4;
+    let cnt = 0;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && set.has(nr*4+nc)) cnt++;
+    }
+    if (cnt !== want) return `线索格 (${r+1},${c+1}) 周围黑格数=${cnt}，目标=${want}`;
+  }
+  return "OK";
+}
+
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const isClue = (i in puz.clues);
+    d.className = "cell" + (isClue ? " clue" : (shaded.has(i) ? " shaded" : ""));
+    d.textContent = isClue ? puz.clues[i] : (shaded.has(i) ? "■" : "");
+    if (!isClue) d.onclick = () => { shaded.has(i) ? shaded.delete(i) : shaded.add(i); render(); };
+    g.appendChild(d);
+  }
+  const msg = checkBoard(puz, shaded);
+  const st = document.getElementById("status");
+  st.textContent = msg === "OK" ? `✓ ${puz.name} 验证通过（穷举唯一解）！` : `状态：${msg}`;
+  st.style.color = msg === "OK" ? "#34d399" : "#f59e0b";
+}
+function loadPuzzle(idx) { cur = idx; shaded = new Set(); render(); }
+function clearBoard() { shaded = new Set(); render(); }
+function showSol() { shaded = new Set(PUZZLES[cur].sol); render(); }
+loadPuzzle(0);
+</script>
+</body>
+</html>

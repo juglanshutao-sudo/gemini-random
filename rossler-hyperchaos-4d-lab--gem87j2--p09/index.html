@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Rössler (1979) 4D 超混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; color: #f472b6; font-size: 1.3rem; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 12px; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .row { display: flex; gap: 10px; margin: 10px 0; align-items: center; flex-wrap: wrap; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .met { font-family: ui-monospace, monospace; font-size: 0.82rem; color: #cbd5e1; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Rössler (1979) 4D 超混沌系统相空间实验室</h1>
+<div class="sub">dx = −y − z, dy = x + a·y + w, dz = b + x·z, dw = −c·z + d·w（经典 a=0.25, b=3.0, c=0.5，双正 Lyapunov 指数超混沌）</div>
+<div class="row">
+  <button onclick="run(0.045,'xy')">d=0.045 (x-y)</button>
+  <button onclick="run(0.050,'xy')">d=0.050 (x-y 经典)</button>
+  <button onclick="run(0.050,'xw')">d=0.050 (x-w 投影)</button>
+  <button onclick="run(0.055,'xy')">d=0.055 (x-y)</button>
+</div>
+<canvas id="cv" width="660" height="460"></canvas>
+<div class="met" id="met"></div>
+<script>
+function step4d(s, dt, d) {
+  const a = 0.25, b = 3.0, c = 0.5;
+  const f = ([x,y,z,w]) => [-y-z, x+a*y+w, b+x*z, -c*z+d*w];
+  const k1 = f(s);
+  const k2 = f(s.map((v,i)=>v+0.5*dt*k1[i]));
+  const k3 = f(s.map((v,i)=>v+0.5*dt*k2[i]));
+  const k4 = f(s.map((v,i)=>v+dt*k3[i]));
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function run(d, proj) {
+  let s = [-10, -6, 0, 10], pts = [], maxR = 0;
+  for (let i = 0; i < 5000; i++) s = step4d(s, 0.005, d);
+  for (let i = 0; i < 16000; i++) {
+    s = step4d(s, 0.005, d);
+    const r = Math.hypot(s[0], s[1], s[2], s[3]);
+    if (r > maxR) maxR = r;
+    if (i % 2 === 0) pts.push(proj === 'xy' ? [s[0], s[1]] : [s[0], s[3]]);
+  }
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let minX=1e9, maxX=-1e9, minY=1e9, maxY=-1e9;
+  for (const [x,y] of pts) { if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+  const sx = (cv.width-60)/(maxX-minX+1e-9), sy = (cv.height-60)/(maxY-minY+1e-9);
+  ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach(([x,y], idx) => {
+    const px = 30 + (x - minX) * sx, py = cv.height - 30 - (y - minY) * sy;
+    idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  document.getElementById('met').textContent = `d=${d.toFixed(3)} | 投影=${proj} | 采样点=${pts.length} | 4D 吸引子最大范数 maxR=${maxR.toFixed(2)}（配套 verify_rossler_4d.py 输出完整 4 维 QR Lyapunov 谱）`;
+}
+run(0.050, 'xy');
+</script>
+</body>
+</html>
