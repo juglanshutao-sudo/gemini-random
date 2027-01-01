@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Nodal Cubic 节点三次曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Nodal Cubic 节点三次曲线 (Crunode) 交互工作室</h1>
+<div class="sub">参数方程 x(t) = t² − a, y(t) = t(t² − a) ⇔ 隐式三次方程 y² = x²(x + a)（闭合环面积 8/15 · a^(5/2)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.55)">标准 a=1.0</button>
+      <button onclick="setPreset(1.6, 0.80)">大环 a=1.6</button>
+      <button onclick="setPreset(0.6, 0.40)">小环 a=0.6</button>
+    </div>
+    <div>
+      <label>环尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.3" max="2.2" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针参数 t <span id="vt">0.55</span></label>
+      <input id="st" type="range" min="-1.6" max="1.6" step="0.01" value="0.55">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact parametrization: x(t) = t^2 - a, y(t) = t*(t^2 - a); implicit F(x, y; a) = y^2 - x^2*(x + a)
+function nodalPoint(t, a) {
+  const x = t * t - a;
+  return { x, y: t * x };
+}
+function implicitF(x, y, a) {
+  return y * y - x * x * (x + a);
+}
+function analyticalCurvature(t, a) {
+  const xp = 2 * t, xpp = 2;
+  const yp = 3 * t * t - a, ypp = 6 * t;
+  const num = Math.abs(xp * ypp - yp * xpp);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return den < 1e-12 ? 0 : num / den;
+}
+function numericCurvature(t, a) {
+  const h = 1e-5;
+  const p0 = nodalPoint(t, a), pp = nodalPoint(t + h, a), pm = nodalPoint(t - h, a);
+  const xp = (pp.x - pm.x) / (2 * h), yp = (pp.y - pm.y) / (2 * h);
+  const xpp = (pp.x - 2 * p0.x + pm.x) / (h * h), ypp = (pp.y - 2 * p0.y + pm.y) / (h * h);
+  return Math.abs(xp * ypp - yp * xpp) / Math.pow(xp * xp + yp * yp, 1.5);
+}
+function exactLoopArea(a) {
+  return (8.0 / 15.0) * Math.pow(a, 2.5);
+}
+function simpsonLoopArea(a, n = 400) {
+  // Integral of 2 * |x| * sqrt(x + a) for x in [-a, 0]
+  const h = a / n;
+  const f = x => 2.0 * Math.abs(x) * Math.sqrt(Math.max(0, x + a));
+  let s = f(-a) + f(0);
+  for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * f(-a + i * h);
+  return (h / 3.0) * s;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, t) { sa.value = a; st.value = t; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), t0 = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vt.textContent = t0.toFixed(2);
+  const W = cv.width, H = cv.height, scale = 120, cx = W * 0.56, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -3; g <= 3; g += 0.5) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  let first = true;
+  const tMax = Math.sqrt(a + 2.2);
+  for (let i = 0; i <= 600; i++) {
+    const t = -tMax + (2 * tMax * i) / 600;
+    const p = nodalPoint(t, a);
+    const [px, py] = toPx(p.x, p.y);
+    if (first) { ctx.moveTo(px, py); first = false; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  // Mark crunode (0, 0) & loop apex (-a, 0)
+  ctx.fillStyle = '#fbbf24';
+  for (const [qx, qy] of [[0, 0], [-a, 0]]) {
+    const [px, py] = toPx(qx, qy);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const pt = nodalPoint(t0, a);
+  const [ppx, ppy] = toPx(pt.x, pt.y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const res = Math.abs(implicitF(pt.x, pt.y, a));
+  const ka = analyticalCurvature(t0, a), kn = numericCurvature(t0, a);
+  const aEx = exactLoopArea(a), aSim = simpsonLoopArea(a);
+  met.textContent =
+    `探针点 (${pt.x.toFixed(4)}, ${pt.y.toFixed(4)})
+` +
+    `隐式残差 |F| = ${res.toExponential(2)}
+` +
+    `解析曲率 κ = ${ka.toFixed(5)} (差分偏差 ${Math.abs(ka - kn).toExponential(2)})
+` +
+    `节点切线斜率 ±√a = ±${Math.sqrt(a).toFixed(4)}
+` +
+    `闭合环解析面积 = ${aEx.toFixed(6)}
+` +
+    `Simpson 面积 = ${aSim.toFixed(6)} (相对误差 ${(Math.abs(aSim - aEx) / aEx).toExponential(2)})`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

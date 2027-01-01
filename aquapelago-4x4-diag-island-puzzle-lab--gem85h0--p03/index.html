@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Aquapelago 4×4 对角岛屿连通谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 560px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; background: #334155; padding: 6px; border-radius: 10px; }
+  .cell { width: 68px; height: 68px; background: #e0f2fe; color: #0f172a; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 700; cursor: pointer; border-radius: 6px; user-select: none; }
+  .cell.shaded { background: #1e293b; color: #fbbf24; border: 2px solid #fbbf24; box-sizing: border-box; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  .status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.88rem; color: #34d399; }
+</style>
+</head>
+<body>
+<h1>Aquapelago 4×4 对角岛屿连通谜题实验室</h1>
+<div class="sub">规则：数字格必为岛（深色）且等于其对角连通岛屿总格数；深色格正交不相邻；浅色海域单连通且不含 2×2 浅色块。全部关卡经 2¹⁶ 穷举验证严格唯一解。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 AQ-1</button>
+  <button onclick="load(1)">关卡 AQ-2</button>
+  <button onclick="resetBoard()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = [
+  { name: "AQ-1", clues: { 0: 3, 3: 1, 5: 3 } },
+  { name: "AQ-2", clues: { 0: 1, 3: 3, 6: 3 } }
+];
+let cur = 0, sh = new Array(16).fill(0);
+function checkBoard(state, clues) {
+  for (const [k, v] of Object.entries(clues)) if (!state[+k]) return "数字格必须涂黑为岛";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const i = r * 4 + c;
+    if (state[i] && ((c + 1 < 4 && state[i + 1]) || (r + 1 < 4 && state[i + 4]))) return "岛屿格不能正交相邻";
+  }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (!state[r*4+c] && !state[r*4+c+1] && !state[(r+1)*4+c] && !state[(r+1)*4+c+1]) return "海域不能出现 2×2 浅色块";
+  }
+  const whites = []; for (let i = 0; i < 16; i++) if (!state[i]) whites.push(i);
+  if (!whites.length) return "海域不能为空";
+  const vis = new Set([whites[0]]), q = [whites[0]];
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u / 4), c = u % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+        const v = nr * 4 + nc;
+        if (!state[v] && !vis.has(v)) { vis.add(v); q.push(v); }
+      }
+    }
+  }
+  if (vis.size !== whites.length) return "海域必须单连通";
+  const dsize = new Array(16).fill(0), dvis = new Set();
+  for (let i = 0; i < 16; i++) if (state[i] && !dvis.has(i)) {
+    const comp = [], dq = [i]; dvis.add(i);
+    while (dq.length) {
+      const u = dq.shift(); comp.push(u); const r = Math.floor(u / 4), c = u % 4;
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+          const v = nr * 4 + nc;
+          if (state[v] && !dvis.has(v)) { dvis.add(v); dq.push(v); }
+        }
+      }
+    }
+    for (const u of comp) dsize[u] = comp.length;
+  }
+  for (const [k, v] of Object.entries(clues)) if (dsize[+k] !== v) return `格 ${k} 对角岛屿大小应为 ${v}（当前 ${dsize[+k]}）`;
+  return "OK";
+}
+function load(idx) { cur = idx; resetBoard(); }
+function resetBoard() {
+  sh = new Array(16).fill(0);
+  for (const k of Object.keys(PUZZLES[cur].clues)) sh[+k] = 1;
+  render();
+}
+function render() {
+  const g = document.getElementById('grid'); g.innerHTML = '';
+  const clues = PUZZLES[cur].clues;
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement('div');
+    el.className = 'cell' + (sh[i] ? ' shaded' : '');
+    el.textContent = (i in clues) ? clues[i] : '';
+    el.onclick = () => { if (!(i in clues)) { sh[i] ^= 1; render(); } };
+    g.appendChild(el);
+  }
+  const msg = checkBoard(sh, clues);
+  document.getElementById('st').textContent = msg === 'OK' ? `✓ ${PUZZLES[cur].name} 全部约束满足（唯一解）！` : `状态：${msg}`;
+}
+load(0);
+</script>
+</body>
+</html>

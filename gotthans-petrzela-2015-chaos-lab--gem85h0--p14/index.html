@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Gotthans-Petržela (2015) 圆形平衡点隐藏吸引子实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Gotthans-Petržela (2015) 圆形平衡点隐藏吸引子实验室</h1>
+<div class="sub">dx/dt = z, dy/dt = −z(ay + by² + xz), dz/dt = x² + y² − 1（与 verify_gotthans_petrzela.py 同步预设与 dt=0.005，自适应缩放）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="460"></canvas>
+  <div class="panel">
+    <button onclick="setP(3.0, 2.2, [0.1, 0.1, 0.1])">经典 a=3.0, b=2.2 (λ₁≈+0.075)</button>
+    <button onclick="setP(3.2, 2.2, [0.1, 0.1, 0.1])">变参 a=3.2, b=2.2 (λ₁≈+0.068)</button>
+    <button onclick="setP(3.0, 2.1, [0.0, 0.5, 0.1])">变初值 a=3.0, b=2.1 (λ₁≈+0.028)</button>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+let pa = 3.0, pb = 2.2, ps0 = [0.1, 0.1, 0.1];
+function deriv(s, a, b) { return [s[2], -s[2]*(a*s[1] + b*s[1]*s[1] + s[0]*s[2]), s[0]*s[0] + s[1]*s[1] - 1]; }
+function rk4(s, dt, a, b) {
+  const k1 = deriv(s, a, b);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), a, b);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), a, b);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), a, b);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function setP(a, b, s0) { pa = a; pb = b; ps0 = s0.slice(); draw(); }
+function draw() {
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const dt = 0.005;
+  let s = ps0.slice(), maxR = 0;
+  for (let i = 0; i < 4000; i++) s = rk4(s, dt, pa, pb);
+  const pts = [];
+  let minX = -1.1, maxX = 1.1, minY = -1.1, maxY = 1.1;
+  for (let i = 0; i < 14000; i++) {
+    s = rk4(s, dt, pa, pb);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    pts.push([s[0], s[1]]);
+    if (s[0] < minX) minX = s[0];
+    if (s[0] > maxX) maxX = s[0];
+    if (s[1] < minY) minY = s[1];
+    if (s[1] > maxY) maxY = s[1];
+  }
+  const pad = 0.10;
+  const cxW = (minX + maxX) * 0.5, cyW = (minY + maxY) * 0.5;
+  const scale = Math.min(cv.width * (1 - 2 * pad) / (maxX - minX), cv.height * (1 - 2 * pad) / (maxY - minY));
+  const toPx = (x, y) => [cv.width * 0.5 + (x - cxW) * scale, cv.height * 0.5 - (y - cyW) * scale];
+  // Draw unit equilibrium circle on (x, y) projection
+  const [c0x, c0y] = toPx(0, 0);
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(c0x, c0y, scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const [px, py] = toPx(pts[i][0], pts[i][1]);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById('met').textContent = `参数: a=${pa}, b=${pb}, s0=(${ps0.join(',')})\ndt=0.005, 投影平面: (x, y) + 金色单位平衡圆\n轨线最大半径 maxR = ${maxR.toFixed(3)}\n精确 Benettin λ₁ 见 verify_gotthans_petrzela.py`;
+}
+draw();
+</script>
+</body>
+</html>

@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1344 / 1344，探索 336，真实需求 421）
+## 作品总览（已完成 1360 / 1360，探索 340，真实需求 426）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1355,3 +1355,19 @@
 | P14 | `Duffing-Ueda (1979) 周期驱动混沌与庞加莱截面实验室` | A () | 常规 | V0 | 已完成 | 1 | `duffing-ueda-1979-chaos-lab--gem84g9--p14/` |
 | P15 | `Prim 二叉堆 vs Prim 稠密矩阵 vs Kruskal vs Borůvka 最小生成树密度交叉点探索评测` | D () | 探索 | V0 | 已完成 | 3 | `prim-mst-heap-vs-prim-dense-kruskal-boruvka-lab--gem84g9--p15/` |
 | P16 | `树重心分解 (Centroid Decomposition) 动态最近标记点距离引擎` | C () | 常规 | V0 | 已完成 | 1 | `centroid-decomp-tree-dist-engine--gem84g9--p16/` |
+| P01 | `结点三次曲线 (Nodal Cubic / Crunode) 交互几何工作室` | A () | 常规 | V0 | 已完成 | 1 | `nodal-cubic-crunode-curve-studio--gem85h0--p01/` |
+| P02 | `弗里斯肾形线 (Freeth's Nephroid) 极坐标交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `nephroid-freeth-polar-curve-studio--gem85h0--p02/` |
+| P03 | `4×4 对角群岛逻辑谜题实验室 (Aquapelago)` | B () | 常规 | V0 | 已完成 | 1 | `aquapelago-4x4-diag-island-puzzle-lab--gem85h0--p03/` |
+| P04 | `4×4 多米诺分区逻辑谜题实验室 (Dominion)` | B () | 常规 | V0 | 已完成 | 1 | `dominion-4x4-domino-region-puzzle-lab--gem85h0--p04/` |
+| P05 | `LubeLogger `.env` 车辆维护平台安全配置审计器` | C () | 需求 | V0 | 已完成 | 1 | `lubelogger-env-vehicle-sec-auditor--gem85h0--p05/` |
+| P06 | `Dawarich `.env` 自托管 GPS 轨迹服务安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `dawarich-env-location-sec-auditor--gem85h0--p06/` |
+| P07 | `wg-easy `.env` WireGuard VPN 管理端安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `wg-easy-env-wireguard-sec-auditor--gem85h0--p07/` |
+| P08 | `CVSS v4.0 向量与 MacroVector (EQ1–EQ6) 离线调试器` | C () | 需求 | V0 | 已完成 | 1 | `cvss-v4-vector-sec-debugger--gem85h0--p08/` |
+| P09 | `Malkus (1972) 混沌水车相空间与 Lyapunov 实验室` | A () | 常规 | V0 | 已完成 | 1 | `malkus-waterwheel-1972-chaos-lab--gem85h0--p09/` |
+| P10 | `copyparty `copyparty.conf` 文件服务器安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `copyparty-conf-fileserver-sec-auditor--gem85h0--p10/` |
+| P11 | `探索研发：AMS Tug-of-War Sketch vs Count-Sketch / CMS / Exact F2 矩估计基准` | D () | 探索 | V0 | 已完成 | 3 | `ams-sketch-vs-countsketch-cms-exact-f2-lab--gem85h0--p11/` |
+| P12 | `探索研发：Bron-Kerbosch 枢轴+退化序 vs 基础/朴素极大团枚举基准` | D () | 探索 | V0 | 已完成 | 3 | `bron-kerbosch-pivot-vs-basic-degen-clique-lab--gem85h0--p12/` |
+| P13 | `探索研发：可扩展哈希 vs 线性哈希 / 分离链 / 开放寻址页访问权衡基准` | D () | 探索 | V0 | 已完成 | 3 | `extendible-hash-vs-linear-hash-chaining-open-lab--gem85h0--p13/` |
+| P14 | `Gotthans-Petržela (2015) 圆形平衡点隐藏混沌吸引子实验室` | A () | 常规 | V0 | 已完成 | 1 | `gotthans-petrzela-2015-chaos-lab--gem85h0--p14/` |
+| P15 | `探索研发：HeavyKeeper 指数衰减 vs Space-Saving / CMS-MinHeap Top-K 基准` | D () | 探索 | V0 | 已完成 | 3 | `heavy-keeper-vs-spacesaving-cms-exact-topk-lab--gem85h0--p15/` |
+| P16 | `区间堆 (Interval Heap) 双端优先队列引擎与模糊验证器` | C () | 常规 | V0 | 已完成 | 1 | `interval-heap-double-ended-pq-engine--gem85h0--p16/` |

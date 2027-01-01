@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Freeth's Nephroid 弗里斯肾形线极坐标交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Freeth's Nephroid 弗里斯肾形线极坐标工作室</h1>
+<div class="sub">极坐标方程 r(θ) = a(1 + 2·sin(θ/2)), θ ∈ [0, 4π]（完整双周期扫掠面积 6πa²，自适应画布缩放与解析曲率验证）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 90)">经典 a=1.0</button>
+      <button onclick="setPreset(1.4, 210)">放大 a=1.4</button>
+      <button onclick="setPreset(0.7, 330)">紧凑 a=0.7</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.4" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>极角 θ (deg, 0–720°) <span id="vt">90</span></label>
+      <input id="st" type="range" min="0" max="720" step="1" value="90">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Freeth's Nephroid: r(theta) = a * (1 + 2 * sin(theta / 2))
+// Full 4*pi polar swept area: 0.5 * int_0^{4pi} r(theta)^2 dtheta = 0.5 * a^2 * (4pi + 8pi) = 6 * pi * a^2
+function freethR(th, a) { return a * (1 + 2 * Math.sin(th / 2)); }
+function freethDr(th, a) { return a * Math.cos(th / 2); }
+function freethD2r(th, a) { return -0.5 * a * Math.sin(th / 2); }
+function polarCurvature(th, a) {
+  const r = freethR(th, a), rp = freethDr(th, a), rpp = freethD2r(th, a);
+  const den = Math.pow(r * r + rp * rp, 1.5);
+  return den < 1e-12 ? 0 : Math.abs(r * r + 2 * rp * rp - r * rpp) / den;
+}
+function numericCurvature(th, a) {
+  const h = 1e-5;
+  const pt = u => { const r = freethR(u, a); return [r * Math.cos(u), r * Math.sin(u)]; };
+  const [x0, y0] = pt(th), [xp1, yp1] = pt(th + h), [xm1, ym1] = pt(th - h);
+  const xp = (xp1 - xm1) / (2 * h), yp = (yp1 - ym1) / (2 * h);
+  const xpp = (xp1 - 2 * x0 + xm1) / (h * h), ypp = (yp1 - 2 * y0 + ym1) / (h * h);
+  const den = Math.pow(xp * xp + yp * yp, 1.5);
+  return den < 1e-12 ? 0 : Math.abs(xp * ypp - yp * xpp) / den;
+}
+function exactSweptArea(a) { return 6.0 * Math.PI * a * a; }
+function simpsonSweptArea(a, n = 1200) {
+  const T = 4.0 * Math.PI, h = T / n;
+  const f = th => 0.5 * Math.pow(freethR(th, a), 2);
+  let s = f(0) + f(T);
+  for (let i = 1; i < n; i++) s += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return (h / 3.0) * s;
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height, scale = Math.min(W, H) * 0.44 / (3 * a), cx = W * 0.5, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let rad = 1; rad <= 3; rad++) {
+    ctx.beginPath(); ctx.arc(cx, cy, rad * a * scale, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let i = 0; i <= 1000; i++) {
+    const th = (4 * Math.PI * i) / 1000;
+    const r = freethR(th, a);
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const r0 = freethR(th0, a);
+  const [ppx, ppy] = toPx(r0 * Math.cos(th0), r0 * Math.sin(th0));
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+  const ka = polarCurvature(th0, a), kn = numericCurvature(th0, a);
+  const aEx = exactSweptArea(a), aSim = simpsonSweptArea(a);
+  met.textContent =
+    `r(θ) = ${r0.toFixed(4)} @ θ=${deg}°\n` +
+    `解析极坐标曲率 κ = ${ka.toFixed(5)}\n` +
+    `有限差分曲率偏差 = ${Math.abs(ka - kn).toExponential(2)}\n` +
+    `4π 扫掠解析面积 6πa² = ${aEx.toFixed(6)}\n` +
+    `Simpson 面积 = ${aSim.toFixed(6)}\n` +
+    `相对误差 = ${(Math.abs(aSim - aEx) / aEx).toExponential(2)}`;
+}
+sa.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>
