@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1328 / 1328，探索 332，真实需求 416）
+## 作品总览（已完成 1344 / 1344，探索 336，真实需求 421）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1339,3 +1339,19 @@
 | P14 | `Ueda (1979) 日式受迫非线性振子混沌实验室` | A () | 常规 | V0 | 已完成 | 1 | `ueda-oscillator-forced-chaos-lab--gem83f8--p14/` |
 | P15 | `KD-Tree vs Ball-Tree vs 暴力扫描高维最近邻维度灾难探索评测` | D () | 探索 | V0 | 已完成 | 3 | `kd-tree-nn-vs-ball-tree-bruteforce-dim-lab--gem83f8--p15/` |
 | P16 | `O(1) 频次桶双向链表 LFU 缓存淘汰引擎` | E () | 常规 | V0 | 已完成 | 1 | `lfu-cache-o1-eviction-engine--gem83f8--p16/` |
+| P01 | `大角羊四次代数曲线 (Bighorn Quartic Curve) 交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `bighorn-quartic-curve-studio--gem84g9--p01/` |
+| P02 | `蛇形三次代数曲线 (Serpentine Curve) 交互工作室` | A () | 常规 | V0 | 已完成 | 1 | `serpentine-curve-cubic-studio--gem84g9--p02/` |
+| P03 | `4×4 领地矩形分割谜题实验室 (Nawabari)` | B () | 常规 | V0 | 已完成 | 1 | `nawabari-4x4-territory-rect-puzzle-lab--gem84g9--p03/` |
+| P04 | `4×4 对角斜线无环谜题实验室 (Slalom / Gokigen Naname)` | B () | 常规 | V0 | 已完成 | 1 | `slalom-4x4-diagonal-gate-puzzle-lab--gem84g9--p04/` |
+| P05 | `Ollama `.env` / systemd 服务安全与资源配额审计器` | C () | 需求 | V0 | 已完成 | 1 | `ollama-env-host-sec-auditor--gem84g9--p05/` |
+| P06 | `Gotenberg v8 PDF 微服务 SSRF 与鉴权配置安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `gotenberg-env-pdf-sec-auditor--gem84g9--p06/` |
+| P07 | `SFTPGo `sftpgo.json` 与 `.env` 文件服务器安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `sftpgo-json-env-file-sec-auditor--gem84g9--p07/` |
+| P08 | `OpenSSH `authorized_keys` 离线安全调试与加固器` | C () | 需求 | V0 | 已完成 | 1 | `openssh-authorized-keys-sec-debugger--gem84g9--p08/` |
+| P09 | `Molaie (2013) 隐藏混沌吸引子三维实验室` | A () | 常规 | V0 | 已完成 | 1 | `molaie-2013-hidden-chaos-lab--gem84g9--p09/` |
+| P10 | `Duplicati `.env` 与 CLI 备份加密及 Web UI 安全审计器` | C () | 需求 | V0 | 已完成 | 1 | `duplicati-env-backup-sec-auditor--gem84g9--p10/` |
+| P11 | `Knuth 洗牌 vs 朴素全范围交换 vs 随机键排序 vs Sattolo 偏差与性能探索评测` | D () | 探索 | V0 | 已完成 | 3 | `knuth-shuffle-vs-naive-swap-sortkey-bias-lab--gem84g9--p11/` |
+| P12 | `Andrew 单调链 vs Graham 扫描 vs Jarvis 步进二维凸包探索评测` | D () | 探索 | V0 | 已完成 | 3 | `graham-scan-vs-jarvis-march-monotone-hull-lab--gem84g9--p12/` |
+| P13 | `Cohen-Sutherland vs Liang-Barsky vs Cyrus-Beck 二维线段裁剪探索评测` | D () | 探索 | V0 | 已完成 | 3 | `cohen-sutherland-vs-liang-barsky-cyrus-clip-lab--gem84g9--p13/` |
+| P14 | `Duffing-Ueda (1979) 周期驱动混沌与庞加莱截面实验室` | A () | 常规 | V0 | 已完成 | 1 | `duffing-ueda-1979-chaos-lab--gem84g9--p14/` |
+| P15 | `Prim 二叉堆 vs Prim 稠密矩阵 vs Kruskal vs Borůvka 最小生成树密度交叉点探索评测` | D () | 探索 | V0 | 已完成 | 3 | `prim-mst-heap-vs-prim-dense-kruskal-boruvka-lab--gem84g9--p15/` |
+| P16 | `树重心分解 (Centroid Decomposition) 动态最近标记点距离引擎` | C () | 常规 | V0 | 已完成 | 1 | `centroid-decomp-tree-dist-engine--gem84g9--p16/` |

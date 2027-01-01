@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>OpenSSH authorized_keys Security Debugger</title>
+<style>
+  :root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--err:#f85149;--border:#30363d}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px;max-width:980px;margin-inline:auto}
+  h1{margin:0 0 6px;font-size:1.35rem;color:var(--accent)}
+  .sub{margin:0 0 14px;color:var(--muted);font-size:.9rem}
+  textarea{width:100%;min-height:150px;background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:8px;padding:10px;font-family:ui-monospace,SFMono-Regular,monospace;font-size:.82rem}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+  button{background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:.86rem}
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#0d1117;border-color:var(--accent);font-weight:600}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px}
+  .badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:.75rem;font-weight:700;margin-right:6px}
+  .CRIT{background:#f8514926;color:#f85149;border:1px solid #f85149}
+  .HIGH{background:#f851491a;color:#ff7b72;border:1px solid #ff7b72}
+  .MED{background:#d2992226;color:#d29922;border:1px solid #d29922}
+  .LOW{background:#58a6ff26;color:#58a6ff;border:1px solid #58a6ff}
+  .OK{background:#3fb95026;color:#3fb950;border:1px solid #3fb950}
+  .item{padding:8px 0;border-bottom:1px solid var(--border);font-size:.88rem}
+  .item:last-child{border-bottom:none}
+  pre{background:#090c10;padding:10px;border-radius:6px;overflow-x:auto;font-size:.8rem;border:1px solid var(--border);white-space:pre-wrap;word-break:break-all}
+</style>
+</head>
+<body>
+<h1>OpenSSH <code>authorized_keys</code> Security Debugger</h1>
+<p class="sub">100% offline parser &amp; option hardener for OpenSSH <code>authorized_keys</code>. Detects deprecated algorithms, un-restricted forced commands, wildcard <code>from="*"</code>, post-<code>restrict</code> forwarding re-enables, empty CA principals, expired/malformed <code>expiry-time</code>, and duplicate entries.</p>
+<textarea id="input"></textarea>
+<div class="bar">
+  <button class="primary" onclick="runAudit()">Audit Keys</button>
+  <button onclick="loadSample(0)">Load Risky Sample</button>
+  <button onclick="loadSample(1)">Load Hardened Sample</button>
+</div>
+<div id="summary" class="card"></div>
+<div id="findings" class="card"></div>
+<div class="card">
+  <strong>Suggested Hardened Output (safe <code>restrict</code> prefix applied to forced-command / unrestricted keys):</strong>
+  <pre id="hardened"></pre>
+</div>
+<script>
+const KEY_TYPES = new Set([
+  "ssh-ed25519","sk-ssh-ed25519@openssh.com","ssh-rsa","ssh-dss",
+  "ecdsa-sha2-nistp256","ecdsa-sha2-nistp384","ecdsa-sha2-nistp521",
+  "sk-ecdsa-sha2-nistp256@openssh.com"
+]);
+
+const REENABLE_OPTS = new Set([
+  "agent-forwarding","port-forwarding","x11-forwarding","pty","user-rc"
+]);
+
+const SAMPLES = [
+`# Risky production authorized_keys
+ssh-dss AAAAB3NzaC1kc3MAAACBAPtestLegacyDsaKey== legacy@oldhost
+command="/usr/local/bin/backup.sh",from="*,10.0.0.1" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataOne1111111111111111111111111111 backup@ci
+expiry-time="20240101" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQMockShortRsaKey== contractor@2024
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataOne1111111111111111111111111111 duplicate@ci`,
+`# Hardened OpenSSH authorized_keys
+restrict,from="10.20.0.0/16",command="/usr/local/bin/backup.sh" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyDataTwo2222222222222222222222222222 backup@ci
+restrict,from="192.168.1.50" sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIMockFidoKey== ops@yubikey`
+];
+
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+function splitOptions(optStr) {
+  const opts = [];
+  let cur = "", inQ = false, esc = false;
+  for (let i = 0; i < optStr.length; i++) {
+    const ch = optStr[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === "\\" && inQ) { cur += ch; esc = true; continue; }
+    if (ch === '"') { inQ = !inQ; cur += ch; continue; }
+    if (ch === "," && !inQ) { if (cur.trim()) opts.push(cur.trim()); cur = ""; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) opts.push(cur.trim());
+  return opts;
+}
+
+function parseLine(raw) {
+  const line = raw.trim();
+  if (!line || line.startsWith("#")) return null;
+  let inQ = false, esc = false;
+  const tokens = [];
+  let start = 0;
+  for (let i = 0; i <= line.length; i++) {
+    const ch = i < line.length ? line[i] : " ";
+    if (esc) { esc = false; continue; }
+    if (ch === "\\" && inQ) { esc = true; continue; }
+    if (ch === '"') { inQ = !inQ; continue; }
+    if ((ch === " " || ch === "\t") && !inQ) {
+      if (i > start) tokens.push({text: line.slice(start, i), idx: start});
+      start = i + 1;
+    }
+  }
+  let keyIdx = tokens.findIndex(t => KEY_TYPES.has(t.text));
+  if (keyIdx === -1) return {error: "Unrecognized or missing SSH key type", raw: line};
+  const optStr = keyIdx > 0 ? line.slice(0, tokens[keyIdx].idx).trim() : "";
+  const keyType = tokens[keyIdx].text;
+  const keyBlob = tokens[keyIdx + 1] ? tokens[keyIdx + 1].text : "";
+  if (!keyBlob) return {error: "Missing SSH key blob", raw: line};
+  const comment = tokens.slice(keyIdx + 2).map(t => t.text).join(" ");
+  return {optStr, options: optStr ? splitOptions(optStr) : [], keyType, keyBlob, comment, raw: line};
+}
+
+function _stripQuotes(val) {
+  const s = val.trim();
+  if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') return s.slice(1, -1);
+  return s;
+}
+
+function auditAuthorizedKeys(text, refYmd) {
+  const today = refYmd || new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const lines = text.split(/\r?\n/);
+  const findings = [];
+  const hardenedLines = [];
+  const seenBlobs = new Map();
+  let parsedCount = 0;
+
+  lines.forEach((raw, idx) => {
+    const ln = idx + 1;
+    const p = parseLine(raw);
+    if (!p) { hardenedLines.push(raw); return; }
+    if (p.error) {
+      findings.push({sev:"HIGH", line:ln, code:"SSH-PARSE", msg:p.error});
+      hardenedLines.push(`# [INVALID L${ln}] ${raw}`);
+      return;
+    }
+    parsedCount++;
+    const lowerOpts = p.options.map(o => o.toLowerCase());
+    const restrictIdx = lowerOpts.indexOf("restrict");
+    const hasRestrict = restrictIdx !== -1;
+    const hasCmd = lowerOpts.some(o => o.startsWith("command="));
+    const hasNoPort = lowerOpts.includes("no-port-forwarding");
+    const hasNoAgent = lowerOpts.includes("no-agent-forwarding");
+    const hasNoPty = lowerOpts.includes("no-pty");
+
+    if (p.keyType === "ssh-dss") {
+      findings.push({sev:"CRIT", line:ln, code:"SSH-001", msg:"Deprecated DSA key (ssh-dss, 1024-bit) is cryptographically weak and removed in modern OpenSSH."});
+    } else if (p.keyType === "ssh-rsa") {
+      findings.push({sev:"MED", line:ln, code:"SSH-002", msg:"ssh-rsa key detected; prefer ssh-ed25519 or FIDO2 sk-ssh-ed25519@openssh.com and ensure >=3072-bit RSA with SHA-2."});
+    }
+    if (hasCmd && !hasRestrict && !(hasNoPort && hasNoAgent && hasNoPty)) {
+      findings.push({sev:"HIGH", line:ln, code:"SSH-003", msg:"Forced command=\"...\" without 'restrict' still permits SSH port/agent forwarding and PTY allocation."});
+    }
+    if (hasRestrict) {
+      const reenabled = lowerOpts.slice(restrictIdx + 1).filter(o => REENABLE_OPTS.has(o));
+      if (reenabled.length > 0) {
+        findings.push({sev:"MED", line:ln, code:"SSH-008", msg:`Option(s) [${reenabled.join(", ")}] re-enable capabilities after 'restrict'; verify least privilege.`});
+      }
+    }
+
+    for (const o of p.options) {
+      const lo = o.toLowerCase();
+      if (lo.startsWith("from=")) {
+        const rawFrom = _stripQuotes(o.slice(5));
+        const entries = rawFrom.split(",").map(s => s.trim()).filter(Boolean);
+        if (entries.includes("*")) {
+          findings.push({sev:"HIGH", line:ln, code:"SSH-004", msg:`Wildcard '*' in ${o} provides no source IP restriction.`});
+        }
+      }
+      if (lo.startsWith("expiry-time=")) {
+        const fullVal = _stripQuotes(o.slice(12));
+        if (!/^\d{8}(\d{4}(\d{2})?)?$/.test(fullVal)) {
+          findings.push({sev:"MED", line:ln, code:"SSH-005B", msg:`Malformed expiry-time="${fullVal}" (expected YYYYMMDD[HHMM[SS]]).`});
+        } else {
+          const ymd = fullVal.slice(0, 8);
+          if (ymd < today) {
+            findings.push({sev:"MED", line:ln, code:"SSH-005", msg:`Key expired on ${ymd} (before ${today}); remove stale credential.`});
+          }
+        }
+      }
+      if (lo === "cert-authority") {
+        const princOpt = p.options.find(x => x.toLowerCase().startsWith("principals="));
+        const princVal = princOpt ? _stripQuotes(princOpt.slice(11)).trim() : "";
+        if (!princVal) {
+          findings.push({sev:"HIGH", line:ln, code:"SSH-006", msg:"cert-authority without non-empty principals=\"...\" trusts any certificate principal signed by that CA."});
+        }
+      }
+    }
+    if (seenBlobs.has(p.keyBlob)) {
+      findings.push({sev:"LOW", line:ln, code:"SSH-007", msg:`Duplicate key blob (first seen on line ${seenBlobs.get(p.keyBlob)}).`});
+    } else {
+      seenBlobs.set(p.keyBlob, ln);
+    }
+
+    // Build hardened line
+    if (p.keyType === "ssh-dss") {
+      hardenedLines.push(`# [REMOVED WEAK ssh-dss L${ln}] ${p.comment || "replace with ssh-ed25519"}`);
+    } else {
+      const newOpts = p.options.filter(o => {
+        if (!o.toLowerCase().startsWith("from=")) return true;
+        const entries = _stripQuotes(o.slice(5)).split(",").map(s => s.trim());
+        return !entries.includes("*");
+      });
+      if (!hasRestrict) newOpts.unshift("restrict");
+      hardenedLines.push(`${newOpts.join(",")} ${p.keyType} ${p.keyBlob}${p.comment ? " " + p.comment : ""}`);
+    }
+  });
+
+  const penalty = {CRIT:35, HIGH:20, MED:10, LOW:5};
+  const score = Math.max(0, 100 - findings.reduce((a, f) => a + penalty[f.sev], 0));
+  return {parsedCount, score, findings, hardenedText: hardenedLines.join("\n")};
+}
+
+function runAudit() {
+  const input = document.getElementById("input");
+  const res = auditAuthorizedKeys(input.value);
+  document.getElementById("summary").innerHTML =
+    `<span class="badge ${res.score >= 85 ? 'OK' : (res.score >= 50 ? 'MED' : 'CRIT')}">Score: ${res.score}/100</span> ` +
+    `Keys parsed: <strong>${res.parsedCount}</strong> | Findings: <strong>${res.findings.length}</strong>`;
+  const fEl = document.getElementById("findings");
+  if (!res.findings.length) {
+    fEl.innerHTML = `<span class="badge OK">PASS</span> No security issues detected in parsed keys.`;
+  } else {
+    fEl.innerHTML = res.findings.map(f =>
+      `<div class="item"><span class="badge ${f.sev}">${f.sev}</span><code>${escHtml(f.code)}</code> (Line ${f.line}): ${escHtml(f.msg)}</div>`
+    ).join("");
+  }
+  document.getElementById("hardened").textContent = res.hardenedText;
+}
+
+function loadSample(i) {
+  document.getElementById("input").value = SAMPLES[i];
+  runAudit();
+}
+loadSample(0);
+</script>
+</body>
+</html>

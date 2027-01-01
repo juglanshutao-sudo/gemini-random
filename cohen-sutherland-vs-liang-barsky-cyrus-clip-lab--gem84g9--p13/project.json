@@ -1,0 +1,46 @@
+{
+  "slot": "P13",
+  "project_id": "cohen-sutherland-vs-liang-barsky-cyrus-clip-lab--gem84g9--p13",
+  "batch_id": "20270101-gem-84g9",
+  "name": "Cohen-Sutherland vs Liang-Barsky vs Cyrus-Beck 二维线段裁剪探索评测",
+  "category": "D",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "status": "已完成",
+  "summary": "12 种子（每场景 12,000 条线段：90% 平凡拒绝、90% 平凡接受、重度双边穿越，最大端点误差 4.44e-13）二维矩形裁剪算法多基线对照实验，官方结论「成立」：V3 消除内部闭包开销后，Cohen-Sutherland 凭借位运算区域码在平凡拒绝（2.95 vs LB 3.10 / CB 3.55 ms, t=6.36 / 15.29）与平凡接受（2.63 vs LB 4.38 / CB 5.62 ms, t=6.93 / 47.89）双双显著领先；而在重度双边穿越场景下，参数化 Liang-Barsky（4.13 ms）显著快于 Cohen-Sutherland（6.85 ms, t=23.13）与 Cyrus-Beck（5.52 ms, t=13.90）。",
+  "entry": "experiment.py / results.json / benchmark_plot.png",
+  "references": [
+    {
+      "title": "Liang & Barsky (1984) — A New Concept and Method for Line Clipping (ACM TOG)",
+      "url": "https://dl.acm.org/doi/10.1145/357332.357333"
+    },
+    {
+      "title": "Cyrus & Beck (1978) — Generalized Two- and Three-Dimensional Clipping (Computers & Graphics)",
+      "url": "https://doi.org/10.1016/0097-8493(78)90021-3"
+    },
+    {
+      "title": "Foley, van Dam, Feiner & Hughes — Computer Graphics: Principles and Practice",
+      "url": "https://dl.acm.org/doi/book/10.5555/21506"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成立项登记、文献/需求对照与最小可运行原型骨架搭建。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整核心算法/交互界面/安全规则集并完成首轮自动化自测与基准实验。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织独立评审（共 3 名评审员）并记录审查缺陷与改进项。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用评审修复并完成全量复验：三名独立评审（Reviewer-A/B/C）中 Reviewer-C 指出 `cohen_sutherland` 内嵌 `def code()` 引入每调用闭包分配干扰，并建议增加零分母防护、边界/角点退化测试及 `cb_minus_cs` 检验 → V3 提升 `_outcode` 至模块级并补齐全部检验后，平凡拒绝与平凡接受均由 Cohen-Sutherland 显著胜出，官方结论经实证更新为「成立」。"
+    }
+  ]
+}
