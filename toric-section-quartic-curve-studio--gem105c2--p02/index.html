@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Toric Section 圆环面四次截线交互工作室</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#79c0ff; --gold:#f0b429; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh; }
+  header { padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; }
+  .layout { display:grid; grid-template-columns:320px 1fr; flex:1; }
+  @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.85rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl input[type=range] { width:100%; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 10px; border-radius:6px; cursor:pointer; font-size:0.8rem; }
+  button:hover { border-color:var(--accent); }
+  .metrics { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.6; }
+  main { display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#0a0e14; border:1px solid var(--border); border-radius:10px; max-width:100%; height:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Toric Section 圆环面四次截线交互工作室 (Spiric Sections of Perseus)</h1>
+  <div style="font-size:0.82rem;color:var(--muted);">(x<sup>2</sup> + y<sup>2</sup> + R<sup>2</sup> &minus; r<sup>2</sup> + c<sup>2</sup>)<sup>2</sup> = 4R<sup>2</sup>(x<sup>2</sup> + c<sup>2</sup>)</div>
+</header>
+<div class="layout">
+  <aside>
+    <div class="presets">
+      <button id="pHippopede">Hippopede (c=R&minus;r)</button>
+      <button id="pCassini">Cassini 卵线 (c=r=1.0)</button>
+      <button id="pBooth">Booth 双纽线 (R=2,r=1.5,c=0.5)</button>
+      <button id="pWaist">束腰闭合环 (c=1.15)</button>
+      <button id="pOval">外切单卵线 (c=2.3)</button>
+    </div>
+    <div class="ctrl"><label><span>主半径 R</span><span id="valR">2.00</span></label><input id="slR" type="range" min="1.2" max="3.5" step="0.05" value="2.0"></div>
+    <div class="ctrl"><label><span>管半径 r</span><span id="valr">1.00</span></label><input id="slr" type="range" min="0.4" max="2.0" step="0.05" value="1.0"></div>
+    <div class="ctrl"><label><span>截平面距离 c</span><span id="valc">1.00</span></label><input id="slc" type="range" min="0.0" max="3.2" step="0.02" value="1.0"></div>
+    <div class="metrics" id="metricsBox"></div>
+  </aside>
+  <main><canvas id="cv" width="760" height="600"></canvas></main>
+</div>
+<script>
+const ToricMath = {
+  // Implicit spiric section function F(x, y) = (x^2 + y^2 + R^2 - r^2 + c^2)^2 - 4*R^2*(x^2 + c^2)
+  // Zero contour F(x,y) = 0 is the intersection of torus (sqrt(x^2+z^2)-R)^2 + y^2 = r^2 with plane z = c.
+  evalF(x, y, R, r, c) {
+    const s = x * x + y * y + R * R - r * r + c * c;
+    return s * s - 4 * R * R * (x * x + c * c);
+  },
+  classify(R, r, c) {
+    const eps = 1e-3;
+    const inner = Math.abs(R - r);
+    if (c > R + r + eps) return "空集 (截平面与圆环面不相交)";
+    if (Math.abs(c - (R + r)) <= eps) return "外切单点 (Tangent Point)";
+    if (Math.abs(c - inner) <= eps) return "Hippopede / Booth 双纽线 (原点双重点)";
+    if (c < inner - eps) {
+      return R >= r ? "分离双卵线 (Two Disjoint Ovals)" : "纺锤环面嵌套双闭环 (Nested Spindle Loops)";
+    }
+    if (c > inner + eps && c < R + r - eps) return "束腰单连通环 / Cassini 族 (Single Pinched/Convex Oval)";
+    return "一般四次环面截线";
+  },
+  xIntercepts(R, r, c) {
+    // At y = 0: (sqrt(x^2 + c^2) - R)^2 = r^2 => x^2 = (R +- r)^2 - c^2
+    const out = [];
+    for (const rad of [R - r, R + r]) {
+      const v = rad * rad - c * c;
+      if (v >= 0) {
+        const x = Math.sqrt(v);
+        out.push(x, -x);
+      }
+    }
+    return out.sort((a, b) => a - b);
+  }
+};
+
+function render() {
+  const cv = document.getElementById("cv");
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext("2d");
+  const R = parseFloat(document.getElementById("slR").value);
+  const r = parseFloat(document.getElementById("slr").value);
+  const c = parseFloat(document.getElementById("slc").value);
+  document.getElementById("valR").textContent = R.toFixed(2);
+  document.getElementById("valr").textContent = r.toFixed(2);
+  document.getElementById("valc").textContent = c.toFixed(2);
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  const extent = Math.max(R + r + 0.6, 3.6);
+  const scale = (Math.min(W, H) * 0.44) / extent;
+
+  // Grid
+  ctx.strokeStyle = "#1f2630"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Marching squares for F(x, y) = 0
+  const NX = 190, NY = 150;
+  const xMin = -extent * (W / Math.min(W, H)), xMax = -xMin;
+  const yMin = -extent * (H / Math.min(W, H)), yMax = -yMin;
+  const dx = (xMax - xMin) / NX, dy = (yMax - yMin) / NY;
+
+  const grid = new Float64Array((NX + 1) * (NY + 1));
+  for (let j = 0; j <= NY; j++) {
+    const y = yMin + j * dy;
+    for (let i = 0; i <= NX; i++) {
+      const x = xMin + i * dx;
+      grid[j * (NX + 1) + i] = ToricMath.evalF(x, y, R, r, c);
+    }
+  }
+
+  ctx.strokeStyle = "#79c0ff";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let j = 0; j < NY; j++) {
+    const y0 = yMin + j * dy, y1 = y0 + dy;
+    for (let i = 0; i < NX; i++) {
+      const x0 = xMin + i * dx, x1 = x0 + dx;
+      const v00 = grid[j * (NX + 1) + i];
+      const v10 = grid[j * (NX + 1) + i + 1];
+      const v11 = grid[(j + 1) * (NX + 1) + i + 1];
+      const v01 = grid[(j + 1) * (NX + 1) + i];
+      const pts = [];
+      const interp = (a, b, va, vb) => a + (b - a) * (va / (va - vb));
+      if ((v00 < 0) !== (v10 < 0)) pts.push([interp(x0, x1, v00, v10), y0]);
+      if ((v10 < 0) !== (v11 < 0)) pts.push([x1, interp(y0, y1, v10, v11)]);
+      if ((v11 < 0) !== (v01 < 0)) pts.push([interp(x1, x0, v11, v01), y1]);
+      if ((v01 < 0) !== (v00 < 0)) pts.push([x0, interp(y1, y0, v01, v00)]);
+      if (pts.length === 2) {
+        ctx.moveTo(cx + pts[0][0] * scale, cy - pts[0][1] * scale);
+        ctx.lineTo(cx + pts[1][0] * scale, cy - pts[1][1] * scale);
+      } else if (pts.length === 4) {
+        const fMid = ToricMath.evalF(0.5 * (x0 + x1), 0.5 * (y0 + y1), R, r, c);
+        const sameAs00 = (fMid < 0) === (v00 < 0);
+        const pairs = sameAs00 ? [[0, 1], [2, 3]] : [[0, 3], [1, 2]];
+        for (const [ia, ib] of pairs) {
+          ctx.moveTo(cx + pts[ia][0] * scale, cy - pts[ia][1] * scale);
+          ctx.lineTo(cx + pts[ib][0] * scale, cy - pts[ib][1] * scale);
+        }
+      }
+    }
+  }
+  ctx.stroke();
+
+  const xs = ToricMath.xIntercepts(R, r, c);
+  ctx.fillStyle = "#f0b429";
+  xs.forEach(x => {
+    ctx.beginPath(); ctx.arc(cx + x * scale, cy, 4, 0, Math.PI * 2); ctx.fill();
+  });
+
+  document.getElementById("metricsBox").innerHTML = [
+    `拓扑分类: ${ToricMath.classify(R, r, c)}`,
+    `临界内切距离 |R &minus; r| = ${Math.abs(R - r).toFixed(2)}`,
+    `临界外切距离 R + r = ${(R + r).toFixed(2)}`,
+    `x 轴截距数: ${xs.length}`,
+    `截距坐标: ${xs.map(v => v.toFixed(2)).join(", ") || "无"}`
+  ].join("<br>");
+}
+
+["slR","slr","slc"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", render);
+});
+document.getElementById("pHippopede").addEventListener("click", () => {
+  document.getElementById("slR").value = 2.0; document.getElementById("slr").value = 1.0; document.getElementById("slc").value = 1.0; render();
+});
+document.getElementById("pCassini").addEventListener("click", () => {
+  document.getElementById("slR").value = 1.8; document.getElementById("slr").value = 1.0; document.getElementById("slc").value = 1.0; render();
+});
+document.getElementById("pBooth").addEventListener("click", () => {
+  document.getElementById("slR").value = 2.0; document.getElementById("slr").value = 1.5; document.getElementById("slc").value = 0.5; render();
+});
+document.getElementById("pWaist").addEventListener("click", () => {
+  document.getElementById("slR").value = 2.0; document.getElementById("slr").value = 1.0; document.getElementById("slc").value = 1.15; render();
+});
+document.getElementById("pOval").addEventListener("click", () => {
+  document.getElementById("slR").value = 2.0; document.getElementById("slr").value = 1.0; document.getElementById("slc").value = 2.3; render();
+});
+render();
+if (typeof module !== "undefined") module.exports = { ToricMath };
+</script>
+</body>
+</html>

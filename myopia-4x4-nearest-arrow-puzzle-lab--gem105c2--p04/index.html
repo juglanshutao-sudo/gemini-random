@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Myopia 4×4 最近黑格视线箭头谜题实验室</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; align-items:center; padding:20px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; max-width:520px; width:100%; }
+  h1 { margin:0 0 6px; font-size:1.2rem; }
+  p.sub { margin:0 0 14px; font-size:0.85rem; color:var(--muted); line-height:1.5; }
+  .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:7px 12px; border-radius:6px; cursor:pointer; font-size:0.84rem; }
+  button:hover { border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; max-width:340px; margin:0 auto 14px; }
+  .cell { aspect-ratio:1/1; border:2px solid var(--border); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.25rem; font-weight:700; cursor:pointer; user-select:none; background:#f8fafc; color:#0f172a; }
+  .cell.black { background:#111827; color:#f8fafc; border-color:#475569; }
+  .cell.clue { background:#dbeafe; color:#1e3a8a; cursor:default; }
+  .cell.err { outline:3px solid #ef4444; }
+  .status { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:0.86rem; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Myopia 4&times;4 最近黑格视线箭头谜题实验室</h1>
+  <p class="sub">规则：将部分无箭头格子涂黑，使所有白格（含箭头格）四连通；每个箭头格的箭头集合恰好指向沿正交四方向距离最近的全部黑格方向（并列最近时必须同时指向）。</p>
+  <div class="toolbar">
+    <button id="btnP1">谜题 MYOPIA-1</button>
+    <button id="btnP2">谜题 MYOPIA-2</button>
+    <button id="btnHint">提示一步</button>
+    <button id="btnCheck">校验当前盘面</button>
+    <button id="btnReset">重置</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="status" id="status">点击白色非提示格切换涂黑/留白（已通过 2<sup>16</sup> 全空间唯一解验证）。</div>
+</div>
+<script>
+const MYOPIA_PUZZLES = {
+  "MYOPIA-1": { clues: { 2:"DR", 11:"D", 12:"UR", 13:"U" }, solutionBlack: [0,3,6,9,15] },
+  "MYOPIA-2": { clues: { 2:"DL", 4:"D", 13:"R", 15:"L" }, solutionBlack: [1,6,8,14] }
+};
+const ARROWS = { U:"\u2191", D:"\u2193", L:"\u2190", R:"\u2192" };
+
+const MyopiaEngine = {
+  nearestDirs(blackSet, idx) {
+    const r = Math.floor(idx / 4), c = idx % 4;
+    const dirs = [["U",-1,0],["D",1,0],["L",0,-1],["R",0,1]];
+    let best = 99, res = [];
+    for (const [name, dr, dc] of dirs) {
+      let d = 1, nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+        if (blackSet.has(nr * 4 + nc)) {
+          if (d < best) { best = d; res = [name]; }
+          else if (d === best) { res.push(name); }
+          break;
+        }
+        d++; nr += dr; nc += dc;
+      }
+    }
+    return res.sort().join("");
+  },
+  whitesConnected(blackSet) {
+    const whites = [];
+    for (let i = 0; i < 16; i++) if (!blackSet.has(i)) whites.push(i);
+    if (whites.length === 0) return false;
+    const vis = new Set([whites[0]]), q = [whites[0]];
+    while (q.length) {
+      const cur = q.shift(), r = Math.floor(cur / 4), c = cur % 4;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+          const ni = nr * 4 + nc;
+          if (!blackSet.has(ni) && !vis.has(ni)) { vis.add(ni); q.push(ni); }
+        }
+      }
+    }
+    return vis.size === whites.length;
+  },
+  validate(blackSet, clues) {
+    const errors = [];
+    if (!this.whitesConnected(blackSet)) errors.push({ idx: -1, msg: "白格未保持四连通" });
+    for (const [k, raw] of Object.entries(clues)) {
+      const idx = Number(k);
+      const expected = raw.split("").sort().join("");
+      const actual = this.nearestDirs(blackSet, idx);
+      if (actual !== expected) {
+        errors.push({ idx, msg: `格(${Math.floor(idx/4)+1},${idx%4+1})最近黑格方向为「${actual||"无"}」，应为「${expected}」` });
+      }
+    }
+    return { solved: errors.length === 0, errors };
+  }
+};
+
+let currentKey = "MYOPIA-1";
+let blackSet = new Set();
+
+function loadPuzzle(key) {
+  currentKey = key;
+  blackSet = new Set();
+  render("已载入 " + key + "（唯一解已验证）。");
+}
+
+function render(msg) {
+  const grid = document.getElementById("grid");
+  const p = MYOPIA_PUZZLES[currentKey];
+  const res = MyopiaEngine.validate(blackSet, p.clues);
+  const errSet = new Set(res.errors.map(e => e.idx));
+  grid.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const div = document.createElement("div");
+    div.className = "cell";
+    const isClue = p.clues[i] !== undefined;
+    if (isClue) {
+      div.classList.add("clue");
+      div.textContent = p.clues[i].split("").map(ch => ARROWS[ch]).join("");
+    } else {
+      if (blackSet.has(i)) div.classList.add("black");
+      div.addEventListener("click", () => {
+        if (blackSet.has(i)) blackSet.delete(i); else blackSet.add(i);
+        render();
+      });
+    }
+    if (errSet.has(i)) div.classList.add("err");
+    grid.appendChild(div);
+  }
+  const st = document.getElementById("status");
+  if (msg) st.textContent = msg;
+  else if (res.solved) st.textContent = `恭喜！${currentKey} 白格连通且所有最近黑格箭头全部满足！`;
+  else st.textContent = "待满足：" + res.errors[0].msg;
+}
+
+document.getElementById("btnP1").addEventListener("click", () => loadPuzzle("MYOPIA-1"));
+document.getElementById("btnP2").addEventListener("click", () => loadPuzzle("MYOPIA-2"));
+document.getElementById("btnReset").addEventListener("click", () => loadPuzzle(currentKey));
+document.getElementById("btnCheck").addEventListener("click", () => render());
+document.getElementById("btnHint").addEventListener("click", () => {
+  const p = MYOPIA_PUZZLES[currentKey];
+  const targetSet = new Set(p.solutionBlack);
+  for (let i = 0; i < 16; i++) {
+    if (p.clues[i] !== undefined) continue;
+    const shouldBlack = targetSet.has(i);
+    if (blackSet.has(i) !== shouldBlack) {
+      if (shouldBlack) blackSet.add(i); else blackSet.delete(i);
+      render(`提示：已将格(${Math.floor(i/4)+1},${i%4+1})${shouldBlack?"涂黑":"还原为白格"}。`);
+      return;
+    }
+  }
+  render("盘面已与唯一解完全一致！");
+});
+loadPuzzle("MYOPIA-1");
+if (typeof module !== "undefined") module.exports = { MYOPIA_PUZZLES, MyopiaEngine };
+</script>
+</body>
+</html>

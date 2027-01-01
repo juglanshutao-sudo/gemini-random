@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wien-Bridge 混沌振荡电路相空间与 Lyapunov 实验室</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#f778ba; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); display:flex; flex-direction:column; min-height:100vh; }
+  header { padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+  header h1 { margin:0; font-size:1.15rem; }
+  .layout { display:grid; grid-template-columns:320px 1fr; flex:1; }
+  @media (max-width:860px) { .layout { grid-template-columns:1fr; } }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:0.85rem; color:var(--muted); margin-bottom:4px; }
+  .ctrl input[type=range] { width:100%; }
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); padding:6px 10px; border-radius:6px; cursor:pointer; font-size:0.8rem; }
+  button:hover { border-color:var(--accent); }
+  .metrics { background:#0d1117; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.6; }
+  main { display:flex; align-items:center; justify-content:center; padding:16px; }
+  canvas { background:#0a0e14; border:1px solid var(--border); border-radius:10px; max-width:100%; height:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Wien-Bridge 混沌振荡电路相空间与 Lyapunov 实验室</h1>
+  <div style="font-size:0.82rem;color:var(--muted);">dx/dt = (k&minus;3)x + y &minus; z, &nbsp; dy/dt = &minus;x, &nbsp; dz/dt = c(g&middot;max(0, x&minus;1) &minus; z)</div>
+</header>
+<div class="layout">
+  <aside>
+    <div class="presets">
+      <button id="pCompact">紧凑单涡旋 (k=3.6, g=8)</button>
+      <button id="pStrong">强螺旋混沌 (k=3.7, g=8)</button>
+      <button id="pDeep">深度折叠混沌 (k=3.8, g=12)</button>
+    </div>
+    <div class="ctrl"><label><span>放大器增益 k</span><span id="valK">3.70</span></label><input id="slK" type="range" min="3.1" max="3.9" step="0.02" value="3.70"></div>
+    <div class="ctrl"><label><span>RC 弛豫速率 c</span><span id="valC">2.00</span></label><input id="slC" type="range" min="1.0" max="4.0" step="0.1" value="2.0"></div>
+    <div class="ctrl"><label><span>二极管电导斜率 g</span><span id="valG">8.0</span></label><input id="slG" type="range" min="3.0" max="18.0" step="0.5" value="8.0"></div>
+    <div class="ctrl"><label><span>3D 方位角 yaw</span><span id="valYaw">0.55</span></label><input id="slYaw" type="range" min="-3.14" max="3.14" step="0.05" value="0.55"></div>
+    <div class="ctrl"><label><span>3D 俯仰角 pitch</span><span id="valPitch">0.40</span></label><input id="slPitch" type="range" min="-1.2" max="1.2" step="0.05" value="0.40"></div>
+    <div class="metrics" id="metricsBox"></div>
+  </aside>
+  <main><canvas id="cv" width="760" height="600"></canvas></main>
+</div>
+<script>
+const WienChaosEngine = {
+  deriv(s, k, c, g) {
+    const [x, y, z] = s;
+    const diode = x > 1.0 ? (x - 1.0) : 0.0;
+    return [(k - 3.0) * x + y - z, -x, c * (g * diode - z)];
+  },
+  rk4(s, k, c, g, dt) {
+    const k1 = this.deriv(s, k, c, g);
+    const k2 = this.deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], k, c, g);
+    const k3 = this.deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], k, c, g);
+    const k4 = this.deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], k, c, g);
+    return [
+      s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+      s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+      s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+    ];
+  },
+  simulate(k, c, g, dt = 0.01, warmup = 2500, steps = 6000) {
+    let s = [0.5, 0.1, 0.0];
+    for (let i = 0; i < warmup; i++) s = this.rk4(s, k, c, g, dt);
+    const eps = 1e-6;
+    let sp = [s[0] + eps, s[1], s[2]];
+    let acc = 0, maxR = 0, diodeConducting = 0;
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      s = this.rk4(s, k, c, g, dt);
+      sp = this.rk4(sp, k, c, g, dt);
+      if (s[0] > 1.0) diodeConducting++;
+      const r = Math.hypot(s[0], s[1], s[2]);
+      if (r > maxR) maxR = r;
+      const d = Math.hypot(sp[0]-s[0], sp[1]-s[1], sp[2]-s[2]);
+      if (d > 0) {
+        acc += Math.log(d / eps);
+        const sc = eps / d;
+        sp = [s[0]+(sp[0]-s[0])*sc, s[1]+(sp[1]-s[1])*sc, s[2]+(sp[2]-s[2])*sc];
+      }
+      pts.push(s);
+    }
+    return { pts, lambda1: acc / (steps * dt), maxR, dutyCycle: diodeConducting / steps, divergence: (k - 3.0) - c };
+  }
+};
+
+function render() {
+  const cv = document.getElementById("cv");
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext("2d");
+  const k = parseFloat(document.getElementById("slK").value);
+  const c = parseFloat(document.getElementById("slC").value);
+  const g = parseFloat(document.getElementById("slG").value);
+  const yaw = parseFloat(document.getElementById("slYaw").value);
+  const pitch = parseFloat(document.getElementById("slPitch").value);
+  document.getElementById("valK").textContent = k.toFixed(2);
+  document.getElementById("valC").textContent = c.toFixed(2);
+  document.getElementById("valG").textContent = g.toFixed(1);
+  document.getElementById("valYaw").textContent = yaw.toFixed(2);
+  document.getElementById("valPitch").textContent = pitch.toFixed(2);
+
+  const sim = WienChaosEngine.simulate(k, c, g);
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
+  ctx.clearRect(0, 0, W, H);
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const scale = (Math.min(W, H) * 0.42) / Math.max(sim.maxR, 1);
+
+  for (let i = 1; i < sim.pts.length; i++) {
+    const p0 = sim.pts[i-1], p1 = sim.pts[i];
+    const proj = (p) => {
+      const x1 = p[0]*cyaw - p[1]*syaw;
+      const y1 = p[0]*syaw + p[1]*cyaw;
+      const y2 = y1*cp - p[2]*sp;
+      return [cx + x1*scale, cy - y2*scale];
+    };
+    const [sx0, sy0] = proj(p0), [sx1, sy1] = proj(p1);
+    ctx.strokeStyle = p1[0] > 1.0 ? "#f778ba" : "#58a6ff";
+    ctx.lineWidth = 1.25;
+    ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+  }
+
+  document.getElementById("metricsBox").innerHTML = [
+    `最大 Lyapunov 指数 &lambda;<sub>1</sub> = ${sim.lambda1 >= 0 ? "+" : ""}${sim.lambda1.toFixed(4)}`,
+    `相空间最大半径 maxR = ${sim.maxR.toFixed(2)}`,
+    `二极管导通占空比 (x&gt;1) = ${(sim.dutyCycle*100).toFixed(1)}%`,
+    `相体积散度 &nabla;&middot;F = (k&minus;3)&minus;c = ${sim.divergence.toFixed(2)}`,
+    `动力学状态: ${sim.lambda1 > 0.05 ? "强混沌吸引子" : "周期极限环/准周期"}`
+  ].join("<br>");
+}
+
+["slK","slC","slG","slYaw","slPitch"].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", render);
+});
+document.getElementById("pCompact").addEventListener("click", () => { document.getElementById("slK").value=3.6; document.getElementById("slC").value=2.0; document.getElementById("slG").value=8.0; render(); });
+document.getElementById("pStrong").addEventListener("click", () => { document.getElementById("slK").value=3.7; document.getElementById("slC").value=2.0; document.getElementById("slG").value=8.0; render(); });
+document.getElementById("pDeep").addEventListener("click", () => { document.getElementById("slK").value=3.8; document.getElementById("slC").value=2.0; document.getElementById("slG").value=12.0; render(); });
+render();
+if (typeof module !== "undefined") module.exports = { WienChaosEngine };
+</script>
+</body>
+</html>

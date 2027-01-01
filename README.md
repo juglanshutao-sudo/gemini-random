@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1664 / 1664，探索 416，真实需求 521）
+## 作品总览（已完成 1680 / 1680，探索 420，真实需求 526）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1659,6 +1659,22 @@
 | P14 | `Vallis (1986) 厄尔尼诺-南方涛动 (ENSO) 混沌吸引子实验室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `vallis-el-nino-1986-chaos-lab--gem104b1--p14/` |
 | P15 | `确定性 1-2-3 跳表 vs 随机跳表/非平衡 BST/静态二分 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `deterministic-skip-vs-rand-skiplist-bst-bsearch-lab--gem104b1--p15/` |
 | P16 | `Symmetric Min-Max Heap (SMMH) 对称双端优先队列引擎` | B (算法引擎与数据结构) | 常规 | V3 | 已完成 | 1 | `smmh-double-ended-pq-engine--gem104b1--p16/` |
+| P01 | `Spira Mirabilis 等角对数螺线与渐屈线自相似工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `equiangular-spira-mirabilis-studio--gem105c2--p01/` |
+| P02 | `Toric Section 圆环面四次截线（Perseus Spiric Sections）交互工作室` | A (交互几何与数学可视化) | 常规 | V3 | 已完成 | 1 | `toric-section-quartic-curve-studio--gem105c2--p02/` |
+| P03 | `0h n0 (Oh No) 4×4 四向可见蓝点逻辑谜题与唯一解验证实验室` | B (交互逻辑谜题与唯一解验证) | 常规 | V3 | 已完成 | 1 | `ohno-4x4-visibility-dots-puzzle-lab--gem105c2--p03/` |
+| P04 | `Myopia 4×4 最近黑格方向箭头逻辑谜题与连通性验证实验室` | B (交互逻辑谜题与唯一解验证) | 常规 | V3 | 已完成 | 1 | `myopia-4x4-nearest-arrow-puzzle-lab--gem105c2--p04/` |
+| P05 | `SiYuan 思源笔记自托管服务端（.env）配置安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `siyuan-env-notes-sec-auditor--gem105c2--p05/` |
+| P06 | `Maddy 自托管邮件服务器（maddy.conf）安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `maddy-conf-mail-sec-auditor--gem105c2--p06/` |
+| P07 | `Kopia 自托管加密备份服务（repository/server JSON）安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `kopia-json-backup-sec-auditor--gem105c2--p07/` |
+| P08 | `SLSA Provenance v1.0 (in-toto Statement) 供应链溯源离线安全调试器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `slsa-prov-v1-attestation-sec-debugger--gem105c2--p08/` |
+| P09 | `T-System (Tigan 2008) 三维混沌吸引子与最大李雅普诺夫指数实验室` | E (动力系统混沌与物理仿真) | 常规 | V3 | 已完成 | 1 | `t-system-2008-chaos-lab--gem105c2--p09/` |
+| P10 | `Komodo 自托管容器编排服务（core/periphery TOML）安全审计器` | C (安全配置审计与协议调试) | 需求 | V3 | 已完成 | 1 | `komodo-toml-deploy-sec-auditor--gem105c2--p10/` |
+| P11 | `Brent 混合求根算法 vs 二分法 / 割线法 / 牛顿法 12 种子收敛效率与稳健性探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `brent-root-vs-bisection-secant-newton-lab--gem105c2--p11/` |
+| P12 | `Apple PackBits RLE vs 朴素 RLE / MTF+PackBits / Raw 12 种子无损压缩探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `packbits-rle-vs-naive-rle-mtf-raw-lab--gem105c2--p12/` |
+| P13 | `随机化 Halton 拟蒙特卡洛（QMC）vs 伪随机 MC / 拉丁超立方（LHS）12 种子数值积分探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `quasi-monte-carlo-halton-vs-mc-stratified-lab--gem105c2--p13/` |
+| P14 | `Wien-Bridge 混沌非线性电路振荡器相空间与李雅普诺夫指数实验室` | E (动力系统混沌与物理仿真) | 常规 | V3 | 已完成 | 1 | `wien-bridge-oscillator-chaos-lab--gem105c2--p14/` |
+| P15 | `Lanczos 三对角化 vs 幂迭代 / 块子空间迭代（k=4）12 种子主特征值收敛探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `power-iter-vs-subspace-iter-lanczos-eig-lab--gem105c2--p15/` |
+| P16 | `Binary Buddy Allocator 2 次幂内存池分裂与 XOR 伙伴合并引擎` | F (系统算法与核心数据结构引擎) | 常规 | V3 | 已完成 | 1 | `buddy-alloc-memory-pool-engine--gem105c2--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |
