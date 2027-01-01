@@ -1,0 +1,26 @@
+{
+  "slot": "P05",
+  "slug": "collabora-code-hardening-auditor--g46a--p05",
+  "name": "Collabora Online CODE 离线安全加固审计器 (CVE-2026-110447 CISA KEV)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 Nextcloud/Collabora Online Built-in CODE Server 的零依赖离线配置审计工具，覆盖 CISA KEV CVE-2026-110447（< 26.4.303 OS 命令注入）、9980 WOPI 端口公网暴露、SSL 终止缺失、弱管理口令与特权容器检测，输出 Text/JSON/SARIF 2.1.0。",
+  "core_mechanism": "V2 采纳 R4 全部整改：修正 SARIF `tool.driver.name` 为 `collabora-code-auditor`（P0），改为按匹配服务独立评估环境变量以杜绝跨服务覆盖绕过（P0），先剥离列表项行尾 `#` 注释再切分键值（P0），修复长语法 IPv6 `host_ip: \"::1\"` 误报与 `codercom/code-server` 误匹配（P0），并改用 `parse_port_target` 精确匹配容器端口 9980（P1）。",
+  "references": [
+    "https://github.com/CollaboraOnline/online",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://nvd.nist.gov/vuln/detail/cve-2026-110447"
+  ],
+  "review_coverage": "1 independent reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 CLI/SARIF 工具名硬编码、全局 env_map 跨服务覆盖、引号环境变量行尾注释丢失、长语法 IPv6 ::1 误报、code-server 子串误报及端口子串误报。V2 全部修复并通过 3/3 对抗单测与 SARIF 实测（insecure=5, hardened=0）。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g46a",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}
