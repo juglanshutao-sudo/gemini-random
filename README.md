@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1408 / 1408，探索 352，真实需求 441）
+## 作品总览（已完成 1424 / 1424，探索 356，真实需求 446）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1419,3 +1419,19 @@
 | P14 | `Izhikevich (2003) 脉冲神经元皮层放电模式实验室` | E (科学计算与非线性动力学仿真实验室) | 常规 | V3 | 已完成 | 1 | `izhikevich-2003-spiking-neuron-lab--gem88k3--p14/` |
 | P15 | `4-bit 计数布隆过滤器 vs 标准布隆、8-bit Cuckoo 过滤器与精确集合动态删除探索实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `counting-bloom-vs-bloom-cuckoo-hashset-lab--gem88k3--p15/` |
 | P16 | `Deap (Carlsson 1987) 双端堆优先队列引擎` | E (科学计算与高性能数据结构引擎) | 常规 | V3 | 已完成 | 1 | `deap-double-ended-heap-pq-engine--gem88k3--p16/` |
+| P01 | `三叶结环面曲线 (Trefoil Knot (2,3)-Torus Curve) 3D 交互几何工作室` | A (经典曲线与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `trefoil-knot-torus-curve-studio--gem89l4--p01/` |
+| P02 | `滑杆轨迹 (Glissette) 与星形线包络 (Astroid Envelope) 交互几何工作室` | A (经典曲线与交互几何工作室) | 常规 | V3 | 已完成 | 1 | `glissette-sliding-rod-astroid-envelope-studio--gem89l4--p02/` |
+| P03 | `冰仓滑径 (Icebarn 4×4) 单向箭头与冰面直行逻辑谜题实验室` | B (确定性唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `icebarn-4x4-sliding-path-puzzle-lab--gem89l4--p03/` |
+| P04 | `蜿蜒区块数阵 (Meandering Numbers 4×4) 宫内连续蛇形逻辑谜题实验室` | B (确定性唯一解逻辑谜题实验室) | 常规 | V3 | 已完成 | 1 | `meandering-4x4-block-number-puzzle-lab--gem89l4--p04/` |
+| P05 | `SurrealDB 多模数据库 `.env` 生产环境离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `surrealdb-env-multimodel-sec-auditor--gem89l4--p05/` |
+| P06 | `Kestra 工作流编排器 `application.yml` 离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `kestra-yaml-orchestrator-sec-auditor--gem89l4--p06/` |
+| P07 | `Conduwuit (Matrix 联邦服务器) `conduwuit.toml` 离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `conduwuit-toml-matrix-sec-auditor--gem89l4--p07/` |
+| P08 | `SLSA v1.0 供应链构建出处证明 (in-toto Provenance) 离线结构调试器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `slsa-v1-provenance-attestation-debugger--gem89l4--p08/` |
+| P09 | `Bogdanov-Takens 二维离散分岔映射 (Hopf 环面破裂) 动力系统实验室` | E (动力系统与非线性混沌可视化) | 常规 | V3 | 已完成 | 1 | `bogdanov-takens-2d-bifurcation-map-lab--gem89l4--p09/` |
+| P10 | `Traccar GPS 车队追踪平台 `traccar.xml` 离线安全配置审计器` | C (离线安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `traccar-xml-gps-sec-auditor--gem89l4--p10/` |
+| P11 | `Z-Order (Morton) 空间填充曲线 vs 行优先与一维条带索引范围查询对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `zorder-morton-vs-rowmajor-stripe-spatial-lab--gem89l4--p11/` |
+| P12 | `Jump Point Search (JPS) vs 八方向 Octile A* 与 Dijkstra 网格寻路对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `jps-jump-point-vs-astar-dijkstra-grid-lab--gem89l4--p12/` |
+| P13 | `Geohash 九宫格前缀索引 vs Point Quadtree 与暴力半径检索对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `geohash-prefix-vs-quadtree-grid-bruteforce-lab--gem89l4--p13/` |
+| P14 | `阿诺德猫映射 (Arnold's Cat Map) 环面遍历混沌与庞加莱复现实验室` | E (动力系统与非线性混沌可视化) | 常规 | V3 | 已完成 | 1 | `arnold-cat-map-ergodic-chaos-lab--gem89l4--p14/` |
+| P15 | `Litwin 线性哈希 (Linear Hashing) vs 可扩展哈希与 2× 链式全局扩容对照实验` | D (探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `linear-hashing-vs-extendible-chaining-rehash-lab--gem89l4--p15/` |
+| P16 | `空心堆 (Hollow Heap) O(1) 摊还 Decrease-Key 优先队列引擎` | F (高级数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `hollow-heap-decreasekey-pq-engine--gem89l4--p16/` |

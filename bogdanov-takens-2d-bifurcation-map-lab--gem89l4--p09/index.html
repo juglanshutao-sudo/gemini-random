@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bogdanov-Takens 2D Bifurcation Map Lab</title>
+<style>
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;padding:24px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:20px;max-width:860px;width:100%}
+h1{margin:0 0 8px;font-size:1.45rem;color:#fb923c}
+.sub{color:#94a3b8;font-size:.9rem;margin-bottom:14px}
+.controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+button{background:#ea580c;color:#fff;border:none;border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+button.sec{background:#334155}
+canvas{display:block;margin:8px auto;background:#020617;border-radius:10px;border:1px solid #334155}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.m{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;text-align:center}
+.m b{display:block;font-size:1.15rem;color:#38bdf8}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Bogdanov-Takens 2D Bifurcation Map Lab</h1>
+  <div class="sub">Discrete Bogdanov map: y_{n+1} = y_n + ε·y_n + k·x_n(x_n - 1) + μ·x_n·y_n, x_{n+1} = x_n + y_{n+1} (k=1.44, μ=-0.1). Live Benettin maximal Lyapunov exponent λ₁ across the Hopf-to-torus-breakdown transition.</div>
+  <div class="controls">
+    <button id="pFocus">Stable Focus (ε=-0.0050)</button>
+    <button id="pHopf" class="sec">Hopf Circle (ε=+0.0025)</button>
+    <button id="pChaos" class="sec">Torus Breakdown (ε=+0.0055)</button>
+    <label>ε: <input id="eps" type="range" min="-0.006" max="0.006" step="0.0005" value="0.0025"> <span id="epsVal">+0.0025</span></label>
+  </div>
+  <canvas id="cv" width="780" height="460"></canvas>
+  <div class="metrics">
+    <div class="m"><span>Max Lyapunov λ₁</span><b id="mLyap">—</b></div>
+    <div class="m"><span>Orbit Max Radius</span><b id="mRad">—</b></div>
+    <div class="m"><span>Regime</span><b id="mReg">—</b></div>
+  </div>
+</div>
+<script>
+const K = 1.44, MU = -0.1;
+function stepBT(x, y, eps){
+  const yn = y + eps*y + K*x*(x - 1.0) + MU*x*y;
+  const xn = x + yn;
+  return [xn, yn];
+}
+function simulateBT(eps, transient=1500, steps=9000){
+  let x=0.05, y=0.02;
+  for(let i=0;i<transient;i++){ [x,y]=stepBT(x,y,eps); if(Math.abs(x)>20||Math.abs(y)>20) return {pts:[], lyap:NaN, maxR:Infinity}; }
+  let vx=1, vy=0, lsum=0, maxR=0;
+  const pts = [];
+  for(let i=0;i<steps;i++){
+    const j21 = K*(2*x-1) + MU*y, j22 = 1 + eps + MU*x;
+    const j11 = 1 + j21, j12 = j22;
+    const nvx = j11*vx + j12*vy, nvy = j21*vx + j22*vy;
+    const nrm = Math.hypot(nvx, nvy);
+    if(nrm === 0 || !Number.isFinite(nrm)) return {pts, lyap:NaN, maxR};
+    lsum += Math.log(nrm);
+    vx = nvx/nrm; vy = nvy/nrm;
+    [x,y] = stepBT(x,y,eps);
+    const r = Math.hypot(x,y);
+    if(r > maxR) maxR = r;
+    if(r > 20) return {pts, lyap:NaN, maxR:Infinity};
+    pts.push([x,y]);
+  }
+  return {pts, lyap: lsum/steps, maxR};
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+function render(eps){
+  document.getElementById("eps").value = eps;
+  document.getElementById("epsVal").textContent = (eps>=0?"+":"")+eps.toFixed(4);
+  const res = simulateBT(eps);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // Axes
+  ctx.strokeStyle="#1e293b"; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,cv.height/2); ctx.lineTo(cv.width,cv.height/2);
+  ctx.moveTo(cv.width/2,0); ctx.lineTo(cv.width/2,cv.height); ctx.stroke();
+  const scale = 320;
+  ctx.fillStyle = res.lyap > 0.0001 ? "rgba(251,146,60,0.65)" : "rgba(56,189,248,0.65)";
+  for(const [x,y] of res.pts){
+    const px = cv.width/2 + x*scale, py = cv.height/2 - y*scale;
+    ctx.fillRect(px, py, 1.5, 1.5);
+  }
+  document.getElementById("mLyap").textContent = Number.isFinite(res.lyap) ? res.lyap.toFixed(5) : "Diverged";
+  document.getElementById("mRad").textContent = Number.isFinite(res.maxR) ? res.maxR.toFixed(4) : "∞";
+  document.getElementById("mReg").textContent = !Number.isFinite(res.lyap) ? "Escaped" : (res.lyap < -0.0005 ? "Stable Focus" : (res.lyap <= 0.0001 ? "Hopf Invariant Circle" : "Torus Breakdown / Weak Chaos"));
+}
+document.getElementById("pFocus").onclick = ()=>render(-0.0050);
+document.getElementById("pHopf").onclick = ()=>render(0.0025);
+document.getElementById("pChaos").onclick = ()=>render(0.0055);
+document.getElementById("eps").oninput = (e)=>render(parseFloat(e.target.value));
+render(0.0025);
+if(typeof window !== "undefined") window.__BOGDANOV_TEST__ = {stepBT, simulateBT};
+</script>
+</body>
+</html>

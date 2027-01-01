@@ -1,0 +1,48 @@
+{
+  "slot": "P07",
+  "project_id": "conduwuit-toml-matrix-sec-auditor--gem89l4--p07",
+  "batch_id": "20270101-gem-89l4",
+  "name": "Conduwuit (Matrix 联邦服务器) `conduwuit.toml` 离线安全配置审计器",
+  "category": "C",
+  "category_name": "离线安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "auditor.py",
+  "summary": "基于 Python 标准库 tomllib 的 Conduwuit Matrix Homeserver 离线安全配置审计 CLI，检测 CDW-001 至 CDW-008（开放注册、弱注册令牌、残留 emergency_password、公网无 TLS 监听、匿名房间目录、Matrix 1.11 遗留未认证媒体、空 trusted_servers 与超大 max_request_size）。V3 增加 TOMLDecodeError 捕获、令牌空白剥离、bool 类型排除与带端口公网地址解析。",
+  "references": [
+    {
+      "title": "Conduwuit Official Documentation — Configuration Reference (conduwuit.toml)",
+      "url": "https://conduwuit.com/configuration.html"
+    },
+    {
+      "title": "Matrix Specification v1.11 — Authenticated Media Endpoints (MSC3916)",
+      "url": "https://spec.matrix.org/v1.11/client-server-api/#content-repository"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成历史 1,408 个项目零重叠查重并在 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成可运行核心实现、自测验证脚本及探索项目 12 种子对照实验与图表生成。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读子智能体评审（代码正确性、安全性、实验方法学与图表视觉核验）。"
+    },
+    {
+      "stage": "V3",
+      "note": "根据独立评审意见，捕获 tomllib.TOMLDecodeError 返回 CDW-000，对 registration_token 执行 .strip() 防止纯空格绕过，在 max_request_size 整数判定中排除 bool，并支持 0.0.0.0:port/[::]:port 格式识别。"
+    }
+  ],
+  "official_verdict": null
+}
