@@ -1,28 +1,126 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Hindmarsh-Rose 3D Bursting Neuron Sandbox</title>
-<style>
-  body { margin:0; font-family:system-ui,sans-serif; background:#0d1117; color:#e6edf3; display:flex; flex-direction:column; align-items:center; padding:16px; }
-  .controls { display:flex; gap:14px; flex-wrap:wrap; margin:10px 0; background:#161b22; padding:10px 14px; border-radius:8px; align-items:center; }
-  label { font-size:13px; }
-  canvas { border:1px solid #30363d; border-radius:8px; background:#090d12; margin:6px; }
-  .row { display:flex; flex-wrap:wrap; justify-content:center; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hindmarsh-Rose 3D Bursting Neuron Electrophysiology Rack</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h2>Hindmarsh-Rose 3D Bursting Neuron Phase &amp; Chaos Sandbox</h2>
-  <div class="controls">
-    <label>I_ext: <input id="iext" type="range" min="1.0" max="4.0" step="0.02" value="3.25"><span id="iextVal">3.25</span></label>
-    <label>r (slow): <input id="rval" type="range" min="0.001" max="0.02" step="0.001" value="0.006"><span id="rValText">0.006</span></label>
-    <label>Yaw: <input id="yaw" type="range" min="0" max="6.28" step="0.05" value="0.7"></label>
-    <button id="resetBtn">Reset</button>
-    <span id="stats" style="font-size:12px;color:#8b949e;"></span>
-  </div>
-  <div class="row">
-    <canvas id="phase3d" width="460" height="400"></canvas>
-    <canvas id="timeseries" width="460" height="400"></canvas>
+  <div class="rack-shell">
+    <header class="rack-header">
+      <div class="rack-title-group">
+        <div class="rack-kicker">MODEL HR-1984 · 3D NONLINEAR DYNAMICS · RK4 FIXED-STEP</div>
+        <h1>Hindmarsh-Rose Bursting Neuron Sandbox</h1>
+      </div>
+      <div class="rack-status-group">
+        <span id="statusBadge" class="status-badge status-running" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="statusText">RUNNING</span>
+        </span>
+      </div>
+    </header>
+
+    <section class="telemetry-strip" aria-label="Live neuron telemetry">
+      <div class="telemetry-cell">
+        <span class="telemetry-label">Membrane x(t)</span>
+        <span id="valX" class="telemetry-value accent-amber">-1.20</span>
+      </div>
+      <div class="telemetry-cell">
+        <span class="telemetry-label">Adaptation z(t)</span>
+        <span id="valZ" class="telemetry-value accent-mint">2.00</span>
+      </div>
+      <div class="telemetry-cell">
+        <span class="telemetry-label">Spikes</span>
+        <span id="valSpikes" class="telemetry-value">0</span>
+      </div>
+      <div class="telemetry-cell">
+        <span class="telemetry-label">Mean ISI</span>
+        <span id="valIsi" class="telemetry-value accent-coral">0.00</span>
+      </div>
+      <div class="telemetry-cell">
+        <span class="telemetry-label">Sim Time</span>
+        <span id="valTime" class="telemetry-value">0.0</span>
+      </div>
+    </section>
+
+    <main class="scopes-grid">
+      <section class="scope-panel" aria-labelledby="phase-title">
+        <div class="scope-bar">
+          <h2 id="phase-title">3D Phase Portrait <span class="mono-dim">(x, y, z)</span></h2>
+          <span class="scope-hint">Drag to orbit · Scroll-free</span>
+        </div>
+        <div class="scope-frame">
+          <canvas id="phase3d" width="520" height="420" aria-label="3D phase space trajectory of Hindmarsh-Rose neuron"></canvas>
+        </div>
+        <div class="scope-legend">
+          <span class="legend-item"><i class="swatch swatch-amber"></i>Trajectory</span>
+          <span class="legend-item"><i class="swatch swatch-coral"></i>Spike Burst (x ≥ 0.5)</span>
+          <span class="legend-item"><i class="swatch swatch-mint"></i>Current State</span>
+        </div>
+      </section>
+
+      <section class="scope-panel" aria-labelledby="trace-title">
+        <div class="scope-bar">
+          <h2 id="trace-title">Electrophysiology Trace <span class="mono-dim">x(t) &amp; z(t)</span></h2>
+          <span class="scope-hint">dt = 0.02 · Hysteresis threshold 0.5 / -0.2</span>
+        </div>
+        <div class="scope-frame">
+          <canvas id="timeseries" width="520" height="420" aria-label="Membrane potential x and slow adaptation variable z over time"></canvas>
+        </div>
+        <div class="scope-legend">
+          <span class="legend-item"><i class="swatch swatch-amber"></i>x(t) Membrane</span>
+          <span class="legend-item"><i class="swatch swatch-mint"></i>z(t) Slow Adapt</span>
+          <span class="legend-item"><i class="swatch swatch-coral"></i>Spike Markers</span>
+        </div>
+      </section>
+    </main>
+
+    <section class="control-deck" aria-label="Simulation controls">
+      <div class="sliders-row">
+        <div class="control-field">
+          <label for="iext">
+            <span>External Current <code>I_ext</code></span>
+            <output id="iextVal" for="iext" class="output-pill accent-amber">3.25</output>
+          </label>
+          <input id="iext" type="range" min="1.0" max="4.0" step="0.02" value="3.25">
+        </div>
+
+        <div class="control-field">
+          <label for="rval">
+            <span>Slow Adaptation Rate <code>r</code></span>
+            <output id="rValText" for="rval" class="output-pill accent-mint">0.006</output>
+          </label>
+          <input id="rval" type="range" min="0.001" max="0.02" step="0.001" value="0.006">
+        </div>
+
+        <div class="control-field">
+          <label for="yaw">
+            <span>Phase Yaw (rad)</span>
+            <output id="yawVal" for="yaw" class="output-pill">0.70</output>
+          </label>
+          <input id="yaw" type="range" min="0" max="6.28" step="0.05" value="0.70">
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <div class="preset-group" role="group" aria-label="Dynamical regime presets">
+          <span class="group-label">Regime:</span>
+          <button type="button" class="btn-chip" data-i="1.20" data-r="0.006">Quiescent</button>
+          <button type="button" class="btn-chip" data-i="1.80" data-r="0.006">Tonic Spiking</button>
+          <button type="button" class="btn-chip is-active" data-i="3.25" data-r="0.006">Periodic Burst</button>
+          <button type="button" class="btn-chip" data-i="3.40" data-r="0.006">Chaotic Burst</button>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="autoRotateBtn" class="btn btn-secondary" aria-pressed="true">Auto-Orbit: On</button>
+          <button type="button" id="toggleBtn" class="btn btn-primary" aria-pressed="true">Pause</button>
+          <button type="button" id="resetBtn" class="btn btn-secondary">Reset</button>
+          <button type="button" id="exportBtn" class="btn btn-secondary">Export CSV</button>
+        </div>
+      </div>
+      <p id="stats" class="equations-line">dx/dt = y − x³ + 3x² − z + I · dy/dt = 1 − 5x² − y · dz/dt = r(4(x + 1.6) − z)</p>
+    </section>
   </div>
   <script src="app.js"></script>
 </body>

@@ -1,186 +1,65 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>2D Electrostatics Field Lines & Gauss Flux Sandbox</title>
-<style>
-  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; height: 100vh; }
-  header { padding: 10px 16px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-  h1 { font-size: 16px; margin: 0; color: #38bdf8; }
-  button, select { background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
-  button:hover { background: #475569; }
-  #telemetry { margin-left: auto; font-family: monospace; font-size: 13px; color: #34d399; }
-  canvas { flex: 1; display: block; width: 100%; height: 100%; cursor: grab; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D Electrostatics Field Lines &amp; Gauss Flux Sandbox</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<header>
-  <h1>Electrostatics Field Lines &amp; Gauss Flux</h1>
-  <select id="preset">
-    <option value="dipole">Electric Dipole (+1, -1)</option>
-    <option value="quadrupole">Quadrupole (+1, -1, +1, -1)</option>
-    <option value="capacitor">Parallel Plate Pair</option>
-  </select>
-  <button id="addPos">+ Positive Charge</button>
-  <button id="addNeg">- Negative Charge</button>
-  <label><input type="checkbox" id="showEq" checked /> Equipotentials</label>
-  <label><input type="checkbox" id="showGauss" checked /> Gauss Loop</label>
-  <div id="telemetry">Flux: 0.00 | 2π·Q_enc: 0.00</div>
-</header>
-<canvas id="c"></canvas>
-<script>
-const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
-const tel = document.getElementById("telemetry");
-let charges = [];
-let gaussLoop = { x: 0, y: 0, r: 1.6 };
-let dragTarget = null;
+  <header class="plate-header">
+    <div class="header-top">
+      <div class="title-wrap">
+        <p class="plate-num">FIG. G15U &middot; ELECTROSTATICS &amp; GAUSS&rsquo;S LAW</p>
+        <h1>Electrostatics Field Lines &amp; Equipotential Lab</h1>
+      </div>
+      <div id="telemetry" role="status" aria-live="polite">Gauss Flux: 0.00 | 2&pi;&middot;Q_enc: 0.00</div>
+    </div>
 
-function loadPreset(name) {
-  if (name === "dipole") charges = [{ x: -1.4, y: 0, q: 1 }, { x: 1.4, y: 0, q: -1 }];
-  else if (name === "quadrupole") charges = [{ x: -1.2, y: -1.2, q: 1 }, { x: 1.2, y: -1.2, q: -1 }, { x: 1.2, y: 1.2, q: 1 }, { x: -1.2, y: 1.2, q: -1 }];
-  else {
-    charges = [];
-    for (let i = -2; i <= 2; i++) {
-      charges.push({ x: -1.6, y: i * 0.65, q: 0.6 });
-      charges.push({ x: 1.6, y: i * 0.65, q: -0.6 });
-    }
-  }
-  draw();
-}
+    <nav class="toolbar" aria-label="Field configuration controls">
+      <div class="tool-group">
+        <label for="preset">Configuration</label>
+        <select id="preset" aria-label="Select charge configuration preset">
+          <option value="dipole">Electric Dipole (+1, &minus;1)</option>
+          <option value="quadrupole">Quadrupole (+1, &minus;1, +1, &minus;1)</option>
+          <option value="capacitor">Parallel Plate Pair</option>
+        </select>
+      </div>
 
-function worldToScreen(wx, wy) {
-  const s = Math.min(canvas.width, canvas.height) / 10;
-  return [canvas.width / 2 + wx * s, canvas.height / 2 - wy * s];
-}
-function screenToWorld(sx, sy) {
-  const s = Math.min(canvas.width, canvas.height) / 10;
-  return [(sx - canvas.width / 2) / s, (canvas.height / 2 - sy) / s];
-}
+      <div class="tool-buttons">
+        <button id="addPos" type="button" class="btn-pos" aria-label="Add positive unit charge">+ Positive Charge</button>
+        <button id="addNeg" type="button" class="btn-neg" aria-label="Add negative unit charge">&minus; Negative Charge</button>
+      </div>
 
-function eField(x, y, eps = 1e-4) {
-  let ex = 0, ey = 0;
-  for (const c of charges) {
-    const dx = x - c.x, dy = y - c.y, r2 = dx * dx + dy * dy + eps;
-    ex += c.q * dx / r2; ey += c.q * dy / r2;
-  }
-  return [ex, ey];
-}
+      <div class="tool-checks">
+        <label class="check-label" for="showEq">
+          <input type="checkbox" id="showEq" checked />
+          <span>Equipotentials</span>
+        </label>
+        <label class="check-label" for="showGauss">
+          <input type="checkbox" id="showGauss" checked />
+          <span>Gauss Loop</span>
+        </label>
+      </div>
+    </nav>
+  </header>
 
-function potential(x, y) {
-  let v = 0;
-  for (const c of charges) {
-    const dx = x - c.x, dy = y - c.y;
-    v -= 0.5 * c.q * Math.log(dx * dx + dy * dy + 1e-4);
-  }
-  return v;
-}
+  <main class="plate-body">
+    <figure class="plate-figure">
+      <canvas id="c" aria-label="Interactive 2D electrostatic field lines, equipotential contours, and draggable Gauss loop"></canvas>
+      <figcaption class="plate-caption">
+        <span class="caption-legend">
+          <span class="key-item"><span class="chip chip-pos" aria-hidden="true"></span>+q Source</span>
+          <span class="key-item"><span class="chip chip-neg" aria-hidden="true"></span>&minus;q Sink</span>
+          <span class="key-item"><span class="line-sample line-field" aria-hidden="true"></span>E-Field Lines</span>
+          <span class="key-item"><span class="line-sample line-eq" aria-hidden="true"></span>Equipotentials</span>
+          <span class="key-item"><span class="line-sample line-gauss" aria-hidden="true"></span>Gauss Loop</span>
+        </span>
+        <span class="caption-hint">Drag any charge or the dashed Gauss loop perimeter to reposition.</span>
+      </figcaption>
+    </figure>
+  </main>
 
-function traceLine(x0, y0, dir) {
-  const pts = [[x0, y0]];
-  let x = x0, y = y0, h = 0.06;
-  for (let i = 0; i < 240; i++) {
-    const [ex, ey] = eField(x, y);
-    const m = Math.hypot(ex, ey);
-    if (m < 1e-6) break;
-    x += dir * h * ex / m; y += dir * h * ey / m;
-    pts.push([x, y]);
-    if (Math.abs(x) > 7 || Math.abs(y) > 7) break;
-    if (charges.some(c => Math.hypot(x - c.x, y - c.y) < 0.16)) break;
-  }
-  return pts;
-}
-
-function draw() {
-  canvas.width = canvas.clientWidth;
-  canvas.height = canvas.clientHeight;
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  if (document.getElementById("showEq").checked) {
-    const step = 12;
-    ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
-    for (let sx = 0; sx < canvas.width; sx += step) {
-      for (let sy = 0; sy < canvas.height; sy += step) {
-        const [wx, wy] = screenToWorld(sx, sy);
-        const v = potential(wx, wy);
-        if (Math.abs(((v * 2.5) % 1 + 1) % 1 - 0.5) < 0.05) {
-          ctx.fillRect(sx, sy, 2, 2);
-        }
-      }
-    }
-  }
-
-  ctx.strokeStyle = "rgba(251, 191, 36, 0.8)";
-  ctx.lineWidth = 1.4;
-  for (const c of charges) {
-    const nLines = Math.max(8, Math.round(Math.abs(c.q) * 14));
-    const dir = c.q >= 0 ? 1 : -1;
-    for (let i = 0; i < nLines; i++) {
-      const a = (2 * Math.PI * i) / nLines;
-      const pts = traceLine(c.x + 0.18 * Math.cos(a), c.y + 0.18 * Math.sin(a), dir);
-      ctx.beginPath();
-      pts.forEach(([wx, wy], idx) => {
-        const [sx, sy] = worldToScreen(wx, wy);
-        if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-      });
-      ctx.stroke();
-    }
-  }
-
-  if (document.getElementById("showGauss").checked) {
-    const [gx, gy] = worldToScreen(gaussLoop.x, gaussLoop.y);
-    const s = Math.min(canvas.width, canvas.height) / 10;
-    ctx.strokeStyle = "#34d399";
-    ctx.setLineDash([6, 4]);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(gx, gy, gaussLoop.r * s, 0, 2 * Math.PI);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    let flux = 0, N = 360, dth = 2 * Math.PI / N, ds = gaussLoop.r * dth;
-    for (let i = 0; i < N; i++) {
-      const th = (i + 0.5) * dth, nx = Math.cos(th), ny = Math.sin(th);
-      const [ex, ey] = eField(gaussLoop.x + gaussLoop.r * nx, gaussLoop.y + gaussLoop.r * ny, 1e-8);
-      flux += (ex * nx + ey * ny) * ds;
-    }
-    const qEnc = charges.filter(c => Math.hypot(c.x - gaussLoop.x, c.y - gaussLoop.y) < gaussLoop.r).reduce((a, b) => a + b.q, 0);
-    tel.textContent = `Gauss Flux: ${flux.toFixed(2)} | 2π·Q_enc: ${(2 * Math.PI * qEnc).toFixed(2)}`;
-  }
-
-  for (const c of charges) {
-    const [sx, sy] = worldToScreen(c.x, c.y);
-    ctx.fillStyle = c.q >= 0 ? "#ef4444" : "#3b82f6";
-    ctx.beginPath(); ctx.arc(sx, sy, 13, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(c.q >= 0 ? "+" : "-", sx, sy);
-  }
-}
-
-canvas.addEventListener("mousedown", e => {
-  const rect = canvas.getBoundingClientRect();
-  const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-  dragTarget = charges.find(c => Math.hypot(c.x - wx, c.y - wy) < 0.35);
-  if (!dragTarget && Math.abs(Math.hypot(wx - gaussLoop.x, wy - gaussLoop.y) - gaussLoop.r) < 0.35) dragTarget = gaussLoop;
-});
-canvas.addEventListener("mousemove", e => {
-  if (!dragTarget) return;
-  const rect = canvas.getBoundingClientRect();
-  const [wx, wy] = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-  dragTarget.x = wx; dragTarget.y = wy;
-  draw();
-});
-window.addEventListener("mouseup", () => { dragTarget = null; });
-document.getElementById("preset").onchange = e => loadPreset(e.target.value);
-document.getElementById("addPos").onclick = () => { charges.push({ x: (Math.random() - 0.5) * 3, y: (Math.random() - 0.5) * 3, q: 1 }); draw(); };
-document.getElementById("addNeg").onclick = () => { charges.push({ x: (Math.random() - 0.5) * 3, y: (Math.random() - 0.5) * 3, q: -1 }); draw(); };
-document.getElementById("showEq").onchange = draw;
-document.getElementById("showGauss").onchange = draw;
-window.addEventListener("resize", draw);
-loadPreset("dipole");
-</script>
+  <script src="app.js"></script>
 </body>
 </html>

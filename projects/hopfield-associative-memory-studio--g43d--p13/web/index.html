@@ -1,30 +1,103 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Hopfield Associative Memory Studio</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-  .bar { display: flex; gap: 10px; flex-wrap: wrap; background: #1e293b; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; align-items: center; }
-  button, select { background: #2563eb; color: #fff; border: none; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-  select { background: #334155; }
-  canvas { background: #0b1120; border: 1px solid #334155; border-radius: 10px; cursor: pointer; }
-  .meta { font-size: 13px; color: #94a3b8; margin-top: 10px; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hopfield Associative Memory — Core-Memory Energy Console</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h2 style="margin:0 0 12px;">Hopfield Associative Memory (Hebbian vs Storkey)</h2>
-  <div class="bar">
-    <select id="rule"><option value="storkey">Storkey Rule</option><option value="hebbian">Hebbian Rule</option></select>
-    <button id="loadX">Load "X"</button>
-    <button id="loadO">Load "O"</button>
-    <button id="loadT">Load "T"</button>
-    <button id="noiseBtn">Flip 25% Noise</button>
-    <button id="recallBtn">Recall (Async Energy Descent)</button>
+  <div class="console-shell">
+    <header class="console-header">
+      <div class="header-id">
+        <div class="console-kicker">UNIT HN-49 · 7×7 BIPOLAR ATTRACTOR ARRAY · ASYNC LYAPUNOV DESCENT</div>
+        <h1>Hopfield Associative Memory Console</h1>
+      </div>
+      <div class="header-readout" aria-live="polite">
+        <div class="readout-box">
+          <span class="readout-label">Active Rule</span>
+          <strong id="readoutRule" class="readout-value">STORKEY</strong>
+        </div>
+        <div class="readout-box">
+          <span class="readout-label">Energy E(s)</span>
+          <strong id="readoutEnergy" class="readout-value accent-teal">0.00</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="control-rack" aria-label="Memory controls">
+      <div class="rack-group">
+        <label for="rule" class="rack-label">Learning Rule</label>
+        <select id="rule" aria-label="Select Hopfield learning rule">
+          <option value="storkey">Storkey Rule (Local Field)</option>
+          <option value="hebbian">Hebbian Rule (Outer Product)</option>
+        </select>
+      </div>
+
+      <div class="rack-group" role="group" aria-label="Load stored pattern">
+        <span class="rack-label">Stored Patterns</span>
+        <div class="btn-row">
+          <button type="button" id="loadX" class="btn btn-cream">Load "X"</button>
+          <button type="button" id="loadO" class="btn btn-cream">Load "O"</button>
+          <button type="button" id="loadT" class="btn btn-cream">Load "T"</button>
+        </div>
+      </div>
+
+      <div class="rack-group" role="group" aria-label="Perturb and recall actions">
+        <span class="rack-label">Operations</span>
+        <div class="btn-row">
+          <button type="button" id="noiseBtn" class="btn btn-cream">Flip 25% Noise</button>
+          <button type="button" id="stepBtn" class="btn btn-cream">Step Sweep</button>
+          <button type="button" id="recallBtn" class="btn btn-copper">Recall (Async Descent)</button>
+        </div>
+      </div>
+    </section>
+
+    <main class="workbench-grid">
+      <section class="panel-card" aria-labelledby="matrix-title">
+        <div class="panel-head">
+          <h2 id="matrix-title">7×7 Core-Memory Bit Matrix</h2>
+          <span class="panel-hint">Click any core to flip spin (+1 / −1)</span>
+        </div>
+        <div class="matrix-frame">
+          <canvas id="cv" width="392" height="392" aria-label="Interactive 7 by 7 Hopfield neuron matrix"></canvas>
+        </div>
+        <div class="matrix-legend">
+          <span class="legend-item"><i class="core-dot core-on"></i>+1 Active Copper Core</span>
+          <span class="legend-item"><i class="core-dot core-off"></i>−1 Inactive Socket</span>
+        </div>
+      </section>
+
+      <section class="panel-card" aria-labelledby="energy-title">
+        <div class="panel-head">
+          <h2 id="energy-title">Lyapunov Energy Landscape</h2>
+          <span id="sweepCount" class="panel-hint">Sweeps: 0</span>
+        </div>
+        <div class="energy-frame">
+          <canvas id="energyCv" width="460" height="220" aria-label="Lyapunov energy curve across asynchronous recall steps"></canvas>
+        </div>
+        <div class="overlap-panel" aria-label="Stored pattern overlap">
+          <div class="overlap-title">Attractor Overlap (cosine similarity)</div>
+          <div class="overlap-row">
+            <span class="overlap-key">X</span>
+            <div class="overlap-track"><div id="barX" class="overlap-fill"></div></div>
+            <span id="valX" class="overlap-val">1.00</span>
+          </div>
+          <div class="overlap-row">
+            <span class="overlap-key">O</span>
+            <div class="overlap-track"><div id="barO" class="overlap-fill"></div></div>
+            <span id="valO" class="overlap-val">0.00</span>
+          </div>
+          <div class="overlap-row">
+            <span class="overlap-key">T</span>
+            <div class="overlap-track"><div id="barT" class="overlap-fill"></div></div>
+            <span id="valT" class="overlap-val">0.00</span>
+          </div>
+        </div>
+        <p id="meta" class="meta-line" aria-live="polite">Click any cell to toggle pixel, add noise, and click Recall.</p>
+      </section>
+    </main>
   </div>
-  <canvas id="cv" width="350" height="350"></canvas>
-  <div class="meta" id="meta">Click any cell to toggle pixel, add noise, and click Recall.</div>
   <script src="app.js"></script>
 </body>
 </html>

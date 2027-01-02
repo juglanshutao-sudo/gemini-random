@@ -1,23 +1,92 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>Knight's Tour Warnsdorff Studio</title>
-<style>
-  body { margin:0; font-family: system-ui, sans-serif; background:#0f172a; color:#f1f5f9; display:flex; flex-direction:column; align-items:center; padding:18px; }
-  .bar { display:flex; gap:12px; align-items:center; margin-bottom:12px; background:#1e293b; padding:10px 14px; border-radius:10px; }
-  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
-  #info { margin-top:10px; font-family: ui-monospace, monospace; color:#94a3b8; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knight's Tour — Warnsdorff Chess Study</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h2>Knight's Tour & Warnsdorff Heuristic Studio</h2>
-  <div class="bar">
-    <label>N: <input id="nInput" type="number" min="5" max="12" value="8" style="width:52px" /></label>
-    <button id="runBtn">Run Tour</button>
-  </div>
-  <canvas id="cv" width="520" height="520"></canvas>
-  <div id="info"></div>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="title-group">
+        <span class="eyebrow">HEURISTIC GRAPH TRAVERSAL</span>
+        <h1>Knight's Tour — Warnsdorff Study</h1>
+      </div>
+      <div class="status-pill" id="tour-badge" aria-live="polite">Ready</div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="board-stage" aria-label="Interactive chessboard">
+      <div class="board-frame">
+        <div class="board-wrap" id="board-wrap">
+          <div class="chess-grid" id="chess-grid" role="group" aria-label="Knight tour board"></div>
+          <svg class="path-overlay" id="path-overlay" aria-hidden="true"></svg>
+        </div>
+      </div>
+      <p class="stage-hint">Click any square to launch a Warnsdorff knight's tour from that starting coordinate.</p>
+    </section>
+
+    <aside class="control-folio" aria-label="Tour controls and telemetry">
+      <div class="panel-block">
+        <h2>Board &amp; Start</h2>
+        <div class="field-row">
+          <label for="size-select">Board Dimension</label>
+          <select id="size-select">
+            <option value="5">5 × 5 (25 squares)</option>
+            <option value="6">6 × 6 (36 squares)</option>
+            <option value="7">7 × 7 (49 squares)</option>
+            <option value="8" selected>8 × 8 (64 squares)</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-solve" class="btn-primary">Compute Tour</button>
+          <button type="button" id="btn-random" class="btn-secondary">Random Start</button>
+        </div>
+      </div>
+
+      <div class="panel-block">
+        <h2>Playback</h2>
+        <div class="field-row">
+          <label for="step-slider">Step <strong id="step-val">64 / 64</strong></label>
+          <input type="range" id="step-slider" min="1" max="64" value="64">
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-animate" class="btn-secondary">Animate Tour</button>
+          <button type="button" id="btn-clear" class="btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="panel-block">
+        <h2>Telemetry</h2>
+        <dl class="metrics-grid">
+          <div class="metric-box">
+            <dt>Start Square</dt>
+            <dd id="m-start">a1</dd>
+          </div>
+          <div class="metric-box">
+            <dt>Squares Visited</dt>
+            <dd id="m-visited">64 / 64</dd>
+          </div>
+          <div class="metric-box">
+            <dt>Tour Type</dt>
+            <dd id="m-closed">Open</dd>
+          </div>
+          <div class="metric-box">
+            <dt>Backtracks</dt>
+            <dd id="m-backtracks">0</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="panel-block">
+        <h2>Warnsdorff Rule</h2>
+        <p class="note-copy">At every move, the knight advances to the unvisited square with the fewest onward legal moves (minimum onward degree), breaking ties toward board corners.</p>
+      </div>
+    </aside>
+  </main>
+
   <script src="app.js"></script>
 </body>
 </html>

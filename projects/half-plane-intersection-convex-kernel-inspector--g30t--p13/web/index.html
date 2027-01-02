@@ -1,18 +1,85 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>2D Half-Plane Intersection &amp; Convex Kernel Inspector</title><link rel="stylesheet" href="style.css"></head>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>2D Half-Plane Intersection &amp; Convex Kernel Inspector</title>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-<header><h1>2D Half-Plane Intersection &amp; Star-Polygon Convex Kernel Inspector</h1>
-<p>Drag polygon vertices to inspect the visibility kernel (all guard points that can see the entire polygon).</p></header>
-<main class="wrap">
-  <div class="bar">
-    <button id="starBtn">5-Point Star</button>
-    <button id="nakanoBtn">Reflex Arrow</button>
-    <button id="spiralBtn">Non-Star (Empty Kernel)</button>
-    <span id="stats"></span>
+  <div class="drafting-shell">
+    <header class="drafting-header">
+      <div class="title-block">
+        <h1>2D Half-Plane Intersection &amp; Star-Polygon Convex Kernel Inspector</h1>
+        <p class="subtitle">Drag polygon vertices to inspect the visibility kernel — all guard points seeing every edge simultaneously.</p>
+      </div>
+      <div id="stats" class="status-stamp" role="status" aria-live="polite">Initializing</div>
+    </header>
+
+    <main class="drafting-layout">
+      <section class="table-stage" aria-label="Interactive convex kernel drafting canvas">
+        <div class="bar" role="group" aria-label="Polygon geometry presets">
+          <button type="button" id="starBtn" class="btn btn-preset is-active" aria-pressed="true">5-Point Star</button>
+          <button type="button" id="nakanoBtn" class="btn btn-preset" aria-pressed="false">Reflex Arrow</button>
+          <button type="button" id="spiralBtn" class="btn btn-preset" aria-pressed="false">Non-Star (Empty Kernel)</button>
+          <label class="toggle-control" for="showNormals">
+            <input type="checkbox" id="showNormals" checked>
+            <span>Show half-plane normals</span>
+          </label>
+        </div>
+
+        <div class="vellum-frame">
+          <canvas id="geoCanvas" width="760" height="480" aria-label="Drafting table showing polygon edges, inward cobalt normals, and emerald convex kernel. Drag vertices to reshape."></canvas>
+        </div>
+
+        <div class="legend-strip" aria-hidden="true">
+          <span class="legend-item"><span class="swatch swatch-poly"></span>Polygon boundary</span>
+          <span class="legend-item"><span class="swatch swatch-normal"></span>Inward half-plane normal</span>
+          <span class="legend-item"><span class="swatch swatch-kernel"></span>Convex visibility kernel</span>
+        </div>
+      </section>
+
+      <aside class="ledger-inspector" aria-label="Geometry telemetry and vertex coordinate ledger">
+        <section class="summary-block">
+          <h2>Kernel readout</h2>
+          <dl class="readout-grid">
+            <div class="readout-cell">
+              <dt>Feasibility</dt>
+              <dd id="metricFeasible">Star-shaped</dd>
+            </div>
+            <div class="readout-cell">
+              <dt>Area ratio</dt>
+              <dd id="metricRatio">—</dd>
+            </div>
+            <div class="readout-cell">
+              <dt>Polygon area</dt>
+              <dd id="metricPolyArea">—</dd>
+            </div>
+            <div class="readout-cell">
+              <dt>Kernel area</dt>
+              <dd id="metricKernelArea">—</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="coords-block">
+          <h2>Coordinate ledger</h2>
+          <div class="table-scroll">
+            <table class="coord-table">
+              <thead>
+                <tr>
+                  <th scope="col">Vertex</th>
+                  <th scope="col">X (px)</th>
+                  <th scope="col">Y (px)</th>
+                </tr>
+              </thead>
+              <tbody id="coordBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </aside>
+    </main>
   </div>
-  <canvas id="geoCanvas" width="760" height="480"></canvas>
-</main>
-<script src="app.js"></script>
-</body></html>
+  <script src="app.js"></script>
+</body>
+</html>

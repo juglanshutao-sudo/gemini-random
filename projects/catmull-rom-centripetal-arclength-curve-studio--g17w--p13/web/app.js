@@ -1,121 +1,146 @@
-(() => {
-  function catmullSegment(p0, p1, p2, p3, alpha, samples = 48) {
-    const dist = (a, b) => Math.max(Math.hypot(b.x - a.x, b.y - a.y), 1e-4);
-    const t0 = 0;
-    const t1 = t0 + Math.pow(dist(p0, p1), alpha);
-    const t2 = t1 + Math.pow(dist(p1, p2), alpha);
-    const t3 = t2 + Math.pow(dist(p2, p3), alpha);
-    const pts = [];
-    const lerp = (a, b, w) => ({ x: a.x * (1 - w) + b.x * w, y: a.y * (1 - w) + b.y * w });
-    for (let i = 0; i <= samples; i++) {
-      const t = t1 + ((t2 - t1) * i) / samples;
-      const A1 = lerp(p0, p1, (t - t0) / (t1 - t0));
-      const A2 = lerp(p1, p2, (t - t1) / (t2 - t1));
-      const A3 = lerp(p2, p3, (t - t2) / (t3 - t2));
-      const B1 = lerp(A1, A2, (t - t0) / (t2 - t0));
-      const B2 = lerp(A2, A3, (t - t1) / (t3 - t1));
-      pts.push(lerp(B1, B2, (t - t1) / (t2 - t1)));
-    }
-    return pts;
-  }
+(function () {
+  "use strict";
 
-  function fullSpline(ctrl, alpha) {
+  const cv = document.getElementById("cr-cv");
+  const ctx = cv.getContext("2d");
+  const chkCompare = document.getElementById("chk-compare");
+  const chkTicks = document.getElementById("chk-ticks");
+  const lenPill = document.getElementById("len-pill");
+
+  let activeAlpha = 0.5;
+  let pts = [
+    [90, 290], [230, 120], [340, 130], [362, 136], [560, 310], [720, 120]
+  ];
+  let dragIdx = -1;
+
+  function evalSegment(p0, p1, p2, p3, alpha, steps) {
+    const knot = (ti, a, b) => ti + Math.pow(Math.max(1e-4, Math.hypot(b[0] - a[0], b[1] - a[1])), alpha);
+    const t0 = 0;
+    const t1 = knot(t0, p0, p1);
+    const t2 = knot(t1, p1, p2);
+    const t3 = knot(t2, p2, p3);
     const out = [];
-    for (let i = 0; i < ctrl.length - 3; i++) {
-      const seg = catmullSegment(ctrl[i], ctrl[i + 1], ctrl[i + 2], ctrl[i + 3], alpha, 40);
-      out.push(...(i === 0 ? seg : seg.slice(1)));
+    for (let s = 0; s <= steps; s++) {
+      const t = t1 + (s / steps) * (t2 - t1);
+      const lerp = (a, b, ta, tb) => {
+        const w = (t - ta) / Math.max(1e-9, tb - ta);
+        return [a[0] + w * (b[0] - a[0]), a[1] + w * (b[1] - a[1])];
+      };
+      const A1 = lerp(p0, p1, t0, t1);
+      const A2 = lerp(p1, p2, t1, t2);
+      const A3 = lerp(p2, p3, t2, t3);
+      const B1 = lerp(A1, A2, t0, t2);
+      const B2 = lerp(A2, A3, t1, t3);
+      out.push(lerp(B1, B2, t1, t2));
     }
     return out;
   }
 
-  function sampleAtFraction(poly, frac) {
-    if (poly.length < 2) return poly[0] || { x: 0, y: 0 };
-    const cum = [0];
-    for (let i = 1; i < poly.length; i++) {
-      cum.push(cum[i - 1] + Math.hypot(poly[i].x - poly[i - 1].x, poly[i].y - poly[i - 1].y));
+  function sampleSpline(alpha) {
+    const ext = [pts[0], ...pts, pts[pts.length - 1]];
+    const poly = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const seg = evalSegment(ext[i], ext[i + 1], ext[i + 2], ext[i + 3], alpha, 36);
+      seg.forEach((p, idx) => { if (i === 0 || idx > 0) poly.push(p); });
     }
-    const target = frac * cum[cum.length - 1];
-    for (let i = 1; i < cum.length; i++) {
-      if (cum[i] >= target) {
-        const w = (target - cum[i - 1]) / Math.max(cum[i] - cum[i - 1], 1e-6);
-        return {
-          x: poly[i - 1].x + w * (poly[i].x - poly[i - 1].x),
-          y: poly[i - 1].y + w * (poly[i].y - poly[i - 1].y)
-        };
-      }
-    }
-    return poly[poly.length - 1];
+    return poly;
   }
 
-  if (typeof document === "undefined") return;
-  const cv = document.getElementById("cv");
-  const ctx = cv.getContext("2d");
+  function polyLength(poly) {
+    let L = 0;
+    for (let i = 1; i < poly.length; i++) L += Math.hypot(poly[i][0] - poly[i - 1][0], poly[i][1] - poly[i - 1][1]);
+    return L;
+  }
 
-  const PRESETS = {
-    cusp: [
-      { x: 110, y: 440 }, { x: 150, y: 160 }, { x: 185, y: 160 },
-      { x: 470, y: 420 }, { x: 710, y: 160 }, { x: 760, y: 440 }
-    ],
-    wave: [
-      { x: 90, y: 310 }, { x: 240, y: 140 }, { x: 410, y: 420 },
-      { x: 580, y: 150 }, { x: 740, y: 400 }, { x: 850, y: 260 }
-    ]
-  };
-  let pts = PRESETS.cusp.map((p) => ({ ...p }));
-  let dragIdx = -1;
-  let phase = 0;
+  function drawPoly(poly, color, lw, dash) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    poly.forEach((p, i) => { if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]); });
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function render() {
+    ctx.fillStyle = "#FAFAFA";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    if (chkCompare.checked) {
+      drawPoly(sampleSpline(0), "rgba(190, 18, 60, 0.72)", activeAlpha === 0 ? 3.2 : 1.8, activeAlpha === 0 ? [] : [6, 4]);
+      drawPoly(sampleSpline(1), "rgba(146, 64, 14, 0.72)", activeAlpha === 1 ? 3.2 : 1.8, activeAlpha === 1 ? [] : [3, 4]);
+      drawPoly(sampleSpline(0.5), "#0F766E", activeAlpha === 0.5 ? 3.4 : 2.0, []);
+    }
+
+    const activePoly = sampleSpline(activeAlpha);
+    const activeCol = activeAlpha === 0.5 ? "#0F766E" : (activeAlpha === 0 ? "#BE123C" : "#92400E");
+    if (!chkCompare.checked) drawPoly(activePoly, activeCol, 3.2, []);
+
+    const totalLen = polyLength(activePoly);
+    lenPill.textContent = `α = ${activeAlpha} · Arc Length: ${totalLen.toFixed(0)} px`;
+
+    // Equal arc-length ticks
+    if (chkTicks.checked && totalLen > 10) {
+      const nTicks = 18;
+      const stepL = totalLen / nTicks;
+      let acc = 0, nextTarget = stepL;
+      ctx.fillStyle = "#111827";
+      for (let i = 1; i < activePoly.length; i++) {
+        const segL = Math.hypot(activePoly[i][0] - activePoly[i - 1][0], activePoly[i][1] - activePoly[i - 1][1]);
+        acc += segL;
+        while (acc >= nextTarget && nextTarget < totalLen) {
+          const overshoot = acc - nextTarget;
+          const t = 1 - overshoot / Math.max(1e-9, segL);
+          const x = activePoly[i - 1][0] + t * (activePoly[i][0] - activePoly[i - 1][0]);
+          const y = activePoly[i - 1][1] + t * (activePoly[i][1] - activePoly[i - 1][1]);
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+          nextTarget += stepL;
+        }
+      }
+    }
+
+    // Control knots
+    pts.forEach((p, idx) => {
+      ctx.fillStyle = "#111827";
+      ctx.beginPath(); ctx.arc(p[0], p[1], 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#FFFFFF"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = "#111827";
+      ctx.font = "700 11px system-ui, sans-serif";
+      ctx.fillText(`K${idx}`, p[0] + 10, p[1] - 6);
+    });
+  }
 
   cv.addEventListener("pointerdown", (e) => {
     const r = cv.getBoundingClientRect();
-    const mx = ((e.clientX - r.left) / r.width) * cv.width;
-    const my = ((e.clientY - r.top) / r.height) * cv.height;
-    dragIdx = pts.findIndex((p) => Math.hypot(p.x - mx, p.y - my) < 16);
+    const px = ((e.clientX - r.left) / r.width) * cv.width;
+    const py = ((e.clientY - r.top) / r.height) * cv.height;
+    dragIdx = pts.findIndex(p => Math.hypot(p[0] - px, p[1] - py) < 18);
+    if (dragIdx >= 0) cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener("pointermove", (e) => {
     if (dragIdx < 0) return;
     const r = cv.getBoundingClientRect();
-    pts[dragIdx].x = ((e.clientX - r.left) / r.width) * cv.width;
-    pts[dragIdx].y = ((e.clientY - r.top) / r.height) * cv.height;
+    pts[dragIdx][0] = Math.max(18, Math.min(cv.width - 18, ((e.clientX - r.left) / r.width) * cv.width));
+    pts[dragIdx][1] = Math.max(18, Math.min(cv.height - 18, ((e.clientY - r.top) / r.height) * cv.height));
+    render();
   });
-  window.addEventListener("pointerup", () => { dragIdx = -1; });
-  document.getElementById("btnCusp").addEventListener("click", () => { pts = PRESETS.cusp.map((p) => ({ ...p })); });
-  document.getElementById("btnWave").addEventListener("click", () => { pts = PRESETS.wave.map((p) => ({ ...p })); });
+  cv.addEventListener("pointerup", () => { dragIdx = -1; });
 
-  function strokePoly(poly, color, width) {
-    if (poly.length < 2) return;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(poly[0].x, poly[0].y);
-    for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
-    ctx.stroke();
-  }
+  document.querySelectorAll(".a-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".a-btn").forEach(b => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      activeAlpha = parseFloat(btn.dataset.a);
+      render();
+    });
+  });
 
-  function draw() {
-    phase = (phase + 0.003) % 1;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    strokePoly(pts, "#334155", 1);
+  document.getElementById("btn-cusp").addEventListener("click", () => {
+    pts = [[80, 320], [340, 90], [358, 96], [362, 108], [620, 320], [740, 120]];
+    render();
+  });
 
-    if (document.getElementById("chkU").checked) strokePoly(fullSpline(pts, 0.0), "#f87171", 2.2);
-    const cent = fullSpline(pts, 0.5);
-    if (document.getElementById("chkC").checked) strokePoly(cent, "#34d399", 3.0);
-    if (document.getElementById("chkH").checked) strokePoly(fullSpline(pts, 1.0), "#60a5fa", 2.2);
-
-    if (document.getElementById("chkArc").checked && cent.length > 2) {
-      const bead = sampleAtFraction(cent, phase);
-      ctx.fillStyle = "#fde047";
-      ctx.beginPath();
-      ctx.arc(bead.x, bead.y, 7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    for (let i = 0; i < pts.length; i++) {
-      ctx.fillStyle = "#f8fafc";
-      ctx.beginPath();
-      ctx.arc(pts[i].x, pts[i].y, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    requestAnimationFrame(draw);
-  }
-  requestAnimationFrame(draw);
+  chkCompare.addEventListener("change", render);
+  chkTicks.addEventListener("change", render);
+  render();
 })();

@@ -1,11 +1,84 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Dots &amp; Boxes Chain-Aware Studio</title><link rel="stylesheet" href="style.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dots &amp; Boxes — Chain-Aware Strategy Pad</title>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-  <h1>Dots &amp; Boxes (3×3) Chain-Aware Minimax Studio</h1>
-  <div class="controls"><button id="resetBtn">Reset Game</button></div>
-  <canvas id="cv" width="420" height="420"></canvas>
-  <div id="stats" class="stats"></div>
+  <div class="pad-shell">
+    <header class="pad-header">
+      <div class="pad-title">
+        <h1>Dots &amp; Boxes Strategy Pad</h1>
+        <p class="pad-sub">3×3 chain-aware game against a tactical AI. Click between two adjacent dots to ink a line; completing a box grants another turn.</p>
+      </div>
+      <div class="score-hud" aria-label="Scoreboard">
+        <div class="score-pill score-you">
+          <span class="pen-dot dot-blue" aria-hidden="true"></span>
+          <span>You</span>
+          <strong id="scoreYou">0</strong>
+        </div>
+        <div class="score-pill score-ai">
+          <span class="pen-dot dot-red" aria-hidden="true"></span>
+          <span>AI</span>
+          <strong id="scoreAi">0</strong>
+        </div>
+      </div>
+    </header>
+
+    <main class="pad-layout">
+      <section class="board-sheet" aria-label="Dots and Boxes game board">
+        <div class="board-top">
+          <span class="turn-badge" id="turnBadge" aria-live="polite">Your turn</span>
+          <button type="button" id="resetBtn" aria-label="Reset game board">Reset Game</button>
+        </div>
+        <div class="canvas-stage">
+          <canvas id="cv" width="420" height="420" role="img" aria-label="3 by 3 Dots and Boxes grid. Click between adjacent dots to draw a line."></canvas>
+        </div>
+        <div id="stats" class="stats" aria-live="polite">You: 0 | AI: 0
+Your turn</div>
+      </section>
+
+      <aside class="notes-rail" aria-label="Live chain analysis and play guide">
+        <section class="note-card">
+          <h2>Chain-Count Readout</h2>
+          <dl class="chain-grid">
+            <div class="chain-cell">
+              <dt>Safe boxes (0–1)</dt>
+              <dd id="cntSafe">9</dd>
+            </div>
+            <div class="chain-cell">
+              <dt>2-sided risk</dt>
+              <dd id="cntTwo">0</dd>
+            </div>
+            <div class="chain-cell">
+              <dt>3-sided open</dt>
+              <dd id="cntThree">0</dd>
+            </div>
+            <div class="chain-cell">
+              <dt>Claimed</dt>
+              <dd id="cntDone">0 / 9</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="note-card">
+          <h2>Pen Legend</h2>
+          <ul class="pen-list">
+            <li><span class="pen-swatch swatch-blue" aria-hidden="true"></span>Your strokes &amp; boxes (Royal Blue)</li>
+            <li><span class="pen-swatch swatch-red" aria-hidden="true"></span>AI strokes &amp; boxes (Vermilion)</li>
+            <li><span class="pen-swatch swatch-graphite" aria-hidden="true"></span>Open edge hover preview</li>
+          </ul>
+        </section>
+
+        <section class="note-card">
+          <h2>Tactical Note</h2>
+          <p class="tactic-text">Avoid drawing the third side of a box unless forced. The AI prioritizes completing any 3-sided box (+50) and penalizes creating new 3-sided chains (−10 per box).</p>
+        </section>
+      </aside>
+    </main>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

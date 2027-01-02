@@ -1,123 +1,78 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Hashiwokakero (Bridges) CSP Puzzle Studio</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; align-items: center; padding: 18px; }
-  .bar { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
-  button, select { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-  button:hover { background: #334155; }
-  #status { font-weight: 600; color: #38bdf8; margin-bottom: 8px; }
-  canvas { background: #1e293b; border-radius: 12px; border: 1px solid #334155; cursor: pointer; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hashiwokakero Archipelago Bridge-Chart Studio</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="bar">
-  <select id="puzSel">
-    <option value="classic">5×5 Classic Bridges</option>
-    <option value="trap">5×5 Crossing Trap</option>
-  </select>
-  <button id="checkBtn">Validate Rules</button>
-  <button id="resetBtn">Reset</button>
-</div>
-<div id="status">Click between two aligned islands to cycle 0 / 1 / 2 bridges.</div>
-<canvas id="c" width="460" height="460"></canvas>
-<script>
-const PUZZLES = {
-  classic: [[0,0,3],[0,2,4],[0,4,2],[2,0,2],[2,2,3],[2,4,2],[4,0,1],[4,2,3],[4,4,2]],
-  trap: [[0,0,2],[0,4,3],[2,0,3],[2,2,2],[2,4,3],[4,0,2],[4,2,1],[4,4,2]],
-};
-const canvas = document.getElementById("c"), ctx = canvas.getContext("2d"), st = document.getElementById("status");
-let islands = [], edges = [], counts = {};
+  <div class="chart-shell">
+    <header class="chart-header">
+      <div class="title-block">
+        <svg class="compass" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="13.5" fill="none" stroke="#132A40" stroke-width="1.2" stroke-opacity="0.35"/>
+          <circle cx="16" cy="16" r="10.5" fill="none" stroke="#0284C7" stroke-width="0.9" stroke-dasharray="2 2"/>
+          <polygon points="16,4 18.5,16 16,14 13.5,16" fill="#0284C7"/>
+          <polygon points="16,28 18.5,16 16,18 13.5,16" fill="#132A40"/>
+          <circle cx="16" cy="16" r="2" fill="#F2F6F8" stroke="#132A40" stroke-width="1.2"/>
+        </svg>
+        <div>
+          <h1>Hashi Archipelago Chart</h1>
+          <p class="subtitle">Hashiwokakero Connectivity &amp; Non-Crossing CSP Studio</p>
+        </div>
+      </div>
+      <div class="chart-ref">5&times;5 Survey Grid &middot; Max 2 Bridges</div>
+    </header>
 
-function init(name) {
-  islands = PUZZLES[name].map(([r, c, t], id) => ({ id, r, c, t }));
-  edges = []; counts = {};
-  const map = new Map(islands.map(i => [`${i.r},${i.c}`, i.id]));
-  for (const isl of islands) {
-    for (const [dr, dc] of [[0,1],[1,0]]) {
-      let r = isl.r + dr, c = isl.c + dc;
-      while (r <= 4 && c <= 4) {
-        if (map.has(`${r},${c}`)) {
-          const v = map.get(`${r},${c}`);
-          edges.push([isl.id, v]); counts[`${isl.id}-${v}`] = 0; break;
-        }
-        r += dr; c += dc;
-      }
-    }
-  }
-  draw();
-}
+    <main class="workspace">
+      <section class="console" aria-label="Puzzle controls and chart telemetry">
+        <div class="bar">
+          <div class="select-wrap">
+            <label for="puzSel">Chart Survey</label>
+            <select id="puzSel" aria-label="Select puzzle survey">
+              <option value="classic">5&times;5 Classic Bridges</option>
+              <option value="trap">5&times;5 Crossing Trap</option>
+            </select>
+          </div>
+          <div class="btn-group">
+            <button id="checkBtn" type="button" class="primary">Validate Rules</button>
+            <button id="resetBtn" type="button">Reset</button>
+          </div>
+        </div>
 
-function pos(isl) { return [60 + isl.c * 85, 60 + isl.r * 85]; }
+        <div id="status" class="status-banner" role="status" aria-live="polite">
+          Click between two aligned islands to cycle 0 / 1 / 2 bridges.
+        </div>
 
-function draw() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const deg = new Array(islands.length).fill(0);
-  for (const [u, v] of edges) {
-    const cnt = counts[`${u}-${v}`];
-    deg[u] += cnt; deg[v] += cnt;
-    if (cnt > 0) {
-      const [x1, y1] = pos(islands[u]), [x2, y2] = pos(islands[v]);
-      const horiz = y1 === y2;
-      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 4;
-      if (cnt === 1) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
-      else {
-        const off = 5;
-        for (const s of [-off, off]) {
-          ctx.beginPath();
-          if (horiz) { ctx.moveTo(x1, y1 + s); ctx.lineTo(x2, y2 + s); }
-          else { ctx.moveTo(x1 + s, y1); ctx.lineTo(x2 + s, y2); }
-          ctx.stroke();
-        }
-      }
-    }
-  }
-  for (const isl of islands) {
-    const [x, y] = pos(isl);
-    ctx.fillStyle = deg[isl.id] === isl.t ? "#10b981" : deg[isl.id] > isl.t ? "#ef4444" : "#334155";
-    ctx.beginPath(); ctx.arc(x, y, 22, 0, 2 * Math.PI); ctx.fill();
-    ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 2; ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(isl.t), x, y);
-  }
-}
+        <dl class="metrics-strip">
+          <div class="metric-cell">
+            <dt>Satisfied Islands</dt>
+            <dd id="mSatisfied">0 / 9</dd>
+          </div>
+          <div class="metric-cell">
+            <dt>Bridges Placed</dt>
+            <dd id="mBridges">0</dd>
+          </div>
+          <div class="metric-cell">
+            <dt>Crossings</dt>
+            <dd id="mCrossings">0</dd>
+          </div>
+        </dl>
 
-function validate() {
-  const deg = new Array(islands.length).fill(0);
-  const active = [];
-  for (const [u, v] of edges) {
-    const c = counts[`${u}-${v}`];
-    if (c > 0) { deg[u] += c; deg[v] += c; active.push([u, v]); }
-  }
-  for (const isl of islands) if (deg[isl.id] !== isl.t) { st.textContent = `Island (${isl.r},${isl.c}) needs ${isl.t}, has ${deg[isl.id]}.`; return; }
-  // Connectivity BFS
-  const adj = Array.from({ length: islands.length }, () => []);
-  active.forEach(([u, v]) => { adj[u].push(v); adj[v].push(u); activePairs.push([u, v]); activePairs.push([u, v]); activePairs.push([u, v]); });
-  const vis = new Set([0]), q = [0];
-  while (q.length) { const u = q.shift(); adj[u].forEach(v => { if (!vis.has(v)) { vis.add(v); q.push(v); } }); }
-  if (vis.size !== islands.length) { st.textContent = `Disconnected: ${vis.size}/${islands.length} islands connected.`; return; }
-  st.textContent = "SOLVED! All bridge counts, non-crossing, and connectivity rules satisfied.";
-}
+        <ul class="rules-list" aria-label="Constraint legend">
+          <li><span class="swatch is-pending" aria-hidden="true"></span> Pending island degree</li>
+          <li><span class="swatch is-ok" aria-hidden="true"></span> Exact bridge count satisfied</li>
+          <li><span class="swatch is-err" aria-hidden="true"></span> Exceeds target or crossing detected</li>
+        </ul>
+      </section>
 
-canvas.addEventListener("click", e => {
-  const rect = canvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-  let best = null, bestD = 26;
-  for (const [u, v] of edges) {
-    const [x1, y1] = pos(islands[u]), [x2, y2] = pos(islands[v]);
-    const t = Math.max(0.15, Math.min(0.85, ((mx - x1) * (x2 - x1) + (my - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)));
-    const d = Math.hypot(mx - (x1 + t * (x2 - x1)), my - (y1 + t * (y2 - y1)));
-    if (d < bestD) { bestD = d; best = `${u}-${v}`; }
-  }
-  if (best) { counts[best] = (counts[best] + 1) % 3; draw(); }
-});
-document.getElementById("puzSel").onchange = e => init(e.target.value);
-document.getElementById("checkBtn").onclick = validate;
-document.getElementById("resetBtn").onclick = () => init(document.getElementById("puzSel").value);
-init("classic");
-</script>
+      <section class="chart-board" aria-label="Interactive archipelago chart">
+        <canvas id="c" width="460" height="460" aria-label="Hashiwokakero island grid. Click between aligned islands to cycle bridges."></canvas>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>

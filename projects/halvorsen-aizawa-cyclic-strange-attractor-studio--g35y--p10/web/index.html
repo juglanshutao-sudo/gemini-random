@@ -1,9 +1,145 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Halvorsen & Aizawa Attractor Studio</title><link rel="stylesheet" href="style.css"></head>
-<body><header><strong>Halvorsen &amp; Aizawa 3D Cyclic Strange Attractor Studio</strong><span>RK4 Phase Portrait &amp; Twin-Trajectory Chaos</span></header>
-<main><div class="panel">
-  <label>Attractor System<select id="sys"><option value="halvorsen">Halvorsen (Z3 Cyclic)</option><option value="aizawa">Aizawa Torus-Scroll</option></select></label>
-  <label>Parameter a <input id="paramA" type="range" min="0.8" max="1.9" step="0.02" value="1.4"></label>
-  <label>Orbit Yaw <input id="yaw" type="range" min="0" max="6.28" step="0.05" value="0.7"></label>
-  <button id="rerender">Re-integrate RK4</button>
-  <div id="stats" class="stat">Ready</div>
-</div><canvas id="cv" width="900" height="620"></canvas></main><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Halvorsen &amp; Aizawa 3D Attractor Observatory</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-opacity="0.45"/>
+        <path d="M5 14C7.5 6.5 11.5 6.5 12 12C12.5 17.5 16.5 17.5 19 10" fill="none" stroke="#F59E0B" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="12" cy="12" r="1.8" fill="#38BDF8"/>
+      </svg>
+      <div>
+        <h1>Halvorsen &amp; Aizawa Observatory</h1>
+        <p class="subtitle">RK4 Phase Portrait &amp; Twin-Trajectory Chaos Telemetry</p>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="badge-dot" aria-hidden="true"></span>
+      <span>RK4 &middot; dt = 0.005</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel" aria-label="Observatory controls">
+      <section class="control-group">
+        <h2 class="section-title">System</h2>
+        <div class="field">
+          <label for="sys">Attractor System</label>
+          <select id="sys" aria-label="Attractor System">
+            <option value="halvorsen">Halvorsen (Z3 Cyclic)</option>
+            <option value="aizawa">Aizawa Torus-Scroll</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="paramA">Parameter <span class="mono">a</span></label>
+            <output id="paramAVal" class="mono value-pill" for="paramA">1.40</output>
+          </div>
+          <input id="paramA" type="range" min="1.2" max="1.9" step="0.02" value="1.4" aria-label="Parameter a">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="steps">Integration Steps</label>
+            <output id="stepsVal" class="mono value-pill" for="steps">5000</output>
+          </div>
+          <input id="steps" type="range" min="2000" max="10000" step="500" value="5000" aria-label="Integration steps">
+        </div>
+      </section>
+
+      <section class="control-group">
+        <h2 class="section-title">3D Camera</h2>
+        <div class="field">
+          <div class="field-head">
+            <label for="yaw">Orbit Yaw</label>
+            <output id="yawVal" class="mono value-pill" for="yaw">0.70</output>
+          </div>
+          <input id="yaw" type="range" min="0" max="6.28" step="0.02" value="0.7" aria-label="Orbit yaw angle">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="pitch">Orbit Pitch</label>
+            <output id="pitchVal" class="mono value-pill" for="pitch">0.35</output>
+          </div>
+          <input id="pitch" type="range" min="-1.2" max="1.2" step="0.02" value="0.35" aria-label="Orbit pitch angle">
+        </div>
+
+        <div class="field">
+          <div class="field-head">
+            <label for="zoom">Zoom</label>
+            <output id="zoomVal" class="mono value-pill" for="zoom">1.00&times;</output>
+          </div>
+          <input id="zoom" type="range" min="0.5" max="2.2" step="0.05" value="1.0" aria-label="Camera zoom factor">
+        </div>
+
+        <label class="toggle-row" for="twinToggle">
+          <input id="twinToggle" type="checkbox" aria-label="Show twin perturbed trajectory">
+          <span>Twin-trajectory divergence (&delta;<sub>0</sub> = 10<sup>&minus;3</sup>)</span>
+        </label>
+
+        <label class="toggle-row" for="orbitToggle">
+          <input id="orbitToggle" type="checkbox" aria-label="Toggle automatic orbit">
+          <span>Auto-orbit camera</span>
+        </label>
+      </section>
+
+      <section class="control-group">
+        <div class="btn-row">
+          <button id="rerender" type="button" class="btn-primary">Re-integrate RK4</button>
+          <button id="resetCam" type="button">Reset View</button>
+        </div>
+        <div class="btn-row">
+          <button id="exportPng" type="button">Export PNG</button>
+          <button id="exportSvg" type="button">Export SVG</button>
+        </div>
+      </section>
+
+      <section class="telemetry" aria-label="RK4 telemetry">
+        <h2 class="section-title">Telemetry</h2>
+        <div id="stats" class="stat" role="status" aria-live="polite">Ready</div>
+        <dl class="metrics-grid">
+          <div class="metric">
+            <dt>Peak Speed</dt>
+            <dd id="mSpeed" class="mono">—</dd>
+          </div>
+          <div class="metric">
+            <dt>Max |r|</dt>
+            <dd id="mRadius" class="mono">—</dd>
+          </div>
+          <div class="metric">
+            <dt>Twin &Delta;r</dt>
+            <dd id="mDelta" class="mono">—</dd>
+          </div>
+          <div class="metric">
+            <dt>Status</dt>
+            <dd id="mStatus" class="mono">Bounded</dd>
+          </div>
+        </dl>
+      </section>
+    </aside>
+
+    <section class="viewport" aria-label="3D phase-space canvas">
+      <div class="canvas-frame">
+        <canvas id="cv" width="900" height="620" aria-label="Interactive 3D strange attractor projection. Drag to orbit, scroll to zoom."></canvas>
+        <div class="legend" aria-hidden="true">
+          <span class="legend-label">Low v</span>
+          <span class="legend-ramp"></span>
+          <span class="legend-label">High v</span>
+          <span class="legend-sep">&middot;</span>
+          <span class="legend-hint">Drag to orbit &middot; Scroll to zoom</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

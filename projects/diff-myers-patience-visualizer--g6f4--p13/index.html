@@ -1,14 +1,339 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>Myers vs Patience Diff Visualizer</title></head>
-<body style="background:#0f172a;color:#e2e8f0;font-family:monospace;padding:16px">
-  <h3>Myers vs Patience Diff Visualizer</h3>
-  <pre id="out"></pre>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Myers vs Patience Diff Visualizer</title>
+  <style>
+    :root {
+      --bg: #fbfbfc;
+      --surface: #ffffff;
+      --subtle: #f1f5f9;
+      --line: #dbe2ea;
+      --ink: #0f172a;
+      --muted: #475569;
+      --add-bg: #ecfdf5;
+      --add-gutter: #d1fae5;
+      --add-ink: #065f46;
+      --del-bg: #fff1f2;
+      --del-gutter: #ffe4e6;
+      --del-ink: #9f1239;
+      --accent: #b45309;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
+
+    .desk {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.3vw, 1.85rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .preset-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      appearance: none;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 7px 12px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .chip[aria-pressed="true"], .chip[aria-selected="true"] {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #fff;
+    }
+
+    .editors {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pane-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--subtle);
+      border-bottom: 1px solid var(--line);
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+    .pane-stats {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      gap: 10px;
+    }
+    .stat-add { color: var(--add-ink); }
+    .stat-del { color: var(--del-ink); }
+    .stat-hunk { color: var(--accent); }
+
+    textarea.code-input {
+      width: 100%;
+      min-height: 170px;
+      border: 0;
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--ink);
+      background: var(--surface);
+      resize: vertical;
+      tab-size: 2;
+    }
+
+    .mobile-tabs {
+      display: none;
+      gap: 8px;
+    }
+    .diff-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      font-variant-numeric: tabular-nums;
+    }
+    .diff-table td {
+      padding: 2px 10px;
+      vertical-align: top;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .diff-table td.ln {
+      width: 40px;
+      text-align: right;
+      color: var(--muted);
+      user-select: none;
+      border-right: 1px solid var(--line);
+    }
+    .diff-table td.op {
+      width: 24px;
+      text-align: center;
+      font-weight: 700;
+      user-select: none;
+    }
+    .row-add { background: var(--add-bg); color: var(--add-ink); }
+    .row-add td.ln { background: var(--add-gutter); color: var(--add-ink); }
+    .row-del { background: var(--del-bg); color: var(--del-ink); }
+    .row-del td.ln { background: var(--del-gutter); color: var(--del-ink); }
+    .row-eq { background: var(--surface); color: var(--ink); }
+
+    @media (max-width: 860px) {
+      .desk { padding: 16px 12px 32px; }
+      .editors { grid-template-columns: 1fr; }
+      .mobile-tabs { display: flex; }
+      .diff-grid { grid-template-columns: 1fr; }
+      .diff-pane[data-hidden="true"] { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="desk">
+    <header>
+      <h1>Myers vs Patience Diff Visualizer</h1>
+      <div class="preset-bar" id="presetBar" role="group" aria-label="Diff examples"></div>
+    </header>
+
+    <section class="editors" aria-label="Source text inputs">
+      <div class="pane">
+        <div class="pane-head">
+          <label for="inputA">Original (A)</label>
+          <span class="pane-stats" id="linesA">0 lines</span>
+        </div>
+        <textarea id="inputA" class="code-input" spellcheck="false"></textarea>
+      </div>
+      <div class="pane">
+        <div class="pane-head">
+          <label for="inputB">Modified (B)</label>
+          <span class="pane-stats" id="linesB">0 lines</span>
+        </div>
+        <textarea id="inputB" class="code-input" spellcheck="false"></textarea>
+      </div>
+    </section>
+
+    <div class="mobile-tabs" role="tablist" aria-label="Algorithm view">
+      <button type="button" class="chip" id="tabMyers" role="tab" aria-selected="true" aria-controls="paneMyers">Myers O(ND)</button>
+      <button type="button" class="chip" id="tabPatience" role="tab" aria-selected="false" aria-controls="panePatience">Patience (LIS Anchors)</button>
+    </div>
+
+    <section class="diff-grid" aria-label="Algorithm diff comparison">
+      <article class="pane diff-pane" id="paneMyers" data-hidden="false">
+        <div class="pane-head">
+          <span>Myers O(ND) Minimum Edit Script</span>
+          <span class="pane-stats" id="statsMyers"></span>
+        </div>
+        <table class="diff-table" id="tableMyers"><tbody></tbody></table>
+      </article>
+
+      <article class="pane diff-pane" id="panePatience" data-hidden="false">
+        <div class="pane-head">
+          <span>Patience Diff (Unique-Line LIS)</span>
+          <span class="pane-stats" id="statsPatience"></span>
+        </div>
+        <table class="diff-table" id="tablePatience"><tbody></tbody></table>
+      </article>
+    </section>
+  </main>
+
   <script src="src/diff_engine.js"></script>
   <script>
-    const a = ["def f():", "  return 1", "", "def g():", "  return 2"];
-    const b = ["def h():", "  return 0", "", "def f():", "  return 1", "", "def g():", "  return 2"];
-    document.getElementById("out").textContent = JSON.stringify({ myers: myersDiff(a, b), patience: patienceDiff(a, b) }, null, 2);
+    const PRESETS = [
+      {
+        name: "Blank-Line Drift (Diverges)",
+        a: ["class Box {", "  constructor() {", "    this.v = 0;", "  }", "}", "", "class Bag {", "  clear() {}", "}"],
+        b: ["class Box {", "  constructor() {", "    this.v = 1;", "  }", "}", "", "class Crate {", "  seal() {}", "}", "", "class Bag {", "  clear() {}", "}"]
+      },
+      {
+        name: "Swapped Handlers (Diverges)",
+        a: ["void onOpen() {", "  log(1);", "}", "", "void onClose() {", "  log(2);", "}"],
+        b: ["void onClose() {", "  log(2);", "}", "", "void onOpen() {", "  log(1);", "}"]
+      },
+      {
+        name: "Repeated Braces (Diverges)",
+        a: ["if (a) {", "  runA();", "}", "if (b) {", "  runB();", "}"],
+        b: ["if (x) {", "  runX();", "}", "if (a) {", "  runA();", "}", "if (b) {", "  runB();", "}"]
+      },
+      {
+        name: "Prepend Function (Baseline)",
+        a: ["def f():", "  return 1", "", "def g():", "  return 2"],
+        b: ["def h():", "  return 0", "", "def f():", "  return 1", "", "def g():", "  return 2"]
+      }
+    ];
+
+    const inputA = document.getElementById("inputA");
+    const inputB = document.getElementById("inputB");
+    const presetBar = document.getElementById("presetBar");
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function countHunks(ops) {
+      let hunks = 0, inChange = false;
+      for (const o of ops) {
+        if (o.op !== "=" && !inChange) { hunks++; inChange = true; }
+        else if (o.op === "=") { inChange = false; }
+      }
+      return hunks;
+    }
+
+    function renderDiff(ops, tableId, statsId) {
+      let adds = 0, dels = 0, la = 1, lb = 1;
+      const rows = ops.map(o => {
+        if (o.op === "+") {
+          adds++;
+          return `<tr class="row-add"><td class="ln"></td><td class="ln">${lb++}</td><td class="op">+</td><td>${escapeHtml(o.line)}</td></tr>`;
+        }
+        if (o.op === "-") {
+          dels++;
+          return `<tr class="row-del"><td class="ln">${la++}</td><td class="ln"></td><td class="op">-</td><td>${escapeHtml(o.line)}</td></tr>`;
+        }
+        return `<tr class="row-eq"><td class="ln">${la++}</td><td class="ln">${lb++}</td><td class="op"></td><td>${escapeHtml(o.line)}</td></tr>`;
+      });
+      document.querySelector(`#${tableId} tbody`).innerHTML = rows.join("");
+      const hunks = countHunks(ops);
+      document.getElementById(statsId).innerHTML =
+        `<span class="stat-add">+${adds}</span><span class="stat-del">-${dels}</span><span class="stat-hunk">${hunks} hunk${hunks === 1 ? "" : "s"}</span>`;
+    }
+
+    function update() {
+      const a = inputA.value.replace(/\r/g, "").split("\n");
+      const b = inputB.value.replace(/\r/g, "").split("\n");
+      document.getElementById("linesA").textContent = `${a.length} lines`;
+      document.getElementById("linesB").textContent = `${b.length} lines`;
+      renderDiff(myersDiff(a, b), "tableMyers", "statsMyers");
+      renderDiff(patienceDiff(a, b), "tablePatience", "statsPatience");
+    }
+
+    PRESETS.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.textContent = p.name;
+      btn.addEventListener("click", () => {
+        for (const b of presetBar.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        inputA.value = p.a.join("\n");
+        inputB.value = p.b.join("\n");
+        update();
+      });
+      presetBar.appendChild(btn);
+    });
+
+    inputA.addEventListener("input", update);
+    inputB.addEventListener("input", update);
+
+    const paneMyers = document.getElementById("paneMyers");
+    const panePatience = document.getElementById("panePatience");
+    const tabMyers = document.getElementById("tabMyers");
+    const tabPatience = document.getElementById("tabPatience");
+    function setMobileTab(which) {
+      tabMyers.setAttribute("aria-selected", which === "myers" ? "true" : "false");
+      tabPatience.setAttribute("aria-selected", which === "patience" ? "true" : "false");
+      paneMyers.dataset.hidden = which === "myers" ? "false" : "true";
+      panePatience.dataset.hidden = which === "patience" ? "false" : "true";
+    }
+    tabMyers.addEventListener("click", () => setMobileTab("myers"));
+    tabPatience.addEventListener("click", () => setMobileTab("patience"));
+
+    inputA.value = PRESETS[0].a.join("\n");
+    inputB.value = PRESETS[0].b.join("\n");
+    setMobileTab("myers");
+    update();
   </script>
 </body>
 </html>

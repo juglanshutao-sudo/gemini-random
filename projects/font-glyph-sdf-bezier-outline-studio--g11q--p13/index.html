@@ -1,45 +1,123 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>Font Glyph Bezier & Exact SDF Studio</title>
-<style>
-  body { margin: 0; background: #111; color: #eee; font-family: system-ui, sans-serif; padding: 20px; }
-  canvas { border: 1px solid #333; image-rendering: pixelated; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Swiss Type Foundry · Bezier &amp; Exact SDF Specimen Bench</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <h2>Font Glyph Bezier Outline & Exact SDF Studio</h2>
-  <canvas id="c" width="256" height="256"></canvas>
-<script type="module">
-import { computeGlyphSDF } from "./src/glyph_sdf.js";
-const glyphO = [
-  [
-    { type: "quad", p0: {x:0.5,y:0.1}, p1: {x:0.9,y:0.1}, p2: {x:0.9,y:0.5} },
-    { type: "quad", p0: {x:0.9,y:0.5}, p1: {x:0.9,y:0.9}, p2: {x:0.5,y:0.9} },
-    { type: "quad", p0: {x:0.5,y:0.9}, p1: {x:0.1,y:0.9}, p2: {x:0.1,y:0.5} },
-    { type: "quad", p0: {x:0.1,y:0.5}, p1: {x:0.1,y:0.1}, p2: {x:0.5,y:0.1} },
-  ],
-  [
-    { type: "quad", p0: {x:0.5,y:0.28}, p1: {x:0.72,y:0.28}, p2: {x:0.72,y:0.5} },
-    { type: "quad", p0: {x:0.72,y:0.5}, p1: {x:0.72,y:0.72}, p2: {x:0.5,y:0.72} },
-    { type: "quad", p0: {x:0.5,y:0.72}, p1: {x:0.28,y:0.72}, p2: {x:0.28,y:0.5} },
-    { type: "quad", p0: {x:0.28,y:0.5}, p1: {x:0.28,y:0.28}, p2: {x:0.5,y:0.28} },
-  ]
-];
-const W = 64, H = 64;
-const sdf = computeGlyphSDF(glyphO, W, H);
-const canvas = document.getElementById("c");
-const ctx = canvas.getContext("2d");
-const img = ctx.createImageData(W, H);
-for (let i = 0; i < W * H; i++) {
-  const v = Math.max(0, Math.min(255, Math.round(128 - sdf[i] * 500)));
-  img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
-}
-const off = document.createElement("canvas");
-off.width = W; off.height = H;
-off.getContext("2d").putImageData(img, 0, 0);
-ctx.drawImage(off, 0, 0, 256, 256);
-</script>
+  <header class="specimen-head">
+    <div class="head-left">
+      <p class="folio">SPECIMEN NO. 13 · EXACT SIGNED DISTANCE FIELD</p>
+      <h1>Foundry Bezier &amp; SDF Specimen Bench</h1>
+    </div>
+    <div class="head-meta" aria-label="Active glyph summary">
+      <span id="metaGlyph">GLYPH O</span>
+      <span class="sep" aria-hidden="true">/</span>
+      <span id="metaGrid">64 × 64</span>
+    </div>
+  </header>
+
+  <main class="bench">
+    <section class="plate-col" aria-label="Glyph SDF specimen plate">
+      <div class="plate-bar">
+        <span>DRAG MAGENTA HANDLES TO DEFORM OUTLINE</span>
+        <span id="cursorReadout" class="mono">x: —  y: —  d: —</span>
+      </div>
+      <div class="plate-frame">
+        <canvas id="c" width="512" height="512" aria-label="Interactive glyph Bezier outline and signed distance field canvas"></canvas>
+      </div>
+      <div class="plate-metrics" aria-label="Signed distance field metrics">
+        <div class="stat">
+          <span class="stat-k">CONTOURS</span>
+          <span class="stat-v" id="statContours">2</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k">SEGMENTS</span>
+          <span class="stat-v" id="statSegments">8</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k">MIN d (IN)</span>
+          <span class="stat-v accent-sdf" id="statMin">0.000</span>
+        </div>
+        <div class="stat">
+          <span class="stat-k">MAX d (OUT)</span>
+          <span class="stat-v" id="statMax">0.000</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="Specimen controls">
+      <div class="group">
+        <h2>Specimen Glyph</h2>
+        <div class="glyph-grid" role="group" aria-label="Select glyph preset">
+          <button type="button" class="btn glyph-btn active" data-glyph="O" aria-pressed="true">O</button>
+          <button type="button" class="btn glyph-btn" data-glyph="S" aria-pressed="false">S</button>
+          <button type="button" class="btn glyph-btn" data-glyph="A" aria-pressed="false">A</button>
+          <button type="button" class="btn glyph-btn" data-glyph="Q" aria-pressed="false">Q</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Render Mode</h2>
+        <div class="segmented" role="group" aria-label="SDF render mode">
+          <button type="button" class="seg-btn active" data-mode="contours" aria-pressed="true">Iso-Contours</button>
+          <button type="button" class="seg-btn" data-mode="field" aria-pressed="false">Raw SDF</button>
+          <button type="button" class="seg-btn" data-mode="threshold" aria-pressed="false">Crisp Glyph</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Bench Overlays</h2>
+        <label class="check-row" for="chkHandles">
+          <input type="checkbox" id="chkHandles" checked />
+          <span>Bezier handles &amp; control polygon</span>
+        </label>
+        <label class="check-row" for="chkGuides">
+          <input type="checkbox" id="chkGuides" checked />
+          <span>Baseline / x-height / cap guides</span>
+        </label>
+        <label class="check-row" for="chkOutline">
+          <input type="checkbox" id="chkOutline" checked />
+          <span>Jet glyph contour stroke</span>
+        </label>
+      </div>
+
+      <div class="group">
+        <h2>Field Parameters</h2>
+        <div class="ctrl">
+          <label for="resSelect"><span>SDF Grid Resolution</span></label>
+          <select id="resSelect">
+            <option value="48">48 × 48 (Fast)</option>
+            <option value="64" selected>64 × 64 (Standard)</option>
+            <option value="96">96 × 96 (Fine)</option>
+          </select>
+        </div>
+
+        <div class="ctrl">
+          <label for="stepsSlider"><span>Curve Flatten Steps</span><output id="stepsVal" for="stepsSlider">24</output></label>
+          <input id="stepsSlider" type="range" min="4" max="48" step="2" value="24" />
+        </div>
+
+        <div class="ctrl">
+          <label for="bandSlider"><span>Contour Band Freq</span><output id="bandVal" for="bandSlider">22</output></label>
+          <input id="bandSlider" type="range" min="6" max="48" step="2" value="22" />
+        </div>
+
+        <div class="ctrl">
+          <label for="spreadSlider"><span>Threshold / Weight</span><output id="spreadVal" for="spreadSlider">0.00</output></label>
+          <input id="spreadSlider" type="range" min="-0.06" max="0.06" step="0.005" value="0" />
+        </div>
+      </div>
+
+      <div class="group actions">
+        <button type="button" id="btnReset" class="btn">Reset Glyph</button>
+        <button type="button" id="btnExport" class="btn btn-ink">Export PNG</button>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>

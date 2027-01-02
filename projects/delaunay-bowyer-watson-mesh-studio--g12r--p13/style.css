@@ -1,0 +1,384 @@
+/* hallmark: blueprint-custom · genre: modern-minimal · theme: architectural-topographic-wireframe */
+/* critique: deep Prussian drafting sheet, chalk-white mesh, amber circumcircles, teal Voronoi dual, crisp CAD strip */
+
+:root {
+  --bg: #0D1B2A;
+  --sheet: #102437;
+  --surface: #132A40;
+  --surface-hover: #193652;
+  --ink: #EDF2F7;
+  --ink-muted: #9FB3C8;
+  --border: #274563;
+  --border-strong: #3B6086;
+  --grid-minor: rgba(159, 179, 200, 0.08);
+  --grid-major: rgba(159, 179, 200, 0.18);
+  --mesh: #EDF2F7;
+  --mesh-fill: rgba(237, 242, 247, 0.05);
+  --circum: #F4A261;
+  --voronoi: #2EC4B6;
+  --vertex: #EDF2F7;
+  --vertex-ring: #0D1B2A;
+  --pass: #2EC4B6;
+  --fail: #F87171;
+  --focus-ring: #F4A261;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+.blueprint-shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
+
+.title-block {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 24px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.title-main h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.descriptor {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+  max-width: 64ch;
+}
+
+.invariant-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+.inv-label {
+  color: var(--ink-muted);
+}
+
+.inv-value {
+  font-weight: 700;
+  color: var(--pass);
+}
+
+.inv-value.is-fail {
+  color: var(--fail);
+}
+
+.drafting-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  gap: 18px;
+  align-items: start;
+}
+
+.sheet-panel {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sheet);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.sheet-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.layer-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+
+.toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+
+.toggle-chip input {
+  accent-color: var(--voronoi);
+  cursor: pointer;
+  margin: 0;
+}
+
+.chip-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.chip-teal { background: var(--voronoi); }
+.chip-amber { background: var(--circum); }
+.chip-chalk { background: var(--mesh); }
+
+.sheet-actions {
+  display: flex;
+  gap: 6px;
+}
+
+button {
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong);
+  background: var(--sheet);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button:hover {
+  background: var(--surface-hover);
+  border-color: var(--voronoi);
+}
+
+.svg-stage {
+  background: var(--sheet);
+  padding: 8px;
+}
+
+#mesh {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.cad-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.cad-cell {
+  padding: 8px 12px;
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cad-cell:last-child {
+  border-right: none;
+}
+
+.cad-key {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.cad-val {
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.spec-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.spec-block + .spec-block {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.spec-block h2 {
+  margin: 0 0 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preset-btn {
+  text-align: left;
+  width: 100%;
+}
+
+.preset-btn.is-active {
+  background: var(--voronoi);
+  border-color: var(--voronoi);
+  color: var(--bg);
+}
+
+.preset-btn.is-active:hover {
+  background: var(--voronoi);
+  border-color: var(--mesh);
+}
+
+.key-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.key-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.key-line {
+  width: 18px;
+  height: 2px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.key-mesh { background: var(--mesh); }
+.key-voronoi { background: var(--voronoi); }
+
+.key-circle {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--circum);
+  display: inline-block;
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.key-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vertex);
+  display: inline-block;
+  flex-shrink: 0;
+  margin: 0 5px;
+}
+
+.badge-mirror {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 8px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.spec-note {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+code {
+  font-family: var(--font-mono);
+  color: var(--circum);
+  font-size: 0.92em;
+}
+
+:is(button, input):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .blueprint-shell {
+    padding: 16px;
+  }
+  .drafting-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .blueprint-shell {
+    padding: 12px;
+  }
+  .cad-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cad-cell:nth-child(2) {
+    border-right: none;
+  }
+  .cad-cell:nth-child(-n+2) {
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

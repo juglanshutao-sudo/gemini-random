@@ -1,138 +1,128 @@
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const msg = document.getElementById("msg");
-const SIZE = 480;
-const CELL = SIZE / 8;
+// Othello Reversi Strategy Studio — Persistent 8x8 Board + Positional AI + Safe Timer Cancellation
 const DIRS = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+const WEIGHTS = [
+  100,-20,10,5,5,10,-20,100, -20,-50,-2,-2,-2,-2,-50,-20, 10,-2,1,1,1,1,-2,10, 5,-2,1,1,1,1,-2,5,
+  5,-2,1,1,1,1,-2,5, 10,-2,1,1,1,1,-2,10, -20,-50,-2,-2,-2,-2,-50,-20, 100,-20,10,5,5,10,-20,100
+];
 
-function setupHiDPI() {
-  const dpr = window.devicePixelRatio || 1;
-  cv.style.width = SIZE + "px";
-  cv.style.height = SIZE + "px";
-  cv.width = Math.round(SIZE * dpr);
-  cv.height = Math.round(SIZE * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-setupHiDPI();
+let board = new Int8Array(64), turn = 1, history = [], aiTimer = null, matchId = 0, cells = [];
 
-let board, turn;
-function reset() {
-  board = Array.from({length: 8}, () => Array(8).fill(0));
-  board[3][3] = 2; board[4][4] = 2; board[3][4] = 1; board[4][3] = 1;
-  turn = 1;
-  draw();
-}
-function getFlips(b, r, c, p) {
-  if (b[r][c] !== 0) return [];
-  const opp = 3 - p, flips = [];
+function flipsFor(b, r, c, player) {
+  if (b[r * 8 + c] !== 0) return [];
+  const opp = -player, flips = [];
   for (const [dr, dc] of DIRS) {
     let nr = r + dr, nc = c + dc, line = [];
-    while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && b[nr][nc] === opp) {
-      line.push([nr, nc]); nr += dr; nc += dc;
+    while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && b[nr * 8 + nc] === opp) {
+      line.push(nr * 8 + nc); nr += dr; nc += dc;
     }
-    if (line.length && nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && b[nr][nc] === p) flips.push(...line);
+    if (line.length && nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && b[nr * 8 + nc] === player) flips.push(...line);
   }
   return flips;
 }
-function legalMoves(b, p) {
+
+function legalMoves(b, player) {
   const out = [];
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-    const fl = getFlips(b, r, c, p);
-    if (fl.length) out.push({r, c, fl});
+  for (let i = 0; i < 64; i++) {
+    const fl = flipsFor(b, i >> 3, i & 7, player);
+    if (fl.length) out.push({ idx: i, flips: fl });
   }
   return out;
 }
-function cloneApply(b, mv, p) {
-  const nb = b.map(row => row.slice());
-  nb[mv.r][mv.c] = p;
-  for (const [fr, fc] of mv.fl) nb[fr][fc] = p;
-  return nb;
+
+function setStatus(msg) { const el = document.getElementById("status"); if (el) el.textContent = msg; }
+
+function buildBoard() {
+  const el = document.getElementById("board");
+  if (!el) return;
+  el.innerHTML = ""; cells = [];
+  for (let i = 0; i < 64; i++) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "sq";
+    btn.addEventListener("click", () => humanMove(i));
+    el.appendChild(btn); cells.push(btn);
+  }
 }
-function evalBoard(b, p) {
-  const opp = 3 - p;
-  let mc = 0, oc = 0, md = 0, od = 0;
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-    const isCorner = (r === 0 || r === 7) && (c === 0 || c === 7);
-    if (b[r][c] === p) { md++; if (isCorner) mc++; }
-    else if (b[r][c] === opp) { od++; if (isCorner) oc++; }
-  }
-  return 25 * (mc - oc) + 3 * (legalMoves(b, p).length - legalMoves(b, opp).length) + (md - od);
-}
-function alphaBeta(b, p, depth, alpha, beta) {
-  if (depth === 0) return evalBoard(b, p);
-  const moves = legalMoves(b, p);
-  if (!moves.length) {
-    const om = legalMoves(b, 3 - p);
-    if (!om.length) {
-      let d = 0;
-      for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (b[r][c] === p) d++; else if (b[r][c] === 3 - p) d--;
-      return d > 0 ? 10000 + d : (d < 0 ? -10000 + d : 0);
-    }
-    return -alphaBeta(b, 3 - p, depth - 1, -beta, -alpha);
-  }
-  let best = -1e9;
-  for (const mv of moves) {
-    const val = -alphaBeta(cloneApply(b, mv, p), 3 - p, depth - 1, -beta, -alpha);
-    if (val > best) best = val;
-    if (val > alpha) alpha = val;
-    if (alpha >= beta) break;
-  }
-  return best;
-}
-function draw() {
-  ctx.fillStyle = "#166534";
-  ctx.fillRect(0, 0, SIZE, SIZE);
-  ctx.strokeStyle = "#052e16";
-  for (let i = 0; i <= 8; i++) {
-    ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, SIZE); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(SIZE, i * CELL); ctx.stroke();
-  }
-  const moves = legalMoves(board, turn);
-  const oppMoves = legalMoves(board, 3 - turn);
-  for (const m of moves) {
-    ctx.fillStyle = "rgba(250, 204, 21, 0.32)";
-    ctx.beginPath(); ctx.arc((m.c + 0.5) * CELL, (m.r + 0.5) * CELL, 9, 0, Math.PI * 2); ctx.fill();
-  }
+
+function syncBoard() {
+  const moves = turn === 1 ? new Set(legalMoves(board, 1).map(m => m.idx)) : new Set();
   let bCnt = 0, wCnt = 0;
-  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
-    if (board[r][c] === 0) continue;
-    if (board[r][c] === 1) bCnt++; else wCnt++;
-    ctx.fillStyle = board[r][c] === 1 ? "#0f172a" : "#f8fafc";
-    ctx.beginPath(); ctx.arc((c + 0.5) * CELL, (r + 0.5) * CELL, CELL * 0.39, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 64; i++) {
+    const v = board[i], btn = cells[i], r = (i >> 3) + 1, c = (i & 7) + 1;
+    if (v === 1) { bCnt++; btn.innerHTML = '<span class="disc b"></span>'; btn.disabled = true; btn.setAttribute("aria-label", `Row ${r} Col ${c}: Black disc`); }
+    else if (v === -1) { wCnt++; btn.innerHTML = '<span class="disc w"></span>'; btn.disabled = true; btn.setAttribute("aria-label", `Row ${r} Col ${c}: White disc`); }
+    else if (moves.has(i)) { btn.innerHTML = '<span class="dot"></span>'; btn.disabled = false; btn.setAttribute("aria-label", `Row ${r} Col ${c}: legal move`); }
+    else { btn.innerHTML = ""; btn.disabled = true; btn.setAttribute("aria-label", `Row ${r} Col ${c}: empty`); }
   }
-  if (!moves.length && !oppMoves.length) {
-    const winner = bCnt > wCnt ? "Black wins!" : (wCnt > bCnt ? "White wins!" : "Draw!");
-    msg.textContent = `Game Over — ${winner} | Black: ${bCnt} | White: ${wCnt}`;
-  } else {
-    msg.textContent = `Turn: ${turn === 1 ? "Black" : "White"} | Black: ${bCnt} | White: ${wCnt} | Legal: ${moves.length}`;
-  }
+  document.getElementById("sB").textContent = String(bCnt);
+  document.getElementById("sW").textContent = String(wCnt);
+  document.getElementById("btnUndo").disabled = history.length === 0;
 }
-cv.addEventListener("click", e => {
-  const rect = cv.getBoundingClientRect();
-  const c = Math.floor((e.clientX - rect.left) / (rect.width / 8));
-  const r = Math.floor((e.clientY - rect.top) / (rect.height / 8));
-  if (r < 0 || r >= 8 || c < 0 || c >= 8) return;
-  const fl = getFlips(board, r, c, turn);
-  if (!fl.length) return;
-  board[r][c] = turn;
-  for (const [fr, fc] of fl) board[fr][fc] = turn;
-  turn = 3 - turn;
-  if (!legalMoves(board, turn).length && legalMoves(board, 3 - turn).length) turn = 3 - turn;
-  draw();
-});
-document.getElementById("aiBtn").addEventListener("click", () => {
-  const moves = legalMoves(board, turn);
-  if (!moves.length) return;
-  let bestMv = moves[0], alpha = -1e9;
-  for (const mv of moves) {
-    const val = -alphaBeta(cloneApply(board, mv, turn), 3 - turn, 2, -1e9, -alpha);
-    if (val > alpha) { alpha = val; bestMv = mv; }
+
+function checkGameEnd() {
+  const mB = legalMoves(board, 1), mW = legalMoves(board, -1);
+  if (!mB.length && !mW.length) {
+    let b = 0, w = 0;
+    for (const v of board) { if (v === 1) b++; else if (v === -1) w++; }
+    setStatus(b > w ? `Match over: Black wins ${b}–${w}!` : w > b ? `Match over: White AI wins ${w}–${b}.` : `Match over: Draw ${b}–${w}.`);
+    turn = 0; syncBoard();
+    return true;
   }
-  board[bestMv.r][bestMv.c] = turn;
-  for (const [fr, fc] of bestMv.fl) board[fr][fc] = turn;
-  turn = 3 - turn;
-  if (!legalMoves(board, turn).length && legalMoves(board, 3 - turn).length) turn = 3 - turn;
-  draw();
-});
-document.getElementById("resetBtn").addEventListener("click", reset);
-reset();
+  return false;
+}
+
+function aiTurn(runId) {
+  aiTimer = null;
+  if (runId !== matchId || turn !== -1) return;
+  const moves = legalMoves(board, -1);
+  if (!moves.length) {
+    if (!checkGameEnd()) { turn = 1; setStatus("White AI has no moves — your turn (Black)."); syncBoard(); }
+    return;
+  }
+  let best = moves[0], bestScore = -Infinity;
+  for (const m of moves) {
+    const score = WEIGHTS[m.idx] + m.flips.length * 2;
+    if (score > bestScore) { bestScore = score; best = m; }
+  }
+  board[best.idx] = -1;
+  for (const f of best.flips) board[f] = -1;
+  if (checkGameEnd()) return;
+  if (legalMoves(board, 1).length) { turn = 1; setStatus("White AI moved. Your turn (Black)."); syncBoard(); }
+  else { setStatus("No legal moves for Black — White AI moves again."); syncBoard(); aiTimer = setTimeout(() => aiTurn(runId), 320); }
+}
+
+function humanMove(idx) {
+  if (turn !== 1) return;
+  const fl = flipsFor(board, idx >> 3, idx & 7, 1);
+  if (!fl.length) return;
+  history.push(Int8Array.from(board));
+  board[idx] = 1;
+  for (const f of fl) board[f] = 1;
+  if (checkGameEnd()) return;
+  turn = -1; setStatus("White AI is thinking..."); syncBoard();
+  const runId = matchId;
+  aiTimer = setTimeout(() => aiTurn(runId), 260);
+}
+
+function newMatch() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  matchId++;
+  board.fill(0);
+  board[27] = -1; board[28] = 1; board[35] = 1; board[36] = -1;
+  turn = 1; history = [];
+  setStatus("Your turn (Black). Legal moves are marked.");
+  syncBoard();
+}
+
+if (typeof document !== "undefined" && document.getElementById("board")) {
+  buildBoard();
+  document.getElementById("btnNew").addEventListener("click", newMatch);
+  document.getElementById("btnUndo").addEventListener("click", () => {
+    if (!history.length) return;
+    if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+    matchId++;
+    board = history.pop(); turn = 1;
+    setStatus("Undid last turn. Your turn (Black).");
+    syncBoard();
+  });
+  newMatch();
+}

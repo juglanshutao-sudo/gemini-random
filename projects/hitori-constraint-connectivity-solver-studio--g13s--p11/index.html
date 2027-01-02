@@ -1,102 +1,79 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Hitori Constraint &amp; Connectivity Solver Studio</title>
-<style>
-  :root { --bg:#f8fafc; --card:#ffffff; --ink:#0f172a; --muted:#64748b; --shade:#1e293b; --accent:#2563eb; --err:#dc2626; --ok:#16a34a; }
-  body { background:var(--bg); color:var(--ink); font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; padding:24px; gap:16px; }
-  h1 { font-size:22px; }
-  .bar { display:flex; gap:10px; flex-wrap:wrap; }
-  button, select { padding:8px 14px; border-radius:8px; border:1px solid #cbd5e1; background:var(--card); cursor:pointer; font-weight:600; }
-  button.primary { background:var(--accent); color:#fff; border:none; }
-  .grid { display:grid; gap:4px; background:#cbd5e1; padding:6px; border-radius:10px; }
-  .cell { width:54px; height:54px; display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700; background:var(--card); border-radius:6px; cursor:pointer; user-select:none; transition:background 0.12s; }
-  .cell.shaded { background:var(--shade); color:#94a3b8; text-decoration:line-through; }
-  .cell.conflict { outline:3px solid var(--err); }
-  #status { font-size:14px; font-weight:600; color:var(--muted); }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hitori Constraint &amp; Connectivity Solver Studio</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Hitori Constraint &amp; Connectivity Studio</h1>
-  <div class="bar">
-    <select id="puzzleSel">
-      <option value="0">5x5 Classic</option>
-      <option value="1">6x6 Logic</option>
-    </select>
-    <button id="solveBtn" class="primary">Auto-Solve</button>
-    <button id="resetBtn">Reset</button>
+  <div class="studio-page">
+    <header class="masthead">
+      <div class="masthead-left">
+        <div class="issue-kicker">NIKOLI INK-STAMP EDITION · CONSTRAINT &amp; BFS CONNECTIVITY</div>
+        <h1>Hitori Solver Studio</h1>
+      </div>
+      <div id="solveStamp" class="issue-stamp" aria-live="polite">UNSOLVED</div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-column" aria-label="Hitori puzzle grid">
+        <div class="board-frame">
+          <div id="grid" class="grid" role="grid" aria-label="Hitori number grid"></div>
+        </div>
+        <p class="board-hint">
+          Left-click / <kbd>Space</kbd> to shade (sumi) · Right-click or <kbd>Shift</kbd>+click / <kbd>C</kbd> to stamp verified circle · Arrow keys to move.
+        </p>
+      </section>
+
+      <aside class="inspector-column" aria-label="Rules and controls">
+        <div class="panel-card">
+          <label for="puzzleSel" class="field-label">Select Puzzle Sheet</label>
+          <select id="puzzleSel" aria-label="Select Hitori puzzle">
+            <option value="0">5×5 Classic</option>
+            <option value="1">6×6 Logic</option>
+          </select>
+
+          <div class="button-stack">
+            <button type="button" id="hintBtn" class="btn btn-sage">Logical Hint</button>
+            <button type="button" id="solveBtn" class="btn btn-ink">Auto-Solve</button>
+            <button type="button" id="undoBtn" class="btn btn-paper" disabled>Undo</button>
+            <button type="button" id="resetBtn" class="btn btn-paper">Reset</button>
+          </div>
+        </div>
+
+        <div class="panel-card" aria-label="Live constraint checks">
+          <h2 class="panel-title">Constraint Checklist</h2>
+          <ul class="rule-list">
+            <li id="ruleUnique" class="rule-item">
+              <span class="rule-mark" aria-hidden="true"></span>
+              <span class="rule-copy">No duplicate unshaded numbers in any row or column</span>
+            </li>
+            <li id="ruleAdj" class="rule-item">
+              <span class="rule-mark" aria-hidden="true"></span>
+              <span class="rule-copy">No two shaded tiles touch orthogonally</span>
+            </li>
+            <li id="ruleConn" class="rule-item">
+              <span class="rule-mark" aria-hidden="true"></span>
+              <span class="rule-copy">All unshaded tiles form one connected region</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="panel-card status-card">
+          <div id="status" class="status-text" aria-live="polite">
+            Click cells to shade or circle. All three Nikoli constraints must pass.
+          </div>
+          <div id="hintText" class="hint-text" aria-live="polite"></div>
+          <div class="mini-stats">
+            <div><span class="stat-label">Shaded</span><strong id="statShaded">0</strong></div>
+            <div><span class="stat-label">Circled</span><strong id="statCircled">0</strong></div>
+            <div><span class="stat-label">Conflicts</span><strong id="statConflicts">0</strong></div>
+          </div>
+        </div>
+      </aside>
+    </main>
   </div>
-  <div id="grid" class="grid"></div>
-  <div id="status">Click cells to shade/unshade. Rules: unique unshaded per row/col, no adjacent shaded, all unshaded connected.</div>
-<script>
-const PUZZLES = [
-  [[4,8,1,6,3],[3,6,7,2,1],[2,3,4,8,2],[1,4,2,5,3],[3,5,3,1,4]],
-  [[2,2,1,5,3,4],[4,3,2,4,1,6],[5,1,3,2,6,2],[1,4,6,3,5,3],[3,5,4,1,2,5],[6,2,5,6,4,1]]
-];
-let grid = PUZZLES[0], shaded = [];
-function init(idx) {
-  grid = PUZZLES[idx];
-  shaded = grid.map(r => r.map(() => false));
-  render();
-}
-function isConnected(sh) {
-  const n = sh.length; let start = null, total = 0;
-  for (let r=0; r<n; r++) for (let c=0; c<n; c++) if (!sh[r][c]) { total++; if (!start) start=[r,c]; }
-  if (!total) return false;
-  const q = [start], seen = new Set([start[0]+','+start[1]]);
-  while (q.length) {
-    const [r,c] = q.shift();
-    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
-      const nr=r+dr, nc=c+dc, k=nr+','+nc;
-      if (nr>=0 && nr<n && nc>=0 && nc<n && !sh[nr][nc] && !seen.has(k)) { seen.add(k); q.push([nr,nc]); }
-    }
-  }
-  return seen.size === total;
-}
-function render() {
-  const n = grid.length, el = document.getElementById('grid');
-  el.style.gridTemplateColumns = `repeat(${n}, 54px)`;
-  el.innerHTML = '';
-  let conflicts = 0;
-  for (let r=0; r<n; r++) for (let c=0; c<n; c++) {
-    const d = document.createElement('div');
-    d.className = 'cell' + (shaded[r][c] ? ' shaded' : '');
-    let bad = false;
-    if (shaded[r][c]) {
-      for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) if (r+dr>=0 && r+dr<n && c+dc>=0 && c+dc<n && shaded[r+dr][c+dc]) bad = true;
-    } else {
-      for (let k=0; k<n; k++) if ((k!==c && !shaded[r][k] && grid[r][k]===grid[r][c]) || (k!==r && !shaded[k][c] && grid[k][c]===grid[r][c])) bad = true;
-    }
-    if (bad) { d.classList.add('conflict'); conflicts++; }
-    d.textContent = grid[r][c];
-    d.onclick = () => { shaded[r][c] = !shaded[r][c]; render(); };
-    el.appendChild(d);
-  }
-  const conn = isConnected(shaded);
-  const st = document.getElementById('status');
-  if (conflicts === 0 && conn) { st.textContent = 'SOLVED! All 3 Hitori constraints satisfied.'; st.style.color = '#16a34a'; }
-  else { st.textContent = `Conflicts: ${conflicts} | Connected: ${conn ? 'Yes' : 'No'}`; st.style.color = '#dc2626'; }
-}
-function autoSolve() {
-  const n = grid.length, st = Array.from({length:n}, () => Array(n).fill(0));
-  function bt(idx) {
-    if (idx === n*n) return isConnected(st.map(r => r.map(v => v===2)));
-    const r = Math.floor(idx/n), c = idx%n, val = grid[r][c];
-    let okKeep = true;
-    for (let k=0; k<n; k++) if ((k!==c && st[r][k]===1 && grid[r][k]===val) || (k!==r && st[k][c]===1 && grid[k][c]===val)) okKeep = false;
-    if (okKeep) { st[r][c]=1; if (bt(idx+1)) return true; st[r][c]=0; }
-    let okShade = true;
-    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) if (r+dr>=0 && r+dr<n && c+dc>=0 && c+dc<n && st[r+dr][c+dc]===2) okShade = false;
-    if (okShade) { st[r][c]=2; if (isConnected(st.map(rw => rw.map(v => v===2))) && bt(idx+1)) return true; st[r][c]=0; }
-    return false;
-  }
-  if (bt(0)) { shaded = st.map(r => r.map(v => v===2)); render(); }
-}
-document.getElementById('puzzleSel').onchange = e => init(parseInt(e.target.value, 10));
-document.getElementById('solveBtn').onclick = autoSolve;
-document.getElementById('resetBtn').onclick = () => init(parseInt(document.getElementById('puzzleSel').value, 10));
-init(0);
-</script>
+  <script src="app.js"></script>
 </body>
 </html>

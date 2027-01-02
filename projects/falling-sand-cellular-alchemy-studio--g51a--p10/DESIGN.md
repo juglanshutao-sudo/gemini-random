@@ -1,0 +1,21 @@
+# DESIGN — Falling Sand Cellular Alchemy Studio
+
+- **Aesthetic Direction:** Apothecary Alchemist's Specimen Tray (warm obsidian mortar chamber framed in aged brass with tactile mineral swatch buttons).
+- **Surface Mode:** Experience / Operate (interactive cellular-automaton laboratory).
+- **Palette Tokens (`:root`):**
+  - `--bg-obsidian: #161412` (warm obsidian mortar ground)
+  - `--surface-tray: #211D19` (specimen tray card)
+  - `--surface-well: #0E0C0A` (chamber canvas background)
+  - `--border-brass: #4A3E2E` (aged brass rim)
+  - `--border-brass-lit: #A68246` (active brass hover border)
+  - `--text-parchment: #F3EDE2` (primary parchment ink)
+  - `--text-muted: #B8AD9E` (secondary captions and hints)
+  - `--mat-sand: #E2B76B` (sand ochre and active selection accent)
+  - `--mat-water: #3B82F6` (water cobalt)
+  - `--mat-stone: #78716C` (stone slate)
+  - `--mat-wood: #9A5B32` (aged wood)
+  - `--mat-fire: #EF4444` (fire vermilion)
+  - `--mat-steam: #CBD5E1` (condensing steam vapor)
+- **Typography:** Display `Georgia, "Palatino Linotype", serif`; UI `"Segoe UI", system-ui, -apple-system, sans-serif`; Telemetry `ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` with `tabular-nums`.
+- **Layout & Responsive Structure:** Centered 920px apothecary tray with header particle/steam counters, crisp 4:3 pixelated chamber canvas (`touch-action: none`), 6-column tactile swatch dock (`3` columns at `<= 900px`, `2` columns at `<= 480px`), brush slider, and Pause / Seed Basin / Clear actions.
+- **Domain Signature Gesture:** Brass-bezeled mineral specimen swatches wired directly to live `120x90` cellular reactions (sand sinking in water, fire boiling water into rising steam, wood igniting near flame).

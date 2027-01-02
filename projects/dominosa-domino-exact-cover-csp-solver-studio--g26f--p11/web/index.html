@@ -1,39 +1,63 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Dominosa Studio</title>
-<style>
-  :root { --bg:#12131a; --panel:#1a1d28; --border:#2b3042; --text:#eef1f8; --muted:#9aa3b8; --accent:#f59e0b; }
-  * { box-sizing:border-box; margin:0; padding:0; }
-  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; display:flex; min-height:100vh; }
-  aside { width:280px; background:var(--panel); border-right:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:14px; }
-  h1 { font-size:1.2rem; color:var(--accent); }
-  p.sub { font-size:0.82rem; color:var(--muted); line-height:1.45; }
-  select, button { background:#232838; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:8px 10px; font-size:0.85rem; cursor:pointer; }
-  button:hover { border-color:var(--accent); }
-  .status { background:#11141e; border:1px solid var(--border); border-radius:8px; padding:10px; font-size:0.83rem; color:var(--muted); }
-  main { flex:1; display:flex; align-items:center; justify-content:center; padding:20px; }
-  canvas { background:#161923; border:1px solid var(--border); border-radius:10px; cursor:pointer; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dominosa — Daily Puzzle Desk</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<aside>
-  <h1>Dominosa Studio</h1>
-  <p class="sub">Tile the rectangle with 1×2 dominoes so every unordered pair (0–0 through N–N) appears exactly once. Click between two adjacent numbers to toggle a domino.</p>
-  <select id="selOrder">
-    <option value="3">Order 3 (4×5 — 10 dominoes)</option>
-    <option value="4" selected>Order 4 (5×6 — 15 dominoes)</option>
-    <option value="5">Order 5 (6×7 — 21 dominoes)</option>
-  </select>
-  <button id="btnNew">New Unique Puzzle</button>
-  <button id="btnHint">Logical Hint</button>
-  <button id="btnSolve">Reveal Solution</button>
-  <button id="btnClear">Clear Board</button>
-  <div class="status" id="statusBox">Placed: 0 / 15</div>
-</aside>
-<main><canvas id="cv" width="640" height="540"></canvas></main>
-<script src="app.js"></script>
+  <div class="desk-shell">
+    <header class="masthead">
+      <div class="masthead-rule-top" aria-hidden="true"></div>
+      <div class="masthead-content">
+        <div class="masthead-text">
+          <h1>Dominosa Puzzle Desk</h1>
+          <p class="dek">Tile the rectangle with 1×2 dominoes so every unordered pair from 0–0 through N–N appears exactly once. Click the seam between two adjacent numerals to toggle a tile.</p>
+        </div>
+        <div class="status-plate" id="statusBox" aria-live="polite">Placed: 0 / 15</div>
+      </div>
+      <div class="masthead-rule-bottom" aria-hidden="true"></div>
+    </header>
+
+    <main class="desk-layout">
+      <section class="board-column" aria-label="Dominosa puzzle board">
+        <div class="board-frame">
+          <canvas id="cv" width="600" height="500" role="img" aria-label="Dominosa number grid. Click between two adjacent numbers to place or remove a domino."></canvas>
+        </div>
+        <p class="board-caption">Hover between adjacent numerals to preview a domino seam. Confirmed tiles are ruled in forest green; duplicate pairs are flagged in terracotta.</p>
+      </section>
+
+      <aside class="sidebar" aria-label="Puzzle controls and domino ledger">
+        <section class="panel-block">
+          <h2 class="section-head">Puzzle Controls</h2>
+          <div class="control-group">
+            <label for="selOrder">Grid Order</label>
+            <select id="selOrder" aria-label="Select puzzle order">
+              <option value="3">Order 3 (4×5 — 10 dominoes)</option>
+              <option value="4" selected>Order 4 (5×6 — 15 dominoes)</option>
+              <option value="5">Order 5 (6×7 — 21 dominoes)</option>
+            </select>
+          </div>
+
+          <div class="btn-stack">
+            <button type="button" class="btn-primary" id="btnNew">New Unique Puzzle</button>
+            <button type="button" id="btnHint">Logical Hint</button>
+            <button type="button" id="btnSolve">Reveal Solution</button>
+            <button type="button" id="btnClear">Clear Board</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="ledger-header">
+            <h2 class="section-head">Domino Pair Ledger</h2>
+            <span class="ledger-count" id="ledgerCount">0 / 15</span>
+          </div>
+          <div class="pair-ledger" id="pairLedger" aria-label="Checklist of domino pairs"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script src="app.js"></script>
 </body>
 </html>

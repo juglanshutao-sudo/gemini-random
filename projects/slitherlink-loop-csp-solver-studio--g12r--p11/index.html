@@ -1,20 +1,243 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>Slitherlink Loop CSP Solver Studio</title></head>
-<body style="background:#0f172a;color:#e2e8f0;font-family:system-ui;text-align:center;padding:24px;">
-  <h2>Slitherlink Loop CSP Solver Studio (Fixpoint Propagation)</h2>
-  <div id="board"></div>
-  <p id="status"></p>
-  <button id="solve">Solve Sample Puzzle</button>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Slitherlink Loop CSP Solver Studio</title>
+  <style>
+    :root {
+      --bg: #f4f7f5;
+      --sheet: #ffffff;
+      --line: #ced9d3;
+      --ink: #17211c;
+      --muted: #4b5e54;
+      --teal: #0f766e;
+      --amber: #b45309;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .studio {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 18px 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(280px, 360px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    h1 { margin: 0; font-size: clamp(1.35rem, 2.4vw, 1.9rem); font-weight: 700; letter-spacing: -0.02em; }
+    .badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--teal);
+      font-weight: 700;
+    }
+    .stage {
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    #board svg {
+      width: min(100%, 440px);
+      height: auto;
+      display: block;
+      border-radius: 4px;
+    }
+    .rail {
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .rail h2 { margin: 0 0 8px; font-size: 0.84rem; font-weight: 700; color: var(--muted); }
+    .puzzle-list { display: flex; flex-direction: column; gap: 6px; }
+    .btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 9px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-primary { grid-column: 1 / -1; background: var(--teal); border-color: var(--teal); color: #fff; text-align: center; }
+    .btn-primary:hover { background: #0c5e58; }
+    .telemetry {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      line-height: 1.6;
+      font-variant-numeric: tabular-nums;
+    }
+    .telemetry strong { color: var(--teal); }
+    @media (max-width: 860px) {
+      .studio { grid-template-columns: 1fr; padding: 14px 10px 32px; gap: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="studio">
+    <header>
+      <h1>Slitherlink Loop CSP Solver Studio</h1>
+      <span class="badge" id="statusBadge" role="status" aria-live="polite">Fixpoint CSP Ready</span>
+    </header>
+
+    <section class="stage" aria-label="Slitherlink loop board">
+      <div id="board"></div>
+    </section>
+
+    <aside class="rail" aria-label="Puzzle selector and CSP telemetry">
+      <div>
+        <h2>Puzzle Bank</h2>
+        <div class="puzzle-list" id="puzzleList"></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="solve">Solve with Fixpoint CSP</button>
+        <button type="button" class="btn" id="btnReset">Hide Loop</button>
+        <button type="button" class="btn" id="btnExport">Export SVG</button>
+      </div>
+      <div class="telemetry" id="status" aria-live="polite">
+        Select a puzzle and run the single-loop fixpoint constraint solver.
+      </div>
+    </aside>
+  </main>
+
   <script type="module">
     import { solveSlitherlink, renderSlitherlinkSVG, SAMPLE_PUZZLE } from "./src/slitherlink.js";
-    document.getElementById("board").innerHTML = renderSlitherlinkSVG(SAMPLE_PUZZLE, null);
-    document.getElementById("solve").onclick = () => {
-      const res = solveSlitherlink(SAMPLE_PUZZLE);
-      document.getElementById("board").innerHTML = renderSlitherlinkSVG(SAMPLE_PUZZLE, res.solutions[0]);
-      document.getElementById("status").textContent =
-        `Solvable: ${res.solvable} | Unique: ${res.unique} | Nodes: ${res.nodes} | Propagations: ${res.propagations} (${res.ms.toFixed(2)} ms)`;
-    };
+
+    const PUZZLES = [
+      { name: "Classic 3×3 Sample", clues: SAMPLE_PUZZLE },
+      {
+        name: "S-Curve Loop (4×4)",
+        clues: [
+          [null, null, null, 1],
+          [2, null, null, 2],
+          [null, 2, 1, null],
+          [1, null, 2, 2]
+        ]
+      },
+      {
+        name: "Zigzag Loop (4×4)",
+        clues: [
+          [null, 2, null, 1],
+          [2, 1, null, 2],
+          [1, 3, null, null],
+          [null, null, 2, null]
+        ]
+      }
+    ];
+
+    let curIdx = 0;
+    let curSol = null;
+    let lastSvg = "";
+    const board = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const badge = document.getElementById("statusBadge");
+
+    function rethemeSvg(raw) {
+      return raw
+        .replace("<svg ", `<svg role="img" aria-label="Slitherlink puzzle board: ${PUZZLES[curIdx].name}" `)
+        .replace(/#0f172a/g, "#ffffff")
+        .replace(/#f8fafc/g, "#17211c")
+        .replace(/#e2e8f0/g, "#17211c")
+        .replace(/#38bdf8/g, "#0f766e")
+        .replace(/#334155/g, "#cbd5cf")
+        .replace(/#94a3b8/g, "#52645b");
+    }
+
+    function render() {
+      const raw = renderSlitherlinkSVG(PUZZLES[curIdx].clues, curSol);
+      lastSvg = rethemeSvg(raw);
+      board.innerHTML = lastSvg;
+    }
+
+    const list = document.getElementById("puzzleList");
+    PUZZLES.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.textContent = p.name;
+      btn.addEventListener("click", () => {
+        curIdx = idx; curSol = null;
+        for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        badge.textContent = "Unsolved";
+        statusEl.textContent = `Loaded ${p.name}. Click Solve to run fixpoint propagation.`;
+        render();
+      });
+      list.appendChild(btn);
+    });
+
+    document.getElementById("solve").addEventListener("click", () => {
+      const res = solveSlitherlink(PUZZLES[curIdx].clues, 2);
+      if (res.solvable) {
+        curSol = res.solutions[0];
+        badge.textContent = res.unique ? "Unique Loop" : "Multiple Loops";
+        statusEl.innerHTML =
+          `Solvable: <strong>Yes</strong> · Unique: <strong>${res.unique ? "Yes" : "No"}</strong><br>` +
+          `Search Nodes: <strong>${res.nodes}</strong> · Propagations: <strong>${res.propagations}</strong><br>` +
+          `Elapsed: <strong>${res.ms.toFixed(2)} ms</strong>`;
+      } else {
+        curSol = null;
+        badge.textContent = "No Solution";
+        statusEl.textContent = `No valid single loop found (${res.nodes} nodes, ${res.ms.toFixed(2)} ms).`;
+      }
+      render();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      curSol = null;
+      badge.textContent = "Reset";
+      statusEl.textContent = `Loop hidden for ${PUZZLES[curIdx].name}. Click Solve to recompute.`;
+      render();
+    });
+
+    document.getElementById("btnExport").addEventListener("click", () => {
+      const blob = new Blob([lastSvg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `slitherlink-${curIdx + 1}.svg`; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
   </script>
 </body>
 </html>

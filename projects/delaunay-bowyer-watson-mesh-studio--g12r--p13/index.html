@@ -1,28 +1,106 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>Bowyer-Watson Delaunay Mesh Studio</title></head>
-<body style="background:#0f172a;color:#e2e8f0;font-family:system-ui;text-align:center;padding:24px;">
-  <h2>Bowyer-Watson Delaunay Mesh Studio (Click to Add Points)</h2>
-  <p id="badge"></p>
-  <svg id="mesh" width="560" height="400" style="background:#020617;border:1px solid #334155;cursor:crosshair;"></svg>
-  <script type="module">
-    import { bowyerWatson, verifyDelaunayInvariant } from "./src/delaunay.js";
-    const svg = document.getElementById("mesh");
-    const pts = Array.from({ length: 30 }, (_, i) => ({ x: 40 + ((i * 97) % 480), y: 40 + ((i * 61) % 320) }));
-    function render() {
-      const { tris, duplicatesRemoved } = bowyerWatson(pts);
-      const ok = verifyDelaunayInvariant(pts, tris);
-      svg.innerHTML =
-        tris.map(([a, b, c]) => `<polygon points="${pts[a].x},${pts[a].y} ${pts[b].x},${pts[b].y} ${pts[c].x},${pts[c].y}" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1"/>`).join("") +
-        pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="#f43f5e"/>`).join("");
-      document.getElementById("badge").textContent = `Points: ${pts.length} | Triangles: ${tris.length} | Duplicates Removed: ${duplicatesRemoved} | Empty-Circumcircle Invariant: ${ok ? "PASS" : "FAIL"}`;
-    }
-    svg.onclick = (e) => {
-      const r = svg.getBoundingClientRect();
-      pts.push({ x: e.clientX - r.left, y: e.clientY - r.top });
-      render();
-    };
-    render();
-  </script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bowyer-Watson Delaunay Mesh Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="blueprint-shell">
+    <header class="title-block">
+      <div class="title-main">
+        <h1>Bowyer-Watson Delaunay Mesh Studio</h1>
+        <p class="descriptor">Click the drafting sheet to insert survey vertices. Hover a triangle to inspect its circumcircle or toggle the Voronoi dual.</p>
+      </div>
+      <div class="invariant-readout" id="invariantBadge" aria-live="polite">
+        <span class="inv-label">Invariant</span>
+        <span class="inv-value" id="invStatus">PASS</span>
+      </div>
+    </header>
+
+    <main class="drafting-layout">
+      <section class="sheet-panel" aria-label="Delaunay triangulation blueprint canvas">
+        <div class="sheet-toolbar" role="toolbar" aria-label="Blueprint layer toggles">
+          <div class="layer-toggles">
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleVoronoi" checked>
+              <span class="chip-mark chip-teal" aria-hidden="true"></span>
+              Voronoi dual
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleCircles">
+              <span class="chip-mark chip-amber" aria-hidden="true"></span>
+              All circumcircles
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleGrid" checked>
+              <span class="chip-mark chip-chalk" aria-hidden="true"></span>
+              Drafting grid
+            </label>
+            <label class="toggle-chip">
+              <input type="checkbox" id="toggleIds">
+              Vertex IDs
+            </label>
+          </div>
+          <div class="sheet-actions">
+            <button type="button" id="undoBtn" aria-label="Remove last added point">Undo</button>
+            <button type="button" id="resetBtn" aria-label="Reset points to current preset">Reset</button>
+          </div>
+        </div>
+
+        <div class="svg-stage">
+          <svg id="mesh" viewBox="0 0 640 420" role="img" aria-label="Interactive Bowyer-Watson Delaunay triangulation mesh. Click to add vertices."></svg>
+        </div>
+
+        <footer class="cad-strip" aria-label="CAD mesh metrics">
+          <div class="cad-cell">
+            <span class="cad-key">Points</span>
+            <span class="cad-val" id="statPoints">30</span>
+          </div>
+          <div class="cad-cell">
+            <span class="cad-key">Triangles</span>
+            <span class="cad-val" id="statTris">0</span>
+          </div>
+          <div class="cad-cell">
+            <span class="cad-key">Duplicates removed</span>
+            <span class="cad-val" id="statDups">0</span>
+          </div>
+          <div class="cad-cell">
+            <span class="cad-key">Cursor</span>
+            <span class="cad-val" id="statCursor">—</span>
+          </div>
+        </footer>
+      </section>
+
+      <aside class="spec-panel" aria-label="Presets and mesh legend">
+        <section class="spec-block">
+          <h2>Survey Presets</h2>
+          <div class="preset-list" role="group" aria-label="Vertex layout presets">
+            <button type="button" class="preset-btn is-active" data-preset="default">Original 30-pt</button>
+            <button type="button" class="preset-btn" data-preset="radial">Radial survey</button>
+            <button type="button" class="preset-btn" data-preset="jitter">Staggered grid</button>
+          </div>
+        </section>
+
+        <section class="spec-block">
+          <h2>Wireframe Key</h2>
+          <ul class="key-list">
+            <li><span class="key-line key-mesh" aria-hidden="true"></span>Delaunay triangle edges</li>
+            <li><span class="key-line key-voronoi" aria-hidden="true"></span>Voronoi dual segments</li>
+            <li><span class="key-circle key-circum" aria-hidden="true"></span>Empty circumcircle check</li>
+            <li><span class="key-dot key-vertex" aria-hidden="true"></span>Survey vertex</li>
+          </ul>
+        </section>
+
+        <section class="spec-block">
+          <h2>Verification Summary</h2>
+          <p class="badge-mirror" id="badge">Points: 30 | Triangles: 0 | Duplicates Removed: 0 | Empty-Circumcircle Invariant: PASS</p>
+          <p class="spec-note">Powered directly by <code>src/delaunay.js</code> with coordinate normalization, coincident-point deduplication, and full empty-circumcircle verification.</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

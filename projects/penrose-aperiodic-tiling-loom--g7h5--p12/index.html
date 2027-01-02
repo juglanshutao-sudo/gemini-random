@@ -1,14 +1,234 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Penrose Aperiodic Tiling Loom</title>
-<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;display:flex;flex-direction:column;align-items:center;padding:16px}svg{background:#1e293b;border-radius:8px}</style>
-</head><body>
-<h2>Penrose P3 Rhombus Aperiodic Tiling Loom (Robinson Deflation)</h2>
-<div id="stats"></div>
-<svg id="svg" width="520" height="520" viewBox="-260 -260 520 520"></svg>
-<script src="src/penrose_core.js"></script>
-<script>
-const res = generatePenrose(5, 240);
-document.getElementById("stats").textContent = `Acute: ${res.acuteCount} | Obtuse: ${res.obtuseCount} | Ratio: ${res.ratio.toFixed(5)} (phi=${PHI.toFixed(5)})`;
-const svg = document.getElementById("svg");
-svg.innerHTML = res.triangles.map(t => `<polygon points="${t.A} ${t.B} ${t.C}" fill="${t.type===0?'#38bdf8':'#f59e0b'}" stroke="#0f172a" stroke-width="0.6"/>`).join("");
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Penrose Aperiodic Tiling Loom</title>
+  <style>
+    :root {
+      --bg: #0e1b2c;
+      --panel: #15253a;
+      --line: #28405e;
+      --ink: #f5f0e4;
+      --muted: #b4c2d4;
+      --ochre: #e0a94f;
+      --terra: #c9643b;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--ochre); outline-offset: 2px; }
+    .atelier {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(300px, 380px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(1.45rem, 2.6vw, 2.05rem);
+      font-weight: 400;
+    }
+    .phi-bar {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .phi-bar strong { color: var(--ochre); }
+    .mosaic-frame {
+      background: #0a1421;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+    #svg {
+      width: min(100%, 580px);
+      height: auto;
+      aspect-ratio: 1 / 1;
+      display: block;
+    }
+    .rail {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .rail h2 { margin: 0 0 8px; font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+    .control { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+    .control input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--ochre); }
+    .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ochre); font-weight: 700; }
+    .pal-grid { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .btn {
+      appearance: none;
+      background: #1b2f48;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 9px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+    }
+    .btn:hover { border-color: var(--ochre); }
+    .btn[aria-pressed="true"] { border-color: var(--ochre); background: #263f5e; color: var(--ochre); }
+    .btn-export { background: var(--ochre); border-color: var(--ochre); color: #0e1b2c; text-align: center; }
+    .btn-export:hover { background: #ebb966; }
+    .conv-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .conv-table th, .conv-table td {
+      padding: 5px 6px;
+      border-bottom: 1px solid var(--line);
+      text-align: right;
+    }
+    .conv-table th:first-child, .conv-table td:first-child { text-align: left; }
+    .conv-table tr.active { color: var(--ochre); font-weight: 700; }
+    @media (max-width: 880px) {
+      .atelier { grid-template-columns: 1fr; padding: 16px 12px 32px; gap: 16px; }
+      .mosaic-frame { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="atelier">
+    <header>
+      <h1>Penrose Aperiodic Tiling Loom</h1>
+      <div class="phi-bar" role="status" aria-live="polite">
+        <span>Acute <strong id="mAcute">0</strong></span>
+        <span>Obtuse <strong id="mObtuse">0</strong></span>
+        <span>Ratio <strong id="mRatio">0</strong> (φ = 1.61803)</span>
+      </div>
+    </header>
+
+    <section class="mosaic-frame" aria-label="Penrose P3 Robinson deflation mosaic">
+      <svg id="svg" viewBox="-260 -260 520 520" role="img" aria-label="Penrose aperiodic tiling"></svg>
+    </section>
+
+    <aside class="rail" aria-label="Deflation controls">
+      <div class="control">
+        <label for="depthSlider">Robinson Deflation Depth</label>
+        <span class="val" id="depthVal">5</span>
+        <input id="depthSlider" type="range" min="1" max="6" step="1" value="5" />
+      </div>
+      <div class="control">
+        <label for="strokeSlider">Mortar Seam Width</label>
+        <span class="val" id="strokeVal">0.7px</span>
+        <input id="strokeSlider" type="range" min="0.2" max="1.8" step="0.1" value="0.7" />
+      </div>
+      <div>
+        <h2>Mosaic Palette</h2>
+        <div class="pal-grid" id="palGrid"></div>
+      </div>
+      <div>
+        <h2>Golden Ratio Convergence</h2>
+        <table class="conv-table">
+          <thead><tr><th>Depth</th><th>Acute</th><th>Obtuse</th><th>Ratio</th></tr></thead>
+          <tbody id="convBody"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-export" id="btnExport">Download SVG</button>
+    </aside>
+  </main>
+
+  <script src="src/penrose_core.js"></script>
+  <script>
+    const PALETTES = [
+      { name: "Girih Lapis & Terracotta", acute: "#c9643b", obtuse: "#e0a94f", seam: "#0e1b2c", bg: "#0a1421" },
+      { name: "Celadon & Slate", acute: "#3d7a74", obtuse: "#c7d4c0", seam: "#122120", bg: "#0d1717" },
+      { name: "Archival Ink & Parchment", acute: "#2a2826", obtuse: "#e8dfd1", seam: "#8a7e6e", bg: "#1a1817" }
+    ];
+    let depth = 5, strokeW = 0.7, palIdx = 0;
+    const svg = document.getElementById("svg");
+    const palGrid = document.getElementById("palGrid");
+
+    // Precompute convergence rows 1..6
+    const convRows = [];
+    for (let d = 1; d <= 6; d++) {
+      const r = generatePenrose(d, 240);
+      convRows.push({ d, acute: r.acuteCount, obtuse: r.obtuseCount, ratio: r.ratio });
+    }
+
+    function render() {
+      const pal = PALETTES[palIdx];
+      const res = generatePenrose(depth, 240);
+      svg.innerHTML = `<rect x="-260" y="-260" width="520" height="520" fill="${pal.bg}"/>` +
+        res.triangles.map(t =>
+          `<polygon points="${t.A} ${t.B} ${t.C}" fill="${t.type === 0 ? pal.acute : pal.obtuse}" stroke="${pal.seam}" stroke-width="${strokeW}" stroke-linejoin="round"/>`
+        ).join("");
+      document.getElementById("mAcute").textContent = String(res.acuteCount);
+      document.getElementById("mObtuse").textContent = String(res.obtuseCount);
+  document.getElementById("swAcute").style.background = pal.acute;
+  document.getElementById("swObtuse").style.background = pal.obtuse;
+      document.getElementById("mRatio").textContent = res.ratio.toFixed(5);
+      document.getElementById("depthVal").textContent = String(depth);
+      document.getElementById("strokeVal").textContent = `${strokeW.toFixed(1)}px`;
+      document.getElementById("convBody").innerHTML = convRows.map(r =>
+        `<tr class="${r.d === depth ? 'active' : ''}"><td>d=${r.d}</td><td>${r.acute}</td><td>${r.obtuse}</td><td>${r.ratio.toFixed(4)}</td></tr>`
+      ).join("");
+    }
+
+    PALETTES.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.textContent = p.name;
+      btn.addEventListener("click", () => {
+        palIdx = idx;
+        for (const b of palGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        render();
+      });
+      palGrid.appendChild(btn);
+    });
+
+    document.getElementById("depthSlider").addEventListener("input", e => { depth = Number(e.target.value); render(); });
+    document.getElementById("strokeSlider").addEventListener("input", e => { strokeW = Number(e.target.value); render(); });
+    document.getElementById("btnExport").addEventListener("click", () => {
+      const markup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-260 -260 520 520" width="800" height="800">${svg.innerHTML}</svg>`;
+      const blob = new Blob([markup], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `penrose-d${depth}.svg`; a.click();
+      URL.revokeObjectURL(url);
+    });
+    render();
+  </script>
+</body>
+</html>

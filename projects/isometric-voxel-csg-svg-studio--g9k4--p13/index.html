@@ -1,11 +1,388 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Isometric Voxel CSG SVG Studio</title></head>
-<body style="background:#0f172a;color:#fff;font-family:system-ui;display:grid;place-items:center">
-<h3>Isometric Voxel Boolean CSG Studio</h3>
-<div id="out"></div>
-<script type="module">
-import { VoxelGrid, exportIsometricSVG } from './src/voxel_iso.js';
-const a = VoxelGrid.box(0, 0, 0, 4, 4, 4, '#38bdf8');
-const b = VoxelGrid.box(2, 2, 2, 3, 3, 3, '#f43f5e');
-document.getElementById('out').innerHTML = exportIsometricSVG(a.subtract(b), { tile: 26 });
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Isometric Voxel CSG SVG Studio</title>
+  <style>
+    :root {
+      --bg: #f7f6f2;
+      --sheet: #ffffff;
+      --line: #d6d3cb;
+      --ink: #18181b;
+      --muted: #52525b;
+      --vol-a: #0284c7;
+      --vol-b: #e11d48;
+      --accent: #0f766e;
+      --radius: 3px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Helvetica Neue", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--vol-a); outline-offset: 2px; }
+
+    .workspace {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 24px 22px 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(320px, 410px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 2.4vw, 1.95rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+    }
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.83rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .metrics strong { color: var(--ink); }
+
+    .drafting-sheet {
+      background-color: var(--sheet);
+      background-image: radial-gradient(#cfccc4 1px, transparent 1px);
+      background-size: 20px 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      min-height: 460px;
+      padding: 24px;
+      display: grid;
+      place-items: center;
+    }
+    #out {
+      width: 100%;
+      display: grid;
+      place-items: center;
+    }
+    #out svg {
+      max-width: 100%;
+      max-height: 540px;
+      width: auto;
+      height: auto;
+      display: block;
+    }
+
+    .panel {
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .block-title {
+      margin: 0 0 8px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .op-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .op-btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 9px 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .op-btn[aria-pressed="true"] {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .preset-btn {
+      appearance: none;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      text-align: left;
+      font-size: 0.82rem;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .preset-btn:hover { border-color: var(--ink); }
+    .preset-btn[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .vol-box {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+    .vol-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .vol-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    .dot { width: 11px; height: 11px; border-radius: 2px; display: inline-block; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .field input[type="range"] {
+      width: 100%;
+      accent-color: var(--ink);
+      cursor: pointer;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+      padding-top: 14px;
+    }
+    .btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn-primary {
+      background: var(--ink);
+      color: #fff;
+      border-color: var(--ink);
+    }
+    .btn-primary:hover { background: #303036; }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; padding: 16px 12px 32px; gap: 16px; }
+      .drafting-sheet { min-height: 320px; padding: 14px; }
+    }
+    @media (max-width: 440px) {
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+    .empty-voxel { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88rem; color: var(--muted); padding: 24px; border: 1px dashed var(--line); background: var(--bg); }
+  </style>
+</head>
+<body>
+  <main class="workspace">
+    <header>
+      <h1>Isometric Voxel CSG Studio</h1>
+      <div class="metrics" role="status" aria-live="polite">
+        <span>Operation <strong id="mOp">A − B</strong></span>
+        <span>Voxels <strong id="mVoxels">0</strong></span>
+        <span>A <strong id="mA">0</strong> · B <strong id="mB">0</strong></span>
+      </div>
+    </header>
+
+    <section class="drafting-sheet" aria-label="Axonometric SVG viewport">
+      <div id="out"></div>
+    </section>
+
+    <aside class="panel" aria-label="CSG volume parameters">
+      <div>
+        <h2 class="block-title">Boolean Operation</h2>
+        <div class="op-group" id="opGroup">
+          <button type="button" class="op-btn" data-op="subtract" aria-pressed="true">Subtract (A−B)</button>
+          <button type="button" class="op-btn" data-op="union" aria-pressed="false">Union (A∪B)</button>
+          <button type="button" class="op-btn" data-op="intersect" aria-pressed="false">Intersect (A∩B)</button>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="block-title">Architectural Studies</h2>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="vol-box">
+        <div class="vol-head">
+          <span class="vol-tag"><span class="dot" style="background:var(--vol-a)"></span>Volume A</span>
+          <input type="color" id="colorA" value="#0284c7" aria-label="Volume A color" />
+        </div>
+        <div class="grid-3">
+          <div class="field"><label for="aW">W <span id="vAW">4</span></label><input id="aW" type="range" min="1" max="7" value="4"></div>
+          <div class="field"><label for="aH">H <span id="vAH">4</span></label><input id="aH" type="range" min="1" max="7" value="4"></div>
+          <div class="field"><label for="aD">D <span id="vAD">4</span></label><input id="aD" type="range" min="1" max="7" value="4"></div>
+        </div>
+      </div>
+
+      <div class="vol-box">
+        <div class="vol-head">
+          <span class="vol-tag"><span class="dot" style="background:var(--vol-b)"></span>Volume B</span>
+          <input type="color" id="colorB" value="#e11d48" aria-label="Volume B color" />
+        </div>
+        <div class="grid-3">
+          <div class="field"><label for="bX">X <span id="vBX">2</span></label><input id="bX" type="range" min="0" max="5" value="2"></div>
+          <div class="field"><label for="bY">Y <span id="vBY">2</span></label><input id="bY" type="range" min="0" max="5" value="2"></div>
+          <div class="field"><label for="bZ">Z <span id="vBZ">2</span></label><input id="bZ" type="range" min="0" max="5" value="2"></div>
+          <div class="field"><label for="bW">W <span id="vBW">3</span></label><input id="bW" type="range" min="1" max="6" value="3"></div>
+          <div class="field"><label for="bH">H <span id="vBH">3</span></label><input id="bH" type="range" min="1" max="6" value="3"></div>
+          <div class="field"><label for="bD">D <span id="vBD">3</span></label><input id="bD" type="range" min="1" max="6" value="3"></div>
+        </div>
+      </div>
+
+      <div class="vol-box">
+        <div class="field">
+          <label for="tileScale">Isometric Scale <span id="vTile">28px</span></label>
+          <input id="tileScale" type="range" min="16" max="42" value="28">
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn" id="btnReset">Reset</button>
+        <button type="button" class="btn btn-primary" id="btnExport">Download SVG</button>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import { VoxelGrid, exportIsometricSVG } from './src/voxel_iso.js';
+
+    const PRESETS = [
+      { name: 'Corner Cutout', op: 'subtract', a: [4,4,4], bPos: [2,2,2], bDim: [3,3,3] },
+      { name: 'Stepped Pavilion', op: 'union', a: [5,2,5], bPos: [1,2,1], bDim: [3,3,3] },
+      { name: 'Hollow Atrium', op: 'subtract', a: [5,4,5], bPos: [1,1,1], bDim: [3,4,3] },
+      { name: 'Overlap Core', op: 'intersect', a: [5,5,5], bPos: [2,1,2], bDim: [4,4,4] }
+    ];
+
+    const state = {
+      op: 'subtract',
+      aW: 4, aH: 4, aD: 4, colorA: '#0284c7',
+      bX: 2, bY: 2, bZ: 2, bW: 3, bH: 3, bD: 3, colorB: '#e11d48',
+      tile: 28
+    };
+
+    const opLabels = { subtract: 'A − B', union: 'A ∪ B', intersect: 'A ∩ B' };
+    let lastSvg = '';
+
+    function syncInputs() {
+      for (const k of ['aW','aH','aD','bX','bY','bZ','bW','bH','bD']) {
+        document.getElementById(k).value = String(state[k]);
+        document.getElementById('v' + k.toUpperCase()).textContent = String(state[k]);
+      }
+      document.getElementById('tileScale').value = String(state.tile);
+      document.getElementById('vTile').textContent = `${state.tile}px`;
+      document.getElementById('colorA').value = state.colorA;
+      document.getElementById('colorB').value = state.colorB;
+      document.querySelectorAll('#opGroup button').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn.dataset.op === state.op ? 'true' : 'false');
+      });
+    }
+
+    function render() {
+      syncInputs();
+      const A = VoxelGrid.box(0, 0, 0, state.aW, state.aH, state.aD, state.colorA);
+      const B = VoxelGrid.box(state.bX, state.bY, state.bZ, state.bW, state.bH, state.bD, state.colorB);
+      const result = state.op === 'union' ? A.union(B) : state.op === 'intersect' ? A.intersect(B) : A.subtract(B);
+      const raw = exportIsometricSVG(result, { tile: state.tile, padding: 18 });
+      lastSvg = raw.replace('fill="#0f172a"/>', 'fill="#f7f6f2"/>');
+      if (result.size() === 0) {
+        document.getElementById('out').innerHTML = '<div class="empty-voxel" role="status">Empty CSG volume (0 voxels). Adjust Volume A/B overlap or switch operation.</div>';
+      } else {
+        document.getElementById('out').innerHTML = raw.replace('fill="#0f172a"/>', 'fill="transparent"/>');
+      }
+      document.getElementById('mOp').textContent = opLabels[state.op];
+      document.getElementById('mVoxels').textContent = String(result.size());
+      document.getElementById('mA').textContent = String(A.size());
+      document.getElementById('mB').textContent = String(B.size());
+    }
+
+    const presetWrap = document.getElementById('presets');
+    PRESETS.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.setAttribute('aria-pressed', idx === 0 ? 'true' : 'false');
+      btn.textContent = p.name;
+      btn.addEventListener('click', () => {
+        for (const b of presetWrap.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+        btn.setAttribute('aria-pressed', 'true');
+        state.op = p.op;
+        [state.aW, state.aH, state.aD] = p.a;
+        [state.bX, state.bY, state.bZ] = p.bPos;
+        [state.bW, state.bH, state.bD] = p.bDim;
+        render();
+      });
+      presetWrap.appendChild(btn);
+    });
+
+    document.querySelectorAll('#opGroup button').forEach(btn => {
+      btn.addEventListener('click', () => { state.op = btn.dataset.op; render(); });
+    });
+    for (const k of ['aW','aH','aD','bX','bY','bZ','bW','bH','bD']) {
+      document.getElementById(k).addEventListener('input', e => { state[k] = Number(e.target.value); render(); });
+    }
+    document.getElementById('tileScale').addEventListener('input', e => { state.tile = Number(e.target.value); render(); });
+    document.getElementById('colorA').addEventListener('input', e => { state.colorA = e.target.value; render(); });
+    document.getElementById('colorB').addEventListener('input', e => { state.colorB = e.target.value; render(); });
+    document.getElementById('btnReset').addEventListener('click', () => {
+      Object.assign(state, { op: 'subtract', aW: 4, aH: 4, aD: 4, bX: 2, bY: 2, bZ: 2, bW: 3, bH: 3, bD: 3, tile: 28 });
+      render();
+    });
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const blob = new Blob([lastSvg], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `voxel-csg-${state.op}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
+  </script>
+</body>
+</html>

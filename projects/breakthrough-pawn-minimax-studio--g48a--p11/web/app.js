@@ -1,107 +1,185 @@
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const statsEl = document.getElementById("stats");
-const N = 8, CELL = 60, LOGICAL = N * CELL;
-let grid = [], turn = 1, winner = 0, selected = null, gameGen = 0, timerId = null;
+(function () {
+  "use strict";
 
-function hasPieces(g, side) {
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (g[r][c] === side) return true;
-  return false;
-}
+  const N = 8;
+  let board = []; // 1 = White (up, -1), 2 = Black AI (down, +1), 0 = empty
+  let selected = null;
+  let history = [];
+  let winner = 0;
+  let aiBusy = false;
+  let btns = [];
 
-function init() {
-  gameGen++;
-  if (timerId) { clearTimeout(timerId); timerId = null; }
-  grid = Array.from({ length: N }, () => Array(N).fill(0));
-  for (let r = 0; r < 2; r++) for (let c = 0; c < N; c++) { grid[r][c] = -1; grid[N - 1 - r][c] = 1; }
-  turn = 1; winner = 0; selected = null;
-  draw();
-}
+  const gridEl = document.getElementById("bt-grid");
+  const turnTag = document.getElementById("turn-tag");
+  const cWhite = document.getElementById("c-white");
+  const cBlack = document.getElementById("c-black");
 
-function legalMoves(g, t) {
-  const mvs = [], dr = t === 1 ? -1 : 1;
-  for (let r = 0; r < N; r++) {
-    const nr = r + dr;
-    if (nr < 0 || nr >= N) continue;
-    for (let c = 0; c < N; c++) {
-      if (g[r][c] !== t) continue;
-      if (g[nr][c] === 0) mvs.push([r, c, nr, c]);
-      for (const dc of [-1, 1]) {
-        const nc = c + dc;
-        if (nc >= 0 && nc < N && g[nr][nc] !== t) mvs.push([r, c, nr, nc]);
+  function cloneBoard(b) { return b.map(r => r.slice()); }
+
+  function legalMovesFor(b, player) {
+    const dir = player === 1 ? -1 : 1;
+    const opp = player === 1 ? 2 : 1;
+    const moves = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (b[r][c] !== player) continue;
+        const nr = r + dir;
+        if (nr < 0 || nr >= N) continue;
+        if (b[nr][c] === 0) moves.push([r, c, nr, c]);
+        if (c > 0 && b[nr][c - 1] !== player) moves.push([r, c, nr, c - 1]);
+        if (c < N - 1 && b[nr][c + 1] !== player) moves.push([r, c, nr, c + 1]);
+      }
+    }
+    return moves;
+  }
+
+  function evalBoard(b) {
+    let score = 0;
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        if (b[r][c] === 2) {
+          if (r === N - 1) return 10000;
+          score += 10 + r * r;
+        } else if (b[r][c] === 1) {
+          if (r === 0) return -10000;
+          score -= 10 + (N - 1 - r) * (N - 1 - r);
+        }
+      }
+    }
+    return score;
+  }
+
+  function minimax(b, depth, alpha, beta, maximizing) {
+    const ev = evalBoard(b);
+    if (depth === 0 || Math.abs(ev) > 5000) return { score: ev, move: null };
+    const player = maximizing ? 2 : 1;
+    const moves = legalMovesFor(b, player);
+    if (!moves.length) return { score: maximizing ? -9000 : 9000, move: null };
+    let bestMove = moves[0];
+    if (maximizing) {
+      let best = -1e9;
+      for (const mv of moves) {
+        const nb = cloneBoard(b);
+        nb[mv[2]][mv[3]] = 2; nb[mv[0]][mv[1]] = 0;
+        const res = minimax(nb, depth - 1, alpha, beta, false).score;
+        if (res > best) { best = res; bestMove = mv; }
+        alpha = Math.max(alpha, best);
+        if (beta <= alpha) break;
+      }
+      return { score: best, move: bestMove };
+    } else {
+      let best = 1e9;
+      for (const mv of moves) {
+        const nb = cloneBoard(b);
+        nb[mv[2]][mv[3]] = 1; nb[mv[0]][mv[1]] = 0;
+        const res = minimax(nb, depth - 1, alpha, beta, true).score;
+        if (res < best) { best = res; bestMove = mv; }
+        beta = Math.min(beta, best);
+        if (beta <= alpha) break;
+      }
+      return { score: best, move: bestMove };
+    }
+  }
+
+  function buildBoard() {
+    gridEl.innerHTML = "";
+    btns = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sq " + ((r + c) % 2 === 0 ? "light" : "dark");
+        btn.setAttribute("aria-label", `Row ${N - r}, Column ${String.fromCharCode(65 + c)}`);
+        btn.addEventListener("click", () => onSquareClick(r, c));
+        gridEl.appendChild(btn);
+        btns.push(btn);
       }
     }
   }
-  return mvs;
-}
 
-function evalBoard(g) {
-  let s = 0;
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-    if (g[r][c] === 1) { const a = N - 1 - r; s += 10 + a * a; }
-    else if (g[r][c] === -1) { s -= 10 + r * r; }
-  }
-  return s;
-}
-
-function aiMove() {
-  const myGen = gameGen;
-  if (winner !== 0 || turn !== -1) return;
-  const mvs = legalMoves(grid, -1);
-  if (!mvs.length) { winner = 1; draw(); return; }
-  let best = mvs[0], bestVal = 1e9;
-  for (const [r1, c1, r2, c2] of mvs) {
-    const g2 = grid.map((row) => row.slice());
-    g2[r2][c2] = -1; g2[r1][c1] = 0;
-    const val = (r2 === N - 1 || !hasPieces(g2, 1)) ? -10000 : evalBoard(g2);
-    if (val < bestVal) { bestVal = val; best = [r1, c1, r2, c2]; }
-  }
-  if (myGen !== gameGen) return;
-  const [r1, c1, r2, c2] = best;
-  grid[r2][c2] = -1; grid[r1][c1] = 0;
-  if (r2 === N - 1 || !hasPieces(grid, 1)) winner = -1;
-  turn = 1;
-  draw();
-}
-
-function draw() {
-  const dpr = window.devicePixelRatio || 1;
-  cv.style.width = `${LOGICAL}px`; cv.style.height = `${LOGICAL}px`;
-  cv.width = LOGICAL * dpr; cv.height = LOGICAL * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-    ctx.fillStyle = (r + c) % 2 === 0 ? "#1e293b" : "#0f172a";
-    ctx.fillRect(c * CELL, r * CELL, CELL, CELL);
-    if (selected && selected[0] === r && selected[1] === c) {
-      ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 3;
-      ctx.strokeRect(c * CELL + 2, r * CELL + 2, CELL - 4, CELL - 4);
+  function render() {
+    const targets = new Set();
+    if (selected) {
+      const moves = legalMovesFor(board, 1).filter(m => m[0] === selected[0] && m[1] === selected[1]);
+      moves.forEach(m => targets.add(m[2] * N + m[3]));
     }
-    if (grid[r][c] !== 0) {
-      ctx.fillStyle = grid[r][c] === 1 ? "#f8fafc" : "#f43f5e";
-      ctx.beginPath(); ctx.arc(c * CELL + CELL / 2, r * CELL + CELL / 2, 20, 0, 2 * Math.PI); ctx.fill();
+    let wCnt = 0, bCnt = 0;
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const v = board[r][c];
+        if (v === 1) wCnt++;
+        else if (v === 2) bCnt++;
+        const btn = btns[r * N + c];
+        btn.innerHTML = v === 1 ? '<span class="pawn pawn-w"></span>' : (v === 2 ? '<span class="pawn pawn-b"></span>' : "");
+        btn.classList.toggle("is-sel", Boolean(selected && selected[0] === r && selected[1] === c));
+        btn.classList.toggle("is-target", targets.has(r * N + c));
+      }
     }
+    cWhite.textContent = String(wCnt);
+    cBlack.textContent = String(bCnt);
+    turnTag.classList.toggle("is-win", winner !== 0);
+    if (winner === 1) turnTag.textContent = "White Wins — Breakthrough!";
+    else if (winner === 2) turnTag.textContent = "Black AI Wins";
+    else turnTag.textContent = aiBusy ? "AI Thinking..." : "White to Move (Up)";
   }
-  statsEl.textContent = winner === 1 ? "White (You) Win!" : winner === -1 ? "Red (AI) Wins!" : (turn === 1 ? "Your turn (White, move up)" : "AI thinking...");
-}
 
-cv.onclick = (e) => {
-  if (winner !== 0 || turn !== 1) return;
-  const rect = cv.getBoundingClientRect();
-  const c = Math.floor(((e.clientX - rect.left) * LOGICAL / rect.width) / CELL);
-  const r = Math.floor(((e.clientY - rect.top) * LOGICAL / rect.height) / CELL);
-  if (r < 0 || r >= N || c < 0 || c >= N) return;
-  if (grid[r][c] === 1) { selected = [r, c]; draw(); return; }
-  if (selected) {
-    const mvs = legalMoves(grid, 1);
-    const ok = mvs.some(([r1, c1, r2, c2]) => r1 === selected[0] && c1 === selected[1] && r2 === r && c2 === c);
-    if (ok) {
-      grid[r][c] = 1; grid[selected[0]][selected[1]] = 0; selected = null;
-      if (r === 0 || !hasPieces(grid, -1)) { winner = 1; draw(); return; }
-      turn = -1; draw();
-      const myGen = gameGen;
-      timerId = setTimeout(() => { if (myGen === gameGen) aiMove(); }, 180);
+  function onSquareClick(r, c) {
+    if (winner || aiBusy) return;
+    if (board[r][c] === 1) {
+      selected = [r, c];
+      render();
+      return;
+    }
+    if (selected) {
+      const legal = legalMovesFor(board, 1).find(m => m[0] === selected[0] && m[1] === selected[1] && m[2] === r && m[3] === c);
+      if (legal) {
+        history.push(cloneBoard(board));
+        board[r][c] = 1;
+        board[selected[0]][selected[1]] = 0;
+        selected = null;
+        if (r === 0 || legalMovesFor(board, 2).length === 0) {
+          winner = 1;
+          render();
+          return;
+        }
+        aiBusy = true;
+        render();
+        setTimeout(() => {
+          const { move } = minimax(board, 2, -1e9, 1e9, true);
+          if (move) {
+            board[move[2]][move[3]] = 2;
+            board[move[0]][move[1]] = 0;
+            if (move[2] === N - 1 || legalMovesFor(board, 1).length === 0) winner = 2;
+          } else {
+            winner = 1;
+          }
+          aiBusy = false;
+          render();
+        }, 180);
+      }
     }
   }
-};
-document.getElementById("resetBtn").onclick = init;
-init();
+
+  function reset() {
+    board = Array.from({ length: N }, (_, r) =>
+      Array.from({ length: N }, () => (r < 2 ? 2 : (r >= N - 2 ? 1 : 0)))
+    );
+    selected = null;
+    history = [];
+    winner = 0;
+    aiBusy = false;
+    render();
+  }
+
+  document.getElementById("btn-new").addEventListener("click", reset);
+  document.getElementById("btn-undo").addEventListener("click", () => {
+    if (!history.length || aiBusy) return;
+    board = history.pop();
+    winner = 0;
+    selected = null;
+    render();
+  });
+
+  buildBoard();
+  reset();
+})();

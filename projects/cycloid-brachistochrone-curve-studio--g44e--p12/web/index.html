@@ -1,29 +1,62 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Cycloid Brachistochrone Race Studio</title>
-<style>
-  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
-  aside { padding: 20px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; gap: 12px; }
-  h1 { font-size: 1.1rem; margin: 0; color: #34d399; }
-  label { display: flex; flex-direction: column; font-size: 0.85rem; gap: 4px; }
-  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
-  .stats { background: #0f172a; padding: 10px; border-radius: 8px; font-family: ui-monospace, monospace; font-size: 0.82rem; line-height: 1.65; }
-  main { display: flex; align-items: center; justify-content: center; padding: 20px; }
-  canvas { background: #020617; border: 1px solid #334155; border-radius: 12px; max-width: 100%; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brachistochrone Plate — Bernoulli Brass &amp; Parchment</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-<aside>
-  <h1>Brachistochrone Race</h1>
-  <label>Horizontal dx (m): <span id="vdx">6.0</span><input id="rdx" type="range" min="2" max="10" step="0.5" value="6" /></label>
-  <label>Vertical drop dy (m): <span id="vdy">3.0</span><input id="rdy" type="range" min="1" max="5" step="0.25" value="3" /></label>
-  <button id="raceBtn">Launch Race</button>
-  <div class="stats" id="stats"></div>
-</aside>
-<main><canvas id="cv" width="720" height="440"></canvas></main>
-<script src="app.js"></script>
+  <div class="folio">
+    <aside class="sidebar" aria-label="Track geometry controls">
+      <header class="folio-head">
+        <p class="folio-num">Acta Eruditorum · 1696</p>
+        <h1>Brachistochrone Race</h1>
+        <p class="folio-note">Compare gravity-driven descent under uniform <em>g</em> = 9.80665 m/s² along a cycloid, a parabola, and a straight incline.</p>
+      </header>
+
+      <div class="control">
+        <label for="rdx"><span>Horizontal span Δx (m)</span><span id="vdx" class="tabular">6.0</span></label>
+        <input id="rdx" type="range" min="2" max="10" step="0.5" value="6" aria-label="Horizontal distance dx in meters" />
+      </div>
+
+      <div class="control">
+        <label for="rdy"><span>Vertical drop Δy (m)</span><span id="vdy" class="tabular">3.00</span></label>
+        <input id="rdy" type="range" min="1" max="5" step="0.25" value="3" aria-label="Vertical drop dy in meters" />
+      </div>
+
+      <div class="btn-row">
+        <button id="raceBtn" class="primary" type="button" aria-label="Launch gravity race across all three tracks">Launch Race</button>
+        <button id="resetBtn" class="secondary" type="button" aria-label="Reset spheres to starting point A">Reset</button>
+      </div>
+
+      <section class="ledger" aria-label="Measured descent times">
+        <h2>Descent times</h2>
+        <div class="stats" id="stats" aria-live="polite"></div>
+      </section>
+
+      <section class="track-key" aria-label="Curve legend">
+        <ul>
+          <li><span class="key-line key-cycloid" aria-hidden="true"></span><span>Cycloid (verdigris — fastest)</span></li>
+          <li><span class="key-line key-parabola" aria-hidden="true"></span><span>Parabola (antique brass)</span></li>
+          <li><span class="key-line key-straight" aria-hidden="true"></span><span>Straight chord (burnished copper)</span></li>
+        </ul>
+      </section>
+    </aside>
+
+    <main class="plate-area" aria-label="Engraved brachistochrone race plate">
+      <div class="engraved-outer">
+        <div class="engraved-inner">
+          <div class="plate-caption">
+            <span>Fig. I — Curves of Descent from A to B</span>
+            <span id="plateMeta" class="tabular">Δx 6.0 m · Δy 3.00 m</span>
+          </div>
+          <canvas id="cv" width="720" height="440" role="img" aria-label="Animated comparison of cycloid, parabola, and straight line brachistochrone tracks."></canvas>
+          <p class="plate-foot">Press <kbd>Space</kbd> or <kbd>Enter</kbd> on Launch Race to release all three spheres simultaneously from rest.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script src="app.js"></script>
 </body>
 </html>

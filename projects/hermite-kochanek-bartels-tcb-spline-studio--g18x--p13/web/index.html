@@ -1,13 +1,39 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Kochanek-Bartels TCB Spline Studio</title>
-<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}canvas{border:1px solid #334155;background:#020617;border-radius:8px}.bar{display:flex;gap:14px;margin:10px 0}</style>
-</head><body>
-<h2>Kochanek-Bartels (TCB) Cubic Hermite Spline Studio</h2>
-<div class="bar">
-  <label>Tension <input id="T" type="range" min="-1" max="1" step="0.05" value="0"></label>
-  <label>Continuity <input id="C" type="range" min="-1" max="1" step="0.05" value="0"></label>
-  <label>Bias <input id="B" type="range" min="-1" max="1" step="0.05" value="0"></label>
-</div>
-<canvas id="cv" width="760" height="420"></canvas>
-<script src="app.js"></script>
-</body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kochanek-Bartels TCB Spline Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="bench">
+    <header class="masthead">
+      <h1>Kochanek-Bartels TCB Spline Studio</h1>
+      <div class="hud" role="status" aria-live="polite">
+        <span>T <strong id="mT">0.0</strong></span>
+        <span>C <strong id="mC">0.0</strong></span>
+        <span>B <strong id="mB">0.0</strong></span>
+      </div>
+    </header>
+    <section class="canvas-pane" aria-label="Interactive TCB spline curve">
+      <canvas id="cv" width="640" height="420" aria-label="Draggable Kochanek-Bartels spline control points"></canvas>
+      <p class="hint">Drag any numbered control knot to reshape the Hermite curve in real time.</p>
+    </section>
+    <section class="controls" aria-label="TCB parameters">
+      <div class="sliders">
+        <label>Tension (T) <input id="t" type="range" min="-1" max="1" step="0.1" value="0" /></label>
+        <label>Continuity (C) <input id="c" type="range" min="-1" max="1" step="0.1" value="0" /></label>
+        <label>Bias (B) <input id="b" type="range" min="-1" max="1" step="0.1" value="0" /></label>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" data-t="0" data-c="0" data-b="0" aria-pressed="true">Catmull-Rom (0, 0, 0)</button>
+        <button type="button" class="btn" data-t="0.8" data-c="-0.8" data-b="0" aria-pressed="false">Sharp Corner (+0.8, −0.8, 0)</button>
+        <button type="button" class="btn" data-t="-0.8" data-c="0.5" data-b="0.6" aria-pressed="false">Anticipation Overshoot</button>
+        <label class="chk"><input type="checkbox" id="chkTan" checked /> Tangent Vectors</label>
+      </div>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

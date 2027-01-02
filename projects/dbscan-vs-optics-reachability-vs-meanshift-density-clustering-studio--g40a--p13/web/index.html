@@ -1,1 +1,118 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Density Clustering Studio</title><link rel="stylesheet" href="style.css"></head><body><h1>DBSCAN vs OPTICS vs Mean-Shift Density Clustering Studio</h1><div class="bar"><label>Algorithm <select id="algo"><option value="dbscan">DBSCAN</option><option value="optics">OPTICS</option><option value="meanshift">Mean-Shift</option></select></label><label>Radius <input id="rad" type="range" min="15" max="90" value="45"></label></div><canvas id="cv" width="520" height="360"></canvas><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DBSCAN vs OPTICS vs Mean-Shift — Density Clustering Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="masthead">
+      <div class="masthead-title">
+        <h1>Density Clustering Studio</h1>
+        <p class="subtitle">Compare DBSCAN neighborhood expansion, OPTICS reachability ordering, and Mean-Shift mode seeking on a 2D point field.</p>
+      </div>
+      <div class="legend-inline" aria-label="Cluster color key" id="legend">
+        <span class="legend-chip"><i class="swatch swatch-c0" aria-hidden="true"></i>Cluster 0</span>
+        <span class="legend-chip"><i class="swatch swatch-c1" aria-hidden="true"></i>Cluster 1</span>
+        <span class="legend-chip"><i class="swatch swatch-c2" aria-hidden="true"></i>Cluster 2</span>
+        <span class="legend-chip"><i class="swatch swatch-noise" aria-hidden="true"></i>Noise</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="canvas-column" aria-label="Clustering visualization">
+        <div class="map-frame">
+          <div class="frame-header">
+            <span class="frame-title">Spatial Projection</span>
+            <span class="frame-meta" id="canvasMeta">Click canvas to add a point</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="cv" width="600" height="380" role="img" aria-label="2D scatter plot showing clustered data points"></canvas>
+          </div>
+        </div>
+
+        <div class="reach-frame" aria-label="OPTICS reachability profile">
+          <div class="frame-header">
+            <span class="frame-title">OPTICS Reachability Profile</span>
+            <span class="frame-meta" id="reachMeta">Core extraction cutoff: eps × 0.70</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="reachCv" width="600" height="148" role="img" aria-label="Bar chart of OPTICS reachability distances in visit order"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <aside class="rail" aria-label="Algorithm parameters and live readout">
+        <div class="rail-section">
+          <h2 class="rail-heading">Method &amp; Parameters</h2>
+
+          <div class="field">
+            <label for="algo">Algorithm</label>
+            <select id="algo" aria-label="Clustering algorithm">
+              <option value="dbscan">DBSCAN</option>
+              <option value="optics">OPTICS</option>
+              <option value="meanshift">Mean-Shift</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="rad" id="radLabel">Radius (eps)</label>
+              <output id="radVal" for="rad">45 px</output>
+            </div>
+            <input id="rad" type="range" min="15" max="90" value="45" aria-label="Neighborhood radius or bandwidth">
+            <div class="range-ticks" aria-hidden="true"><span>15</span><span>52</span><span>90</span></div>
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="minPts">MinPts</label>
+              <output id="minPtsVal" for="minPts">4</output>
+            </div>
+            <input id="minPts" type="range" min="2" max="10" value="4" aria-label="Minimum points for core neighborhood">
+          </div>
+        </div>
+
+        <div class="rail-section">
+          <h2 class="rail-heading">Dataset</h2>
+          <div class="preset-group" role="group" aria-label="Dataset presets">
+            <button type="button" class="btn-preset is-active" data-preset="rings">Double Ring</button>
+            <button type="button" class="btn-preset" data-preset="moons">Twin Arcs</button>
+            <button type="button" class="btn-preset" data-preset="density">Multi-Density</button>
+          </div>
+          <div class="action-row">
+            <button type="button" class="btn-secondary" id="resetBtn">Reset Points</button>
+            <button type="button" class="btn-secondary" id="undoBtn">Undo Add</button>
+          </div>
+        </div>
+
+        <div class="rail-section">
+          <h2 class="rail-heading">Computed Summary</h2>
+          <dl class="metrics">
+            <div class="metric-row">
+              <dt>Points</dt>
+              <dd id="statPoints">120</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Clusters</dt>
+              <dd id="statClusters">2</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Noise</dt>
+              <dd id="statNoise">0</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Active Radius</dt>
+              <dd id="statRadius">45 px</dd>
+            </div>
+          </dl>
+          <p class="method-note" id="methodNote">DBSCAN expands connected core neighborhoods where at least MinPts fall within eps.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

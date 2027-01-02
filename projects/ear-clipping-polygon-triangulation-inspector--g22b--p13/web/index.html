@@ -1,2 +1,178 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Ear-Clipping Triangulation</title></head>
-<body style="background:#0b1220;color:#e2e8f0;font-family:system-ui;text-align:center"><h2>Ear-Clipping Triangulation Inspector</h2><canvas id="c" width="520" height="420"></canvas><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ear-Clipping Polygon Triangulation Inspector</title>
+  <style>
+    :root {
+      --bg: #fafaf7;
+      --sheet: #ffffff;
+      --line: #d6dcd3;
+      --ink: #1e293b;
+      --muted: #475569;
+      --cobalt: #0369a1;
+      --amber: #b45309;
+      --convex: #047857;
+      --reflex: #be123c;
+      --radius: 5px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+    .notebook {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(300px, 370px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.4vw, 1.9rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .metrics strong { color: var(--ink); }
+    .stage {
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #c {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.84rem;
+    }
+    .step-bar input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--cobalt); }
+    .rail {
+      background: var(--sheet);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .rail h2 { margin: 0 0 8px; font-size: 0.84rem; font-weight: 700; color: var(--muted); }
+    .preset-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 8px 11px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn[aria-pressed="true"] { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 0.8rem; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .tri-list {
+      max-height: 180px;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 880px) {
+      .notebook { grid-template-columns: 1fr; padding: 16px 12px 32px; gap: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="notebook">
+    <header>
+      <h1>Ear-Clipping Polygon Triangulation</h1>
+      <div class="metrics" role="status" aria-live="polite">
+        <span>Vertices <strong id="mVerts">0</strong></span>
+        <span>Triangles <strong id="mTris">0</strong></span>
+        <span>Area <strong id="mArea">0</strong></span>
+        <span>Winding <strong id="mWind">CW (screen)</strong></span>
+      </div>
+    </header>
+
+    <section class="stage" aria-label="Interactive polygon canvas">
+      <canvas id="c" width="680" height="460" aria-label="Interactive ear-clipping triangulation canvas"></canvas>
+      <div class="step-bar">
+        <label for="stepSlider">Clipping Step: <strong id="stepLabel">All</strong></label>
+        <input id="stepSlider" type="range" min="0" max="4" value="4" />
+        <button type="button" class="btn" id="btnPlay">Animate</button>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Polygon controls">
+      <div>
+        <h2>Concave Polygons</h2>
+        <div class="preset-grid" id="presetGrid"></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn" id="btnAdd">Insert Midpoint</button>
+        <button type="button" class="btn" id="btnReset">Reset Shape</button>
+      </div>
+      <div class="legend">
+        <span><span class="dot" style="background:var(--convex)"></span>Convex vertex</span>
+        <span><span class="dot" style="background:var(--reflex)"></span>Reflex vertex</span>
+        <span><span class="dot" style="background:var(--amber)"></span>Active ear</span>
+      </div>
+      <div>
+        <h2>Triangle Fan Output</h2>
+        <div class="tri-list" id="triList"></div>
+      </div>
+    </aside>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

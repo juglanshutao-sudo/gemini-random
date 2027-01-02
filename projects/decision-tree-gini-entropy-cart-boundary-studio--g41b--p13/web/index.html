@@ -1,1 +1,43 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CART Decision Tree Boundary Studio</title><style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}canvas{border:1px solid #334155;display:block;margin:12px 0;cursor:crosshair}button,select,input{margin-right:8px}</style></head><body><h1>CART Decision Tree Boundary Studio</h1><label>Depth: <input id="depth" type="range" min="1" max="5" value="3"></label><label>Criterion: <select id="crit"><option value="gini">Gini</option><option value="entropy">Entropy</option></select></label><label>Click Class: <select id="cls"><option value="0">Blue (0)</option><option value="1">Amber (1)</option></select></label><button id="reset">Reset</button><canvas id="cv" width="440" height="440"></canvas><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CART Decision Tree Boundary Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="mono">
+    <header class="masthead">
+      <h1>CART Decision Tree Boundary Studio</h1>
+      <div class="metrics" role="status" aria-live="polite">
+        <span>Accuracy <strong id="mAcc">100%</strong></span>
+        <span>Leaves <strong id="mLeaves">1</strong></span>
+        <span>Criterion <strong id="mCrit">Gini</strong></span>
+      </div>
+    </header>
+    <section class="toolbar" aria-label="Tree controls">
+      <div class="grp" id="dsGroup">
+        <button type="button" class="btn" data-ds="xor" aria-pressed="true">XOR Quadrants</button>
+        <button type="button" class="btn" data-ds="diag" aria-pressed="false">Diagonal Split</button>
+        <button type="button" class="btn" data-ds="ring" aria-pressed="false">Concentric Ring</button>
+      </div>
+      <div class="grp">
+        <label for="crit">Impurity</label>
+        <select id="crit" class="sel"><option value="gini">Gini</option><option value="entropy">Entropy</option></select>
+        <label for="depth">Max Depth <strong id="vDepth">3</strong></label>
+        <input id="depth" type="range" min="1" max="5" step="1" value="3" />
+      </div>
+      <div class="grp">
+        <button type="button" class="btn" id="btnCls" aria-pressed="false">Add Class: Forest (A)</button>
+        <button type="button" class="btn" id="btnReset">Reset Points</button>
+      </div>
+    </section>
+    <section class="stage" aria-label="Decision boundary plot">
+      <canvas id="cv" width="600" height="440" aria-label="Interactive 2D CART decision tree regions"></canvas>
+      <p class="caption">Click anywhere on the plot to add a training point and watch the axis-aligned CART splits recompute live.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

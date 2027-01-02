@@ -1,101 +1,137 @@
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const info = document.getElementById("info");
-const SIZE = 400;
-const CELL = SIZE / 4;
-let board = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0];
+// 15-Puzzle IDA* Solver Studio — Persistent Tile Tray + Exact Manhattan IDA* Hint + Keyboard Arrows
+let tiles = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0];
+let moves = 0, tileEls = [];
 
-function setupHiDPI() {
-  const dpr = window.devicePixelRatio || 1;
-  cv.style.width = SIZE + "px";
-  cv.style.height = SIZE + "px";
-  cv.width = Math.round(SIZE * dpr);
-  cv.height = Math.round(SIZE * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+function manhattan(arr) {
+  let h = 0;
+  for (let i = 0; i < 16; i++) {
+    const v = arr[i];
+    if (v === 0) continue;
+    const gr = ((v - 1) / 4) | 0, gc = (v - 1) % 4;
+    h += Math.abs(((i / 4) | 0) - gr) + Math.abs((i % 4) - gc);
+  }
+  return h;
 }
-setupHiDPI();
 
-function lineConflicts(tiles) {
-  const n = tiles.length;
-  if (n < 2) return 0;
-  const adj = Array.from({length: n}, () => new Set());
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (tiles[i] > tiles[j]) { adj[i].add(j); adj[j].add(i); }
-  let removed = 0;
-  while (true) {
-    let best = 0;
-    for (let i = 1; i < n; i++) if (adj[i].size > adj[best].size) best = i;
-    if (adj[best].size === 0) break;
-    for (const nb of adj[best]) adj[nb].delete(best);
-    adj[best].clear();
-    removed++;
+function idaStarFirstMove(start) {
+  const h0 = manhattan(start);
+  if (h0 === 0) return null;
+  const arr = start.slice();
+  let nodes = 0, bound = h0;
+  const DIRS = [[-1,0],[1,0],[0,-1],[0,1]];
+
+  function dfs(g, blank, prevBlank, firstMove) {
+    const h = manhattan(arr);
+    const f = g + h;
+    if (f > bound) return f;
+    if (h === 0) return { found: true, move: firstMove };
+    if (++nodes > 80000) return Infinity;
+    let minNext = Infinity;
+    const br = (blank / 4) | 0, bc = blank % 4;
+    for (const [dr, dc] of DIRS) {
+      const nr = br + dr, nc = bc + dc;
+      if (nr < 0 || nr >= 4 || nc < 0 || nc >= 4) continue;
+      const nb = nr * 4 + nc;
+      if (nb === prevBlank) continue;
+      arr[blank] = arr[nb]; arr[nb] = 0;
+      const res = dfs(g + 1, nb, blank, firstMove === null ? nb : firstMove);
+      arr[nb] = arr[blank]; arr[blank] = 0;
+      if (res && res.found) return res;
+      if (res < minNext) minNext = res;
+    }
+    return minNext;
   }
-  return 2 * removed;
+
+  while (bound <= 32) {
+    nodes = 0;
+    const res = dfs(0, arr.indexOf(0), -1, null);
+    if (res && res.found) return res.move;
+    if (!isFinite(res)) break;
+    bound = res;
+  }
+  return null;
 }
-function mlc(b) {
-  let d = 0;
+
+function buildGrid() {
+  const el = document.getElementById("grid");
+  if (!el) return;
+  el.innerHTML = ""; tileEls = [];
   for (let i = 0; i < 16; i++) {
-    const v = b[i]; if (!v) continue;
-    d += Math.abs(Math.floor(i / 4) - Math.floor((v - 1) / 4)) + Math.abs((i % 4) - ((v - 1) % 4));
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "tile";
+    btn.addEventListener("click", () => slideIndex(i));
+    el.appendChild(btn); tileEls.push(btn);
   }
-  for (let r = 0; r < 4; r++) {
-    const row = [];
-    for (let c = 0; c < 4; c++) { const v = b[r * 4 + c]; if (v && Math.floor((v - 1) / 4) === r) row.push(v); }
-    d += lineConflicts(row);
-  }
-  for (let c = 0; c < 4; c++) {
-    const col = [];
-    for (let r = 0; r < 4; r++) { const v = b[r * 4 + c]; if (v && (v - 1) % 4 === c) col.push(v); }
-    d += lineConflicts(col);
-  }
-  return d;
 }
-function inversions(b) {
-  const t = b.filter(x => x !== 0); let inv = 0;
-  for (let i = 0; i < t.length; i++) for (let j = i + 1; j < t.length; j++) if (t[i] > t[j]) inv++;
-  return inv;
-}
-function isSolvable(b) {
-  const inv = inversions(b), br = 4 - Math.floor(b.indexOf(0) / 4);
-  return br % 2 === 1 ? inv % 2 === 0 : inv % 2 === 1;
-}
-function draw() {
-  ctx.fillStyle = "#0f172a"; ctx.fillRect(0, 0, SIZE, SIZE);
+
+function syncGrid() {
+  const h = manhattan(tiles);
   for (let i = 0; i < 16; i++) {
-    const v = board[i]; if (!v) continue;
-    const r = Math.floor(i / 4), c = i % 4;
-    ctx.fillStyle = v === i + 1 ? "#0284c7" : "#334155";
-    ctx.fillRect(c * CELL + 4, r * CELL + 4, CELL - 8, CELL - 8);
-    ctx.fillStyle = "#f8fafc"; ctx.font = "bold 28px system-ui"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(v), c * CELL + CELL / 2, r * CELL + CELL / 2);
+    const v = tiles[i], btn = tileEls[i];
+    if (v === 0) {
+      btn.textContent = ""; btn.className = "tile empty"; btn.disabled = true;
+      btn.setAttribute("aria-label", `Slot ${i + 1}: empty`);
+    } else {
+      btn.textContent = String(v);
+      btn.className = (v === i + 1) ? "tile ok" : "tile";
+      btn.disabled = false;
+      btn.setAttribute("aria-label", `Tile ${v}${v === i + 1 ? " in home position" : ""}`);
+    }
   }
-  info.textContent = `Solvable: ${isSolvable(board)} | Inversions: ${inversions(board)} | MLC Heuristic: ${mlc(board)}`;
+  document.getElementById("mMoves").textContent = String(moves);
+  document.getElementById("mH").textContent = String(h);
+  if (h === 0 && moves > 0) document.getElementById("status").textContent = `Solved in ${moves} moves!`;
 }
-cv.addEventListener("click", e => {
-  const rect = cv.getBoundingClientRect();
-  const c = Math.floor((e.clientX - rect.left) / (rect.width / 4));
-  const r = Math.floor((e.clientY - rect.top) / (rect.height / 4));
-  if (r < 0 || r >= 4 || c < 0 || c >= 4) return;
-  const idx = r * 4 + c, z = board.indexOf(0);
-  const zr = Math.floor(z / 4), zc = z % 4;
-  if (Math.abs(r - zr) + Math.abs(c - zc) === 1) {
-    [board[idx], board[z]] = [board[z], board[idx]];
-    draw();
+
+function slideIndex(idx) {
+  const blank = tiles.indexOf(0);
+  const r1 = (idx / 4) | 0, c1 = idx % 4, r2 = (blank / 4) | 0, c2 = blank % 4;
+  if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return;
+  tiles[blank] = tiles[idx]; tiles[idx] = 0; moves++;
+  document.getElementById("status").textContent = `Slid tile ${tiles[blank]}.`;
+  syncGrid();
+}
+
+function scramble(steps) {
+  tiles = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0];
+  let blank = 15, prev = -1;
+  for (let s = 0; s < steps; s++) {
+    const br = (blank / 4) | 0, bc = blank % 4, opts = [];
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = br + dr, nc = bc + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+        const nb = nr * 4 + nc;
+        if (nb !== prev) opts.push(nb);
+      }
+    }
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    tiles[blank] = tiles[pick]; tiles[pick] = 0; prev = blank; blank = pick;
   }
-});
-document.getElementById("shufBtn").addEventListener("click", () => {
-  board = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0];
-  let prevZ = -1;
-  for (let k = 0; k < 40; k++) {
-    const z = board.indexOf(0), r = Math.floor(z / 4), c = z % 4, nb = [];
-    if (r > 0) nb.push(z - 4); if (r < 3) nb.push(z + 4); if (c > 0) nb.push(z - 1); if (c < 3) nb.push(z + 1);
-    const filtered = nb.filter(x => x !== prevZ);
-    const pick = filtered[Math.floor(Math.random() * filtered.length)];
-    [board[z], board[pick]] = [board[pick], board[z]];
-    prevZ = z;
-  }
-  draw();
-});
-document.getElementById("swapBtn").addEventListener("click", () => {
-  board = [1,2,3,4,5,6,7,8,9,10,11,12,13,15,14,0]; draw();
-});
-draw();
+  moves = 0;
+  document.getElementById("status").textContent = "Scrambled (guaranteed solvable). Slide tiles or ask IDA* for an optimal step.";
+  syncGrid();
+}
+
+if (typeof document !== "undefined" && document.getElementById("grid")) {
+  buildGrid();
+  document.getElementById("btnScramble").addEventListener("click", () => scramble(18));
+  document.getElementById("btnHint").addEventListener("click", () => {
+    const m = idaStarFirstMove(tiles);
+    if (m === null) { document.getElementById("status").textContent = manhattan(tiles) === 0 ? "Already solved!" : "IDA* search budget reached — try scrambling fewer steps."; return; }
+    slideIndex(m);
+  });
+  document.getElementById("btnReset").addEventListener("click", () => {
+    tiles = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,0]; moves = 0;
+    document.getElementById("status").textContent = "Board reset to solved state.";
+    syncGrid();
+  });
+  window.addEventListener("keydown", e => {
+    const blank = tiles.indexOf(0), br = (blank / 4) | 0, bc = blank % 4;
+    const map = { ArrowUp: [1,0], ArrowDown: [-1,0], ArrowLeft: [0,1], ArrowRight: [0,-1] };
+    const d = map[e.key];
+    if (!d) return;
+    const nr = br + d[0], nc = bc + d[1];
+    if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) { e.preventDefault(); slideIndex(nr * 4 + nc); }
+  });
+  scramble(14);
+}

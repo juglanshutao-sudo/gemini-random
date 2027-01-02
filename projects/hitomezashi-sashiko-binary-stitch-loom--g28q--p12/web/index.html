@@ -1,4 +1,105 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Hitomezashi Sashiko Loom</title><link rel="stylesheet" href="style.css"></head>
-<body><h2>Hitomezashi Sashiko Binary Stitch & 2-Coloring Loom</h2>
-<div>Rows: <input id="rb" value="10110100110101101001" size="24"> Cols: <input id="cb" value="01101011001011010110" size="24"><button id="btnRand">Randomize</button></div>
-<canvas id="loom" width="520" height="520"></canvas><script src="app.js"></script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hitomezashi Sashiko Binary Stitch Loom</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="atelier-shell">
+    <header class="cloth-header">
+      <div class="header-text">
+        <div class="header-kicker">BORO TEXTILE ATELIER · PARITY DUAL 2-COLORING</div>
+        <h1>Hitomezashi Sashiko Loom</h1>
+        <p class="header-subtitle">Toggle row and column parity bits to weave continuous cotton running stitches across dyed aizome linen.</p>
+      </div>
+      <div class="header-metrics" aria-label="Loom statistics">
+        <div class="metric-item">
+          <span class="metric-label">Grid</span>
+          <span id="statGrid" class="metric-value">20 × 20</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Stitches</span>
+          <span id="statStitches" class="metric-value">0</span>
+        </div>
+        <div class="metric-item">
+          <span class="metric-label">Indigo Split</span>
+          <span id="statBalance" class="metric-value">50%</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="studio-grid">
+      <section class="loom-stage" aria-labelledby="loom-heading">
+        <div class="stage-bar">
+          <h2 id="loom-heading">Woven Cloth Preview</h2>
+          <span class="stage-hint">Tap madder selvedge ticks to flip a row or column bit</span>
+        </div>
+        <div class="cloth-frame">
+          <canvas id="loom" width="580" height="580" aria-label="Interactive Hitomezashi sashiko stitch pattern and 2-coloring loom"></canvas>
+        </div>
+        <div class="legend-strip">
+          <span class="legend-item"><i class="thread-swatch swatch-cotton"></i>Cotton stitch</span>
+          <span class="legend-item"><i class="thread-swatch swatch-madder"></i>Parity bit = 1</span>
+          <span class="legend-item"><i class="thread-swatch swatch-deep"></i>Region 0</span>
+          <span class="legend-item"><i class="thread-swatch swatch-mid"></i>Region 1</span>
+        </div>
+      </section>
+
+      <aside class="control-drawer" aria-label="Pattern controls">
+        <div class="drawer-section">
+          <label for="rb" class="field-label">
+            <span>Row Parity Bits (<code>0</code>/<code>1</code>)</span>
+            <span id="rbLen" class="bit-count">20 bits</span>
+          </label>
+          <input id="rb" type="text" value="10110100110101101001" spellcheck="false" autocomplete="off" inputmode="numeric" aria-describedby="rbHint">
+          <div id="rowStrip" class="bit-strip" role="group" aria-label="Row bit toggles"></div>
+          <p id="rbHint" class="field-hint">Non-binary characters are ignored automatically.</p>
+        </div>
+
+        <div class="drawer-section">
+          <label for="cb" class="field-label">
+            <span>Column Parity Bits (<code>0</code>/<code>1</code>)</span>
+            <span id="cbLen" class="bit-count">20 bits</span>
+          </label>
+          <input id="cb" type="text" value="01101011001011010110" spellcheck="false" autocomplete="off" inputmode="numeric">
+          <div id="colStrip" class="bit-strip" role="group" aria-label="Column bit toggles"></div>
+        </div>
+
+        <div class="drawer-section">
+          <span class="field-label">Weave Presets</span>
+          <div class="preset-row">
+            <button type="button" class="btn-chip" data-preset="classic">Classic</button>
+            <button type="button" class="btn-chip" data-preset="diamond">Diamond</button>
+            <button type="button" class="btn-chip" data-preset="cross">Komon Cross</button>
+            <button type="button" class="btn-chip" data-preset="stripes">Kasuri</button>
+          </div>
+        </div>
+
+        <div class="drawer-section toggle-list">
+          <label class="toggle-row" for="optColor">
+            <input id="optColor" type="checkbox" checked>
+            <span>Show bipartite 2-coloring</span>
+          </label>
+          <label class="toggle-row" for="optWeave">
+            <input id="optWeave" type="checkbox" checked>
+            <span>Tactile linen weave grain</span>
+          </label>
+          <label class="toggle-row" for="optTicks">
+            <input id="optTicks" type="checkbox" checked>
+            <span>Madder selvedge parity markers</span>
+          </label>
+        </div>
+
+        <div class="action-stack">
+          <button type="button" id="btnRand" class="btn btn-madder">Randomize Loom</button>
+          <button type="button" id="btnInvert" class="btn btn-cloth">Invert Bits</button>
+          <button type="button" id="btnSvg" class="btn btn-cloth">Export SVG</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

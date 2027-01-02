@@ -1,21 +1,82 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Halftone &amp; Retro Dithering Studio</title>
-<style>body{background:#0f172a;color:#e2e8f0;font-family:system-ui;padding:16px}canvas{border:1px solid #334155;margin-right:10px}</style>
-</head><body>
-<h2>Ordered Bayer vs Floyd-Steinberg vs Atkinson Dithering Studio</h2>
-<canvas id="c1" width="160" height="160"></canvas>
-<canvas id="c2" width="160" height="160"></canvas>
-<canvas id="c3" width="160" height="160"></canvas>
-<script src="src/dither_core.js"></script>
-<script>
-const W = 160, H = 160, g = new Uint8Array(W * H);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) g[y * W + x] = Math.floor((x / W) * 255);
-function draw(id, arr) {
-  const ctx = document.getElementById(id).getContext("2d"), img = ctx.createImageData(W, H);
-  for (let i = 0; i < arr.length; i++) { img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=arr[i]; img.data[i*4+3]=255; }
-  ctx.putImageData(img, 0, 0);
-}
-draw("c1", bayerDither(g, W, H));
-draw("c2", floydSteinbergDither(g, W, H));
-draw("c3", atkinsonDither(g, W, H));
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1-Bit Halftone &amp; Dither Printmaking Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="press-header">
+    <div class="press-header-inner">
+      <div>
+        <span class="press-kicker">1-BIT ERROR DIFFUSION &amp; ORDERED HALFTONE</span>
+        <h1>Printmaking Dither Triptych</h1>
+      </div>
+      <div class="plate-meta" id="plate-meta" aria-live="polite">240 × 180 px · 1-bit</div>
+    </div>
+  </header>
+
+  <main class="studio">
+    <section class="control-bar" aria-label="Halftone controls">
+      <div class="ctrl">
+        <label for="scene-select">Source Plate</label>
+        <select id="scene-select">
+          <option value="sphere">Shaded Sphere &amp; Rim Light</option>
+          <option value="gradient">Radial &amp; Linear Ramp</option>
+          <option value="waves">Interference Wave Relief</option>
+          <option value="portrait">Geometric Bust Study</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label for="palette-select">Ink &amp; Paper</label>
+        <select id="palette-select">
+          <option value="mac">Classic Mac (Jet / Paper)</option>
+          <option value="gameboy">Pocket Olive (Forest / Sage)</option>
+          <option value="amber">Phosphor CRT (Amber / Obsidian)</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label for="contrast-slider">Contrast <strong id="contrast-val">1.15</strong></label>
+        <input type="range" id="contrast-slider" min="0.5" max="2.2" step="0.05" value="1.15">
+      </div>
+      <div class="ctrl">
+        <label for="bias-slider">Exposure <strong id="bias-val">0</strong></label>
+        <input type="range" id="bias-slider" min="-60" max="60" step="2" value="0">
+      </div>
+    </section>
+
+    <section class="triptych" aria-label="Side-by-side dither comparison">
+      <article class="plate-card">
+        <div class="plate-head">
+          <h2>Bayer 4×4 Ordered</h2>
+          <span class="ink-stat" id="stat-bayer">50.0% ink</span>
+        </div>
+        <canvas id="cv-bayer" width="240" height="180" aria-label="Bayer 4x4 ordered dither output"></canvas>
+        <p class="plate-desc">Periodic threshold matrix with crisp cross-hatch screen texture and zero error bleed.</p>
+      </article>
+
+      <article class="plate-card">
+        <div class="plate-head">
+          <h2>Floyd-Steinberg (Serpentine)</h2>
+          <span class="ink-stat" id="stat-fs">50.0% ink</span>
+        </div>
+        <canvas id="cv-fs" width="240" height="180" aria-label="Floyd-Steinberg error diffusion output"></canvas>
+        <p class="plate-desc">Full 16/16 serpentine error diffusion preserving tonal accuracy across smooth gradients.</p>
+      </article>
+
+      <article class="plate-card">
+        <div class="plate-head">
+          <h2>Atkinson (HyperCard)</h2>
+          <span class="ink-stat" id="stat-atk">50.0% ink</span>
+        </div>
+        <canvas id="cv-atk" width="240" height="180" aria-label="Atkinson dither output"></canvas>
+        <p class="plate-desc">Diffuses 6/8 of quantization error for punchy midtone contrast and crisp Mac highlights.</p>
+      </article>
+    </section>
+  </main>
+
+  <script src="src/dither_core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 (() => {
   const PALETTES = {
-    aurora: ["#38bdf8", "#818cf8", "#34d399", "#c084fc"],
-    terracotta: ["#f97316", "#f59e0b", "#ef4444", "#fde68a"],
-    ink: ["#f8fafc", "#cbd5e1", "#94a3b8", "#64748b"]
+    aurora: ["#1E3A5F", "#0F766E", "#2C5282", "#C2410C"],
+    terracotta: ["#C2410C", "#B45309", "#9A3412", "#D97706"],
+    ink: ["#1C1917", "#44403C", "#57534E", "#78716C"]
   };
 
   function makeNoise(seed) {
@@ -47,23 +47,45 @@
   const palSel = document.getElementById("palSel");
   const scSlider = document.getElementById("scSlider");
   const ptSlider = document.getElementById("ptSlider");
+  const pauseBtn = document.getElementById("btnPause");
+  const statusEl = document.getElementById("loomStatus");
+
+  const prefersReduced = typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let seed = 1337;
   let noise = makeNoise(seed);
   let particles = [];
-  let paused = false;
+  let paused = Boolean(prefersReduced);
+  let rafId = null;
+
+  function updateStatus() {
+    if (statusEl) {
+      statusEl.textContent = paused ? "Loom paused" : "Weaving active";
+    }
+    if (pauseBtn) {
+      pauseBtn.textContent = paused ? "Resume" : "Pause";
+    }
+  }
 
   function initParticles() {
     const count = Number(ptSlider.value);
-    const pal = PALETTES[palSel.value];
+    const pal = PALETTES[palSel.value] || PALETTES.aurora;
     particles = Array.from({ length: count }, (_, i) => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
       color: pal[i % pal.length],
       life: 120 + Math.random() * 180
     }));
-    ctx.fillStyle = "#070a0f";
+    ctx.fillStyle = "#FAF8F2";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (prefersReduced) {
+      for (let step = 0; step < 36; step++) {
+        stepParticles(0.0);
+      }
+    }
   }
 
   function vel(x, y) {
@@ -78,40 +100,75 @@
     return [Math.cos(ang) * 1.8, Math.sin(ang) * 1.8];
   }
 
-  function frame() {
-    if (!paused) {
-      ctx.fillStyle = "rgba(7,10,15,0.035)";
+  function stepParticles(fadeAlpha) {
+    if (fadeAlpha > 0) {
+      ctx.fillStyle = `rgba(250, 248, 242, ${fadeAlpha})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.lineWidth = 1.15;
-      for (const p of particles) {
-        const [vx, vy] = vel(p.x, p.y);
-        const nx = p.x + vx;
-        const ny = p.y + vy;
-        ctx.strokeStyle = p.color;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(nx, ny);
-        ctx.stroke();
-        p.x = nx;
-        p.y = ny;
-        p.life -= 1;
-        if (p.life <= 0 || p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
-          p.x = Math.random() * canvas.width;
-          p.y = Math.random() * canvas.height;
-          p.life = 120 + Math.random() * 180;
-        }
+    }
+    ctx.lineWidth = 1.25;
+    for (const p of particles) {
+      const [vx, vy] = vel(p.x, p.y);
+      const nx = p.x + vx;
+      const ny = p.y + vy;
+      ctx.strokeStyle = p.color;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(nx, ny);
+      ctx.stroke();
+      p.x = nx;
+      p.y = ny;
+      p.life -= 1;
+      if (p.life <= 0 || p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+        p.x = Math.random() * canvas.width;
+        p.y = Math.random() * canvas.height;
+        p.life = 120 + Math.random() * 180;
       }
     }
-    requestAnimationFrame(frame);
   }
 
-  scSlider.addEventListener("input", () => { document.getElementById("scVal").textContent = scSlider.value; });
-  ptSlider.addEventListener("input", () => { document.getElementById("ptVal").textContent = ptSlider.value; initParticles(); });
+  function stopLoop() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function startLoop() {
+    stopLoop();
+    const tick = () => {
+      if (!paused) {
+        stepParticles(0.032);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  scSlider.addEventListener("input", () => {
+    document.getElementById("scVal").textContent = scSlider.value;
+    if (prefersReduced) initParticles();
+  });
+  ptSlider.addEventListener("input", () => {
+    document.getElementById("ptVal").textContent = ptSlider.value;
+    initParticles();
+  });
   modeSel.addEventListener("change", initParticles);
   palSel.addEventListener("change", initParticles);
-  document.getElementById("btnReset").addEventListener("click", () => { seed += 17; noise = makeNoise(seed); initParticles(); });
-  document.getElementById("btnPause").addEventListener("click", (e) => { paused = !paused; e.target.textContent = paused ? "Resume" : "Pause"; });
+  document.getElementById("btnReset").addEventListener("click", () => {
+    seed += 17;
+    noise = makeNoise(seed);
+    initParticles();
+  });
+  pauseBtn.addEventListener("click", () => {
+    paused = !paused;
+    updateStatus();
+    if (!paused && rafId === null) startLoop();
+  });
+  window.addEventListener("beforeunload", stopLoop);
 
+  updateStatus();
   initParticles();
-  requestAnimationFrame(frame);
+  if (!prefersReduced) {
+    startLoop();
+  }
 })();

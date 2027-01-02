@@ -1,10 +1,100 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head><meta charset="UTF-8"><title>Heyawake CSP Solver Studio</title><link rel="stylesheet" href="style.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Heyawake CSP — Tatami Shoji-Room Architectural Ledger</title>
+  <link rel="stylesheet" href="style.css">
+</head>
 <body>
-  <h1>Heyawake Corridor &amp; Connectivity CSP Studio</h1>
-  <div class="bar"><button id="solveBtn">Solve CSP</button><button id="clearBtn">Clear</button><span id="status">Click cells to toggle black/white</span></div>
-  <canvas id="board" width="360" height="360"></canvas>
+  <div class="ledger-shell">
+    <header class="ledger-header">
+      <div class="brand">
+        <div class="shoji-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <div>
+          <p class="eyebrow">へやわけ · CSP CONSTRAINT &amp; CORRIDOR VERIFIER</p>
+          <h1>Heyawake Shoji-Room Ledger</h1>
+        </div>
+      </div>
+
+      <div class="bar" role="group" aria-label="Solver actions">
+        <button id="hintBtn" type="button" class="btn btn-quiet" aria-label="Reveal one cell from the valid CSP solution">Hint Cell</button>
+        <button id="clearBtn" type="button" class="btn btn-quiet" aria-label="Clear all shaded tiles">Clear</button>
+        <button id="solveBtn" type="button" class="btn btn-cedar" aria-label="Solve Heyawake puzzle with backtracking CSP">Solve CSP</button>
+      </div>
+    </header>
+
+    <main class="ledger-grid">
+      <section class="board-folio" aria-label="Interactive Heyawake puzzle board">
+        <div class="folio-head">
+          <span class="folio-label">4×4 Tatami Plan · 4 Framed Rooms</span>
+          <span class="mono-meta" id="cellCountMeta">0 / 16 shaded</span>
+        </div>
+
+        <div class="board-frame">
+          <canvas id="board" width="360" height="360" role="img" aria-label="4 by 4 Heyawake puzzle grid. Click a cell to toggle between sumi-ink black and shoji white."></canvas>
+        </div>
+
+        <div id="status" class="status-strip" role="status" aria-live="polite">
+          Click cells to toggle black/white
+        </div>
+      </section>
+
+      <aside class="inspection-rail" aria-label="Room constraints and corridor telemetry">
+        <section class="card">
+          <h2>Room Count Ledger</h2>
+          <div id="roomLedger" class="room-ledger"></div>
+        </section>
+
+        <section class="card">
+          <h2>Global Axiom Checks</h2>
+          <ul class="axiom-list" id="axiomList">
+            <li class="axiom-item" id="ax-clues">
+              <span class="ax-name">1. Exact Room Clues</span>
+              <span class="ax-state">PENDING</span>
+            </li>
+            <li class="axiom-item" id="ax-adj">
+              <span class="ax-name">2. No Adjacent Shaded Cells</span>
+              <span class="ax-state">PASS</span>
+            </li>
+            <li class="axiom-item" id="ax-conn">
+              <span class="ax-name">3. Connected White Corridor</span>
+              <span class="ax-state">PASS</span>
+            </li>
+            <li class="axiom-item" id="ax-line">
+              <span class="ax-name">4. Max 2 Rooms per White Span</span>
+              <span class="ax-state">PASS</span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card">
+          <h2>Corridor Telemetry</h2>
+          <div class="stat-pair">
+            <div class="stat-cell">
+              <span class="stat-label">White Reachable</span>
+              <span class="stat-val" id="reachStat">16 / 16</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label">Adjacent Conflicts</span>
+              <span class="stat-val" id="adjStat">0</span>
+            </div>
+          </div>
+          <p class="rule-note">
+            Every straight orthogonal strip of unshaded cells may span at most two distinct cedar-framed rooms.
+          </p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="ledger-footer">
+      <span>Backtracking CSP solver with early orthogonal-adjacency pruning · Zero external dependencies</span>
+      <span class="mono-meta" id="solverMeta">Ready</span>
+    </footer>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>

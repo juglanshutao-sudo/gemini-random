@@ -14,6 +14,58 @@ function rk4(f, x0, v0, dt, steps) {
   return out;
 }
 
+const SCOPE = {
+  bg: "#101216",
+  grid: "rgba(154, 164, 178, 0.14)",
+  axis: "rgba(236, 239, 244, 0.28)",
+  label: "#9AA4B2",
+  limitCycle: "#F28C28",
+  poincare: "#34D399",
+  wave: "#34D399",
+};
+
+function drawGraticule(ctx, w, h, xLabel, yLabel) {
+  ctx.fillStyle = SCOPE.bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = SCOPE.grid;
+  ctx.lineWidth = 1;
+  const cols = 8;
+  const rows = 6;
+  for (let i = 1; i < cols; i++) {
+    const x = (i / cols) * w;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let j = 1; j < rows; j++) {
+    const y = (j / rows) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = SCOPE.axis;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.moveTo(w / 2, 0);
+  ctx.lineTo(w / 2, h);
+  ctx.stroke();
+
+  ctx.fillStyle = SCOPE.label;
+  ctx.font = '11px ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+  ctx.textAlign = "right";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(xLabel, w - 10, h - 8);
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  ctx.fillText(yLabel, 10, 8);
+}
+
 function render() {
   const sys = document.getElementById("sys").value;
   const p1 = parseFloat(document.getElementById("p1").value);
@@ -44,35 +96,52 @@ function render() {
     }
   }
 
-  const pc = document.getElementById("phase").getContext("2d");
-  pc.fillStyle = "#0b1220"; pc.fillRect(0, 0, 520, 380);
-  pc.strokeStyle = "#38bdf8"; pc.lineWidth = 1.2; pc.beginPath();
+  const phaseCanvas = document.getElementById("phase");
+  const pc = phaseCanvas.getContext("2d");
+  drawGraticule(pc, phaseCanvas.width, phaseCanvas.height, "x", "v = dx/dt");
+
+  pc.strokeStyle = SCOPE.limitCycle;
+  pc.lineWidth = 1.45;
+  pc.lineJoin = "round";
+  pc.beginPath();
   for (let i = 400; i < traj.length; i++) {
     const px = 260 + traj[i][1] * 80;
     const py = 190 - traj[i][2] * 55;
-    if (i === 400) pc.moveTo(px, py); else pc.lineTo(px, py);
+    if (i === 400) pc.moveTo(px, py);
+    else pc.lineTo(px, py);
   }
   pc.stroke();
 
-  // Render Poincaré section points in amber
-  pc.fillStyle = "#fbbf24";
+  // Render Poincaré section points in seafoam
+  pc.fillStyle = SCOPE.poincare;
   for (const [pxv, pvv] of poincare) {
     pc.beginPath();
-    pc.arc(260 + pxv * 80, 190 - pvv * 55, 3.5, 0, Math.PI * 2);
+    pc.arc(260 + pxv * 80, 190 - pvv * 55, 3.6, 0, Math.PI * 2);
     pc.fill();
   }
 
-  const wc = document.getElementById("wave").getContext("2d");
-  wc.fillStyle = "#0b1220"; wc.fillRect(0, 0, 520, 380);
-  wc.strokeStyle = "#34d399"; wc.lineWidth = 1.5; wc.beginPath();
+  const waveCanvas = document.getElementById("wave");
+  const wc = waveCanvas.getContext("2d");
+  drawGraticule(wc, waveCanvas.width, waveCanvas.height, "t (0..24s)", "x(t)");
+
+  wc.strokeStyle = SCOPE.wave;
+  wc.lineWidth = 1.6;
+  wc.lineJoin = "round";
+  wc.beginPath();
   for (let i = 0; i < 1200; i++) {
     const px = (i / 1200) * 520;
     const py = 190 - traj[i][1] * 60;
-    if (i === 0) wc.moveTo(px, py); else wc.lineTo(px, py);
+    if (i === 0) wc.moveTo(px, py);
+    else wc.lineTo(px, py);
   }
   wc.stroke();
+
   const st = document.getElementById("status");
-  if (st) st.textContent = sys === "duffing" ? `Poincaré points (exact t = k·T): ${poincare.length}` : `Van der Pol limit cycle (μ=${p1.toFixed(2)})`;
+  if (st) {
+    st.textContent = sys === "duffing"
+      ? `Poincar\u00E9 points (exact t = k\u00B7T): ${poincare.length}`
+      : `Van der Pol limit cycle (\u03BC = ${p1.toFixed(2)})`;
+  }
 }
 
 document.getElementById("run").addEventListener("click", render);

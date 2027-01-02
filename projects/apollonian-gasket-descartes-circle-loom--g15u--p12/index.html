@@ -1,96 +1,50 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Apollonian Gasket Descartes Circle Loom</title>
-<style>
-  body { margin: 0; background: #090d16; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
-  header { padding: 10px 16px; background: #111827; border-bottom: 1px solid #1f2937; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-  h1 { font-size: 16px; margin: 0; color: #f59e0b; }
-  canvas { flex: 1; display: block; width: 100%; height: 100%; }
-  #info { margin-left: auto; font-family: monospace; color: #38bdf8; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Apollonian Gasket — Descartes Circle Loom</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <h1>Apollonian Gasket Loom</h1>
-  <label>Max Curvature <input id="kMax" type="range" min="15" max="120" value="65" /></label>
-  <label>Palette
-    <select id="pal">
-      <option value="gold">Amber &amp; Ink</option>
-      <option value="cyber">Cyan Spectral</option>
-      <option value="rose">Rose Fractal</option>
-    </select>
-  </label>
-  <div id="info">Circles: 0</div>
-</header>
-<canvas id="c"></canvas>
-<script>
-const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
-const cmul = (a, b) => [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
-const cadd = (a, b) => [a[0]+b[0], a[1]+b[1]];
-const csub = (a, b) => [a[0]-b[0], a[1]-b[1]];
-const cscale = (a, s) => [a[0]*s, a[1]*s];
-const csqrt = a => { const r = Math.hypot(a[0], a[1]), th = Math.atan2(a[1], a[0])/2; return [Math.sqrt(r)*Math.cos(th), Math.sqrt(r)*Math.sin(th)]; };
+  <header class="folio-head">
+    <div class="folio-inner">
+      <div>
+        <span class="folio-kicker">COMPLEX DESCARTES CIRCLE THEOREM</span>
+        <h1>Apollonian Gasket Circle Loom</h1>
+      </div>
+      <div class="quad-pill" id="quad-pill" aria-live="polite">Seed (-1, 2, 2, 3)</div>
+    </div>
+  </header>
 
-function soddy(c1, c2, c3) {
-  const k1=c1.k, k2=c2.k, k3=c3.k;
-  const s = 2 * Math.sqrt(Math.max(0, k1*k2 + k2*k3 + k3*k1));
-  const zkSum = cadd(cadd(cscale(c1.z, k1), cscale(c2.z, k2)), cscale(c3.z, k3));
-  const t12 = cmul(cscale(c1.z, k1), cscale(c2.z, k2));
-  const t23 = cmul(cscale(c2.z, k2), cscale(c3.z, k3));
-  const t31 = cmul(cscale(c3.z, k3), cscale(c1.z, k1));
-  const zkSqrt = cscale(csqrt(cadd(cadd(t12, t23), t31)), 2);
-  const res = [];
-  for (const k4 of [k1+k2+k3+s, k1+k2+k3-s]) {
-    if (Math.abs(k4) < 1e-6) continue;
-    for (const sgn of [1, -1]) {
-      const z4 = cscale(sgn > 0 ? cadd(zkSum, zkSqrt) : csub(zkSum, zkSqrt), 1/k4);
-      const err = [c1, c2, c3].reduce((acc, p) => acc + Math.abs(Math.hypot(z4[0]-p.z[0], z4[1]-p.z[1]) - Math.abs(1/k4 + 1/p.k)), 0);
-      if (err < 1e-2 && !res.some(f => Math.abs(f.k - k4) < 1e-3 && Math.hypot(f.z[0]-z4[0], f.z[1]-z4[1]) < 1e-3)) {
-        res.push({ k: k4, z: z4 });
-      }
-    }
-  }
-  return res;
-}
+  <main class="folio-main">
+    <section class="toolbar" aria-label="Gasket parameters">
+      <div class="preset-row" role="group" aria-label="Descartes seed quadruples">
+        <button type="button" class="q-btn is-active" data-seed="0">(-1, 2, 2, 3)</button>
+        <button type="button" class="q-btn" data-seed="1">(-6, 11, 14, 23)</button>
+        <button type="button" class="q-btn" data-seed="2">(-2, 3, 6, 7)</button>
+      </div>
+      <div class="slider-box">
+        <label for="maxk-slider">Max Curvature: <strong id="maxk-val">180</strong></label>
+        <input type="range" id="maxk-slider" min="30" max="360" step="10" value="180">
+      </div>
+      <label class="chk-box">
+        <input type="checkbox" id="chk-labels" checked>
+        <span>Show Bend Labels</span>
+      </label>
+    </section>
 
-function render() {
-  canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
-  const kMax = Number(document.getElementById("kMax").value);
-  const pal = document.getElementById("pal").value;
-  const c0 = { k: -1, z: [0, 0] }, c1 = { k: 2, z: [-0.5, 0] }, c2 = { k: 2, z: [0.5, 0] };
-  const circles = [c0, c1, c2];
-  const seen = new Set(circles.map(c => `${c.k.toFixed(2)},${c.z[0].toFixed(3)},${c.z[1].toFixed(3)}`));
-  const q = [[c0, c1, c2]];
-  while (q.length && circles.length < 1800) {
-    const [a, b, c] = q.shift();
-    for (const cand of soddy(a, b, c)) {
-      if (cand.k <= 0 || cand.k > kMax) continue;
-      const key = `${cand.k.toFixed(2)},${cand.z[0].toFixed(3)},${cand.z[1].toFixed(3)}`;
-      if (seen.has(key)) continue;
-      seen.add(key); circles.push(cand);
-      q.push([a, b, cand], [b, c, cand], [c, a, cand]);
-    }
-  }
-  ctx.fillStyle = "#090d16"; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const R = Math.min(canvas.width, canvas.height) * 0.44, cx = canvas.width/2, cy = canvas.height/2;
-  for (const c of circles) {
-    const t = Math.min(1, Math.log1p(Math.abs(c.k)) / Math.log1p(kMax));
-    const hue = pal === "gold" ? 38 - t * 22 : pal === "cyber" ? 195 + t * 80 : 330 + t * 50;
-    ctx.strokeStyle = `hsl(${hue}, 82%, ${65 - t * 20}%)`;
-    ctx.lineWidth = Math.max(0.7, 2.2 - t * 1.4);
-    ctx.beginPath();
-    ctx.arc(cx + c.z[0]*R, cy - c.z[1]*R, Math.abs(1/c.k)*R, 0, 2*Math.PI);
-    ctx.stroke();
-  }
-  document.getElementById("info").textContent = `Circles: ${circles.length} | Max k: ${kMax}`;
-}
-document.getElementById("kMax").oninput = render;
-document.getElementById("pal").onchange = render;
-window.addEventListener("resize", render);
-render();
-</script>
+    <section class="plate-card" aria-label="Apollonian gasket plate">
+      <canvas id="gasket-canvas" width="660" height="660" aria-label="Apollonian tangent circle packing"></canvas>
+    </section>
+
+    <section class="metrics-bar" aria-label="Packing statistics">
+      <div class="m-box"><span class="m-k">Tangent Circles</span><strong class="m-v" id="m-count">0</strong></div>
+      <div class="m-box"><span class="m-k">Max Bend k</span><strong class="m-v" id="m-maxk">0</strong></div>
+      <div class="m-box"><span class="m-k">Hausdorff Dim</span><strong class="m-v">≈ 1.3057</strong></div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
 </body>
 </html>

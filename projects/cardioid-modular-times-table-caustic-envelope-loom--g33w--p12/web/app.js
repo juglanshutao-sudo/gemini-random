@@ -1,64 +1,125 @@
-const canvas = document.getElementById("loom");
-const ctx = canvas.getContext("2d");
-const nEl = document.getElementById("n");
-const mEl = document.getElementById("m");
-const nVal = document.getElementById("nVal");
-const mVal = document.getElementById("mVal");
-let anim = true;
+(function () {
+  "use strict";
 
-function draw() {
-  const N = parseInt(nEl.value, 10);
-  const M = parseFloat(mEl.value);
-  nVal.textContent = N;
-  mVal.textContent = M.toFixed(2);
-  ctx.fillStyle = "#020617";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const cx = canvas.width / 2, cy = canvas.height / 2, R = 250;
-  ctx.strokeStyle = "#334155";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R, 0, Math.PI * 2);
-  ctx.stroke();
-  for (let i = 0; i < N; i++) {
-    const a1 = (2 * Math.PI * i) / N;
-    const a2 = (2 * Math.PI * ((M * i) % N)) / N;
-    ctx.strokeStyle = `hsla(${(i / N) * 320 + 180}, 85%, 65%, 0.48)`;
-    ctx.lineWidth = 1.0;
+  const canvas = document.getElementById("loom-canvas");
+  const ctx = canvas.getContext("2d");
+  const kSlider = document.getElementById("k-slider");
+  const nSlider = document.getElementById("n-slider");
+  const aSlider = document.getElementById("alpha-slider");
+  const kVal = document.getElementById("k-val");
+  const nVal = document.getElementById("n-val");
+  const aVal = document.getElementById("alpha-val");
+  const formulaPill = document.getElementById("formula-pill");
+  const tCusps = document.getElementById("t-cusps");
+  const tChords = document.getElementById("t-chords");
+  const tFamily = document.getElementById("t-family");
+  const btnSweep = document.getElementById("btn-sweep");
+
+  let rafId = null;
+  let lastTs = 0;
+
+  function familyName(k) {
+    if (Math.abs(k - 2) < 0.08) return "Cardioid";
+    if (Math.abs(k - 3) < 0.08) return "Nephroid";
+    if (Math.abs(k - 4) < 0.08) return "3-Cusp Epicycloid";
+    if (Math.abs(k - Math.round(k)) < 0.08) return `${Math.round(k) - 1}-Cusp Epicycloid`;
+    return "Transitional Caustic";
+  }
+
+  function draw() {
+    const k = parseFloat(kSlider.value);
+    const N = parseInt(nSlider.value, 10);
+    const alpha = parseFloat(aSlider.value);
+
+    kVal.textContent = k.toFixed(2);
+    nVal.textContent = String(N);
+    aVal.textContent = alpha.toFixed(2);
+    formulaPill.textContent = `i → (${k.toFixed(2)} · i) mod ${N}`;
+    tCusps.textContent = (k - 1).toFixed(2);
+    tChords.textContent = String(N);
+    tFamily.textContent = familyName(k);
+
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2, R = W * 0.44;
+
+    ctx.fillStyle = "#090B10";
+    ctx.fillRect(0, 0, W, H);
+
+    // Outer brass ring
+    ctx.strokeStyle = "rgba(232, 185, 84, 0.35)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(cx + R * Math.cos(a1), cy + R * Math.sin(a1));
-    ctx.lineTo(cx + R * Math.cos(a2), cy + R * Math.sin(a2));
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
     ctx.stroke();
-  }
-}
 
-function tick() {
-  if (anim) {
-    let m = parseFloat(mEl.value) + 0.015;
-    if (m > 12) m = 2;
-    mEl.value = m.toFixed(2);
+    ctx.lineWidth = 1.05;
+    for (let i = 0; i < N; i++) {
+      const a1 = (i / N) * Math.PI * 2 + Math.PI;
+      const a2 = (((i * k) % N) / N) * Math.PI * 2 + Math.PI;
+      const x1 = cx + Math.cos(a1) * R;
+      const y1 = cy + Math.sin(a1) * R;
+      const x2 = cx + Math.cos(a2) * R;
+      const y2 = cy + Math.sin(a2) * R;
+      const hue = 36 + (i / N) * 18;
+      ctx.strokeStyle = `hsla(${hue}, 82%, 64%, ${alpha})`;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
   }
+
+  function stopSweep() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+      btnSweep.textContent = "Sweep k";
+    }
+  }
+
+  function stepSweep(ts) {
+    if (!lastTs) lastTs = ts;
+    const dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    let next = parseFloat(kSlider.value) + dt * 0.65;
+    if (next > 12) next = 1;
+    kSlider.value = next.toFixed(2);
+    draw();
+    rafId = requestAnimationFrame(stepSweep);
+  }
+
+  document.querySelectorAll(".p-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      stopSweep();
+      document.querySelectorAll(".p-btn").forEach(b => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      kSlider.value = btn.dataset.k;
+      nSlider.value = btn.dataset.n;
+      draw();
+    });
+  });
+
+  kSlider.addEventListener("input", () => { stopSweep(); draw(); });
+  nSlider.addEventListener("input", draw);
+  aSlider.addEventListener("input", draw);
+
+  btnSweep.addEventListener("click", () => {
+    if (rafId !== null) {
+      stopSweep();
+    } else {
+      lastTs = 0;
+      btnSweep.textContent = "Pause Sweep";
+      rafId = requestAnimationFrame(stepSweep);
+    }
+  });
+
+  document.getElementById("btn-reset").addEventListener("click", () => {
+    stopSweep();
+    kSlider.value = "2";
+    nSlider.value = "200";
+    aSlider.value = "0.48";
+    draw();
+  });
+
   draw();
-  requestAnimationFrame(tick);
-}
-
-document.getElementById("anim").onclick = () => { anim = !anim; };
-document.getElementById("svg").onclick = () => {
-  const N = parseInt(nEl.value, 10), M = parseFloat(mEl.value), R = 250, cx = 290, cy = 290;
-  const parts = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="580" height="580" viewBox="0 0 580 580">`,
-    `<rect width="100%" height="100%" fill="#020617"/>`,
-    `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#334155" stroke-width="1"/>`,
-  ];
-  for (let i = 0; i < N; i++) {
-    const a1 = (2 * Math.PI * i) / N, a2 = (2 * Math.PI * ((M * i) % N)) / N;
-    parts.push(`<line x1="${(cx + R * Math.cos(a1)).toFixed(2)}" y1="${(cy + R * Math.sin(a1)).toFixed(2)}" x2="${(cx + R * Math.cos(a2)).toFixed(2)}" y2="${(cy + R * Math.sin(a2)).toFixed(2)}" stroke="#38bdf8" stroke-opacity="0.5"/>`);
-  }
-  parts.push("</svg>");
-  const url = URL.createObjectURL(new Blob([parts.join("\n")], { type: "image/svg+xml" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `caustic_N${N}_M${M.toFixed(2)}.svg`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
-requestAnimationFrame(tick);
+})();

@@ -1,1 +1,128 @@
-<!doctype html><html><head><meta charset="utf-8"><title>Hénon · Ikeda · Arneodo Chaos Studio</title><link rel="stylesheet" href="style.css"></head><body><header><h1>Hénon · Ikeda · Arneodo Chaotic Studio</h1><select id="sys"><option value="henon">Hénon Map</option><option value="ikeda">Ikeda Optical Map</option><option value="arneodo">Arneodo 3D System</option></select><button id="redraw">Regenerate</button></header><canvas id="cv" width="900" height="580"></canvas><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hénon · Ikeda · Arneodo — Laser-Cavity Poincaré Scope</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="scope-shell">
+    <header class="scope-header">
+      <div class="brand-group">
+        <div class="cavity-mark" aria-hidden="true">
+          <span></span>
+        </div>
+        <div>
+          <p class="eyebrow">OPTICAL TABLE · DYNAMICAL SYSTEMS BENCH</p>
+          <h1>Hénon · Ikeda · Arneodo Attractor Scope</h1>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <label class="sr-only" for="sys">Dynamical system</label>
+        <select id="sys" aria-label="Select dynamical system">
+          <option value="henon">Hénon Map</option>
+          <option value="ikeda">Ikeda Optical Map</option>
+          <option value="arneodo">Arneodo 3D System</option>
+        </select>
+        <button id="sweepBtn" type="button" class="btn btn-ghost" aria-pressed="false" aria-label="Animate progressive orbit sweep">
+          Sweep
+        </button>
+        <button id="redraw" type="button" class="btn btn-primary" aria-label="Regenerate attractor plot">
+          Regenerate
+        </button>
+        <button id="exportBtn" type="button" class="btn btn-ghost" aria-label="Export canvas as PNG image">
+          Export PNG
+        </button>
+      </div>
+    </header>
+
+    <nav class="map-tabs" role="tablist" aria-label="Dynamical map selector">
+      <button type="button" role="tab" class="tab-btn is-active" data-sys="henon" aria-selected="true" id="tab-henon">
+        <span class="tab-index">01</span>
+        <span class="tab-label">Hénon Map</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-sys="ikeda" aria-selected="false" id="tab-ikeda">
+        <span class="tab-index">02</span>
+        <span class="tab-label">Ikeda Optical</span>
+      </button>
+      <button type="button" role="tab" class="tab-btn" data-sys="arneodo" aria-selected="false" id="tab-arneodo">
+        <span class="tab-index">03</span>
+        <span class="tab-label">Arneodo 3D RK4</span>
+      </button>
+    </nav>
+
+    <main class="scope-grid">
+      <section class="viewport-card" aria-label="Phase portrait viewport">
+        <div class="viewport-bar">
+          <span class="viewport-title" id="viewportTitle">Hénon Strange Attractor · (xₙ, yₙ)</span>
+          <span class="status-pill" id="orbitStatus" role="status" aria-live="polite">CONVERGED</span>
+        </div>
+
+        <div class="canvas-frame">
+          <canvas id="cv" width="900" height="580" role="img" aria-label="Phase-space Poincaré plot of the selected chaotic attractor"></canvas>
+          <div class="scope-readout-corner" id="cursorCoords" aria-hidden="true">x: — · y: —</div>
+        </div>
+
+        <div class="telemetry-strip" aria-label="Real-time Lyapunov and orbit telemetry">
+          <div class="metric-cell">
+            <span class="metric-label">Lyapunov λ₁</span>
+            <span class="metric-value metric-emerald" id="lyapValue">+0.419</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Valid Points</span>
+            <span class="metric-value" id="pointsValue">17,899</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">X Span</span>
+            <span class="metric-value" id="spanXValue">[-1.28, 1.28]</span>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Y Span</span>
+            <span class="metric-value" id="spanYValue">[-0.39, 0.39]</span>
+          </div>
+        </div>
+      </section>
+
+      <aside class="control-rail" aria-label="Bifurcation parameters and equations">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Equations</h2>
+            <span class="badge-mono" id="integratorTag">DISCRETE 2D</span>
+          </div>
+          <div class="equation-box" id="equationBox">
+            <code>xₙ₊₁ = 1 − a·xₙ² + yₙ</code>
+            <code>yₙ₊₁ = b·xₙ</code>
+          </div>
+          <p class="panel-note" id="systemSummary">
+            Canonical dissipative quadratic fold map exhibiting horseshoe stretching and Cantor-set filaments.
+          </p>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Parameters</h2>
+            <button type="button" id="resetParamsBtn" class="text-btn" aria-label="Reset parameters to canonical defaults">Reset</button>
+          </div>
+          <div id="paramsContainer" class="params-stack"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Regime Presets</h2>
+          </div>
+          <div id="presetsContainer" class="presets-grid"></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="scope-footer">
+      <span>Zero-CDN offline canvas · RK4 4th-order integration for Arneodo · Benettin tangent-vector λ₁ estimate</span>
+      <span class="mono-dim" id="footerMeta">900 × 580 optical buffer</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

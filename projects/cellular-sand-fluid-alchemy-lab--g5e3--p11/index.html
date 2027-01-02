@@ -1,24 +1,300 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Falling-Sand Alchemy Lab</title>
-<style>body{margin:0;background:#111827;color:#f3f4f6;font-family:system-ui;display:flex;flex-direction:column;align-items:center}canvas{image-rendering:pixelated;border:1px solid #374151;margin:12px}</style>
-</head><body>
-<h2>Falling-Sand Cellular Automata Alchemy Lab</h2>
-<canvas id="cv" width="320" height="240"></canvas>
-<script src="src/sand_engine.js"></script>
-<script>
-const world = new SandWorld(80, 60);
-for (let x = 20; x < 60; x++) world.set(x, 50, STONE);
-for (let x = 25; x < 45; x++) world.set(x, 10, SAND);
-for (let x = 45; x < 55; x++) world.set(x, 10, WATER);
-const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
-const palette = ["#0f172a","#eab308","#3b82f6","#64748b","#ef4444","#cbd5e1","#78350f"];
-function loop() {
-  world.step();
-  for (let y = 0; y < world.h; y++) for (let x = 0; x < world.w; x++) {
-    ctx.fillStyle = palette[world.get(x, y)];
-    ctx.fillRect(x * 4, y * 4, 4, 4);
-  }
-  requestAnimationFrame(loop);
-}
-loop();
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Falling-Sand Cellular Automata Alchemy Lab</title>
+  <style>
+    :root {
+      --bg: #111214;
+      --panel: #1b1d21;
+      --line: #2f333a;
+      --ink: #f0ede6;
+      --muted: #a7adb8;
+      --copper: #d4864a;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--copper); outline-offset: 2px; }
+    .lab {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 18px 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(280px, 340px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { margin: 0; font-size: clamp(1.35rem, 2.4vw, 1.9rem); font-weight: 700; letter-spacing: -0.02em; }
+    .counters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .counters strong { color: var(--copper); }
+    .crucible {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    #cv {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 4 / 3;
+      image-rendering: pixelated;
+      background: #0a0c10;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .playback { display: flex; flex-wrap: wrap; gap: 8px; }
+    .rail {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .rail h2 { margin: 0 0 8px; font-size: 0.82rem; font-weight: 700; color: var(--muted); }
+    .elem-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .btn {
+      appearance: none;
+      background: #23262c;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 9px 11px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn:hover { border-color: var(--copper); }
+    .btn[aria-pressed="true"] { border-color: var(--copper); background: rgba(212, 134, 74, 0.18); color: #f6bd8c; }
+    .dot { width: 12px; height: 12px; border-radius: 2px; flex: none; border: 1px solid rgba(255,255,255,0.2); }
+    .slider-row { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; }
+    .slider-row input { grid-column: 1 / -1; width: 100%; accent-color: var(--copper); }
+    .val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--copper); font-weight: 700; }
+    .scene-list { display: flex; flex-direction: column; gap: 6px; }
+    @media (max-width: 860px) {
+      .lab { grid-template-columns: 1fr; padding: 14px 10px 32px; gap: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="lab">
+    <header>
+      <h1>Falling-Sand Alchemy Crucible</h1>
+      <div class="counters" role="status" aria-live="polite">
+        <span>Sand <strong id="cSand">0</strong></span>
+        <span>Water <strong id="cWater">0</strong></span>
+        <span>Fire <strong id="cFire">0</strong></span>
+        <span>Steam <strong id="cSteam">0</strong></span>
+      </div>
+    </header>
+
+    <section class="crucible" aria-label="Cellular automata crucible">
+      <canvas id="cv" width="480" height="360" aria-label="Interactive falling-sand cellular automata"></canvas>
+      <div class="playback">
+        <button type="button" class="btn" id="btnToggle" aria-pressed="false">Pause</button>
+        <button type="button" class="btn" id="btnStep">Step Frame</button>
+        <button type="button" class="btn" id="btnClear">Clear Crucible</button>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Element brushes and scenes">
+      <div>
+        <h2>Elements</h2>
+        <div class="elem-grid" id="elemGrid"></div>
+      </div>
+      <div class="slider-row">
+        <label for="brushSize">Brush Radius</label>
+        <span class="val" id="brushVal">2</span>
+        <input id="brushSize" type="range" min="1" max="5" step="1" value="2" />
+      </div>
+      <div>
+        <h2>Alchemical Scenes</h2>
+        <div class="scene-list" id="sceneList"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="src/sand_engine.js"></script>
+  <script>
+    const ELEMENTS = [
+      { id: SAND, name: "Sand", color: "#e5b84b" },
+      { id: WATER, name: "Water", color: "#3b82f6" },
+      { id: STONE, name: "Stone", color: "#788292" },
+      { id: FIRE, name: "Fire", color: "#ef4444" },
+      { id: OIL, name: "Oil", color: "#6b4c35" },
+      { id: STEAM, name: "Steam", color: "#cbd5e1" },
+      { id: EMPTY, name: "Eraser", color: "#0a0c10" }
+    ];
+    const PALETTE = ["#0a0c10", "#e5b84b", "#3b82f6", "#788292", "#ef4444", "#cbd5e1", "#6b4c35"];
+
+    const world = new SandWorld(80, 60);
+    const cv = document.getElementById("cv");
+    const ctx = cv.getContext("2d");
+    let activeElem = SAND;
+    let brush = 2;
+    let running = true;
+    let painting = false;
+
+    function clearWorld() {
+      for (let y = 0; y < world.h; y++)
+        for (let x = 0; x < world.w; x++) world.set(x, y, EMPTY);
+    }
+
+    function loadScene(kind) {
+      clearWorld();
+      if (kind === "basin") {
+        for (let x = 16; x < 64; x++) world.set(x, 52, STONE);
+        for (let y = 38; y < 52; y++) { world.set(16, y, STONE); world.set(63, y, STONE); }
+        for (let y = 8; y < 18; y++) for (let x = 22; x < 42; x++) world.set(x, y, SAND);
+        for (let y = 8; y < 16; y++) for (let x = 44; x < 58; x++) world.set(x, y, WATER);
+      } else if (kind === "furnace") {
+        for (let x = 14; x < 66; x++) world.set(x, 54, STONE);
+        for (let x = 24; x < 56; x++) for (let y = 44; y < 50; y++) world.set(x, y, OIL);
+        for (let x = 35; x < 45; x++) world.set(x, 42, FIRE);
+        for (let x = 20; x < 30; x++) for (let y = 10; y < 20; y++) world.set(x, y, WATER);
+      } else {
+        for (let x = 10; x < 35; x++) world.set(x, 26 + Math.floor((x - 10) * 0.35), STONE);
+        for (let x = 45; x < 70; x++) world.set(x, 34 - Math.floor((x - 45) * 0.35), STONE);
+        for (let x = 18; x < 62; x++) world.set(x, 55, STONE);
+        for (let y = 4; y < 14; y++) for (let x = 20; x < 60; x++) world.set(x, y, x % 3 === 0 ? WATER : SAND);
+      }
+      renderFrame();
+    }
+
+    function paintAt(e) {
+      const rect = cv.getBoundingClientRect();
+      const gx = Math.floor(((e.clientX - rect.left) / rect.width) * world.w);
+      const gy = Math.floor(((e.clientY - rect.top) / rect.height) * world.h);
+      for (let dy = -brush; dy <= brush; dy++) {
+        for (let dx = -brush; dx <= brush; dx++) {
+          if (dx * dx + dy * dy <= brush * brush) {
+            const nx = gx + dx, ny = gy + dy;
+            if (nx >= 0 && nx < world.w && ny >= 0 && ny < world.h) world.set(nx, ny, activeElem);
+          }
+        }
+      }
+      renderFrame();
+    }
+
+    function renderFrame() {
+      const cell = 6;
+      let sand = 0, water = 0, fire = 0, steam = 0;
+      for (let y = 0; y < world.h; y++) {
+        for (let x = 0; x < world.w; x++) {
+          const v = world.get(x, y);
+          if (v === SAND) sand++;
+          else if (v === WATER) water++;
+          else if (v === FIRE) fire++;
+          else if (v === STEAM) steam++;
+          ctx.fillStyle = PALETTE[v] || "#0a0c10";
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+        }
+      }
+      document.getElementById("cSand").textContent = String(sand);
+      document.getElementById("cWater").textContent = String(water);
+      document.getElementById("cFire").textContent = String(fire);
+      document.getElementById("cSteam").textContent = String(steam);
+    }
+
+    const elemGrid = document.getElementById("elemGrid");
+    ELEMENTS.forEach((el, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.innerHTML = `<span class="dot" style="background:${el.color}"></span>${el.name}`;
+      btn.addEventListener("click", () => {
+        activeElem = el.id;
+        for (const b of elemGrid.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+      });
+      elemGrid.appendChild(btn);
+    });
+
+    const SCENES = [
+      { id: "basin", name: "Sand & Water Basin" },
+      { id: "furnace", name: "Oil Furnace & Steam" },
+      { id: "terraces", name: "Dual Stone Terraces" }
+    ];
+    const sceneList = document.getElementById("sceneList");
+    SCENES.forEach((sc, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.textContent = sc.name;
+      btn.addEventListener("click", () => {
+        for (const b of sceneList.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        loadScene(sc.id);
+      });
+      sceneList.appendChild(btn);
+    });
+
+    cv.addEventListener("pointerdown", e => { painting = true; cv.setPointerCapture(e.pointerId); paintAt(e); });
+    cv.addEventListener("pointermove", e => { if (painting) paintAt(e); });
+    cv.addEventListener("pointerup", () => { painting = false; });
+
+    document.getElementById("brushSize").addEventListener("input", e => {
+      brush = Number(e.target.value);
+      document.getElementById("brushVal").textContent = String(brush);
+    });
+    document.getElementById("btnToggle").addEventListener("click", e => {
+      running = !running;
+      e.target.textContent = running ? "Pause" : "Resume";
+      e.target.setAttribute("aria-pressed", running ? "false" : "true");
+    });
+    document.getElementById("btnStep").addEventListener("click", () => {
+      running = false;
+      document.getElementById("btnToggle").textContent = "Resume";
+      document.getElementById("btnToggle").setAttribute("aria-pressed", "true");
+      world.step();
+      renderFrame();
+    });
+    document.getElementById("btnClear").addEventListener("click", () => { clearWorld(); renderFrame(); });
+
+    loadScene("basin");
+    function tick() {
+      if (running) { world.step(); renderFrame(); }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

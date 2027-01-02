@@ -1,27 +1,111 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>4-Peg Towers of Hanoi — Frame-Stewart Studio</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-  .bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; background: #1e293b; padding: 12px 16px; border-radius: 10px; }
-  canvas { background: #0b1120; border: 1px solid #334155; border-radius: 10px; max-width: 100%; }
-  button { background: #2563eb; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-  .meta { font-size: 13px; color: #94a3b8; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>4-Peg Towers of Hanoi — Frame-Stewart Temple Ledger</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <h2 style="margin:0 0 12px;">4-Peg Towers of Hanoi (Frame-Stewart Optimal DP)</h2>
-  <div class="bar">
-    <label>Disks n: <input id="nInput" type="range" min="1" max="12" value="6" /> <b id="nLabel">6</b></label>
-    <button id="playBtn">Play Optimal Solution</button>
-    <button id="stepBtn">Step +1</button>
-    <button id="resetBtn">Reset</button>
-    <span class="meta" id="meta"></span>
+  <div class="page-shell">
+    <header class="masthead">
+      <div class="masthead-text">
+        <p class="eyebrow">Reve’s Puzzle · OEIS A007664 · Optimal DP</p>
+        <h1>4-Peg Towers of Hanoi</h1>
+        <p class="subtitle">Rosewood &amp; brass study table comparing Frame-Stewart optimal splits against the classical 3-peg bound.</p>
+      </div>
+      <div class="ledger-chip" id="meta" role="status" aria-live="polite">
+        Loading optimality ledger...
+      </div>
+    </header>
+
+    <section class="control-bar" aria-label="Puzzle controls">
+      <div class="slider-group">
+        <label for="nInput">Discs <span>(n = <strong id="nLabel">6</strong>)</span></label>
+        <input id="nInput" type="range" min="1" max="12" value="6" aria-label="Number of discs from 1 to 12" />
+      </div>
+
+      <div class="button-group">
+        <button id="playBtn" class="btn-primary" type="button" aria-label="Play or pause optimal Frame-Stewart solution">Play Optimal</button>
+        <button id="stepBtn" class="btn-secondary" type="button" aria-label="Advance one optimal move">Step +1</button>
+        <button id="resetBtn" class="btn-secondary" type="button" aria-label="Reset discs to Peg 1">Reset</button>
+      </div>
+
+      <div class="speed-group">
+        <label for="speedSelect">Pace</label>
+        <select id="speedSelect" aria-label="Playback pace">
+          <option value="420">Measured</option>
+          <option value="220" selected>Standard</option>
+          <option value="95">Brisk</option>
+        </select>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <section class="stage-card" aria-label="Four-peg Hanoi board">
+        <div class="stage-header">
+          <span class="stage-title">Temple Peg Board</span>
+          <span class="move-readout" id="lastMoveReadout">Ready · Click a DP row or press Play</span>
+        </div>
+        <div class="canvas-frame">
+          <canvas id="cv" width="840" height="400" role="img" aria-label="Four brass pegs on a rosewood base with lacquered graduated discs"></canvas>
+        </div>
+        <div class="kpi-strip" aria-label="Move optimality metrics">
+          <div class="kpi">
+            <span class="kpi-label">4-Peg Optimal</span>
+            <strong class="kpi-value" id="kpiOpt">17</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Optimal Split k*</span>
+            <strong class="kpi-value" id="kpiSplit">3</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">3-Peg Classical</span>
+            <strong class="kpi-value" id="kpiThree">63</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Moves Saved</span>
+            <strong class="kpi-value kpi-accent" id="kpiSaved">73.0%</strong>
+          </div>
+        </div>
+      </section>
+
+      <aside class="ledger-card" aria-label="Frame-Stewart DP Optimality Ledger">
+        <div class="ledger-header">
+          <h2>Optimality Ledger</h2>
+          <p>Select any row to load that disc count.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="ledger-table">
+            <thead>
+              <tr>
+                <th scope="col">n</th>
+                <th scope="col">k*</th>
+                <th scope="col">4-Peg</th>
+                <th scope="col">3-Peg</th>
+                <th scope="col">Saved</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+        <div class="progress-block">
+          <div class="progress-meta">
+            <span>Sequence Progress</span>
+            <span id="progressText">0 / 17</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="foot-note">
+      <span>Keyboard: <kbd>Space</kbd> Play/Pause · <kbd>→</kbd> Step +1 · <kbd>R</kbd> Reset</span>
+      <span>Recurrence: T₄(n) = min<sub>1≤k&lt;n</sub> [2·T₄(k) + 2<sup>n−k</sup> − 1]</span>
+    </footer>
   </div>
-  <canvas id="cv" width="840" height="400"></canvas>
   <script src="app.js"></script>
 </body>
 </html>

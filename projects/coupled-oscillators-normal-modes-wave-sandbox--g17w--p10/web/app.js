@@ -2,6 +2,17 @@
   const waveCanvas = typeof document !== "undefined" ? document.getElementById("waveCanvas") : null;
   const specCanvas = typeof document !== "undefined" ? document.getElementById("specCanvas") : null;
 
+  const THEME = {
+    paper: "#F8F4EC",
+    rule: "#C7BBA3",
+    bridge: "#4A4038",
+    stringBlue: "#2B6CB0",
+    brass: "#B47B2B",
+    brassDark: "#8A5B18",
+    ink: "#231F1E",
+    muted: "#5C5249",
+  };
+
   class OscillatorSim {
     constructor(n = 14, k = 28, damping = 0, boundary = "fixed") {
       this.n = n;
@@ -137,6 +148,16 @@
   const dSlider = document.getElementById("dSlider");
   const mSlider = document.getElementById("mSlider");
   const bcSelect = document.getElementById("bcSelect");
+  const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+
+  function syncModeButtons(activeMode) {
+    const maxN = Number(nSlider.value);
+    for (const btn of modeButtons) {
+      const m = Number(btn.dataset.mode);
+      btn.disabled = m > maxN;
+      btn.classList.toggle("is-active", m === activeMode);
+    }
+  }
 
   function syncUI() {
     document.getElementById("nVal").textContent = nSlider.value;
@@ -144,7 +165,9 @@
     document.getElementById("dVal").textContent = Number(dSlider.value).toFixed(2);
     mSlider.max = nSlider.value;
     if (Number(mSlider.value) > Number(nSlider.value)) mSlider.value = nSlider.value;
-    document.getElementById("mVal").textContent = mSlider.value;
+    const activeMode = Number(mSlider.value);
+    document.getElementById("mVal").textContent = String(activeMode);
+    syncModeButtons(activeMode);
   }
 
   function rebuild() {
@@ -159,10 +182,28 @@
   }
 
   nSlider.addEventListener("input", rebuild);
-  kSlider.addEventListener("input", () => { sim.k = Number(kSlider.value); syncUI(); });
-  dSlider.addEventListener("input", () => { sim.damping = Number(dSlider.value); syncUI(); });
+  kSlider.addEventListener("input", () => {
+    sim.k = Number(kSlider.value);
+    syncUI();
+  });
+  dSlider.addEventListener("input", () => {
+    sim.damping = Number(dSlider.value);
+    syncUI();
+  });
   bcSelect.addEventListener("change", rebuild);
   mSlider.addEventListener("input", syncUI);
+
+  for (const btn of modeButtons) {
+    btn.addEventListener("click", () => {
+      const m = Number(btn.dataset.mode);
+      if (m <= sim.n) {
+        mSlider.value = String(m);
+        syncUI();
+        sim.exciteMode(m);
+      }
+    });
+  }
+
   document.getElementById("btnMode").addEventListener("click", () => sim.exciteMode(Number(mSlider.value)));
   document.getElementById("btnPluck").addEventListener("click", () => sim.pluck(Math.floor(sim.n / 2), 1.2));
   document.getElementById("btnBeat").addEventListener("click", () => sim.exciteBeat());
@@ -186,19 +227,43 @@
     if (!paused) sim.step(4);
     const W = waveCanvas.width;
     const H = waveCanvas.height;
-    wctx.clearRect(0, 0, W, H);
+    wctx.fillStyle = THEME.paper;
+    wctx.fillRect(0, 0, W, H);
+
     const pad = 56;
     const midY = H / 2;
     const dx = (W - 2 * pad) / (sim.n + 1);
 
-    wctx.strokeStyle = "#21262d";
+    // Subtle spruce grain / staff guide lines
+    wctx.strokeStyle = "#E7DFCF";
+    wctx.lineWidth = 1;
+    wctx.beginPath();
+    wctx.moveTo(pad, midY - 95);
+    wctx.lineTo(W - pad, midY - 95);
+    wctx.moveTo(pad, midY + 95);
+    wctx.lineTo(W - pad, midY + 95);
+    wctx.stroke();
+
+    // Equilibrium centerline
+    wctx.save();
+    wctx.setLineDash([5, 5]);
+    wctx.strokeStyle = THEME.rule;
     wctx.beginPath();
     wctx.moveTo(pad, midY);
     wctx.lineTo(W - pad, midY);
     wctx.stroke();
+    wctx.restore();
 
-    wctx.strokeStyle = "#58a6ff";
-    wctx.lineWidth = 2;
+    // Luthier nut / bridge posts for fixed ends
+    if (sim.boundary === "fixed") {
+      wctx.fillStyle = THEME.bridge;
+      wctx.fillRect(pad - 6, midY - 38, 8, 76);
+      wctx.fillRect(W - pad - 2, midY - 38, 8, 76);
+    }
+
+    // Steel string curve
+    wctx.strokeStyle = THEME.stringBlue;
+    wctx.lineWidth = 2.5;
     wctx.beginPath();
     if (sim.boundary === "fixed") wctx.moveTo(pad, midY);
     for (let i = 0; i < sim.n; i++) {
@@ -210,13 +275,17 @@
     if (sim.boundary === "fixed") wctx.lineTo(W - pad, midY);
     wctx.stroke();
 
+    // Brass-ringed masses
     for (let i = 0; i < sim.n; i++) {
       const cx = pad + (i + 1) * dx;
       const cy = midY - sim.x[i] * 95;
-      wctx.fillStyle = "#f78166";
+      wctx.fillStyle = THEME.brass;
       wctx.beginPath();
       wctx.arc(cx, cy, 8, 0, Math.PI * 2);
       wctx.fill();
+      wctx.lineWidth = 2;
+      wctx.strokeStyle = THEME.ink;
+      wctx.stroke();
     }
 
     const e = sim.energies();
@@ -224,7 +293,10 @@
     let maxIdx = 0;
     let maxVal = -1;
     for (let i = 0; i < spec.length; i++) {
-      if (spec[i] > maxVal) { maxVal = spec[i]; maxIdx = i; }
+      if (spec[i] > maxVal) {
+        maxVal = spec[i];
+        maxIdx = i;
+      }
     }
     document.getElementById("stE").textContent = e.total.toFixed(3);
     document.getElementById("stKP").textContent = `${e.ke.toFixed(2)} / ${e.pe.toFixed(2)}`;
@@ -233,19 +305,32 @@
 
     const SW = specCanvas.width;
     const SH = specCanvas.height;
-    sctx.clearRect(0, 0, SW, SH);
+    sctx.fillStyle = THEME.paper;
+    sctx.fillRect(0, 0, SW, SH);
+
+    // Baseline rule
+    sctx.strokeStyle = THEME.rule;
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    sctx.moveTo(36, SH - 28);
+    sctx.lineTo(SW - 36, SH - 28);
+    sctx.stroke();
+
     const barW = (SW - 80) / spec.length;
     const scale = Math.max(maxVal, 1e-3);
     for (let i = 0; i < spec.length; i++) {
-      const bh = ((SH - 48) * spec[i]) / scale;
-      sctx.fillStyle = i === maxIdx ? "#3fb950" : "#58a6ff";
+      const bh = ((SH - 50) * spec[i]) / scale;
+      sctx.fillStyle = i === maxIdx ? THEME.brassDark : THEME.stringBlue;
       sctx.fillRect(40 + i * barW + 4, SH - 28 - bh, Math.max(4, barW - 8), bh);
-      sctx.fillStyle = "#8b949e";
-      sctx.font = "11px monospace";
-      sctx.fillText(String(i + 1), 40 + i * barW + barW * 0.35, SH - 10);
+      sctx.fillStyle = i === maxIdx ? THEME.ink : THEME.muted;
+      sctx.font = "11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      sctx.textAlign = "center";
+      sctx.fillText(String(i + 1), 40 + i * barW + barW * 0.5, SH - 11);
     }
+
     requestAnimationFrame(draw);
   }
+
   syncUI();
   requestAnimationFrame(draw);
 })();

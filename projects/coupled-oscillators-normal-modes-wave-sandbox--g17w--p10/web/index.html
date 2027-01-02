@@ -3,69 +3,99 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Coupled Oscillators & Normal Modes Wave Sandbox</title>
-  <style>
-    :root { --bg:#0d1117; --panel:#161b22; --ink:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --warm:#f78166; --ok:#3fb950; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:300px 1fr; min-height:100vh; }
-    aside { background:var(--panel); border-right:1px solid #30363d; padding:18px; display:flex; flex-direction:column; gap:14px; }
-    h1 { font-size:1.05rem; margin:0; line-height:1.3; }
-    .sub { font-size:0.8rem; color:var(--muted); margin:0; }
-    label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:var(--muted); }
-    input[type=range], select { width:100%; accent-color:var(--accent); }
-    .row { display:flex; gap:8px; flex-wrap:wrap; }
-    button { background:#21262d; color:var(--ink); border:1px solid #30363d; padding:7px 10px; border-radius:6px; cursor:pointer; font-size:0.8rem; }
-    button:hover { border-color:var(--accent); }
-    button.primary { background:var(--accent); color:#0d1117; border-color:var(--accent); font-weight:600; }
-    main { padding:18px; display:flex; flex-direction:column; gap:14px; }
-    canvas { width:100%; background:#0b0f14; border:1px solid #30363d; border-radius:10px; display:block; }
-    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
-    .card { background:var(--panel); border:1px solid #30363d; border-radius:8px; padding:10px 12px; }
-    .card .k { font-size:0.72rem; color:var(--muted); text-transform:uppercase; }
-    .card .v { font-size:1.05rem; font-weight:600; margin-top:2px; font-variant-numeric:tabular-nums; }
-  </style>
+  <title>Acoustic Luthier String &amp; Normal Modes Bench</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <aside>
-    <div>
-      <h1>Coupled Oscillators &amp; Normal Modes</h1>
-      <p class="sub">Click any mass on the canvas to pluck it, or excite a pure standing normal mode.</p>
-    </div>
-    <label>Masses N: <span id="nVal">14</span>
-      <input id="nSlider" type="range" min="4" max="24" value="14" />
-    </label>
-    <label>Spring Stiffness k: <span id="kVal">28</span>
-      <input id="kSlider" type="range" min="5" max="80" value="28" />
-    </label>
-    <label>Damping &gamma;: <span id="dVal">0.00</span>
-      <input id="dSlider" type="range" min="0" max="1.5" step="0.02" value="0" />
-    </label>
-    <label>Boundary Condition
-      <select id="bcSelect">
-        <option value="fixed">Fixed–Fixed Walls</option>
-        <option value="free">Free–Free Ends</option>
-      </select>
-    </label>
-    <label>Excite Pure Mode k: <span id="mVal">1</span>
-      <input id="mSlider" type="range" min="1" max="14" value="1" />
-    </label>
-    <div class="row">
-      <button class="primary" id="btnMode">Excite Mode</button>
-      <button id="btnPluck">Center Pluck</button>
-      <button id="btnBeat">Mode 1 + 2 Beat</button>
-      <button id="btnPause">Pause</button>
-    </div>
-  </aside>
-  <main>
-    <div class="stats">
-      <div class="card"><div class="k">Total Energy</div><div class="v" id="stE">0.000</div></div>
-      <div class="card"><div class="k">Kinetic / Potential</div><div class="v" id="stKP">0.00 / 0.00</div></div>
-      <div class="card"><div class="k">Dominant Mode</div><div class="v" id="stDom">k = 1</div></div>
-      <div class="card"><div class="k">Sim Time (s)</div><div class="v" id="stT">0.00</div></div>
-    </div>
-    <canvas id="waveCanvas" width="920" height="340"></canvas>
-    <canvas id="specCanvas" width="920" height="220"></canvas>
-  </main>
+  <div class="bench">
+    <aside class="controls" aria-label="String and tuning controls">
+      <header class="bench-head">
+        <p class="bench-tag">Luthier Bench · Normal Modes</p>
+        <h1>Coupled Oscillators</h1>
+        <p class="sub">Pluck any mass along the tensioned string or excite a pure standing harmonic to inspect its modal spectrum.</p>
+      </header>
+
+      <div class="field">
+        <label for="nSlider"><span>Masses N</span><span id="nVal" class="tabular">14</span></label>
+        <input id="nSlider" type="range" min="4" max="24" value="14" aria-label="Number of coupled masses N" />
+      </div>
+
+      <div class="field">
+        <label for="kSlider"><span>Spring stiffness k</span><span id="kVal" class="tabular">28</span></label>
+        <input id="kSlider" type="range" min="5" max="80" value="28" aria-label="Spring stiffness k" />
+      </div>
+
+      <div class="field">
+        <label for="dSlider"><span>Damping γ</span><span id="dVal" class="tabular">0.00</span></label>
+        <input id="dSlider" type="range" min="0" max="1.5" step="0.02" value="0" aria-label="Damping coefficient gamma" />
+      </div>
+
+      <div class="field">
+        <label for="bcSelect">Boundary condition</label>
+        <select id="bcSelect" aria-label="Select string boundary condition">
+          <option value="fixed">Fixed–Fixed Walls (Bridge &amp; Nut)</option>
+          <option value="free">Free–Free Ends</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="mSlider"><span>Pure mode k</span><span id="mVal" class="tabular">1</span></label>
+        <input id="mSlider" type="range" min="1" max="14" value="1" aria-label="Select standing mode number k" />
+        <div class="mode-strip" id="modeStrip" role="group" aria-label="Quick mode number selector">
+          <button type="button" class="mode-btn is-active" data-mode="1" aria-label="Excite mode 1">1</button>
+          <button type="button" class="mode-btn" data-mode="2" aria-label="Excite mode 2">2</button>
+          <button type="button" class="mode-btn" data-mode="3" aria-label="Excite mode 3">3</button>
+          <button type="button" class="mode-btn" data-mode="4" aria-label="Excite mode 4">4</button>
+          <button type="button" class="mode-btn" data-mode="5" aria-label="Excite mode 5">5</button>
+          <button type="button" class="mode-btn" data-mode="6" aria-label="Excite mode 6">6</button>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button class="primary" id="btnMode" type="button" aria-label="Excite selected normal mode">Excite Mode</button>
+        <button id="btnPluck" type="button" aria-label="Pluck the center mass">Center Pluck</button>
+        <button id="btnBeat" type="button" aria-label="Excite mode 1 plus mode 2 beat">Mode 1 + 2 Beat</button>
+        <button id="btnPause" type="button" aria-label="Pause or resume simulation">Pause</button>
+      </div>
+    </aside>
+
+    <main class="stage" aria-label="String wave and modal spectrum displays">
+      <dl class="stats" aria-live="polite">
+        <div class="stat-cell">
+          <dt>Total energy</dt>
+          <dd id="stE">0.000</dd>
+        </div>
+        <div class="stat-cell">
+          <dt>Kinetic / potential</dt>
+          <dd id="stKP">0.00 / 0.00</dd>
+        </div>
+        <div class="stat-cell">
+          <dt>Dominant mode</dt>
+          <dd id="stDom" class="brass">k = 1</dd>
+        </div>
+        <div class="stat-cell">
+          <dt>Sim time (s)</dt>
+          <dd id="stT">0.00</dd>
+        </div>
+      </dl>
+
+      <section class="plate" aria-label="String displacement profile">
+        <div class="plate-head">
+          <h2>String displacement</h2>
+          <span>Click any bead along the string to pluck</span>
+        </div>
+        <canvas id="waveCanvas" width="920" height="340" role="img" aria-label="Coupled oscillator string displacement waveform. Click a mass to pluck it."></canvas>
+      </section>
+
+      <section class="plate" aria-label="Modal energy spectrum">
+        <div class="plate-head">
+          <h2>Harmonic modal spectrum</h2>
+          <span>Dominant harmonic highlighted in brass gold</span>
+        </div>
+        <canvas id="specCanvas" width="920" height="220" role="img" aria-label="Bar chart of energy distributed across normal modes 1 through N."></canvas>
+      </section>
+    </main>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

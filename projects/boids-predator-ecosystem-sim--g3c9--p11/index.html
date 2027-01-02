@@ -1,52 +1,57 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Boids Predator Ecosystem Simulator</title>
-<style>
-  body { margin:0; background:#020617; color:#e2e8f0; font-family:system-ui,sans-serif; display:flex; flex-direction:column; height:100vh; }
-  header { padding:8px 14px; background:#0f172a; border-bottom:1px solid #1e293b; display:flex; gap:14px; align-items:center; font-size:13px; }
-  canvas { flex:1; display:block; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pelagic Boids &amp; Predator Ecosystem Sim</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <strong>Spatial-Hash Boids &amp; Predator Ecosystem</strong>
-  <span id="stats">Prey: 110 | Predators: 4</span>
-  <button id="resetBtn">Reset</button>
-</header>
-<canvas id="cv"></canvas>
-<script src="src/boids_engine.js"></script>
-<script>
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-let eco;
-function init() {
-  cv.width = window.innerWidth; cv.height = window.innerHeight - 44;
-  eco = new BoidsEngine.Ecosystem(cv.width, cv.height, 110, 4, 42);
-}
-function loop() {
-  eco.step();
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.25)';
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  for (const b of eco.prey) {
-    const ang = Math.atan2(b.vy, b.vx);
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(ang);
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-5, -3.5); ctx.lineTo(-5, 3.5); ctx.closePath(); ctx.fill();
-    ctx.restore();
-  }
-  for (const p of eco.predators) {
-    const ang = Math.atan2(p.vy, p.vx);
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang);
-    ctx.fillStyle = '#f43f5e';
-    ctx.beginPath(); ctx.moveTo(11, 0); ctx.lineTo(-7, -5); ctx.lineTo(-7, 5); ctx.closePath(); ctx.fill();
-    ctx.restore();
-  }
-  document.getElementById('stats').textContent = `Step: ${eco.stepCount} | Prey: ${eco.prey.length} | Predators: ${eco.predators.length}`;
-  requestAnimationFrame(loop);
-}
-document.getElementById('resetBtn').onclick = init;
-init(); loop();
-</script>
+  <header class="reef-head">
+    <div class="reef-inner">
+      <div>
+        <span class="reef-kicker">TOROIDAL SPATIAL-HASH FLOCKING</span>
+        <h1>Pelagic Boids &amp; Predator Ecosystem</h1>
+      </div>
+      <div class="tick-pill" id="tick-pill" aria-live="polite">Step 0 · Paused</div>
+    </div>
+  </header>
+
+  <main class="reef-layout">
+    <section class="tank-card" aria-label="Boids ecosystem viewport">
+      <canvas id="eco-canvas" width="760" height="480" aria-label="Prey school and predator simulation"></canvas>
+    </section>
+
+    <aside class="eco-dock" aria-label="Ecosystem controls">
+      <div class="dock-box">
+        <h2>Simulation</h2>
+        <div class="btn-row">
+          <button type="button" id="btn-play" class="btn-pri">Play</button>
+          <button type="button" id="btn-step" class="btn-sec">Step +10</button>
+        </div>
+        <div class="slider-f">
+          <label for="prey-sl">Prey School: <strong id="prey-v">80</strong></label>
+          <input type="range" id="prey-sl" min="20" max="160" step="10" value="80">
+        </div>
+        <div class="slider-f">
+          <label for="pred-sl">Predators: <strong id="pred-v">4</strong></label>
+          <input type="range" id="pred-sl" min="1" max="12" step="1" value="4">
+        </div>
+        <button type="button" id="btn-reset" class="btn-ghost">Reseed Ecosystem</button>
+      </div>
+
+      <div class="dock-box">
+        <h2>Ecology Telemetry</h2>
+        <dl class="eco-stats">
+          <div><dt>Flock Polarization</dt><dd id="m-polar">0.00</dd></div>
+          <div><dt>Avg Predator Energy</dt><dd id="m-energy">100.0</dd></div>
+          <div><dt>Spatial Hash Cells</dt><dd id="m-cells">0</dd></div>
+        </dl>
+      </div>
+    </aside>
+  </main>
+
+  <script src="src/boids_engine.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

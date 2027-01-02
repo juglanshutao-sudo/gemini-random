@@ -1,30 +1,363 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Pixel-Art Contour SVG Vectorizer</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
-  #out svg { border: 1px solid #334155; border-radius: 10px; background: #020617; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel-Art Contour SVG Vectorizer</title>
+  <style>
+    :root {
+      --bg: #e7e9ec;
+      --bench: #ffffff;
+      --line: #9aa3b2;
+      --ink: #18181b;
+      --muted: #52525b;
+      --teal: #0f766e;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+    .foundry {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 24px 18px 44px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    h1 { margin: 0; font-size: clamp(1.35rem, 2.4vw, 1.9rem); font-weight: 700; letter-spacing: -0.02em; }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .stats strong { color: var(--ink); }
+
+    .toolbar {
+      background: var(--bench);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .swatch {
+      width: 38px;
+      height: 38px;
+      border-radius: 4px;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+    .swatch[aria-pressed="true"] { border-color: var(--ink); transform: scale(1.08); }
+    .btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 7px 12px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn-primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+    .btn-primary:hover { background: #0d5e57; }
+
+    .split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .pane {
+      background: var(--bench);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .pane h2 {
+      margin: 0;
+      width: 100%;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .pixel-grid {
+      touch-action: none;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      width: min(100%, 360px);
+      aspect-ratio: 8 / 7;
+      border: 1px solid var(--ink);
+      background-image: linear-gradient(45deg, #f3f4f6 25%, transparent 25%),
+                        linear-gradient(-45deg, #f3f4f6 25%, transparent 25%),
+                        linear-gradient(45deg, transparent 75%, #f3f4f6 75%),
+                        linear-gradient(-45deg, transparent 75%, #f3f4f6 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+    .px {
+      border: 1px solid rgba(24, 24, 27, 0.08);
+      padding: 0;
+      cursor: pointer;
+    }
+    #out {
+      width: 100%;
+      display: grid;
+      place-items: center;
+      min-height: 280px;
+    }
+    #out svg {
+      max-width: 100%;
+      height: auto;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+    }
+    @media (max-width: 820px) {
+      .split { grid-template-columns: 1fr; }
+      .foundry { padding: 14px 10px 32px; }
+    }
+  </style>
 </head>
 <body>
-  <h1>Pixel-Art Exact Contour SVG Vectorizer</h1>
-  <div id="out"></div>
-<script type="module">
-  import { pixelGridToSvg } from "./src/pixel_vectorizer.js";
-  const R = "#ef4444", W = "#f8fafc", B = null;
-  const heart = [
-    [B,R,R,B,B,R,R,B],
-    [R,R,W,R,R,R,R,R],
-    [R,W,R,R,R,R,R,R],
-    [R,R,R,R,R,R,R,R],
-    [B,R,R,R,R,R,R,B],
-    [B,B,R,R,R,R,B,B],
-    [B,B,B,R,R,B,B,B],
-  ];
-  document.getElementById("out").innerHTML = pixelGridToSvg(heart, { scale: 40, bg: "#020617" });
-</script>
+  <main class="foundry">
+    <header>
+      <h1>Pixel-Art Exact Contour SVG Vectorizer</h1>
+      <div class="stats" role="status" aria-live="polite">
+        <span>Colors <strong id="mColors">0</strong></span>
+        <span>Contours <strong id="mLoops">0</strong></span>
+        <span>Simplified Vertices <strong id="mVerts">0</strong></span>
+      </div>
+    </header>
+
+    <section class="toolbar" aria-label="Sprite presets and palette">
+      <div class="group" id="presetGroup"></div>
+      <div class="group" id="paletteGroup" aria-label="Paint colors"></div>
+      <div class="group">
+        <button type="button" class="btn" id="btnClear">Clear</button>
+        <button type="button" class="btn btn-primary" id="btnExport">Download SVG</button>
+      </div>
+    </section>
+
+    <section class="split">
+      <div class="pane">
+        <h2>Editable 8×7 Pixel Grid (Click or Drag to Paint)</h2>
+        <div class="pixel-grid" id="pixelGrid" role="group" aria-label="Editable pixel sprite"></div>
+      </div>
+      <div class="pane">
+        <h2>Exact Collinear-Simplified SVG Output</h2>
+        <div id="out"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { pixelGridToSvg, traceColorContours, simplifyCollinear } from "./src/pixel_vectorizer.js";
+
+    const R = "#dc2626", W = "#f8fafc", G = "#16a34a", Y = "#eab308", B = "#2563eb", K = "#18181b", _ = null;
+    const SWATCHES = [
+      { name: "Crimson", color: R },
+      { name: "Cobalt", color: B },
+      { name: "Emerald", color: G },
+      { name: "Gold", color: Y },
+      { name: "Ink", color: K },
+      { name: "White", color: W },
+      { name: "Erase", color: _ }
+    ];
+    const PRESETS = [
+      {
+        name: "Heart",
+        grid: [
+          [_,R,R,_,_,R,R,_],
+          [R,R,W,R,R,R,R,R],
+          [R,W,R,R,R,R,R,R],
+          [R,R,R,R,R,R,R,R],
+          [_,R,R,R,R,R,R,_],
+          [_,_,R,R,R,R,_,_],
+          [_,_,_,R,R,_,_,_]
+        ]
+      },
+      {
+        name: "Invader",
+        grid: [
+          [_,_,G,_,_,G,_,_],
+          [_,_,_,G,G,_,_,_],
+          [_,_,G,G,G,G,_,_],
+          [_,G,W,G,G,W,G,_],
+          [G,G,G,G,G,G,G,G],
+          [G,_,G,G,G,G,_,G],
+          [_,_,G,_,_,G,_,_]
+        ]
+      },
+      {
+        name: "Potion",
+        grid: [
+          [_,_,_,Y,Y,_,_,_],
+          [_,_,_,W,W,_,_,_],
+          [_,_,W,B,B,W,_,_],
+          [_,W,B,W,B,B,W,_],
+          [_,W,B,B,B,B,W,_],
+          [_,_,W,B,B,W,_,_],
+          [_,_,_,W,W,_,_,_]
+        ]
+      }
+    ];
+
+    let activeColor = R;
+    let grid = PRESETS[0].grid.map(r => [...r]);
+    let painting = false;
+    let lastSvg = "";
+
+    const pixelGrid = document.getElementById("pixelGrid");
+    const out = document.getElementById("out");
+
+    const pxEls = [];
+    function buildGrid() {
+      pixelGrid.innerHTML = "";
+      pxEls.length = 0;
+      for (let r = 0; r < grid.length; r++) {
+        const rowEls = [];
+        for (let c = 0; c < grid[0].length; c++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "px";
+          btn.dataset.r = String(r);
+          btn.dataset.c = String(c);
+          btn.addEventListener("click", () => {
+            grid[r][c] = activeColor;
+            render();
+          });
+          pixelGrid.appendChild(btn);
+          rowEls.push(btn);
+        }
+        pxEls.push(rowEls);
+      }
+    }
+
+    function paintFromEvent(e) {
+      const rect = pixelGrid.getBoundingClientRect();
+      const c = Math.floor(((e.clientX - rect.left) / rect.width) * grid[0].length);
+      const r = Math.floor(((e.clientY - rect.top) / rect.height) * grid.length);
+      if (r >= 0 && r < grid.length && c >= 0 && c < grid[0].length && grid[r][c] !== activeColor) {
+        grid[r][c] = activeColor;
+        render();
+      }
+    }
+
+    pixelGrid.addEventListener("pointerdown", e => {
+      painting = true;
+      if (pixelGrid.setPointerCapture) pixelGrid.setPointerCapture(e.pointerId);
+      paintFromEvent(e);
+    });
+    pixelGrid.addEventListener("pointermove", e => {
+      if (painting) paintFromEvent(e);
+    });
+    pixelGrid.addEventListener("pointerup", () => { painting = false; });
+    pixelGrid.addEventListener("pointercancel", () => { painting = false; });
+    window.addEventListener("pointerup", () => { painting = false; });
+
+    function render() {
+      if (!pxEls.length) buildGrid();
+      for (let r = 0; r < grid.length; r++) {
+        for (let c = 0; c < grid[0].length; c++) {
+          const btn = pxEls[r][c];
+          const col = grid[r][c];
+          btn.style.background = col || "transparent";
+          btn.setAttribute("aria-label", `Pixel ${r+1},${c+1}: ${col ? col : "empty"}`);
+        }
+      }
+      lastSvg = pixelGridToSvg(grid, { scale: 42, bg: "#f8fafc" });
+      out.innerHTML = lastSvg;
+
+      const colors = new Set(grid.flat().filter(Boolean));
+      let loops = 0, verts = 0;
+      for (const col of colors) {
+        const cs = traceColorContours(grid, col);
+        loops += cs.length;
+        for (const poly of cs) verts += simplifyCollinear(poly).length;
+      }
+      document.getElementById("mColors").textContent = String(colors.size);
+      document.getElementById("mLoops").textContent = String(loops);
+      document.getElementById("mVerts").textContent = String(verts);
+    }
+
+    const presetGroup = document.getElementById("presetGroup");
+    PRESETS.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.textContent = p.name;
+      btn.addEventListener("click", () => {
+        for (const b of presetGroup.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        grid = p.grid.map(r => [...r]);
+        render();
+      });
+      presetGroup.appendChild(btn);
+    });
+
+    const palGroup = document.getElementById("paletteGroup");
+    SWATCHES.forEach((sw, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "swatch";
+      btn.title = sw.name;
+      btn.setAttribute("aria-label", sw.name);
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.style.background = sw.color || "repeating-linear-gradient(45deg,#fff,#fff 4px,#cbd5e1 4px,#cbd5e1 8px)";
+      btn.addEventListener("click", () => {
+        activeColor = sw.color;
+        for (const b of palGroup.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+      });
+      palGroup.appendChild(btn);
+    });
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+      grid = Array.from({ length: 7 }, () => Array(8).fill(null));
+      for (const b of presetGroup.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+      render();
+    });
+    document.getElementById("btnExport").addEventListener("click", () => {
+      const blob = new Blob([lastSvg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "pixel-contour-vector.svg"; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
+  </script>
 </body>
 </html>

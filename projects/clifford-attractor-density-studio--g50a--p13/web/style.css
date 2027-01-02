@@ -1,1 +1,316 @@
-body{margin:0;background:#090b10;color:#e6edf3;font-family:system-ui,sans-serif;display:flex;justify-content:center;padding:24px}canvas{width:512px;height:512px;border-radius:8px;border:1px solid #30363d;display:block}
+:root {
+  --washi: #F5F1E8;
+  --washi-card: #FAF7F1;
+  --washi-plate: #F2EDE2;
+  --border: #D4CBB9;
+  --border-ink: #A89F8D;
+  --sumi: #1A1D24;
+  --sumi-muted: #4E535D;
+  --indigo: #1E3A5F;
+  --indigo-soft: #2D5382;
+  --vermilion: #C84B31;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  overflow-x: clip;
+  background-color: var(--washi);
+  color: var(--sumi);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+}
+
+.gallery {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: clamp(20px, 5vw, 56px) clamp(14px, 4vw, 32px);
+}
+
+.folio {
+  width: 100%;
+  max-width: 720px;
+  background-color: var(--washi-card);
+  border: 1px solid var(--border);
+  padding: clamp(22px, 4vw, 44px);
+  box-shadow: 0 18px 42px rgba(26, 29, 36, 0.06);
+}
+
+.folio-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.title-block {
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--indigo);
+}
+
+h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(1.45rem, 3vw, 2.05rem);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--sumi);
+}
+
+.equation {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--sumi-muted);
+}
+
+.seal {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border: 2px solid var(--vermilion);
+  border-radius: 3px;
+  color: var(--vermilion);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  transform: rotate(-3deg);
+  background-color: rgba(200, 75, 49, 0.05);
+}
+
+.plate-mat {
+  margin: 26px 0 22px;
+  background-color: var(--washi-plate);
+  border: 1px solid var(--border);
+  padding: clamp(14px, 3vw, 26px);
+}
+
+.plate-frame {
+  border: 1px solid var(--border-ink);
+  background-color: var(--washi);
+  padding: 6px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  max-width: 512px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  margin: 0 auto;
+  background-color: var(--washi);
+}
+
+.plate-caption {
+  margin-top: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.8rem;
+  color: var(--sumi-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.plate-caption strong {
+  color: var(--sumi);
+  font-weight: 600;
+}
+
+.params {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--indigo);
+}
+
+.folio-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.foot-note {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--sumi-muted);
+}
+
+.print-btn {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background-color: var(--indigo);
+  color: var(--washi-card);
+  border: 1px solid var(--indigo);
+  border-radius: 2px;
+  padding: 8px 16px;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.print-btn:hover {
+  background-color: var(--indigo-soft);
+  border-color: var(--indigo-soft);
+}
+
+.print-btn:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .folio {
+    max-width: 620px;
+  }
+}
+
+@media (max-width: 480px) {
+  .folio-head {
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .seal {
+    transform: none;
+  }
+
+  .plate-caption {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .folio-foot {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .print-btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .print-btn {
+    transition: none;
+  }
+
+  .seal {
+    transform: none;
+  }
+}
+.plate-controls {
+  display: grid;
+  gap: 14px;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--border);
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preset-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.preset-btn:hover {
+  border-color: var(--indigo);
+}
+
+.preset-btn.is-active {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: var(--paper);
+}
+
+.preset-btn:focus-visible,
+.param-field input:focus-visible {
+  outline: 2px solid var(--vermilion);
+  outline-offset: 2px;
+}
+
+.slider-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.param-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.param-field span {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.param-field output {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.param-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--indigo);
+}
+
+@media (max-width: 720px) {
+  .slider-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

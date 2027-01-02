@@ -1,27 +1,69 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Bezier & Spring Motion Lab</title>
-<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px;gap:12px}canvas{background:#020617;border:1px solid #334155;border-radius:10px}</style>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cubic Bézier &amp; RK4 Spring Motion Lab</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h2>CSS Cubic-Bezier & RK4 Spring Motion Lab</h2>
-<div>Stiffness: <input id="k" type="range" min="50" max="400" value="180"> Damping: <input id="c" type="range" min="4" max="45" value="14"> <span id="info"></span></div>
-<canvas id="cv" width="560" height="320"></canvas>
-<script src="src/motion_curves.js"></script>
-<script>
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-function draw(){
-  const k=Number(document.getElementById('k').value),c=Number(document.getElementById('c').value);
-  const sp=simulateSpring({stiffness:k,damping:c});
-  const bz=cubicBezier(0.22,1,0.36,1);
-  ctx.clearRect(0,0,560,320);
-  ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(40,80);ctx.lineTo(520,80);ctx.stroke();
-  ctx.strokeStyle='#38bdf8';ctx.lineWidth=2.2;ctx.beginPath();
-  sp.points.forEach((p,i)=>{const px=40+(p.t/sp.settleTime)*480,py=260-p.x*180;i?ctx.lineTo(px,py):ctx.moveTo(px,py);});ctx.stroke();
-  ctx.strokeStyle='#a855f7';ctx.setLineDash([5,4]);ctx.beginPath();
-  for(let i=0;i<=100;i++){const u=i/100,px=40+u*480,py=260-bz(u)*180;i?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.stroke();ctx.setLineDash([]);
-  document.getElementById('info').textContent=`Overshoot: ${sp.overshootPct.toFixed(1)}% | Settle: ${sp.settleTime.toFixed(2)}s | zeta=${sp.dampingRatio.toFixed(2)}`;
-}
-document.getElementById('k').oninput=draw;document.getElementById('c').oninput=draw;draw();
-</script>
-</body></html>
+  <header class="swiss-head">
+    <div class="swiss-inner">
+      <div>
+        <span class="swiss-kicker">INTERACTION PHYSICS &amp; EASING CURVES</span>
+        <h1>Bézier Easing &amp; RK4 Spring Lab</h1>
+      </div>
+      <div class="css-pill" id="css-pill" aria-live="polite">cubic-bezier(0.25, 0.80, 0.25, 1.00)</div>
+    </div>
+  </header>
+
+  <main class="lab-grid">
+    <section class="plot-card" aria-label="Motion curve graph and preview track">
+      <canvas id="curve-canvas" width="600" height="380" aria-label="Cubic Bezier and RK4 spring response curve"></canvas>
+      <div class="track-wrap">
+        <div class="track-row">
+          <span class="trk-lbl lbl-bez">Bézier</span>
+          <div class="trk-rail"><div class="trk-dot dot-bez" id="dot-bez"></div></div>
+        </div>
+        <div class="track-row">
+          <span class="trk-lbl lbl-spr">Spring</span>
+          <div class="trk-rail"><div class="trk-dot dot-spr" id="dot-spr"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="ctrl-card" aria-label="Curve and spring parameters">
+      <h2>Spring Physics (RK4)</h2>
+      <div class="slider-row">
+        <label for="stiff-sl">Stiffness k: <strong id="stiff-v">180</strong></label>
+        <input type="range" id="stiff-sl" min="40" max="500" step="10" value="180">
+      </div>
+      <div class="slider-row">
+        <label for="damp-sl">Damping c: <strong id="damp-v">16</strong></label>
+        <input type="range" id="damp-sl" min="4" max="50" step="1" value="16">
+      </div>
+      <div class="slider-row">
+        <label for="mass-sl">Mass m: <strong id="mass-v">1.0</strong></label>
+        <input type="range" id="mass-sl" min="0.4" max="3.0" step="0.1" value="1.0">
+      </div>
+
+      <div class="preset-btns">
+        <button type="button" class="p-btn" data-p="0.25,0.8,0.25,1" data-s="180,16,1">Snappy UI</button>
+        <button type="button" class="p-btn" data-p="0.68,-0.55,0.27,1.55" data-s="260,10,1">Bouncy</button>
+        <button type="button" class="p-btn" data-p="0.42,0,0.58,1" data-s="120,24,1">Critically Damped</button>
+      </div>
+
+      <button type="button" id="btn-replay" class="btn-play">Replay Motion Comparison</button>
+
+      <dl class="phys-stats">
+        <div><dt>Damping Ratio ζ</dt><dd id="m-zeta">0.60</dd></div>
+        <div><dt>Overshoot</dt><dd id="m-over">9.5%</dd></div>
+        <div><dt>Settle Time</dt><dd id="m-settle">1.12 s</dd></div>
+      </dl>
+    </aside>
+  </main>
+
+  <script src="src/motion_curves.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

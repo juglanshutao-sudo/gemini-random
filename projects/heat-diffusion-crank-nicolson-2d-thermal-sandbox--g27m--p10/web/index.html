@@ -1,27 +1,104 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <title>2D Heat Diffusion: FTCS vs ADI Crank-Nicolson Sandbox</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FLIR 2D Heat Diffusion Thermal Bench</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <h1>2D Transient Heat Diffusion Sandbox</h1>
-    <p>Compare Explicit FTCS (CFL &le; 0.25) vs Unconditionally Stable ADI Crank-Nicolson</p>
-  </header>
-  <main>
-    <div class="controls">
-      <label>Solver:
-        <select id="solver"><option value="adi">ADI Crank-Nicolson</option><option value="ftcs">Explicit FTCS</option></select>
-      </label>
-      <label>Time Step dt: <input id="dt" type="range" min="0.05" max="0.80" step="0.05" value="0.35" /><span id="dtVal">0.35</span></label>
-      <label>Diffusivity &alpha;: <input id="alpha" type="range" min="0.2" max="1.5" step="0.1" value="1.0" /><span id="alphaVal">1.0</span></label>
-      <button id="resetBtn">Reset Hot Spot</button>
-      <span id="cflBadge">r = 0.35</span>
+  <header class="bench-header">
+    <div class="brand">
+      <svg class="brand-icon" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="18" rx="3" fill="none" stroke="#9BA6B6" stroke-width="1.4"/>
+        <circle cx="12" cy="12" r="5" fill="#F97316"/>
+        <circle cx="12" cy="12" r="2.2" fill="#FDE047"/>
+      </svg>
+      <div>
+        <h1>2D Thermal Diffusion Bench</h1>
+        <p class="subtitle">Explicit FTCS (CFL &le; 0.25) vs. Unconditionally Stable ADI Crank-Nicolson</p>
+      </div>
     </div>
-    <canvas id="heatCanvas" width="480" height="480"></canvas>
+    <span id="cflBadge" class="cfl-badge" role="status" aria-live="polite">r = 0.35 (Stable)</span>
+  </header>
+
+  <main class="bench-layout">
+    <aside class="controls-panel" aria-label="Thermal camera controls">
+      <section class="group">
+        <h2 class="group-title">Numerical Solver</h2>
+        <div class="field">
+          <label for="solver">Integration Scheme</label>
+          <select id="solver" aria-label="Thermal solver scheme">
+            <option value="adi">ADI Crank-Nicolson</option>
+            <option value="ftcs">Explicit FTCS</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="dt">Time Step <span class="mono">dt</span></label>
+            <output id="dtVal" class="mono readout" for="dt">0.35</output>
+          </div>
+          <input id="dt" type="range" min="0.05" max="0.80" step="0.05" value="0.35" aria-label="Time step dt">
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label for="alpha">Diffusivity <span class="mono">&alpha;</span></label>
+            <output id="alphaVal" class="mono readout" for="alpha">1.0</output>
+          </div>
+          <input id="alpha" type="range" min="0.2" max="1.5" step="0.1" value="1.0" aria-label="Thermal diffusivity alpha">
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Thermal Probe</h2>
+        <div class="probe-row" role="group" aria-label="Brush probe mode">
+          <button id="modeHot" type="button" class="probe-btn is-active" data-mode="hot" aria-pressed="true">Heat Source (100&deg;)</button>
+          <button id="modeCold" type="button" class="probe-btn" data-mode="cold" aria-pressed="false">Heat Sink (0&deg;)</button>
+        </div>
+        <div class="btn-row">
+          <button id="toggleRun" type="button">Pause</button>
+          <button id="resetBtn" type="button" class="btn-primary">Reset Hot Spot</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2 class="group-title">Telemetry Strip</h2>
+        <dl class="telemetry-grid">
+          <div class="t-cell">
+            <dt>Max T</dt>
+            <dd id="tMax" class="mono">100.0&deg;</dd>
+          </div>
+          <div class="t-cell">
+            <dt>Mean T</dt>
+            <dd id="tMean" class="mono">—</dd>
+          </div>
+          <div class="t-cell">
+            <dt>Probe T</dt>
+            <dd id="tProbe" class="mono">—</dd>
+          </div>
+          <div class="t-cell">
+            <dt>Step</dt>
+            <dd id="tStep" class="mono">0</dd>
+          </div>
+        </dl>
+      </section>
+    </aside>
+
+    <section class="sensor-stage" aria-label="Infrared thermal viewport">
+      <div class="sensor-frame">
+        <canvas id="heatCanvas" width="480" height="480" aria-label="Interactive 2D thermal field. Drag to paint heat source or sink."></canvas>
+        <div class="colorbar" aria-hidden="true">
+          <span class="cb-label">100&deg;</span>
+          <div class="cb-ramp"></div>
+          <span class="cb-label">0&deg;</span>
+        </div>
+      </div>
+      <p class="sensor-hint">Click or drag on the 48&times;48 sensor array to inject thermal flux. Boundaries held at Dirichlet 0&deg;.</p>
+    </section>
   </main>
+
   <script src="app.js"></script>
 </body>
 </html>

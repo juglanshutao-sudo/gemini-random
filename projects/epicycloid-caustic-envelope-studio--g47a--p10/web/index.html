@@ -2,24 +2,80 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Epicycloid &amp; Caustic Envelope Studio</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Epicycloid &amp; Optical Caustic Envelope Studio</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header><h1>Epicycloid &amp; Optical Caustic Envelope Studio</h1><span>Batch 47 · P10</span></header>
-  <main>
-    <div class="panel">
-      <div class="ctrl"><label>Cusps k = R/r <span id="kVal">2</span></label><input id="kSlider" type="range" min="1" max="8" step="1" value="2" /></div>
-      <div class="ctrl"><label>Caustic Rays <span id="rayVal">120</span></label><input id="raySlider" type="range" min="24" max="240" step="12" value="120" /></div>
-      <div class="ctrl"><label>Ray Multiplier m <span id="mVal">3.0</span></label><input id="mSlider" type="range" min="2" max="9" step="0.5" value="3" /></div>
-      <button id="toggleAnim">Pause Rolling</button>
-      <button class="secondary" id="presetNephroid">Nephroid (k=2)</button>
-      <button class="secondary" id="presetCardioid">Cardioid (k=1)</button>
-      <div class="stats" id="stats"></div>
+  <header class="bench-header">
+    <div class="bench-title-group">
+      <h1>Epicycloid &amp; Optical Caustic Envelope Studio</h1>
+      <p class="bench-subtitle">Rolling-circle kinematics coupled with reflective cup caustic chords</p>
     </div>
-    <div class="panel"><canvas id="cv"></canvas></div>
+    <div class="bench-badge" aria-live="polite" id="ratioBadge">k = 2 &middot; Nephroid</div>
+  </header>
+
+  <main class="bench-layout">
+    <aside class="control-rail" aria-label="Optical bench controls">
+      <section class="rail-section">
+        <h2 class="section-heading">Geometry &amp; Rays</h2>
+
+        <div class="ctrl">
+          <div class="ctrl-row">
+            <label for="kSlider">Cusps k = R/r</label>
+            <output id="kVal" for="kSlider" class="mono-val">2</output>
+          </div>
+          <input id="kSlider" type="range" min="1" max="8" step="1" value="2" />
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-row">
+            <label for="raySlider">Caustic rays</label>
+            <output id="rayVal" for="raySlider" class="mono-val">120</output>
+          </div>
+          <input id="raySlider" type="range" min="24" max="240" step="12" value="120" />
+        </div>
+
+        <div class="ctrl">
+          <div class="ctrl-row">
+            <label for="mSlider">Ray multiplier m</label>
+            <output id="mVal" for="mSlider" class="mono-val">3.0</output>
+          </div>
+          <input id="mSlider" type="range" min="2" max="9" step="0.5" value="3" />
+        </div>
+      </section>
+
+      <section class="rail-section">
+        <h2 class="section-heading">Presets &amp; Transport</h2>
+        <div class="btn-grid">
+          <button type="button" id="toggleAnim" class="btn-primary" aria-pressed="false">Pause Rolling</button>
+          <button type="button" id="exportPng" class="btn-secondary">Export PNG</button>
+        </div>
+        <div class="preset-row" role="group" aria-label="Envelope presets">
+          <button type="button" class="btn-preset" id="presetCardioid">Cardioid (k=1)</button>
+          <button type="button" class="btn-preset" id="presetNephroid">Nephroid (k=2)</button>
+          <button type="button" class="btn-preset" id="presetRanunculoid">Ranunculoid (k=3)</button>
+        </div>
+      </section>
+
+      <section class="rail-section telemetry-well" aria-label="Focal telemetry">
+        <h2 class="section-heading">Focal Telemetry</h2>
+        <div class="stats" id="stats" aria-live="polite"></div>
+      </section>
+    </aside>
+
+    <section class="stage-panel" aria-label="Optical caustic canvas">
+      <div class="canvas-frame">
+        <canvas id="cv" aria-label="Interactive epicycloid and reflective caustic envelope diagram"></canvas>
+      </div>
+      <div class="stage-legend">
+        <span><i class="swatch swatch-ray" aria-hidden="true"></i>Caustic chords</span>
+        <span><i class="swatch swatch-curve" aria-hidden="true"></i>Epicycloid envelope</span>
+        <span><i class="swatch swatch-lens" aria-hidden="true"></i>Rolling circle &amp; stylus</span>
+      </div>
+    </section>
   </main>
+
   <script src="app.js"></script>
 </body>
 </html>

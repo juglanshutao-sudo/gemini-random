@@ -1,25 +1,121 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>Hilbert, Peano &amp; Morton Space-Filling Curve Loom</title></head>
-<body style="background:#0f172a;color:#e2e8f0;font-family:system-ui;text-align:center;padding:24px;">
-  <h2>Hilbert, Peano &amp; Morton Space-Filling Curve Loom</h2>
-  <div style="margin-bottom:12px;">
-    <select id="kind"><option value="hilbert">Hilbert (2^k)</option><option value="peano">Peano (3^k)</option><option value="morton">Morton / Z-Order (2^k)</option></select>
-    <label style="margin-left:10px;">Order: <input id="ord" type="range" min="1" max="5" value="3" /></label>
-    <span id="info" style="margin-left:10px;"></span>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hilbert · Peano · Morton — Swiss Cartographic Curve Monograph</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="monograph-shell">
+    <header class="monograph-header">
+      <div class="masthead">
+        <span class="plate-no">PLATE 12 · SPACE-FILLING BIJECTIONS</span>
+        <h1>Hilbert, Peano &amp; Morton Curve Loom</h1>
+      </div>
+      <div class="header-tools">
+        <button id="traceBtn" type="button" class="btn btn-outline" aria-pressed="false" aria-label="Animate path trace along the curve">Trace Path</button>
+        <button id="exportSvgBtn" type="button" class="btn btn-ink" aria-label="Export current curve plate as SVG">Export SVG</button>
+      </div>
+    </header>
+
+    <main class="monograph-grid">
+      <section class="plate-frame" aria-label="Space-filling curve plate">
+        <div class="plate-bar">
+          <span class="plate-title" id="plateTitle">Hilbert Curve · Order 3</span>
+          <span class="plate-scale" id="info" role="status" aria-live="polite">Grid 8×8 | Mean L1 Jump = 1.000</span>
+        </div>
+
+        <div id="out" class="svg-stage" aria-label="Vector rendering of the selected space-filling curve"></div>
+
+        <div class="plate-legend">
+          <span class="legend-item"><i class="lg-line lg-blue"></i>Continuous path (L1 = 1)</span>
+          <span class="legend-item"><i class="lg-line lg-red"></i>Locality jump (L1 &gt; 1)</span>
+          <span class="legend-item"><i class="lg-dot lg-start"></i>d = 0 origin</span>
+          <span class="legend-item"><i class="lg-dot lg-end"></i>d = n²−1 terminus</span>
+        </div>
+      </section>
+
+      <aside class="spec-column" aria-label="Curve parameters and locality telemetry">
+        <section class="spec-block">
+          <h2>Curve Specification</h2>
+          <div class="control-stack">
+            <div class="field">
+              <label for="kind">Bijection Family</label>
+              <select id="kind" aria-label="Select space-filling curve family">
+                <option value="hilbert">Hilbert (2^k)</option>
+                <option value="peano">Peano (3^k)</option>
+                <option value="morton">Morton / Z-Order (2^k)</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <div class="field-top">
+                <label for="ord">Recursion Order k</label>
+                <span class="mono-val" id="ordVal">3</span>
+              </div>
+              <input id="ord" type="range" min="1" max="5" step="1" value="3" aria-label="Recursion order">
+              <p class="field-hint" id="ordHint">Peano is capped at k = 3 (27×27, 729 vertices) for legibility.</p>
+            </div>
+
+            <div class="toggle-list">
+              <label class="toggle-row" for="toggleJumps">
+                <input id="toggleJumps" type="checkbox" checked>
+                <span>Highlight locality jumps (L1 &gt; 1)</span>
+              </label>
+              <label class="toggle-row" for="toggleGrid">
+                <input id="toggleGrid" type="checkbox" checked>
+                <span>Show cartographic lattice grid</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="spec-block">
+          <h2>Locality Telemetry</h2>
+          <dl class="metric-table">
+            <div class="metric-row">
+              <dt>Grid Dimension</dt>
+              <dd id="statGrid">8 × 8</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Total Vertices (n²)</dt>
+              <dd id="statVertices">64</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Segments (n² − 1)</dt>
+              <dd id="statSegments">63</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Mean L1 Jump</dt>
+              <dd id="statMeanJump">1.000</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Max L1 Jump</dt>
+              <dd id="statMaxJump">1</dd>
+            </div>
+            <div class="metric-row">
+              <dt>Discontinuities</dt>
+              <dd id="statJumps" class="is-accent">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="spec-block">
+          <h2>Monograph Notes</h2>
+          <p class="mono-note" id="curveNote">
+            Hilbert maps a 1D index to a 2D dyadic grid with every consecutive step at exact Manhattan distance 1, preserving spatial locality across cache lines and quadtrees.
+          </p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="monograph-footer">
+      <span>Exact index bijections via <code>src/curves.js</code> · Zero external CDN dependencies</span>
+      <span class="mono-dim">Swiss Cartographic Edition</span>
+    </footer>
   </div>
-  <div id="out"></div>
-  <script type="module">
-    import { renderCurveSVG, generateCurve, averageStepJump } from "./src/curves.js";
-    const kEl = document.getElementById("kind"), oEl = document.getElementById("ord");
-    function update() {
-      const k = kEl.value;
-      const ord = Math.min(parseInt(oEl.value, 10), k === "peano" ? 3 : 5);
-      const { n, pts } = generateCurve(k, ord);
-      document.getElementById("out").innerHTML = renderCurveSVG(k, ord, 480);
-      document.getElementById("info").textContent = `Grid ${n}x${n} | Mean L1 Jump = ${averageStepJump(pts).toFixed(3)}`;
-    }
-    kEl.onchange = update; oEl.oninput = update; update();
-  </script>
+
+  <script type="module" src="app.js"></script>
 </body>
 </html>

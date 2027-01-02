@@ -1,112 +1,62 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Acoustics Doppler & Mach Cone Sandbox</title>
-<style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; height: 100vh; }
-  header { padding: 10px 16px; background: #1e293b; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #334155; }
-  label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
-  .hud { margin-left: auto; font-family: monospace; font-size: 13px; color: #38bdf8; }
-  button { background: #2563eb; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-  canvas { flex: 1; display: block; cursor: crosshair; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acoustics Doppler &amp; Mach Cone Sandbox</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <strong>Doppler & Mach Cone Sandbox</strong>
-  <label>Mach M: <input id="mach" type="range" min="0" max="2.5" step="0.05" value="1.35" /><span id="machVal">1.35</span></label>
-  <label>Emit Hz: <input id="freq" type="range" min="2" max="12" step="1" value="6" /><span id="freqVal">6</span></label>
-  <button id="pauseBtn">Pause</button>
-  <button id="resetBtn">Reset</button>
-  <div class="hud" id="hud">f_obs: -- | μ: --</div>
-</header>
-<canvas id="cv"></canvas>
-<script>
-const cv = document.getElementById("cv");
-const ctx = cv.getContext("2d");
-const machEl = document.getElementById("mach");
-const freqEl = document.getElementById("freq");
-const machVal = document.getElementById("machVal");
-const freqVal = document.getElementById("freqVal");
-const hud = document.getElementById("hud");
-const pauseBtn = document.getElementById("pauseBtn");
-let W = 900, H = 540, cSound = 120, t = 0, nextEmit = 0, paused = false;
-let src = { x: 120, y: 270 };
-let obs = { x: 640, y: 270 };
-let waves = [];
+  <header class="wt-header">
+    <div class="wt-inner">
+      <div>
+        <span class="wt-kicker">AERO-ACOUSTIC WAVEFRONT TELEMETRY</span>
+        <h1>Doppler Shift &amp; Mach Cone Sandbox</h1>
+      </div>
+      <div class="regime-badge" id="regime-badge" aria-live="polite">Supersonic · M = 1.40</div>
+    </div>
+  </header>
 
-function resize() {
-  const dpr = window.devicePixelRatio || 1;
-  W = cv.clientWidth || 900; H = cv.clientHeight || 540;
-  cv.width = W * dpr; cv.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  src.y = Math.min(H - 20, Math.max(20, H * 0.5));
-  obs.x = Math.min(W - 20, Math.max(20, obs.x));
-  obs.y = Math.min(H - 20, Math.max(20, obs.y));
-}
-window.addEventListener("resize", resize);
-resize();
+  <main class="wt-main">
+    <section class="tunnel-stage" aria-label="Acoustic wavefront viewport">
+      <canvas id="wt-canvas" width="760" height="440" aria-label="Moving source acoustic wavefronts and Mach cone"></canvas>
+    </section>
 
-function reset() { t = 0; nextEmit = 0; src = { x: 80, y: H * 0.5 }; waves = []; }
-document.getElementById("resetBtn").onclick = reset;
-pauseBtn.onclick = () => { paused = !paused; pauseBtn.textContent = paused ? "Resume" : "Pause"; };
-cv.addEventListener("pointerdown", (e) => {
-  const r = cv.getBoundingClientRect();
-  obs.x = e.clientX - r.left; obs.y = e.clientY - r.top;
-});
+    <aside class="wt-dock" aria-label="Wind tunnel controls">
+      <div class="dock-card">
+        <h2>Flight Regime</h2>
+        <div class="preset-row">
+          <button type="button" class="p-btn" data-m="0.50">Subsonic 0.5</button>
+          <button type="button" class="p-btn" data-m="1.00">Sonic 1.0</button>
+          <button type="button" class="p-btn is-active" data-m="1.40">Mach 1.4</button>
+          <button type="button" class="p-btn" data-m="2.20">Mach 2.2</button>
+        </div>
+        <div class="slider-grp">
+          <label for="mach-slider">Mach Number (v / c): <strong id="mach-val">1.40</strong></label>
+          <input type="range" id="mach-slider" min="0" max="2.4" step="0.05" value="1.40">
+        </div>
+        <div class="slider-grp">
+          <label for="pulses-slider">Wavefront Rings: <strong id="pulses-val">18</strong></label>
+          <input type="range" id="pulses-slider" min="6" max="32" step="1" value="18">
+        </div>
+        <div class="btn-pair">
+          <button type="button" id="btn-play" class="btn-pri">Animate</button>
+          <button type="button" id="btn-step" class="btn-sec">Step Frame</button>
+        </div>
+      </div>
 
-let lastTs = performance.now();
-function loop(ts) {
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
-  lastTs = ts;
-  const M = parseFloat(machEl.value);
-  const fEmit = parseFloat(freqEl.value);
-  machVal.textContent = M.toFixed(2);
-  freqVal.textContent = fEmit.toFixed(0);
-  const vSrc = M * cSound;
-  if (!paused) {
-    t += dt;
-    src.x += vSrc * dt;
-    if (src.x > W + 80) reset();
-    while (t >= nextEmit) {
-      waves.push({ x: src.x, y: src.y, r: 0 });
-      nextEmit += 1 / fEmit;
-    }
-    for (const w of waves) w.r += cSound * dt;
-    waves = waves.filter((w) => w.r < Math.hypot(W, H));
-  }
+      <div class="dock-card">
+        <h2>Acoustic Telemetry</h2>
+        <dl class="tel-grid">
+          <div><dt>Mach Half-Angle μ</dt><dd id="t-angle">45.6°</dd></div>
+          <div><dt>Approach Freq f⁺ / f₀</dt><dd id="t-ahead">Shock</dd></div>
+          <div><dt>Receding Freq f⁻ / f₀</dt><dd id="t-behind">0.42×</dd></div>
+          <div><dt>Source Speed (343 m/s)</dt><dd id="t-speed">480 m/s</dd></div>
+        </dl>
+      </div>
+    </aside>
+  </main>
 
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(0, 0, W, H);
-  for (const w of waves) {
-    const alpha = Math.max(0.05, 1 - w.r / (W * 0.9));
-    ctx.strokeStyle = `rgba(56, 189, 248, ${alpha.toFixed(2)})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.stroke();
-  }
-  if (M > 1.0) {
-    const mu = Math.asin(1 / M);
-    ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-    for (const sgn of [-1, 1]) {
-      ctx.beginPath(); ctx.moveTo(src.x, src.y);
-      ctx.lineTo(src.x - 420 * Math.cos(mu), src.y + sgn * 420 * Math.sin(mu));
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }
-  ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(src.x, src.y, 7, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#22c55e"; ctx.beginPath(); ctx.arc(obs.x, obs.y, 7, 0, Math.PI * 2); ctx.fill();
-
-  const dx = obs.x - src.x, dy = obs.y - src.y, dist = Math.hypot(dx, dy) || 1;
-  const vRad = vSrc * (dx / dist);
-  const fObs = (cSound - vRad > 1e-9) ? (fEmit * cSound / (cSound - vRad)).toFixed(2) + " Hz" : "SHOCK/SINGULARITY";
-  const muTxt = M > 1.0 ? (Math.asin(1 / M) * 180 / Math.PI).toFixed(1) + "°" : (Math.abs(M - 1.0) < 1e-6 ? "Sonic (90°)" : "Subsonic");
-  hud.textContent = `f_obs: ${fObs} | Mach angle μ: ${muTxt}`;
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-</script>
+  <script src="app.js"></script>
 </body>
 </html>

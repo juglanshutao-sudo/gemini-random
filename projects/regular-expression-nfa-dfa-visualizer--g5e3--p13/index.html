@@ -1,17 +1,62 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Regex NFA/DFA Compiler &amp; ReDoS Analyzer</title>
-<style>body{font-family:system-ui;max-width:760px;margin:24px auto;background:#0f172a;color:#e2e8f0;padding:0 16px}input{padding:6px 10px;background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:6px}pre{background:#1e293b;padding:12px;border-radius:8px}</style>
-</head><body>
-<h2>Regex → Thompson NFA → Subset DFA &amp; ReDoS Analyzer</h2>
-<p>Pattern: <input id="pat" value="(a|b)*abb"> Test string: <input id="str" value="aabbabb"> <button id="go">Compile &amp; Match</button></p>
-<pre id="out"></pre>
-<script src="src/regex_automata.js"></script>
-<script>
-function run() {
-  const pat = document.getElementById("pat").value, str = document.getElementById("str").value;
-  const nfa = buildThompsonNFA(pat), dfa = subsetConstructionDFA(nfa), risk = detectReDoSRisk(pat);
-  document.getElementById("out").textContent = JSON.stringify({ nfaStates: nfa.stateCount, dfaStates: dfa.states.length, matched: matchDFA(dfa, str), redos: risk }, null, 2);
-}
-document.getElementById("go").onclick = run;
-run();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regex NFA → DFA Compiler Workbench</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wb-header">
+    <div class="wb-inner">
+      <div>
+        <span class="wb-kicker">THOMPSON NFA · SUBSET CONSTRUCTION · HOPCROFT MINIMIZATION</span>
+        <h1>Regex NFA → DFA Compiler Workbench</h1>
+      </div>
+      <div class="match-pill" id="match-pill" aria-live="polite">ACCEPT</div>
+    </div>
+  </header>
+
+  <main class="wb-main">
+    <section class="input-panel" aria-label="Pattern and test input">
+      <div class="input-row">
+        <div class="field">
+          <label for="regex-input">Regular Expression</label>
+          <input type="text" id="regex-input" value="(a|b)*abb" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="test-input">Test String</label>
+          <input type="text" id="test-input" value="aabb" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="presets-row" role="group" aria-label="Regex presets">
+        <button type="button" class="chip is-active" data-re="(a|b)*abb" data-str="aabb">(a|b)*abb</button>
+        <button type="button" class="chip" data-re="a(b|c)+d?" data-str="abcb">a(b|c)+d?</button>
+        <button type="button" class="chip" data-re="(0|1)*00" data-str="10100">(0|1)*00</button>
+        <button type="button" class="chip" data-re="(a+)+b" data-str="aaaab">ReDoS: (a+)+b</button>
+        <label class="min-toggle">
+          <input type="checkbox" id="chk-min" checked>
+          <span>Minimize DFA</span>
+        </label>
+      </div>
+
+      <div class="redos-banner" id="redos-banner" aria-live="polite"></div>
+    </section>
+
+    <section class="graph-card" aria-label="DFA state diagram">
+      <div class="graph-head">
+        <h2 id="graph-title">Minimized DFA State Graph</h2>
+        <span class="counts" id="state-counts">NFA: 0 → DFA: 0</span>
+      </div>
+      <div class="svg-stage">
+        <svg id="dfa-svg" viewBox="0 0 720 320" role="img" aria-label="Deterministic finite automaton state transition diagram"></svg>
+      </div>
+      <div class="trace-bar" id="trace-bar" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script src="src/regex_automata.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,71 +1,149 @@
 (function () {
-  const cv = document.getElementById("cv");
-  if (!cv) return;
-  const ctx = cv.getContext("2d");
-  const nEl = document.getElementById("nInput");
-  const info = document.getElementById("info");
-  let sols = [], idx = 0, curN = 8, hoverRow = -1;
+  "use strict";
 
-  function enumerate(n, limit) {
-    const out = [], full = (1 << n) - 1, cur = [];
-    function dfs(cols, d1, d2) {
-      if (out.length >= limit) return;
-      if (cols === full) { out.push(cur.slice()); return; }
-      let avail = full & ~(cols | d1 | d2);
+  let N = 8;
+  let solutions = [];
+  let solIdx = 0;
+  let nodesVisited = 0;
+  let queens = new Set(); // key = r * N + c
+  let buttons = [];
+
+  const gridEl = document.getElementById("board-grid");
+  const nSelect = document.getElementById("n-select");
+  const statusTag = document.getElementById("status-tag");
+  const sPlaced = document.getElementById("s-placed");
+  const sConflicts = document.getElementById("s-conflicts");
+  const sSolIdx = document.getElementById("s-sol-idx");
+  const sNodes = document.getElementById("s-nodes");
+
+  function solveAllBitmask(n) {
+    const sols = [];
+    const cols = new Int32Array(n);
+    const full = (1 << n) - 1;
+    let nodes = 0;
+
+    function dfs(row, colMask, d1, d2) {
+      nodes++;
+      if (row === n) {
+        sols.push(Array.from(cols));
+        return;
+      }
+      let avail = full & ~(colMask | d1 | d2);
       while (avail) {
         const bit = avail & -avail;
         avail ^= bit;
-        cur.push(Math.clz32(bit) ^ 31);
-        dfs(cols | bit, (d1 | bit) << 1, (d2 | bit) >> 1);
-        cur.pop();
-        if (out.length >= limit) return;
+        cols[row] = Math.clz32(bit) ^ 31;
+        dfs(row + 1, colMask | bit, (d1 | bit) << 1, (d2 | bit) >>> 1);
       }
     }
-    dfs(0, 0, 0);
-    return out;
+
+    dfs(0, 0, 0, 0);
+    return { sols, nodes };
   }
 
-  function render() {
-    const n = curN;
-    const cell = cv.width / n;
-    const board = sols[idx] || [];
-    const hCol = hoverRow >= 0 && hoverRow < board.length ? board[hoverRow] : -1;
-    ctx.clearRect(0, 0, cv.width, cv.height);
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        const attacked = hCol >= 0 && (r === hoverRow || c === hCol || Math.abs(r - hoverRow) === Math.abs(c - hCol));
-        ctx.fillStyle = attacked ? "#334155" : ((r + c) % 2 === 0 ? "#1e293b" : "#0f172a");
-        ctx.fillRect(c * cell, r * cell, cell, cell);
+  function buildBoard() {
+    gridEl.innerHTML = "";
+    gridEl.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    gridEl.style.gridTemplateRows = `repeat(${N}, 1fr)`;
+    buttons = [];
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cell-btn " + ((r + c) % 2 === 0 ? "light" : "dark");
+        btn.setAttribute("aria-label", `Row ${r + 1}, Column ${c + 1}`);
+        btn.addEventListener("click", () => {
+          const k = r * N + c;
+          if (queens.has(k)) queens.delete(k);
+          else queens.add(k);
+          renderBoard();
+        });
+        gridEl.appendChild(btn);
+        buttons.push(btn);
       }
     }
-    ctx.fillStyle = "#f59e0b";
-    ctx.font = `bold ${Math.floor(cell * 0.6)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    board.forEach((c, r) => ctx.fillText("♛", (c + 0.5) * cell, (r + 0.5) * cell));
-    info.textContent = `N=${n} | Showing solution ${idx + 1} / ${sols.length} (cap 200) | Hover a queen to inspect attack rays`;
   }
 
-  function reload() {
-    curN = Math.max(4, Math.min(12, Math.trunc(Number(nEl.value)) || 8));
-    nEl.value = String(curN);
-    sols = enumerate(curN, 200);
-    idx = 0;
-    hoverRow = -1;
-    render();
+  function loadSolution(idx) {
+    solIdx = ((idx % solutions.length) + solutions.length) % solutions.length;
+    queens.clear();
+    const sol = solutions[solIdx];
+    for (let r = 0; r < N; r++) queens.add(r * N + sol[r]);
+    renderBoard();
   }
-  cv.addEventListener("mousemove", (e) => {
-    const rect = cv.getBoundingClientRect();
-    const cell = cv.width / curN;
-    const r = Math.floor(((e.clientY - rect.top) * (cv.height / rect.height)) / cell);
-    const c = Math.floor(((e.clientX - rect.left) * (cv.width / rect.width)) / cell);
-    const board = sols[idx] || [];
-    const nextHover = (r >= 0 && r < board.length && board[r] === c) ? r : -1;
-    if (nextHover !== hoverRow) { hoverRow = nextHover; render(); }
+
+  function renderBoard() {
+    const qList = Array.from(queens).map(k => [Math.floor(k / N), k % N]);
+    const conflictSet = new Set();
+    let pairs = 0;
+
+    for (let i = 0; i < qList.length; i++) {
+      for (let j = i + 1; j < qList.length; j++) {
+        const [r1, c1] = qList[i], [r2, c2] = qList[j];
+        if (r1 === r2 || c1 === c2 || Math.abs(r1 - r2) === Math.abs(c1 - c2)) {
+          pairs++;
+          conflictSet.add(r1 * N + c1);
+          conflictSet.add(r2 * N + c2);
+        }
+      }
+    }
+
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const k = r * N + c;
+        const btn = buttons[k];
+        const hasQ = queens.has(k);
+        const isConflict = conflictSet.has(k);
+        let isAttacked = false;
+        if (!hasQ && pairs > 0) {
+          for (let i = 0; i < qList.length; i++) {
+            const [qr, qc] = qList[i];
+            if (conflictSet.has(qr * N + qc) && (qr === r || qc === c || Math.abs(qr - r) === Math.abs(qc - c))) {
+              isAttacked = true;
+              break;
+            }
+          }
+        }
+        btn.textContent = hasQ ? "♛" : "";
+        btn.classList.toggle("conflict", isConflict);
+        btn.classList.toggle("attacked", isAttacked);
+        btn.setAttribute("aria-pressed", hasQ ? "true" : "false");
+      }
+    }
+
+    sPlaced.textContent = `${qList.length} / ${N}`;
+    sConflicts.textContent = String(pairs);
+    sSolIdx.textContent = solutions.length ? `${solIdx + 1} / ${solutions.length}` : "0 / 0";
+    sNodes.textContent = nodesVisited.toLocaleString();
+
+    statusTag.classList.remove("is-conflict", "is-progress");
+    if (pairs > 0) {
+      statusTag.textContent = `${pairs} Attack Conflict${pairs > 1 ? "s" : ""}`;
+      statusTag.classList.add("is-conflict");
+    } else if (qList.length === N) {
+      statusTag.textContent = "Valid N-Queens Solution";
+    } else {
+      statusTag.textContent = `Place ${N - qList.length} More Queen${N - qList.length > 1 ? "s" : ""}`;
+      statusTag.classList.add("is-progress");
+    }
+  }
+
+  function initN(n) {
+    N = n;
+    const res = solveAllBitmask(N);
+    solutions = res.sols;
+    nodesVisited = res.nodes;
+    buildBoard();
+    loadSolution(0);
+  }
+
+  nSelect.addEventListener("change", () => initN(parseInt(nSelect.value, 10)));
+  document.getElementById("btn-prev").addEventListener("click", () => loadSolution(solIdx - 1));
+  document.getElementById("btn-next").addEventListener("click", () => loadSolution(solIdx + 1));
+  document.getElementById("btn-clear").addEventListener("click", () => {
+    queens.clear();
+    renderBoard();
   });
-  cv.addEventListener("mouseleave", () => { if (hoverRow !== -1) { hoverRow = -1; render(); } });
-  nEl.addEventListener("change", reload);
-  document.getElementById("prevBtn").addEventListener("click", () => { if (sols.length) { idx = (idx - 1 + sols.length) % sols.length; hoverRow = -1; render(); } });
-  document.getElementById("nextBtn").addEventListener("click", () => { if (sols.length) { idx = (idx + 1) % sols.length; hoverRow = -1; render(); } });
-  reload();
+
+  initN(8);
 })();

@@ -3,43 +3,125 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Double Pendulum Chaos & Symplectic Sandbox</title>
+  <title>Double Pendulum: RK4 vs Symplectic Chronometer</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>Double Pendulum: RK4 vs Symplectic Chaos Sandbox</h1>
-    <p>Compare classical RK4 against canonical Implicit-Midpoint Symplectic integration and watch butterfly-effect divergence in real time.</p>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="caliber-mark" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+          <circle cx="18" cy="18" r="16" stroke="#D9A441" stroke-width="1.5" />
+          <circle cx="18" cy="18" r="12.5" stroke="#5EC2E6" stroke-width="0.9" stroke-dasharray="2 3" />
+          <line x1="18" y1="18" x2="18" y2="8" stroke="#D9A441" stroke-width="1.6" stroke-linecap="round" />
+          <line x1="18" y1="18" x2="25" y2="21" stroke="#5EC2E6" stroke-width="1.4" stroke-linecap="round" />
+          <circle cx="18" cy="18" r="2.2" fill="#F3EFE6" />
+        </svg>
+      </div>
+      <div class="title-block">
+        <p class="eyebrow">CALIBER G24D · CANONICAL INTEGRATOR BENCH</p>
+        <h1>Double Pendulum: RK4 vs Symplectic Chaos Sandbox</h1>
+        <p class="subtitle">Compare classical fourth-order Runge–Kutta against implicit-midpoint symplectic integration and inspect butterfly-effect divergence in real time.</p>
+      </div>
+    </div>
   </header>
-  <main class="layout">
-    <section class="canvas-wrap">
-      <canvas id="simCanvas" width="760" height="520"></canvas>
-      <div class="metrics">
-        <span>RK4 Energy Drift: <strong id="rkDrift">0.00000</strong> J</span>
-        <span>Symplectic Drift: <strong id="symDrift">0.00000</strong> J</span>
-        <span>Angle Divergence: <strong id="divVal">0.0000</strong> rad</span>
+
+  <main class="bench-layout">
+    <section class="stage-column" aria-label="Simulation stage and telemetry">
+      <div class="chronometer-frame">
+        <canvas id="simCanvas" width="760" height="500" aria-label="Double pendulum motion dial comparing RK4, symplectic midpoint, and perturbed RK4 arms"></canvas>
+      </div>
+
+      <div class="enamel-strip" role="region" aria-label="Live energy drift and divergence readouts">
+        <div class="dial-card dial-rk">
+          <span class="dial-label">RK4 Energy Drift</span>
+          <div class="dial-value"><strong id="rkDrift">0.00000</strong><span class="unit">J</span></div>
+        </div>
+        <div class="dial-card dial-sym">
+          <span class="dial-label">Symplectic Drift</span>
+          <div class="dial-value"><strong id="symDrift">0.00000</strong><span class="unit">J</span></div>
+        </div>
+        <div class="dial-card dial-div">
+          <span class="dial-label">Angle Divergence</span>
+          <div class="dial-value"><strong id="divVal">0.0000</strong><span class="unit">rad</span></div>
+        </div>
+      </div>
+
+      <div class="drift-panel" role="region" aria-label="Energy drift strip chart">
+        <div class="drift-header">
+          <span class="drift-title">Energy Drift Strip |&Delta;E(t)|</span>
+          <span class="drift-scale" id="driftPeak">Peak: 0.00000 J</span>
+        </div>
+        <canvas id="driftCanvas" width="760" height="110" aria-label="Rolling plot of RK4 versus symplectic energy drift"></canvas>
       </div>
     </section>
-    <aside class="controls">
-      <label>Initial θ₁ (deg): <input id="theta1" type="range" min="15" max="175" value="125" /></label>
-      <label>Initial θ₂ (deg): <input id="theta2" type="range" min="15" max="175" value="110" /></label>
-      <label>Perturbation Δθ: <select id="perturb">
-        <option value="0.0001">10⁻⁴ rad (Butterfly)</option>
-        <option value="0.001" selected>10⁻³ rad</option>
-        <option value="0.01">10⁻² rad</option>
-      </select></label>
-      <label>Time Step dt (s): <input id="dtSlider" type="range" min="0.005" max="0.03" step="0.005" value="0.015" /></label>
+
+    <aside class="control-column" aria-label="Integrator controls">
+      <div class="panel-header">
+        <h2>Chronometer Settings</h2>
+        <span class="status-pill" id="runState">Running</span>
+      </div>
+
+      <div class="control-group">
+        <div class="label-row">
+          <label for="theta1">Initial &theta;<sub>1</sub> (deg)</label>
+          <output id="theta1Out" for="theta1">125&deg;</output>
+        </div>
+        <input id="theta1" type="range" min="15" max="175" value="125" aria-label="Initial angle theta 1 in degrees" />
+      </div>
+
+      <div class="control-group">
+        <div class="label-row">
+          <label for="theta2">Initial &theta;<sub>2</sub> (deg)</label>
+          <output id="theta2Out" for="theta2">110&deg;</output>
+        </div>
+        <input id="theta2" type="range" min="15" max="175" value="110" aria-label="Initial angle theta 2 in degrees" />
+      </div>
+
+      <div class="control-group">
+        <label for="perturb">Perturbation &Delta;&theta;</label>
+        <select id="perturb" aria-label="Initial angle perturbation for butterfly-effect ghost arm">
+          <option value="0.0001">10&#8315;&#8308; rad (Butterfly)</option>
+          <option value="0.001" selected>10&#8315;&#179; rad</option>
+          <option value="0.01">10&#8315;&#178; rad</option>
+        </select>
+      </div>
+
+      <div class="control-group">
+        <div class="label-row">
+          <label for="dtSlider">Time Step dt (s)</label>
+          <output id="dtOut" for="dtSlider">0.015 s</output>
+        </div>
+        <input id="dtSlider" type="range" min="0.005" max="0.03" step="0.005" value="0.015" aria-label="Integration time step in seconds" />
+      </div>
+
       <div class="btns">
-        <button id="toggleBtn">Pause</button>
-        <button id="resetBtn">Reset</button>
+        <button id="toggleBtn" type="button" aria-label="Pause or resume simulation">Pause</button>
+        <button id="resetBtn" type="button" class="secondary" aria-label="Reset pendulum state">Reset</button>
       </div>
-      <div class="legend">
-        <div><span class="dot rk"></span>RK4 Primary</div>
-        <div><span class="dot sym"></span>Symplectic Midpoint</div>
-        <div><span class="dot ghost"></span>RK4 Perturbed (+Δθ)</div>
+
+      <hr class="hairline" />
+
+      <div class="legend" aria-label="Arm color legend">
+        <h3>Escapement Key</h3>
+        <div class="legend-item">
+          <span class="swatch rk" aria-hidden="true"></span>
+          <span>RK4 Primary (Brass)</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch sym" aria-hidden="true"></span>
+          <span>Symplectic Midpoint (Silver-Cyan)</span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch ghost" aria-hidden="true"></span>
+          <span>RK4 Perturbed (+&Delta;&theta;)</span>
+        </div>
       </div>
+
+      <p class="hint">Keys: <kbd>Space</kbd> Pause / Resume &middot; <kbd>R</kbd> Reset</p>
     </aside>
   </main>
+
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,29 +1,98 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8" /><title>DFT Epicycle Contour Drawing Studio</title></head>
-<body style="background:#09090b;color:#f4f4f5;font-family:system-ui">
-  <h3>DFT Epicycle Contour Studio</h3>
-  <canvas id="c" width="600" height="440" style="border:1px solid #27272a"></canvas>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Planetary Orrery · Fourier Epicycle Contour Desk</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="orrery-head">
+    <div>
+      <p class="eyebrow">COMPLEX DISCRETE FOURIER TRANSFORM · EPICYCLE CHAIN</p>
+      <h1>Planetary Orrery &amp; Harmonic Drafting Desk</h1>
+    </div>
+    <div class="spectrum-badge" id="spectrumBadge" aria-live="polite">
+      <span class="badge-k">HARMONICS</span>
+      <span class="badge-v" id="badgeVal">K = 24 / 64</span>
+    </div>
+  </header>
+
+  <main class="desk">
+    <section class="viewport" aria-label="Fourier epicycle canvas">
+      <div class="viewport-bar">
+        <span id="modeHint">DRAG ANYWHERE TO SKETCH A CLOSED CONTOUR</span>
+        <span class="mono" id="phaseReadout">t = 0.000</span>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="c" width="640" height="480" aria-label="Interactive Fourier epicycle orrery canvas. Drag to draw a custom contour."></canvas>
+      </div>
+      <div class="spectrum-strip" aria-label="Top harmonic amplitudes">
+        <div class="spec-meta">
+          <span>HARMONIC AMPLITUDE SPECTRUM (TOP 24)</span>
+          <span class="mono" id="energyReadout">Energy: 0.0%</span>
+        </div>
+        <canvas id="specCanvas" width="640" height="72" aria-label="Bar chart of top Fourier harmonic amplitudes"></canvas>
+      </div>
+    </section>
+
+    <aside class="controls" aria-label="Harmonic drafting controls">
+      <div class="group">
+        <h2>Contour Presets</h2>
+        <div class="preset-grid" role="group" aria-label="Select contour preset">
+          <button type="button" class="btn preset-btn active" data-preset="star" aria-pressed="true">Star</button>
+          <button type="button" class="btn preset-btn" data-preset="heart" aria-pressed="false">Heart</button>
+          <button type="button" class="btn preset-btn" data-preset="lissajous" aria-pressed="false">Lissajous</button>
+          <button type="button" class="btn preset-btn" data-preset="crescent" aria-pressed="false">Crescent</button>
+          <button type="button" class="btn preset-btn" data-preset="square" aria-pressed="false">Square</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Harmonic Reconstruction</h2>
+        <div class="ctrl">
+          <label for="kSlider"><span>Harmonics K</span><output id="kVal" for="kSlider">24</output></label>
+          <input id="kSlider" type="range" min="1" max="64" step="1" value="24" />
+        </div>
+        <div class="ctrl">
+          <label for="speedSlider"><span>Orbital Speed</span><output id="speedVal" for="speedSlider">1.0x</output></label>
+          <input id="speedSlider" type="range" min="0.2" max="3.0" step="0.1" value="1.0" />
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Drafting Layers</h2>
+        <label class="check-row" for="chkOrbits">
+          <input type="checkbox" id="chkOrbits" checked />
+          <span>Champagne epicycle rings &amp; arms</span>
+        </label>
+        <label class="check-row" for="chkGhost">
+          <input type="checkbox" id="chkGhost" checked />
+          <span>Target contour ghost guide</span>
+        </label>
+        <label class="check-row" for="chkLoop">
+          <input type="checkbox" id="chkLoop" checked />
+          <span>Keep full closed coral trace</span>
+        </label>
+      </div>
+
+      <div class="group">
+        <h2>Transport</h2>
+        <div class="btn-row">
+          <button type="button" id="btnToggle" class="btn btn-champagne" aria-label="Pause epicycle orbit">Pause</button>
+          <button type="button" id="btnClearTrace" class="btn" aria-label="Clear traced path">Clear</button>
+          <button type="button" id="btnExport" class="btn" aria-label="Export orrery snapshot as PNG">PNG</button>
+        </div>
+      </div>
+
+      <div class="group readout-box">
+        <p><strong>f(t) = Σ cₖ · e<sup>2πik t</sup></strong></p>
+        <p class="small">Sorted by descending amplitude |cₖ|. Lower K smooths corners; raising K restores sharp contour harmonics.</p>
+      </div>
+    </aside>
+  </main>
+
   <script src="src/epicycle_dft.js"></script>
-  <script>
-    const c = document.getElementById("c"), ctx = c.getContext("2d");
-    const star = Array.from({length: 64}, (_, i) => {
-      const a = (2*Math.PI*i)/64, r = 100 + 40*Math.cos(5*a);
-      return { x: r*Math.cos(a), y: r*Math.sin(a) };
-    });
-    const coeffs = complexDFT(star);
-    let t = 0; const path = [];
-    function draw() {
-      ctx.clearRect(0, 0, c.width, c.height);
-      const pt = reconstructPoint(coeffs, t, 24);
-      path.push(pt); if (path.length > 200) path.shift();
-      ctx.save(); ctx.translate(300, 220); ctx.strokeStyle = "#f472b6"; ctx.beginPath();
-      path.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
-      ctx.restore();
-      t = (t + 0.005) % 1;
-      requestAnimationFrame(draw);
-    }
-    draw();
-  </script>
+  <script src="app.js"></script>
 </body>
 </html>

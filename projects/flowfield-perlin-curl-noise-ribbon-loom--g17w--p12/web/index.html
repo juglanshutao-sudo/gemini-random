@@ -1,54 +1,74 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Curl Noise & Perlin Flow-Field Ribbon Loom</title>
-  <style>
-    :root { --bg:#0a0d12; --panel:#141923; --ink:#e5e7eb; --muted:#9ca3af; --accent:#38bdf8; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:Inter,system-ui,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:280px 1fr; min-height:100vh; }
-    aside { background:var(--panel); border-right:1px solid #1f2937; padding:18px; display:flex; flex-direction:column; gap:12px; }
-    h1 { font-size:1.05rem; margin:0; }
-    label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:var(--muted); }
-    select, input[type=range] { width:100%; accent-color:var(--accent); }
-    .row { display:flex; gap:8px; flex-wrap:wrap; }
-    button { background:#1f2937; color:var(--ink); border:1px solid #374151; padding:7px 10px; border-radius:6px; cursor:pointer; font-size:0.8rem; }
-    button.primary { background:var(--accent); color:#0a0d12; border-color:var(--accent); font-weight:600; }
-    main { display:flex; align-items:center; justify-content:center; padding:16px; }
-    canvas { width:100%; max-width:960px; height:auto; border-radius:10px; border:1px solid #1f2937; background:#070a0f; }
-  </style>
+  <title>Curl Noise &amp; Perlin Flow-Field Ribbon Loom</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <aside>
-    <h1>Curl Noise Ribbon Loom</h1>
-    <label>Field Mode
-      <select id="modeSel">
-        <option value="curl">Divergence-Free Curl Noise</option>
-        <option value="angle">Perlin Angle Field (Compressible)</option>
-      </select>
-    </label>
-    <label>Palette
-      <select id="palSel">
-        <option value="aurora">Aurora Cyan/Violet</option>
-        <option value="terracotta">Terracotta &amp; Gold</option>
-        <option value="ink">Monochrome Ink</option>
-      </select>
-    </label>
-    <label>Spatial Scale: <span id="scVal">0.0045</span>
-      <input id="scSlider" type="range" min="0.0015" max="0.012" step="0.0005" value="0.0045" />
-    </label>
-    <label>Particles: <span id="ptVal">600</span>
-      <input id="ptSlider" type="range" min="150" max="1400" step="50" value="600" />
-    </label>
-    <div class="row">
-      <button class="primary" id="btnReset">Reseed Loom</button>
-      <button id="btnPause">Pause</button>
-    </div>
-  </aside>
-  <main>
-    <canvas id="loom" width="960" height="600"></canvas>
-  </main>
+  <div class="gallery-shell">
+    <aside class="loom-rail" aria-label="Ribbon loom controls">
+      <div class="rail-header">
+        <span class="loom-mark">LOOM XII &middot; TEXTILE FLOW</span>
+        <h1>Curl Noise Ribbon Loom</h1>
+        <p class="rail-desc">Divergence-free streamlines and compressible angle drift woven across raw linen cloth.</p>
+      </div>
+
+      <div class="control-stack">
+        <div class="field-group">
+          <label for="modeSel">Field Mode</label>
+          <select id="modeSel" aria-label="Vector field mode">
+            <option value="curl">Divergence-Free Curl Noise</option>
+            <option value="angle">Perlin Angle Field (Compressible)</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="palSel">Dye Palette</label>
+          <select id="palSel" aria-label="Ribbon dye palette">
+            <option value="aurora">Indigo &amp; Silk Teal</option>
+            <option value="terracotta">Vermilion &amp; Ochre</option>
+            <option value="ink">Sumi Monochrome</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="scSlider">
+            <span>Spatial Scale</span>
+            <span id="scVal" class="mono-val">0.0045</span>
+          </label>
+          <input id="scSlider" type="range" min="0.0015" max="0.012" step="0.0005" value="0.0045" aria-label="Spatial noise scale" />
+        </div>
+
+        <div class="field-group">
+          <label for="ptSlider">
+            <span>Silk Threads</span>
+            <span id="ptVal" class="mono-val">600</span>
+          </label>
+          <input id="ptSlider" type="range" min="150" max="1400" step="50" value="600" aria-label="Number of silk threads" />
+        </div>
+      </div>
+
+      <div class="row action-row">
+        <button class="primary" id="btnReset" type="button">Reseed Loom</button>
+        <button id="btnPause" type="button">Pause</button>
+      </div>
+
+      <div class="shuttle-note">
+        <span class="note-swatch note-indigo" aria-hidden="true"></span>
+        <span class="note-swatch note-teal" aria-hidden="true"></span>
+        <span class="note-swatch note-vermilion" aria-hidden="true"></span>
+        <span id="loomStatus" aria-live="polite">Weaving active</span>
+      </div>
+    </aside>
+
+    <main class="cloth-stage" aria-label="Woven flow-field canvas">
+      <div class="cloth-frame">
+        <canvas id="loom" width="960" height="600" role="img" aria-label="Interactive Perlin curl noise ribbon flow field simulation"></canvas>
+      </div>
+    </main>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

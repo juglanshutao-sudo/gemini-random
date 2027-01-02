@@ -3,38 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chua Double-Scroll Attractor &amp; Poincare Studio</title>
+  <title>Chua Double-Scroll Attractor &amp; Poincaré Studio</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>Chua's Circuit Double-Scroll Attractor Studio</h1>
-    <span class="badge">RK4 + Poincare y=0</span>
+  <header class="instrument-bar">
+    <div class="brand">
+      <span class="power-dot" aria-hidden="true"></span>
+      <div>
+        <h1>Chua's Circuit Double-Scroll Attractor Studio</h1>
+        <p class="subtitle">Model 34X · Analog Chaos Oscilloscope &amp; Phase-Space Bench</p>
+      </div>
+    </div>
+    <span class="badge" aria-label="Integration method">RK4 + POINCARÉ y=0</span>
   </header>
-  <main>
-    <section class="panel">
-      <label>Alpha (&alpha;): <span id="valAlpha">15.6</span><input id="alpha" type="range" min="8.0" max="18.0" step="0.1" value="15.6"></label>
-      <label>Beta (&beta;): <span id="valBeta">28.0</span><input id="beta" type="range" min="14.0" max="36.0" step="0.2" value="28.0"></label>
-      <label>m0 (Inner Slope): <span id="valM0">-1.143</span><input id="m0" type="range" min="-1.40" max="-0.90" step="0.005" value="-1.143"></label>
-      <label>m1 (Outer Slope): <span id="valM1">-0.714</span><input id="m1" type="range" min="-0.90" max="-0.50" step="0.005" value="-0.714"></label>
-      <label>Preset:
-        <select id="preset">
+
+  <main class="bench">
+    <aside class="panel" aria-label="Circuit parameters and controls">
+      <div class="panel-head">
+        <span class="panel-tag">CH1 / CH2</span>
+        <span class="panel-label">Diode &amp; Coupling Controls</span>
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="alpha">Alpha (&alpha;)</label>
+          <output id="valAlpha" for="alpha" class="readout">15.6</output>
+        </div>
+        <input id="alpha" type="range" min="8.0" max="18.0" step="0.1" value="15.6" aria-label="Alpha parameter" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="beta">Beta (&beta;)</label>
+          <output id="valBeta" for="beta" class="readout">28.0</output>
+        </div>
+        <input id="beta" type="range" min="14.0" max="36.0" step="0.2" value="28.0" aria-label="Beta parameter" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="m0">m0 (Inner Slope)</label>
+          <output id="valM0" for="m0" class="readout">-1.143</output>
+        </div>
+        <input id="m0" type="range" min="-1.40" max="-0.90" step="0.005" value="-1.143" aria-label="Inner diode slope m0" />
+      </div>
+
+      <div class="control-group">
+        <div class="control-row">
+          <label for="m1">m1 (Outer Slope)</label>
+          <output id="valM1" for="m1" class="readout">-0.714</output>
+        </div>
+        <input id="m1" type="range" min="-0.90" max="-0.50" step="0.005" value="-0.714" aria-label="Outer diode slope m1" />
+      </div>
+
+      <div class="control-group">
+        <label for="preset">Regime Preset</label>
+        <select id="preset" aria-label="Select circuit regime preset">
           <option value="double">Classic Double-Scroll (15.6, 28)</option>
           <option value="single">Single-Scroll Spiral (13.2, 28)</option>
           <option value="periodic">Period-2 Limit Cycle (10.2, 20)</option>
         </select>
-      </label>
-      <div class="row">
-        <button id="toggleBtn">Pause</button>
-        <button id="resetBtn" class="secondary">Reset</button>
-        <button id="exportBtn" class="secondary">Export SVG</button>
       </div>
-      <div class="metrics" id="metrics">Initializing RK4 flow...</div>
-    </section>
-    <section class="stage">
-      <canvas id="canvas" width="760" height="540"></canvas>
+
+      <div class="row" role="group" aria-label="Simulation actions">
+        <button id="toggleBtn" type="button">Pause</button>
+        <button id="resetBtn" type="button" class="secondary">Reset</button>
+        <button id="exportBtn" type="button" class="secondary">Export SVG</button>
+      </div>
+
+      <div class="telemetry-wrap">
+        <div class="telemetry-head">
+          <span>TELEMETRY</span>
+          <span class="amber-tag">LIVE RK4</span>
+        </div>
+        <div class="metrics" id="metrics" aria-live="polite">Initializing RK4 flow...</div>
+      </div>
+
+      <p class="equation-note">
+        dx/dt = &alpha;(y &minus; x &minus; f(x))<br />
+        dy/dt = x &minus; y + z &nbsp;|&nbsp; dz/dt = &minus;&beta;y
+      </p>
+    </aside>
+
+    <section class="stage" aria-label="Oscilloscope phase-space display">
+      <div class="scope-frame">
+        <div class="scope-meta" aria-hidden="true">
+          <span>XY-Z PROJECTION</span>
+          <span>1.0 DIV / GRAT</span>
+          <span>TRACE: P31 / AMBER</span>
+        </div>
+        <div class="canvas-shell">
+          <canvas id="canvas" width="760" height="540" aria-label="Chua double-scroll attractor phase space and Poincare section y=0"></canvas>
+          <div class="crt-scanlines" aria-hidden="true"></div>
+        </div>
+      </div>
     </section>
   </main>
+
   <script src="app.js"></script>
 </body>
 </html>

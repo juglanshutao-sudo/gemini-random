@@ -1,37 +1,143 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Eulerian Stable Fluids Sandbox</title>
-<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;display:flex;flex-direction:column;align-items:center;padding:16px}canvas{border:1px solid #334155;cursor:crosshair;image-rendering:pixelated}</style>
-</head><body>
-<h2>2D Eulerian Stable Fluids &amp; Smoke Vortex Sandbox</h2>
-<p>Drag across the canvas to inject dye &amp; momentum. Divergence-free projection active.</p>
-<canvas id="c" width="480" height="480"></canvas>
-<script src="src/fluid_core.js"></script>
-<script>
-const fluid = new StableFluid2D(64, 0.00005, 0.00005);
-const c = document.getElementById("c"), ctx = c.getContext("2d");
-let down = false, px = 0, py = 0;
-c.onpointerdown = e => { down = true; px = e.offsetX; py = e.offsetY; };
-c.onpointerup = () => down = false;
-c.onpointermove = e => {
-  if (!down) return;
-  const i = Math.max(1, Math.min(fluid.N, Math.floor(e.offsetX / c.width * fluid.N) + 1));
-  const j = Math.max(1, Math.min(fluid.N, Math.floor(e.offsetY / c.height * fluid.N) + 1));
-  fluid.addDensity(i, j, 40);
-  fluid.addVelocity(i, j, (e.offsetX - px) * 0.4, (e.offsetY - py) * 0.4);
-  px = e.offsetX; py = e.offsetY;
-};
-function loop() {
-  fluid.step(0.05);
-  const img = ctx.createImageData(fluid.N, fluid.N);
-  for (let j = 1; j <= fluid.N; j++) for (let i = 1; i <= fluid.N; i++) {
-    const val = Math.min(255, Math.floor(fluid.d[fluid.idx(i, j)] * 25));
-    const p = ((j - 1) * fluid.N + (i - 1)) * 4;
-    img.data[p] = val; img.data[p + 1] = Math.min(255, val * 1.4); img.data[p + 2] = 255; img.data[p + 3] = 255;
-  }
-  const off = document.createElement("canvas"); off.width = fluid.N; off.height = fluid.N;
-  off.getContext("2d").putImageData(img, 0, 0);
-  ctx.drawImage(off, 0, 0, c.width, c.height);
-  requestAnimationFrame(loop);
-}
-loop();
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Wind-Tunnel Schlieren &amp; Smoke-Chamber Console</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-block">
+      <p class="eyebrow">EULERIAN STABLE FLUIDS · DIVERGENCE-FREE PROJECTION</p>
+      <h1>Schlieren Smoke-Chamber Console</h1>
+    </div>
+    <div class="status-pill" id="simStatus" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="simStatusText">RUNNING</span>
+    </div>
+  </header>
+
+  <section class="telemetry-strip" aria-label="Simulation telemetry">
+    <div class="metric">
+      <span class="metric-label">GRID</span>
+      <span class="metric-val" id="telGrid">64 × 64</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">MAX |∇·u|</span>
+      <span class="metric-val" id="telDiv">0.000</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">EST. Re</span>
+      <span class="metric-val" id="telRe">0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">PEAK |ω|</span>
+      <span class="metric-val accent-amber" id="telCurl">0.00</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">DYE MASS</span>
+      <span class="metric-val accent-smoke" id="telMass">0.0</span>
+    </div>
+    <div class="metric">
+      <span class="metric-label">VISCOSITY ν</span>
+      <span class="metric-val" id="telVisc">5.0e-5</span>
+    </div>
+  </section>
+
+  <main class="console">
+    <section class="viewport-card" aria-label="Fluid simulation chamber">
+      <div class="chamber-header">
+        <span>CHAMBER VIEW · DRAG TO INJECT DYE &amp; MOMENTUM</span>
+        <span id="modeBadge" class="mode-badge">SCHLIEREN</span>
+      </div>
+      <div class="canvas-frame">
+        <canvas id="c" width="512" height="512" aria-label="Interactive 2D Eulerian smoke chamber canvas. Drag pointer to inject smoke and velocity."></canvas>
+      </div>
+      <div class="chamber-footer">
+        <div class="legend" aria-label="Field color legend">
+          <span class="legend-item"><span class="swatch swatch-smoke" aria-hidden="true"></span>Density plume</span>
+          <span class="legend-item"><span class="swatch swatch-vort" aria-hidden="true"></span>Vorticity |ω|</span>
+        </div>
+        <span class="hint">Keys: Space pause/play · R reset · V vectors</span>
+      </div>
+    </section>
+
+    <aside class="control-deck" aria-label="Chamber controls">
+      <div class="deck-group">
+        <h2>Flow Field Mode</h2>
+        <div class="segmented" role="group" aria-label="Visualization mode">
+          <button type="button" class="seg-btn active" data-mode="schlieren" aria-pressed="true">Schlieren</button>
+          <button type="button" class="seg-btn" data-mode="smoke" aria-pressed="false">Smoke</button>
+          <button type="button" class="seg-btn" data-mode="vorticity" aria-pressed="false">Vorticity</button>
+        </div>
+      </div>
+
+      <div class="deck-group">
+        <h2>Chamber Actions</h2>
+        <div class="btn-row">
+          <button type="button" id="btnToggle" class="btn btn-primary" aria-label="Pause simulation">Pause</button>
+          <button type="button" id="btnStep" class="btn" aria-label="Advance one step">Step</button>
+          <button type="button" id="btnClear" class="btn" aria-label="Clear fluid chamber">Clear</button>
+          <button type="button" id="btnExport" class="btn" aria-label="Export chamber snapshot as PNG">PNG</button>
+        </div>
+        <label class="toggle-row" for="chkVectors">
+          <input type="checkbox" id="chkVectors" />
+          <span>Overlay velocity vectors</span>
+        </label>
+        <label class="toggle-row" for="chkNozzle">
+          <input type="checkbox" id="chkNozzle" checked />
+          <span>Continuous wind-tunnel inlet</span>
+        </label>
+      </div>
+
+      <div class="deck-group">
+        <h2>Flow Presets</h2>
+        <div class="btn-grid">
+          <button type="button" class="btn preset-btn" data-preset="dipole">Vortex Dipole</button>
+          <button type="button" class="btn preset-btn" data-preset="shear">Shear Layer</button>
+          <button type="button" class="btn preset-btn" data-preset="jet">Smoke Jet</button>
+          <button type="button" class="btn preset-btn" data-preset="cross">Cross Plumes</button>
+        </div>
+      </div>
+
+      <div class="deck-group">
+        <h2>Solver Parameters</h2>
+
+        <div class="ctrl">
+          <label for="viscSlider"><span>Viscosity ν</span><output id="viscVal" for="viscSlider">0.00005</output></label>
+          <input id="viscSlider" type="range" min="0" max="0.001" step="0.00001" value="0.00005" />
+        </div>
+
+        <div class="ctrl">
+          <label for="diffSlider"><span>Diffusion κ</span><output id="diffVal" for="diffSlider">0.00005</output></label>
+          <input id="diffSlider" type="range" min="0" max="0.0005" step="0.00001" value="0.00005" />
+        </div>
+
+        <div class="ctrl">
+          <label for="vortSlider"><span>Vorticity ε</span><output id="vortVal" for="vortSlider">2.0</output></label>
+          <input id="vortSlider" type="range" min="0" max="6" step="0.2" value="2.0" />
+        </div>
+
+        <div class="ctrl">
+          <label for="decaySlider"><span>Smoke Decay</span><output id="decayVal" for="decaySlider">0.995</output></label>
+          <input id="decaySlider" type="range" min="0.96" max="1.0" step="0.001" value="0.995" />
+        </div>
+
+        <div class="ctrl">
+          <label for="dtSlider"><span>Timestep Δt</span><output id="dtVal" for="dtSlider">0.050</output></label>
+          <input id="dtSlider" type="range" min="0.01" max="0.1" step="0.005" value="0.05" />
+        </div>
+
+        <div class="ctrl">
+          <label for="forceSlider"><span>Inject Impulse</span><output id="forceVal" for="forceSlider">0.45</output></label>
+          <input id="forceSlider" type="range" min="0.1" max="1.2" step="0.05" value="0.45" />
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="src/fluid_core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

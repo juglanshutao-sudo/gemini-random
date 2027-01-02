@@ -1,21 +1,90 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Duffing & Van der Pol Phase-Portrait + Poincaré Sandbox</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Duffing &amp; Van der Pol Phase-Portrait + Poincar&eacute; Sandbox</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
 <body>
-<div class="wrap">
-  <h1>Duffing &amp; Van der Pol Phase-Portrait + Poincaré Sandbox</h1>
-  <div class="controls">
-    <label>System <select id="sys"><option value="duffing">Duffing (Forced)</option><option value="vdp">Van der Pol</option></select></label>
-    <label>γ / μ <input id="p1" type="range" min="0.05" max="2.5" step="0.05" value="0.35"><span id="p1v">0.35</span></label>
-    <label>δ (damping) <input id="p2" type="range" min="0.05" max="0.8" step="0.05" value="0.20"><span id="p2v">0.20</span></label>
-    <label>ω (drive) <input id="p3" type="range" min="0.5" max="2.5" step="0.05" value="1.20"><span id="p3v">1.20</span></label>
-    <button id="run">Simulate</button>
+  <div class="rack-unit">
+    <header class="faceplate-header">
+      <div class="header-left">
+        <p class="module-code">MODULE G31U &middot; NONLINEAR OSCILLATOR BENCH</p>
+        <h1>Duffing &amp; Van der Pol Phase-Portrait + Poincar&eacute; Sandbox</h1>
+      </div>
+      <div class="screw-pair" aria-hidden="true">
+        <span class="screw"></span>
+        <span class="screw"></span>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Oscillator parameters">
+      <div class="ctrl-cell ctrl-sys">
+        <label for="sys">System</label>
+        <select id="sys" aria-label="Select nonlinear oscillator system">
+          <option value="duffing">Duffing (Forced)</option>
+          <option value="vdp">Van der Pol</option>
+        </select>
+      </div>
+
+      <div class="ctrl-cell">
+        <div class="ctrl-top">
+          <label for="p1">&gamma; / &mu;</label>
+          <span class="param-val" id="p1v">0.35</span>
+        </div>
+        <input id="p1" type="range" min="0.05" max="2.5" step="0.05" value="0.35" aria-label="Drive amplitude gamma or nonlinearity mu" />
+      </div>
+
+      <div class="ctrl-cell">
+        <div class="ctrl-top">
+          <label for="p2">&delta; (damping)</label>
+          <span class="param-val" id="p2v">0.20</span>
+        </div>
+        <input id="p2" type="range" min="0.05" max="0.8" step="0.05" value="0.20" aria-label="Damping coefficient delta" />
+      </div>
+
+      <div class="ctrl-cell">
+        <div class="ctrl-top">
+          <label for="p3">&omega; (drive)</label>
+          <span class="param-val" id="p3v">1.20</span>
+        </div>
+        <input id="p3" type="range" min="0.5" max="2.5" step="0.05" value="1.20" aria-label="Driving frequency omega" />
+      </div>
+
+      <div class="ctrl-cell ctrl-action">
+        <button id="run" type="button" aria-label="Re-run oscillator simulation">Simulate</button>
+      </div>
+    </section>
+
+    <main class="grid" aria-label="Dual oscilloscope displays">
+      <figure class="scope-module">
+        <figcaption class="scope-bar">
+          <span class="scope-title">Phase Portrait &middot; x vs v</span>
+          <span class="scope-key">
+            <span class="dot dot-cycle" aria-hidden="true"></span>Orbit
+            <span class="dot dot-strobe" aria-hidden="true"></span>Poincar&eacute;
+          </span>
+        </figcaption>
+        <canvas id="phase" width="520" height="380" aria-label="Phase portrait plotting velocity against position with Poincare strobe points"></canvas>
+      </figure>
+
+      <figure class="scope-module">
+        <figcaption class="scope-bar">
+          <span class="scope-title">Time Waveform &middot; x(t)</span>
+          <span class="scope-key">
+            <span class="dot dot-wave" aria-hidden="true"></span>Displacement
+          </span>
+        </figcaption>
+        <canvas id="wave" width="520" height="380" aria-label="Displacement waveform plotted over time"></canvas>
+      </figure>
+    </main>
+
+    <footer class="status-strip">
+      <p id="status" role="status" aria-live="polite"></p>
+      <span class="rk-note">RK4 &middot; dt = 0.02 &middot; 4,000 steps</span>
+    </footer>
   </div>
-  <div class="grid">
-    <canvas id="phase" width="520" height="380"></canvas>
-    <canvas id="wave" width="520" height="380"></canvas>
-  </div>
-  <p id="status" style="font-size:13px;color:#94a3b8;margin-top:8px;"></p>
-</div>
-<script src="app.js"></script>
-</body></html>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -3,34 +3,69 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GJK + EPA Minkowski Convex Collision Inspector</title>
+  <title>GJK + EPA — CAD Minkowski Collision Inspector</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <h1>GJK + EPA Minkowski Collision Inspector</h1>
-      <p>Drag Polygon A or B on the left; inspect the Minkowski Difference A ⊖ B and EPA MTV on the right</p>
-    </div>
-    <div id="badge" class="badge">SEPARATED</div>
-  </header>
+  <div class="cad-shell">
+    <header class="topbar">
+      <div class="title-block">
+        <p class="spec-line">DOC · 2D CONVEX PROXIMITY · GJK / EPA</p>
+        <h1>GJK + EPA Collision Inspector</h1>
+        <p class="subtitle">Drag Polygon A (emerald) or Polygon B (cobalt) in World Space to inspect the Minkowski difference A ⊖ B and EPA penetration vector.</p>
+      </div>
+      <div id="badge" class="badge" role="status" aria-live="polite">SEPARATED</div>
+    </header>
 
-  <main class="canvases">
-    <section class="card">
-      <h2>World Space (Drag Polygons)</h2>
-      <canvas id="world-canvas" width="480" height="420"></canvas>
-    </section>
-    <section class="card">
-      <h2>Minkowski Space (A ⊖ B around Origin)</h2>
-      <canvas id="mink-canvas" width="480" height="420"></canvas>
-    </section>
-  </main>
+    <main class="canvases">
+      <section class="card" aria-label="World Space draggable polygons">
+        <div class="card-head">
+          <h2>01 · World Space</h2>
+          <span class="card-tag">Drag A or B</span>
+        </div>
+        <canvas id="world-canvas" width="480" height="420" role="img" aria-label="Interactive world space canvas with draggable emerald pentagon A and cobalt square B"></canvas>
+      </section>
 
-  <footer class="controls">
-    <label>Rotate A <input id="rot-a" type="range" min="0" max="360" value="15" /></label>
-    <label>Rotate B <input id="rot-b" type="range" min="0" max="360" value="35" /></label>
-    <span id="telemetry">MTV: none</span>
-  </footer>
+      <section class="card" aria-label="Minkowski Difference A minus B viewport">
+        <div class="card-head">
+          <h2>02 · Minkowski Difference (A ⊖ B)</h2>
+          <span class="card-tag">Origin ∈ A ⊖ B ⇒ Hit</span>
+        </div>
+        <canvas id="mink-canvas" width="480" height="420" role="img" aria-label="Minkowski difference convex hull around the origin with GJK simplex and EPA penetration vector"></canvas>
+      </section>
+    </main>
+
+    <section class="controls" aria-label="Transform controls and EPA telemetry">
+      <div class="control-item">
+        <label for="rot-a">
+          <span class="dot dot-a" aria-hidden="true"></span>
+          Rotate A <strong id="rot-a-val">15°</strong>
+        </label>
+        <input id="rot-a" type="range" min="0" max="360" value="15" aria-label="Rotate polygon A in degrees" />
+      </div>
+
+      <div class="control-item">
+        <label for="rot-b">
+          <span class="dot dot-b" aria-hidden="true"></span>
+          Rotate B <strong id="rot-b-val">35°</strong>
+        </label>
+        <input id="rot-b" type="range" min="0" max="360" value="35" aria-label="Rotate polygon B in degrees" />
+      </div>
+
+      <button id="reset-pose" class="btn-reset" type="button" aria-label="Reset polygon positions and rotations">Reset Pose</button>
+
+      <div class="telemetry-bar" id="telemetry" role="status" aria-live="polite">
+        MTV: none
+      </div>
+    </section>
+
+    <footer class="legend-strip" aria-label="Color key">
+      <span class="legend-item"><i class="chip chip-a"></i>Polygon A (5-gon)</span>
+      <span class="legend-item"><i class="chip chip-b"></i>Polygon B (4-gon)</span>
+      <span class="legend-item"><i class="chip chip-s"></i>GJK Simplex</span>
+      <span class="legend-item"><i class="chip chip-e"></i>EPA Penetration Vector (MTV)</span>
+    </footer>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

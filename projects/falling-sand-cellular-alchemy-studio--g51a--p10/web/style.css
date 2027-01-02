@@ -1,1 +1,273 @@
-body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}canvas{border:1px solid #334155;border-radius:8px}
+/* Hallmark · Apothecary Alchemist's Specimen Tray */
+/* Critique: warm obsidian mortar frame with brass-rimmed mineral swatches and crisp parchment labels. */
+
+:root {
+  --bg-obsidian: #161412;
+  --surface-tray: #211D19;
+  --surface-well: #0E0C0A;
+  --border-brass: #4A3E2E;
+  --border-brass-lit: #A68246;
+  --text-parchment: #F3EDE2;
+  --text-muted: #B8AD9E;
+  --mat-sand: #E2B76B;
+  --mat-water: #3B82F6;
+  --mat-stone: #78716C;
+  --mat-wood: #9A5B32;
+  --mat-fire: #EF4444;
+  --mat-steam: #CBD5E1;
+  --font-display: Georgia, "Palatino Linotype", serif;
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background-color: var(--bg-obsidian);
+  color: var(--text-parchment);
+  font-family: var(--font-sans);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tray-header {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid var(--border-brass);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tray-header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+  font-weight: 600;
+  overflow-wrap: break-word;
+  min-width: 0;
+  color: var(--text-parchment);
+}
+
+.tray-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.tray-telemetry {
+  display: flex;
+  gap: 14px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.telemetry-item strong {
+  color: var(--mat-sand);
+}
+
+.tray-main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px 24px 32px;
+}
+
+.chamber-card {
+  background-color: var(--surface-tray);
+  border: 1px solid var(--border-brass);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.chamber-frame {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: var(--surface-well);
+  border: 2px solid var(--border-brass);
+  border-radius: 6px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  cursor: crosshair;
+}
+
+.swatch-dock {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+button {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid var(--border-brass);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--mat-sand);
+  outline-offset: 2px;
+}
+
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 8px;
+  background-color: var(--bg-obsidian);
+  color: var(--text-parchment);
+}
+
+.swatch-btn:hover {
+  border-color: var(--border-brass-lit);
+}
+
+.swatch-btn.is-selected {
+  background-color: var(--surface-well);
+  border-color: var(--mat-sand);
+  color: var(--mat-sand);
+}
+
+.swatch-gem {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.mat-sand { background-color: var(--mat-sand); }
+.mat-water { background-color: var(--mat-water); }
+.mat-stone { background-color: var(--mat-stone); }
+.mat-wood { background-color: var(--mat-wood); }
+.mat-fire { background-color: var(--mat-fire); }
+.mat-empty { background-color: var(--surface-well); border-color: var(--text-muted); }
+
+.tool-bar {
+  margin-top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.brush-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.brush-control input[type="range"] {
+  width: 120px;
+  accent-color: var(--mat-sand);
+  cursor: pointer;
+}
+
+.brush-control input[type="range"]:focus-visible {
+  outline: 2px solid var(--mat-sand);
+  outline-offset: 2px;
+}
+
+.mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--text-parchment);
+  min-width: 16px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-brass {
+  padding: 8px 16px;
+  background-color: var(--mat-sand);
+  border-color: var(--mat-sand);
+  color: var(--bg-obsidian);
+}
+
+.btn-brass:hover {
+  background-color: #ECD096;
+}
+
+.btn-slate {
+  padding: 8px 14px;
+  background-color: var(--bg-obsidian);
+  color: var(--text-parchment);
+  border-color: var(--border-brass-lit);
+}
+
+.btn-slate:hover {
+  border-color: var(--mat-sand);
+  color: var(--mat-sand);
+}
+
+.tray-hint {
+  margin: 12px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 900px) {
+  .tray-header {
+    padding: 16px 16px 12px;
+  }
+
+  .tray-main {
+    padding: 16px;
+  }
+
+  .swatch-dock {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .swatch-dock {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .action-buttons {
+    width: 100%;
+  }
+
+  .action-buttons button {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

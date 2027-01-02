@@ -1,9 +1,498 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Chladni Nodal Plate Loom</title></head>
-<body style="background:#0b1020;color:#fff;font-family:system-ui;display:grid;place-items:center">
-<h3>Chladni Acoustic Nodal Plate (n=3, m=5)</h3>
-<div id="wrap"></div>
-<script type="module">
-import { renderChladniSVG } from './src/chladni_math.js';
-document.getElementById('wrap').innerHTML = renderChladniSVG({ n: 3, m: 5, a: 1, b: -1, res: 64, size: 420 });
-</script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chladni Nodal Plate Loom</title>
+  <style>
+    :root {
+      --bg: #131517;
+      --plate: #0b0d0f;
+      --panel: #1a1d21;
+      --panel-raised: #22262c;
+      --line: #2d323a;
+      --ink: #f0ece1;
+      --ink-muted: #b0a798;
+      --brass: #d4a656;
+      --brass-bright: #ecc574;
+      --brass-dim: rgba(212, 166, 86, 0.16);
+      --focus: #f0c97a;
+      --radius: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    ::selection { background: var(--brass); color: #131517; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    .studio {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 28px 24px 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(320px, 420px);
+      gap: 28px;
+      align-items: start;
+    }
+
+    header.masthead {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 400;
+      font-size: clamp(1.65rem, 2.8vw, 2.35rem);
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+    .formula {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.85rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .stage-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .plate-frame {
+      position: relative;
+      background: var(--plate);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.42);
+    }
+    .plate-canvas-wrap {
+      position: relative;
+      width: min(100%, 620px);
+      aspect-ratio: 1 / 1;
+      border: 1px solid rgba(212, 166, 86, 0.28);
+      background: #090b0d;
+      overflow: hidden;
+    }
+    .plate-canvas-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .plate-canvas-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .plate-ruler {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      padding: 0 4px;
+    }
+    .plate-ruler strong {
+      color: var(--brass-bright);
+      font-weight: 600;
+    }
+
+    .console {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .section-title {
+      margin: 0 0 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      letter-spacing: 0.02em;
+    }
+
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .preset-btn {
+      appearance: none;
+      background: var(--panel-raised);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 9px 10px;
+      text-align: left;
+      cursor: pointer;
+      font-size: 0.84rem;
+      transition: border-color 140ms ease, background-color 140ms ease;
+    }
+    .preset-btn:hover { border-color: var(--brass); }
+    .preset-btn[aria-pressed="true"] {
+      border-color: var(--brass);
+      background: var(--brass-dim);
+      color: var(--brass-bright);
+    }
+    .preset-meta {
+      display: block;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.74rem;
+      color: var(--ink-muted);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sliders {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 12px;
+      align-items: center;
+    }
+    .control-row label {
+      font-size: 0.86rem;
+      color: var(--ink);
+    }
+    .control-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      color: var(--brass-bright);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      grid-column: 1 / -1;
+      width: 100%;
+      accent-color: var(--brass);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-top: 4px;
+    }
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.84rem;
+      color: var(--ink);
+      background: var(--panel-raised);
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 7px 11px;
+      cursor: pointer;
+    }
+    .toggle-chip input { accent-color: var(--brass); }
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    .btn {
+      appearance: none;
+      border-radius: 4px;
+      padding: 10px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: var(--panel-raised);
+      color: var(--ink);
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .btn:hover { border-color: var(--brass); }
+    .btn-primary {
+      background: var(--brass);
+      border-color: var(--brass);
+      color: #131517;
+    }
+    .btn-primary:hover { background: var(--brass-bright); }
+
+    @media (max-width: 900px) {
+      .studio {
+        grid-template-columns: 1fr;
+        padding: 18px 14px 32px;
+        gap: 18px;
+      }
+      .plate-frame { padding: 12px; }
+    }
+    @media (max-width: 440px) {
+      .presets, .actions { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="studio">
+    <header class="masthead">
+      <h1>Chladni Nodal Plate Loom</h1>
+      <div class="formula" id="formulaReadout">f(x,y) = 1.0·cos(3πx)cos(5πy) - 1.0·cos(5πx)cos(3πy) = 0</div>
+    </header>
+
+    <section class="stage-column" aria-label="Acoustic plate viewport">
+      <div class="plate-frame">
+        <div class="plate-canvas-wrap">
+          <div id="wrap" aria-live="polite"></div>
+          <canvas id="sandLayer" width="600" height="600" aria-hidden="true"></canvas>
+        </div>
+      </div>
+      <div class="plate-ruler" role="status" aria-live="polite">
+        <span>Mode <strong id="modeBadge">(3, 5)</strong></span>
+        <span>Segments <strong id="segCount">0</strong></span>
+        <span>Resonance <strong id="freqReadout">442 Hz</strong></span>
+      </div>
+    </section>
+
+    <aside class="console" aria-label="Harmonic controls">
+      <div>
+        <h2 class="section-title">Harmonic Presets</h2>
+        <div class="presets" id="presetList"></div>
+      </div>
+
+      <div class="sliders">
+        <div class="control-row">
+          <label for="sliderN">Horizontal mode (n)</label>
+          <span class="control-val" id="valN">3</span>
+          <input id="sliderN" type="range" min="1" max="12" step="1" value="3" />
+        </div>
+        <div class="control-row">
+          <label for="sliderM">Vertical mode (m)</label>
+          <span class="control-val" id="valM">5</span>
+          <input id="sliderM" type="range" min="1" max="12" step="1" value="5" />
+        </div>
+        <div class="control-row">
+          <label for="sliderA">Amplitude a</label>
+          <span class="control-val" id="valA">1.0</span>
+          <input id="sliderA" type="range" min="-2" max="2" step="0.1" value="1" />
+        </div>
+        <div class="control-row">
+          <label for="sliderB">Amplitude b</label>
+          <span class="control-val" id="valB">-1.0</span>
+          <input id="sliderB" type="range" min="-2" max="2" step="0.1" value="-1" />
+        </div>
+        <div class="control-row">
+          <label for="sliderRes">Marching-squares grid</label>
+          <span class="control-val" id="valRes">64 × 64</span>
+          <input id="sliderRes" type="range" min="24" max="96" step="8" value="64" />
+        </div>
+      </div>
+
+      <div class="toggles">
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleSand" checked />
+          Brass sand grains
+        </label>
+        <label class="toggle-chip">
+          <input type="checkbox" id="toggleTone" />
+          Audition tone
+        </label>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn" id="btnRandom">Randomize</button>
+        <button type="button" class="btn btn-primary" id="btnExport">Export SVG</button>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    import { chladniField, extractNodalSegments, renderChladniSVG } from './src/chladni_math.js';
+
+    const PRESETS = [
+      { name: 'Classic Bow', n: 3, m: 5, a: 1, b: -1 },
+      { name: 'Fourfold Star', n: 2, m: 7, a: 1, b: 1 },
+      { name: 'Symmetric Cross', n: 4, m: 6, a: 1, b: -1 },
+      { name: 'Harmonic Rose', n: 5, m: 8, a: 1, b: 0.7 },
+      { name: 'Fine Lattice', n: 7, m: 9, a: 1, b: -1 },
+      { name: 'Asymmetric Node', n: 3, m: 8, a: 1.4, b: -0.6 }
+    ];
+
+    const state = { n: 3, m: 5, a: 1, b: -1, res: 64, sand: true, tone: false };
+    const wrap = document.getElementById('wrap');
+    const sandCanvas = document.getElementById('sandLayer');
+    const sctx = sandCanvas.getContext('2d');
+    const presetList = document.getElementById('presetList');
+
+    let audioCtx = null;
+    let osc = null;
+    let gainNode = null;
+
+    function estimateFreq(n, m) {
+      return Math.round(130 + 9.2 * (n * n + m * m));
+    }
+
+    function updateTone() {
+      const freq = estimateFreq(state.n, state.m);
+      if (state.tone) {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          audioCtx = new AC();
+          osc = audioCtx.createOscillator();
+          gainNode = audioCtx.createGain();
+          osc.type = 'sine';
+          gainNode.gain.value = 0.04;
+          osc.connect(gainNode).connect(audioCtx.destination);
+          osc.start();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        osc.frequency.setTargetAtTime(freq, audioCtx.currentTime, 0.04);
+        gainNode.gain.setTargetAtTime(0.04, audioCtx.currentTime, 0.04);
+      } else if (gainNode && audioCtx) {
+        gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.04);
+        setTimeout(() => { if (!state.tone && audioCtx && audioCtx.state === 'running') audioCtx.suspend(); }, 120);
+      }
+    }
+
+    function drawSandGrains() {
+      const W = sandCanvas.width;
+      sctx.clearRect(0, 0, W, W);
+      if (!state.sand) return;
+      // Deterministic pseudo-random brass grains settled near |f(x,y)| ~ 0
+      let seed = (state.n * 73856093) ^ (state.m * 19349663) ^ Math.round((state.a + 5) * 1000);
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      sctx.fillStyle = 'rgba(236, 197, 116, 0.55)';
+      let placed = 0;
+      for (let i = 0; i < 18000 && placed < 2600; i++) {
+        const x = rand();
+        const y = rand();
+        const v = Math.abs(chladniField(x, y, state.n, state.m, state.a, state.b));
+        if (v < 0.085) {
+          const r = v < 0.03 ? 1.35 : 0.9;
+          sctx.fillRect(x * W, y * W, r, r);
+          placed++;
+        }
+      }
+    }
+
+    function render() {
+      const segs = extractNodalSegments({ n: state.n, m: state.m, a: state.a, b: state.b, res: state.res });
+      const rawSvg = renderChladniSVG({
+        n: state.n, m: state.m, a: state.a, b: state.b,
+        res: state.res, size: 600, stroke: '#d4a656'
+      });
+      // Replace default dark-blue fill with acoustic obsidian slate for cohesive studio framing
+      wrap.innerHTML = rawSvg.replace('fill="#0b1020"', 'fill="#090b0d"');
+      drawSandGrains();
+
+      const freq = estimateFreq(state.n, state.m);
+      document.getElementById('modeBadge').textContent = `(${state.n}, ${state.m})`;
+      document.getElementById('segCount').textContent = String(segs.length);
+      document.getElementById('freqReadout').textContent = `${freq} Hz`;
+      const signB = state.b < 0 ? '-' : '+';
+      document.getElementById('formulaReadout').textContent =
+        `f(x,y) = ${state.a.toFixed(1)}·cos(${state.n}πx)cos(${state.m}πy) ${signB} ${Math.abs(state.b).toFixed(1)}·cos(${state.m}πx)cos(${state.n}πy) = 0`;
+
+      document.getElementById('valN').textContent = String(state.n);
+      document.getElementById('valM').textContent = String(state.m);
+      document.getElementById('valA').textContent = state.a.toFixed(1);
+      document.getElementById('valB').textContent = state.b.toFixed(1);
+      document.getElementById('valRes').textContent = `${state.res} × ${state.res}`;
+
+      document.getElementById('sliderN').value = String(state.n);
+      document.getElementById('sliderM').value = String(state.m);
+      document.getElementById('sliderA').value = String(state.a);
+      document.getElementById('sliderB').value = String(state.b);
+      document.getElementById('sliderRes').value = String(state.res);
+
+      for (const btn of presetList.querySelectorAll('button')) {
+        const idx = Number(btn.dataset.idx);
+        const p = PRESETS[idx];
+        const active = p.n === state.n && p.m === state.m && Math.abs(p.a - state.a) < 0.05 && Math.abs(p.b - state.b) < 0.05;
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      updateTone();
+    }
+
+    PRESETS.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.dataset.idx = String(idx);
+      btn.innerHTML = `${p.name}<span class="preset-meta">n=${p.n}, m=${p.m} · a=${p.a}, b=${p.b}</span>`;
+      btn.addEventListener('click', () => {
+        state.n = p.n; state.m = p.m; state.a = p.a; state.b = p.b;
+        render();
+      });
+      presetList.appendChild(btn);
+    });
+
+    document.getElementById('sliderN').addEventListener('input', e => { state.n = Number(e.target.value); render(); });
+    document.getElementById('sliderM').addEventListener('input', e => { state.m = Number(e.target.value); render(); });
+    document.getElementById('sliderA').addEventListener('input', e => { state.a = Number(e.target.value); render(); });
+    document.getElementById('sliderB').addEventListener('input', e => { state.b = Number(e.target.value); render(); });
+    document.getElementById('sliderRes').addEventListener('input', e => { state.res = Number(e.target.value); render(); });
+    document.getElementById('toggleSand').addEventListener('change', e => { state.sand = e.target.checked; drawSandGrains(); });
+    document.getElementById('toggleTone').addEventListener('change', e => { state.tone = e.target.checked; updateTone(); });
+
+    document.getElementById('btnRandom').addEventListener('click', () => {
+      state.n = 1 + Math.floor(Math.random() * 10);
+      let m = 1 + Math.floor(Math.random() * 10);
+      if (m === state.n) m = (m % 10) + 1;
+      state.m = m;
+      state.a = Number((Math.random() * 3 - 1.5).toFixed(1)) || 1;
+      state.b = Number((Math.random() * 3 - 1.5).toFixed(1)) || -1;
+      render();
+    });
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const svg = renderChladniSVG({
+        n: state.n, m: state.m, a: state.a, b: state.b,
+        res: state.res, size: 800, stroke: '#d4a656'
+      });
+      const themedSvg = svg.replace('fill="#0b1020"', 'fill="#090b0d"');
+      const blob = new Blob([themedSvg], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chladni-n${state.n}-m${state.m}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,4 +1,100 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gray-Scott Reaction-Diffusion Studio</title><link rel="stylesheet" href="style.css"></head>
-<body><main><h1>Gray-Scott Reaction-Diffusion Studio</h1>
-<div class="controls"><select id="preset"><option value="coral">Coral</option><option value="mitosis">Mitosis</option><option value="labyrinth">Labyrinth</option><option value="spots">Spots</option></select><button id="resetBtn">Reset</button><button id="toggleBtn">Pause</button></div>
-<canvas id="cv" width="512" height="512"></canvas></main><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gray-Scott Reaction-Diffusion Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="lab-shell">
+    <header class="lab-header">
+      <div class="title-block">
+        <h1>Gray-Scott Reaction-Diffusion Studio</h1>
+        <p class="subtitle">Two-chemical morphogenesis in a 128×128 periodic petri dish. Click or drag to seed reagent V.</p>
+      </div>
+      <div class="status-pill" role="status" aria-live="polite" id="simStatus">Running</div>
+    </header>
+
+    <main class="lab-grid">
+      <section class="dish-stage" aria-label="Petri dish simulation canvas">
+        <div class="petri-frame">
+          <canvas id="cv" width="512" height="512" aria-label="Gray-Scott reaction-diffusion petri dish. Click or drag to seed new reagent spots."></canvas>
+        </div>
+        <div class="ramp-legend" aria-hidden="true">
+          <span>V = 0.00</span>
+          <div class="ramp-bar"></div>
+          <span>V ≥ 0.40</span>
+        </div>
+      </section>
+
+      <aside class="lab-panel" aria-label="Morphogenesis controls and phase parameters">
+        <section class="control-block">
+          <label for="preset" class="field-label">Morphogenesis preset</label>
+          <select id="preset" aria-label="Select Gray-Scott morphogenesis preset">
+            <option value="coral">Coral (F 0.0545 / k 0.0620)</option>
+            <option value="mitosis">Mitosis (F 0.0367 / k 0.0649)</option>
+            <option value="labyrinth">Labyrinth (F 0.0290 / k 0.0570)</option>
+            <option value="spots">Spots (F 0.0300 / k 0.0620)</option>
+          </select>
+
+          <div class="swatch-grid" role="group" aria-label="Quick F and k phase preset swatches">
+            <button type="button" class="swatch-btn is-active" data-preset="coral" aria-pressed="true">
+              <span class="swatch-name">Coral</span>
+              <span class="swatch-params">F 0.0545 · k 0.0620</span>
+            </button>
+            <button type="button" class="swatch-btn" data-preset="mitosis" aria-pressed="false">
+              <span class="swatch-name">Mitosis</span>
+              <span class="swatch-params">F 0.0367 · k 0.0649</span>
+            </button>
+            <button type="button" class="swatch-btn" data-preset="labyrinth" aria-pressed="false">
+              <span class="swatch-name">Labyrinth</span>
+              <span class="swatch-params">F 0.0290 · k 0.0570</span>
+            </button>
+            <button type="button" class="swatch-btn" data-preset="spots" aria-pressed="false">
+              <span class="swatch-name">Spots</span>
+              <span class="swatch-params">F 0.0300 · k 0.0620</span>
+            </button>
+          </div>
+        </section>
+
+        <div class="controls">
+          <button type="button" id="toggleBtn" class="btn btn-primary" aria-label="Pause or resume the simulation">Pause</button>
+          <button type="button" id="resetBtn" class="btn btn-secondary" aria-label="Reset petri dish to initial center seed">Reset</button>
+        </div>
+
+        <section class="telemetry-block" aria-label="Live PDE telemetry">
+          <h2>Reaction telemetry</h2>
+          <dl class="metric-grid">
+            <div class="metric-cell">
+              <dt>Feed rate (F)</dt>
+              <dd id="valF">0.0545</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Kill rate (k)</dt>
+              <dd id="valK">0.0620</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>PDE steps</dt>
+              <dd id="valSteps">0</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Mean V</dt>
+              <dd id="valMeanV">0.000</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Diffusion Du</dt>
+              <dd>0.16</dd>
+            </div>
+            <div class="metric-cell">
+              <dt>Diffusion Dv</dt>
+              <dd>0.08</dd>
+            </div>
+          </dl>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

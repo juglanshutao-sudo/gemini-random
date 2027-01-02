@@ -1,2 +1,77 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Gomoku Alpha-Beta Studio</title><link rel="stylesheet" href="style.css"></head>
-<body><main><h1>Gomoku 15x15 Alpha-Beta Studio</h1><div id="status">Black to move</div><canvas id="cv" width="510" height="510"></canvas><button id="resetBtn">New Game</button></main><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gomoku Alpha-Beta Studio</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="salon-shell">
+    <header class="salon-header">
+      <div class="brand-lockup">
+        <h1>Gomoku 15x15 Alpha-Beta Studio</h1>
+        <p class="subtitle">Kaya wood goban with local threat-line inspection and move-history ledger</p>
+      </div>
+      <div class="turn-indicator" role="status" aria-live="polite">
+        <span class="stone-chip stone-chip-black" id="turnSwatch" aria-hidden="true"></span>
+        <span id="status">Black to move</span>
+      </div>
+    </header>
+
+    <main class="salon-grid">
+      <section class="goban-stage" aria-label="15 by 15 Gomoku game board">
+        <div class="goban-frame">
+          <canvas id="cv" width="510" height="510" aria-label="Interactive 15 by 15 Gomoku board. Click an intersection to place a stone."></canvas>
+        </div>
+        <p class="board-caption">Traditional 15x15 intersections (A–O, 1–15). Nine hoshi star points mark the center and corners.</p>
+      </section>
+
+      <aside class="ledger-panel" aria-label="Game controls and board telemetry">
+        <div class="control-row">
+          <button type="button" id="resetBtn" class="btn btn-primary" aria-label="Start a new game and clear the board">New Game</button>
+          <button type="button" id="undoBtn" class="btn btn-secondary" aria-label="Undo the last placed stone" disabled>Undo Move</button>
+        </div>
+
+        <section class="metrics-block" aria-label="Live match telemetry">
+          <h2>Board telemetry</h2>
+          <dl class="metric-list">
+            <div class="metric-item">
+              <dt>Move count</dt>
+              <dd id="moveCount">0</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Black stones</dt>
+              <dd id="blackCount">0</dd>
+            </div>
+            <div class="metric-item">
+              <dt>White stones</dt>
+              <dd id="whiteCount">0</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Last move</dt>
+              <dd id="lastMove">—</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Best open run</dt>
+              <dd id="bestRun">0 (Black) / 0 (White)</dd>
+            </div>
+            <div class="metric-item">
+              <dt>Board balance</dt>
+              <dd id="evalScore">0</dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="history-block" aria-label="Recent move history">
+          <h2>Move ledger</h2>
+          <ol id="moveLog" class="move-log" aria-live="polite">
+            <li class="log-empty">No stones placed yet. Click any intersection on the goban.</li>
+          </ol>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

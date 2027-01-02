@@ -1,18 +1,580 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>Sokoban Deadlock-Pruning A* Solver Studio</title>
-<style>body{background:#0f172a;color:#e2e8f0;font-family:monospace;padding:16px;}</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sokoban Deadlock-Pruning A* Solver Studio</title>
+  <style>
+    :root {
+      --bg: #f5efe6;
+      --surface: #fcf9f4;
+      --board: #e7dccb;
+      --line: #d4c4ae;
+      --ink: #2b241d;
+      --ink-muted: #665647;
+      --wall: #5b4837;
+      --crate: #b14d28;
+      --dock: #2d6a4f;
+      --dead: #9b2226;
+      --focus: #9b2226;
+      --radius: 8px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    .layout {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(300px, 380px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.45rem, 2.5vw, 2rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .status-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .status-strip strong { color: var(--ink); }
+
+    .board-stage {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 10px 28px rgba(43, 36, 29, 0.06);
+    }
+    #boardWrap {
+      width: 100%;
+      display: grid;
+      place-items: center;
+    }
+    #boardWrap svg {
+      width: min(100%, 560px);
+      height: auto;
+      display: block;
+      border-radius: 6px;
+      background: var(--board);
+      border: 1px solid var(--line);
+    }
+
+    .playback-bar {
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      appearance: none;
+      background: var(--bg);
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 13px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--wall); background: #efe5d8; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--crate);
+      border-color: var(--crate);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: #943d1d; border-color: #943d1d; }
+    .btn-dock {
+      background: var(--dock);
+      border-color: var(--dock);
+      color: #fff;
+    }
+    .btn-dock:hover:not(:disabled) { background: #23553f; }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 44px);
+      gap: 6px;
+      justify-content: center;
+    }
+    .dpad button {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .dpad button:active { background: var(--board); }
+
+    .rail {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .rail h2 {
+      margin: 0 0 8px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+    .level-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .level-btn {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 0.86rem;
+      color: var(--ink);
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .level-btn[aria-pressed="true"] {
+      border-color: var(--crate);
+      background: #f9ebe4;
+      font-weight: 600;
+    }
+    .level-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 7px; }
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      flex: none;
+      border: 1px solid rgba(43, 36, 29, 0.25);
+    }
+
+    .solver-box {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      color: var(--ink);
+      line-height: 1.55;
+      word-break: break-all;
+    }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .toggle-row input { accent-color: var(--dead); }
+
+    textarea.ascii-editor {
+      width: 100%;
+      min-height: 104px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .error-msg {
+      color: var(--dead);
+      font-size: 0.82rem;
+      min-height: 1.2em;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; padding: 16px 12px 32px; gap: 16px; }
+      .board-stage { padding: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
 </head>
 <body>
-  <h2>Sokoban Deadlock-Pruning A* Solver Studio</h2>
-  <pre id="out"></pre>
+  <main class="layout">
+    <header>
+      <h1>Sokoban Deadlock-Pruning Studio</h1>
+      <div class="status-strip" role="status" aria-live="polite">
+        <span>Moves <strong id="statMoves">0</strong></span>
+        <span>Docked <strong id="statDocked">0/0</strong></span>
+        <span>Dead Squares <strong id="statDead">0</strong></span>
+        <span id="statBanner"></span>
+      </div>
+    </header>
+
+    <section class="board-stage" aria-label="Sokoban warehouse board">
+      <div id="boardWrap"></div>
+
+      <div class="playback-bar">
+        <div class="btn-row">
+          <button type="button" class="btn" id="btnUndo">Undo (Z)</button>
+          <button type="button" class="btn" id="btnReset">Reset (R)</button>
+          <button type="button" class="btn btn-primary" id="btnSolve">Solve with A*</button>
+          <button type="button" class="btn btn-dock" id="btnPlay" disabled>Play Solution</button>
+          <button type="button" class="btn" id="btnStep" disabled>Step</button>
+        </div>
+        <div class="dpad" aria-label="Directional controls">
+          <span></span>
+          <button type="button" data-dir="U" aria-label="Move up">Up</button>
+          <span></span>
+          <button type="button" data-dir="L" aria-label="Move left">Left</button>
+          <button type="button" data-dir="D" aria-label="Move down">Down</button>
+          <button type="button" data-dir="R" aria-label="Move right">Right</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Levels and solver telemetry">
+      <div>
+        <h2>Warehouse Floors</h2>
+        <div class="level-list" id="levelList"></div>
+      </div>
+
+      <label class="toggle-row">
+        <input type="checkbox" id="toggleDead" checked />
+        Show corner &amp; wall-line deadlock squares
+      </label>
+
+      <div class="legend" aria-label="Board legend">
+        <div class="legend-item"><span class="swatch" style="background:#c85a32"></span>Crate</div>
+        <div class="legend-item"><span class="swatch" style="background:#2d6a4f"></span>Docked Crate</div>
+        <div class="legend-item"><span class="swatch" style="background:#5b4837"></span>Timber Wall</div>
+        <div class="legend-item"><span class="swatch" style="background:repeating-linear-gradient(45deg,#f5efe6,#f5efe6 3px,#9b2226 3px,#9b2226 5px)"></span>Dead Square</div>
+      </div>
+
+      <div>
+        <h2>A* Solver Telemetry</h2>
+        <div class="solver-box" id="solverOut">Click "Solve with A*" to compute an optimal deadlock-pruned path.</div>
+      </div>
+
+      <div>
+        <h2>Custom ASCII Map</h2>
+        <textarea class="ascii-editor" id="asciiInput" aria-label="Custom Sokoban ASCII map" spellcheck="false"></textarea>
+        <div class="error-msg" id="parseError" role="alert"></div>
+        <button type="button" class="btn" id="btnLoadAscii" style="margin-top:6px;">Load Custom Map</button>
+      </div>
+    </aside>
+  </main>
+
   <script src="src/sokoban_solver.js"></script>
   <script>
-    const lvl = parseLevel(["######","#@$. #","# $ .#","######"]);
-    const res = solveSokoban(lvl);
-    document.getElementById("out").textContent = JSON.stringify(res, null, 2);
+    const LEVELS = [
+      {
+        name: "1. Classic Twin Dock",
+        lines: ["######", "#@$. #", "# $ .#", "######"]
+      },
+      {
+        name: "2. Wall-Line Trap",
+        lines: ["#######", "#     #", "# .$@ #", "#######"]
+      },
+      {
+        name: "3. Warehouse Alcove",
+        lines: [
+          "#######",
+          "# . . #",
+          "#  $  #",
+          "# $@  #",
+          "#######"
+        ]
+      },
+      {
+        name: "4. Three-Crate Relay",
+        lines: [
+          "########",
+          "#  .   #",
+          "# $$@  #",
+          "# .$.  #",
+          "########"
+        ]
+      }
+    ];
+
+    const DIR_MAP = {
+      U: [-1, 0], D: [1, 0], L: [0, -1], R: [0, 1],
+      ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+      w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1]
+    };
+
+    let currentLevelIdx = 0;
+    let baseLevel = null;
+    let deadSquares = new Set();
+    let player = "";
+    let boxes = [];
+    let history = [];
+    let solution = null;
+    let playIdx = 0;
+    let playTimer = null;
+    let showDead = true;
+
+    const boardWrap = document.getElementById("boardWrap");
+    const levelList = document.getElementById("levelList");
+    const solverOut = document.getElementById("solverOut");
+    const asciiInput = document.getElementById("asciiInput");
+    const parseError = document.getElementById("parseError");
+
+    function stopPlayback() {
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      document.getElementById("btnPlay").textContent = "Play Solution";
+    }
+
+    function loadLines(lines) {
+      stopPlayback();
+      baseLevel = parseLevel(lines);
+      deadSquares = computeDeadSquares(baseLevel);
+      player = baseLevel.player;
+      boxes = [...baseLevel.boxes];
+      history = [];
+      solution = null;
+      playIdx = 0;
+      asciiInput.value = lines.join("\n");
+      parseError.textContent = "";
+      document.getElementById("btnPlay").disabled = true;
+      document.getElementById("btnStep").disabled = true;
+      solverOut.textContent = `Loaded ${baseLevel.rows}×${baseLevel.cols} floor (${baseLevel.boxes.length} crates, ${deadSquares.size} pruned dead squares).`;
+      renderBoard();
+    }
+
+    function move(dr, dc) {
+      const [pr, pc] = player.split(",").map(Number);
+      const nr = pr + dr, nc = pc + dc, nkey = `${nr},${nc}`;
+      if (baseLevel.walls.has(nkey)) return false;
+      const boxSet = new Set(boxes);
+      let nextBoxes = boxes;
+      if (boxSet.has(nkey)) {
+        const br = nr + dr, bc = nc + dc, bkey = `${br},${bc}`;
+        if (baseLevel.walls.has(bkey) || boxSet.has(bkey)) return false;
+        nextBoxes = boxes.map(b => (b === nkey ? bkey : b)).sort();
+      }
+      history.push({ player, boxes: [...boxes] });
+      player = nkey;
+      boxes = nextBoxes;
+      renderBoard();
+      return true;
+    }
+
+    function renderBoard() {
+      const cell = 56;
+      const W = baseLevel.cols * cell;
+      const H = baseLevel.rows * cell;
+      const boxSet = new Set(boxes);
+      let parts = [
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sokoban board">`,
+        `<defs><pattern id="deadHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#9b2226" stroke-width="2" stroke-opacity="0.45"/></pattern></defs>`
+      ];
+
+      for (let r = 0; r < baseLevel.rows; r++) {
+        for (let c = 0; c < baseLevel.cols; c++) {
+          const x = c * cell, y = r * cell, key = `${r},${c}`;
+          if (baseLevel.walls.has(key)) {
+            parts.push(`<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="#5b4837" stroke="#47382b" stroke-width="1"/>`);
+            parts.push(`<line x1="${x+4}" y1="${y+18}" x2="${x+cell-4}" y2="${y+18}" stroke="#6f5a46" stroke-width="1"/>`);
+            parts.push(`<line x1="${x+4}" y1="${y+38}" x2="${x+cell-4}" y2="${y+38}" stroke="#6f5a46" stroke-width="1"/>`);
+            continue;
+          }
+          parts.push(`<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="#e7dccb" stroke="#dacbb4" stroke-width="1"/>`);
+          if (showDead && deadSquares.has(key)) {
+            parts.push(`<rect x="${x+2}" y="${y+2}" width="${cell-4}" height="${cell-4}" fill="url(#deadHatch)" stroke="#9b2226" stroke-opacity="0.35" stroke-width="1"/>`);
+          }
+          if (baseLevel.goals.has(key)) {
+            parts.push(`<circle cx="${x + cell/2}" cy="${y + cell/2}" r="11" fill="none" stroke="#2d6a4f" stroke-width="3"/>`);
+            parts.push(`<circle cx="${x + cell/2}" cy="${y + cell/2}" r="4" fill="#2d6a4f"/>`);
+          }
+          if (boxSet.has(key)) {
+            const docked = baseLevel.goals.has(key);
+            const fill = docked ? "#2d6a4f" : "#c85a32";
+            const stroke = docked ? "#1e4b37" : "#963f20";
+            parts.push(`<rect x="${x+7}" y="${y+7}" width="${cell-14}" height="${cell-14}" rx="5" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`);
+            parts.push(`<line x1="${x+12}" y1="${y+12}" x2="${x+cell-12}" y2="${y+cell-12}" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>`);
+            parts.push(`<line x1="${x+cell-12}" y1="${y+12}" x2="${x+12}" y2="${y+cell-12}" stroke="rgba(255,255,255,0.28)" stroke-width="2"/>`);
+          }
+          if (player === key) {
+            parts.push(`<circle cx="${x + cell/2}" cy="${y + cell/2}" r="15" fill="#2b241d"/>`);
+            parts.push(`<circle cx="${x + cell/2}" cy="${y + cell/2}" r="6" fill="#f5efe6"/>`);
+          }
+        }
+      }
+      parts.push(`</svg>`);
+      boardWrap.innerHTML = parts.join("");
+
+      const dockedCount = boxes.filter(b => baseLevel.goals.has(b)).length;
+      document.getElementById("statMoves").textContent = String(history.length);
+      document.getElementById("statDocked").textContent = `${dockedCount}/${baseLevel.goals.size}`;
+      document.getElementById("statDead").textContent = String(deadSquares.size);
+      const solvedNow = dockedCount === baseLevel.goals.size;
+      const deadNow = boxes.some(b => deadSquares.has(b) || hasFreeze2x2(b, boxSet, baseLevel));
+      const banner = document.getElementById("statBanner");
+      if (solvedNow) { banner.textContent = "Solved"; banner.style.color = "#2d6a4f"; }
+      else if (deadNow) { banner.textContent = "Deadlock detected"; banner.style.color = "#9b2226"; }
+      else { banner.textContent = ""; }
+      document.getElementById("btnUndo").disabled = history.length === 0;
+    }
+
+    LEVELS.forEach((lv, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "level-btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.innerHTML = `<span>${lv.name}</span><span class="level-meta">${lv.lines.length}×${lv.lines[0].length}</span>`;
+      btn.addEventListener("click", () => {
+        currentLevelIdx = idx;
+        for (const b of levelList.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        loadLines(lv.lines);
+      });
+      levelList.appendChild(btn);
+    });
+
+    document.getElementById("btnUndo").addEventListener("click", () => {
+      stopPlayback();
+      const prev = history.pop();
+      if (prev) { player = prev.player; boxes = prev.boxes; renderBoard(); }
+    });
+    document.getElementById("btnReset").addEventListener("click", () => {
+      stopPlayback();
+      player = baseLevel.player;
+      boxes = [...baseLevel.boxes];
+      history = [];
+      playIdx = 0;
+      renderBoard();
+    });
+    document.getElementById("btnSolve").addEventListener("click", () => {
+      stopPlayback();
+      const t0 = performance.now();
+      const res = solveSokoban(baseLevel);
+      const ms = (performance.now() - t0).toFixed(1);
+      if (res.solved) {
+        solution = res.path;
+        playIdx = 0;
+        player = baseLevel.player;
+        boxes = [...baseLevel.boxes];
+        history = [];
+        renderBoard();
+        document.getElementById("btnPlay").disabled = false;
+        document.getElementById("btnStep").disabled = false;
+        solverOut.textContent = `Solved in ${res.moves} moves · ${res.expansions} A* expansions (${ms} ms)\nPath: ${res.path}`;
+      } else {
+        solution = null;
+        document.getElementById("btnPlay").disabled = true;
+        document.getElementById("btnStep").disabled = true;
+        solverOut.textContent = `No solution found within ${res.expansions} expansions (${ms} ms).`;
+      }
+    });
+    document.getElementById("btnStep").addEventListener("click", () => {
+      if (!solution || playIdx >= solution.length) return;
+      const [dr, dc] = DIR_MAP[solution[playIdx++]];
+      move(dr, dc);
+    });
+    document.getElementById("btnPlay").addEventListener("click", () => {
+      if (!solution) return;
+      if (playTimer) { stopPlayback(); return; }
+      if (playIdx >= solution.length) {
+        player = baseLevel.player; boxes = [...baseLevel.boxes]; history = []; playIdx = 0; renderBoard();
+      }
+      document.getElementById("btnPlay").textContent = "Pause";
+      playTimer = setInterval(() => {
+        if (playIdx >= solution.length) { stopPlayback(); return; }
+        const [dr, dc] = DIR_MAP[solution[playIdx++]];
+        move(dr, dc);
+      }, 220);
+    });
+    document.getElementById("toggleDead").addEventListener("change", e => {
+      showDead = e.target.checked;
+      renderBoard();
+    });
+    document.querySelectorAll(".dpad button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopPlayback();
+        const [dr, dc] = DIR_MAP[btn.dataset.dir];
+        move(dr, dc);
+      });
+    });
+    document.getElementById("btnLoadAscii").addEventListener("click", () => {
+      try {
+        const lines = asciiInput.value.replace(/\r/g, "").split("\n").filter(l => l.length > 0);
+        loadLines(lines);
+      } catch (err) {
+        parseError.textContent = err.message;
+      }
+    });
+    window.addEventListener("keydown", e => {
+      if (document.activeElement === asciiInput || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (DIR_MAP[e.key]) {
+        e.preventDefault();
+        stopPlayback();
+        const [dr, dc] = DIR_MAP[e.key];
+        move(dr, dc);
+      } else if (e.key === "z" || e.key === "Z") {
+        document.getElementById("btnUndo").click();
+      } else if (e.key === "r" || e.key === "R") {
+        document.getElementById("btnReset").click();
+      }
+    });
+
+    loadLines(LEVELS[0].lines);
   </script>
 </body>
 </html>

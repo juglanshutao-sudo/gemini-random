@@ -1,19 +1,314 @@
-<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Nonogram Constraint Solver Studio</title>
-<style>body{font-family:system-ui;background:#0f172a;color:#e2e8f0;padding:20px}table{border-collapse:collapse}td{width:34px;height:34px;border:1px solid #475569;text-align:center}.on{background:#38bdf8}.off{background:#1e293b;color:#64748b}</style>
-</head><body>
-<h2>Nonogram (Picross) Line-Constraint Propagation Studio</h2>
-<button onclick="runSolve()">Solve Sample 5x5 Heart</button>
-<div id="out" style="margin-top:16px"></div>
-<script src="src/nonogram_solver.js"></script>
-<script>
-function runSolve() {
-  const res = solveNonogram([[1,1],[5],[5],[3],[1]], [[2],[4],[4],[4],[2]]);
-  let html = "<table>";
-  for (const row of res.grid) {
-    html += "<tr>" + row.map(v => `<td class="${v===1?'on':'off'}">${v===1?'':'×'}</td>`).join("") + "</tr>";
-  }
-  document.getElementById("out").innerHTML = html + "</table>";
-}
-runSolve();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nonogram Constraint Studio</title>
+  <style>
+    :root {
+      --paper: #f8f6f0;
+      --sheet: #ffffff;
+      --rule: #c9c4b8;
+      --ink: #1f2421;
+      --muted: #525954;
+      --navy: #1e3a5f;
+      --sage: #2d6a4f;
+      --radius: 5px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.45;
+    }
+    :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+    .studio {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 24px 18px 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(280px, 340px);
+      gap: 24px;
+      align-items: start;
+    }
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px 20px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--ink);
+    }
+    h1 { margin: 0; font-size: clamp(1.4rem, 2.5vw, 1.95rem); font-weight: 700; letter-spacing: -0.02em; }
+    .status { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.84rem; color: var(--muted); }
+    .status strong { color: var(--sage); }
+
+    .board-card {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      overflow-x: auto;
+    }
+    table.nono {
+      border-collapse: collapse;
+      user-select: none;
+    }
+    table.nono th {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--ink);
+      padding: 4px 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    table.nono th.col-clue { vertical-align: bottom; line-height: 1.25; }
+    table.nono th.row-clue { text-align: right; white-space: nowrap; padding-right: 10px; }
+    table.nono th.done { color: #1f513b; opacity: 1; text-decoration: line-through; }
+    table.nono td {
+      padding: 0;
+      border: 1px solid var(--rule);
+    }
+    table.nono td.b-right { border-right: 2px solid var(--ink); }
+    table.nono td.b-bottom { border-bottom: 2px solid var(--ink); }
+    .cell-btn {
+      appearance: none;
+      width: 40px;
+      height: 40px;
+      border: 0;
+      background: var(--sheet);
+      color: var(--muted);
+      font-size: 1.1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .cell-btn.on { background: var(--navy); color: #fff; }
+    .cell-btn.mark { background: #f2efe8; color: var(--muted); }
+
+    .tool-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .btn {
+      appearance: none;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 8px 13px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--ink); }
+    .btn[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+    .btn-solve { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+    .rail {
+      background: var(--sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .rail h2 { margin: 0 0 8px; font-size: 0.84rem; font-weight: 700; color: var(--muted); }
+    .puzzle-list { display: flex; flex-direction: column; gap: 6px; }
+    .puzzle-list .btn { text-align: left; display: flex; justify-content: space-between; }
+    .note { font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--rule); padding-top: 12px; }
+    @media (max-width: 820px) {
+      .studio { grid-template-columns: 1fr; padding: 14px 10px 32px; gap: 16px; }
+      .cell-btn { width: 40px; height: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="studio">
+    <header>
+      <h1>Nonogram Constraint Studio</h1>
+      <div class="status" id="statusText" role="status" aria-live="polite">Fill cells matching row &amp; column run clues</div>
+    </header>
+
+    <section class="board-card" aria-label="Interactive Nonogram grid">
+      <div id="out"></div>
+      <div class="tool-row">
+        <button type="button" class="btn" id="modeFill" aria-pressed="true">Tool: Fill</button>
+        <button type="button" class="btn" id="modeCross" aria-pressed="false">Tool: Mark ×</button>
+        <button type="button" class="btn btn-solve" id="btnSolve">Solve via Propagation</button>
+        <button type="button" class="btn" id="btnClear">Clear</button>
+      </div>
+    </section>
+
+    <aside class="rail" aria-label="Puzzle library">
+      <div>
+        <h2>Logic Puzzles</h2>
+        <div class="puzzle-list" id="puzzleList"></div>
+      </div>
+      <div class="note" id="solverNote">
+        Left-click to fill or right-click to mark empty (×). Switch tools on touch screens.
+      </div>
+    </aside>
+  </main>
+
+  <script src="src/nonogram_solver.js"></script>
+  <script>
+    const PUZZLES = [
+      { name: "5×5 Heart", rows: [[1,1],[5],[5],[3],[1]], cols: [[2],[4],[4],[4],[2]] },
+      { name: "5×5 House", rows: [[1],[3],[5],[1,1],[5]], cols: [[3],[2,1],[3,1],[2,1],[3]] },
+      { name: "7×7 Crown", rows: [[1,1,1],[2,1,2],[7],[7],[5],[1,1,1],[5]], cols: [[4],[6],[3,1],[7],[3,1],[6],[4]] },
+      { name: "7×7 Invader", rows: [[1,1],[5],[2,1,2],[7],[1,3,1],[1,1,1,1],[1,1]], cols: [[4],[3],[2,4],[4],[2,4],[3],[4]] },
+    ];
+
+    let curIdx = 0;
+    let board = [];
+    let tool = "fill";
+    const out = document.getElementById("out");
+    const statusText = document.getElementById("statusText");
+    const solverNote = document.getElementById("solverNote");
+
+    function lineRuns(arr) {
+      const runs = [];
+      let cur = 0;
+      for (const v of arr) {
+        if (v === 1) cur++;
+        else if (cur > 0) { runs.push(cur); cur = 0; }
+      }
+      if (cur > 0) runs.push(cur);
+      return runs.length ? runs : [0];
+    }
+
+    function cluesMatch(runs, clue) {
+      const c = clue.length ? clue : [0];
+      return runs.length === c.length && runs.every((v, i) => v === c[i]);
+    }
+
+    function loadPuzzle(idx) {
+      curIdx = idx;
+      const p = PUZZLES[idx];
+      board = Array.from({ length: p.rows.length }, () => Array(p.cols.length).fill(0));
+      solverNote.textContent = `Loaded ${p.name} (${p.rows.length}×${p.cols.length}). Click cells or run Line-Constraint Propagation.`;
+      render();
+    }
+
+    let builtPuzzleIdx = -1;
+    function buildTable() {
+      const p = PUZZLES[curIdx];
+      const R = p.rows.length, C = p.cols.length;
+      let html = `<table class="nono" role="presentation"><thead><tr><th></th>`;
+      for (let c = 0; c < C; c++) {
+        html += `<th class="col-clue" data-col-clue="${c}">${p.cols[c].join("<br>")}</th>`;
+      }
+      html += `</tr></thead><tbody>`;
+      for (let r = 0; r < R; r++) {
+        html += `<tr><th class="row-clue" data-row-clue="${r}">${p.rows[r].join(" ")}</th>`;
+        for (let c = 0; c < C; c++) {
+          const cls = (c === 4 && C > 5 ? "b-right " : "") + (r === 4 && R > 5 ? "b-bottom" : "");
+          html += `<td class="${cls}"><button type="button" class="cell-btn" data-r="${r}" data-c="${c}" aria-pressed="false" aria-label="Row ${r+1} Col ${c+1}, empty"></button></td>`;
+        }
+        html += `</tr>`;
+      }
+      html += `</tbody></table>`;
+      out.innerHTML = html;
+      builtPuzzleIdx = curIdx;
+      out.querySelectorAll(".cell-btn").forEach(btn => {
+        const r = Number(btn.dataset.r), c = Number(btn.dataset.c);
+        btn.addEventListener("click", () => {
+          if (tool === "fill") board[r][c] = board[r][c] === 1 ? 0 : 1;
+          else board[r][c] = board[r][c] === -1 ? 0 : -1;
+          render();
+        });
+        btn.addEventListener("contextmenu", e => {
+          e.preventDefault();
+          board[r][c] = board[r][c] === -1 ? 0 : -1;
+          render();
+        });
+      });
+    }
+
+    function render() {
+      if (builtPuzzleIdx !== curIdx) buildTable();
+      const p = PUZZLES[curIdx];
+      const R = p.rows.length, C = p.cols.length;
+      const rowDone = p.rows.map((cl, r) => cluesMatch(lineRuns(board[r]), cl));
+      const colDone = p.cols.map((cl, c) => cluesMatch(lineRuns(board.map(row => row[c])), cl));
+      const solved = rowDone.every(Boolean) && colDone.every(Boolean);
+
+      for (let c = 0; c < C; c++) {
+        const th = out.querySelector(`th[data-col-clue="${c}"]`);
+        if (th) th.classList.toggle("done", colDone[c]);
+      }
+      for (let r = 0; r < R; r++) {
+        const th = out.querySelector(`th[data-row-clue="${r}"]`);
+        if (th) th.classList.toggle("done", rowDone[r]);
+        for (let c = 0; c < C; c++) {
+          const v = board[r][c];
+          const btn = out.querySelector(`.cell-btn[data-r="${r}"][data-c="${c}"]`);
+          if (btn) {
+            btn.className = v === 1 ? "cell-btn on" : v === -1 ? "cell-btn mark" : "cell-btn";
+            btn.textContent = v === -1 ? "×" : "";
+            btn.setAttribute("aria-pressed", v === 1 ? "true" : "false");
+            const st = v === 1 ? "filled" : v === -1 ? "marked empty" : "empty";
+            btn.setAttribute("aria-label", `Row ${r+1} Col ${c+1}, ${st}`);
+          }
+        }
+      }
+
+      const doneLines = rowDone.filter(Boolean).length + colDone.filter(Boolean).length;
+      statusText.innerHTML = solved
+        ? `<strong>Puzzle Solved!</strong> (${R}×${C})`
+        : `Lines satisfied: <strong>${doneLines}/${R + C}</strong>`;
+    }
+
+    const list = document.getElementById("puzzleList");
+    PUZZLES.forEach((p, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn";
+      btn.setAttribute("aria-pressed", idx === 0 ? "true" : "false");
+      btn.innerHTML = `<span>${p.name}</span><span>${p.rows.length}×${p.cols.length}</span>`;
+      btn.addEventListener("click", () => {
+        for (const b of list.querySelectorAll("button")) b.setAttribute("aria-pressed", "false");
+        btn.setAttribute("aria-pressed", "true");
+        loadPuzzle(idx);
+      });
+      list.appendChild(btn);
+    });
+
+    document.getElementById("modeFill").addEventListener("click", () => {
+      tool = "fill";
+      document.getElementById("modeFill").setAttribute("aria-pressed", "true");
+      document.getElementById("modeCross").setAttribute("aria-pressed", "false");
+    });
+    document.getElementById("modeCross").addEventListener("click", () => {
+      tool = "cross";
+      document.getElementById("modeFill").setAttribute("aria-pressed", "false");
+      document.getElementById("modeCross").setAttribute("aria-pressed", "true");
+    });
+    document.getElementById("btnSolve").addEventListener("click", () => {
+      const p = PUZZLES[curIdx];
+      const t0 = performance.now();
+      const res = solveNonogram(p.rows, p.cols);
+      const ms = (performance.now() - t0).toFixed(2);
+      if (res.solved) {
+        board = res.grid.map(row => row.map(v => (v === 1 ? 1 : -1)));
+        solverNote.textContent = `Solved by line-constraint propagation in ${ms} ms.`;
+        render();
+      } else {
+        solverNote.textContent = "No valid solution found for this clue set.";
+      }
+    });
+    document.getElementById("btnClear").addEventListener("click", () => loadPuzzle(curIdx));
+
+    loadPuzzle(0);
+  </script>
+</body>
+</html>

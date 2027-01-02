@@ -21,7 +21,7 @@ function parseLevel(lines) {
     }
   }
   if (!player) throw new Error("Level missing player '@'");
-  if (boxes.length === 0 || boxes.length !== goals.length) throw new Error("Level must have equal non-zero boxes and goals");
+  if (boxes.length === 0 || boxes.length !== goals.size) throw new Error("Level must have equal non-zero boxes and goals");
   boxes.sort();
   return { rows, cols, walls, goals, boxes, player };
 }

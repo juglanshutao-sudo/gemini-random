@@ -1,24 +1,68 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8" />
-<title>N-Queens Bitmask Studio</title>
-<style>
-  body { margin:0; font-family: system-ui, sans-serif; background:#0f172a; color:#f8fafc; display:flex; flex-direction:column; align-items:center; padding:18px; }
-  .bar { display:flex; gap:12px; align-items:center; margin-bottom:12px; background:#1e293b; padding:10px 14px; border-radius:10px; }
-  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
-  #info { margin-top:10px; font-family: ui-monospace, monospace; color:#94a3b8; }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>N-Queens Bitmask Backtracking Studio</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h2>N-Queens Bitmask Solver & Attack-Ray Studio</h2>
-  <div class="bar">
-    <label>N: <input id="nInput" type="number" min="4" max="12" value="8" style="width:52px" /></label>
-    <button id="prevBtn">Prev</button>
-    <button id="nextBtn">Next</button>
-  </div>
-  <canvas id="cv" width="480" height="480"></canvas>
-  <div id="info"></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <span class="kicker">BITMASK CONSTRAINT SOLVER</span>
+        <h1>N-Queens Backtracking Studio</h1>
+      </div>
+      <div class="status-tag" id="status-tag" aria-live="polite">Valid Solution</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="ribbon" aria-label="Solver controls">
+      <div class="ribbon-group">
+        <label for="n-select">Board N</label>
+        <select id="n-select">
+          <option value="4">4 × 4 (2 solutions)</option>
+          <option value="5">5 × 5 (10 solutions)</option>
+          <option value="6">6 × 6 (4 solutions)</option>
+          <option value="7">7 × 7 (40 solutions)</option>
+          <option value="8" selected>8 × 8 (92 solutions)</option>
+          <option value="9">9 × 9 (352 solutions)</option>
+          <option value="10">10 × 10 (724 solutions)</option>
+        </select>
+      </div>
+      <div class="ribbon-actions">
+        <button type="button" id="btn-prev" class="btn-sec">Prev Solution</button>
+        <button type="button" id="btn-next" class="btn-pri">Next Solution</button>
+        <button type="button" id="btn-clear" class="btn-ghost">Clear Board</button>
+      </div>
+    </section>
+
+    <section class="board-card" aria-label="Interactive N-Queens board">
+      <div class="board-grid" id="board-grid" role="group" aria-label="N-Queens chessboard"></div>
+      <p class="hint">Click any square to place or remove a queen. Conflicting queens highlight in crimson.</p>
+    </section>
+
+    <section class="telemetry-strip" aria-label="Bitmask solver statistics">
+      <div class="stat-item">
+        <span class="stat-label">Queens Placed</span>
+        <strong class="stat-val" id="s-placed">8 / 8</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Attacking Pairs</span>
+        <strong class="stat-val" id="s-conflicts">0</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Solution Index</span>
+        <strong class="stat-val" id="s-sol-idx">1 / 92</strong>
+      </div>
+      <div class="stat-item">
+        <span class="stat-label">Bitmask Nodes</span>
+        <strong class="stat-val" id="s-nodes">0</strong>
+      </div>
+    </section>
+  </main>
+
   <script src="app.js"></script>
 </body>
 </html>
