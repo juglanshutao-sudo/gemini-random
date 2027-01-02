@@ -1,0 +1,48 @@
+{
+  "slot": "P05",
+  "project_id": "matrix-synapse-homeserver-yaml-sec-auditor--gem114m1--p05",
+  "batch_id": "20270102-gem-114m1",
+  "name": "Matrix Synapse homeserver.yaml 离线安全配置审计器",
+  "category": "C",
+  "category_name": "C. 安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "audit_synapse.py",
+  "summary": "针对自托管 Matrix Synapse 联邦通信服务器的 homeserver.yaml 离线静态安全审计 CLI，覆盖无验证开放注册、弱密钥、非 HTTPS public_baseurl、URL 预览 SSRF 私有网段黑名单缺失、非 TLS 公网监听及远程 PostgreSQL 缺少 sslmode 等 8 类高危配置。",
+  "references": [
+    {
+      "title": "Matrix Synapse Official Configuration Manual (homeserver.yaml)",
+      "url": "https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html"
+    },
+    {
+      "title": "Matrix Synapse URL Preview SSRF Security Documentation",
+      "url": "https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html#url_preview_ip_range_blacklist"
+    },
+    {
+      "title": "OWASP Server-Side Request Forgery (SSRF) Prevention Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成历史 1,808 个项目零重叠查重并在 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心可运行实现、自测验证脚本及探索项目 12 种子对照实验与图表生成。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读子智能体评审（代码正确性、安全性、实验方法学与图表视觉核验）。"
+    },
+    {
+      "stage": "V3",
+      "note": "依据独立评审 #2 意见，升级降级 YAML 解析器为引号感知注释剥离、收紧 SYN-004 强制 HTTPS（仅豁免回环）、SYN-005 核验关键私网 CIDR 集合、SYN-006 覆盖缺失 bind_addresses 默认公网监听，并为 CLI 添加异常退出码 2 与高危退出码 1，自测 8/8 规则全通过。"
+    }
+  ],
+  "demand_evidence": "真实自托管运维痛点：Matrix Synapse 社区与 Element 官方安全公告长期记录因 enable_registration_without_verification、缺失 url_preview_ip_range_blacklist 及公网无 TLS 监听引发的垃圾账号泛滥与内网 SSRF 风险。"
+}

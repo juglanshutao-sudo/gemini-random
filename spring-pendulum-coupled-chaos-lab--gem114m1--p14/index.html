@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Elastic Spring-Pendulum 弹性弹簧摆 2:1 自共振与混沌实验室</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.4rem; color: #fbbf24; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .layout { display: grid; grid-template-columns: 270px 1fr; gap: 16px; max-width: 1120px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
+  label { display: flex; justify-content: space-between; font-size: 0.85rem; margin: 8px 0 2px; color: #cbd5e1; }
+  input[type=range] { width: 100%; }
+  .canvases { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  canvas { width: 100%; background: #0f172a; border: 1px solid #334155; border-radius: 8px; }
+  .badge { margin-top: 10px; padding: 8px; border-radius: 6px; background: #0f172a; font-size: 0.84rem; line-height: 1.5; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+  button { background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+</style>
+</head>
+<body>
+<h1>Elastic Spring-Pendulum 弹性弹簧摆 2:1 自共振与混沌</h1>
+<div class="sub">四阶 Runge-Kutta 积分哈密顿耦合方程：当径向频率 ω_r = √(k/m) ≈ 2·ω_θ = 2·√(g/L_eq) 时，纵向伸缩与横向摆动能量周期性完全交换（参数自共振）。</div>
+<div class="layout">
+  <div class="panel">
+    <label>劲度系数 k <span id="vk">39.24</span></label><input id="sk" type="range" min="10" max="80" step="0.5" value="39.24">
+    <label>初始摆角 θ₀ (rad) <span id="vth">0.20</span></label><input id="sth" type="range" min="0.02" max="1.6" step="0.02" value="0.20">
+    <label>初始伸长 Δr₀ <span id="vdr">0.15</span></label><input id="sdr" type="range" min="0.0" max="0.6" step="0.02" value="0.15">
+    <div class="btns">
+      <button id="bRes">2:1 自共振预设</button>
+      <button id="bChaos">高能混沌预设</button>
+      <button id="bToggle">暂停/继续</button>
+    </div>
+    <div class="badge" id="info"></div>
+  </div>
+  <div class="panel canvases">
+    <div><div style="font-size:0.85rem;margin-bottom:6px;color:#fbbf24;">实时弹簧摆与轨迹</div><canvas id="simCanvas" width="420" height="360"></canvas></div>
+    <div><div style="font-size:0.85rem;margin-bottom:6px;color:#38bdf8;">径向 r(t) 与摆角 θ(t) 能量交换</div><canvas id="waveCanvas" width="420" height="360"></canvas></div>
+  </div>
+</div>
+<script>
+const G = 9.81, M = 1.0, L0 = 1.0;
+let state = [1.25, 0.0, 0.2, 0.0], kVal = 39.24, running = true, E0 = 0;
+let trail = [], hist = [];
+
+function spDeriv(s, k) {
+  const [r, dr, th, dth] = s;
+  const ddr = r * dth * dth + G * Math.cos(th) - (k / M) * (r - L0);
+  const ddth = -(2 * dr * dth + G * Math.sin(th)) / Math.max(r, 0.05);
+  return [dr, ddr, dth, ddth];
+}
+
+function spEnergy(s, k) {
+  const [r, dr, th, dth] = s;
+  const T = 0.5 * M * (dr*dr + r*r*dth*dth);
+  const V = 0.5 * k * (r - L0)*(r - L0) - M * G * r * Math.cos(th);
+  return T + V;
+}
+
+function rk4Step(s, k, dt) {
+  const k1 = spDeriv(s, k);
+  const s2 = s.map((v, i) => v + 0.5*dt*k1[i]);
+  const k2 = spDeriv(s2, k);
+  const s3 = s.map((v, i) => v + 0.5*dt*k2[i]);
+  const k3 = spDeriv(s3, k);
+  const s4 = s.map((v, i) => v + dt*k3[i]);
+  const k4 = spDeriv(s4, k);
+  return s.map((v, i) => v + (dt/6)*(k1[i] + 2*k2[i] + 2*k3[i] + k4[i]));
+}
+
+function resetSim() {
+  kVal = Number(document.getElementById('sk').value);
+  const th0 = Number(document.getElementById('sth').value);
+  const dr0 = Number(document.getElementById('sdr').value);
+  const Leq = L0 + M * G / kVal;
+  state = [Leq + dr0, 0.0, th0, 0.0];
+  E0 = spEnergy(state, kVal);
+  trail = []; hist = [];
+  document.getElementById('vk').textContent = kVal.toFixed(2);
+  document.getElementById('vth').textContent = th0.toFixed(2);
+  document.getElementById('vdr').textContent = dr0.toFixed(2);
+}
+
+function renderFrame() {
+  if (running) {
+    for (let i = 0; i < 6; i++) state = rk4Step(state, kVal, 0.004);
+    const [r, , th] = state;
+    const x = r * Math.sin(th), y = r * Math.cos(th);
+    trail.push([x, y]); if (trail.length > 450) trail.shift();
+    hist.push([r, th]); if (hist.length > 350) hist.shift();
+  }
+  const Leq = L0 + M * G / kVal;
+  const wr = Math.sqrt(kVal / M), wt = Math.sqrt(G / Leq);
+  const E = spEnergy(state, kVal);
+  document.getElementById('info').innerHTML = `频率比 ω_r / ω_θ = <b>${(wr/wt).toFixed(3)}</b><br>平衡长度 L_eq = ${Leq.toFixed(3)} m<br>哈密顿总能量 E = ${E.toFixed(4)} J<br>相对漂移 |ΔE/E₀| = ${Math.abs((E-E0)/Math.max(1e-6,Math.abs(E0))).toExponential(2)}`;
+
+  const sc = document.getElementById('simCanvas').getContext('2d');
+  sc.clearRect(0, 0, 420, 360);
+  const ox = 210, oy = 40, scale = 130;
+  sc.strokeStyle = 'rgba(251,191,36,0.45)'; sc.lineWidth = 1.4; sc.beginPath();
+  trail.forEach(([x, y], i) => { const px = ox + x*scale, py = oy + y*scale; if (i===0) sc.moveTo(px, py); else sc.lineTo(px, py); });
+  sc.stroke();
+  const [r, , th] = state;
+  const bx = ox + r*Math.sin(th)*scale, by = oy + r*Math.cos(th)*scale;
+  sc.strokeStyle = '#94a3b8'; sc.lineWidth = 2; sc.beginPath(); sc.moveTo(ox, oy); sc.lineTo(bx, by); sc.stroke();
+  sc.fillStyle = '#fbbf24'; sc.beginPath(); sc.arc(bx, by, 10, 0, Math.PI*2); sc.fill();
+
+  const wc = document.getElementById('waveCanvas').getContext('2d');
+  wc.clearRect(0, 0, 420, 360);
+  wc.strokeStyle = '#38bdf8'; wc.lineWidth = 1.6; wc.beginPath();
+  hist.forEach(([rv], i) => { const x = 20 + (i/350)*380, y = 180 - (rv - Leq)*140; if (i===0) wc.moveTo(x, y); else wc.lineTo(x, y); });
+  wc.stroke();
+  wc.strokeStyle = '#f472b6'; wc.lineWidth = 1.6; wc.beginPath();
+  hist.forEach(([, tv], i) => { const x = 20 + (i/350)*380, y = 180 - tv*80; if (i===0) wc.moveTo(x, y); else wc.lineTo(x, y); });
+  wc.stroke();
+  if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(renderFrame);
+}
+
+if (typeof document !== 'undefined') {
+  ['sk','sth','sdr'].forEach(id => document.getElementById(id).oninput = resetSim);
+  document.getElementById('bRes').onclick = () => { document.getElementById('sk').value = 29.43; document.getElementById('sth').value = 0.08; document.getElementById('sdr').value = 0.18; resetSim(); };
+  document.getElementById('bChaos').onclick = () => { document.getElementById('sk').value = 28.0; document.getElementById('sth').value = 1.35; document.getElementById('sdr').value = 0.45; resetSim(); };
+  document.getElementById('bToggle').onclick = () => { running = !running; };
+  resetSim();
+  renderFrame();
+}
+</script>
+</body>
+</html>
