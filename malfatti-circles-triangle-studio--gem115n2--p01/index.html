@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Malfatti's Circles 马尔法蒂三内切圆几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.78rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Malfatti's Circles 马尔法蒂三内切圆几何工作室</h1>
+<div class="sub">Malfatti (1803) 闭式半径公式：r_A = [r / (2(s−a))](s − r + d_A − d_B − d_C)，三圆两两外切且各切三角形两边</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.0, 2.2, 1.6)">等腰锐角</button>
+      <button onclick="setPreset(0.85, 2.4, 1.9)">不等边</button>
+      <button onclick="setPreset(-1.1, 1.5, 1.5)">钝角三角形</button>
+    </div>
+    <div><label>顶角 A 横坐标 x_A <span id="vx">0.00</span></label><input id="sx" type="range" min="-2.2" max="2.2" step="0.05" value="0.0"></div>
+    <div><label>顶角 A 纵坐标 y_A <span id="vy">2.20</span></label><input id="sy" type="range" min="0.8" max="2.8" step="0.05" value="2.2"></div>
+    <div><label>底边半宽 B/C <span id="vb">1.60</span></label><input id="sb" type="range" min="1.0" max="2.6" step="0.05" value="1.6"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function dist(p, q) { return Math.hypot(p[0] - q[0], p[1] - q[1]); }
+
+function pointLineDist(P, U, V) {
+  const len = dist(U, V);
+  if (len <= 1e-12) return NaN;
+  return Math.abs((V[0] - U[0]) * (U[1] - P[1]) - (U[0] - P[0]) * (V[1] - U[1])) / len;
+}
+
+function computeMalfatti(A, B, C) {
+  const a = dist(B, C), b = dist(C, A), c = dist(A, B);
+  const s = 0.5 * (a + b + c);
+  const area = Math.abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])) * 0.5;
+  if (area <= 1e-12 || s - a <= 1e-12 || s - b <= 1e-12 || s - c <= 1e-12) {
+    return { degenerate: true, a, b, c, s, area };
+  }
+  const r = area / s;
+  const I = [(a * A[0] + b * B[0] + c * C[0]) / (a + b + c), (a * A[1] + b * B[1] + c * C[1]) / (a + b + c)];
+  const dA = dist(A, I), dB = dist(B, I), dC = dist(C, I);
+  const rA = (r / (2 * (s - a))) * (s - r + dA - dB - dC);
+  const rB = (r / (2 * (s - b))) * (s - r + dB - dC - dA);
+  const rC = (r / (2 * (s - c))) * (s - r + dC - dA - dB);
+  const center = (V, rV) => [V[0] + (rV / r) * (I[0] - V[0]), V[1] + (rV / r) * (I[1] - V[1])];
+  const OA = center(A, rA), OB = center(B, rB), OC = center(C, rC);
+  const errAB = Math.abs(dist(OA, OB) - (rA + rB));
+  const errBC = Math.abs(dist(OB, OC) - (rB + rC));
+  const errCA = Math.abs(dist(OC, OA) - (rC + rA));
+  const sideErrs = [
+    Math.abs(pointLineDist(OA, A, B) - rA), Math.abs(pointLineDist(OA, A, C) - rA),
+    Math.abs(pointLineDist(OB, B, A) - rB), Math.abs(pointLineDist(OB, B, C) - rB),
+    Math.abs(pointLineDist(OC, C, A) - rC), Math.abs(pointLineDist(OC, C, B) - rC)
+  ];
+  return {
+    degenerate: false, a, b, c, s, area, r, I,
+    circles: [{ O: OA, r: rA, col: '#38bdf8' }, { O: OB, r: rB, col: '#34d399' }, { O: OC, r: rC, col: '#f472b6' }],
+    maxTangencyErr: Math.max(errAB, errBC, errCA),
+    maxSideTangencyErr: Math.max(...sideErrs)
+  };
+}
+
+const cv = typeof document !== 'undefined' ? document.getElementById('cv') : null;
+const ctx = cv ? cv.getContext('2d') : null;
+const sx = typeof document !== 'undefined' ? document.getElementById('sx') : null;
+const sy = typeof document !== 'undefined' ? document.getElementById('sy') : null;
+const sb = typeof document !== 'undefined' ? document.getElementById('sb') : null;
+const vx = typeof document !== 'undefined' ? document.getElementById('vx') : null;
+const vy = typeof document !== 'undefined' ? document.getElementById('vy') : null;
+const vb = typeof document !== 'undefined' ? document.getElementById('vb') : null;
+const met = typeof document !== 'undefined' ? document.getElementById('met') : null;
+
+function setPreset(x, y, bw) { if (!sx) return; sx.value = x; sy.value = y; sb.value = bw; draw(); }
+
+function draw() {
+  if (!ctx) return;
+  const xa = parseFloat(sx.value), ya = parseFloat(sy.value), bw = parseFloat(sb.value);
+  vx.textContent = xa.toFixed(2); vy.textContent = ya.toFixed(2); vb.textContent = bw.toFixed(2);
+  const A = [xa, ya], B = [-bw, -1.2], C = [bw, -1.2];
+  const res = computeMalfatti(A, B, C);
+  const W = cv.width, H = cv.height, sc = 105, cx = W * 0.5, cy = H * 0.58;
+  const toPx = p => [cx + p[0] * sc, cy - p[1] * sc];
+  ctx.clearRect(0, 0, W, H);
+  if (res.degenerate) {
+    met.textContent = '退化三角形（面积接近 0），无法构造马尔法蒂三内切圆。';
+    return;
+  }
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  const [ax, ay] = toPx(A), [bx, by] = toPx(B), [cxp, cyp] = toPx(C);
+  ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(cxp, cyp); ctx.closePath(); ctx.stroke();
+  const [ix, iy] = toPx(res.I);
+  ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(ix, iy, res.r * sc, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  for (const c of res.circles) {
+    const [ox, oy] = toPx(c.O);
+    ctx.strokeStyle = c.col; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(ox, oy, c.r * sc, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = c.col; ctx.beginPath(); ctx.arc(ox, oy, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  const cover = Math.PI * res.circles.reduce((acc, c) => acc + c.r * c.r, 0) / res.area;
+  met.textContent =
+    `边长 a=${res.a.toFixed(3)}, b=${res.b.toFixed(3)}, c=${res.c.toFixed(3)}\n` +
+    `内切圆半径 r = ${res.r.toFixed(4)}\n` +
+    `马尔法蒂半径:\n  r_A = ${res.circles[0].r.toFixed(4)}\n  r_B = ${res.circles[1].r.toFixed(4)}\n  r_C = ${res.circles[2].r.toFixed(4)}\n` +
+    `三圆总面积占比 = ${(cover * 100).toFixed(2)}%\n` +
+    `最大两两外切残差 = ${res.maxTangencyErr.toExponential(2)}\n` +
+    `最大边相切残差 = ${res.maxSideTangencyErr.toExponential(2)}`;
+}
+if (sx) {
+  sx.addEventListener('input', draw); sy.addEventListener('input', draw); sb.addEventListener('input', draw);
+  draw();
+}
+if (typeof module !== 'undefined') module.exports = { computeMalfatti };
+</script>
+</body>
+</html>

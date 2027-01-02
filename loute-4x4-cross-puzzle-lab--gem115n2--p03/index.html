@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Loute 4×4 十字路径连通谜题实验室</title>
+<style>
+  :root { --bg:#0b1020; --card:#131b31; --ink:#e6edf7; --muted:#93a4c3; --acc:#38bdf8; --ok:#22c55e; --bad:#ef4444; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); display:flex; justify-content:center; padding:24px; }
+  .app { max-width:720px; width:100%; background:var(--card); border-radius:16px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.4); }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  p.sub { margin:0 0 18px; color:var(--muted); font-size:.92rem; line-height:1.5; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  button { background:#1e293b; color:var(--ink); border:1px solid #334155; border-radius:8px; padding:8px 14px; cursor:pointer; font-size:.9rem; }
+  button.active, button:hover { border-color:var(--acc); background:#172554; }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:6px; margin:16px 0; }
+  .cell { width:72px; height:72px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:1.35rem; font-weight:700; cursor:pointer; user-select:none; border:2px solid #334155; background:#f8fafc; color:#0f172a; transition:.12s; }
+  .cell.black { background:#0f172a; color:#f8fafc; border-color:#475569; }
+  .cell.clue { background:#e0f2fe; border-color:#0284c7; cursor:default; }
+  .cell.err { border-color:var(--bad); box-shadow:0 0 0 2px rgba(239,68,68,.35); }
+  .status { padding:12px 14px; border-radius:10px; background:#0f172a; font-size:.92rem; line-height:1.5; }
+  .ok { color:var(--ok); font-weight:600; }
+  .bad { color:var(--bad); font-weight:600; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Loute 4×4 十字路径连通谜题实验室</h1>
+  <p class="sub">规则：点击空白格涂黑或还原。1) 带数字的提示格必为白格，数字表示从该格出发沿上下左右四个正交方向连续看到的白格总数（含自身）；2) 任意两黑格不得正交相邻；3) 所有白格必须正交连通。</p>
+  <div class="bar">
+    <button id="btn-lt1" class="active" onclick="loadPuzzle('LT-1')">关卡 LT-1</button>
+    <button id="btn-lt2" onclick="loadPuzzle('LT-2')">关卡 LT-2</button>
+    <button onclick="resetBoard()">清空棋盘</button>
+    <button onclick="solveCurrent()">穷举求解</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status"></div>
+</div>
+<script>
+const PUZZLES = {
+  "LT-1": { clues: {"0,1":4,"0,3":2,"1,0":4,"1,1":7}, solution: [0,2,8,11] },
+  "LT-2": { clues: {"0,1":5,"0,2":5,"1,0":5,"1,3":4}, solution: [0,3,11,12] }
+};
+let curId = "LT-1";
+let board = Array(16).fill(0);
+
+function crossReach(g, r, c) {
+  let cnt = 1;
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  for (const [dr, dc] of dirs) {
+    let nr = r + dr, nc = c + dc;
+    while (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && g[nr*4+nc] === 0) {
+      cnt++; nr += dr; nc += dc;
+    }
+  }
+  return cnt;
+}
+
+function evaluateBoard(g, clues) {
+  let adjErr = false;
+  const errCells = new Set();
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const idx = r*4+c;
+      if (g[idx] === 1) {
+        if (r+1 < 4 && g[(r+1)*4+c] === 1) { adjErr = true; errCells.add(idx); errCells.add((r+1)*4+c); }
+        if (c+1 < 4 && g[r*4+c+1] === 1) { adjErr = true; errCells.add(idx); errCells.add(r*4+c+1); }
+      }
+    }
+  }
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (g[i] === 0) whites.push(i);
+  let connected = false;
+  if (whites.length > 0) {
+    const seen = new Set([whites[0]]);
+    const q = [whites[0]];
+    while (q.length) {
+      const u = q.shift();
+      const r = Math.floor(u/4), c = u%4;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r+dr, nc = c+dc;
+        if (nr>=0 && nr<4 && nc>=0 && nc<4) {
+          const v = nr*4+nc;
+          if (g[v] === 0 && !seen.has(v)) { seen.add(v); q.push(v); }
+        }
+      }
+    }
+    connected = seen.size === whites.length;
+  }
+  let cluesOk = true;
+  for (const [k, val] of Object.entries(clues)) {
+    const [r, c] = k.split(",").map(Number);
+    const idx = r*4+c;
+    if (g[idx] === 1 || crossReach(g, r, c) !== val) {
+      cluesOk = false;
+      errCells.add(idx);
+    }
+  }
+  return { solved: !adjErr && connected && cluesOk, adjErr, connected, cluesOk, errCells };
+}
+
+function solveExhaustive(clues) {
+  const sols = [];
+  for (let mask = 0; mask < (1<<16); mask++) {
+    const g = Array.from({length:16}, (_, i) => (mask >> i) & 1);
+    const ev = evaluateBoard(g, clues);
+    if (ev.solved) sols.push(g);
+  }
+  return sols;
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const gridEl = document.getElementById("grid");
+  const statusEl = document.getElementById("status");
+  const clues = PUZZLES[curId].clues;
+  const ev = evaluateBoard(board, clues);
+  gridEl.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i/4), c = i%4, key = `${r},${c}`;
+    const div = document.createElement("div");
+    const isClue = key in clues;
+    div.className = "cell" + (board[i] ? " black" : "") + (isClue ? " clue" : "") + (ev.errCells.has(i) ? " err" : "");
+    div.textContent = isClue ? clues[key] : (board[i] ? "■" : "");
+    if (!isClue) div.onclick = () => { board[i] = board[i] ? 0 : 1; render(); };
+    gridEl.appendChild(div);
+  }
+  statusEl.innerHTML = ev.solved
+    ? `<span class="ok">✔ 已完成唯一解！</span> 黑格不相邻、白格全连通且所有十字可视数匹配。`
+    : `<span class="bad">进行中</span> — 黑格不相邻：${ev.adjErr ? "冲突" : "满足"} ｜ 白格全连通：${ev.connected ? "满足" : "断开"} ｜ 十字提示：${ev.cluesOk ? "全部匹配" : "未全部匹配"}`;
+}
+function loadPuzzle(id) {
+  curId = id; board = Array(16).fill(0);
+  if (typeof document !== "undefined") {
+    document.getElementById("btn-lt1").classList.toggle("active", id==="LT-1");
+    document.getElementById("btn-lt2").classList.toggle("active", id==="LT-2");
+  }
+  render();
+}
+function resetBoard() { board = Array(16).fill(0); render(); }
+function solveCurrent() {
+  const sols = solveExhaustive(PUZZLES[curId].clues);
+  if (sols.length > 0) { board = sols[0].slice(); render(); }
+}
+if (typeof document !== "undefined") render();
+if (typeof module !== "undefined") module.exports = { PUZZLES, evaluateBoard, solveExhaustive };
+</script>
+</body>
+</html>

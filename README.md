@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1824 / 1824，探索 456，真实需求 571）
+## 作品总览（已完成 1840 / 1840，探索 460，真实需求 576）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1819,6 +1819,22 @@
 | P14 | `二维弹性弹簧摆 2:1 自共振能量交换与 Benettin Lyapunov 混沌实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `spring-pendulum-coupled-chaos-lab--gem114m1--p14/` |
 | P15 | `两级分层时间轮 vs 最小堆与有序列表定时器调度器对照基准实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `hierarchical-timing-wheel-vs-minheap-sortedlist-timer-lab--gem114m1--p15/` |
 | P16 | `高阶 B+ 树（Order-M）叶子链表范围索引与全量删改查引擎` | E (E. 核心数据结构与存储算法引擎) | 常规 | V3 | 已完成 | 1 | `bplustree-order-m-range-index-engine--gem114m1--p16/` |
+| P01 | `Malfatti's Circles 马尔法蒂三内切圆闭式几何交互工作室` | A (A. 数学与解析几何交互工作室) | 常规 | V3 | 已完成 | 1 | `malfatti-circles-triangle-studio--gem115n2--p01/` |
+| P02 | `Morley's Miracle 莫雷角三等分正三角形交互工作室` | A (A. 数学与解析几何交互工作室) | 常规 | V3 | 已完成 | 1 | `morley-trisector-triangle-studio--gem115n2--p02/` |
+| P03 | `Loute 4×4 十字可视连通逻辑谜题与穷举唯一解实验室` | B (B. 逻辑谜题与组合验证实验室) | 常规 | V3 | 已完成 | 1 | `loute-4x4-cross-puzzle-lab--gem115n2--p03/` |
+| P04 | `StarDance 4×4 星阵区域箭头配对逻辑谜题实验室` | B (B. 逻辑谜题与组合验证实验室) | 常规 | V3 | 已完成 | 1 | `stardance-4x4-star-pairing-puzzle-lab--gem115n2--p04/` |
+| P05 | `Ory Oathkeeper (config.yaml) 零信任网关离线安全审计器` | C (C. 真实需求安全审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `ory-oathkeeper-yaml-proxy-sec-auditor--gem115n2--p05/` |
+| P06 | `Pangolin (config.yml) WireGuard 隧道网关离线安全审计器` | C (C. 真实需求安全审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `pangolin-yaml-tunnel-sec-auditor--gem115n2--p06/` |
+| P07 | `Zoraxy (config.json) 反向代理离线安全审计器` | C (C. 真实需求安全审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `zoraxy-json-proxy-sec-auditor--gem115n2--p07/` |
+| P08 | `GNAP (IETF RFC 9635) 授权请求与密钥证明安全离线调试器` | C (C. 真实需求安全审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `gnap-rfc9635-grant-sec-debugger--gem115n2--p08/` |
+| P09 | `Sprott (1997) 最简混沌急动方程相空间与 Lyapunov 实验室` | E (E. 动力系统、混沌与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `sprott-1997-simplest-jerk-lab--gem115n2--p09/` |
+| P10 | `Nginx Proxy Manager (.env / config.json) 离线安全审计器` | C (C. 真实需求安全审计与协议调试器) | 需求 | V3 | 已完成 | 1 | `nginx-proxy-manager-env-sec-auditor--gem115n2--p10/` |
+| P11 | `LIRS 抗扫描缓存淘汰 vs LRU / CLOCK / FIFO 多负载 12 种子对照实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `lirs-vs-lru-clock-scan-cache-lab--gem115n2--p11/` |
+| P12 | `American Flag Sort 原地基数排序 vs LSD Radix / 3-Way QSort / Mergesort 12 种子对照实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `american-flag-sort-vs-lsd-radix-qsort-lab--gem115n2--p12/` |
+| P13 | `Secant 割线法 vs Newton-Raphson / Brent / Bisection 标量求根 12 种子 180 题对照实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `secant-vs-newton-brent-bisection-root-lab--gem115n2--p13/` |
+| P14 | `Barboza 4D 耦合反馈超混沌系统相空间与 QR Lyapunov 谱实验室` | E (E. 动力系统、混沌与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `barboza-2007-hyperchaos-lab--gem115n2--p14/` |
+| P15 | `Lanczos 双遍再正交化三对角化 vs 幂法 / 子空间迭代 / 瑞利商迭代 12 种子对照实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `lanczos-vs-power-subspace-eigen-lab--gem115n2--p15/` |
+| P16 | `Burst Trie 突发分裂字符串词典引擎与 3000 步模糊验证器` | E (E. 动力系统、混沌与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `burst-trie-string-dict-engine--gem115n2--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |
