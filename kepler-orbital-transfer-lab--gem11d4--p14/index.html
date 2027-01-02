@@ -2,53 +2,251 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Hohmann vs Bi-Elliptic Orbital Transfer Simulator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hohmann vs Bi-Elliptic Orbital Transfer Lab</title>
 <style>
-  :root { --bg:#060a14; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --accent:#38bdf8; --border:#1f2937; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:18px; }
-  .wrap { max-width:1060px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:16px; }
-  @media(max-width:840px){ .wrap{grid-template-columns:1fr;} }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
-  h1 { margin:0 0 6px; font-size:1.25rem; }
-  .sub { color:var(--muted); font-size:.85rem; margin:0 0 12px; }
-  canvas { width:100%; max-width:560px; aspect-ratio:1/1; display:block; margin:0 auto; background:#03060d; border-radius:8px; border:1px solid var(--border); }
-  label { display:block; font-size:.83rem; color:var(--muted); margin:11px 0 4px; }
-  input[type=range] { width:100%; }
-  .kpi { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:10px; font-size:.84rem; line-height:1.58; }
+  :root {
+    --bg: #0a0f14;
+    --panel: #101820;
+    --panel-2: #141f2a;
+    --border: #223242;
+    --ink: #e8eff7;
+    --muted: #8fa3b8;
+    --cyan: #38bdf8;
+    --amber: #f59e0b;
+    --emerald: #34d399;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  .console {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 18px 24px;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-size: 1.48rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .masthead .eq {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--cyan);
+    white-space: nowrap;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) 390px;
+    gap: 20px;
+    align-items: stretch;
+  }
+  .plot-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+  }
+  canvas {
+    width: 100%;
+    max-width: 600px;
+    aspect-ratio: 1 / 1;
+    display: block;
+    margin: 0 auto;
+    background: #070b10;
+    border-radius: 6px;
+    border: 1px solid #1b2836;
+  }
+  .plot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 16px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--muted);
+  }
+  .pl-item { display: inline-flex; align-items: center; gap: 6px; }
+  .pl-dot { width: 10px; height: 3px; display: inline-block; }
+  .telemetry-col {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .preset-row button {
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 6px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .preset-row button:hover { border-color: var(--cyan); color: var(--cyan); }
+  .ctrl { display: flex; flex-direction: column; gap: 6px; }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .ctrl label b { font-family: var(--mono); color: var(--ink); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--cyan); cursor: pointer; }
+  #rb { accent-color: var(--amber); }
+  .verdict-box {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--emerald);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .verdict-box .v-top {
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--emerald);
+  }
+  .verdict-box .v-sub {
+    margin-top: 3px;
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+  .budget-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .b-row { display: flex; flex-direction: column; gap: 4px; }
+  .b-head {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 0.77rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .b-track { height: 7px; background: #0a0f14; border-radius: 99px; overflow: hidden; }
+  .b-fill { height: 100%; border-radius: 99px; }
+  .b-meta { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+  .note {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.5;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  .note strong { color: var(--ink); font-family: var(--mono); }
+  @media (max-width: 880px) {
+    .console { padding: 14px 12px 20px; justify-content: flex-start; gap: 12px; }
+    .masthead { flex-direction: column; gap: 4px; }
+    .masthead h1 { font-size: 1.24rem; line-height: 1.25; }
+    .grid { grid-template-columns: 1fr; gap: 14px; }
+    .plot-card { padding: 10px; }
+    .telemetry-col { padding: 14px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="card">
-    <h1>Hohmann vs Bi-Elliptic Orbital Transfer Lab</h1>
-    <p class="sub">Vis-Viva &Delta;v comparison for circular-to-circular orbital transfers. Above <b>r₂/r₁ &gt; 11.9388</b>, a 3-burn Bi-Elliptic transfer can beat the classic 2-burn Hohmann transfer!</p>
-    <canvas id="cv" width="560" height="560"></canvas>
-  </div>
-  <div class="card">
-    <label>Target Radius Ratio r₂ / r₁: <b id="r2Val">15.0</b></label>
-    <input id="r2" type="range" min="2" max="24" step="0.5" value="15.0" />
-    <label>Bi-Elliptic Intermediate Apogee r<sub>b</sub> / r₁: <b id="rbVal">30.0</b></label>
-    <input id="rb" type="range" min="4" max="60" step="1" value="30" />
-    <div class="kpi" id="stats">Computing...</div>
-  </div>
-</div>
+<main class="console">
+  <header class="masthead">
+    <h1>Hohmann vs. Bi-Elliptic Orbital Transfer Lab</h1>
+    <span class="eq">Vis-Viva · v² = μ(2/r − 1/a)</span>
+  </header>
+
+  <section class="grid">
+    <div class="plot-card">
+      <canvas id="cv" width="600" height="600" aria-label="Orbital transfer trajectory plot"></canvas>
+      <div class="plot-legend">
+        <span class="pl-item"><i class="pl-dot" style="background:#38bdf8"></i>Hohmann (2-burn)</span>
+        <span class="pl-item"><i class="pl-dot" style="background:#f59e0b"></i>Bi-Elliptic Leg 1</span>
+        <span class="pl-item"><i class="pl-dot" style="background:#fb923c"></i>Bi-Elliptic Leg 2</span>
+        <span class="pl-item"><i class="pl-dot" style="background:#34d399"></i>Target Orbit r₂</span>
+      </div>
+    </div>
+
+    <aside class="telemetry-col">
+      <div class="preset-row">
+        <button type="button" data-r2="6.6" data-rb="18">GEO (6.6×)</button>
+        <button type="button" data-r2="15.0" data-rb="36">Crossover (15×)</button>
+        <button type="button" data-r2="20.0" data-rb="52">Deep (20×)</button>
+      </div>
+
+      <div class="ctrl">
+        <label for="r2"><span>Target Orbit Ratio r₂ / r₁</span><b id="r2Val">15.0</b></label>
+        <input id="r2" type="range" min="2" max="24" step="0.5" value="15.0" />
+      </div>
+
+      <div class="ctrl">
+        <label for="rb"><span>Intermediate Apogee r<sub>b</sub> / r₁</span><b id="rbVal">36.0</b></label>
+        <input id="rb" type="range" min="4" max="60" step="1" value="36" />
+      </div>
+
+      <div class="verdict-box" id="verdictBox">
+        <div class="v-top" id="vTop">Computing...</div>
+        <div class="v-sub" id="vSub"></div>
+      </div>
+
+      <div class="budget-card">
+        <div class="b-row">
+          <div class="b-head"><span style="color:var(--cyan)">Hohmann (2-burn)</span><b id="dvHVal">—</b></div>
+          <div class="b-track"><div class="b-fill" id="barH" style="background:var(--cyan);width:50%"></div></div>
+          <div class="b-meta" id="tofH">TOF = —</div>
+        </div>
+        <div class="b-row">
+          <div class="b-head"><span style="color:var(--amber)">Bi-Elliptic (3-burn)</span><b id="dvBVal">—</b></div>
+          <div class="b-track"><div class="b-fill" id="barB" style="background:var(--amber);width:50%"></div></div>
+          <div class="b-meta" id="tofB">TOF = —</div>
+        </div>
+      </div>
+
+      <p class="note">Exact crossover: Bi-elliptic beats Hohmann for sufficiently large <strong>r<sub>b</sub></strong> whenever <strong>r₂/r₁ &gt; 11.9388</strong>, and for <em>all</em> <strong>r<sub>b</sub> &gt; r₂</strong> above <strong>r₂/r₁ &gt; 15.5815</strong> (at the cost of longer TOF).</p>
+    </aside>
+  </section>
+</main>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const r2El = document.getElementById('r2'), rbEl = document.getElementById('rb');
 const r2Val = document.getElementById('r2Val'), rbVal = document.getElementById('rbVal');
 
 function computeDeltaV(r1, r2, rb) {
-  // Normalized units mu = 1
   const v1 = Math.sqrt(1 / r1), v2 = Math.sqrt(1 / r2);
-  // 2-burn Hohmann
   const aH = (r1 + r2) / 2;
   const dvH1 = Math.sqrt(2 / r1 - 1 / aH) - v1;
   const dvH2 = v2 - Math.sqrt(2 / r2 - 1 / aH);
   const dvH = Math.abs(dvH1) + Math.abs(dvH2);
   const tH = Math.PI * Math.sqrt(aH * aH * aH);
-  // 3-burn Bi-Elliptic (via rb >= r2)
   const rbi = Math.max(rb, r2);
   const aB1 = (r1 + rbi) / 2, aB2 = (r2 + rbi) / 2;
   const dvB1 = Math.abs(Math.sqrt(2 / r1 - 1 / aB1) - v1);
@@ -60,9 +258,9 @@ function computeDeltaV(r1, r2, rb) {
 }
 
 function drawEllipse(cx, cy, a, e, scale, color, dash, halfSign) {
-  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dash);
+  ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.setLineDash(dash);
   ctx.beginPath();
-  const steps = 120;
+  const steps = 160;
   for (let i = 0; i <= steps; i++) {
     const nu = (i / steps) * Math.PI * halfSign;
     const r = (a * (1 - e * e)) / (1 + e * Math.cos(nu));
@@ -78,25 +276,48 @@ function render() {
   r2Val.textContent = r2.toFixed(1);
   rbVal.textContent = rb.toFixed(1);
   const m = computeDeltaV(r1, r2, rb);
-  const winner = m.dvB < m.dvH ? 'Bi-Elliptic saves Δv!' : 'Hohmann saves Δv';
+  const biWins = m.dvB < m.dvH;
   const diffPct = ((m.dvH - m.dvB) / m.dvH) * 100;
 
-  document.getElementById('stats').innerHTML =
-    `<b>Hohmann (2-burn, blue):</b><br>&Delta;v = <b>${m.dvH.toFixed(5)}</b> v₁ | TOF = <b>${m.tH.toFixed(1)}</b><br>` +
-    `<b>Bi-Elliptic (3-burn, amber):</b><br>&Delta;v = <b>${m.dvB.toFixed(5)}</b> v₁ | TOF = <b>${m.tB.toFixed(1)}</b><br>` +
-    `<b>Verdict:</b> <span style="color:${m.dvB < m.dvH ? '#22c55e' : '#38bdf8'}">${winner}</span> (${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(2)}% vs Hohmann)<br>` +
-    `<span style="color:#94a3b8">Exact theoretical crossover: r₂/r₁ &gt; 11.9388 (for r<sub>b</sub> &rarr; &infin;), guaranteed for all r<sub>b</sub> &gt; r₂ above r₂/r₁ &gt; 15.5815.</span>`;
+  const vBox = document.getElementById('verdictBox');
+  const vTop = document.getElementById('vTop');
+  const vSub = document.getElementById('vSub');
+  vBox.style.borderLeftColor = biWins ? '#34d399' : '#38bdf8';
+  vTop.style.color = biWins ? '#34d399' : '#38bdf8';
+  vTop.textContent = biWins ? `Bi-Elliptic Saves ${diffPct.toFixed(2)}% Δv` : `Hohmann Saves ${Math.abs(diffPct).toFixed(2)}% Δv`;
+  vSub.textContent = biWins
+    ? `3-burn trajectory beats Hohmann (TOF ratio ${(m.tB / m.tH).toFixed(1)}×)`
+    : `2-burn Hohmann remains fuel-optimal at r₂/r₁ = ${r2.toFixed(1)}`;
 
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  const cx = cv.width * 0.56, cy = cv.height * 0.5;
-  const scale = (cv.width * 0.42) / Math.max(rb, r2);
+  document.getElementById('dvHVal').textContent = `${m.dvH.toFixed(5)} v₁`;
+  document.getElementById('dvBVal').textContent = `${m.dvB.toFixed(5)} v₁`;
+  document.getElementById('tofH').textContent = `Time of Flight = ${m.tH.toFixed(1)} rad·√(r₁³/μ)`;
+  document.getElementById('tofB').textContent = `Time of Flight = ${m.tB.toFixed(1)} rad·√(r₁³/μ)`;
+  const maxDv = Math.max(m.dvH, m.dvB, 0.001);
+  document.getElementById('barH').style.width = `${(m.dvH / maxDv) * 100}%`;
+  document.getElementById('barB').style.width = `${(m.dvB / maxDv) * 100}%`;
 
-  // Sun / central body
-  ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
-  // Circular orbits r1, r2
-  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(cx, cy, r1 * scale, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#475569';
+  const W = cv.width, H = cv.height;
+  ctx.fillStyle = '#070b10';
+  ctx.fillRect(0, 0, W, H);
+
+  // Place central body so [ -rb, +r2 ] fits with generous margin
+  const pad = 42;
+  const spanX = rb + r2;
+  const scale = Math.min((W - 2 * pad) / Math.max(spanX, 2 * r2), (H - 2 * pad) / (2 * Math.max(r2, Math.sqrt(r1 * rb) * 1.15)));
+  const cx = pad + rb * scale;
+  const cy = H * 0.5;
+
+  // Subtle radar crosshairs
+  ctx.strokeStyle = 'rgba(143, 163, 184, 0.14)';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(16, cy); ctx.lineTo(W - 16, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 16); ctx.lineTo(cx, H - 16); ctx.stroke();
+
+  // Circular orbits r1 & r2
+  ctx.strokeStyle = 'rgba(143, 163, 184, 0.55)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, Math.max(6, r1 * scale), 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.arc(cx, cy, r2 * scale, 0, Math.PI * 2); ctx.stroke();
 
   // Hohmann half-ellipse (top)
@@ -104,10 +325,38 @@ function render() {
   drawEllipse(cx, cy, m.aH, eH, scale, '#38bdf8', [], 1);
   // Bi-elliptic leg 1 (bottom) and leg 2 (top return)
   const eB1 = (rb - r1) / (rb + r1);
-  drawEllipse(cx, cy, m.aB1, eB1, scale, '#f59e0b', [6, 4], -1);
+  drawEllipse(cx, cy, m.aB1, eB1, scale, '#f59e0b', [7, 4], -1);
   const eB2 = (rb - r2) / (rb + r2);
   drawEllipse(cx, cy, m.aB2, eB2, scale, '#fb923c', [3, 3], 1);
+
+  // Central body
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  // Key burn markers + crisp non-overlapping labels
+  const bx1 = cx + r1 * scale;
+  const bx2 = cx - r2 * scale;
+  const bxb = cx - rb * scale;
+  const drawNode = (x, y, col, lbl, dx, dy) => {
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '700 12px ui-monospace, monospace';
+    ctx.fillStyle = '#e8eff7';
+    ctx.textAlign = dx < 0 ? 'right' : 'left';
+    ctx.fillText(lbl, x + dx, y + dy);
+  };
+  drawNode(bx1, cy, '#38bdf8', 'Δv₁ (r₁)', 10, -10);
+  drawNode(bx2, cy, '#34d399', `r₂=${r2.toFixed(0)}`, 8, 18);
+  drawNode(bxb, cy, '#f59e0b', `r_b=${rb.toFixed(0)}`, 8, -12);
 }
+
+document.querySelectorAll('[data-r2]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    r2El.value = btn.dataset.r2;
+    rbEl.value = btn.dataset.rb;
+    render();
+  });
+});
 
 r2El.addEventListener('input', render);
 rbEl.addEventListener('input', render);
