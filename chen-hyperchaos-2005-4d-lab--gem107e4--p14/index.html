@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Li-Tang-Chen (2005) 4D Hyperchaotic Chen System Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#1e293b;--ink:#e2e8f0;--muted:#94a3b8;--acc:#a78bfa;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:20px;display:flex;flex-direction:column;align-items:center}
+  .wrap{max-width:900px;width:100%;background:var(--panel);border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  .sub{color:var(--muted);font-size:.88rem;margin-bottom:14px}
+  .bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px}
+  label{font-size:.88rem;color:var(--muted)}
+  canvas{width:100%;max-width:860px;height:420px;background:#020617;border-radius:10px;border:1px solid #334155}
+  .metrics{display:flex;gap:18px;margin-top:10px;font-size:.9rem;color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Li-Tang-Chen (2005) 4D Hyperchaotic Chen System Lab</h1>
+  <div class="sub">dx/dt = a(y-x)+w, dy/dt = dx-xz+cy, dz/dt = xy-bz, dw/dt = yz+rw (a=35, b=3, c=12, d=7, r∈[0.2, 0.4], two positive Lyapunov exponents).</div>
+  <div class="bar">
+    <label>Control feedback r: <input id="rParam" type="range" min="0.20" max="0.40" step="0.02" value="0.30"> <span id="rVal">0.30</span></label>
+    <label>2D Slice: <select id="proj"><option value="xz">X–Z</option><option value="xy">X–Y</option><option value="xw">X–W (4th Dim)</option></select></label>
+  </div>
+  <canvas id="cv" width="860" height="420"></canvas>
+  <div class="metrics" id="metrics"></div>
+</div>
+<script>
+function chen4Deriv(s, r=0.3, a=35, b=3, c=12, d=7){
+  const [x,y,z,w] = s;
+  return [a*(y-x)+w, d*x - x*z + c*y, x*y - b*z, y*z + r*w];
+}
+function rk4Step(s, dt, r){
+  const k1 = chen4Deriv(s, r);
+  const k2 = chen4Deriv(s.map((v,i)=>v+0.5*dt*k1[i]), r);
+  const k3 = chen4Deriv(s.map((v,i)=>v+0.5*dt*k2[i]), r);
+  const k4 = chen4Deriv(s.map((v,i)=>v+dt*k3[i]), r);
+  return s.map((v,i)=>v+(dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function simulate(r, steps=6000, dt=0.002){
+  let s = [1.0, 1.0, 1.0, 1.0];
+  for (let i=0;i<2000;i++) s = rk4Step(s, dt, r);
+  const pts = [];
+  let maxR = 0;
+  for (let i=0;i<steps;i++){
+    s = rk4Step(s, dt, r);
+    const norm = Math.hypot(s[0], s[1], s[2], s[3]);
+    if (norm > maxR) maxR = norm;
+    pts.push(s);
+  }
+  return { pts, maxR };
+}
+function draw(){
+  const r = parseFloat(document.getElementById('rParam').value);
+  const proj = document.getElementById('proj').value;
+  document.getElementById('rVal').textContent = r.toFixed(2);
+  const { pts, maxR } = simulate(r, 6000, 0.002);
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#020617'; ctx.fillRect(0,0,cv.width,cv.height);
+  const ix = 0, iy = proj==='xy'?1:(proj==='xz'?2:3);
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for (const p of pts){ if(p[ix]<minX)minX=p[ix]; if(p[ix]>maxX)maxX=p[ix]; if(p[iy]<minY)minY=p[iy]; if(p[iy]>maxY)maxY=p[iy]; }
+  const sx = (cv.width-60)/Math.max(1e-6,maxX-minX), sy = (cv.height-60)/Math.max(1e-6,maxY-minY);
+  ctx.beginPath(); ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.0;
+  pts.forEach((p, idx) => {
+    const px = 30 + (p[ix]-minX)*sx, py = cv.height - 30 - (p[iy]-minY)*sy;
+    if (idx===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  });
+  ctx.stroke();
+  document.getElementById('metrics').textContent = `r = ${r.toFixed(2)} | 4D Trajectory points = ${pts.length} | Bounded max ||s||₄ = ${maxR.toFixed(2)}`;
+}
+if (typeof document !== 'undefined'){
+  document.getElementById('rParam').oninput = draw;
+  document.getElementById('proj').onchange = draw;
+  draw();
+}
+if (typeof globalThis !== 'undefined') globalThis.__CHEN4D_TEST__ = { simulate };
+</script>
+</body>
+</html>

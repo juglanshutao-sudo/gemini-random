@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ABCD 4×4 No-Adjacent Letter-Count Puzzle Lab</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--ink:#e2e8f0;--muted:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--bad:#ef4444;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:20px;display:flex;flex-direction:column;align-items:center}
+  .wrap{max-width:820px;width:100%;background:var(--panel);border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  .sub{color:var(--muted);font-size:.9rem;margin-bottom:14px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+  button,select{background:#334155;color:var(--ink);border:1px solid #475569;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:.9rem}
+  .board{display:grid;grid-template-columns:120px repeat(4,68px);gap:6px;justify-content:center;align-items:center;margin:12px 0}
+  .hdr{font-size:.76rem;color:var(--muted);text-align:center;background:#0f172a;padding:6px 4px;border-radius:8px;line-height:1.3}
+  .cell{width:68px;height:68px;border-radius:10px;background:#0f172a;border:2px solid #334155;display:flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:700;cursor:pointer;user-select:none}
+  .cell.given{background:#1e3a5f;border-color:var(--acc);color:var(--acc);cursor:default}
+  .cell.err{border-color:var(--bad);color:#fca5a5}
+  .status{padding:10px 14px;border-radius:8px;background:#0f172a;border-left:4px solid var(--acc);font-size:.92rem;margin-top:12px}
+  .status.ok{border-left-color:var(--ok);color:#bbf7d0}
+  .status.bad{border-left-color:var(--bad);color:#fecaca}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ABCD 4×4 No-Adjacent Letter-Count Puzzle Lab</h1>
+  <div class="sub">Fill every cell with A, B, C, or D so no two orthogonally adjacent cells contain the same letter, and every row/column matches the target A/B/C/D counts.</div>
+  <div class="controls">
+    <select id="preset"></select>
+    <button id="btnCheck">Validate</button>
+    <button id="btnHint">Hint</button>
+    <button id="btnSolve">Show Unique Solution</button>
+    <button id="btnReset">Reset</button>
+  </div>
+  <div id="board" class="board"></div>
+  <div id="status" class="status">Click any editable cell to cycle through A → B → C → D → blank.</div>
+</div>
+<script>
+const LETTERS = ['A','B','C','D'];
+const PUZZLES = [
+  {
+    id: "ABCD-1", name: "ABCD-1 (Balanced Latin Counts)",
+    solution: [0,1,2,3, 1,0,3,2, 2,3,0,1, 3,2,1,0],
+    givens: {"0,0":0,"0,1":1,"0,2":2,"1,0":1,"1,1":0,"1,2":3,"2,1":3,"2,2":0}
+  },
+  {
+    id: "ABCD-2", name: "ABCD-2 (Skewed Multiplicity Counts)",
+    solution: [0,1,0,2, 2,3,1,0, 1,0,3,2, 3,2,0,1],
+    givens: {"0,0":0,"0,1":1,"0,2":0,"1,0":2,"1,1":3,"1,2":1,"2,1":0}
+  }
+];
+
+function computeCounts(arr){
+  const rows = Array.from({length:4}, () => [0,0,0,0]);
+  const cols = Array.from({length:4}, () => [0,0,0,0]);
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++){
+    const v = arr[r*4+c];
+    if (v >= 0){ rows[r][v]++; cols[c][v]++; }
+  }
+  return { rows, cols };
+}
+
+function validateGrid(puzzle, grid){
+  const target = computeCounts(puzzle.solution);
+  const actual = computeCounts(grid);
+  const errors = new Set();
+  const msgs = [];
+  let filled = 0;
+  for (let r=0;r<4;r++){
+    for (let c=0;c<4;c++){
+      const i = r*4+c, v = grid[i];
+      if (v >= 0) filled++;
+      if (v >= 0 && c < 3 && grid[i+1] === v){
+        errors.add(i); errors.add(i+1); msgs.push(`Adjacent duplicate ${LETTERS[v]} at (${r},${c})-(${r},${c+1}).`);
+      }
+      if (v >= 0 && r < 3 && grid[i+4] === v){
+        errors.add(i); errors.add(i+4); msgs.push(`Adjacent duplicate ${LETTERS[v]} at (${r},${c})-(${r+1},${c}).`);
+      }
+    }
+  }
+  let countsOk = true;
+  for (let r=0;r<4;r++) for (let k=0;k<4;k++){
+    if (actual.rows[r][k] !== target.rows[r][k]) countsOk = false;
+    if (actual.rows[r][k] > target.rows[r][k]) msgs.push(`Row ${r} has too many ${LETTERS[k]}.`);
+  }
+  for (let c=0;c<4;c++) for (let k=0;k<4;k++){
+    if (actual.cols[c][k] !== target.cols[c][k]) countsOk = false;
+    if (actual.cols[c][k] > target.cols[c][k]) msgs.push(`Col ${c} has too many ${LETTERS[k]}.`);
+  }
+  const solved = filled === 16 && errors.size === 0 && countsOk;
+  return { solved, errors, msgs, target };
+}
+
+let cur = 0;
+let grid = Array(16).fill(-1);
+
+function loadPuzzle(idx){
+  cur = idx;
+  grid = Array(16).fill(-1);
+  for (const [k,v] of Object.entries(PUZZLES[cur].givens)){
+    const [r,c] = k.split(',').map(Number);
+    grid[r*4+c] = v;
+  }
+}
+
+function fmtCounts(cnt){ return LETTERS.map((L,i) => `${L}:${cnt[i]}`).join(' '); }
+
+function render(){
+  const p = PUZZLES[cur];
+  const res = validateGrid(p, grid);
+  const b = document.getElementById('board');
+  b.innerHTML = '';
+  const corner = document.createElement('div');
+  corner.className = 'hdr'; corner.textContent = 'Row / Col Counts';
+  b.appendChild(corner);
+  for (let c=0;c<4;c++){
+    const h = document.createElement('div'); h.className = 'hdr';
+    h.innerHTML = `C${c}<br>${fmtCounts(res.target.cols[c])}`;
+    b.appendChild(h);
+  }
+  for (let r=0;r<4;r++){
+    const rh = document.createElement('div'); rh.className = 'hdr';
+    rh.innerHTML = `R${r}: ${fmtCounts(res.target.rows[r])}`;
+    b.appendChild(rh);
+    for (let c=0;c<4;c++){
+      const i = r*4+c, key = `${r},${c}`;
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      const isGiven = p.givens[key] !== undefined;
+      if (isGiven) cell.classList.add('given');
+      if (res.errors.has(i)) cell.classList.add('err');
+      cell.textContent = grid[i] >= 0 ? LETTERS[grid[i]] : '';
+      if (!isGiven){
+        cell.onclick = () => { grid[i] = grid[i] === 3 ? -1 : grid[i] + 1; render(); };
+      }
+      b.appendChild(cell);
+    }
+  }
+  const st = document.getElementById('status');
+  st.className = 'status' + (res.solved ? ' ok' : (res.errors.size ? ' bad' : ''));
+  st.textContent = res.solved ? `Solved ${p.id}! All row/column letter counts and no-adjacent constraints are satisfied.` : (res.msgs[0] || 'Fill remaining cells to match all letter counts.');
+}
+
+function init(){
+  const sel = document.getElementById('preset');
+  PUZZLES.forEach((p, idx) => { const o = document.createElement('option'); o.value = idx; o.textContent = p.name; sel.appendChild(o); });
+  sel.onchange = () => { loadPuzzle(Number(sel.value)); render(); };
+  document.getElementById('btnCheck').onclick = render;
+  document.getElementById('btnReset').onclick = () => { loadPuzzle(cur); render(); };
+  document.getElementById('btnSolve').onclick = () => { grid = [...PUZZLES[cur].solution]; render(); };
+  document.getElementById('btnHint').onclick = () => {
+    const p = PUZZLES[cur];
+    for (let i=0;i<16;i++){ if (grid[i] !== p.solution[i]){ grid[i] = p.solution[i]; break; } }
+    render();
+  };
+  loadPuzzle(0);
+  render();
+}
+if (typeof document !== 'undefined') init();
+if (typeof globalThis !== 'undefined') globalThis.__ABCD_TEST__ = { PUZZLES, validateGrid };
+</script>
+</body>
+</html>
