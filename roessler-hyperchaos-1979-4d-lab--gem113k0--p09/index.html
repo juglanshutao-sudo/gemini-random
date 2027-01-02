@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Rössler (1979) 4D 超混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Rössler (1979) 4D 超混沌系统相空间实验室</h1>
+<div class="sub">dx = −y−z, dy = x+ay+w, dz = b+xz, dw = −cz+dw（a=0.25, b=3, c=0.5；双正 Lyapunov 指数超混沌吸引子）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="setD(0.045)">d = 0.045</button>
+      <button onclick="setD(0.050)">经典 d = 0.050</button>
+      <button onclick="setD(0.053)">d = 0.053</button>
+    </div>
+    <label>参数 d <span id="vd">0.050</span></label>
+    <input id="sd" type="range" min="0.045" max="0.055" step="0.001" value="0.050">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function rhs(s, d) {
+  const [x, y, z, w] = s;
+  return [-y - z, x + 0.25 * y + w, 3.0 + x * z, -0.5 * z + d * w];
+}
+function rk4(s, dt, d) {
+  const k1 = rhs(s, d);
+  const k2 = rhs(s.map((v, i) => v + 0.5 * dt * k1[i]), d);
+  const k3 = rhs(s.map((v, i) => v + 0.5 * dt * k2[i]), d);
+  const k4 = rhs(s.map((v, i) => v + dt * k3[i]), d);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sd = document.getElementById('sd'), vd = document.getElementById('vd'), met = document.getElementById('met');
+function setD(val) { sd.value = val; draw(); }
+function draw() {
+  const d = parseFloat(sd.value); vd.textContent = d.toFixed(3);
+  let s = [-20, 0, 0, 15], dt = 0.005, diverged = false;
+  for (let i = 0; i < 4500; i++) {
+    s = rk4(s, dt, d);
+    const r = Math.hypot(s[0], s[1], s[2], s[3]);
+    if (!Number.isFinite(r) || r > 1e4) { diverged = true; break; }
+  }
+  const pts = []; let maxR = 0;
+  if (!diverged) {
+    for (let i = 0; i < 18000; i++) {
+      s = rk4(s, dt, d);
+      const r = Math.hypot(s[0], s[1], s[2], s[3]);
+      if (!Number.isFinite(r) || r > 1e4) { diverged = true; break; }
+      if (i % 2 === 0) pts.push([s[0], s[1], s[3]]);
+      maxR = Math.max(maxR, r);
+    }
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (pts.length > 1) {
+    ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 0.9; ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const px = cv.width * 0.55 + pts[i][0] * 3.8;
+      const py = cv.height * 0.50 - pts[i][1] * 4.5;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+  met.textContent = diverged
+    ? `d = ${d.toFixed(3)}\n警告：轨道数值发散（已触发有界保护）`
+    : `d = ${d.toFixed(3)} (dt=${dt})\n相空间 (x, y) 投影点数: ${pts.length}\n有界 4D 半径 maxR = ${maxR.toFixed(3)}\n(完整双正 Lyapunov 谱与 Liouville 迹校验见 verify_roessler_4d.py)`;
+}
+sd.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

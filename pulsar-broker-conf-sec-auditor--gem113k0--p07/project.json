@@ -1,0 +1,51 @@
+{
+  "slot": "P07",
+  "project_id": "pulsar-broker-conf-sec-auditor--gem113k0--p07",
+  "batch_id": "20270102-gem-113k0",
+  "tag": "gem113k0",
+  "name": "Apache Pulsar broker.conf 离线安全基线审计器",
+  "category": "C",
+  "category_name": "真实工程安全审计与协议诊断工具",
+  "summary": "离线解析 Apache Pulsar Java properties 格式 broker.conf 并执行 8 条生产安全基线审计（鉴权/授权关闭、匿名与过宽 superUserRoles、Broker/Admin TLS 缺失、弱 TLS 协议、Broker/BookKeeper 东西向加密缺失、内联明文 tokenSecretKey 与自动建 Topic DoS）。",
+  "purpose": "离线解析 Apache Pulsar Java properties 格式 broker.conf 并执行 8 条生产安全基线审计（鉴权/授权关闭、匿名与过宽 superUserRoles、Broker/Admin TLS 缺失、弱 TLS 协议、Broker/BookKeeper 东西向加密缺失、内联明文 tokenSecretKey 与自动建 Topic DoS）。",
+  "entry": "pulsar_auditor.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Apache Pulsar Documentation — Security Overview & Hardening",
+      "url": "https://pulsar.apache.org/docs/security-overview/"
+    },
+    {
+      "title": "Apache Pulsar Reference — broker.conf Configuration",
+      "url": "https://pulsar.apache.org/reference/#/latest/config/reference-configuration-broker"
+    },
+    {
+      "title": "Java Properties File Format Specification",
+      "url": "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "1 名独立评审（A）指出 3 项解析与大小写问题（Needs-Fix）：偶个尾部反斜杠误触发续行、未支持 Java properties 空白键值分隔符、PULSAR-005 协议名大小写敏感。"
+    },
+    {
+      "stage": "V3",
+      "summary": "按连续尾部反斜杠奇偶性判定续行、支持空白键值分隔符并将 TLS 弱协议匹配改为大小写不敏感；全部 8 条规则及回归测试通过。"
+    }
+  ],
+  "demand_evidence": "真实生产痛点：Apache Pulsar 默认 broker.conf 关闭鉴权/授权、允许自动建 Topic 且常在配置中内联明文 tokenSecretKey 或遗漏 BookKeeper 东西向 TLS 认证，容易导致多租户越权与 Topic 爆炸 DoS。"
+}

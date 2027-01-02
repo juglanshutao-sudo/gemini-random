@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Elastic Pendulum 弹性摆 4D 哈密顿混沌实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #a78bfa; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Elastic Pendulum 弹性摆 4D 哈密顿混沌实验室</h1>
+<div class="sub">H(r,θ,p_r,p_θ) = ½p_r² + ½p_θ²/r² + ½k(r−1)² − r·cos(θ)（2:1 内共振参数耦合混沌与能量守恒）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <button onclick="setP(4.0, 1.2)">共振 k=4, θ₀=1.2</button>
+      <button onclick="setP(4.0, 1.8)">强混沌 θ₀=1.8</button>
+      <button onclick="setP(3.5, 1.5)">k=3.5, θ₀=1.5</button>
+    </div>
+    <label>劲度系数 k <span id="vk">4.0</span></label><input id="sk" type="range" min="2.0" max="6.0" step="0.1" value="4.0">
+    <label>初摆角 θ₀ (rad) <span id="vt">1.2</span></label><input id="st" type="range" min="0.4" max="2.4" step="0.1" value="1.2">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function ham(s, k) {
+  const [r, th, pr, pth] = s;
+  return 0.5 * pr * pr + 0.5 * pth * pth / (r * r) + 0.5 * k * (r - 1) * (r - 1) - r * Math.cos(th);
+}
+function rhs(s, k) {
+  const [r, th, pr, pth] = s;
+  return [pr, pth / (r * r), (pth * pth) / (r * r * r) - k * (r - 1) + Math.cos(th), -r * Math.sin(th)];
+}
+function rk4(s, dt, k) {
+  const k1 = rhs(s, k);
+  const k2 = rhs(s.map((v, i) => v + 0.5 * dt * k1[i]), k);
+  const k3 = rhs(s.map((v, i) => v + 0.5 * dt * k2[i]), k);
+  const k4 = rhs(s.map((v, i) => v + dt * k3[i]), k);
+  return s.map((v, i) => v + (dt / 6) * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sk = document.getElementById('sk'), st = document.getElementById('st'), vk = document.getElementById('vk'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setP(k, t) { sk.value = k; st.value = t; draw(); }
+function draw() {
+  const k = parseFloat(sk.value), th0 = parseFloat(st.value);
+  vk.textContent = k.toFixed(1); vt.textContent = th0.toFixed(1);
+  let s = [1.35, th0, 0, 0], dt = 0.008;
+  const H0 = ham(s, k); let maxDH = 0;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx = cv.width / 2, cy = cv.height * 0.25, sc = 115;
+  ctx.strokeStyle = '#a78bfa'; ctx.lineWidth = 1.0; ctx.beginPath();
+  for (let i = 0; i < 6500; i++) {
+    s = rk4(s, dt, k);
+    maxDH = Math.max(maxDH, Math.abs(ham(s, k) - H0));
+    const px = cx + s[0] * Math.sin(s[1]) * sc;
+    const py = cy + s[0] * Math.cos(s[1]) * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `k = ${k.toFixed(1)}, θ₀ = ${th0.toFixed(1)} rad
+初始哈密顿能量 H₀ = ${H0.toFixed(5)}
+最大能量漂移 max|ΔH| = ${maxDH.toExponential(2)}
+(完整正 Lyapunov 指数由 verify_elastic_pendulum.py 核验)`;
+}
+sk.addEventListener('input', draw); st.addEventListener('input', draw); draw();
+</script>
+</body>
+</html>

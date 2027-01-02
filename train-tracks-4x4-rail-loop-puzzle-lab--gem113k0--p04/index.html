@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Train Tracks 4×4 铁轨单路径行列计数谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .board { display: grid; grid-template-columns: 36px repeat(4, 62px); gap: 5px; margin: 10px 0; align-items: center; justify-items: center; }
+  .hdr { color: #38bdf8; font-weight: 700; font-family: ui-monospace, monospace; }
+  .cell { width: 62px; height: 62px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; user-select: none; }
+  .cell.on { background: #059669; border-color: #34d399; color: #fff; }
+  .cell.fixed { border: 2px solid #fbbf24; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  .status { font-family: ui-monospace, monospace; background: #1e293b; padding: 10px 14px; border-radius: 8px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Train Tracks 4×4 铁轨单路径行列计数谜题实验室</h1>
+<div class="sub">规则：点亮从起点 A 到终点 B 的唯一无分叉正交简单铁轨路径（允许相邻格拐弯并行但不重复经过），满足每行/每列铁轨格数。</div>
+<div class="row">
+  <button onclick="loadP(0)">关卡 TTK-1</button>
+  <button onclick="loadP(1)">关卡 TTK-2</button>
+  <button onclick="loadP(cur)">重置</button>
+</div>
+<div class="board" id="board"></div>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = [
+  { name: "TTK-1 (11-Cell Route)", start: [0,0], end: [3,3], fixed: [], rowCounts: [4,3,2,2], colCounts: [1,2,4,4], sol: [[0,0],[0,1],[1,1],[1,2],[0,2],[0,3],[1,3],[2,3],[2,2],[3,2],[3,3]] },
+  { name: "TTK-2 (12-Cell Route)", start: [0,0], end: [0,3], fixed: [], rowCounts: [2,3,4,3], colCounts: [4,3,2,3], sol: [[0,0],[1,0],[1,1],[2,1],[2,0],[3,0],[3,1],[3,2],[2,2],[2,3],[1,3],[0,3]] }
+];
+let cur = 0, on = [];
+
+function hasHamiltonianPath(grid, totalCells, start, end) {
+  const [sr, sc] = start, [er, ec] = end;
+  const vis = Array.from({ length: 4 }, () => [false, false, false, false]);
+  vis[sr][sc] = true;
+  function dfs(r, c, depth) {
+    if (r === er && c === ec) return depth === totalCells;
+    if (depth >= totalCells) return false;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && grid[nr][nc] && !vis[nr][nc]) {
+        vis[nr][nc] = true;
+        if (dfs(nr, nc, depth + 1)) return true;
+        vis[nr][nc] = false;
+      }
+    }
+    return false;
+  }
+  return dfs(sr, sc, 1);
+}
+
+function checkTracks(pz, grid) {
+  const cells = [];
+  for (let r = 0; r < 4; r++) {
+    let rc = 0;
+    for (let c = 0; c < 4; c++) if (grid[r][c]) { rc++; cells.push([r, c]); }
+    if (rc !== pz.rowCounts[r]) return `第 ${r+1} 行铁轨数 ${rc} ≠ ${pz.rowCounts[r]}`;
+  }
+  for (let c = 0; c < 4; c++) {
+    let cc = 0;
+    for (let r = 0; r < 4; r++) if (grid[r][c]) cc++;
+    if (cc !== pz.colCounts[c]) return `第 ${c+1} 列铁轨数 ${cc} ≠ ${pz.colCounts[c]}`;
+  }
+  const [sr, sc] = pz.start, [er, ec] = pz.end;
+  if (!grid[sr][sc] || !grid[er][ec]) return "起点 A 与终点 B 必须铺设铁轨";
+  for (const [fr, fc] of (pz.fixed || [])) {
+    if (!grid[fr][fc]) return "必须经过全部固定车站格";
+  }
+  if (!hasHamiltonianPath(grid, cells.length, pz.start, pz.end)) {
+    return "所选铁轨格无法构成从 A 到 B 的单一无分叉正交路径";
+  }
+  return "OK";
+}
+
+function loadP(i) {
+  cur = i;
+  const pz = PUZZLES[cur];
+  on = Array.from({length: 4}, () => [false, false, false, false]);
+  on[pz.start[0]][pz.start[1]] = true;
+  on[pz.end[0]][pz.end[1]] = true;
+  for (const [r, c] of (pz.fixed || [])) on[r][c] = true;
+  render();
+}
+
+function render() {
+  const pz = PUZZLES[cur], b = document.getElementById("board");
+  b.innerHTML = '<div></div>' + pz.colCounts.map(v => `<div class="hdr">${v}</div>`).join("");
+  const fixedList = pz.fixed || [];
+  const isLocked = (r, c) =>
+    (r === pz.start[0] && c === pz.start[1]) ||
+    (r === pz.end[0] && c === pz.end[1]) ||
+    fixedList.some(([fr, fc]) => fr === r && fc === c);
+  for (let r = 0; r < 4; r++) {
+    const rh = document.createElement("div"); rh.className = "hdr"; rh.textContent = pz.rowCounts[r]; b.appendChild(rh);
+    for (let c = 0; c < 4; c++) {
+      const d = document.createElement("div");
+      const locked = isLocked(r, c);
+      d.className = "cell" + (on[r][c] ? " on" : "") + (locked ? " fixed" : "");
+      d.textContent = (r === pz.start[0] && c === pz.start[1]) ? "A" : (r === pz.end[0] && c === pz.end[1]) ? "B" : (on[r][c] ? "═" : "");
+      if (!locked) d.onclick = () => { on[r][c] = !on[r][c]; render(); };
+      b.appendChild(d);
+    }
+  }
+  const res = checkTracks(pz, on);
+  document.getElementById("st").textContent = res === "OK" ? `✓ ${pz.name} 铁轨连通完成（唯一解）` : `${pz.name}: ${res}`;
+}
+loadP(0);
+</script>
+</body>
+</html>

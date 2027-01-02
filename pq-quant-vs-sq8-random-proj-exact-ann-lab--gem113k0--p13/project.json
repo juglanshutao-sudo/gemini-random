@@ -1,0 +1,50 @@
+{
+  "slot": "P13",
+  "project_id": "pq-quant-vs-sq8-random-proj-exact-ann-lab--gem113k0--p13",
+  "batch_id": "20270102-gem-113k0",
+  "tag": "gem113k0",
+  "name": "乘积量化 (PQ-64x) vs 标量量化 (SQ8-4x) / 随机投影 (RandProj-8x) / 精确 L2 检索探索实验",
+  "category": "D",
+  "category_name": "探索研发与对照实验",
+  "summary": "12 种子对照实验（N_DB=1200, D=64, Recall@10, df=11）：仅用 4 B/vec 载荷（+4096 B 共享码本）的 PQ-64x 在相关低秩子空间（0.4815 vs 0.1289, t=+44.27）与各向同性均匀分布（0.1783 vs 0.0419, t=+33.50）上显著优于 32 B/vec 的 RandProj-8x；但在高维高斯聚类上反而劣于 RandProj-8x（0.1435 vs 0.2131, t=-11.44），且三类分布均显著低于 64 B/vec 的 SQ8-4x（0.975–0.992）。官方结论：部分成立。",
+  "purpose": "12 种子对照实验（N_DB=1200, D=64, Recall@10, df=11）：仅用 4 B/vec 载荷（+4096 B 共享码本）的 PQ-64x 在相关低秩子空间（0.4815 vs 0.1289, t=+44.27）与各向同性均匀分布（0.1783 vs 0.0419, t=+33.50）上显著优于 32 B/vec 的 RandProj-8x；但在高维高斯聚类上反而劣于 RandProj-8x（0.1435 vs 0.2131, t=-11.44），且三类分布均显著低于 64 B/vec 的 SQ8-4x（0.975–0.992）。官方结论：部分成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "部分成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Jégou, H., Douze, M. & Schmid, C. (2011) — Product Quantization for Nearest Neighbor Search, IEEE TPAMI",
+      "url": "https://doi.org/10.1109/TPAMI.2010.57"
+    },
+    {
+      "title": "Johnson, J., Douze, M. & Jégou, H. (2019) — Billion-Scale Similarity Search with GPUs (Faiss)",
+      "url": "https://doi.org/10.1109/TBDATA.2019.2921572"
+    },
+    {
+      "title": "Dasgupta, S. & Gupta, A. (2003) — An Elementary Proof of a Theorem of Johnson and Lindenstrauss",
+      "url": "https://doi.org/10.1002/rsa.10073"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审（A/B/C）指出：hash(regime) 破坏跨进程确定性、kmeans_1d_block 命名易误导（实为 8D 块）且缺 k<=N 守卫、应透明标注 PQ 共享码本开销。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改用确定性索引偏移、重命名为 kmeans_block 并加 k<=N 守卫，在 results.json 与图表标题透明列出单向量字节与共享码本开销；跨进程确定性复验通过，结论维持「部分成立」。"
+    }
+  ]
+}

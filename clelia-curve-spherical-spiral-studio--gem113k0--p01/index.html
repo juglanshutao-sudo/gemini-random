@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Clelia Curve 克莱利亚球面螺旋曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Clelia Curve 克莱利亚球面螺旋曲线交互工作室</h1>
+<div class="sub">球面参数方程：x = R·cos(cφ)·cos(φ), y = R·cos(cφ)·sin(φ), z = R·sin(cφ)（θ = cφ，φ ∈ [−π/(2c), π/(2c)]）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.25, 1.0)">经典螺旋 c=0.25</button>
+      <button onclick="setPreset(0.5, 1.0)">双瓣 c=0.50</button>
+      <button onclick="setPreset(1.0, 1.0)">球面八字 c=1.0</button>
+    </div>
+    <div><label>角速度比 c <span id="vc">0.25</span></label><input id="sc" type="range" min="0.15" max="1.5" step="0.05" value="0.25"></div>
+    <div><label>球半径 R <span id="vr">1.00</span></label><input id="sr" type="range" min="0.6" max="1.6" step="0.05" value="1.0"></div>
+    <div><label>观察方位角 yaw (deg) <span id="vy">35</span></label><input id="sy" type="range" min="0" max="360" step="2" value="35"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function cleliaPoint(phi, c, R) {
+  const lat = c * phi;
+  const cl = Math.cos(lat);
+  return [R * cl * Math.cos(phi), R * cl * Math.sin(phi), R * Math.sin(lat)];
+}
+
+// Analytical speed ds/dphi = R * sqrt(c^2 + cos^2(c * phi))
+function cleliaSpeed(phi, c, R) {
+  const cl = Math.cos(c * phi);
+  return R * Math.sqrt(c * c + cl * cl);
+}
+
+function arcLengthVerify(c, R, N = 2400) {
+  if (!(c > 0) || !(R > 0) || N < 2 || N % 2 !== 0) {
+    return { L_simp: NaN, L_trap: NaN, relDiff: NaN, maxSphErr: NaN };
+  }
+  const phiMax = Math.PI / (2 * c);
+  const a = -phiMax, b = phiMax;
+  const h = (b - a) / N;
+  let simp = cleliaSpeed(a, c, R) + cleliaSpeed(b, c, R);
+  let trap = 0.5 * (cleliaSpeed(a, c, R) + cleliaSpeed(b, c, R));
+  let maxSphErr = 0;
+  for (let i = 1; i < N; i++) {
+    const phi = a + i * h;
+    const sp = cleliaSpeed(phi, c, R);
+    simp += (i % 2 === 1 ? 4 : 2) * sp;
+    trap += sp;
+    const [x, y, z] = cleliaPoint(phi, c, R);
+    maxSphErr = Math.max(maxSphErr, Math.abs(x * x + y * y + z * z - R * R));
+  }
+  const L_simp = simp * h / 3;
+  const L_trap = trap * h;
+  return { L_simp, L_trap, relDiff: Math.abs(L_simp - L_trap) / L_simp, maxSphErr };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sc = document.getElementById('sc'), sr = document.getElementById('sr'), sy = document.getElementById('sy');
+const vc = document.getElementById('vc'), vr = document.getElementById('vr'), vy = document.getElementById('vy'), met = document.getElementById('met');
+
+function setPreset(c, R) { sc.value = c; sr.value = R; draw(); }
+
+function project(x, y, z, yaw, pitch, scale, cx, cy) {
+  const cyw = Math.cos(yaw), syw = Math.sin(yaw);
+  const x1 = cyw * x - syw * y, y1 = syw * x + cyw * y;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const z2 = cp * z - sp * y1;
+  return [cx + x1 * scale, cy - z2 * scale];
+}
+
+function draw() {
+  const c = parseFloat(sc.value), R = parseFloat(sr.value), yaw = parseFloat(sy.value) * Math.PI / 180;
+  const pitch = 24 * Math.PI / 180;
+  vc.textContent = c.toFixed(2); vr.textContent = R.toFixed(2); vy.textContent = sy.value;
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, scale = 165;
+  ctx.clearRect(0, 0, W, H);
+
+  // Reference sphere outline
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
+
+  const phiMax = Math.PI / (2 * c);
+  const N = 1200;
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const phi = -phiMax + (2 * phiMax * i) / N;
+    const [x, y, z] = cleliaPoint(phi, c, R);
+    const [px, py] = project(x, y, z, yaw, pitch, scale, cx, cy);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  const v = arcLengthVerify(c, R);
+  met.textContent =
+    `角速度比 c = ${c.toFixed(2)}, 球半径 R = ${R.toFixed(2)}\n` +
+    `极点到极点弧长 (Simpson): ${v.L_simp.toFixed(6)}\n` +
+    `梯形积分相对偏差: ${v.relDiff.toExponential(2)}\n` +
+    `球面约束残差 |r²−R²|: ${v.maxSphErr.toExponential(2)}`;
+}
+
+sc.addEventListener('input', draw); sr.addEventListener('input', draw); sy.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
