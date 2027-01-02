@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Vasarely Op-Art Studio</title>
+<style>body{margin:0;background:#111827;color:#f3f4f6;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
+canvas{border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.5)}
+.ctrl{display:flex;gap:16px;margin:14px 0;flex-wrap:wrap;align-items:center}label{font-size:13px}</style></head><body>
+<h2>Vasarely Op-Art Spherical &amp; Saddle Grid Studio</h2>
+<div class="ctrl">
+<label>Freq <input id="freq" type="range" min="10" max="34" value="20" oninput="draw()"></label>
+<label>Strength <input id="str" type="range" min="0" max="150" value="65" oninput="draw()"></label>
+<label>Radius <input id="rad" type="range" min="30" max="95" value="76" oninput="draw()"></label>
+<select id="mode" onchange="draw()"><option value="sphere">Sphere Bulge</option><option value="saddle">Saddle Twist</option></select>
+</div>
+<canvas id="cv" width="440" height="440"></canvas>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+function draw(){
+  const W=cv.width,H=cv.height,img=ctx.createImageData(W,H),d=img.data;
+  const freq=+document.getElementById('freq').value,str=+document.getElementById('str').value/100,rad=+document.getElementById('rad').value/100,mode=document.getElementById('mode').value;
+  for(let py=0;py<H;py++)for(let px=0;px<W;px++){
+    const x=2*px/W-1,y=2*py/H-1,r=Math.hypot(x,y);
+    let u=x,v=y,sh=0.88;
+    if(r<rad){
+      const rn=r/rad;sh=0.78+0.22*Math.sqrt(Math.max(0,1-rn*rn));
+      if(mode==='sphere'){const sc=Math.pow(Math.sin(rn*Math.PI/2),1+str)/Math.max(rn,1e-5);u=x*sc;v=y*sc;}
+      else{const a=str*Math.pow(1-rn,2)*Math.cos(2*Math.atan2(y,x));u=x*Math.cos(a)-y*Math.sin(a);v=x*Math.sin(a)+y*Math.cos(a);}
+    }
+    const ck=((Math.floor((u+1)*freq*0.5)+Math.floor((v+1)*freq*0.5))&1);
+    const i=(py*W+px)*4;
+    d[i]=Math.round((ck?245:23)*sh);d[i+1]=Math.round((ck?240:31)*sh);d[i+2]=Math.round((ck?224:56)*sh);d[i+3]=255;
+  }
+  ctx.putImageData(img,0,0);
+}
+draw();
+</script></body></html>
