@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Elowitz-Leibler (2000) Repressilator 合成基因振荡器实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Elowitz-Leibler (2000) Repressilator 合成基因振荡器实验室</h1>
+<div class="sub">三基因负反馈环 Hill 动力学（dmᵢ/dt = −mᵢ + α/(1+pⱼⁿ) + α₀, dpᵢ/dt = −β(pᵢ−mᵢ)）相空间极限环与周期实测</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setAlpha(50)">α=50</button>
+      <button onclick="setAlpha(216)">经典 α=216</button>
+      <button onclick="setAlpha(500)">强表达 α=500</button>
+    </div>
+    <div><label>最大转录率 α <span id="va">216</span></label><input id="sa" type="range" min="20" max="500" step="2" value="216" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function deriv(s, alpha, alpha0 = 0.2, beta = 5.0, n = 2.5) {
+  const [m1, m2, m3, p1, p2, p3] = s;
+  return [
+    -m1 + alpha / (1 + Math.pow(p3, n)) + alpha0,
+    -m2 + alpha / (1 + Math.pow(p1, n)) + alpha0,
+    -m3 + alpha / (1 + Math.pow(p2, n)) + alpha0,
+    -beta * (p1 - m1), -beta * (p2 - m2), -beta * (p3 - m3)
+  ];
+}
+function rk4(s, dt, alpha) {
+  const k1 = deriv(s, alpha);
+  const k2 = deriv(s.map((v,i)=>v+0.5*dt*k1[i]), alpha);
+  const k3 = deriv(s.map((v,i)=>v+0.5*dt*k2[i]), alpha);
+  const k4 = deriv(s.map((v,i)=>v+dt*k3[i]), alpha);
+  return s.map((v,i)=>v + (dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function simulate(alpha) {
+  let s = [0.5, 0.1, 0.1, 0.2, 0.1, 0.1];
+  const dt = 0.02, pts = [];
+  for (let k = 0; k < 8000; k++) {
+    s = rk4(s, dt, alpha);
+    if (k >= 3000) pts.push([s[3], s[4]]);
+  }
+  const p1s = pts.map(p => p[0]);
+  const lo = Math.min(...p1s), hi = Math.max(...p1s), amp = hi - lo;
+  const peaks = [];
+  for (let i = 1; i < p1s.length - 1; i++) {
+    if (p1s[i] > p1s[i-1] && p1s[i] >= p1s[i+1] && p1s[i] > lo + 0.6 * amp) peaks.push(i);
+  }
+  const period = peaks.length >= 2 ? ((peaks[peaks.length-1] - peaks[0]) * dt / (peaks.length - 1)) : 0;
+  return { pts, amp, period, hi };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sa = document.getElementById("sa"), va = document.getElementById("va"), met = document.getElementById("met");
+function setAlpha(a) { sa.value = a; draw(); }
+function draw() {
+  const alpha = +sa.value; va.textContent = alpha;
+  const { pts, amp, period, hi } = simulate(alpha);
+  const W = cv.width, H = cv.height, pad = 40, sc = (Math.min(W, H) - 2*pad) / Math.max(hi, 1);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.6; ctx.beginPath();
+  pts.forEach(([x, y], idx) => {
+    const px = pad + x * sc, py = H - pad - y * sc;
+    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  met.textContent = `转录率 α = ${alpha}\n极限环振幅 Δp₁ = ${amp.toFixed(4)}\n振荡周期 T = ${period.toFixed(4)}\n峰值 max(p₁) = ${hi.toFixed(4)}`;
+}
+sa.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

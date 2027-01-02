@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1760 / 1760，探索 440，真实需求 551）
+## 作品总览（已完成 1776 / 1776，探索 444，真实需求 556）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1755,6 +1755,22 @@
 | P14 | `Kapitza (1951) 高频垂直受迫倒立摆动态稳定化实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `kapitza-pendulum-1951-inverted-stability-lab--gem110h7--p14/` |
 | P15 | `Elastic Sketch (SIGCOMM 2018) 弹性草图 vs CMS / Space-Saving / 精确计数对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `elastic-sketch-vs-cms-spacesaving-exact-lab--gem110h7--p15/` |
 | P16 | `HAMT (Bagwell 2001) 32 叉位图压缩持久化哈希字典树引擎` | E (底层数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `hamt-persistent-hash-trie-engine--gem110h7--p16/` |
+| P01 | `Hügelschäffer 卵形三次代数曲线交互几何与面积积分工作室` | A (解析几何与非线性动力学仿真) | 常规 | V3 | 已完成 | 1 | `hugelschaffer-egg-curve-studio--gem111i8--p01/` |
+| P02 | `希波克拉底月牙（Lune of Hippocrates）古希腊可求积定理交互工作室` | A (解析几何与非线性动力学仿真) | 常规 | V3 | 已完成 | 1 | `lune-hippocrates-quadrature-studio--gem111i8--p02/` |
+| P03 | `Satogaeri 4×4 圆点滑行分区逻辑谜题与回溯唯一解验证实验室` | B (组合逻辑谜题与回溯验证) | 常规 | V3 | 已完成 | 1 | `satogaeri-4x4-circle-slide-puzzle-lab--gem111i8--p03/` |
+| P04 | `0h h1 (Takuzu) 4×4 双色平衡逻辑谜题与唯一解验证实验室` | B (组合逻辑谜题与回溯验证) | 常规 | V3 | 已完成 | 1 | `oh-hi-4x4-binary-balance-puzzle-lab--gem111i8--p04/` |
+| P05 | `Snipe-IT (.env) IT 资产管理系统离线安全配置审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `snipeit-env-asset-sec-auditor--gem111i8--p05/` |
+| P06 | `Netdata (netdata.conf) 实时监控代理离线安全配置审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `netdata-conf-monitor-sec-auditor--gem111i8--p06/` |
+| P07 | `Slack Nebula (config.yml) 覆盖网络离线安全策略审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `nebula-yml-overlay-sec-auditor--gem111i8--p07/` |
+| P08 | `OASIS SARIF v2.1.0 静态安全扫描报告离线调试与校验器` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `sarif-v210-security-report-debugger--gem111i8--p08/` |
+| P09 | `Elowitz & Leibler (2000) Repressilator 合成基因振荡器动力学实验室` | A (解析几何与非线性动力学仿真) | 常规 | V3 | 已完成 | 1 | `repressilator-elowitz-2000-oscillator-lab--gem111i8--p09/` |
+| P10 | `Rathole (server.toml / client.toml) 内网穿透隧道离线安全审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `rathole-toml-tunnel-sec-auditor--gem111i8--p10/` |
+| P11 | `Rendezvous (HRW) vs Maglev / 64-虚拟节点一致哈希 / 取模哈希 12 种子负载均衡探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `rendezvous-hrw-vs-maglev-consistent-mod-hash-lab--gem111i8--p11/` |
+| P12 | `Boldi-Vigna Zeta (k=3) vs Elias Gamma / Delta / LEB128 通用整数编码 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `zeta-code-vs-elias-gamma-delta-varint-lab--gem111i8--p12/` |
+| P13 | `Wegener 自底向上堆排序 vs Floyd 标准堆排序 / 归并排序 / Ciura 希尔排序 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bottom-up-heap-vs-floyd-standard-mergesort-lab--gem111i8--p13/` |
+| P14 | `Lorenz-96 (1996) 高维大气混沌与最大 Lyapunov 指数仿真实验室` | A (解析几何与非线性动力学仿真) | 常规 | V3 | 已完成 | 1 | `lorenz96-atmospheric-chaos-lab--gem111i8--p14/` |
+| P15 | `Tunstall (8-bit VF) 变长到定长编码 vs Huffman / RLE / 定长码 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `tunstall-vs-huffman-rle-fixed-prefix-code-lab--gem111i8--p15/` |
+| P16 | `DAWG (Minimal Acyclic DFA) Daciuk 线性增量最小化词典自动机引擎` | E (经典数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `dawg-minimal-acyclic-dfa-engine--gem111i8--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

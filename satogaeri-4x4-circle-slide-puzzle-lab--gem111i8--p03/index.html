@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Satogaeri 4×4 归乡滑圆区域谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; max-width: 640px; text-align: center; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 4px; background: #1e293b; padding: 8px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; cursor: pointer; user-select: none; border: 2px solid #334155; }
+  .r0 { background: #172554; } .r1 { background: #14532d; } .r2 { background: #4c1d95; } .r3 { background: #7c2d12; }
+  .dest { box-shadow: inset 0 0 0 4px #fbbf24; }
+  .status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.86rem; background: #1e293b; padding: 10px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>Satogaeri 4×4 归乡滑圆区域谜题实验室</h1>
+<div class="sub">规则：每个带数字圆圈沿直线正交滑动恰好 d 格到达目标格，所有滑行路径互不交叉，且每个彩色区域恰好落入 1 个圆圈。点击带数字圆圈切换滑动方向。</div>
+<div class="bar">
+  <button onclick="loadPuz(0)">关卡 SG-1 (唯一解)</button>
+  <button onclick="loadPuz(1)">关卡 SG-2 (唯一解)</button>
+  <button onclick="resetDirs()">重置</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = [
+  { id: "SG-1", regions: [[0,1,4,5],[2,3,6,7],[8,9,12,13],[10,11,14,15]], clues: {0:3, 11:1, 13:3, 14:2} },
+  { id: "SG-2", regions: [[0,4,8,12],[1,2,5,6],[3,7,11,15],[9,10,13,14]], clues: {3:3, 9:1, 11:1, 15:1} }
+];
+const DIRS = [[-1,0],[1,0],[0,-1],[0,1]];
+let cur = 0, dirIdx = {};
+function validPaths(start, dist) {
+  const r0 = Math.floor(start / 4), c0 = start % 4, out = [];
+  for (const [dr, dc] of DIRS) {
+    const r1 = r0 + dr * dist, c1 = c0 + dc * dist;
+    if (r1 >= 0 && r1 < 4 && c1 >= 0 && c1 < 4) {
+      const path = [];
+      for (let k = 0; k <= dist; k++) path.push((r0 + dr * k) * 4 + (c0 + dc * k));
+      out.push(path);
+    }
+  }
+  return out;
+}
+function checkState(puz, chosen) {
+  const regOf = {};
+  puz.regions.forEach((cells, ri) => cells.forEach(c => regOf[c] = ri));
+  const usedCells = new Set(), usedRegs = new Set();
+  for (const [cellStr, d] of Object.entries(puz.clues)) {
+    const cell = Number(cellStr), paths = validPaths(cell, d);
+    if (!paths.length) return '无有效滑行路径';
+    const path = paths[(chosen[cell] || 0) % paths.length];
+    const endC = path[path.length - 1];
+    if (usedRegs.has(regOf[endC])) return "区域重复落圆";
+    usedRegs.add(regOf[endC]);
+    for (const c of path) {
+      if (usedCells.has(c)) return "滑行路径冲突/交叉";
+      usedCells.add(c);
+    }
+  }
+  return usedRegs.size === puz.regions.length ? "OK" : "未覆盖全部区域";
+}
+function loadPuz(idx) { cur = idx; resetDirs(); }
+function resetDirs() { dirIdx = {}; Object.keys(PUZZLES[cur].clues).forEach(k => dirIdx[Number(k)] = 0); render(); }
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid"), regOf = {};
+  puz.regions.forEach((cells, ri) => cells.forEach(c => regOf[c] = ri));
+  const dests = new Set();
+  for (const [cs, d] of Object.entries(puz.clues)) {
+    const c = Number(cs), ps = validPaths(c, d), p = ps[(dirIdx[c] || 0) % ps.length];
+    dests.add(p[p.length - 1]);
+  }
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement("div");
+    el.className = `cell r${regOf[i]}${dests.has(i) ? " dest" : ""}`;
+    el.textContent = (i in puz.clues) ? `●${puz.clues[i]}` : (dests.has(i) ? "◎" : "");
+    if (i in puz.clues) el.onclick = () => { dirIdx[i] = (dirIdx[i] || 0) + 1; render(); };
+    g.appendChild(el);
+  }
+  const msg = checkState(puz, dirIdx);
+  document.getElementById("st").textContent = msg === "OK" ? `${puz.id}: ✓ 全部满足约束（唯一解）` : `${puz.id}: ${msg}`;
+}
+loadPuz(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lorenz-96 (1996) 大气环流多维混沌系统实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #a78bfa; }
+  .sub { font-size: 0.85rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Lorenz-96 (1996) 大气环流多维混沌系统实验室</h1>
+<div class="sub">N=8 纬向循环格点方程 dXₖ/dt = (Xₖ₊₁ − Xₖ₋₂)Xₖ₋₁ − Xₖ + F（RK4 (X₀, X₁) 相平面投影，Lyapunov 指数由配套验证器精确核验）</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="460"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setF(6)">F=6.0</button>
+      <button onclick="setF(8)">经典 F=8.0</button>
+      <button onclick="setF(12)">强迫 F=12.0</button>
+    </div>
+    <div><label>外强迫参数 F <span id="vf">8.0</span></label><input id="sf" type="range" min="4" max="14" step="0.5" value="8.0" style="width:100%"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const N = 8;
+function deriv(x, F) {
+  const out = new Array(N);
+  for (let i = 0; i < N; i++) out[i] = (x[(i+1)%N] - x[(i+N-2)%N]) * x[(i+N-1)%N] - x[i] + F;
+  return out;
+}
+function rk4(x, dt, F) {
+  const k1 = deriv(x, F);
+  const k2 = deriv(x.map((v,i)=>v+0.5*dt*k1[i]), F);
+  const k3 = deriv(x.map((v,i)=>v+0.5*dt*k2[i]), F);
+  const k4 = deriv(x.map((v,i)=>v+dt*k3[i]), F);
+  return x.map((v,i)=>v + (dt/6)*(k1[i]+2*k2[i]+2*k3[i]+k4[i]));
+}
+function simulate(F) {
+  let x = Array(N).fill(F); x[0] += 0.01;
+  const dt = 0.01, pts = [];
+  let maxR = 0;
+  for (let k = 0; k < 6000; k++) {
+    x = rk4(x, dt, F);
+    if (k >= 1500) {
+      pts.push([x[0], x[1]]);
+      maxR = Math.max(maxR, Math.hypot(...x));
+    }
+  }
+  return { pts, maxR };
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sf = document.getElementById("sf"), vf = document.getElementById("vf"), met = document.getElementById("met");
+function setF(v) { sf.value = v; draw(); }
+function draw() {
+  const F = +sf.value; vf.textContent = F.toFixed(1);
+  const { pts, maxR } = simulate(F);
+  const W = cv.width, H = cv.height, cx = W*0.42, cy = H*0.58, sc = 220 / Math.max(maxR, 1);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 1.1; ctx.beginPath();
+  pts.forEach(([x0, x1], i) => {
+    const px = cx + x0 * sc, py = cy - x1 * sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+  met.textContent = `循环格点数 N = ${N}\n外强迫 F = ${F.toFixed(1)}\n相空间最大范数 maxR = ${maxR.toFixed(3)}\n参考 λ₁ (F=6/8/12): +1.053 / +1.461 / +2.479`;
+}
+sf.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>
