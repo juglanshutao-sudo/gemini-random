@@ -1,0 +1,28 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P01",
+  "slug": "quantile-sketch-p2-vs-gk-vs-kll-vs-ddsketch-bench--g31u--p01",
+  "name": "Streaming Quantile Sketches Benchmark (P² vs GK vs KLL vs DDSketch)",
+  "title": "Streaming Quantile Sketches Benchmark (P² vs GK vs KLL vs DDSketch)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "Controlled multi-seed benchmark comparing Jain-Chlamtac P², Greenwald-Khanna (GK), Karnin-Lang-Liberty (KLL), and DDSketch across 4 streaming regimes (Uniform, LogNormal Skew, Pareto Heavy Tail, Bimodal Drift) with serialized byte-footprint Pareto frontiers and separated ingestion/query latency.",
+  "core_mechanism": "Deterministic GK midpoint-rank summary, exact weight-conserving KLL compactor (`sum((1<<lvl)*len)==n`), log-space overflow-safe DDSketch (`min_value=1e-300`), and O(1) P² marker interpolation evaluated with interval rank error and median+IQR statistics over 8 seeds.",
+  "references": [
+    "https://github.com/PavelVesely/t-digest",
+    "https://github.com/tomtomwombat/quantile-sketch",
+    "https://github.com/DataDog/sketches-py/blob/master/README.md",
+    "https://github.com/tdunning/t-digest"
+  ],
+  "reviewers": "3 independent reviewers (R1 Methodology & Fairness, R2 Math & Numerical, R3 Visual & Statistical)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "verified_v1_and_v2_matplotlib_png",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Fixed GK p99 max-fallback bias via midpoint-rank selection (eps=0.005); fixed KLL odd-buffer weight-conservation bug so total_weight==n exactly; lowered DDSketch min_value to 1e-300 with log-space overflow clamp; switched to serialized byte accounting, interval rank error, separated ingestion/query timing, shared top legend, and unclipped DDSketch label."
+}

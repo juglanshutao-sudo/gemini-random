@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g34x",
+  "slot": "P02",
+  "slug": "sylvester-bartels-stewart-vs-kronecker-vs-smith-vs-adi-bench--g34x--p02",
+  "name": "连续 Sylvester 矩阵方程 AX+XB=C 四求解器基准台 (Bartels-Stewart vs Kronecker vs Smith vs ADI)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/run_benchmark.py",
+  "summary": "在矩阵维度 N=8..48 与谱条件尺度 1×/10×/100×（5 种子）下，定量对比单 Schur 分解 Bartels-Stewart、Kronecker 直接法、Smith 平方倍增与缓存 LU Wachspress 偏移 ADI 的运行耗时、后向残差与前向误差。",
+  "core_mechanism": "V2 消除 Bartels-Stewart 对 B 的冗余二次 Schur 分解，将 ADI 升级为自适应谱界 + 复共轭 Wachspress 偏移 + 预缓存 LU 分解，并移除 0.5 谱下界硬截断。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 要求预热、单线程 BLAS 与中位数/IQR；R2 指出 ADI 硬截断 0.5 谱下界与纯实偏移在振荡谱下不收敛及 Bartels-Stewart 双 Schur 冗余；R3 指出 Panel B/C 图例遮挡。V2 全部整改并通过 2/2 单元测试与真实 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

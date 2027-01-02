@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g13s",
+  "slot": "P09",
+  "slug": "memcached-flags-config-security-auditor--g13s--p09",
+  "name": "Memcached 启动参数与 Systemd 配置安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "审计 Memcached 启动命令行、`/etc/memcached.conf` 与 Systemd Service 单元文件的安全配置，精准捕获公网明文监听（含 `notls:` 前缀与 IPv6 `[::]`）、UDP 反射放大风险（`-U` 非零）、缺失 SASL/TLS、root 运行权限及 `ssl_verify_mode=0`。",
+  "core_mechanism": "支持粘连短参数（`-U11211`、`--listen=...`）、IPv6 方括号地址解析、混合 `notls:` 监听器拆分以及 Systemd `User=` / `ExecStart=` 联合解析，输出文本、JSON 与 SARIF 2.1.0。",
+  "references": [
+    "https://github.com/memcached/memcached/wiki/ConfiguringServer",
+    "https://github.com/memcached/memcached/wiki/SASLHowto",
+    "https://github.com/memcached/memcached/wiki/ReleaseNotes1642"
+  ],
+  "reviewers": "1 independent red-team reviewer (Security CLI)",
+  "review_summary": "1 独立红队评审 (Security CLI)",
+  "visual_verification": "not_applicable_cli",
+  "tests_passed": true,
+  "demand_evidence": [
+    "https://github.com/memcached/memcached/issues/1384",
+    "https://github.com/memcached/memcached/issues/1181",
+    "https://github.com/bitnami/containers/issues/47418",
+    "https://github.com/bitnami/containers/issues/24488"
+  ]
+}

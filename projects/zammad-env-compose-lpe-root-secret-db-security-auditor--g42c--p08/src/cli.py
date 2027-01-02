@@ -1,0 +1,29 @@
+import argparse
+import json
+import sys
+from pathlib import Path
+try:
+    from src.engine import findings_to_json, to_sarif, should_fail
+    from src.rules import audit_directory
+except ImportError:
+    from engine import findings_to_json, to_sarif, should_fail
+    from rules import audit_directory
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(prog="zammad-auditor", description="Offline security config auditor for Zammad (CVE-2026-102489 / CVE-2026-102490)")
+    ap.add_argument("target_dir", help="Directory containing Docker Compose / .env files")
+    ap.add_argument("--format", choices=["json", "sarif"], default="json")
+    ap.add_argument("--fail-on", choices=["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL", "NONE"], default="HIGH")
+    args = ap.parse_args()
+    findings = audit_directory(Path(args.target_dir))
+    if args.format == "sarif":
+        print(json.dumps(to_sarif("zammad-auditor", findings), indent=2))
+    else:
+        print(findings_to_json(findings))
+    if should_fail(findings, args.fail_on):
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

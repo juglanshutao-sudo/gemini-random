@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g41b",
+  "slot": "P15",
+  "slug": "rope-balanced-string-concat-split-text-buffer-engine--g41b--p15",
+  "name": "AVL 自平衡不可变 Rope 文本缓冲引擎",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/rope.py",
+  "summary": "纯 Python 实现的 AVL 自平衡不可变 Rope 文本数据结构引擎，支持 O(log N) 级拼接（concat）、切分（split）、插入（insert）、删除（delete）与随机字符索引（char_at），原生安全支持 UTF-8/Emoji。",
+  "core_mechanism": "V2 彻底修复 P0 级连续 concat 退化为链表导致 RecursionError 的缺陷：引入节点高度维护、AVL 旋转重平衡（_rebalance/_join）、短叶合并（LEAF_MAX=64）以及迭代栈版 __str__；实测连续 2000 次单字符 concat 后树高严格小于 25 且完整还原，无任何递归栈溢出。",
+  "references": [
+    "https://github.com/grantjenks/python-sortedcontainers",
+    "https://github.com/msgpack/msgpack-python",
+    "https://github.com/apache/avro"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent functional & code QA reviewer (R5)",
+  "review_summary": "R5 复现 1500 次连续 concat 触发 RecursionError。V2 引入完整 AVL 平衡与迭代字符串展开，2000 次连续 concat 树高 < 25 且通过多字节 Unicode/Emoji 切分单测。",
+  "visual_verification": "not_applicable_python_engine",
+  "tests_passed": true
+}

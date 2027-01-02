@@ -1,0 +1,52 @@
+{
+  "id": "xrdp-rdp-hardening-auditor--g53c--p09",
+  "slug": "xrdp-rdp-hardening-auditor--g53c--p09",
+  "batch_id": "20270102-g53c",
+  "slot": "P09",
+  "title": "xrdp RDP Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Zero-dependency static auditor for xrdp.ini detecting exposed wildcard ports (tcp://0.0.0.0:3389, [::]), weak security_layer/crypt_level, legacy SSL/TLS protocols, clipboard/drive redirection risks (cliprdr), and vulnerable xrdp versions (CVE-2026-32107, CVE-2026-33516, CVE-2026-42218).",
+  "key_finding": "Flags 5/5 critical/high issues on insecure_xrdp.ini (rc=2, SARIF 2.1.0), parsing tcp:// and IPv6 [::] port URIs, applying last-wins ssl_protocols semantics, avoiding -TLSv1.1 negation false positives, and auditing [Channels] cliprdr/rdpdr exposure.",
+  "review_summary": "R4 caught port=tcp://0.0.0.0:3389/[::] formats, last-wins ssl_protocols, -TLSv1.1 negation FP, and cliprdr channel check; V2 fixed all parser issues and verified 2/2 unittests + SARIF rc=2.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+  "references": [
+    {
+      "name": "xrdp.ini(5) Official Manual",
+      "url": "https://github.com/neutrinolabs/xrdp/blob/devel/docs/man/xrdp.ini.5.in",
+      "gap": "Configuration reference without automated hardening audit or 2026 CVE checks."
+    },
+    {
+      "name": "rdp-sec-check",
+      "url": "https://github.com/CiscoCXSecurity/rdp-sec-check",
+      "gap": "Active network RDP protocol prober rather than offline xrdp.ini static analyzer."
+    },
+    {
+      "name": "CIS Ubuntu Linux Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/ubuntu_linux",
+      "gap": "Generic OS hardening guide lacking xrdp.ini channel/TLS/CVE-2026-42218 rules."
+    }
+  ],
+  "cve_evidence": [
+    {
+      "cve": "CVE-2026-32107",
+      "url": "https://www.sentinelone.com/vulnerability-database/cve-2026-32107/",
+      "summary": "xrdp <= 0.10.5 privilege escalation vulnerability."
+    },
+    {
+      "cve": "CVE-2026-33516",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-33516",
+      "summary": "xrdp <= 0.10.5 capability out-of-bounds read."
+    },
+    {
+      "cve": "CVE-2026-42218",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-42218",
+      "summary": "xrdp <= 0.10.6 login timing username enumeration."
+    }
+  ]
+}

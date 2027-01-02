@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Thermal Bridge Truss Sim — 2D Direct Stiffness Method + Euler Buckling</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#121820; color:#e9ecef; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:20px; margin:0 0 10px; }
+  .controls { display:flex; gap:14px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  canvas { background:#0b1016; border:1px solid #334155; border-radius:8px; }
+  .metrics { margin-top:10px; font-family:monospace; font-size:13px; color:#94a3b8; }
+</style>
+</head>
+<body>
+<h1>Thermal Bridge Truss Simulator (Direct Stiffness Method + Euler Buckling)</h1>
+<div class="controls">
+  <label>Center Load (kN): <input id="load" type="range" min="10" max="220" value="80"><span id="loadVal">80</span></label>
+  <label>Thermal ΔT (°C): <input id="temp" type="range" min="-40" max="80" value="20"><span id="tempVal">20</span></label>
+  <label>Support Mode:
+    <select id="supportMode">
+      <option value="roller">Pin + Roller (Allows Thermal Expansion)</option>
+      <option value="clamped">Pin + Pin (Clamped Thermal Compression!)</option>
+    </select>
+  </label>
+</div>
+<canvas id="cv" width="760" height="360"></canvas>
+<div class="metrics" id="metrics"></div>
+<script src="src/truss_solver.js"></script>
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const loadEl = document.getElementById('load'), tempEl = document.getElementById('temp'), modeEl = document.getElementById('supportMode');
+
+function buildWarrenTruss(loadKN, clamped) {
+  const nodes = [
+    { x: 0, y: 0, fixX: true, fixY: true, fx: 0, fy: 0 },
+    { x: 3, y: 0, fixX: false, fixY: false, fx: 0, fy: -loadKN * 500 },
+    { x: 6, y: 0, fixX: false, fixY: false, fx: 0, fy: -loadKN * 1000 },
+    { x: 9, y: 0, fixX: false, fixY: false, fx: 0, fy: -loadKN * 500 },
+    { x: 12, y: 0, fixX: clamped, fixY: true, fx: 0, fy: 0 },
+    { x: 1.5, y: 2.4, fixX: false, fixY: false, fx: 0, fy: 0 },
+    { x: 4.5, y: 2.4, fixX: false, fixY: false, fx: 0, fy: 0 },
+    { x: 7.5, y: 2.4, fixX: false, fixY: false, fx: 0, fy: 0 },
+    { x: 10.5, y: 2.4, fixX: false, fixY: false, fx: 0, fy: 0 },
+  ];
+  const members = [
+    {i:0,j:1},{i:1,j:2},{i:2,j:3},{i:3,j:4},
+    {i:5,j:6},{i:6,j:7},{i:7,j:8},
+    {i:0,j:5},{i:5,j:1},{i:1,j:6},{i:6,j:2},{i:2,j:7},{i:7,j:3},{i:3,j:8},{i:8,j:4}
+  ];
+  return { nodes, members };
+}
+
+function draw() {
+  const loadKN = Number(loadEl.value), dT = Number(tempEl.value), clamped = modeEl.value === 'clamped';
+  document.getElementById('loadVal').textContent = loadKN;
+  document.getElementById('tempVal').textContent = dT;
+  const { nodes, members } = buildWarrenTruss(loadKN, clamped);
+  const res = TrussSolver.solveTruss(nodes, members, dT);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const scale = 52, ox = 68, oy = 250, amp = 85;
+  const pos = idx => {
+    const d = res.ok ? res.displacements[idx] : { dx: 0, dy: 0 };
+    return [ox + (nodes[idx].x + d.dx * amp) * scale, oy - (nodes[idx].y + d.dy * amp) * scale];
+  };
+
+  if (res.ok) {
+    for (const m of res.members) {
+      const [x1, y1] = pos(m.i), [x2, y2] = pos(m.j);
+      const u = Math.min(1.5, m.utilization);
+      ctx.strokeStyle = m.failureMode !== 'ok' ? '#ff006e' : (m.axialForce >= 0 ? `rgba(239, 71, 111, ${0.4 + 0.6*u})` : `rgba(17, 138, 178, ${0.4 + 0.6*u})`);
+      ctx.lineWidth = 3 + 5 * Math.min(1, u);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+  }
+  nodes.forEach((n, idx) => {
+    const [x, y] = pos(idx);
+    ctx.fillStyle = (n.fixX || n.fixY) ? '#ffd166' : '#f8fafc';
+    ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
+  });
+
+  document.getElementById('metrics').textContent = res.ok
+    ? `Status: ${res.stable ? 'SAFE' : 'FAILED (' + res.failedCount + ' bars)'} | Max Utilization: ${(res.maxUtilization*100).toFixed(1)}% | Red=Tension, Blue=Compression, Magenta=Buckled/Yielded`
+    : `UNSTABLE MECHANISM at node ${res.unstableNode}`;
+}
+
+[loadEl, tempEl, modeEl].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

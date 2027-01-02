@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g35y",
+  "slot": "P03",
+  "slug": "matmul-strassen-vs-winograd-vs-blocked-tiled-vs-schoolbook-bench--g35y--p03",
+  "name": "稠密矩阵乘法四算法基准台 (Strassen vs Winograd vs Blocked Tiled vs Schoolbook)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS 约束下（5 种子），以 NumPy BLAS (A @ B) 为天花板参照，定量对比 Schoolbook、Blocked Tiled、Strassen 与 Winograd 在 N=64..512 的吞吐量及内维病态尺度（1x/10^4x/10^8x）下的大数吃小数误差漂移。",
+  "core_mechanism": "V2 引入 NumPy BLAS 基准线、改用内维对角放缩矩阵构造真实的 Strassen/Winograd 抵消误差实验，并支持任意非方阵与非 2 幂尺寸自动填充。",
+  "references": [
+    "https://github.com/numpy/numpy",
+    "https://github.com/scipy/scipy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1/R2/R3 共同指出 V1 外维放缩被相对 Frobenius 误差抵消导致 Panel C 误差线平坦，且缺少 BLAS 参照与非方阵支持。V2 改用内维放缩实测 Strassen/Winograd 10^6x 精度退化，补充 BLAS 参照与非方阵单测。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

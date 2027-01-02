@@ -1,0 +1,43 @@
+{
+  "batch_id": "20270101-g48a",
+  "slot": "P08",
+  "slug": "panos-firewall-hardening-auditor--g48a--p08",
+  "name": "PAN-OS XML Configuration Hardening Auditor (CVE-2026-0310 / CVE-2026-0343)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T08:15:00Z",
+  "summary": "Zero-dependency offline XML auditor for Palo Alto Networks PAN-OS running-config.xml detecting CVE-2026-0310 (< 12.2.3) & CVE-2026-0343 (< 12.2.4), missing or insecure <service> blocks (HTTP/Telnet enabled by default), missing/overly broad <permitted-ip>, and XXE DOCTYPE directives with SARIF 2.1.0 output.",
+  "references": [
+    {
+      "name": "Palo Alto Expedition / Best Practice Assessment",
+      "url": "https://docs.paloaltonetworks.com/",
+      "gap": "Vendor cloud/appliance tools requiring portal upload; cannot run air-gapped in local CI with SARIF 2.1.0 output."
+    },
+    {
+      "name": "pan-os-python",
+      "url": "https://github.com/PaloAltoNetworks/pan-os-python",
+      "gap": "API SDK for live firewall management rather than offline XML security posture auditing."
+    },
+    {
+      "name": "Batfish (PAN-OS support)",
+      "url": "https://github.com/batfish/batfish",
+      "gap": "Heavyweight routing analysis engine without CVE-2026-0310 / CVE-2026-0343 management-plane default-exposure checks."
+    }
+  ],
+  "evidence_urls": [
+    "https://socprime.com/blog/cve-2026-0310-analysis/",
+    "https://security.paloaltonetworks.com/CVE-2026-0343"
+  ],
+  "review_summary": "R4 (Security Auditors QA)",
+  "v2_highlights": [
+    "Detects PAN-OS < 12.2.3 (CVE-2026-0310 Root RCE) and < 12.2.4 (CVE-2026-0343) with prerelease version awareness.",
+    "R4 V2 hardening: flags missing <service> (where PAN-OS defaults allow HTTP/Telnet), flags absent <permitted-ip> (unrestricted management access), iterates all <system> nodes via findall, and strips XML comments before DOCTYPE checks."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}

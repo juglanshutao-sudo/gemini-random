@@ -1,0 +1,26 @@
+{
+  "slot": "P07",
+  "slug": "mailcow-sogo-hardening-auditor--g45f--p07",
+  "name": "Mailcow & SOGo 离线安全配置审计器 (CVE-2026-160795 在野利用防护)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "entry_point": "src/cli.py",
+  "summary": "针对 2026 年 12 月 30 日披露且已在野利用的 SOGo 未认证任意文件读取漏洞 CVE-2026-160795（SOGo < 5.12.15，mailcow < 2026-12b）的离线配置审计器，联动检查 `mailcow.conf` 与 Compose 中的 `SKIP_SOGO`、SOGo 20000 端口公网暴露及 `DBPASS`/`DBROOT`/`API_KEY` 弱口令。",
+  "core_mechanism": "V2 改为两阶段解析（先聚合 `.env`、`mailcow.conf` 与所有 Compose `svc.env`，再执行规则判定），彻底修复 Compose 内 `SKIP_SOGO=y` 及弱密钥被忽略的 P0 缺陷，同时支持 `5.12.15-rc1` 预发布版本拦截、长语法端口与 SARIF CVE 元数据输出。",
+  "references": [
+    "https://github.com/mailcow/mailcow-dockerized",
+    "https://github.com/Alinto/sogo",
+    "https://github.com/aquasecurity/trivy"
+  ],
+  "demand_evidence": [
+    "https://www.tuskira.ai/advisories/cve-2026-160795"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 Compose `environment:` 中的 `SKIP_SOGO` 与凭据未合入 `env_map`（P0）、`5.12.15-rc1` 漏报（P0）及 SARIF 未填充 CVE。V2 全部整改并通过回归单测。",
+  "visual_verification": "not_applicable_cli_tool",
+  "batch_id": "20270101-g45f",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}

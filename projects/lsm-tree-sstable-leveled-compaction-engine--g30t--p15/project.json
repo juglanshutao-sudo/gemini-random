@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g30t",
+  "slot": "P15",
+  "slug": "lsm-tree-sstable-leveled-compaction-engine--g30t--p15",
+  "name": "LSM-Tree Storage Engine with WAL, Bloom Filters & Multi-Level Atomic Compaction",
+  "title": "LSM-Tree Storage Engine with WAL, Bloom Filters & Multi-Level Atomic Compaction",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/lsm_engine.py",
+  "summary": "Persistent Python LSM-Tree key-value storage engine featuring CRC32-checksummed Write-Ahead Log (WAL) crash recovery, sorted immutable SSTables with Bloom filters and sparse indexes, out-of-band binary tombstones, and atomic L0->L1->L2 leveled compaction.",
+  "core_mechanism": "Out-of-band tombstone flag (`deleted: bool`) preventing string collision, atomic write-fsync-swap-then-delete compaction with manifest durability, Bloom-filter fast-negative lookups, and recursive L0->L1->L2 compaction.",
+  "references": [
+    "https://github.com/khageshsaini/python-lsm-db",
+    "https://github.com/UmutKorkmaz/Python-LSM-SSTable-KeyValueStore",
+    "https://github.com/chrislessard/LSM-Tree"
+  ],
+  "reviewers": "1 independent systems & interactive QA reviewer (R5)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_python_engine",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Replaced in-band `TOMBSTONE` sentinel string with out-of-band boolean deletion record (so storing literal `'__TOMBSTONE__'` works safely), switched compaction to atomic write-then-swap-then-unlink, and implemented L1->L2 leveled compaction."
+}

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Eulerian Stable Fluids Sandbox</title>
+<style>body{margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;display:flex;flex-direction:column;align-items:center;padding:16px}canvas{border:1px solid #334155;cursor:crosshair;image-rendering:pixelated}</style>
+</head><body>
+<h2>2D Eulerian Stable Fluids &amp; Smoke Vortex Sandbox</h2>
+<p>Drag across the canvas to inject dye &amp; momentum. Divergence-free projection active.</p>
+<canvas id="c" width="480" height="480"></canvas>
+<script src="src/fluid_core.js"></script>
+<script>
+const fluid = new StableFluid2D(64, 0.00005, 0.00005);
+const c = document.getElementById("c"), ctx = c.getContext("2d");
+let down = false, px = 0, py = 0;
+c.onpointerdown = e => { down = true; px = e.offsetX; py = e.offsetY; };
+c.onpointerup = () => down = false;
+c.onpointermove = e => {
+  if (!down) return;
+  const i = Math.max(1, Math.min(fluid.N, Math.floor(e.offsetX / c.width * fluid.N) + 1));
+  const j = Math.max(1, Math.min(fluid.N, Math.floor(e.offsetY / c.height * fluid.N) + 1));
+  fluid.addDensity(i, j, 40);
+  fluid.addVelocity(i, j, (e.offsetX - px) * 0.4, (e.offsetY - py) * 0.4);
+  px = e.offsetX; py = e.offsetY;
+};
+function loop() {
+  fluid.step(0.05);
+  const img = ctx.createImageData(fluid.N, fluid.N);
+  for (let j = 1; j <= fluid.N; j++) for (let i = 1; i <= fluid.N; i++) {
+    const val = Math.min(255, Math.floor(fluid.d[fluid.idx(i, j)] * 25));
+    const p = ((j - 1) * fluid.N + (i - 1)) * 4;
+    img.data[p] = val; img.data[p + 1] = Math.min(255, val * 1.4); img.data[p + 2] = 255; img.data[p + 3] = 255;
+  }
+  const off = document.createElement("canvas"); off.width = fluid.N; off.height = fluid.N;
+  off.getContext("2d").putImageData(img, 0, 0);
+  ctx.drawImage(off, 0, 0, c.width, c.height);
+  requestAnimationFrame(loop);
+}
+loop();
+</script></body></html>

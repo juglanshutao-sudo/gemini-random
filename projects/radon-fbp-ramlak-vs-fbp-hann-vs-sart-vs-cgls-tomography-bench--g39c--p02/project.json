@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g39c",
+  "slot": "P02",
+  "slug": "radon-fbp-ramlak-vs-fbp-hann-vs-sart-vs-cgls-tomography-bench--g39c--p02",
+  "name": "Radon 断层重建四引擎基准台 (FBP Ram-Lak vs FBP Hann vs SART vs CGLS Tikhonov)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "采用 2× 超采样无逆犯罪（non-inverse-crime）前向投影模型，在单线程 BLAS、5 种子×稀疏角度（12–48）与无先知噪声（1%–22%）下，对比 FBP (Ram-Lak / Hann)、SART 与 Tikhonov-CGLS 重建精度与耗时。",
+  "core_mechanism": "V2 修复 R2 发现的 FBP 2× 振幅归一化缺陷（新增未裁剪单位圆盘中心均值∈[0.85,1.15] 回归测试）、移除 R1 指出的 CGLS 噪声先知 σ 泄露（改为固定非先知 λ=0.5）、引入 2× 超采样无逆犯罪正演并修正 Panel D 反向标签引线；32 角度 5% 噪声下 FBP (Ram-Lak) NRMSE 降至 0.193 [0.191, 0.193]（0.566 ms，较 CGLS 16.128 ms 提速 28.5×），CGLS 0.216、SART 0.261，且在 22% 高噪声下固定 λ=0.5 的 CGLS 呈现典型过拟合交叉。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R2 发现 V1 FBP 振幅放大 2× 被 clip 掩盖的 P0 缺陷；R1 发现 Sweep 2 中 CGLS 使用噪声先知 σ 且存在逆犯罪；R3 指出 Panel D 中 FBP 标签上下颠倒导致引线交叉。V2 全部彻底整改并通过圆盘振幅回归与图表视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P09",
+  "slug": "actual-budget-env-compose-openid-password-tls-security-auditor--g31u--p09",
+  "name": "Actual Budget Docker Compose & .env Offline Security Auditor (CVE-2026-33318 / GHSA-prp4-2f49-fcgp)",
+  "title": "Actual Budget Docker Compose & .env Offline Security Auditor (CVE-2026-33318 / GHSA-prp4-2f49-fcgp)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline static security auditor for Actual Budget self-hosted servers covering CVE-2026-33318 (< 26.4.0 OpenID privilege escalation via `/account/change-password`), omitted/password-inclusive `ACTUAL_ALLOWED_LOGIN_METHODS`, wildcard IPv4/IPv6 `ACTUAL_TRUSTED_PROXIES`, and plaintext public binds.",
+  "core_mechanism": "Default-aware OpenID fallback auditor, comma-separated IPv4/IPv6 wildcard proxy parser (`*`, `0.0.0.0/0`, `::/0`), default/IPv6 public bind TLS check, and SARIF 2.1.0 output.",
+  "references": [
+    "https://github.com/advisories/ghsa-prp4-2f49-fcgp",
+    "https://github.com/actualbudget/actual",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Fixed `AUTH-001` to flag omitted or empty `ACTUAL_ALLOWED_LOGIN_METHODS` when `ACTUAL_LOGIN_METHOD=openid`; fixed `NET-003` to inspect comma-separated proxy lists and `::/0`; fixed `TLS-001` to catch `ACTUAL_HOSTNAME=::` or unset default public bind; updated hardened example."
+}

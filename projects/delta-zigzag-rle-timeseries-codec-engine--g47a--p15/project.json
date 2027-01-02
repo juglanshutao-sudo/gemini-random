@@ -1,0 +1,40 @@
+{
+  "batch_id": "20270101-g47a",
+  "slot": "P15",
+  "slug": "delta-zigzag-rle-timeseries-codec-engine--g47a--p15",
+  "name": "Delta-of-Delta + ZigZag + Varint/RLE Time-Series Codec Engine",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T06:30:00Z",
+  "summary": "Zero-dependency time-series integer compression engine combining 2nd-order Delta-of-Delta (Gorilla-style) encoding, ZigZag signed-to-unsigned mapping, LEB128 varint framing, and zero-run RLE with hardened int64 wrap-around and zip-bomb decoding guards.",
+  "references": [
+    {
+      "name": "Facebook Gorilla (Pelkonen et al., VLDB 2015)",
+      "url": "https://www.vldb.org/pvldb/vol8/p1816-teller.pdf",
+      "gap": "Bit-level production C++ TSDB codec; this engine implements a clean byte-aligned Delta-of-Delta + ZigZag + Varint + Zero-RLE variant in pure Python."
+    },
+    {
+      "name": "Apache Parquet DELTA_BINARY_PACKED",
+      "url": "https://parquet.apache.org/docs/file-format/data-pages/encodings/",
+      "gap": "Block-level columnar format tightly coupled to Parquet metadata; lacks a standalone lightweight codec."
+    },
+    {
+      "name": "Prometheus TSDB XOR/Varint Chunk Encoding",
+      "url": "https://prometheus.io/docs/prometheus/latest/storage/",
+      "gap": "Embedded Go storage engine rather than an inspectable, unit-tested standalone codec."
+    }
+  ],
+  "evidence_urls": [],
+  "review_summary": "R5 (c_8683272480e71a09 Studios & Engines QA)",
+  "v2_highlights": [
+    "Achieves high compression on regular-interval timestamps via Delta-of-Delta + Zero-RLE (`2/2` unit tests PASS).",
+    "R5 P0 fix: eliminates signed int64 Delta/DoD `OverflowError` via arbitrary-precision ZigZag varints, rejects overlong/truncated varints, and enforces `max_count` zip-bomb guard on RLE decoding."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}

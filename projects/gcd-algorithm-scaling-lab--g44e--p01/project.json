@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P01",
+  "slug": "gcd-algorithm-scaling-lab--g44e--p01",
+  "name": "大整数 GCD 算法跨比特尺度基准台 (Euclidean vs Stein vs Lehmer vs Extended)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在纯 Python 单线程 CPU 时间计时下，系统评测欧几里得取模、二进制 Stein GCD、Lehmer 大整数商预测 GCD 与扩展欧几里得算法在 32–4096 比特均匀随机与最坏斐波那契整数对下的真实耗时交叉点与 IQR 波动区间。",
+  "core_mechanism": "V2 修复 Lehmer 大整数步骤中分母判定 `== 0` 应为 `<= 0` 的边界缺陷（P1）并改用单线程 `time.process_time()` 批计时消除 VM 调度抖动；实测 4096-bit 均匀随机对下 Lehmer（475.31 µs，IQR 4.38）反超欧几里得取模（527.53 µs）与二进制 Stein（720.99 µs），而在最坏斐波那契对下 Stein（725.81 µs，IQR 3.46）与 Lehmer（727.31 µs）大幅领先欧几里得取模（1055.05 µs）与扩展欧几里得（2416.32 µs）。",
+  "references": [
+    "https://github.com/python/cpython",
+    "https://github.com/aleaxit/gmpy",
+    "https://github.com/sympy/sympy"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Algorithm Correctness, R2 Benchmark Methodology, R3 Visualization & Data Integrity)",
+  "review_summary": "R1 发现 Lehmer 循环内分母守卫写为 `== 0` 而非 `<= 0`（P1）；R2 指出 2 ms wall-clock 批计时与 VM 调度时间片碰撞导致高 IQR；R3 指出图例留白偏大与坐标轴格式可优化。V2 全部修复，4096-bit IQR 降至 <1%（除 Lehmer Fibonacci 5.3%），双联图经真实视觉复验零遮挡。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

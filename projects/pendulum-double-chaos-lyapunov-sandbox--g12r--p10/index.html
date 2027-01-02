@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Double Pendulum Chaos &amp; Lyapunov Sandbox</title>
+  <style>
+    body { margin: 0; background: #0f172a; color: #e2e8f0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+    canvas { background: #020617; border: 1px solid #334155; border-radius: 8px; }
+    .bar { display: flex; gap: 14px; align-items: center; margin: 10px 0; flex-wrap: wrap; font-size: 13px; }
+    button { background: #2563eb; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h2>Double Pendulum Chaos &amp; Lyapunov Sandbox</h2>
+  <div class="bar">
+    <label>&theta;<sub>1</sub>: <input id="t1" type="range" min="0.2" max="3.1" step="0.05" value="2.2" /></label>
+    <label>&theta;<sub>2</sub>: <input id="t2" type="range" min="0.2" max="3.1" step="0.05" value="2.2" /></label>
+    <button id="toggle">Pause</button>
+    <button id="reset">Reset</button>
+  </div>
+  <canvas id="cv" width="640" height="460"></canvas>
+  <p id="stats"></p>
+  <script type="module">
+    import { stepRK4, totalEnergy, estimateLyapunov } from "./src/pendulum.js";
+    const cv = document.getElementById("cv");
+    const ctx = cv.getContext("2d");
+    const t1El = document.getElementById("t1");
+    const t2El = document.getElementById("t2");
+    let running = true, s1, s2, lyap = 0;
+
+    function reset() {
+      const a1 = parseFloat(t1El.value), a2 = parseFloat(t2El.value);
+      s1 = [a1, 0, a2, 0];
+      s2 = [a1 + 0.001, 0, a2, 0];
+      lyap = estimateLyapunov(s1, 0.005, 800);
+    }
+    document.getElementById("toggle").onclick = (e) => { running = !running; e.target.textContent = running ? "Pause" : "Resume"; };
+    document.getElementById("reset").onclick = reset;
+    t1El.oninput = reset; t2El.oninput = reset;
+    reset();
+
+    function drawPend(s, col) {
+      const ox = 320, oy = 180, L = 120;
+      const x1 = ox + L * Math.sin(s[0]), y1 = oy + L * Math.cos(s[0]);
+      const x2 = x1 + L * Math.sin(s[2]), y2 = y1 + L * Math.cos(s[2]);
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+    function frame() {
+      if (running) {
+        for (let i = 0; i < 3; i++) { s1 = stepRK4(s1, 0.005); s2 = stepRK4(s2, 0.005); }
+      }
+      ctx.fillStyle = "rgba(2,6,23,0.18)"; ctx.fillRect(0, 0, 640, 460);
+      drawPend(s1, "#38bdf8"); drawPend(s2, "#f43f5e");
+      const div = Math.hypot(s1[0] - s2[0], s1[2] - s2[2]);
+      document.getElementById("stats").textContent =
+        `E = ${totalEnergy(s1).toFixed(4)} J | Finite-Time Lyapunov λ ≈ ${lyap.toFixed(3)} s⁻¹ | Δθ = ${div.toExponential(2)}`;
+      requestAnimationFrame(frame);
+    }
+    frame();
+  </script>
+</body>
+</html>

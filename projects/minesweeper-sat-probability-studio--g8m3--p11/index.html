@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Minesweeper SAT & Probability Studio</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
+  .grid { display: grid; gap: 3px; margin-top: 12px; }
+  .cell { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; border-radius: 4px; font-weight: 700; font-size: 13px; background: #334155; cursor: pointer; }
+  .cell.rev { background: #1e293b; border: 1px solid #475569; }
+  .cell.safe { background: #065f46; }
+  .cell.mine { background: #991b1b; }
+</style>
+</head>
+<body>
+  <h2>Minesweeper Exact Probability Studio</h2>
+  <div id="info">Loading 1-2-1 canonical pattern...</div>
+  <div id="grid" class="grid"></div>
+<script type="module">
+import { solveBoardProbabilities } from "./src/minesweeper_solver.js";
+const board = [
+  [null, null, null, null],
+  [1, 2, 1, 0],
+  [0, 0, 0, 0],
+];
+const res = solveBoardProbabilities(board);
+document.getElementById("info").textContent = `Components: ${res.components} | Safe: ${res.safeCells.join(" ")} | Mines: ${res.mineCells.join(" ")}`;
+const grid = document.getElementById("grid");
+grid.style.gridTemplateColumns = `repeat(${board[0].length}, 38px)`;
+board.forEach((row, r) => row.forEach((v, c) => {
+  const el = document.createElement("div");
+  const k = `${r},${c}`;
+  el.className = "cell" + (v !== null ? " rev" : res.safeCells.includes(k) ? " safe" : res.mineCells.includes(k) ? " mine" : "");
+  el.textContent = v !== null ? v : (k in res.probabilities ? `${Math.round(res.probabilities[k]*100)}%` : "?");
+  grid.appendChild(el);
+}));
+</script>
+</body>
+</html>

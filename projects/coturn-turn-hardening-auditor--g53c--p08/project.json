@@ -1,0 +1,52 @@
+{
+  "id": "coturn-turn-hardening-auditor--g53c--p08",
+  "slug": "coturn-turn-hardening-auditor--g53c--p08",
+  "batch_id": "20270102-g53c",
+  "slot": "P08",
+  "title": "Coturn TURN/STUN Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Zero-dependency static auditor for Coturn turnserver.conf detecting exposed telnet CLI (CVE-2026-146839), --mobility DoS (CVE-2026-68555), OAuth GCM risk (CVE-2026-43994), missing SSRF denied-peer-ip ranges, missing TLS cert/pkey, and --no-auth misconfigurations with JSON and SARIF 2.1.0 output.",
+  "key_finding": "Flags 8/8 high/critical findings on insecure_turnserver.conf (rc=2, SARIF 2.1.0), properly evaluating boolean toggles (no-cli=0, mobility=false), CLI-style flags (--no-auth), full private/link-local SSRF denied-peer-ip coverage, and TLS cert/pkey presence.",
+  "review_summary": "R4 caught no-cli=0/mobility=false boolean handling, --no-auth CLI syntax, partial denied-peer-ip SSRF bypass, and missing cert/pkey checks; V2 fixed all issues and passed 2/2 unittests + SARIF rc=2.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+  "references": [
+    {
+      "name": "Coturn turnserver.conf Reference",
+      "url": "https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf",
+      "gap": "Annotated example config without automated SSRF/CVE/TLS policy verification."
+    },
+    {
+      "name": "Trickle ICE / WebRTC STUN-TURN Tester",
+      "url": "https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/",
+      "gap": "Connectivity tester only; does not audit server-side SSRF peer blocks or telnet CLI exposure."
+    },
+    {
+      "name": "Mozilla Observatory / SSL Labs",
+      "url": "https://www.ssllabs.com/",
+      "gap": "HTTP/TLS endpoint scanners that cannot inspect offline TURN server configs."
+    }
+  ],
+  "cve_evidence": [
+    {
+      "cve": "CVE-2026-146839",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-146839",
+      "summary": "Coturn < 4.19.0 telnet CLI use-after-free vulnerability."
+    },
+    {
+      "cve": "CVE-2026-68555",
+      "url": "https://www.sentinelone.com/vulnerability-database/cve-2026-68555/",
+      "summary": "Coturn 4.15.0 --mobility memory exhaustion DoS."
+    },
+    {
+      "cve": "CVE-2026-43994",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-43994",
+      "summary": "Coturn < 4.10.0 OAuth GCM stack buffer overflow."
+    }
+  ]
+}

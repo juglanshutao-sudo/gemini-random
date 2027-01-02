@@ -1,0 +1,41 @@
+{
+  "batch_id": "20270101-g49a",
+  "slot": "P15",
+  "slug": "count-min-sketch-hyperloglog-engine--g49a--p15",
+  "name": "Count-Min Sketch & HyperLogLog++ Streaming Engine",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T08:40:00Z",
+  "summary": "Zero-dependency pure-Python streaming probabilistic data structures engine implementing Count-Min Sketch (with conservative update and mergeability) and HyperLogLog (with LinearCounting small-range correction and register merge) plus Zipfian accuracy telemetry.",
+  "references": [
+    {
+      "name": "Apache DataSketches",
+      "url": "https://datasketches.apache.org/",
+      "gap": "Heavy C++/Java library requiring native bindings rather than a zero-dependency pure-Python streaming engine with inspectable hash/register mechanics."
+    },
+    {
+      "name": "datasketch (ekzhu)",
+      "url": "https://github.com/ekzhu/datasketch",
+      "gap": "Depends on NumPy/SciPy and focuses primarily on MinHash/HLL without paired Count-Min Sketch conservative-update + Zipfian benchmark telemetry."
+    },
+    {
+      "name": "RedisBloom (CMS / PFADD)",
+      "url": "https://github.com/RedisBloom/RedisBloom",
+      "gap": "Requires a Redis server module rather than an embeddable offline Python library."
+    }
+  ],
+  "evidence_urls": [],
+  "review_summary": "R5 (Studios & Systems Engines QA)",
+  "v2_highlights": [
+    "Count-Min Sketch (standard & conservative update, lossless merge) and HyperLogLog (64-bit SHA-256 hashing, LinearCounting correction, lossless register-max merge).",
+    "R5 V2 hardening: strict integer validation in `CountMinSketch.add()` rejecting `bool`, `float`, `NaN`, `Inf`, and negative counts so sketch invariants (`est >= true_freq`) cannot be corrupted.",
+    "Full test suite passed (`unittest`)."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}

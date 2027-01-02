@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>DFT Epicycle Contour Drawing Studio</title></head>
+<body style="background:#09090b;color:#f4f4f5;font-family:system-ui">
+  <h3>DFT Epicycle Contour Studio</h3>
+  <canvas id="c" width="600" height="440" style="border:1px solid #27272a"></canvas>
+  <script src="src/epicycle_dft.js"></script>
+  <script>
+    const c = document.getElementById("c"), ctx = c.getContext("2d");
+    const star = Array.from({length: 64}, (_, i) => {
+      const a = (2*Math.PI*i)/64, r = 100 + 40*Math.cos(5*a);
+      return { x: r*Math.cos(a), y: r*Math.sin(a) };
+    });
+    const coeffs = complexDFT(star);
+    let t = 0; const path = [];
+    function draw() {
+      ctx.clearRect(0, 0, c.width, c.height);
+      const pt = reconstructPoint(coeffs, t, 24);
+      path.push(pt); if (path.length > 200) path.shift();
+      ctx.save(); ctx.translate(300, 220); ctx.strokeStyle = "#f472b6"; ctx.beginPath();
+      path.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+      ctx.restore();
+      t = (t + 0.005) % 1;
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>

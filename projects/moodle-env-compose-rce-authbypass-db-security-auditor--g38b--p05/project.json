@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261231-g38b",
+  "slot": "P05",
+  "slug": "moodle-env-compose-rce-authbypass-db-security-auditor--g38b--p05",
+  "name": "Moodle 部署配置离线安全审计器 (CVE-2026-26045 / CVE-2026-102580 / CVE-2026-102583)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "面向自托管 Moodle Docker Compose 与 .env 部署的零依赖离线安全审计 CLI，自动识别 CVE-2026-26045（备份恢复 RCE，修复版本 5.1.2 / 5.0.5 / 4.5.9）、弱数据库/管理员凭据与公网端口暴露，支持 JSON 与 SARIF 2.1.0 CI 门禁输出。",
+  "core_mechanism": "V2 响应 R4 红队审计，修复带引号 YAML 列表项 - \"KEY=VAL\" 解析、区分应用镜像 myorg/moodle-nginx 与旁路 exporter/db 容器、扩展 -a1/-snapshot 预发布版本匹配、增加连续弱口令（如 1234567890abcdef）检测并支持 Docker Secrets *_FILE 免误报。",
+  "references": [
+    "https://github.com/moodle/moodle",
+    "https://moodle.org/mod/forum/discuss.php?d=473314",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-102580"
+  ],
+  "demand_evidence": [
+    "https://moodle.org/mod/forum/discuss.php?d=473314",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-102580",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-102580/",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-102583/"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Red-Team Security)",
+  "review_summary": "R4 发现引号环境变量列表项键值损坏、sidecar 子串过滤误杀 moodle-nginx、预发布后缀 -a1 漏报、顺序弱口令逃逸与 *_FILE 误报。V2 全部修复并新增红队回归单测与 SARIF 2.1.0 CLI 复验。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

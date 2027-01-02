@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Geometric Optics Ray Bench</title>
+<style>
+  body { margin: 0; background: #0d1117; color: #e6edf3; font-family: system-ui, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d; display: flex; gap: 16px; align-items: center; }
+  canvas { flex: 1; display: block; width: 100%; height: 100%; }
+  label { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <strong>2D Geometric Optics Bench</strong>
+  <label>Focal Length <input id="focal" type="range" min="80" max="320" value="180" /></label>
+  <label><input id="disp" type="checkbox" checked /> Chromatic Dispersion</label>
+</header>
+<canvas id="c"></canvas>
+<script type="module">
+import { traceScene } from "./src/optics.js";
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const focalEl = document.getElementById("focal");
+const dispEl = document.getElementById("disp");
+
+function render() {
+  canvas.width = canvas.clientWidth;
+  canvas.height = canvas.clientHeight;
+  ctx.fillStyle = "#0d1117";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const cy = canvas.height / 2;
+  const f = Number(focalEl.value);
+  const elements = [
+    { type: "thin_lens", x1: 320, y1: cy - 150, x2: 320, y2: cy + 150, f, dispersive: dispEl.checked },
+    { type: "mirror", x1: 720, y1: cy - 140, x2: 760, y2: cy + 140 }
+  ];
+  ctx.strokeStyle = "#58a6ff";
+  ctx.lineWidth = 3;
+  for (const el of elements) {
+    ctx.beginPath(); ctx.moveTo(el.x1, el.y1); ctx.lineTo(el.x2, el.y2); ctx.stroke();
+  }
+  const spectra = dispEl.checked
+    ? [[650, "#ff5555"], [550, "#50fa7b"], [450, "#66b3ff"]]
+    : [[550, "#ffd166"]];
+  for (let offset = -100; offset <= 100; offset += 25) {
+    for (const [wl, col] of spectra) {
+      const pts = traceScene({ x: 40, y: cy + offset, dx: 1, dy: 0, wavelengthNm: wl }, elements);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.stroke();
+    }
+  }
+}
+focalEl.addEventListener("input", render);
+dispEl.addEventListener("change", render);
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

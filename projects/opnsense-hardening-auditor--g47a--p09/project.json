@@ -1,0 +1,43 @@
+{
+  "batch_id": "20270101-g47a",
+  "slot": "P09",
+  "slug": "opnsense-hardening-auditor--g47a--p09",
+  "name": "OPNsense config.xml Offline Hardening Auditor (CVE-2026-58391 & CVE-2026-119423)",
+  "category": "E",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "version": "V3",
+  "status": "completed_local_pending_remote_push",
+  "updated_at": "2027-01-01T06:30:00Z",
+  "summary": "Zero-dependency offline XML auditor for OPNsense `config.xml` backups, targeting CVE-2026-58391 (stored XSS in alias/category descriptions `< 26.1.11`), CVE-2026-119423 (core log injection `< 26.7.8`), HTTP WebGUI, root/password SSH login, and insecure syslog/remote-access settings with SARIF 2.1.0 output.",
+  "references": [
+    {
+      "name": "OPNsense Security Audit Tool (`opnsense-audit`)",
+      "url": "https://docs.opnsense.org/manual/firmware.html",
+      "gap": "Runs live `pkg audit` on the firewall appliance; cannot scan offline `config.xml` backups for stored XSS payloads or SSH/WebGUI misconfigurations."
+    },
+    {
+      "name": "OpenSCAP",
+      "url": "https://www.open-scap.org/",
+      "gap": "Targets RHEL/Debian/OVAL host profiles without native OPNsense `config.xml` semantic rules."
+    },
+    {
+      "name": "Semgrep XML Rules",
+      "url": "https://semgrep.dev/",
+      "gap": "Generic pattern matching without OPNsense firmware semver range logic or dual-CVE SARIF mapping."
+    }
+  ],
+  "evidence_urls": [
+    "https://www.cve.org/CVERecord?id=CVE-2026-119423",
+    "https://www.sentinelone.com/vulnerability-database/cve-2026-58391/"
+  ],
+  "review_summary": "R4 (c_1a4383a1ffcf55ca Security Auditors QA)",
+  "v2_highlights": [
+    "5 rules (OPN-001..OPN-005) auditing firmware version floors (26.1.11 / 26.7.8), stored XSS vectors in alias/category descriptions, HTTP WebGUI, SSH root/password auth, and WAN management exposure.",
+    "R4 P0 fix: blocks XML DOCTYPE/ENTITY (XXE defense), handles malformed XML gracefully, eliminates benign-quote false positives in `OPN-002`, handles self-closing `<enabled/>` tags, and parses prerelease firmware tags."
+  ],
+  "sandbox_constraints": [
+    "completed_local_pending_remote_push (no GitHub PAT in sandbox)",
+    "blocked_by_sandbox_chromium_zygote (JS syntax verified via node --check; Matplotlib PNGs visually verified via view_file)"
+  ]
+}

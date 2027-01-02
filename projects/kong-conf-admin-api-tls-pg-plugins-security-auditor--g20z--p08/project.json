@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g20z",
+  "slot": "P08",
+  "slug": "kong-conf-admin-api-tls-pg-plugins-security-auditor--g20z--p08",
+  "name": "Kong Gateway kong.conf Admin API、CIDR 信任、PostgreSQL TLS 与无服务器插件审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线审计 Kong Gateway kong.conf 配置文件，检测 admin_listen / admin_gui_listen / status_listen 通配暴露、HTTP/2 DoS 暴露面、trusted_ips 超宽 CIDR（含 /1 拆分绕过）、PostgreSQL TLS/证书校验关闭与弱明文口令、过旧 SSL/TLS 协议、lua_ssl_verify_depth≤0 与高危自定义 Lua 插件，输出 Text/JSON/SARIF 2.1.0。",
+  "core_mechanism": "采用 ipaddress.ip_network 解析 trusted_ips 前缀长度（拦截 prefixlen ≤ 1 的 0.0.0.0/1+128.0.0.0/1 拆分绕过）与全词元协议切分，消除 TLSv1.2 被 TLSv1 子串误匹配的问题。",
+  "references": [
+    "https://developer.konghq.com/gateway/configuration/",
+    "https://developer.konghq.com/gateway/manage-kong-conf/",
+    "https://developer.konghq.com/gateway/secure-the-admin-api/",
+    "https://developer.konghq.com/admin-api/"
+  ],
+  "demand_evidence": [
+    "https://developer.konghq.com/support/security/security-advisory-cve-2026-49975/",
+    "https://github.com/advisories/GHSA-pp62-fqr3-cc65",
+    "https://developer.konghq.com/support/security/security-advisory-cve-2023-44487/",
+    "https://developer.konghq.com/support/security/"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool"
+}

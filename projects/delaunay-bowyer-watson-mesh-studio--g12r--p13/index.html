@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>Bowyer-Watson Delaunay Mesh Studio</title></head>
+<body style="background:#0f172a;color:#e2e8f0;font-family:system-ui;text-align:center;padding:24px;">
+  <h2>Bowyer-Watson Delaunay Mesh Studio (Click to Add Points)</h2>
+  <p id="badge"></p>
+  <svg id="mesh" width="560" height="400" style="background:#020617;border:1px solid #334155;cursor:crosshair;"></svg>
+  <script type="module">
+    import { bowyerWatson, verifyDelaunayInvariant } from "./src/delaunay.js";
+    const svg = document.getElementById("mesh");
+    const pts = Array.from({ length: 30 }, (_, i) => ({ x: 40 + ((i * 97) % 480), y: 40 + ((i * 61) % 320) }));
+    function render() {
+      const { tris, duplicatesRemoved } = bowyerWatson(pts);
+      const ok = verifyDelaunayInvariant(pts, tris);
+      svg.innerHTML =
+        tris.map(([a, b, c]) => `<polygon points="${pts[a].x},${pts[a].y} ${pts[b].x},${pts[b].y} ${pts[c].x},${pts[c].y}" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1"/>`).join("") +
+        pts.map((p) => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="#f43f5e"/>`).join("");
+      document.getElementById("badge").textContent = `Points: ${pts.length} | Triangles: ${tris.length} | Duplicates Removed: ${duplicatesRemoved} | Empty-Circumcircle Invariant: ${ok ? "PASS" : "FAIL"}`;
+    }
+    svg.onclick = (e) => {
+      const r = svg.getBoundingClientRect();
+      pts.push({ x: e.clientX - r.left, y: e.clientY - r.top });
+      render();
+    };
+    render();
+  </script>
+</body>
+</html>

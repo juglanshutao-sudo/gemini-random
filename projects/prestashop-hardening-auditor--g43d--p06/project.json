@@ -1,0 +1,27 @@
+{
+  "batch_id": "20270101-g43d",
+  "slot": "P06",
+  "slug": "prestashop-hardening-auditor--g43d--p06",
+  "name": "PrestaShop 离线安全配置审计器 (CVE-2026-129957 / CVE-2026-54159)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "针对 PrestaShop 8.x/9.x 自托管商城的离线配置安全审计器，核验 CVE-2026-129957（后台归档导入路径穿越 RCE，修复于 8.2.9/9.2.1）与 CVE-2026-54159（ps_facetedsearch <4.0.4 PHP 反序列化 RCE）、SSL、DEV_MODE 与后台目录可预测性。",
+  "core_mechanism": "V2 统一 .env 与 compose 内联 environment 规则执行、支持双分支版本阈值（8.2.9/9.2.1）与两段版本号解析、识别 @sha256 不可变镜像并输出符合 GitHub Code Scanning 规范的 SARIF 2.1.0。",
+  "references": [
+    "https://github.com/PrestaShop/PrestaShop",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-129957",
+    "https://securelayer7.net/lab/cve-2026-54159-ps-facetedsearch-php-object-injection-rce"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 指出 compose 内联环境未参与审计、两段版本 4.0 漏报及 CLI 缺失目录返回 0。V2 全部修复并验证 vulnerable/hardened/inline/digest 全用例通过。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P15",
+  "slug": "leb128-varint-stream-codec-engine--g44e--p15",
+  "name": "LEB128 (DWARF/Wasm) 无符号与有符号变长整数流编解码引擎",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/engine.py",
+  "summary": "面向 DWARF 调试信息与 WebAssembly 二进制格式的零依赖 ULEB128 / SLEB128 变长整数流式编解码引擎，支持自定义 `max_bits` 位宽上限、截断流检测、超长非规范编码（overlong）校验及大整数批量打包解包。",
+  "core_mechanism": "V2 修复 `decode_sleb128` 在流式读取过程中未实时执行 `max_bits` 字节数与末字节符号扩展位合法性校验的漏洞（R5 P1），防止恶意超长延续位字节流触发无界读取，并补齐 32/64-bit Wasm 边界回归单测。",
+  "references": [
+    "https://github.com/WebAssembly/spec",
+    "https://github.com/gimli-rs/leb128",
+    "https://github.com/llvm/llvm-project"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent adversarial reviewer (R5 Interactive/Systems QA)",
+  "review_summary": "R5 发现 `decode_sleb128` 对超长延续字节流未在循环中实时截断校验 `max_bits`（P1）。V2 在解码循环内实时限制最大字节数并严格校验末字节符号位，补齐回归单测。",
+  "visual_verification": "not_applicable_library_engine",
+  "tests_passed": true
+}

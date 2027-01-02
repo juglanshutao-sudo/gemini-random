@@ -1,0 +1,36 @@
+{
+  "id": "conjugate-gradient-precond-scaling-lab--g52b--p01",
+  "slug": "conjugate-gradient-precond-scaling-lab--g52b--p01",
+  "batch_id": "20270102-g52b",
+  "slot": "P01",
+  "title": "SPD Linear Solver Scaling Lab: Steepest Descent vs CG vs Jacobi & Symmetric SSOR-PCG",
+  "category": "F",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "summary": "Pure-Python benchmark comparing Steepest Descent, unpreconditioned Conjugate Gradient, Jacobi-PCG, and true symmetric SSOR-PCG (omega=1.2) across well-conditioned dense SPD, anisotropic scaled SPD (cond~1e3), and 2D grid Laplacian systems.",
+  "key_finding": "At N=49 on anisotropic SPD, Steepest Descent fails to converge within 400 iterations (87.50 ms, DNF res=0.1686) and unpreconditioned CG takes 89 iters (20.32 ms), whereas Jacobi-PCG (9 iters, 2.30 ms) and Symmetric SSOR-PCG (5 iters, 2.39 ms, res=2.11e-8) achieve 8.5x-36.6x speedups; on 2D Laplacian, SSOR-PCG halves CG iterations (10 vs 21).",
+  "review_summary": "Audited by 3 independent adversarial reviewers (R1 Algorithm, R2 Benchmark, R3 Visualization). V2 fixed non-symmetric SSOR backward solve (M^-1 now exact SPD), zero-diagonal division, omega/non-SPD/NaN/bool validation, gc.disable() adaptive batching, and hollow DNF chart markers; visual check passed.",
+  "tests_passed": "unittest (-W error::ResourceWarning) PASS + 48-row V2 benchmark + view_file visual check",
+  "references": [
+    {
+      "name": "SciPy scipy.sparse.linalg.cg",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.linalg.cg.html",
+      "gap": "SciPy wraps compiled Fortran/C kernels; our lab isolates pure-Python algorithmic iteration counts, exact symmetric SSOR preconditioning math, and wall-time trade-offs across controlled SPD regimes."
+    },
+    {
+      "name": "PETSc KSP Krylov Solvers",
+      "url": "https://petsc.org/release/manual/ksp/",
+      "gap": "PETSc targets distributed HPC clusters; our self-contained lab makes Jacobi vs SSOR preconditioner symmetry and DNF failure modes directly inspectable and reproducible."
+    },
+    {
+      "name": "Saad — Iterative Methods for Sparse Linear Systems (2nd ed.)",
+      "url": "https://www-users.cse.umn.edu/~saad/IterMethBook_2ndEd.pdf",
+      "gap": "Provides the theoretical foundation for CG and SSOR; our lab empirically quantifies exact iteration counts and runtime crossovers on anisotropic vs Laplacian matrices."
+    }
+  ],
+  "cve_evidence": []
+}

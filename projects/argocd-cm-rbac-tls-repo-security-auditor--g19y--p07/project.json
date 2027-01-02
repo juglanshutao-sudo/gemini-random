@@ -1,0 +1,30 @@
+{
+  "batch_id": "20261230-g19y",
+  "slot": "P07",
+  "slug": "argocd-cm-rbac-tls-repo-security-auditor--g19y--p07",
+  "name": "Argo CD argocd-cm / argocd-rbac-cm 匿名访问、RBAC 提权与明文仓库审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 Argo CD Kubernetes ConfigMap（argocd-cm 与 argocd-rbac-cm）多文档 YAML，按 ConfigMap 名称严格分作用域检测 users.anonymous.enabled、exec.enabled、accounts.admin 未禁用、policy.default=role:admin 与 CSV 策略中通配 allow 提权规则，输出 SARIF 2.1.0。",
+  "core_mechanism": "支持多文档 YAML（---）与 ConfigMap metadata.name 精确作用域隔离，并使用标准 csv 解析器审计 policy.csv 的 p/g 权限行，避免正则误判与跨文档污染。",
+  "references": [
+    "https://argo-cd.readthedocs.io/en/stable/operator-manual/security/",
+    "https://argo-cd.readthedocs.io/en/stable/operator-manual/tls/",
+    "https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/",
+    "https://argo-cd.readthedocs.io/en/stable/operator-manual/argocd-rbac-cm-yaml/",
+    "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"
+  ],
+  "demand_evidence": [
+    "https://github.com/golang/vulndb/issues/5618",
+    "https://nvd.nist.gov/vuln/detail/cve-2024-37152",
+    "https://nvd.nist.gov/vuln/detail/CVE-2024-31989",
+    "https://nvd.nist.gov/vuln/detail/CVE-2023-23947"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool"
+}

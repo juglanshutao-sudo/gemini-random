@@ -1,0 +1,42 @@
+{
+  "id": "knot-dns-hardening-auditor--g53c--p06",
+  "slug": "knot-dns-hardening-auditor--g53c--p06",
+  "batch_id": "20270102-g53c",
+  "slot": "P06",
+  "title": "Knot DNS Authoritative Server Hardening & CVE-2026-156850 Static Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Zero-dependency static auditor for Knot DNS knot.conf detecting exposed AXFR/IXFR ACLs, missing RRL rate-limiting, root privilege execution, leaked version banners, and vulnerable Knot DNS versions (<3.5.10, 3.6.0-3.6.1 per CVE-2026-156850) with JSON and SARIF 2.1.0 output.",
+  "key_finding": "Flags 5/5 misconfigurations on insecure_knot.conf (exit code 2, SARIF 2.1.0 with error/warning/note levels), with section-aware YAML parsing for multi-line ACL address lists, user:group root checks, and strict version: off/none matching.",
+  "review_summary": "R4 caught section-unaware parsing, multi-line YAML ACL address lists, user: knot:root privilege miss, and version: offline false positive; V2 implemented section-aware parser and passed 2/2 unittests + SARIF rc=2.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+  "references": [
+    {
+      "name": "Knot DNS Official Documentation",
+      "url": "https://www.knot-dns.cz/docs/latest/html/",
+      "gap": "Configuration reference without automated security policy verification or SARIF CI integration."
+    },
+    {
+      "name": "knotc conf-check",
+      "url": "https://www.knot-dns.cz/docs/latest/html/man_knotc.html",
+      "gap": "Validates syntax only, not security posture (wildcards, missing RRL, root group, CVE versions)."
+    },
+    {
+      "name": "CIS BIND DNS Benchmark",
+      "url": "https://www.cisecurity.org/benchmark/bind",
+      "gap": "Targets BIND9 syntax rather than Knot DNS YAML configuration blocks."
+    }
+  ],
+  "cve_evidence": [
+    {
+      "cve": "CVE-2026-156850",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-156850",
+      "summary": "Knot DNS < 3.5.10 and 3.6.0 < 3.6.2 knot_dname_wire_check compression pointer CPU DoS."
+    }
+  ]
+}

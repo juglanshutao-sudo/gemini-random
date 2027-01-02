@@ -1,0 +1,28 @@
+{
+  "batch_id": "20261230-g18x",
+  "slot": "P07",
+  "slug": "jenkins-jcasc-yaml-auth-csrf-agent-security-auditor--g18x--p07",
+  "name": "Jenkins JCasC YAML 授权策略、CSRF、Agent 协议与任意文件读取审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "离线扫描 Jenkins Configuration as Code (JCasC) YAML，检测授权策略缺失或回退为 unsecured/loggedInUsersCanDoAnything、禁用 CSRF crumbIssuer、危险旧版 agentProtocols、明文密钥与潜在 arbitrary file read 风险（SECURITY-4429 / CVE-2026-136840），输出 SARIF 2.1.0。",
+  "core_mechanism": "递归解析 jenkins.authorizationStrategy、securityRealm、crumbIssuer 与 remotingSecurity 等节，并对硬编码密码及未受限 ${readFile:...} 占位符进行规则校验。",
+  "references": [
+    "https://plugins.jenkins.io/configuration-as-code/",
+    "https://github.com/jenkinsci/configuration-as-code-plugin/blob/master/docs/features/secrets.adoc",
+    "https://www.jenkins.io/doc/book/security/managing-security/",
+    "https://www.jenkins.io/doc/book/security/csrf-protection/"
+  ],
+  "demand_evidence": [
+    "https://www.jenkins.io/security/advisory/2026-11-25/",
+    "https://github.com/jenkinsci/configuration-as-code-plugin/issues/2228",
+    "https://github.com/jenkinsci/configuration-as-code-plugin/issues/2187"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool"
+}

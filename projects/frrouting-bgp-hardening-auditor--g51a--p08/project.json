@@ -1,0 +1,39 @@
+{
+  "id": "frrouting-bgp-hardening-auditor--g51a--p08",
+  "slug": "frrouting-bgp-hardening-auditor--g51a--p08",
+  "batch_id": "20270102-g51a",
+  "slot": "P08",
+  "title": "FRRouting BGP Configuration Hardening & 2026 CVE Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Offline static security auditor for FRRouting frr.conf BGP configurations detecting CVE-2026-37459 / CVE-2026-129456 versions, missing eBGP MD5/TCP-AO passwords (with peer-group inheritance), missing prefix-limits, and missing ebgp-requires-policy.",
+  "key_finding": "Detects all 5 insecure FRR BGP findings on sample frr.conf (rc=2, 5 SARIF rules/results) with zero false positives on peer-group inherited passwords and iBGP-only topologies.",
+  "review_summary": "Audited by R4 Security QA. V2 fixed -rc1 prerelease parsing, added peer-group password inheritance, handled `no neighbor ... password` negation, and suppressed ebgp-requires-policy FPs on iBGP-only routers; 1/1 unit test & SARIF smoke test pass.",
+  "tests_passed": "1/1 unittest + SARIF 2.1.0 CLI rc=2",
+  "references": [
+    {
+      "name": "FRRouting BGP Documentation",
+      "url": "https://docs.frrouting.org/en/latest/bgp.html",
+      "gap": "FRR docs cover CLI syntax; our auditor resolves peer-group password inheritance and `no neighbor ... password` removals statically."
+    },
+    {
+      "name": "Batfish Network Config Analysis",
+      "url": "https://www.batfish.org/",
+      "gap": "Batfish requires a Java server stack; our lightweight zero-dependency Python CLI runs offline in milliseconds with SARIF 2.1.0 output."
+    },
+    {
+      "name": "MANRS Implementation Guide",
+      "url": "https://www.manrs.org/netops/guide/",
+      "gap": "MANRS provides operational checklists; our tool turns BGP session hardening into automated CI checks."
+    }
+  ],
+  "cve_evidence": [
+    "CVE-2026-37459 (FRRouting 10.0-10.6 bgpd NHC TLV integer underflow remote unauthenticated BGP UPDATE DoS): https://www.sentinelone.com/vulnerability-database/cve-2026-37459/",
+    "CVE-2026-129456 (FRRouting bgpd memory free vulnerability): https://nvd.nist.gov/vuln/detail/CVE-2026-129456"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g44e",
+  "slot": "P16",
+  "slug": "aa-tree-balanced-bst-engine--g44e--p16",
+  "name": "Arne Andersson AA-Tree 自平衡二叉搜索树引擎",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/engine.py",
+  "summary": "零依赖纯 Python 实现 Arne Andersson（1993）AA-Tree 自平衡二叉搜索树，通过简洁的 `skew` 与 `split` 两大原语维护右倾红黑树等价不变量，支持插入、删除、前驱/后继查询、闭区间范围检索与严格结构不变量校验器。",
+  "core_mechanism": "V2 修复 `verify_invariants()` 使用 `assert` 语句在 Python `-O` 优化模式下被静默剥离的缺陷（R5 P2），改为显式抛出 `ValueError` 并通过 `python3 -O` 实测验证，同时完成万级随机增删压力测试。",
+  "references": [
+    "https://github.com/grantjenks/python-sortedcontainers",
+    "https://github.com/gcc-mirror/gcc",
+    "https://github.com/python/cpython"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent adversarial reviewer (R5 Interactive/Systems QA)",
+  "review_summary": "R5 指出 `verify_invariants()` 依赖 `assert`，在 `python3 -O` 下会被跳过（P2）。V2 全部改为显式 `if ...: raise ValueError(...)` 并补齐删除/范围查询/不变量回归单测。",
+  "visual_verification": "not_applicable_library_engine",
+  "tests_passed": true
+}

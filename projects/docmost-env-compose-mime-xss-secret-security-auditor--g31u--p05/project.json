@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P05",
+  "slug": "docmost-env-compose-mime-xss-secret-security-auditor--g31u--p05",
+  "name": "Docmost Docker Compose & .env Offline Security Auditor (CVE-2026-33193 / GHSL-2026-052)",
+  "title": "Docmost Docker Compose & .env Offline Security Auditor (CVE-2026-33193 / GHSL-2026-052)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline static auditor for Docmost self-hosted Docker Compose/.env deployments targeting CVE-2026-33193 (<= v0.25.3 stored XSS via MIME-type spoofing), APP_SECRET entropy, plaintext APP_URL, upload-limit DoS, and container/network hardening with SARIF 2.1.0 output.",
+  "core_mechanism": "Zero-dependency Compose/.env parser with inline-comment stripping, `${VAR}` expansion, long-syntax ports/volumes, Shannon entropy secret auditing, unit-aware `FILE_UPLOAD_SIZE_LIMIT` parsing, and CI `--fail-on` exit codes.",
+  "references": [
+    "https://securitylab.github.com/advisories/GHSL-2026-052_docmost/",
+    "https://github.com/docmost/docmost",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Blocked all R4 bypasses: inline `#` comment stripping, `${VAR}` image expansion, digest-only pin support, flow/long-syntax ports & volumes, `privileged: true` (CTR-003) & `cap_add` (CTR-004), Shannon entropy secret check, and numeric `kb/mb/gb/tb` upload-limit parsing decoupled from telemetry."
+}

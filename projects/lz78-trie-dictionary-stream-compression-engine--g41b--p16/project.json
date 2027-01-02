@@ -1,0 +1,24 @@
+{
+  "batch_id": "20270101-g41b",
+  "slot": "P16",
+  "slug": "lz78-trie-dictionary-stream-compression-engine--g41b--p16",
+  "name": "LZ78 整数节点 Trie 字典流压缩引擎",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/lz78.py",
+  "summary": "纯 Python 实现的 LZ78 字典流无损编解码引擎，采用 16 位词典冻结策略（65535 词条上限）与严格末尾哨兵帧校验。",
+  "core_mechanism": "V2 将字典树升级为 O(1) 整数节点转移表 (parent_id, byte) -> child_id 消除长匹配下的二次字节拼接拷贝，并在解压器中严格拦截流中段出现的 EOF 哨兵 (idx, 256) 防止畸形流静默吞尾；完整通过空流、单字节、尾部未闭合匹配、4KB 随机流与畸形流拒收测试。",
+  "references": [
+    "https://github.com/msgpack/msgpack-python",
+    "https://github.com/apache/avro",
+    "https://github.com/grantjenks/python-sortedcontainers"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent functional & code QA reviewer (R5)",
+  "review_summary": "R5 发现解压器接受中段 EOF 哨兵 (idx, 256)、bytes 键重复拼接及注释不一致。V2 升级整数节点 Trie 并强化畸形流校验，全部单测通过。",
+  "visual_verification": "not_applicable_python_engine",
+  "tests_passed": true
+}

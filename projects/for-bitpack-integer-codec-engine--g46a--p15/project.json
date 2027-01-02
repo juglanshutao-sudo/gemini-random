@@ -1,0 +1,24 @@
+{
+  "slot": "P15",
+  "slug": "for-bitpack-integer-codec-engine--g46a--p15",
+  "name": "Frame-of-Reference (FOR) + Delta + ZigZag + 定宽位打包列存整数编解码引擎",
+  "category": "G",
+  "is_exploration": false,
+  "is_real_demand": false,
+  "entry_point": "src/engine.py",
+  "summary": "实现列式数据库核心无损整数压缩块格式：Frame-of-Reference (FOR) 基准偏移编码、Delta + ZigZag 差分有符号映射与任意位宽定宽位打包（含 `bit_width=0` 常量块）。",
+  "core_mechanism": "V2 采纳 R5 P1 整改：在 `pack_fixed_width`/`unpack_fixed_width` 中显式拒绝 `bool` 类型，在 FOR 与 Delta-ZigZag 编码前验证有符号 64 位整数边界（抛出 `ValueError` 而非底层 `struct.error`），并在解码端严格校验块字节长度以拒绝尾部垃圾字节；单测覆盖 64 位极值 `[-(1<<63), (1<<63)-1]`、空块与常量块。",
+  "references": [
+    "https://github.com/lemire/FastPFor",
+    "https://github.com/apache/parquet-format",
+    "https://github.com/duckdb/duckdb"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "1 independent reviewer (R5 Interactive Studios & Systems QA)",
+  "review_summary": "R5 发现 pack/unpack 接受 bool、超出 int64 抛原始 struct.error 及解码忽略尾部垃圾字节。V2 全部修复并通过 2/2 单测（含 64-bit 极值与压缩率验证）。",
+  "visual_verification": "not_applicable_library",
+  "batch_id": "20270101-g46a",
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "tests_passed": true
+}

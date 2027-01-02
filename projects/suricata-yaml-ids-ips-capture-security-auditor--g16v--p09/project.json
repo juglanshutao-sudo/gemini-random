@@ -1,0 +1,31 @@
+{
+  "batch_id": "20261230-g16v",
+  "slot": "P09",
+  "slug": "suricata-yaml-ids-ips-capture-security-auditor--g16v--p09",
+  "name": "Suricata suricata.yaml IDS/IPS 逃逸、权限降级与日志安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "针对 Suricata IDS/IPS 引擎 YAML 配置的离线安全审计器，检测 HOME_NET 通配盲区、run-as root/UID 0 特权运行、stream.checksum-validation 关闭/async-oneside 开启/exception-policy: ignore 逃逸配置、核心应用层协议解析器关闭及 EVE JSON 告警日志失效，支持 SARIF 2.1.0。",
+  "core_mechanism": "统一布尔值归一化覆盖 0/1/yes/no/true/false/disable，规范化去空格与列表解析 HOME_NET，全量检查 tls/http/http2/dns/quic/ssh/smb 解析器与 eve-log.types 含 alert 且非 /dev/null。",
+  "references": [
+    "https://docs.suricata.io/en/latest/configuration/suricata-yaml.html",
+    "https://docs.suricata.io/en/latest/security.html",
+    "https://docs.suricata.io/en/suricata-7.0.14/upgrade.html",
+    "https://docs.suricata.io/en/latest/output/eve/eve-json-output.html"
+  ],
+  "review_summary": "1 独立红队评审 (Security CLI Red-Team)",
+  "tests_passed": true,
+  "visual_verification": "not_applicable_cli_tool",
+  "key_findings": "全部红队绕过与加固单测通过（2/2 OK），全面封堵 '[ any ]'、user '0'/group root、数字 0 布尔值、async-oneside、http2 关闭及 /dev/null 空 eve-log 绕过。",
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-6v4p-4w5x-9fp2",
+    "https://github.com/advisories/GHSA-4jpj-5857-48jp",
+    "https://github.com/advisories/ghsa-4wwf-734g-mqm8",
+    "https://github.com/advisories/GHSA-j33g-47h2-2687",
+    "https://github.com/advisories/GHSA-7x36-v2p9-4w5j"
+  ]
+}

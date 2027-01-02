@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g35y",
+  "slot": "P01",
+  "slug": "fast-convolution-direct-vs-fft-vs-overlap-add-vs-overlap-save-bench--g35y--p01",
+  "name": "一维快速卷积四引擎基准台 (Direct vs Single-Shot FFT vs Overlap-Add vs Overlap-Save)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、预热与 GC 隔离下（5 种子），系统对比 Direct Time-Domain、Single-Shot FFT、Overlap-Add (OLA) 与 Overlap-Save (OLS) 在 N=1,024..65,536 与 K=64..1,024 下的延迟、配对加速比及相对 L2 数值误差。",
+  "core_mechanism": "V2 扩展核长扫描至 K=1,024 实证 OLA/OLS 3.31×/3.27× 加速交叉点，采用按种子配对加速比（中位数±IQR）并增加 block_size 参数校验与多核边界单测。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1/R3 指出 V1 最大 K=256 未呈现 FFT/分段卷积 >1× 加速交叉点且缺少配对加速比 IQR；R2 要求增加 block_size<=0 校验。V2 扩增 K=1,024 测得 OLA 3.31× / OLS 3.27× 加速，补全参数校验并通过 4 面板 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

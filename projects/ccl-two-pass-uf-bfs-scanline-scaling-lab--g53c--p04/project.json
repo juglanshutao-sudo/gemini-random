@@ -1,0 +1,36 @@
+{
+  "id": "ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+  "slug": "ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+  "batch_id": "20270102-g53c",
+  "slot": "P04",
+  "title": "2D Connected-Component Labeling Scaling Lab: BFS vs DFS vs Two-Pass Union-Find vs Run-Length Scanline UF",
+  "category": "F",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "summary": "Pure-Python 4-connectivity CCL benchmark comparing Flood-Fill BFS, Flood-Fill DFS, Two-Pass Union-Find (path compression + rank), and Run-Length Scanline UF across sparse dots (p=0.20), 2D percolation threshold (p=0.59), and dense horizontal bars + bridges (N=32..128).",
+  "key_finding": "At 128x128 (16,384 px), performance flips sharply by topology: DFS (4.78 ms, 291.8 us/kpx) and Two-Pass UF (4.81 ms) lead on sparse dots (~1,995 comps); Two-Pass UF leads at percolation (8.00 ms, 488.5 us/kpx, ~524 comps); Run-Length Scanline UF wins dense stripes at 4.72 ms (288.3 us/kpx, 1.64x faster than BFS 7.74 ms).",
+  "review_summary": "R1-R3 caught unguarded canonicalize([]) on empty grids, non-interleaved timing, and missing mean_components annotations; V2 guarded empty inputs, re-ran 3x5 interleaved benchmarks, added mean_components in panel titles, and visually verified benchmark.png.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+  "references": [
+    {
+      "name": "OpenCV cv::connectedComponents (BBDT / SAUF / Spaghetti)",
+      "url": "https://docs.opencv.org/4.x/d3/dc0/group__imgproc__shape.html",
+      "gap": "C++ decision-tree backends without pure-Python topology-crossover measurement."
+    },
+    {
+      "name": "scikit-image measure.label",
+      "url": "https://scikit-image.org/docs/stable/api/skimage.measure.html",
+      "gap": "Single scanline/UF implementation; does not contrast BFS/DFS/Two-Pass/RLE across percolation vs stripes."
+    },
+    {
+      "name": "He et al. (2009) Fast Connected-Component Labeling",
+      "url": "https://doi.org/10.1109/TIP.2009.2022921",
+      "gap": "Run-based CCL paper without pure-Python us/kpx scaling curves across density regimes."
+    }
+  ],
+  "cve_evidence": []
+}

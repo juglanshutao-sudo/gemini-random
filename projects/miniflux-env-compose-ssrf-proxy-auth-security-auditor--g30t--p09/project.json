@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g30t",
+  "slot": "P09",
+  "slug": "miniflux-env-compose-ssrf-proxy-auth-security-auditor--g30t--p09",
+  "name": "Miniflux Offline Compose/.env Security & CVE-2026-21885 SSRF Auditor (SARIF 2.1.0)",
+  "title": "Miniflux Offline Compose/.env Security & CVE-2026-21885 SSRF Auditor (SARIF 2.1.0)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "Offline static security auditor for Miniflux Docker Compose and .env deployments detecting CVE-2026-21885 (<= 2.2.15 /proxy SSRF), `MEDIA_PROXY_MODE` risk, URL hostname spoofing (`http://evil.com/?localhost`), weak admin credentials, and public exposure.",
+  "core_mechanism": "`urllib.parse.urlparse` hostname validation (defeating query-string localhost spoofing), semver/digest CVE-2026-21885 matching, Compose-over-.env precedence, exact loopback port audit, and SARIF 2.1.0 output.",
+  "references": [
+    "https://github.com/advisories/GHSA-xwh2-742g-w3wp",
+    "https://github.com/miniflux/v2",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent security red-team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Replaced substring URL check with `urllib.parse.urlparse(url).hostname` (blocking `http://evil.com/?localhost`), fixed digest/pre-release semver parsing, exact loopback & `network_mode: host` checks, `user: root`, Compose-over-.env precedence, and SARIF 2.1.0 rules metadata."
+}

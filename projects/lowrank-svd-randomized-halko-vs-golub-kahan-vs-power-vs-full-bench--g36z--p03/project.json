@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g36z",
+  "slot": "P03",
+  "slug": "lowrank-svd-randomized-halko-vs-golub-kahan-vs-power-vs-full-bench--g36z--p03",
+  "name": "低秩截断 SVD 四引擎基准台 (Halko rSVD vs Halko Power vs Golub-Kahan Lanczos vs Full SVD)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×5 重复与固定子空间维度 l=k+p=20 下，对比 Halko rSVD (q=0)、Halko Power (q=2)、Golub-Kahan Lanczos 与 Full np.linalg.svd 在指数衰减与代数衰减 (1/i) 奇异谱、N=128..512 下的超额截断误差与加速比。",
+  "core_mechanism": "V2 统一 Lanczos 与 Halko 子空间维度 l=20、修复 Golub-Kahan 不变子空间提前收敛时正交性退化问题并增加 k>min(m,n) 校验；N=512 代数谱下 Golub-Kahan 与 Halko Power (q=2) 分别实现 23.7×/20.4× 加速且超额误差降至 7.30e-5/1.15e-4（Halko q=0 为 5.86e-2）。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 V1 Lanczos l=24 与 Halko l=20 预算不对称；R2 指出 Golub-Kahan 不变子空间截断丢失正交性及 k 越界未校验；R3 指出 \\times 断行与对数柱状图失真。V2 全部修复并复验通过。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

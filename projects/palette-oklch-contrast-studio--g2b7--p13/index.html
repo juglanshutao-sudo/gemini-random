@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Palette OKLCH Contrast Studio — WCAG 2.1 + Signed APCA</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#f1f5f9; padding:20px; }
+  h1 { font-size:20px; margin:0 0 12px; }
+  .controls { display:flex; gap:16px; align-items:center; margin-bottom:16px; flex-wrap:wrap; }
+  .ramp { display:grid; grid-template-columns:repeat(10, 1fr); gap:8px; margin-bottom:18px; }
+  .swatch { border-radius:8px; padding:10px 6px; font-size:11px; text-align:center; font-family:monospace; }
+  table { border-collapse:collapse; width:100%; font-family:monospace; font-size:11px; margin-bottom:16px; }
+  th, td { border:1px solid #334155; padding:4px; text-align:center; }
+  pre { background:#1e293b; padding:12px; border-radius:8px; font-size:12px; overflow:auto; }
+</style>
+</head>
+<body>
+<h1>OKLCH Perceptual Palette & Directional WCAG 2.1 / APCA Contrast Studio</h1>
+<div class="controls">
+  <label>Hue (°): <input id="hue" type="range" min="0" max="360" value="235"><span id="hueVal">235</span></label>
+  <label>Peak Chroma: <input id="chroma" type="range" min="0.02" max="0.28" step="0.01" value="0.16"><span id="chromaVal">0.16</span></label>
+</div>
+<div class="ramp" id="ramp"></div>
+<table id="matrix"></table>
+<pre id="cssOut"></pre>
+<script src="src/oklch_apca.js"></script>
+<script>
+const hueEl = document.getElementById('hue'), chromaEl = document.getElementById('chroma');
+function update() {
+  const h = Number(hueEl.value), c = Number(chromaEl.value);
+  document.getElementById('hueVal').textContent = h;
+  document.getElementById('chromaVal').textContent = c.toFixed(2);
+  const ramp = OklchStudio.generateRamp(h, c);
+
+  const rampDiv = document.getElementById('ramp');
+  rampDiv.innerHTML = '';
+  ramp.forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'swatch';
+    d.style.background = s.hex;
+    d.style.color = Math.abs(OklchStudio.apcaContrast([15,23,42], s.srgb)) >= Math.abs(OklchStudio.apcaContrast([248,250,252], s.srgb)) ? '#0f172a' : '#f8fafc';
+    d.innerHTML = `<b>${s.token}</b><br>${s.hex}<br>${s.outOfGamut ? 'Mapped' : 'sRGB'}`;
+    rampDiv.appendChild(d);
+  });
+
+  const tbl = document.getElementById('matrix');
+  let html = '<tr><th>FG \\ BG</th>' + ramp.map(s => `<th>${s.token}</th>`).join('') + '</tr>';
+  ramp.forEach(fg => {
+    html += `<tr><th>${fg.token}</th>`;
+    ramp.forEach(bg => {
+      const w = OklchStudio.wcagContrast(fg.srgb, bg.srgb);
+      const lc = OklchStudio.apcaContrast(fg.srgb, bg.srgb);
+      const ok = Math.abs(lc) >= 60 ? '#064e3b' : (Math.abs(lc) >= 45 ? '#3b3516' : '#1e293b');
+      html += `<td style="background:${ok}">${w.toFixed(1)}<br>Lc ${lc > 0 ? '+' : ''}${lc.toFixed(0)}</td>`;
+    });
+    html += '</tr>';
+  });
+  tbl.innerHTML = html;
+  document.getElementById('cssOut').textContent = OklchStudio.exportCssTokens('brand', ramp);
+}
+[hueEl, chromaEl].forEach(el => el.addEventListener('input', update));
+update();
+</script>
+</body>
+</html>

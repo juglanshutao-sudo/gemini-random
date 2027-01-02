@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g29r",
+  "slot": "P07",
+  "slug": "mealie-env-compose-ssrf-auth-signup-security-auditor--g29r--p07",
+  "name": "Mealie Offline Security Auditor (CVE-2026-71210 SSRF, Signup, DB & SMTP)",
+  "title": "Mealie Offline Security Auditor (CVE-2026-71210 SSRF, Signup, DB & SMTP)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline security auditor for Mealie recipe server deployments targeting CVE-2026-71210 (GHSA-q2c2-jwjg-8cxx AsyncSafeTransport SSRF guard bypass), open signup, plaintext BASE_URL, PostgreSQL credentials, and SMTP transport security.",
+  "core_mechanism": "Per-service Compose/env parser with version range verification (< v3.9.2), SSRF surface signup audit, PostgreSQL empty-password detection, SMTP_AUTH_STRATEGY=NONE rule, and SARIF 2.1.0 export.",
+  "references": [
+    "https://github.com/advisories/GHSA-q2c2-jwjg-8cxx",
+    "https://github.com/mealie-recipes/mealie",
+    "https://github.com/dokploy/dokploy"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "cli_library_unittest_passed",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Replaced V1 dead SMTP branch with active MEALIE-006 rule, added missing POSTGRES_PASSWORD check when DB_ENGINE=postgres, and hardened shared YAML parser."
+}

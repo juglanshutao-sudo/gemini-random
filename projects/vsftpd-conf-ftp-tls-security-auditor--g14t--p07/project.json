@@ -1,0 +1,29 @@
+{
+  "batch_id": "20261230-g14t",
+  "slot": "P07",
+  "slug": "vsftpd-conf-ftp-tls-security-auditor--g14t--p07",
+  "name": "vsftpd FTP/FTPS 配置与 Chroot 安全审计器",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "静态审计 Linux/容器环境下的 `vsftpd.conf` 配置，针对 CVE-2025-44654 等 chroot 逃逸与明文传输风险，全面核查匿名登录、明文密码/数据通道、弱 TLS 版本（SSLv2/SSLv3/TLSv1）、弱密码套件、`allow_writeable_chroot`、`local_root=/` 与 `require_ssl_reuse=NO`。",
+  "core_mechanism": "按 OpenSSL cipher-list 语义解析 `ssl_ciphers` 冒号分隔令牌并正确识别 `!` 否定前缀（如 `HIGH:!aNULL:!MD5:!RC4` 不误报），同时支持 `ssl_tlsv1`、匿名 SSL 允许与可写 chroot 越权检测，输出文本、JSON 与 SARIF 2.1.0。",
+  "references": [
+    "https://manpages.debian.org/unstable/vsftpd/vsftpd.conf.5.en.html",
+    "https://linux.die.net/man/5/vsftpd.conf",
+    "https://github.com/InfrastructureServices/vsftpd/blob/master/vsftpd.conf.5"
+  ],
+  "reviewers": "1 independent red-team reviewer (Security CLI)",
+  "review_summary": "1 独立红队评审 (Security CLI)",
+  "visual_verification": "not_applicable_cli",
+  "tests_passed": true,
+  "demand_evidence": [
+    "https://github.com/fauria/docker-vsftpd/issues/80",
+    "https://github.com/advisories/GHSA-7p6v-p85q-3jvw",
+    "https://github.com/fauria/docker-vsftpd/issues",
+    "https://github.com/fauria/docker-vsftpd/issues/1"
+  ]
+}

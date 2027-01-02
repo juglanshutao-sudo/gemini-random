@@ -1,0 +1,36 @@
+{
+  "id": "median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+  "slug": "median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+  "batch_id": "20270102-g53c",
+  "slot": "P02",
+  "title": "2D Median Filter Scaling Lab: Naive Timsort vs Quickselect vs Huang Sliding Histogram vs Separable Approx",
+  "category": "F",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "summary": "Pure-Python benchmark comparing exact 2D Naive Sort (C Timsort), Quickselect, Huang (1979) O(r) sliding 256-bin histogram, and approximate Separable 1D+1D median across 10%/30% salt-and-pepper and sharp-checker denoising regimes (44x44, r=1..6).",
+  "key_finding": "At 44x44, r=6 on 30% S&P noise, Huang's O(r) histogram reaches 9.87 ms (4.03x faster than C Timsort 39.76 ms and 9.68x faster than Python Quickselect 95.58 ms) with exact parity (mae_vs_exact=0.0, mae_vs_clean=1.3771), while Separable 1D+1D drops to 3.36 ms at the cost of corner/edge distortion (mae_vs_exact=10.5122 on sharp checker).",
+  "review_summary": "R1-R3 flagged missing mae_vs_exact metric, unvalidated mae_score dimensions, weak separable approximation tests, and overlapping exact-algorithm curves; V2 added mae_vs_exact, strict shape checks, interleaved 3x5 timing, and curve-overlap annotation.",
+  "tests_passed": "3/3 unittest (-W error::ResourceWarning)",
+  "references": [
+    {
+      "name": "OpenCV cv::medianBlur",
+      "url": "https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html",
+      "gap": "Production C++ implementation without pure-Python Quickselect vs Timsort constant-factor analysis."
+    },
+    {
+      "name": "SciPy ndimage.median_filter",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.median_filter.html",
+      "gap": "No built-in separable-approximation vs exact-2D MAE distortion breakdown."
+    },
+    {
+      "name": "Huang, Yang & Tang (1979) Fast 2D Median Filtering",
+      "url": "https://doi.org/10.1109/TASSP.1979.1163188",
+      "gap": "Seminal O(r) histogram algorithm paper without reproducible 3-regime denoising benchmark."
+    }
+  ],
+  "cve_evidence": []
+}

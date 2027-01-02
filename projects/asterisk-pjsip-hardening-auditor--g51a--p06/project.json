@@ -1,0 +1,39 @@
+{
+  "id": "asterisk-pjsip-hardening-auditor--g51a--p06",
+  "slug": "asterisk-pjsip-hardening-auditor--g51a--p06",
+  "batch_id": "20270102-g51a",
+  "slot": "P06",
+  "title": "Asterisk PJSIP Configuration Hardening & CVE-2026-57187 Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Offline static security auditor for Asterisk pjsip.conf detecting unpatched CVE-2026-57187 mainline and Certified branches, plaintext SIP transports, anonymous endpoints, weak auth passwords, and unencrypted media, emitting JSON or SARIF 2.1.0.",
+  "key_finding": "Detects all 5 insecure PJSIP patterns on sample pjsip.conf (rc=2, 5 SARIF rules/results) while handling quoted values, escaped semicolons, and -certN versions.",
+  "review_summary": "Audited by R4 Security QA. V2 fixed quoted protocol=\"udp\" bypass, escaped semicolon handling, and Certified -certN branch version comparison; 2/2 unit tests & SARIF smoke test pass.",
+  "tests_passed": "2/2 unittest + SARIF 2.1.0 CLI rc=2",
+  "references": [
+    {
+      "name": "Asterisk Project Security Advisories",
+      "url": "https://www.asterisk.org/downloads/security-advisories/",
+      "gap": "Advisories list vulnerable branches in prose; our CLI evaluates exact mainline and -certN Certified branch thresholds automatically."
+    },
+    {
+      "name": "SIPVicious PRO",
+      "url": "https://github.com/EnableSecurity/sipvicious",
+      "gap": "SIPVicious performs active network fuzzing; our auditor performs zero-touch offline pjsip.conf static analysis suitable for CI/CD gates."
+    },
+    {
+      "name": "Asterisk pjsip.conf Hardening Guide",
+      "url": "https://docs.asterisk.org/Configuration/Channel-Drivers/SIP/Configuring-res_pjsip/",
+      "gap": "Official docs do not ship an automated linter with SARIF 2.1.0 code-scanning integration."
+    }
+  ],
+  "cve_evidence": [
+    "CVE-2026-57187 (Asterisk < 20.20.1 / 21.12.3 / 22.10.1 / 23.4.1 & Certified < 20.7-cert11 / 22.8-cert3 PJSIP TCP/SDP heap-UAF DoS): https://nvd.nist.gov/vuln/detail/CVE-2026-57187",
+    "Red Hat Security Advisory CVE-2026-57187: https://access.redhat.com/security/cve/cve-2026-57187"
+  ]
+}

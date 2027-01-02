@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SRT Shift & QC Studio</title>
+<style>
+  :root { --bg:#0e1217; --card:#161c24; --ink:#e6edf3; --muted:#8b949e; --line:#293545; --acc:#34d399; --err:#ef4444; --warn:#f59e0b; }
+  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif; background:var(--bg); color:var(--ink); padding:20px; max-width:1100px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  textarea { width:100%; height:260px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:12.5px; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; align-items:center; }
+  input, button { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font-size:13px; }
+  button.primary { background:var(--acc); color:#0b1116; border-color:var(--acc); font-weight:600; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; margin-top:14px; font-size:13px; }
+  th, td { border-bottom:1px solid var(--line); padding:8px; text-align:left; }
+  .err { color:var(--err); } .warn { color:var(--warn); } .ok { color:var(--acc); }
+</style>
+</head>
+<body>
+<header><h1>SRT Shift &amp; QC Studio</h1><span id="status" class="ok">就绪</span></header>
+<div class="bar">
+  <label>源帧率 <input id="fpsFrom" type="number" step="0.001" value="23.976" style="width:85px"></label>
+  <label>目标帧率 <input id="fpsTo" type="number" step="0.001" value="25.000" style="width:85px"></label>
+  <label>平移(ms) <input id="shift" type="number" value="0" style="width:80px"></label>
+  <label>最大CPS <input id="maxCps" type="number" value="17" style="width:65px"></label>
+  <button id="runBtn" class="primary">校准并修复重叠</button>
+  <button id="dlBtn">导出 SRT</button>
+</div>
+<div class="grid">
+  <div><h3>输入 SRT / VTT</h3><textarea id="src">1
+00:00:01,000 --> 00:00:03,500
+Welcome to the robotics workshop.
+
+2
+00:00:03,500 --> 00:00:05,200
+This subtitle touches the previous cue at 0ms.
+
+3
+00:00:05,100 --> 00:00:06,200
+And this one overlaps by -100ms while speaking too fast!</textarea></div>
+  <div><h3>修复后输出</h3><textarea id="out" readonly></textarea></div>
+</div>
+<table><thead><tr><th>#</th><th>时间轴</th><th>CPS</th><th>间隔(ms)</th><th>质检结果</th></tr></thead><tbody id="tbody"></tbody></table>
+<script>
+const tsMs = s => { const m = s.match(/(\d{2}):(\d{2}):(\d{2})[,.](\d{3})/); return m ? ((+m[1]*3600+ +m[2]*60+ +m[3])*1000+ +m[4]) : 0; };
+const msTs = ms => { ms = Math.max(0, Math.round(ms)); const h=Math.floor(ms/3600000), m=Math.floor(ms%3600000/60000), s=Math.floor(ms%60000/1000), r=ms%1000; const p=(n,w=2)=>String(n).padStart(w,'0'); return `${p(h)}:${p(m)}:${p(s)},${p(r,3)}`; };
+function process() {
+  const blocks = document.getElementById('src').value.trim().split(/\n\s*\n/);
+  const scale = (+document.getElementById('fpsFrom').value) / (+document.getElementById('fpsTo').value);
+  const shift = +document.getElementById('shift').value, maxCps = +document.getElementById('maxCps').value;
+  let cues = [];
+  for (const b of blocks) {
+    const ls = b.split('\n').filter(Boolean), ai = ls.findIndex(l=>l.includes('-->'));
+    if (ai < 0) continue;
+    const [a, c] = ls[ai].split('-->');
+    cues.push({ s: Math.round(tsMs(a)*scale+shift), e: Math.round(tsMs(c)*scale+shift), t: ls.slice(ai+1).join('\n') });
+  }
+  for (let i=1;i<cues.length;i++) if (cues[i].s < cues[i-1].e + 40) cues[i-1].e = Math.max(cues[i-1].s+250, cues[i].s-40);
+  document.getElementById('out').value = cues.map((c,i)=>`${i+1}\n${msTs(c.s)} --> ${msTs(c.e)}\n${c.t}`).join('\n\n');
+  document.getElementById('tbody').innerHTML = cues.map((c,i)=>{
+    const cps = c.t.replace(/\n/g,'').length / Math.max((c.e-c.s)/1000, 0.001);
+    const gap = i ? (c.s - cues[i-1].e) : '—';
+    const flags = []; if (cps > maxCps) flags.push(`<span class="warn">CPS超速(${cps.toFixed(1)})</span>`);
+    if (i && gap <= 0) flags.push(`<span class="err">重叠(${gap}ms)</span>`);
+    return `<tr><td>${i+1}</td><td>${msTs(c.s)} → ${msTs(c.e)}</td><td>${cps.toFixed(1)}</td><td>${gap}</td><td>${flags.join(' ')||'<span class="ok">通过</span>'}</td></tr>`;
+  }).join('');
+  document.getElementById('status').textContent = `已处理 ${cues.length} 条字幕 (缩放 ${scale.toFixed(5)})`;
+}
+document.getElementById('runBtn').onclick = process;
+document.getElementById('dlBtn').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([document.getElementById('out').value], {type:'text/plain'}));
+  a.download = 'resynced.srt'; a.click();
+};
+process();
+</script>
+</body>
+</html>

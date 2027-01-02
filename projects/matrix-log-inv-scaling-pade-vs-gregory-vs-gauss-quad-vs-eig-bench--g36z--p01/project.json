@@ -1,0 +1,24 @@
+{
+  "batch_id": "20261231-g36z",
+  "slot": "P01",
+  "slug": "matrix-log-inv-scaling-pade-vs-gregory-vs-gauss-quad-vs-eig-bench--g36z--p01",
+  "name": "主矩阵对数四算法基准台 (ISS-Padé [4/4] vs ISS-Gregory vs Gauss-Legendre vs Spectral eigh)",
+  "category": "F",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/benchmark.py",
+  "summary": "在单线程 BLAS、5 种子×5 重复计时与精确解析真值 Q diag(log λ) Q^T 下，系统对比 ISS-Padé [4/4]、ISS-Gregory (10)、Direct Gauss-Legendre (12) 与 Spectral eigh 在 κ∈[10, 10^5] 与 N∈[16, 64] 下的相对 Frobenius 误差、延迟与配对加速比。",
+  "core_mechanism": "V2 改用精确解析特征谱构造真值、统一 ISS-Padé 与 ISS-Gregory 的缩放阈值 tol=0.25、补充非 SPD/奇异输入校验并验证 Spectral eigh 在 N=64/κ=10^3 达 15.0× 加速且 κ=10^5 下误差 1.36e-13，而 Direct Gauss-Legendre (12) 在无反缩放时 κ=10^5 误差飙升至 3.26e-1。",
+  "references": [
+    "https://github.com/scipy/scipy",
+    "https://github.com/numpy/numpy",
+    "https://github.com/python-control/Slycot"
+  ],
+  "demand_evidence": [],
+  "review_coverage": "3 independent reviewers (R1 Methodology, R2 Math/Numerical, R3 Visual/Stats)",
+  "review_summary": "R1 指出 V1 以有噪 scipy_logm 为真值、单次计时与不对称 tol；R2 指出 _inv_scale 静默丢弃非 SPD 虚部；R3 指出图标题 \\times 渲染断行与 Panel D 标注裁切。V2 全面修复后重跑基准并通过 4 面板 PNG 视觉复验。",
+  "visual_verification": "passed_real_png_visual_inspection",
+  "tests_passed": true
+}

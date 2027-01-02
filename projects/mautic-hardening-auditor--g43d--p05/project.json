@@ -1,0 +1,28 @@
+{
+  "batch_id": "20270101-g43d",
+  "slot": "P05",
+  "slug": "mautic-hardening-auditor--g43d--p05",
+  "name": "Mautic 离线安全配置审计器 (CVE-2026-4776 / CVE-2026-115196)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/cli.py",
+  "summary": "针对 Mautic 自托管部署的离线 Docker Compose 与 .env 安全配置审计工具，覆盖 CVE-2026-4776（API 联系人过滤 SQL 注入）与 CVE-2026-115196 版本基线、API Basic Auth、Debug 与数据库公网暴露检查，输出 JSON 与 SARIF 2.1.0。",
+  "core_mechanism": "V2 修复列表型 compose environment 引号解析缺陷（- KEY=\"true\"）、实现 compose 内联环境与 .env 同等审计、识别 @sha256 不可变摘要镜像避免误报、补齐 CLI 缺失目录非零退出码及 SARIF 数值型 security-severity。",
+  "references": [
+    "https://github.com/mautic/mautic",
+    "https://github.com/aquasecurity/trivy",
+    "https://github.com/bridgecrewio/checkov"
+  ],
+  "demand_evidence": [
+    "https://github.com/advisories/GHSA-fcmw-wx57-9p75",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-4776",
+    "https://nvd.nist.gov/vuln/detail/CVE-2026-115196"
+  ],
+  "review_coverage": "1 independent adversarial reviewer (R4 Security Auditor QA)",
+  "review_summary": "R4 发现 compose 列表型环境变量引号解析漏报、@sha256 摘要误报 IMG-001、缺失目录静默退出 0 及 SARIF security-severity 非数值格式。V2 全部修复并新增内联环境/摘要/CLI 单测。",
+  "visual_verification": "not_applicable_cli_tool",
+  "tests_passed": true
+}

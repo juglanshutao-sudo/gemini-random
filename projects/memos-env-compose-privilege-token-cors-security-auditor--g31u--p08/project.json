@@ -1,0 +1,27 @@
+{
+  "batch_id": "20261231-g31u",
+  "slot": "P08",
+  "slug": "memos-env-compose-privilege-token-cors-security-auditor--g31u--p08",
+  "name": "Memos Docker Compose & .env Offline Security Auditor (CVE-2026-6634 / GHSA-gqp3-hfc3-8q54)",
+  "title": "Memos Docker Compose & .env Offline Security Auditor (CVE-2026-6634 / GHSA-gqp3-hfc3-8q54)",
+  "category": "C",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "stage": "V3",
+  "status": "completed_local_pending_remote_push",
+  "entry_point": "src/auditor.py",
+  "summary": "Offline static security auditor for Memos self-hosted deployments covering CVE-2026-6634 (<= v0.22.1 `UpdateInstanceSetting` improper authorization), `MEMOS_MODE` dev/demo exposure, public workspace flags, URL-decoded `MEMOS_DSN` TLS downgrade (`disable/allow/prefer`), and container hardening.",
+  "core_mechanism": "URL-decoding + query-parameter DSN analyzer (`sslmode=disable/allow/prefer`), truthy boolean parsing, inline-comment stripping, and SARIF 2.1.0 CI exit-code gating.",
+  "references": [
+    "https://github.com/advisories/GHSA-gqp3-hfc3-8q54",
+    "https://github.com/usememos/memos",
+    "https://github.com/projectdiscovery/nuclei-templates/blob/main/TEMPLATES-STATS.json"
+  ],
+  "reviewers": "1 independent Security Red-Team reviewer (R4)",
+  "verification": {
+    "unit_tests": "passed",
+    "visual_check": "not_applicable_cli_sarif",
+    "remote_push": "pending_local_archive_delivered_no_github_pat_in_sandbox"
+  },
+  "v2_remediation_highlights": "Added `unquote()` + `parse_qs()` on `MEMOS_DSN` catching URL-encoded `sslmode%3Ddisable`, `allow`, and `prefer`; normalized `MEMOS_PUBLIC=1/yes/true`; stripped inline `#` comments on `MEMOS_MODE` and `network_mode: host`; added `privileged`/`cap_add` checks."
+}
