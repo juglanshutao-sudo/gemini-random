@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>OAuth 2.0 JARM 离线安全调试器</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.4rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 14px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 1120px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
+  textarea, input, select { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: ui-monospace, monospace; font-size: 0.84rem; margin: 6px 0 10px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.85rem; }
+  button.sec { background: #334155; }
+  .finding { padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; font-size: 0.85rem; border-left: 4px solid #38bdf8; background: #0f172a; }
+  .CRITICAL { border-color: #ef4444; }
+  .HIGH { border-color: #f97316; }
+  .MEDIUM { border-color: #eab308; }
+  .PASS { border-color: #22c55e; }
+  pre { background: #0f172a; padding: 10px; border-radius: 6px; overflow: auto; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<h1>OAuth 2.0 JARM (JWT Secured Authorization Response Mode) 离线安全调试器</h1>
+<div class="sub">完全离线解析与审计 JARM 授权响应 JWT（OpenID FAPI JARM / RFC 9101 关联规范）：校验规范 Base64URL、alg 算法混淆、iss/aud/exp 必选声明、code/error 互斥及 state/CSRF 绑定。</div>
+<div class="grid">
+  <div class="card">
+    <div class="btns">
+      <button id="btnRun">执行安全审计</button>
+      <button class="sec" id="pValid">加载合规 JARM 样本</button>
+      <button class="sec" id="pBad">加载漏洞样本 (alg=none/过期)</button>
+    </div>
+    <label>JARM response JWT</label>
+    <textarea id="jwtInput" rows="6"></textarea>
+    <label>期望签发者 (Expected iss)</label>
+    <input id="expIss" value="https://as.example.com">
+    <label>期望客户端 (Expected aud / client_id)</label>
+    <input id="expAud" value="client-app-123">
+    <label>期望 state</label>
+    <input id="expState" value="st-9f8e7d6c">
+  </div>
+  <div class="card">
+    <div id="scoreBox" style="font-size:1rem;font-weight:700;margin-bottom:10px;"></div>
+    <div id="findings"></div>
+    <pre id="decoded"></pre>
+  </div>
+</div>
+<script>
+const B64U_RE = /^[A-Za-z0-9_-]+$/;
+
+function b64uDecodeStrict(seg) {
+  if (!seg || !B64U_RE.test(seg) || seg.length % 4 === 1) throw new Error('非规范 Base64URL 编码');
+  const pad = seg.length % 4 === 0 ? '' : '='.repeat(4 - (seg.length % 4));
+  const b64 = seg.replace(/-/g, '+').replace(/_/g, '/') + pad;
+  const bin = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+function b64uEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  const b64 = typeof btoa === 'function' ? btoa(bin) : Buffer.from(bytes).toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+const ALLOWED_ASYM_ALGS = new Set(['RS256','RS384','RS512','PS256','PS384','PS512','ES256','ES384','ES512','EdDSA']);
+
+function escHtml(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function auditJarm(token, opts = {}) {
+  const findings = [];
+  const add = (rule, sev, msg) => findings.push({ rule, sev, msg });
+  const parts = String(token || '').trim().split('.');
+  if (parts.length !== 3) {
+    add('JARM-001', 'CRITICAL', `JWT 段数必须为 3（当前 ${parts.length} 段），拒绝非 JWS 紧凑序列化。`);
+    return { score: 0, findings, header: null, payload: null };
+  }
+  let header, payload;
+  try {
+    header = JSON.parse(b64uDecodeStrict(parts[0]));
+    payload = JSON.parse(b64uDecodeStrict(parts[1]));
+    if (!header || typeof header !== 'object' || Array.isArray(header) || !payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('Header/Payload 必须为 JSON 对象');
+    }
+  } catch (e) {
+    add('JARM-002', 'CRITICAL', `头部或载荷 Base64URL/JSON 解析失败: ${e.message}`);
+    return { score: 0, findings, header: null, payload: null };
+  }
+  if (!parts[2] || !B64U_RE.test(parts[2]) || parts[2].length % 4 === 1) {
+    add('JARM-003', 'CRITICAL', 'JWS 签名段为空、长度非法或包含非法字符（未签名响应必须拒绝）。');
+  }
+  const alg = typeof header.alg === 'string' ? header.alg : '';
+  if (!alg || alg.toLowerCase() === 'none') {
+    add('JARM-004', 'CRITICAL', 'header.alg 为 none 或缺失，存在签名绕过漏洞。');
+  } else if (alg.startsWith('HS')) {
+    add('JARM-005', 'HIGH', `使用对称算法 ${alg}，FAPI/JARM 推荐非对称签名 (RS256/PS256/ES256/EdDSA)。`);
+  } else if (!ALLOWED_ASYM_ALGS.has(alg)) {
+    add('JARM-005B', 'HIGH', `非白名单签名算法 ${alg}，JARM 仅允许标准非对称 JWS 算法。`);
+  }
+  if (header.jwk || header.jku) {
+    add('JARM-006', 'HIGH', 'header 包含内联 jwk/jku，严禁直接信任令牌自带公钥，须从授权服务器元数据 jwks_uri 验签。');
+  }
+  const issValid = typeof payload.iss === 'string' && payload.iss.trim().length > 0;
+  if (!issValid) add('JARM-007', 'CRITICAL', '缺少或非字符串类型的必选声明 iss（JARM 规范要求）。');
+  else if (opts.expectedIss && payload.iss !== opts.expectedIss) add('JARM-008', 'CRITICAL', `iss 不匹配：实际 ${payload.iss} ≠ 期望 ${opts.expectedIss}（防 Mix-Up 攻击）。`);
+
+  const audValid = (typeof payload.aud === 'string' && payload.aud.trim().length > 0) ||
+    (Array.isArray(payload.aud) && payload.aud.length > 0 && payload.aud.every(x => typeof x === 'string' && x.trim().length > 0));
+  if (!audValid) add('JARM-009', 'CRITICAL', '缺少或格式非法的必选声明 aud（须为非空字符串或字符串数组）。');
+  else if (opts.expectedAud) {
+    const audOk = Array.isArray(payload.aud) ? payload.aud.includes(opts.expectedAud) : payload.aud === opts.expectedAud;
+    if (!audOk) add('JARM-010', 'CRITICAL', `aud 不包含期望 client_id (${opts.expectedAud})。`);
+  }
+
+  const now = opts.nowSec ?? Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) add('JARM-011', 'CRITICAL', '缺少有限数值型必选声明 exp。');
+  else if (payload.exp <= now) add('JARM-012', 'HIGH', `JARM 响应已过期 (exp=${payload.exp} <= now=${now})。`);
+  else if (payload.exp - now > 600) add('JARM-013', 'MEDIUM', `exp 有效期过长 (${payload.exp - now}s > 600s)，增大重放窗口。`);
+
+  if (payload.nbf !== undefined) {
+    if (typeof payload.nbf !== 'number' || !Number.isFinite(payload.nbf) || payload.nbf > now + 60) {
+      add('JARM-013B', 'HIGH', `nbf 声明尚未生效或非法 (nbf=${payload.nbf}, now=${now})。`);
+    }
+  }
+  if (payload.iat !== undefined) {
+    if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) || payload.iat > now + 300) {
+      add('JARM-013C', 'MEDIUM', `iat 签发时间处于未来或非法 (iat=${payload.iat}, now=${now})。`);
+    }
+  }
+
+  const hasCode = Object.prototype.hasOwnProperty.call(payload, 'code') && payload.code !== undefined && payload.code !== null;
+  const hasErr = Object.prototype.hasOwnProperty.call(payload, 'error') && payload.error !== undefined && payload.error !== null;
+  if (hasCode && hasErr) {
+    add('JARM-014', 'HIGH', '载荷同时包含 code 与 error，违反 OAuth 2.0 授权响应互斥语义。');
+  }
+  if (!hasCode && !hasErr) {
+    add('JARM-015', 'MEDIUM', '载荷既无 code 也无 error，缺少有效授权结果。');
+  }
+  if (opts.expectedState && payload.state !== opts.expectedState) {
+    add('JARM-016', 'HIGH', `state 不匹配（CSRF 风险）：实际 ${payload.state} ≠ 期望 ${opts.expectedState}。`);
+  }
+
+  const weights = { CRITICAL: 25, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + (weights[f.sev] || 5), 0));
+  return { score, findings, header, payload };
+}
+
+function makeSample(valid) {
+  const now = Math.floor(Date.now() / 1000);
+  if (valid) {
+    const h = { alg: 'PS256', kid: 'as-key-2027' };
+    const p = { iss: 'https://as.example.com', aud: 'client-app-123', exp: now + 180, code: 'SplxlOBeZQQYbYS6WxSbIA', state: 'st-9f8e7d6c' };
+    return `${b64uEncode(JSON.stringify(h))}.${b64uEncode(JSON.stringify(p))}.c2lnbmF0dXJlX3BsYWNlaG9sZGVyX3BzczI1Ng`;
+  }
+  const h = { alg: 'none', jku: 'https://evil.example/jwks.json' };
+  const p = { iss: 'https://wrong-as.example', aud: 'other-client', exp: now - 300, code: 'abc', error: 'access_denied', state: 'wrong' };
+  return `${b64uEncode(JSON.stringify(h))}.${b64uEncode(JSON.stringify(p))}.`;
+}
+
+if (typeof document !== 'undefined') {
+  const run = () => {
+    const res = auditJarm(document.getElementById('jwtInput').value, {
+      expectedIss: document.getElementById('expIss').value.trim(),
+      expectedAud: document.getElementById('expAud').value.trim(),
+      expectedState: document.getElementById('expState').value.trim(),
+    });
+    document.getElementById('scoreBox').textContent = `安全评分：${res.score}/100（发现 ${res.findings.length} 项问题）`;
+    document.getElementById('findings').innerHTML = res.findings.length
+      ? res.findings.map(f => `<div class="finding ${escHtml(f.sev)}"><b>[${escHtml(f.sev)}] ${escHtml(f.rule)}</b>: ${escHtml(f.msg)}</div>`).join('')
+      : '<div class="finding PASS"><b>[PASS]</b> JARM 结构、算法、iss/aud/exp 与 state 绑定全部通过离线检查（生产环境仍需结合 JWKS 验签）。</div>';
+    document.getElementById('decoded').textContent = JSON.stringify({ header: res.header, payload: res.payload }, null, 2);
+  };
+  document.getElementById('btnRun').onclick = run;
+  document.getElementById('pValid').onclick = () => { document.getElementById('jwtInput').value = makeSample(true); run(); };
+  document.getElementById('pBad').onclick = () => { document.getElementById('jwtInput').value = makeSample(false); run(); };
+  document.getElementById('jwtInput').value = makeSample(true);
+  run();
+}
+</script>
+</body>
+</html>

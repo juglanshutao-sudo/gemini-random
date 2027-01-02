@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1808 / 1808，探索 452，真实需求 566）
+## 作品总览（已完成 1824 / 1824，探索 456，真实需求 571）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1803,6 +1803,22 @@
 | P14 | `弹性摆（弹簧-摆 2:1 参数共振）辛几何哈密顿混沌实验室` | A (动力学系统与数值物理可视化) | 常规 | V3 | 已完成 | 1 | `elastic-pendulum-hamiltonian-chaos-lab--gem113k0--p14/` |
 | P15 | `Haar 小波软阈值 vs DCT 低通 / 中值滤波 / Savitzky-Golay 非二进阶跃去噪探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `haar-wavelet-vs-dct-median-savgol-step-denoise-lab--gem113k0--p15/` |
 | P16 | `Google Maglev 一致性哈希查找表（素数置换表）引擎与扰动基准工具` | C (分布式系统与高性能基础算法) | 常规 | V3 | 已完成 | 1 | `maglev-consistent-hash-lookup-engine--gem113k0--p16/` |
+| P01 | `高木函数（Blancmange 布丁分形曲线）交互式无处可微分析工作室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `takagi-blancmange-fractal-curve-studio--gem114m1--p01/` |
+| P02 | `Ford Circles 福特圆与 Farey 法雷序列相切几何交互工作室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `ford-circles-farey-sequence-studio--gem114m1--p02/` |
+| P03 | `4×4 温度计单调数独（Thermo Sudoku）唯一解交互谜题实验室` | B (B. 逻辑谜题与组合约束游戏实验室) | 常规 | V3 | 已完成 | 1 | `thermo-sudoku-4x4-monotonic-puzzle-lab--gem114m1--p03/` |
+| P04 | `4×4 箭头求和数独（Arrow Sudoku）唯一解交互谜题实验室` | B (B. 逻辑谜题与组合约束游戏实验室) | 常规 | V3 | 已完成 | 1 | `arrow-sudoku-4x4-sum-puzzle-lab--gem114m1--p04/` |
+| P05 | `Matrix Synapse homeserver.yaml 离线安全配置审计器` | C (C. 安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `matrix-synapse-homeserver-yaml-sec-auditor--gem114m1--p05/` |
+| P06 | `Baby Buddy 自托管育儿记录系统 .env 离线安全审计器` | C (C. 安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `babybuddy-env-parenting-sec-auditor--gem114m1--p06/` |
+| P07 | `Wallos 自托管订阅管理系统 .env 离线安全审计器` | C (C. 安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `wallos-env-subscription-sec-auditor--gem114m1--p07/` |
+| P08 | `OAuth 2.0 JARM (JWT Secured Authorization Response Mode) 离线安全调试器` | C (C. 安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `jarm-rfc9101-oauth-response-sec-debugger--gem114m1--p08/` |
+| P09 | `Rosenzweig-MacArthur 捕食者-被捕食者富营养化悖论与 Hopf 分岔实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `rosenzweig-macarthur-predator-prey-lab--gem114m1--p09/` |
+| P10 | `Ryot 自托管媒体与健身追踪平台 .env 离线安全审计器` | C (C. 安全配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `ryot-env-media-tracker-sec-auditor--gem114m1--p10/` |
+| P11 | `Walker Alias 别名法 vs 二分 CDF、线性扫描与拒绝采样离散分布基准实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `walker-alias-vs-binary-cdf-linear-sampling-lab--gem114m1--p11/` |
+| P12 | `滑动窗口计数器 vs 固定窗口、滑动日志、令牌桶与漏桶限流器边界突发对照实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `sliding-window-counter-vs-token-bucket-leaky-log-ratelimit-lab--gem114m1--p12/` |
+| P13 | `Dial 桶队列 Dijkstra vs 二叉堆 Dijkstra、SPFA 与 Bellman-Ford 最短路基准实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `dial-bucket-queue-vs-binary-heap-dijkstra-spfa-lab--gem114m1--p13/` |
+| P14 | `二维弹性弹簧摆 2:1 自共振能量交换与 Benettin Lyapunov 混沌实验室` | A (A. 数学几何与混沌动力学可视化) | 常规 | V3 | 已完成 | 1 | `spring-pendulum-coupled-chaos-lab--gem114m1--p14/` |
+| P15 | `两级分层时间轮 vs 最小堆与有序列表定时器调度器对照基准实验` | D (D. 探索研发与对照基准实验室) | 探索 | V3 | 已完成 | 3 | `hierarchical-timing-wheel-vs-minheap-sortedlist-timer-lab--gem114m1--p15/` |
+| P16 | `高阶 B+ 树（Order-M）叶子链表范围索引与全量删改查引擎` | E (E. 核心数据结构与存储算法引擎) | 常规 | V3 | 已完成 | 1 | `bplustree-order-m-range-index-engine--gem114m1--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

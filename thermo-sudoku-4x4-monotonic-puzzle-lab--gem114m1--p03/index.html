@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Thermo-Sudoku 4×4 温度计严格递增数独实验室</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+  h1 { margin: 0 0 8px; font-size: 1.5rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 16px; text-align: center; max-width: 560px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; justify-content: center; }
+  button, select { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px 12px; cursor: pointer; font-size: 0.9rem; }
+  button:hover { background: #334155; }
+  .board-wrap { position: relative; width: 320px; height: 320px; background: #1e293b; border: 3px solid #94a3b8; border-radius: 8px; }
+  svg.thermo-layer { position: absolute; inset: 0; width: 320px; height: 320px; pointer-events: none; }
+  .grid { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); width: 100%; height: 100%; }
+  .cell { display: flex; align-items: center; justify-content: center; font-size: 1.8rem; font-weight: 700; border: 1px solid #475569; cursor: pointer; user-select: none; position: relative; }
+  .cell:nth-child(4n+2) { border-right: 2px solid #94a3b8; }
+  .cell:nth-child(n+5):nth-child(-n+8) { border-bottom: 2px solid #94a3b8; }
+  .cell.given { color: #fbbf24; }
+  .cell.selected { background: rgba(56, 189, 248, 0.25); }
+  .cell.error { color: #f87171; background: rgba(248, 113, 113, 0.2); }
+  .pad { display: flex; gap: 8px; margin-top: 14px; }
+  .pad button { width: 48px; height: 44px; font-size: 1.2rem; font-weight: 700; }
+  #status { margin-top: 12px; min-height: 24px; font-size: 0.95rem; color: #34d399; text-align: center; }
+</style>
+</head>
+<body>
+<h1>Thermo-Sudoku 4×4 温度计严格递增数独</h1>
+<div class="sub">每行、每列、每个 2×2 宫填入 1–4 且不重复；沿每条温度计从圆球起点到末端，数字必须严格递增。</div>
+<div class="controls">
+  <select id="levelSelect"></select>
+  <button id="checkBtn">校验规则</button>
+  <button id="hintBtn">提示一步</button>
+  <button id="resetBtn">重置</button>
+</div>
+<div class="board-wrap">
+  <svg class="thermo-layer" id="thermoSvg" viewBox="0 0 320 320"></svg>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="pad">
+  <button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="0">清</button>
+</div>
+<div id="status"></div>
+<script>
+const PUZZLES = [{"name": "入门：单调温标", "thermos": [[0, 1, 2, 3], [6, 7, 11, 10], [9, 8, 4, 5], [15, 14, 13, 12]], "givens": {}, "solution": [1, 2, 3, 4, 3, 4, 1, 2, 2, 1, 4, 3, 4, 3, 2, 1]}, {"name": "进阶：折线温标", "thermos": [[1, 0, 4, 8], [6, 10, 9, 5], [11, 7, 3], [12, 13, 14]], "givens": {"2": 3}, "solution": [2, 1, 3, 4, 3, 4, 1, 2, 4, 3, 2, 1, 1, 2, 4, 3]}, {"name": "挑战：零线索温标", "thermos": [[2, 6, 7], [5, 4, 0, 1], [11, 10, 9, 8], [12, 13, 14]], "givens": {}, "solution": [3, 4, 1, 2, 2, 1, 3, 4, 4, 3, 2, 1, 1, 2, 4, 3]}];
+let curIdx = 0, board = new Array(16).fill(0), selected = -1;
+
+function validateBoard(b, puzzle) {
+  const errs = new Set();
+  for (let i = 0; i < 4; i++) {
+    const row = {}, col = {}, box = {};
+    for (let j = 0; j < 4; j++) {
+      const ri = i*4+j, ci = j*4+i;
+      const bi = (Math.floor(i/2)*2 + Math.floor(j/2))*4 + (i%2)*2 + (j%2);
+      if (b[ri]) { if (row[b[ri]] !== undefined) { errs.add(ri); errs.add(row[b[ri]]); } row[b[ri]] = ri; }
+      if (b[ci]) { if (col[b[ci]] !== undefined) { errs.add(ci); errs.add(col[b[ci]]); } col[b[ci]] = ci; }
+      if (b[bi]) { if (box[b[bi]] !== undefined) { errs.add(bi); errs.add(box[b[bi]]); } box[b[bi]] = bi; }
+    }
+  }
+  for (const th of puzzle.thermos) {
+    for (let k = 0; k < th.length - 1; k++) {
+      const a = th[k], c = th[k+1];
+      if (b[a] && b[c] && !(b[a] < b[c])) { errs.add(a); errs.add(c); }
+    }
+  }
+  const filled = b.every(v => v >= 1 && v <= 4);
+  return { errs, solved: filled && errs.size === 0 };
+}
+
+function drawThermos(puzzle) {
+  const svg = document.getElementById('thermoSvg');
+  if (!svg) return;
+  let html = '';
+  for (const th of puzzle.thermos) {
+    const pts = th.map(idx => [((idx % 4) + 0.5) * 80, (Math.floor(idx / 4) + 0.5) * 80]);
+    const d = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0] + ' ' + p[1]).join(' ');
+    html += `<circle cx="${pts[0][0]}" cy="${pts[0][1]}" r="22" fill="rgba(148,163,184,0.35)"/>`;
+    html += `<path d="${d}" fill="none" stroke="rgba(148,163,184,0.35)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  svg.innerHTML = html;
+}
+
+function render() {
+  const puzzle = PUZZLES[curIdx];
+  const grid = document.getElementById('grid');
+  if (!grid) return;
+  const { errs, solved } = validateBoard(board, puzzle);
+  grid.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const div = document.createElement('div');
+    div.className = 'cell';
+    const isGiven = puzzle.givens[String(i)] !== undefined;
+    if (isGiven) div.classList.add('given');
+    if (i === selected) div.classList.add('selected');
+    if (errs.has(i)) div.classList.add('error');
+    div.textContent = board[i] ? String(board[i]) : '';
+    div.onclick = () => { if (!isGiven) { selected = i; render(); } };
+    grid.appendChild(div);
+  }
+  const st = document.getElementById('status');
+  if (st) {
+    if (solved) st.textContent = '恭喜！当前温度计数独已完全解出并通过全部严格递增约束。';
+    else if (errs.size > 0) st.textContent = `发现 ${errs.size} 处冲突（行/列/宫重复或违反温度计严格递增）。`;
+    else st.textContent = '';
+  }
+}
+
+function loadLevel(idx) {
+  curIdx = idx;
+  const p = PUZZLES[curIdx];
+  board = new Array(16).fill(0);
+  for (const [k, v] of Object.entries(p.givens)) board[Number(k)] = v;
+  selected = -1;
+  drawThermos(p);
+  render();
+}
+
+if (typeof document !== 'undefined') {
+  const sel = document.getElementById('levelSelect');
+  PUZZLES.forEach((p, i) => { const o = document.createElement('option'); o.value = i; o.textContent = p.name; sel.appendChild(o); });
+  sel.onchange = e => loadLevel(Number(e.target.value));
+  document.querySelectorAll('.pad button').forEach(btn => btn.onclick = () => {
+    if (selected < 0) return;
+    if (PUZZLES[curIdx].givens[String(selected)] !== undefined) return;
+    board[selected] = Number(btn.dataset.v);
+    render();
+  });
+  document.getElementById('checkBtn').onclick = () => render();
+  document.getElementById('resetBtn').onclick = () => loadLevel(curIdx);
+  document.getElementById('hintBtn').onclick = () => {
+    const sol = PUZZLES[curIdx].solution;
+    for (let i = 0; i < 16; i++) {
+      if (board[i] !== sol[i]) { board[i] = sol[i]; selected = i; render(); return; }
+    }
+  };
+  document.addEventListener('keydown', e => {
+    if (selected < 0 || PUZZLES[curIdx].givens[String(selected)] !== undefined) return;
+    if (['1','2','3','4'].includes(e.key)) { board[selected] = Number(e.key); render(); }
+    else if (e.key === 'Backspace' || e.key === '0') { board[selected] = 0; render(); }
+  });
+  loadLevel(0);
+}
+</script>
+</body>
+</html>

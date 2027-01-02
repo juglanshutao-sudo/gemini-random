@@ -1,0 +1,48 @@
+{
+  "slot": "P08",
+  "project_id": "jarm-rfc9101-oauth-response-sec-debugger--gem114m1--p08",
+  "batch_id": "20270102-gem-114m1",
+  "name": "OAuth 2.0 JARM (JWT Secured Authorization Response Mode) 离线安全调试器",
+  "category": "C",
+  "category_name": "C. 安全配置审计与协议调试工具",
+  "status": "已完成",
+  "current_stage": "V3",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "entrypoint": "index.html",
+  "summary": "浏览器端离线 OAuth 2.0 JARM 授权响应 JWT 审计与安全调试工具，严格校验 3 段紧凑 JWS 结构、非对称算法白名单（禁止 none/HS*/未知算法）、内联 jwk/jku 注入、iss/aud 防 Mix-Up 绑定、exp/nbf/iat 时间窗、code/error 互斥及 state 防 CSRF 匹配。",
+  "references": [
+    {
+      "title": "OpenID Foundation — Financial-grade API: JWT Secured Authorization Response Mode (JARM)",
+      "url": "https://openid.net/specs/oauth-v2-jarm.html"
+    },
+    {
+      "title": "RFC 9101 — The OAuth 2.0 Authorization Framework: JWT-Secured Authorization Request (JAR)",
+      "url": "https://www.rfc-editor.org/rfc/rfc9101"
+    },
+    {
+      "title": "RFC 8725 — JSON Web Token Best Current Practices",
+      "url": "https://www.rfc-editor.org/rfc/rfc8725"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "note": "完成历史 1,808 个项目零重叠查重并在 lab/coordination 分支登记。"
+    },
+    {
+      "stage": "V1",
+      "note": "完成核心可运行实现、自测验证脚本及探索项目 12 种子对照实验与图表生成。"
+    },
+    {
+      "stage": "V2",
+      "note": "完成 1 名独立只读子智能体评审（代码正确性、安全性、实验方法学与图表视觉核验）。"
+    },
+    {
+      "stage": "V3",
+      "note": "依据独立评审 #2 重大安全意见，修复渲染层 DOM XSS 漏洞（引入 escHtml 转义）、补齐非对称算法白名单、严格 Base64URL 签名长度模 4 校验、iss/aud 类型守卫、有限数值 exp/nbf/iat 校验及 hasOwnProperty code/error 互斥判定，经 Node VM 回归验证全通过。"
+    }
+  ],
+  "demand_evidence": "真实安全工程需求：FAPI 2.0 与金融级 OAuth 2.0 集成中，JARM 令牌常因 alg 降级、iss/aud 校验疏漏或前端调试工具自身 DOM XSS 引发 Mix-Up 与令牌窃取风险。"
+}

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Takagi (Blancmange) 处处连续不可微曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.9rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Takagi (Blancmange) 处处连续不可微曲线交互工作室</h1>
+<div class="sub">T_w(x) = Σ_{n=0}^{N} w^n · s(2^n x)，其中 s(t) = min(t − ⌊t⌋, ⌈t⌉ − t)；经典 w = 1/2 时 ∫₀¹ T(x)dx = 1/2，最大值 2/3</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.5, 14, 0.3333)">经典 Takagi (w=0.5)</button>
+      <button onclick="setPreset(0.25, 12, 0.5)">光滑抛物线 (w=0.25)</button>
+      <button onclick="setPreset(0.7, 14, 0.3333)">粗糙分形 (w=0.7)</button>
+    </div>
+    <div>
+      <label>缩放权值 w <span id="vw">0.50</span></label>
+      <input id="sw" type="range" min="0.15" max="0.80" step="0.01" value="0.50">
+    </div>
+    <div>
+      <label>截断阶数 N <span id="vn">14</span></label>
+      <input id="sn" type="range" min="1" max="20" step="1" value="14">
+    </div>
+    <div>
+      <label>探针位置 x₀ <span id="vx">0.3333</span></label>
+      <input id="sx" type="range" min="0" max="1" step="0.0001" value="0.3333">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function triangleWave(t) {
+  const f = t - Math.floor(t);
+  return f <= 0.5 ? f : 1.0 - f;
+}
+
+function takagi(x, w = 0.5, N = 20) {
+  let sum = 0.0, wk = 1.0, p2 = 1.0;
+  for (let k = 0; k <= N; k++) {
+    sum += wk * triangleWave(p2 * x);
+    wk *= w;
+    p2 *= 2.0;
+  }
+  return sum;
+}
+
+// Exact integral of T_w(x) on [0, 1] = sum_{k=0}^N w^k * (1/4) = (1 - w^(N+1)) / (4*(1 - w))
+function exactIntegral(w, N) {
+  return (1.0 - Math.pow(w, N + 1)) / (4.0 * (1.0 - w));
+}
+
+function simpsonIntegral(w, N, M = 1024) {
+  const h = 1.0 / M;
+  let s = takagi(0, w, N) + takagi(1, w, N);
+  for (let i = 1; i < M; i++) {
+    s += (i % 2 === 0 ? 2 : 4) * takagi(i * h, w, N);
+  }
+  return s * h / 3.0;
+}
+
+function selfAffinityResidual(x, w, N) {
+  // T_{w,N}(x) = s(x) + w * T_{w,N-1}(2x mod 1)
+  if (N < 1) return 0;
+  const lhs = takagi(x, w, N);
+  const rhs = triangleWave(x) + w * takagi((2 * x) % 1, w, N - 1);
+  return Math.abs(lhs - rhs);
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sw = document.getElementById("sw"), sn = document.getElementById("sn"), sx = document.getElementById("sx");
+const vw = document.getElementById("vw"), vn = document.getElementById("vn"), vx = document.getElementById("vx"), met = document.getElementById("met");
+
+function setPreset(w, N, x) { sw.value = w; sn.value = N; sx.value = x; draw(); }
+
+function draw() {
+  const w = parseFloat(sw.value), N = parseInt(sn.value, 10), x0 = parseFloat(sx.value);
+  vw.textContent = w.toFixed(2); vn.textContent = String(N); vx.textContent = x0.toFixed(4);
+  const W = cv.width, H = cv.height, pad = 42;
+  ctx.clearRect(0, 0, W, H);
+
+  let yMax = 0.01;
+  const pts = [];
+  const S = 1024;
+  for (let i = 0; i <= S; i++) {
+    const x = i / S, y = takagi(x, w, N);
+    if (y > yMax) yMax = y;
+    pts.push([x, y]);
+  }
+  const scaleY = (H - 2 * pad) / (yMax * 1.15);
+  const toPx = (x, y) => [pad + x * (W - 2 * pad), H - pad - y * scaleY];
+
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, H - pad); ctx.lineTo(W - pad, H - pad); ctx.moveTo(pad, pad); ctx.lineTo(pad, H - pad); ctx.stroke();
+
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => {
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.stroke();
+
+  const y0 = takagi(x0, w, N);
+  const [ppx, ppy] = toPx(x0, y0);
+  ctx.fillStyle = "#f43f5e";
+  ctx.beginPath(); ctx.arc(ppx, ppy, 5, 0, Math.PI * 2); ctx.fill();
+
+  const iEx = exactIntegral(w, N), iNum = simpsonIntegral(w, N, 1024);
+  const saRes = selfAffinityResidual(x0, w, N);
+  const hausdorff = w >= 0.5 ? (2 + Math.log2(w)).toFixed(4) : "1.0000 (C¹/Lipschitz)";
+  met.textContent =
+    `T_w(x₀) = ${y0.toFixed(6)}
+` +
+    `样本最大值 = ${yMax.toFixed(6)} (w=0.5 理论 2/3=0.666667)
+` +
+    `解析积分 = ${iEx.toFixed(8)}
+` +
+    `Simpson 积分 = ${iNum.toFixed(8)} (误差 ${Math.abs(iEx - iNum).toExponential(2)})
+` +
+    `自仿射残差 |T(x)−s(x)−wT(2x)| = ${saRes.toExponential(2)}
+` +
+    `盒子维数估计 = ${hausdorff}`;
+}
+
+[sw, sn, sx].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>
