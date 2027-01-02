@@ -1,0 +1,36 @@
+{
+  "id": "box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+  "slug": "box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+  "batch_id": "20270102-g53c",
+  "slot": "P03",
+  "title": "2D Box Filter Speed vs Precision Lab: Naive 2D vs Separable vs Sliding Separable vs Integral Image (SAT)",
+  "category": "F",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": true,
+  "is_real_demand": false,
+  "summary": "Pure-Python scaling and floating-point drift study comparing Naive 2D, Separable 1D+1D, Sliding Separable, and Summed-Area Table (Integral Image) box filters against an exact math.fsum reference across unit uniform, high-offset (1e9+[0,1]), and cancellation-spike (+/-1e8) regimes (52x52, r=1..15).",
+  "key_finding": "At 52x52, r=15 on High Offset (1e9+[0,1]), Integral Image SAT achieves 2.16 ms (40.4x vs Naive 87.19 ms), but suffers catastrophic cancellation at small radii (r=1: 1.25e-4 abs error vs 3.58e-7 for Separable — 350x worse against exact math.fsum), exposing the classic SAT precision trap.",
+  "review_summary": "R1-R3 caught P0 naive float64 reference error, P0 invalid negative symlog ticks/collisions on benchmark.png, sliding cancellation drift, and radius==0 int return; V2 added exact math.fsum reference, max_rel_err, clean log error axis, and visually verified benchmark.png.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+  "references": [
+    {
+      "name": "Crow (1984) Summed-Area Tables for Texture Mapping",
+      "url": "https://doi.org/10.1145/800031.808600",
+      "gap": "Original SAT paper; does not quantify IEEE-754 float64 cancellation against math.fsum on high-offset/spike inputs."
+    },
+    {
+      "name": "OpenCV cv::boxFilter / cv::integral",
+      "url": "https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html",
+      "gap": "Library routines without side-by-side floating-point drift vs speedup trade-off instrumentation."
+    },
+    {
+      "name": "SciPy ndimage.uniform_filter",
+      "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.uniform_filter.html",
+      "gap": "Single separable implementation; lacks SAT vs sliding-sum cancellation comparison."
+    }
+  ],
+  "cve_evidence": []
+}
