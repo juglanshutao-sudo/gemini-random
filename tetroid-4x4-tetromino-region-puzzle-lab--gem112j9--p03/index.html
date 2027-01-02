@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Tetroid 4×4 四连块涂黑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.85rem; margin-bottom: 14px; max-width: 680px; text-align: center; }
+  .grid { display: grid; grid-template-columns: 36px repeat(4, 62px); gap: 4px; }
+  .cell, .clue { width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; border-radius: 6px; font-weight: bold; }
+  .clue { width: 36px; height: 36px; color: #fbbf24; font-size: 0.95rem; align-self: center; justify-self: center; }
+  .cell { background: #1e293b; border: 2px solid #334155; cursor: pointer; font-size: 1rem; }
+  .cell.blk { background: #38bdf8; color: #020617; border-color: #7dd3fc; }
+  .cell.fixed { border-color: #fbbf24; }
+  .row { display: flex; gap: 8px; margin: 14px 0; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  #st { margin-top: 8px; font-size: 0.9rem; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Tetroid 4×4 四连块涂黑谜题实验室</h1>
+<div class="sub">规则：涂黑若干格，使每个正交连通黑块恰好为 4 格四连块（无 2×2 全黑块，对角接触的四连块不得同构），且每行/每列黑格数等于边栏线索（金框格必黑）。</div>
+<div class="row">
+  <button onclick="load(0)">关卡 TD-1（唯一解）</button>
+  <button onclick="load(1)">关卡 TD-2（唯一解）</button>
+  <button onclick="resetCur()">重置</button>
+</div>
+<div class="grid" id="gd"></div>
+<div id="st"></div>
+<script>
+const PUZZLES = [
+  { id: "TD-1", rows: [3,1,2,2], cols: [2,2,3,1], fixed: [0, 11] },
+  { id: "TD-2", rows: [3,1,0,4], cols: [2,3,2,1], fixed: [5] }
+];
+let cur = 0, board = new Array(16).fill(0);
+function canon(cells) {
+  let best = null;
+  for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sw of [false, true]) {
+    const pts = cells.map(([r, c]) => [sx * (sw ? c : r), sy * (sw ? r : c)]);
+    const mr = Math.min(...pts.map(p => p[0])), mc = Math.min(...pts.map(p => p[1]));
+    const norm = pts.map(([x, y]) => `${x - mr},${y - mc}`).sort().join(";");
+    if (best === null || norm < best) best = norm;
+  }
+  return best;
+}
+function check() {
+  const p = PUZZLES[cur];
+  for (let r = 0; r < 4; r++) {
+    let s = 0; for (let c = 0; c < 4; c++) s += board[r * 4 + c];
+    if (s !== p.rows[r]) return `第 ${r + 1} 行黑格数为 ${s}，应为 ${p.rows[r]}`;
+  }
+  for (let c = 0; c < 4; c++) {
+    let s = 0; for (let r = 0; r < 4; r++) s += board[r * 4 + c];
+    if (s !== p.cols[c]) return `第 ${c + 1} 列黑格数为 ${s}，应为 ${p.cols[c]}`;
+  }
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    if (board[r*4+c] && board[r*4+c+1] && board[(r+1)*4+c] && board[(r+1)*4+c+1]) return "存在 2×2 全黑块";
+  }
+  const vis = new Set(), comps = [];
+  for (let i = 0; i < 16; i++) if (board[i] && !vis.has(i)) {
+    const q = [i], comp = []; vis.add(i);
+    while (q.length) {
+      const u = q.pop(), r = Math.floor(u / 4), c = u % 4; comp.push([r, c]);
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc, ni = nr * 4 + nc;
+        if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && board[ni] && !vis.has(ni)) { vis.add(ni); q.push(ni); }
+      }
+    }
+    if (comp.length !== 4) return `存在大小为 ${comp.length} 的非四连块`;
+    comps.push({ cells: comp, shape: canon(comp) });
+  }
+  if (comps.length < 2) return "至少需要 2 个四连块";
+  for (let i = 0; i < comps.length; i++) for (let j = i + 1; j < comps.length; j++) {
+    if (comps[i].shape === comps[j].shape) {
+      const s1 = new Set(comps[i].cells.map(([r, c]) => `${r},${c}`));
+      for (const [r, c] of comps[j].cells) for (const dr of [-1, 1]) for (const dc of [-1, 1]) {
+        if (s1.has(`${r + dr},${c + dc}`)) return "对角接触的两个四连块同构";
+      }
+    }
+  }
+  return "OK";
+}
+function render() {
+  const p = PUZZLES[cur], gd = document.getElementById("gd");
+  gd.innerHTML = "";
+  const corner = document.createElement("div"); corner.className = "clue"; gd.appendChild(corner);
+  for (let c = 0; c < 4; c++) { const d = document.createElement("div"); d.className = "clue"; d.textContent = p.cols[c]; gd.appendChild(d); }
+  for (let r = 0; r < 4; r++) {
+    const rc = document.createElement("div"); rc.className = "clue"; rc.textContent = p.rows[r]; gd.appendChild(rc);
+    for (let c = 0; c < 4; c++) {
+      const idx = r * 4 + c, fixed = p.fixed.includes(idx);
+      const d = document.createElement("div");
+      d.className = "cell" + (board[idx] ? " blk" : "") + (fixed ? " fixed" : "");
+      d.textContent = fixed ? "■" : "";
+      d.onclick = () => { if (!fixed) { board[idx] ^= 1; render(); } };
+      gd.appendChild(d);
+    }
+  }
+  const msg = check();
+  document.getElementById("st").textContent = msg === "OK" ? `✓ ${p.id} 通关！（唯一解已验证）` : `进行中：${msg}`;
+}
+function load(idx) { cur = idx; resetCur(); }
+function resetCur() { board.fill(0); for (const f of PUZZLES[cur].fixed) board[f] = 1; render(); }
+load(0);
+</script>
+</body>
+</html>

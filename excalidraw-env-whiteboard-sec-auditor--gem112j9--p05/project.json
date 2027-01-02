@@ -1,0 +1,51 @@
+{
+  "slot": "P05",
+  "project_id": "excalidraw-env-whiteboard-sec-auditor--gem112j9--p05",
+  "batch_id": "20270102-gem-112j9",
+  "tag": "gem112j9",
+  "name": "Excalidraw 自托管白板 (.env) 离线安全配置审计器 CLI",
+  "category": "C",
+  "category_name": "离线安全审计与配置调试工具",
+  "summary": "零依赖纯 Python 离线审计工具，针对自托管 Excalidraw 与 excalidraw-room 的 .env 配置文件执行 8 项安全规则核查（CORS_ORIGIN 通配符、非回环明文 ws:///http:// 传输、前端 VITE_APP_FIREBASE_CONFIG 私钥泄露与明文 databaseURL、遥测开关、NODE_ENV 与 DEBUG 日志泄露），输出结构化 JSON 评分与修复建议。",
+  "purpose": "零依赖纯 Python 离线审计工具，针对自托管 Excalidraw 与 excalidraw-room 的 .env 配置文件执行 8 项安全规则核查（CORS_ORIGIN 通配符、非回环明文 ws:///http:// 传输、前端 VITE_APP_FIREBASE_CONFIG 私钥泄露与明文 databaseURL、遥测开关、NODE_ENV 与 DEBUG 日志泄露），输出结构化 JSON 评分与修复建议。",
+  "entry": "audit_excalidraw.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Excalidraw GitHub Repository — Self-Hosting & Environment Variables",
+      "url": "https://github.com/excalidraw/excalidraw"
+    },
+    {
+      "title": "Excalidraw Room Collaboration Server Documentation",
+      "url": "https://github.com/excalidraw/excalidraw-room"
+    },
+    {
+      "title": "OWASP HTML5 & Client-Side Secret Exposure Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "1 名独立评审（B）给出 PASS_WITH_FIXES：指出 parse_dotenv 未正确剥离引号后行尾注释与双反斜杠转义、export 制表符未兼容、databaseURL 协议判断区分大小写、非 dict JSON 未告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "重写引号感知 _extract_quoted_value() 与 export\\s+ 解析、databaseURL 大小写无关匹配、为非 dict JSON 补充 EXC-005 告警，并新增回归断言复跑 --self-test 全通过（insecure=0, hardened=100）。"
+    }
+  ],
+  "demand_evidence": "Excalidraw 为 GitHub 85k+ Stars 的开源协作白板项目，企业内网与自托管部署（excalidraw + excalidraw-room）中频繁出现 CORS_ORIGIN=*、明文 ws:// 协作房间传输、将 Firebase Service Account private_key 误填入前端 VITE_ 环境变量导致打包泄露等真实安全误配。"
+}

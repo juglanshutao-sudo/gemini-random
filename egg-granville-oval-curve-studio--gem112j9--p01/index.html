@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Granville's Egg Curve 格兰维尔蛋形四次曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Granville's Egg Curve 格兰维尔蛋形四次曲线工作室</h1>
+<div class="sub">隐式四次方程：x²y² = (x − a)(b − x)（0 &lt; a &lt; b），精确闭合面积 A = π(√b − √a)²</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.4, 2.5)">经典蛋形 (0.4, 2.5)</button>
+      <button onclick="setPreset(0.25, 3.0)">尖端修长 (0.25, 3.0)</button>
+      <button onclick="setPreset(1.0, 3.2)">圆润卵形 (1.0, 3.2)</button>
+    </div>
+    <div>
+      <label>左端点 a <span id="va">0.40</span></label>
+      <input id="sa" type="range" min="0.2" max="1.5" step="0.05" value="0.4">
+    </div>
+    <div>
+      <label>右端点 b <span id="vb">2.50</span></label>
+      <input id="sb" type="range" min="1.8" max="4.0" step="0.05" value="2.5">
+    </div>
+    <div>
+      <label>探针比例 t ∈ (0,1) <span id="vt">0.35</span></label>
+      <input id="st" type="range" min="0.05" max="0.95" step="0.01" value="0.35">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function implicitF(x, y, a, b) {
+  return x * x * y * y - (x - a) * (b - x);
+}
+function eggY(x, a, b) {
+  const prod = (x - a) * (b - x);
+  if (prod < 0 || x <= 0) return 0;
+  return Math.sqrt(prod) / x;
+}
+function exactArea(a, b) {
+  const d = Math.sqrt(b) - Math.sqrt(a);
+  return Math.PI * d * d;
+}
+// Trig substitution x = a + (b-a)*sin^2(phi), dx = 2*(b-a)*sin(phi)*cos(phi)*dphi eliminates endpoint square-root singularity
+function simpsonArea(a, b, n = 400) {
+  const h = (Math.PI / 2) / n;
+  const f = (phi) => {
+    const s = Math.sin(phi), c = Math.cos(phi);
+    const x = a + (b - a) * s * s;
+    return 2 * (b - a) * (b - a) * s * s * c * c / x;
+  };
+  let sum = f(0) + f(Math.PI / 2);
+  for (let i = 1; i < n; i++) sum += (i % 2 === 0 ? 2 : 4) * f(i * h);
+  return 2 * sum * h / 3;
+}
+function implicitCurvature(x, y, a, b) {
+  // Exact analytical gradient & Hessian of F(x,y) = x^2 y^2 + x^2 - (a+b)x + ab
+  const fx = 2 * x * y * y + 2 * x - (a + b);
+  const fy = 2 * x * x * y;
+  const fxx = 2 * y * y + 2;
+  const fyy = 2 * x * x;
+  const fxy = 4 * x * y;
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-14) return 0;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+function maxWidthPoint(a, b) {
+  // Maximize y^2 = (x-a)(b-x)/x^2 => d/dx = ((a+b)x - 2ab)/x^3 = 0 => x* = 2ab/(a+b) (harmonic mean!)
+  const xm = (2 * a * b) / (a + b);
+  return { x: xm, y: eggY(xm, a, b) };
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, b) { sa.value = a; sb.value = b; draw(); }
+function draw() {
+  let a = parseFloat(sa.value), b = parseFloat(sb.value);
+  if (b <= a + 0.1) { b = +(a + 0.1).toFixed(2); sb.value = b; }
+  const t = parseFloat(st.value);
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vt.textContent = t.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 120, ox = 70, oy = H / 2;
+  const toPx = (x, y) => [ox + x * scale, oy - y * scale];
+
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const N = 400;
+  for (let i = 0; i <= N; i++) {
+    const phi = (Math.PI * i) / N;
+    const x = a + (b - a) * Math.pow(Math.sin(phi / 2), 2);
+    const y = eggY(x, a, b);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  for (let i = N; i >= 0; i--) {
+    const phi = (Math.PI * i) / N;
+    const x = a + (b - a) * Math.pow(Math.sin(phi / 2), 2);
+    const y = -eggY(x, a, b);
+    const [px, py] = toPx(x, y);
+    ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  const mw = maxWidthPoint(a, b);
+  const [mx, my] = toPx(mw.x, mw.y);
+  ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  const x0 = a + (b - a) * t;
+  const y0 = eggY(x0, a, b);
+  const [px, py] = toPx(x0, y0);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aEx = exactArea(a, b), aNum = simpsonArea(a, b);
+  const relErr = Math.abs(aEx - aNum) / aEx;
+  const kap = implicitCurvature(x0, y0, a, b);
+  const res = Math.abs(implicitF(x0, y0, a, b));
+  met.textContent =
+    `左/右端点: a=${a.toFixed(2)}, b=${b.toFixed(2)}\n` +
+    `最宽处(调和均值): x*=${mw.x.toFixed(4)}, y*=${mw.y.toFixed(4)}\n` +
+    `精确面积 π(√b-√a)²: ${aEx.toFixed(6)}\n` +
+    `Simpson 数值面积:   ${aNum.toFixed(6)}\n` +
+    `面积相对误差:       ${relErr.toExponential(2)}\n` +
+    `探针 (${x0.toFixed(3)}, ${y0.toFixed(3)}):\n` +
+    `  隐式残差 |F|: ${res.toExponential(2)}\n` +
+    `  解析曲率 κ:   ${kap.toFixed(4)}`;
+}
+sa.addEventListener('input', draw); sb.addEventListener('input', draw); st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>
