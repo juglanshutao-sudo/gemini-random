@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Heyabon 4×4 房间阴影连通逻辑谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 560px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); grid-template-rows: repeat(4, 72px); background: #020617; border: 3px solid #e2e8f0; }
+  .cell { display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.15rem; cursor: pointer; user-select: none; position: relative; box-sizing: border-box; background: #1e293b; color: #f8fafc; }
+  .cell.black { background: #0f172a; color: #fbbf24; }
+  .clue { position: absolute; top: 4px; left: 6px; font-size: 0.78rem; color: #38bdf8; }
+  .status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.88rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Heyabon 4×4 房间阴影连通逻辑谜题实验室</h1>
+<div class="sub">规则：① 房间左上角数字为该房间黑格数；② 黑格正交不相邻；③ 白格单连通；④ 任意水平/竖直连续白格不得跨越 ≥2 道房间边界（所有关卡经 2¹⁶ 穷举唯一解）。</div>
+<div class="row">
+  <button onclick="loadPuzzle('HB-1')">关卡 HB-1</button>
+  <button onclick="loadPuzzle('HB-2')">关卡 HB-2</button>
+  <button class="sec" onclick="resetBoard()">重置</button>
+  <button class="sec" onclick="showSolution()">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" class="status"></div>
+<script>
+const PUZZLES = {
+  "HB-1": { rooms: [0,0,1,1, 0,2,2,1, 3,2,4,4, 3,3,4,4], clues: {0:0, 1:1, 2:1, 3:1, 4:2}, sol: [3,5,10,12,15] },
+  "HB-2": { rooms: [0,0,0,1, 2,0,1,1, 2,3,3,4, 2,3,4,4], clues: {0:0, 1:1, 2:2, 3:1, 4:1}, sol: [3,4,10,12,15] }
+};
+let curId = "HB-1", board = new Array(16).fill(0);
+
+function checkBoard(b, pz) {
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const i = r * 4 + c;
+    if (b[i]) {
+      if (c + 1 < 4 && b[i + 1]) return "存在相邻黑格";
+      if (r + 1 < 4 && b[i + 4]) return "存在相邻黑格";
+    }
+  }
+  const cnt = {};
+  for (let i = 0; i < 16; i++) cnt[pz.rooms[i]] = (cnt[pz.rooms[i]] || 0) + b[i];
+  for (const [rm, req] of Object.entries(pz.clues)) {
+    if ((cnt[rm] || 0) !== req) return `房间 ${rm} 需 ${req} 个黑格（当前 ${cnt[rm] || 0}）`;
+  }
+  const whites = [];
+  for (let i = 0; i < 16; i++) if (!b[i]) whites.push(i);
+  if (!whites.length) return "白格不能为空";
+  const seen = new Set([whites[0]]), q = [whites[0]];
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u / 4), c = u % 4;
+    for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+        const v = nr * 4 + nc;
+        if (!b[v] && !seen.has(v)) { seen.add(v); q.push(v); }
+      }
+    }
+  }
+  if (seen.size !== whites.length) return "白格未单连通";
+  for (let r = 0; r < 4; r++) {
+    let seq = [];
+    for (let c = 0; c < 4; c++) {
+      const i = r * 4 + c;
+      if (b[i]) seq = [];
+      else {
+        if (!seq.length || seq[seq.length - 1] !== pz.rooms[i]) seq.push(pz.rooms[i]);
+        if (seq.length >= 3) return `第 ${r + 1} 行连续白格跨越了 2 道以上房间边界`;
+      }
+    }
+  }
+  for (let c = 0; c < 4; c++) {
+    let seq = [];
+    for (let r = 0; r < 4; r++) {
+      const i = r * 4 + c;
+      if (b[i]) seq = [];
+      else {
+        if (!seq.length || seq[seq.length - 1] !== pz.rooms[i]) seq.push(pz.rooms[i]);
+        if (seq.length >= 3) return `第 ${c + 1} 列连续白格跨越了 2 道以上房间边界`;
+      }
+    }
+  }
+  return "OK";
+}
+
+function loadPuzzle(id) { curId = id; board = new Array(16).fill(0); render(); }
+function resetBoard() { board = new Array(16).fill(0); render(); }
+function showSolution() {
+  board = new Array(16).fill(0);
+  for (const idx of PUZZLES[curId].sol) board[idx] = 1;
+  render();
+}
+
+function render() {
+  const pz = PUZZLES[curId], g = document.getElementById("grid");
+  g.innerHTML = "";
+  const firstCell = {};
+  for (let i = 0; i < 16; i++) if (!(pz.rooms[i] in firstCell)) firstCell[pz.rooms[i]] = i;
+  for (let i = 0; i < 16; i++) {
+    const r = Math.floor(i / 4), c = i % 4, d = document.createElement("div");
+    d.className = "cell" + (board[i] ? " black" : "");
+    d.style.borderTop = (r > 0 && pz.rooms[i - 4] !== pz.rooms[i]) ? "3px solid #f8fafc" : "1px solid #334155";
+    d.style.borderLeft = (c > 0 && pz.rooms[i - 1] !== pz.rooms[i]) ? "3px solid #f8fafc" : "1px solid #334155";
+    if (firstCell[pz.rooms[i]] === i) {
+      const sp = document.createElement("span");
+      sp.className = "clue";
+      sp.textContent = pz.clues[pz.rooms[i]];
+      d.appendChild(sp);
+    }
+    if (board[i]) d.appendChild(document.createTextNode("■"));
+    d.onclick = () => { board[i] ^= 1; render(); };
+    g.appendChild(d);
+  }
+  const msg = checkBoard(board, pz);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${curId} 解题成功（唯一解）！` : `进行中：${msg}`;
+}
+loadPuzzle("HB-1");
+</script>
+</body>
+</html>

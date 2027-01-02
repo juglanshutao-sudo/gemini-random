@@ -1,0 +1,50 @@
+{
+  "slot": "P12",
+  "project_id": "blocked-bloom-vs-standard-bloom-xor-cuckoo-filter-lab--gem106d3--p12",
+  "batch_id": "20270102-gem-106d3",
+  "tag": "gem106d3",
+  "name": "Blocked Bloom vs Standard Bloom / Cuckoo-4 / Static XOR 过滤器缓存局部性与误判率 12 种子探索实验",
+  "category": "D",
+  "category_name": "探索研发与对照实验",
+  "summary": "12 种子（N=3,600 键、4,096 负查询，8/10/12 bits/key 内存预算）对照实验：在 10 bits/key 下，512-bit 块对齐 Blocked Bloom 严格将负查询内存访问锁定在 1.00 缓存行，较 Standard Bloom（1.98 行）降低 49.41%（配对 t=149.65, df=11）；同时误判率比为 1.469×（1.14% vs 0.78%，低于 1.6× 阈值；Cuckoo 1.37%、Static XOR 0.38% 但需 3.00 缓存行）。官方结论：成立。",
+  "purpose": "12 种子（N=3,600 键、4,096 负查询，8/10/12 bits/key 内存预算）对照实验：在 10 bits/key 下，512-bit 块对齐 Blocked Bloom 严格将负查询内存访问锁定在 1.00 缓存行，较 Standard Bloom（1.98 行）降低 49.41%（配对 t=149.65, df=11）；同时误判率比为 1.469×（1.14% vs 0.78%，低于 1.6× 阈值；Cuckoo 1.37%、Static XOR 0.38% 但需 3.00 缓存行）。官方结论：成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Putze, F., Sanders, P. & Singler, J. (2009) — Cache-, Hash-, and Space-Efficient Bloom Filters (ACM JEA)",
+      "url": "https://dl.acm.org/doi/10.1145/1498698.1594230"
+    },
+    {
+      "title": "Fan, B. et al. (2014) — Cuckoo Filter: Practically Better Than Bloom (CoNEXT)",
+      "url": "https://www.cs.cmu.edu/~dga/papers/cuckoo-conext2014.pdf"
+    },
+    {
+      "title": "Graf, T. M. & Lemire, D. (2020) — Xor Filters: Faster and Smaller Than Bloom and Cuckoo Filters (ACM JEA)",
+      "url": "https://arxiv.org/abs/1912.08258"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,680 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审（A/B/C）指出：零假阴性（0% FN）验证应覆盖全部插入键而非抽样，且需在 `results.json` 中显式记录各过滤器的真实 `actual_bits_per_key` 以便公平对比。"
+    },
+    {
+      "stage": "V3",
+      "summary": "升级为全量 `for k in keys:` 0% FN 断言并记录各算法真实 `actual_bits_per_key`，重跑 12 种子实验并复核帕累托前沿图（无重叠）。"
+    }
+  ]
+}
