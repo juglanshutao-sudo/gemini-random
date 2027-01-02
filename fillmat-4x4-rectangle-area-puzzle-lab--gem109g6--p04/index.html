@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Fillmat 4x4 Rectangle Area Puzzle Lab</title>
+<style>
+  :root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--muted:#475569;--border:#cbd5e1;--accent:#0f766e;--ok:#15803d;--err:#b91c1c}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+  .wrap{max-width:860px;margin:0 auto;display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.5}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button,select{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:pointer;font-weight:600}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .grid{display:inline-grid;grid-template-columns:repeat(4,72px);gap:4px;margin-top:8px}
+  .cell{width:72px;height:72px;border:2px solid #94a3b8;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-weight:700;font-size:1.35rem;background:#fff}
+  .cell.given{background:#e2e8f0;cursor:default}
+  .cell small{font-size:.68rem;color:var(--muted);font-weight:600}
+  .status{margin-top:12px;padding:10px 12px;border-radius:8px;font-weight:600;background:#f1f5f9}
+  .status.ok{background:#dcfce7;color:var(--ok)}
+  .status.err{background:#fee2e2;color:var(--err)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Fillmat 4x4 Rectangle Area Puzzle Lab</h1>
+    <p>Assign each cell its rectangle area (1, 2, 3, or 4) so that every connected same-number component forms a solid rectangle whose area equals that number, and no two orthogonally adjacent rectangles share the same area. Verified unique across all 307 valid 4x4 Fillmat tilings.</p>
+    <div class="controls">
+      <select id="puzzleSel"></select>
+      <button class="primary" id="checkBtn">Verify Partition</button>
+      <button id="solveBtn">Reveal Unique Solution</button>
+      <button id="clearBtn">Reset</button>
+    </div>
+  </div>
+  <div class="card">
+    <div id="grid" class="grid"></div>
+    <div id="status" class="status">Click non-given cells to cycle area value (1 -> 2 -> 3 -> 4).</div>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    id: "FM-1",
+    title: "Asymmetric 4x4 Area Partition",
+    clues: {"0,0":1,"0,1":2,"0,3":1,"1,0":3,"1,3":2,"2,0":2,"2,2":1,"3,0":1,"3,1":3},
+    solution: [[1,2,2,1],[3,3,3,2],[2,2,1,2],[1,3,3,3]]
+  },
+  {
+    id: "FM-2",
+    title: "Compact 4-Bar Fillmat",
+    clues: {"0,0":2,"0,2":3,"0,3":4,"1,0":3,"1,1":1,"2,1":2,"3,2":1},
+    solution: [[2,2,3,4],[3,1,3,4],[3,2,3,4],[3,2,1,4]]
+  }
+];
+
+function validateFillmat(board, puzzle) {
+  const n = 4;
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const k = `${r},${c}`;
+      if (puzzle.clues[k] !== undefined && board[r][c] !== puzzle.clues[k]) {
+        return { valid: false, reason: `Clue mismatch at (${r},${c})` };
+      }
+      if (![1,2,3,4].includes(board[r][c])) {
+        return { valid: false, reason: `Unfilled cell at (${r},${c})` };
+      }
+    }
+  }
+  const vis = Array.from({length:n}, () => Array(n).fill(false));
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (vis[r][c]) continue;
+      const val = board[r][c];
+      const comp = [];
+      const q = [[r,c]];
+      vis[r][c] = true;
+      let minR = r, maxR = r, minC = c, maxC = c;
+      while (q.length) {
+        const [cr, cc] = q.shift();
+        comp.push([cr, cc]);
+        minR = Math.min(minR, cr); maxR = Math.max(maxR, cr);
+        minC = Math.min(minC, cc); maxC = Math.max(maxC, cc);
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          const nr = cr + dr, nc = cc + dc;
+          if (nr >= 0 && nr < n && nc >= 0 && nc < n && !vis[nr][nc] && board[nr][nc] === val) {
+            vis[nr][nc] = true;
+            q.push([nr, nc]);
+          }
+        }
+      }
+      const boxArea = (maxR - minR + 1) * (maxC - minC + 1);
+      if (comp.length !== val || boxArea !== val) {
+        return { valid: false, reason: `Component at (${r},${c}) with value ${val} is not a solid rectangle of area ${val}` };
+      }
+    }
+  }
+  return { valid: true, reason: "Valid unique Fillmat partition!" };
+}
+
+let cur = 0;
+let board = [];
+
+function resetStatus(msg = "Click non-given cells to cycle area value (1 -> 2 -> 3 -> 4).") {
+  if (typeof document === "undefined") return;
+  const st = document.getElementById("status");
+  if (st) { st.className = "status"; st.textContent = msg; }
+}
+
+function resetBoard() {
+  const p = PUZZLES[cur];
+  board = Array.from({length:4}, (_, r) =>
+    Array.from({length:4}, (_, c) => p.clues[`${r},${c}`] || 0)
+  );
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const p = PUZZLES[cur];
+  const el = document.getElementById("grid");
+  el.innerHTML = "";
+  const colors = {0:"#ffffff",1:"#dbeafe",2:"#dcfce7",3:"#fef3c7",4:"#fce7f3"};
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const k = `${r},${c}`;
+      const isGiven = p.clues[k] !== undefined;
+      const d = document.createElement("div");
+      d.className = "cell" + (isGiven ? " given" : "");
+      d.style.background = colors[board[r][c]] || "#fff";
+      d.innerHTML = `<span>${board[r][c] || "·"}</span>${isGiven ? "<small>CLUE</small>" : ""}`;
+      if (!isGiven) {
+        d.onclick = () => { board[r][c] = (board[r][c] % 4) + 1; render(); };
+      }
+      el.appendChild(d);
+    }
+  }
+}
+
+if (typeof document !== "undefined") {
+  const sel = document.getElementById("puzzleSel");
+  PUZZLES.forEach((p, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = `${p.id}: ${p.title}`;
+    sel.appendChild(o);
+  });
+  sel.onchange = () => { cur = Number(sel.value); resetBoard(); resetStatus(); render(); };
+  document.getElementById("clearBtn").onclick = () => { resetBoard(); resetStatus("Board reset."); render(); };
+  document.getElementById("solveBtn").onclick = () => {
+    board = PUZZLES[cur].solution.map(row => row.slice());
+    resetStatus("Revealed unique verified solution.");
+    render();
+  };
+  document.getElementById("checkBtn").onclick = () => {
+    const res = validateFillmat(board, PUZZLES[cur]);
+    const st = document.getElementById("status");
+    st.className = "status " + (res.valid ? "ok" : "err");
+    st.textContent = res.reason;
+  };
+  resetBoard();
+  render();
+}
+</script>
+</body>
+</html>

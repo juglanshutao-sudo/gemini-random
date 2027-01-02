@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Stirrup Curve 马镫五次代数曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Stirrup Curve 马镫五次代数曲线交互工作室</h1>
+<div class="sub">无量纲五次方程：(X² − 1)² = Y²(Y − 1)(Y − 2)(Y + 5)，其中 X = x/a, Y = y/a（含二重点 (±a, 0)）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 0.55)">经典 a=1.0 (内环)</button>
+      <button onclick="setPreset(1.2, -1.5)">缩放 a=1.2 (下腹)</button>
+      <button onclick="setPreset(0.8, 2.15)">紧凑 a=0.8 (上翼)</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针纵坐标 Y = y/a <span id="vy">0.55</span></label>
+      <input id="sy" type="range" min="-4.95" max="2.60" step="0.05" value="0.55">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Dimensionless Stirrup quintic: F(x, y; a) = ((x/a)^2 - 1)^2 - (y/a)^2 * (y/a - 1) * (y/a - 2) * (y/a + 5)
+function implicitF(x, y, a) {
+  const X = x / a, Y = y / a;
+  const lhs = (X * X - 1) * (X * X - 1);
+  const rhs = Y * Y * (Y - 1) * (Y - 2) * (Y + 5);
+  return lhs - rhs;
+}
+
+function stirrupXBranches(y, a) {
+  const Y = y / a;
+  const g = Y * Y * (Y - 1) * (Y - 2) * (Y + 5);
+  if (g < -1e-12) return [];
+  const sg = Math.sqrt(Math.max(0, g));
+  const out = [];
+  const u1 = 1 + sg;
+  const u2 = 1 - sg;
+  if (u1 >= 0) out.push(a * Math.sqrt(u1));
+  if (u2 >= 0 && Math.abs(u2 - u1) > 1e-11) out.push(a * Math.sqrt(u2));
+  return out.sort((m, n) => m - n);
+}
+
+// Implicit curvature via central finite differences (h = 1e-5); returns null at singular double points
+function implicitCurvature(x, y, a) {
+  const h = 1e-5;
+  const f0 = implicitF(x, y, a);
+  const fx = (implicitF(x + h, y, a) - implicitF(x - h, y, a)) / (2 * h);
+  const fy = (implicitF(x, y + h, a) - implicitF(x, y - h, a)) / (2 * h);
+  const fxx = (implicitF(x + h, y, a) - 2 * f0 + implicitF(x - h, y, a)) / (h * h);
+  const fyy = (implicitF(x, y + h, a) - 2 * f0 + implicitF(x, y - h, a)) / (h * h);
+  const fxy = (implicitF(x + h, y + h, a) - implicitF(x + h, y - h, a) - implicitF(x - h, y + h, a) + implicitF(x - h, y - h, a)) / (4 * h * h);
+  const g2 = fx * fx + fy * fy;
+  if (g2 < 1e-10) return null;
+  return Math.abs(fx * fx * fyy - 2 * fx * fy * fxy + fy * fy * fxx) / Math.pow(g2, 1.5);
+}
+
+function maxResidualSweep(a) {
+  let maxR = 0, count = 0;
+  for (let i = -500; i <= 260; i += 2) {
+    const y = (i / 100) * a;
+    for (const x of stirrupXBranches(y, a)) {
+      maxR = Math.max(maxR, Math.abs(implicitF(x, y, a)));
+      count++;
+    }
+  }
+  return { maxR, count };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), sy = document.getElementById("sy");
+const va = document.getElementById("va"), vy = document.getElementById("vy"), met = document.getElementById("met");
+
+function setPreset(a, yr) { sa.value = a; sy.value = yr; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), Y0 = parseFloat(sy.value), y0 = Y0 * a;
+  va.textContent = a.toFixed(2); vy.textContent = Y0.toFixed(2);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  // Dynamic viewport scaling to fit full curve across a <= 1.6
+  const scale = Math.min(58, (H * 0.90) / (8.0 * a));
+  const cx = W * 0.5, cy = H * 0.36;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -8; g <= 8; g++) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.fillStyle = "#38bdf8";
+  const N = 2200;
+  for (let i = 0; i <= N; i++) {
+    const y = (-5.0 + 7.7 * i / N) * a;
+    for (const x of stirrupXBranches(y, a)) {
+      const [px1, py1] = toPx(x, y), [px2, py2] = toPx(-x, y);
+      ctx.fillRect(px1 - 1, py1 - 1, 2.2, 2.2);
+      ctx.fillRect(px2 - 1, py2 - 1, 2.2, 2.2);
+    }
+  }
+  // Mark exact singular double points (+a, 0) and (-a, 0)
+  ctx.fillStyle = "#fbbf24";
+  for (const sx of [a, -a]) {
+    const [dpx, dpy] = toPx(sx, 0);
+    ctx.beginPath(); ctx.arc(dpx, dpy, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const xs = stirrupXBranches(y0, a);
+  let pInfo = "禁区 (1 < Y < 2 无实支)";
+  if (xs.length > 0) {
+    const xTop = xs[xs.length - 1];
+    const [px, py] = toPx(xTop, y0);
+    ctx.fillStyle = "#f43f5e";
+    ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+    const kappa = implicitCurvature(xTop, y0, a);
+    const kappaStr = kappa === null ? "奇点 (二重点)" : kappa.toFixed(4);
+    pInfo = `x = ±${xTop.toFixed(4)} (${xs.length} 正支)
+|F(x₀,y₀)| = ${Math.abs(implicitF(xTop, y0, a)).toExponential(2)}
+隐式曲率 κ = ${kappaStr}`;
+  }
+  const sw = maxResidualSweep(a);
+  met.textContent = `尺度参数 a = ${a.toFixed(2)}
+探针 y₀ = ${y0.toFixed(3)} (Y=${Y0.toFixed(2)})
+${pInfo}
+全曲线扫描点数: ${sw.count}
+最大隐式残差: ${sw.maxR.toExponential(2)}`;
+}
+sa.addEventListener("input", draw); sy.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

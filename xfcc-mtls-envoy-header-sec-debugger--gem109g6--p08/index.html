@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Envoy X-Forwarded-Client-Cert (XFCC) mTLS Security Debugger</title>
+<style>
+  :root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--muted:#475569;--border:#cbd5e1;--accent:#2563eb;--crit:#b91c1c;--warn:#b45309;--ok:#15803d}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+  .wrap{max-width:960px;margin:0 auto;display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
+  h1{margin:0 0 6px;font-size:1.3rem}
+  p{margin:0;color:var(--muted);font-size:.9rem}
+  textarea{width:100%;min-height:96px;font-family:ui-monospace,monospace;font-size:.86rem;padding:10px;border:1px solid var(--border);border-radius:8px;box-sizing:border-box;margin-top:10px}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:pointer;font-weight:600}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  table{width:100%;border-collapse:collapse;margin-top:10px;font-size:.88rem}
+  th,td{border:1px solid var(--border);padding:8px;text-align:left;word-break:break-all}
+  th{background:#f1f5f9}
+  .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.75rem;font-weight:700}
+  .HIGH,.CRITICAL{background:#fee2e2;color:var(--crit)}
+  .MEDIUM{background:#fef3c7;color:var(--warn)}
+  .OK{background:#dcfce7;color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Envoy X-Forwarded-Client-Cert (XFCC) mTLS Security Debugger</h1>
+    <p>Offline parser and security linter for Envoy Proxy <code>X-Forwarded-Client-Cert</code> headers. Parses quoted values with escaped characters, validates SHA-256 hashes and SPIFFE URIs, and flags proxy-chain spoofing risks.</p>
+    <textarea id="inp"></textarea>
+    <div class="btns">
+      <button class="primary" id="runBtn">Analyze XFCC Header</button>
+      <button id="pSafe">Preset: Valid SPIFFE mTLS</button>
+      <button id="pSpoof">Preset: Multi-Hop Spoofing Risk</button>
+      <button id="pBad">Preset: Weak Hash + Non-SPIFFE URI</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1.05rem">Security Findings</h2>
+    <div id="findings"></div>
+  </div>
+  <div class="card">
+    <h2 style="margin:0 0 8px;font-size:1.05rem">Parsed XFCC Elements</h2>
+    <div id="parsed"></div>
+  </div>
+</div>
+<script>
+const KNOWN_KEYS = new Set(["By", "Hash", "Cert", "Chain", "Subject", "URI", "DNS"]);
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function splitRespectingQuotes(str, delim) {
+  const parts = [];
+  let cur = "", inQ = false, esc = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (esc) { cur += ch; esc = false; continue; }
+    if (ch === "\\" && inQ) { cur += ch; esc = true; continue; }
+    if (ch === '"') { inQ = !inQ; cur += ch; continue; }
+    if (ch === delim && !inQ) { parts.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  parts.push(cur);
+  return { parts, unclosedQuote: inQ };
+}
+
+function unquote(v) {
+  const t = v.trim();
+  if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+    return t.slice(1, -1).replace(/\\(.)/g, "$1");
+  }
+  return t;
+}
+
+function parseXfcc(header) {
+  const trimmed = (header || "").trim();
+  if (!trimmed) return { elements: [], errors: ["Empty XFCC header"] };
+  const splitEl = splitRespectingQuotes(trimmed, ",");
+  const errors = [];
+  if (splitEl.unclosedQuote) errors.push("Unclosed double quote detected in XFCC header.");
+  const elements = splitEl.parts.map((rawEl, idx) => {
+    const kvSplit = splitRespectingQuotes(rawEl.trim(), ";");
+    if (kvSplit.unclosedQuote && !splitEl.unclosedQuote) {
+      errors.push(`Element #${idx + 1}: unclosed double quote detected.`);
+    }
+    const fields = [];
+    for (const pair of kvSplit.parts) {
+      const p = pair.trim();
+      if (!p) continue;
+      const eq = p.indexOf("=");
+      if (eq === -1) {
+        errors.push(`Element #${idx + 1}: malformed token '${p}' without '='.`);
+        continue;
+      }
+      const key = p.slice(0, eq).trim();
+      const rawVal = p.slice(eq + 1).trim();
+      const quoted = rawVal.length >= 2 && rawVal.startsWith('"') && rawVal.endsWith('"');
+      fields.push({ key, value: unquote(rawVal), quoted });
+    }
+    return { index: idx + 1, fields };
+  });
+  return { elements, errors };
+}
+
+function auditXfcc(header) {
+  const { elements, errors } = parseXfcc(header);
+  const findings = [];
+  for (const e of errors) findings.push({ rule_id: "XFCC-001", severity: "HIGH", message: e });
+  if (elements.length > 1) {
+    findings.push({
+      rule_id: "XFCC-002", severity: "HIGH",
+      message: `Header contains ${elements.length} comma-separated XFCC elements. If edge Envoy uses APPEND_FORWARD instead of SANITIZE_SET, an attacker can inject a spoofed leading element.`
+    });
+  }
+  for (const el of elements) {
+    const map = {};
+    for (const f of el.fields) {
+      if (!KNOWN_KEYS.has(f.key)) {
+        findings.push({ rule_id: "XFCC-003", severity: "MEDIUM", message: `Element #${el.index}: unknown XFCC key '${f.key}'.` });
+      }
+      (map[f.key] = map[f.key] || []).push(f);
+    }
+    if (!map.Hash || !map.Hash.length) {
+      findings.push({ rule_id: "XFCC-004", severity: "MEDIUM", message: `Element #${el.index}: missing Hash (SHA-256 leaf cert digest).` });
+    } else {
+      for (const h of map.Hash) {
+        if (!/^[0-9a-fA-F]{64}$/.test(h.value)) {
+          findings.push({ rule_id: "XFCC-005", severity: "HIGH", message: `Element #${el.index}: Hash '${h.value}' is not a valid 64-hex SHA-256 digest.` });
+        }
+      }
+    }
+    if (map.URI) {
+      for (const u of map.URI) {
+        if (!u.value.startsWith("spiffe://")) {
+          findings.push({ rule_id: "XFCC-006", severity: "MEDIUM", message: `Element #${el.index}: URI '${u.value}' is not a SPIFFE identity (spiffe://...).` });
+        }
+      }
+    }
+    if (map.Subject) {
+      for (const s of map.Subject) {
+        if (!s.quoted && (s.value.includes(",") || s.value.includes(";"))) {
+          findings.push({ rule_id: "XFCC-007", severity: "HIGH", message: `Element #${el.index}: Subject with commas/semicolons must be double-quoted.` });
+        }
+      }
+    }
+  }
+  return { elements, findings, passed: findings.length === 0 };
+}
+
+const PRESETS = {
+  safe: 'By=spiffe://cluster.local/ns/prod/sa/frontend;Hash=468ed33be74eee6556d90c0149c1309e9ba61d6425303443c0748a02dd8de688;Subject="/C=US/O=Mesh/CN=payments";URI=spiffe://cluster.local/ns/prod/sa/payments',
+  spoof: 'By=spiffe://attacker.evil/sa/fake;Hash=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;URI=spiffe://cluster.local/ns/prod/sa/admin,By=spiffe://cluster.local/ns/prod/sa/gateway;Hash=468ed33be74eee6556d90c0149c1309e9ba61d6425303443c0748a02dd8de688;URI=spiffe://cluster.local/ns/prod/sa/guest',
+  bad: 'By=http://gateway.local;Hash=deadbeef;URI=http://untrusted.example/id;CustomKey=1'
+};
+
+function renderUI() {
+  if (typeof document === "undefined") return;
+  const res = auditXfcc(document.getElementById("inp").value);
+  const fEl = document.getElementById("findings");
+  if (res.passed) {
+    fEl.innerHTML = '<span class="badge OK">PASS</span> No XFCC syntax or mTLS trust-boundary issues detected.';
+  } else {
+    fEl.innerHTML = res.findings.map(f =>
+      `<div style="margin:6px 0"><span class="badge ${escHtml(f.severity)}">${escHtml(f.rule_id)} ${escHtml(f.severity)}</span> ${escHtml(f.message)}</div>`
+    ).join("");
+  }
+  const pEl = document.getElementById("parsed");
+  pEl.innerHTML = res.elements.map(el => {
+    const rows = el.fields.map(f => `<tr><td><b>${escHtml(f.key)}</b></td><td>${escHtml(f.value)}</td><td>${f.quoted ? "Yes" : "No"}</td></tr>`).join("");
+    return `<div><strong>Element #${el.index}</strong><table><thead><tr><th>Key</th><th>Value</th><th>Quoted</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }).join("");
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("inp").value = PRESETS.safe;
+  document.getElementById("runBtn").onclick = renderUI;
+  document.getElementById("pSafe").onclick = () => { document.getElementById("inp").value = PRESETS.safe; renderUI(); };
+  document.getElementById("pSpoof").onclick = () => { document.getElementById("inp").value = PRESETS.spoof; renderUI(); };
+  document.getElementById("pBad").onclick = () => { document.getElementById("inp").value = PRESETS.bad; renderUI(); };
+  renderUI();
+}
+</script>
+</body>
+</html>

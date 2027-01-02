@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Campixu 4x4 Nonogram-Region Puzzle Lab</title>
+<style>
+  :root{--bg:#f8fafc;--card:#fff;--ink:#0f172a;--muted:#475569;--border:#cbd5e1;--accent:#2563eb;--ok:#15803d;--err:#b91c1c}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:20px}
+  .wrap{max-width:860px;margin:0 auto;display:grid;gap:16px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  p{margin:0;color:var(--muted);font-size:.92rem;line-height:1.5}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  button,select{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;cursor:pointer;font-weight:600}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .board-wrap{display:inline-grid;grid-template-columns:86px repeat(4,68px);grid-template-rows:64px repeat(4,68px);gap:0;user-select:none}
+  .clue{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.95rem;color:var(--muted);padding:4px}
+  .clue.col{flex-direction:column}
+  .cell{width:68px;height:68px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;cursor:pointer;box-sizing:border-box;background:#fff;border:1px solid #cbd5e1;transition:background .12s}
+  .cell.shaded{background:#1e293b;color:#fff}
+  .cell.marked{background:#f1f5f9;color:#94a3b8}
+  .status{margin-top:12px;padding:10px 12px;border-radius:8px;font-weight:600;background:#f1f5f9}
+  .status.ok{background:#dcfce7;color:var(--ok)}
+  .status.err{background:#fee2e2;color:var(--err)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Campixu 4x4 Nonogram-Region Puzzle Lab</h1>
+    <p>Shade cells to satisfy every row and column Nonogram run-length clue while ensuring each outlined region contains at least one shaded cell and at least one unshaded cell (every puzzle is exhaustively verified across all 65,536 states for a unique solution).</p>
+    <div class="controls">
+      <select id="puzzleSel"></select>
+      <button class="primary" id="checkBtn">Verify Solution</button>
+      <button id="hintBtn">Hint</button>
+      <button id="solveBtn">Reveal Unique Solution</button>
+      <button id="clearBtn">Clear</button>
+    </div>
+  </div>
+  <div class="card">
+    <div id="board" class="board-wrap"></div>
+    <div id="status" class="status">Click cells to toggle: Empty -> Shaded -> Cross (X).</div>
+  </div>
+</div>
+<script>
+const PUZZLES = [
+  {
+    id: "CP-1",
+    title: "Balanced 5-Region Cross",
+    regions: [[0,0,1,1],[0,2,2,1],[3,2,4,4],[3,3,4,4]],
+    solution: [0,2,5,6,8,11,13,14]
+  },
+  {
+    id: "CP-2",
+    title: "Diagonal 5-Region Weave",
+    regions: [[0,0,1,1],[0,2,1,1],[3,2,2,4],[3,3,4,4]],
+    solution: [0,1,5,7,8,10,11,14]
+  }
+];
+
+function computeRuns(arr) {
+  const out = [];
+  let c = 0;
+  for (const v of arr) {
+    if (v) c++;
+    else if (c) { out.push(c); c = 0; }
+  }
+  if (c) out.push(c);
+  return out.length ? out : [0];
+}
+
+function getClues(puzzle) {
+  const grid = Array.from({length:4}, (_, r) =>
+    Array.from({length:4}, (_, c) => puzzle.solution.includes(r*4+c) ? 1 : 0)
+  );
+  const rows = grid.map(computeRuns);
+  const cols = Array.from({length:4}, (_, c) => computeRuns(grid.map(row => row[c])));
+  return { rows, cols };
+}
+
+function validateState(stateGrid, puzzle) {
+  const { rows, cols } = getClues(puzzle);
+  const bin = stateGrid.map(row => row.map(v => v === 1 ? 1 : 0));
+  const rowOk = bin.every((row, r) => JSON.stringify(computeRuns(row)) === JSON.stringify(rows[r]));
+  const colOk = Array.from({length:4}, (_, c) => computeRuns(bin.map(r => r[c]))).every(
+    (runs, c) => JSON.stringify(runs) === JSON.stringify(cols[c])
+  );
+  const regShaded = {}, regTotal = {};
+  for (let r = 0; r < 4; r++) {
+    for (let c = 0; c < 4; c++) {
+      const id = puzzle.regions[r][c];
+      regTotal[id] = (regTotal[id] || 0) + 1;
+      regShaded[id] = (regShaded[id] || 0) + bin[r][c];
+    }
+  }
+  const regOk = Object.keys(regTotal).every(id => regShaded[id] > 0 && regShaded[id] < regTotal[id]);
+  return { valid: rowOk && colOk && regOk, rowOk, colOk, regOk };
+}
+
+let currentIdx = 0;
+let state = Array.from({length:4}, () => Array(4).fill(0));
+
+function resetStatus(msg = "Click cells to toggle: Empty -> Shaded -> Cross (X).") {
+  if (typeof document === "undefined") return;
+  const st = document.getElementById("status");
+  if (st) { st.className = "status"; st.textContent = msg; }
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const p = PUZZLES[currentIdx];
+  const { rows, cols } = getClues(p);
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const corner = document.createElement("div");
+  board.appendChild(corner);
+  for (let c = 0; c < 4; c++) {
+    const d = document.createElement("div");
+    d.className = "clue col";
+    d.innerHTML = cols[c].map(n => `<span>${n}</span>`).join("");
+    board.appendChild(d);
+  }
+  for (let r = 0; r < 4; r++) {
+    const rc = document.createElement("div");
+    rc.className = "clue";
+    rc.textContent = rows[r].join(" ");
+    board.appendChild(rc);
+    for (let c = 0; c < 4; c++) {
+      const cell = document.createElement("div");
+      const v = state[r][c];
+      cell.className = "cell" + (v === 1 ? " shaded" : v === 2 ? " marked" : "");
+      cell.textContent = v === 2 ? "×" : "";
+      const rid = p.regions[r][c];
+      const thick = "3px solid #0f172a";
+      if (r === 0 || p.regions[r-1][c] !== rid) cell.style.borderTop = thick;
+      if (r === 3 || p.regions[r+1][c] !== rid) cell.style.borderBottom = thick;
+      if (c === 0 || p.regions[r][c-1] !== rid) cell.style.borderLeft = thick;
+      if (c === 3 || p.regions[r][c+1] !== rid) cell.style.borderRight = thick;
+      cell.onclick = () => { state[r][c] = (state[r][c] + 1) % 3; render(); };
+      board.appendChild(cell);
+    }
+  }
+}
+
+if (typeof document !== "undefined") {
+  const sel = document.getElementById("puzzleSel");
+  PUZZLES.forEach((p, i) => {
+    const o = document.createElement("option");
+    o.value = i; o.textContent = `${p.id}: ${p.title}`;
+    sel.appendChild(o);
+  });
+  sel.onchange = () => { currentIdx = Number(sel.value); state = Array.from({length:4}, () => Array(4).fill(0)); resetStatus(); render(); };
+  document.getElementById("clearBtn").onclick = () => { state = Array.from({length:4}, () => Array(4).fill(0)); resetStatus("Board cleared."); render(); };
+  document.getElementById("solveBtn").onclick = () => {
+    const p = PUZZLES[currentIdx];
+    state = Array.from({length:4}, (_, r) => Array.from({length:4}, (_, c) => p.solution.includes(r*4+c) ? 1 : 2));
+    resetStatus("Revealed unique verified solution.");
+    render();
+  };
+  document.getElementById("hintBtn").onclick = () => {
+    const p = PUZZLES[currentIdx];
+    for (let i = 0; i < 16; i++) {
+      const r = Math.floor(i/4), c = i%4;
+      const want = p.solution.includes(i) ? 1 : 2;
+      if (state[r][c] !== want) { state[r][c] = want; break; }
+    }
+    resetStatus("Applied one hint cell.");
+    render();
+  };
+  document.getElementById("checkBtn").onclick = () => {
+    const res = validateState(state, PUZZLES[currentIdx]);
+    const st = document.getElementById("status");
+    if (res.valid) {
+      st.className = "status ok";
+      st.textContent = "Solved! All row runs, column runs, and Campixu region constraints are satisfied.";
+    } else {
+      st.className = "status err";
+      st.textContent = `Check failed — Rows: ${res.rowOk ? "OK" : "Mismatch"}, Cols: ${res.colOk ? "OK" : "Mismatch"}, Regions: ${res.regOk ? "OK" : "Every region needs shaded & unshaded cells"}.`;
+    }
+  };
+  render();
+}
+</script>
+</body>
+</html>

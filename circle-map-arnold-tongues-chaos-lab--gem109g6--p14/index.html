@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Sine-Circle Map &amp; Arnold Tongues Chaos Lab</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--ink:#f8fafc;--muted:#94a3b8;--accent:#f59e0b;--border:#334155}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+  .wrap{max-width:1040px;margin:0 auto;display:grid;grid-template-columns:320px 1fr;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px}
+  h1{margin:0 0 6px;font-size:1.2rem}
+  p{margin:0 0 12px;color:var(--muted);font-size:.86rem;line-height:1.45}
+  label{display:flex;justify-content:space-between;font-size:.85rem;margin-top:10px}
+  input[type=range]{width:100%}
+  .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  button{background:#0f172a;color:var(--ink);border:1px solid #475569;border-radius:8px;padding:7px 10px;cursor:pointer;font-size:.8rem}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .m{background:#0f172a;border:1px solid #334155;border-radius:8px;padding:8px}
+  .m span{display:block;font-size:.72rem;color:var(--muted)}
+  .m strong{font-size:.95rem;color:var(--accent)}
+  canvas{width:100%;height:480px;background:#020617;border-radius:10px;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Sine-Circle Map Lab</h1>
+    <p>θ<sub>n+1</sub> = θ<sub>n</sub> + Ω − (K / 2π) sin(2πθ<sub>n</sub>) mod 1. Explore Arnold tongues (K &lt; 1), critical Devil's staircase (K = 1), and supercritical chaos (K &gt; 1).</p>
+    <label>Coupling K <span id="vK">0.80</span></label><input id="sK" type="range" min="0" max="5" step="0.05" value="0.8">
+    <label>Driving Ω <span id="vO">0.500</span></label><input id="sO" type="range" min="0" max="1" step="0.005" value="0.5">
+    <div class="presets">
+      <button onclick="setP(0.8,0.5)">1/2 Tongue</button>
+      <button onclick="setP(1.0,0.618)">Critical (K=1, Ω=φ⁻¹)</button>
+      <button onclick="setP(3.5,0.37)">Chaos (K=3.5)</button>
+      <button onclick="setP(4.2,0.29)">Strong Chaos (K=4.2)</button>
+    </div>
+    <div class="metrics">
+      <div class="m"><span>Winding Number W</span><strong id="mW">--</strong></div>
+      <div class="m"><span>Lyapunov λ</span><strong id="mL">--</strong></div>
+      <div class="m"><span>Regime</span><strong id="mReg">--</strong></div>
+      <div class="m"><span>Invertible?</span><strong id="mInv">--</strong></div>
+    </div>
+  </div>
+  <div class="card">
+    <canvas id="cv" width="680" height="480"></canvas>
+  </div>
+</div>
+<script>
+function circleMapMetrics(K, omega, nTrans = 1000, nEval = 6000) {
+  let th = 0.1234567;
+  const twoPi = 2 * Math.PI;
+  for (let i = 0; i < nTrans; i++) {
+    th = th + omega - (K / twoPi) * Math.sin(twoPi * th);
+  }
+  const th0 = th;
+  let lyapSum = 0;
+  const orbit = [];
+  for (let i = 0; i < nEval; i++) {
+    const deriv = Math.abs(1 - K * Math.cos(twoPi * th));
+    lyapSum += Math.log(Math.max(deriv, 1e-15));
+    th = th + omega - (K / twoPi) * Math.sin(twoPi * th);
+    if (i < 400) orbit.push(((th % 1) + 1) % 1);
+  }
+  return {
+    lyap: lyapSum / nEval,
+    winding: (th - th0) / nEval,
+    orbit
+  };
+}
+
+function classifyRegime(K, O, lyap) {
+  if (Math.abs(K - 1.0) < 1e-6 && Math.abs(O - 0.618) < 0.002 && lyap <= 0.005) {
+    return "Critical (K=1, Ω=φ⁻¹)";
+  }
+  if (lyap > 0.005) return "Chaotic";
+  if (lyap < -0.005) return "Mode-Locked";
+  return "Quasiperiodic";
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const K = parseFloat(document.getElementById("sK").value);
+  const O = parseFloat(document.getElementById("sO").value);
+  document.getElementById("vK").textContent = K.toFixed(2);
+  document.getElementById("vO").textContent = O.toFixed(3);
+  const res = circleMapMetrics(K, O);
+  document.getElementById("mW").textContent = res.winding.toFixed(5);
+  document.getElementById("mL").textContent = (res.lyap >= 0 ? "+" : "") + res.lyap.toFixed(4);
+  document.getElementById("mReg").textContent = classifyRegime(K, O, res.lyap);
+  document.getElementById("mInv").textContent = K <= 1 ? "Yes (K≤1)" : "No (K>1)";
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#020617";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  // Draw return map curve, breaking path across mod-1 wrap discontinuities
+  const pad = 40, w = cv.width - 2*pad, h = cv.height - 2*pad;
+  ctx.strokeStyle = "#334155";
+  ctx.strokeRect(pad, pad, w, h);
+  ctx.beginPath(); ctx.moveTo(pad, pad+h); ctx.lineTo(pad+w, pad); ctx.stroke();
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+  let prevY = null;
+  for (let i = 0; i <= 300; i++) {
+    const x = i / 300;
+    const y = (((x + O - (K / (2*Math.PI)) * Math.sin(2*Math.PI*x)) % 1) + 1) % 1;
+    const px = pad + x*w, py = pad + (1 - y)*h;
+    if (i === 0 || (prevY !== null && Math.abs(y - prevY) > 0.5)) {
+      ctx.moveTo(px, py);
+    } else {
+      ctx.lineTo(px, py);
+    }
+    prevY = y;
+  }
+  ctx.stroke();
+  // Plot orbit points
+  ctx.fillStyle = "#f59e0b";
+  for (let i = 1; i < res.orbit.length; i++) {
+    const px = pad + res.orbit[i-1]*w;
+    const py = pad + (1 - res.orbit[i])*h;
+    ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+  }
+}
+
+function setP(K, O) {
+  document.getElementById("sK").value = K;
+  document.getElementById("sO").value = O;
+  render();
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("sK").oninput = render;
+  document.getElementById("sO").oninput = render;
+  render();
+}
+</script>
+</body>
+</html>

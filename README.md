@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1728 / 1728，探索 432，真实需求 541）
+## 作品总览（已完成 1744 / 1744，探索 436，真实需求 546）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1723,6 +1723,22 @@
 | P14 | `Dadras-Momeni (2010) 多卷混沌吸引子 RK4 交互动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dadras-2010-multi-scroll-chaos-lab--gem108f5--p14/` |
 | P15 | `有界负载一致性哈希 (CH-BL) vs 虚拟节点环/Rendezvous/JumpHash 偏斜流量对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `ch-bl-bounded-load-vs-ring-rendezvous-jump-hash-lab--gem108f5--p15/` |
 | P16 | `Hybrid Logical Clock (HLC) 分布式因果时钟引擎与漂移保护验证器` | E (分布式系统与算法引擎) | 常规 | V3 | 已完成 | 1 | `hybrid-logical-clock-hlc-distributed-engine--gem108f5--p16/` |
+| P01 | `Stirrup Curve 马镫五次代数曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `stirrup-curve-quintic-studio--gem109g6--p01/` |
+| P02 | `Trisectrix of Delange 德朗日三等分角极坐标曲线工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `trisectrix-delange-polar-curve-studio--gem109g6--p02/` |
+| P03 | `Campixu 4×4 数织分区逻辑谜题与穷举唯一解实验室` | B (组合谜题与唯一解验证) | 常规 | V3 | 已完成 | 1 | `campixu-4x4-nonogram-region-puzzle-lab--gem109g6--p03/` |
+| P04 | `Fillmat 4×4 矩形面积剖分谜题与 307 全空间校验实验室` | B (组合谜题与唯一解验证) | 常规 | V3 | 已完成 | 1 | `fillmat-4x4-rectangle-area-puzzle-lab--gem109g6--p04/` |
+| P05 | `Leantime (.env) 开源项目管理平台离线安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `leantime-env-pm-sec-auditor--gem109g6--p05/` |
+| P06 | `osTicket (ost-config.php) 工单系统离线安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `osticket-php-helpdesk-sec-auditor--gem109g6--p06/` |
+| P07 | `Postal (postal.yml) 自托管邮件服务器离线安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `postal-yml-mailserver-sec-auditor--gem109g6--p07/` |
+| P08 | `Envoy XFCC (X-Forwarded-Client-Cert) mTLS 信任边界调试器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `xfcc-mtls-envoy-header-sec-debugger--gem109g6--p08/` |
+| P09 | `Zhou-Wu (2008) 混沌吸引子 RK4 仿真与最大李雅普诺夫指数实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `zhou-wu-chaotic-attractor-lab--gem109g6--p09/` |
+| P10 | `Vouch Proxy (config.yml) Nginx SSO 认证代理离线安全审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `vouch-proxy-yml-sso-sec-auditor--gem109g6--p10/` |
+| P11 | `共轭梯度法 (CG) vs 最速下降/阻尼 Jacobi/SOR 对称正定线性系统对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `conjugate-gradient-vs-sd-jacobi-sor-spd-lab--gem109g6--p11/` |
+| P12 | `Patience Diff vs Myers O(ND) 与 DP-LCS 变更块碎片率对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `patience-diff-vs-myers-dp-lcs-diff-lab--gem109g6--p12/` |
+| P13 | `幂迭代 vs 瑞利商迭代/正交子空间迭代/Lanczos 主特征对收敛对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `power-iteration-vs-rqi-ortho-lanczos-eig-lab--gem109g6--p13/` |
+| P14 | `Sine-Circle Map 正弦圆映射与 Arnold 舌锁模混沌交互实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `circle-map-arnold-tongues-chaos-lab--gem109g6--p14/` |
+| P15 | `中国剩余定理 (CRT-Garner) vs 直接大整数模幂与滑窗基线加速对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `crt-garner-vs-direct-modexp-bigint-lab--gem109g6--p15/` |
+| P16 | `纯 Python 三维八叉树 (Octree3D) 空间索引与精确 k-NN 检索引擎` | E (工程数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `octree-3d-spatial-index-engine--gem109g6--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |
