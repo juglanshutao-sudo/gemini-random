@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Belousov-Zhabotinsky (Willamowski-Rössler) 3D Chemical Chaos Lab</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --ink:#e6edf3; --muted:#8b949e; --acc:#f59e0b; --acc2:#38bdf8; --border:#30363d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:320px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:14px; }
+  main { padding:20px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr auto; gap:16px; }
+  h1 { font-size:1.12rem; margin:0; }
+  p.sub { margin:0; font-size:0.84rem; color:var(--muted); line-height:1.45; }
+  .eq { background:#0b0f14; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-family:ui-monospace,monospace; font-size:0.78rem; color:#fde68a; line-height:1.5; }
+  label { font-size:0.8rem; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .presets { display:grid; gap:6px; }
+  button { background:#21262d; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:8px 10px; font-size:0.82rem; cursor:pointer; text-align:left; }
+  button:hover { border-color:var(--acc); }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; }
+  .card h2 { margin:0 0 8px 0; font-size:0.9rem; color:var(--muted); }
+  canvas { width:100%; height:100%; min-height:360px; background:#090c10; border-radius:6px; }
+  .stats { grid-column:1 / -1; display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .stat { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .stat .k { font-size:0.75rem; color:var(--muted); }
+  .stat .v { font-size:1.08rem; font-weight:700; color:var(--acc); margin-top:4px; font-family:ui-monospace,monospace; }
+  @media (max-width:920px) { body { grid-template-columns:1fr; } main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>BZ / Willamowski-Rössler 3D Chaos Lab</h1>
+  <p class="sub">Mass-action Belousov-Zhabotinsky-class 3D chemical oscillator (Willamowski &amp; Rössler, <i>Z. Naturforsch.</i> 1980) with strictly non-negative species concentrations (X, Y, Z &ge; 0).</p>
+  <div class="eq">dx/dt = 30x - 0.25x² - xy + 1e-4y² - xz + 1e-4z²<br>dy/dt = xy - 1e-4y² - 10y + 1e-3<br>dz/dt = -xz + 1e-4z² + k₅z - 0.5z²</div>
+  <div>
+    <label><span>Rate constant k₅</span><span id="valK5">16.50</span></label>
+    <input id="inpK5" type="range" min="15.8" max="17.0" step="0.05" value="16.50">
+  </div>
+  <div class="presets">
+    <button onclick="setK5(16.5)">Canonical Chaotic (k₅ = 16.5)</button>
+    <button onclick="setK5(16.2)">Onset Chaotic (k₅ = 16.2)</button>
+    <button onclick="setK5(16.8)">Post-Crisis Fixed Point (k₅ = 16.8)</button>
+  </div>
+</aside>
+<main>
+  <div class="card">
+    <h2>Concentration Phase Portrait (X–Y Plane)</h2>
+    <canvas id="cXY" width="520" height="420"></canvas>
+  </div>
+  <div class="card">
+    <h2>Concentration Phase Portrait (X–Z Plane)</h2>
+    <canvas id="cXZ" width="520" height="420"></canvas>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Max Lyapunov λ₁</div><div class="v" id="stL1">—</div></div>
+    <div class="stat"><div class="k">Max Radius maxR</div><div class="v" id="stR">—</div></div>
+    <div class="stat"><div class="k">Min Concentration</div><div class="v" id="stMin">—</div></div>
+    <div class="stat"><div class="k">Chemical Regime</div><div class="v" id="stReg">—</div></div>
+  </div>
+</main>
+<script>
+function rhs(s, k5) {
+  const [x, y, z] = s;
+  return [
+    30*x - 0.25*x*x - x*y + 1e-4*y*y - x*z + 1e-4*z*z,
+    x*y - 1e-4*y*y - 10*y + 1e-3,
+    -x*z + 1e-4*z*z + k5*z - 0.5*z*z
+  ];
+}
+function rk4(s, dt, k5) {
+  const k1 = rhs(s, k5);
+  const k2 = rhs([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], k5);
+  const k3 = rhs([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], k5);
+  const k4 = rhs([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], k5);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+function simulate(k5) {
+  const dt = 0.002;
+  let y = [10, 5, 5];
+  for (let i = 0; i < 5000; i++) {
+    y = rk4(y, dt, k5);
+    if (!Number.isFinite(y[0]) || !Number.isFinite(y[1]) || !Number.isFinite(y[2]) || Math.hypot(y[0], y[1], y[2]) > 1e5) {
+      return { pts: [], lambda1: NaN, maxR: Infinity, minC: NaN, diverged: true };
+    }
+  }
+  const eps = 1e-7;
+  let p = [y[0] + eps, y[1], y[2]];
+  let sLyap = 0, maxR = 0, minC = Infinity;
+  const pts = [], steps = 20000;
+  for (let i = 0; i < steps; i++) {
+    y = rk4(y, dt, k5);
+    p = rk4(p, dt, k5);
+    const r = Math.hypot(y[0], y[1], y[2]);
+    if (!Number.isFinite(r) || r > 1e5) {
+      return { pts, lambda1: NaN, maxR: Infinity, minC, diverged: true };
+    }
+    minC = Math.min(minC, y[0], y[1], y[2]);
+    if (r > maxR) maxR = r;
+    const d = Math.hypot(p[0]-y[0], p[1]-y[1], p[2]-y[2]);
+    if (d > 0 && Number.isFinite(d)) {
+      sLyap += Math.log(d / eps);
+      p = [y[0]+eps*(p[0]-y[0])/d, y[1]+eps*(p[1]-y[1])/d, y[2]+eps*(p[2]-y[2])/d];
+    }
+    if (i % 5 === 0) pts.push([y[0], y[1], y[2]]);
+  }
+  return { pts, lambda1: sLyap / (steps * dt), maxR, minC, diverged: false };
+}
+function draw(canvas, pts, ix, iy, colA, colB) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#090c10';
+  ctx.fillRect(0, 0, W, H);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const pt of pts) {
+    if (pt[ix] < minX) minX = pt[ix];
+    if (pt[ix] > maxX) maxX = pt[ix];
+    if (pt[iy] < minY) minY = pt[iy];
+    if (pt[iy] > maxY) maxY = pt[iy];
+  }
+  const pad = 28;
+  const sx = (W - 2*pad) / Math.max(1e-4, maxX - minX);
+  const sy = (H - 2*pad) / Math.max(1e-4, maxY - minY);
+  const sc = Math.min(sx, sy);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    ctx.strokeStyle = i < pts.length / 2 ? colA : colB;
+    ctx.beginPath();
+    ctx.moveTo(W/2 + (pts[i-1][ix]-cx)*sc, H/2 - (pts[i-1][iy]-cy)*sc);
+    ctx.lineTo(W/2 + (pts[i][ix]-cx)*sc, H/2 - (pts[i][iy]-cy)*sc);
+    ctx.stroke();
+  }
+}
+function render() {
+  const k5 = parseFloat(document.getElementById('inpK5').value);
+  document.getElementById('valK5').textContent = k5.toFixed(2);
+  const res = simulate(k5);
+  draw(document.getElementById('cXY'), res.pts, 0, 1, 'rgba(245,158,11,0.55)', 'rgba(56,189,248,0.55)');
+  draw(document.getElementById('cXZ'), res.pts, 0, 2, 'rgba(52,211,153,0.55)', 'rgba(244,114,182,0.55)');
+  if (res.diverged || !Number.isFinite(res.lambda1)) {
+    document.getElementById('stL1').textContent = 'N/A';
+    document.getElementById('stR').textContent = '> 1e5';
+    document.getElementById('stMin').textContent = 'N/A';
+    document.getElementById('stReg').textContent = 'Diverged';
+  } else {
+    document.getElementById('stL1').textContent = (res.lambda1 >= 0 ? '+' : '') + res.lambda1.toFixed(4);
+    document.getElementById('stR').textContent = res.maxR.toFixed(2);
+    document.getElementById('stMin').textContent = res.minC.toExponential(2);
+    document.getElementById('stReg').textContent = res.lambda1 > 0.02 ? 'Chaotic Attractor' : (res.lambda1 < -0.5 ? 'Fixed Point (Post-Crisis)' : 'Limit Cycle');
+  }
+}
+function setK5(v) { document.getElementById('inpK5').value = v; render(); }
+document.getElementById('inpK5').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

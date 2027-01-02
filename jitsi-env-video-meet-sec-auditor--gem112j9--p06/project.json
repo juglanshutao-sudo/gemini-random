@@ -1,0 +1,51 @@
+{
+  "slot": "P06",
+  "project_id": "jitsi-env-video-meet-sec-auditor--gem112j9--p06",
+  "batch_id": "20270102-gem-112j9",
+  "tag": "gem112j9",
+  "name": "Jitsi Meet Docker (.env) 视频会议离线安全配置审计器 CLI",
+  "category": "C",
+  "category_name": "离线安全审计与配置调试工具",
+  "summary": "零依赖纯 Python 离线审计工具，面向 docker-jitsi-meet .env 配置核查 8 项核心安全策略（ENABLE_AUTH 建房鉴权、DISABLE_HTTPS、非回环明文 PUBLIC_URL、HTTP 跳转、Jicofo/JVB/Jigasi/Jibri 内部密钥缺失或弱口令、JWT_APP_SECRET 熵值与 JWT_ALLOW_EMPTY、访客大厅 ENABLE_LOBBY）。",
+  "purpose": "零依赖纯 Python 离线审计工具，面向 docker-jitsi-meet .env 配置核查 8 项核心安全策略（ENABLE_AUTH 建房鉴权、DISABLE_HTTPS、非回环明文 PUBLIC_URL、HTTP 跳转、Jicofo/JVB/Jigasi/Jibri 内部密钥缺失或弱口令、JWT_APP_SECRET 熵值与 JWT_ALLOW_EMPTY、访客大厅 ENABLE_LOBBY）。",
+  "entry": "audit_jitsi.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Jitsi Meet Self-Hosting Guide — Docker Configuration",
+      "url": "https://jitsi.github.io/handbook/docs/devops-guide/devops-guide-docker"
+    },
+    {
+      "title": "docker-jitsi-meet Official Repository & env.example",
+      "url": "https://github.com/jitsi/docker-jitsi-meet"
+    },
+    {
+      "title": "Jitsi Meet Security & Authentication Architecture",
+      "url": "https://jitsi.org/security/"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "1 名独立评审（B）给出 PASS_WITH_FIXES：指出 parse_dotenv 需支持引号后注释与转义、PUBLIC_URL 回环白名单缺少 IPv6 ::1、以及核心密钥 JICOFO_AUTH_PASSWORD/JVB_AUTH_PASSWORD 完全缺省时未触发 JIT-005。"
+    },
+    {
+      "stage": "V3",
+      "summary": "升级引号感知 dotenv 解析器、补全 ::1 回环白名单、对缺省核心组件密钥强制触发 JIT-005，并新增回归自测全部通过（insecure=0, hardened=100）。"
+    }
+  ],
+  "demand_evidence": "docker-jitsi-meet 是企业与教育机构最广泛使用的开源 WebRTC 视频会议方案之一，官方安全手册与社区 Issue 长期高发未启用 ENABLE_AUTH 导致任意访客滥用建房、未运行 gen-passwords.sh 导致组件密钥为空/弱口令、JWT_ALLOW_EMPTY=1 绕过认证等生产事故。"
+}

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dudkowski (2016) Zero-Equilibrium Hidden Chaos Lab</title>
+<style>
+  :root { --bg:#0b1020; --panel:#121a30; --ink:#e6edf7; --muted:#93a4c3; --acc:#38bdf8; --accent2:#f472b6; --border:#233154; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); display:grid; grid-template-columns:320px 1fr; min-height:100vh; }
+  aside { background:var(--panel); border-right:1px solid var(--border); padding:20px; display:flex; flex-direction:column; gap:14px; }
+  main { padding:20px; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr auto; gap:16px; }
+  h1 { font-size:1.15rem; margin:0; color:#fff; }
+  p.sub { margin:0; font-size:0.84rem; color:var(--muted); line-height:1.45; }
+  .eq { background:#0d1428; border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.82rem; color:#bae6fd; line-height:1.55; }
+  .ctrl { display:flex; flex-direction:column; gap:6px; }
+  label { font-size:0.8rem; color:var(--muted); display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .presets { display:grid; grid-template-columns:1fr; gap:6px; }
+  button { background:#1b294b; color:var(--ink); border:1px solid var(--border); border-radius:7px; padding:8px 10px; font-size:0.82rem; cursor:pointer; text-align:left; }
+  button:hover { border-color:var(--acc); background:#22345f; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:12px; display:flex; flex-direction:column; }
+  .card h2 { margin:0 0 8px 0; font-size:0.9rem; color:var(--muted); }
+  canvas { width:100%; height:100%; min-height:360px; background:#070b16; border-radius:6px; }
+  .stats { grid-column:1 / -1; display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .stat { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:12px; }
+  .stat .k { font-size:0.75rem; color:var(--muted); }
+  .stat .v { font-size:1.1rem; font-weight:700; color:var(--acc); margin-top:4px; font-family:ui-monospace,monospace; }
+  @media (max-width:920px) { body { grid-template-columns:1fr; } main { grid-template-columns:1fr; } .stats { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Dudkowski (2016) Hidden Chaos Lab</h1>
+  <p class="sub">Zero-equilibrium hidden chaotic attractor (Wei 2011; Dudkowski et al., <i>Physics Reports</i> 637, 2016). Because <code>y=0, z=-x</code> yields <code>-x² - b = 0</code>, no real equilibrium exists for <code>b &gt; 0</code>.</p>
+  <div class="eq">dx/dt = -y<br>dy/dt = x + z<br>dz/dt = a·y² + x·z - b</div>
+  <div class="ctrl">
+    <label><span>Parameter a</span><span id="valA">2.00</span></label>
+    <input id="inpA" type="range" min="1.6" max="2.4" step="0.02" value="2.00">
+  </div>
+  <div class="ctrl">
+    <label><span>Parameter b (no-eq barrier &gt; 0)</span><span id="valB">0.35</span></label>
+    <input id="inpB" type="range" min="0.25" max="0.42" step="0.01" value="0.35">
+  </div>
+  <div class="presets">
+    <button onclick="applyPreset(2.0,0.35)">Canonical Hidden (a=2.0, b=0.35)</button>
+    <button onclick="applyPreset(2.0,0.30)">Lower Forcing (a=2.0, b=0.30)</button>
+    <button onclick="applyPreset(2.0,0.40)">Upper Forcing (a=2.0, b=0.40)</button>
+  </div>
+</aside>
+<main>
+  <div class="card">
+    <h2>Phase Projection (X–Z Plane, RK4 dt=0.01)</h2>
+    <canvas id="cXZ" width="520" height="420"></canvas>
+  </div>
+  <div class="card">
+    <h2>Phase Projection (X–Y Plane, Shadow Pair Divergence)</h2>
+    <canvas id="cXY" width="520" height="420"></canvas>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Real Equilibria</div><div class="v" id="stEq">0 (Hidden)</div></div>
+    <div class="stat"><div class="k">Max Lyapunov λ₁</div><div class="v" id="stL1">—</div></div>
+    <div class="stat"><div class="k">Max Radius maxR</div><div class="v" id="stR">—</div></div>
+    <div class="stat"><div class="k">Regime Status</div><div class="v" id="stRegime">—</div></div>
+  </div>
+</main>
+<script>
+function deriv(s, a, b) {
+  return [-s[1], s[0] + s[2], a * s[1] * s[1] + s[0] * s[2] - b];
+}
+function rk4(s, dt, a, b) {
+  const k1 = deriv(s, a, b);
+  const k2 = deriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], a, b);
+  const k3 = deriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], a, b);
+  const k4 = deriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], a, b);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+function simulate(a, b) {
+  const dt = 0.01;
+  let y = [-1.6, 0.82, 1.9];
+  for (let i = 0; i < 5000; i++) {
+    y = rk4(y, dt, a, b);
+    if (!Number.isFinite(y[0]) || !Number.isFinite(y[1]) || !Number.isFinite(y[2]) || Math.hypot(y[0], y[1], y[2]) > 1e4) {
+      return { pts: [], lambda1: NaN, maxR: Infinity, escaped: true };
+    }
+  }
+  const eps = 1e-7;
+  let p = [y[0] + eps, y[1], y[2]];
+  let sLyap = 0, maxR = 0;
+  const pts = [];
+  const steps = 20000;
+  for (let i = 0; i < steps; i++) {
+    y = rk4(y, dt, a, b);
+    p = rk4(p, dt, a, b);
+    const r = Math.hypot(y[0], y[1], y[2]);
+    if (!Number.isFinite(r) || r > 1e4) {
+      return { pts, lambda1: NaN, maxR: Infinity, escaped: true };
+    }
+    if (r > maxR) maxR = r;
+    const d = Math.hypot(p[0]-y[0], p[1]-y[1], p[2]-y[2]);
+    if (d > 0 && Number.isFinite(d)) {
+      sLyap += Math.log(d / eps);
+      p = [y[0] + eps*(p[0]-y[0])/d, y[1] + eps*(p[1]-y[1])/d, y[2] + eps*(p[2]-y[2])/d];
+    }
+    if (i % 4 === 0) pts.push([y[0], y[1], y[2]]);
+  }
+  return { pts, lambda1: sLyap / (steps * dt), maxR, escaped: false };
+}
+function drawProj(canvas, pts, ix, iy, colorA, colorB) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = '#070b16';
+  ctx.fillRect(0, 0, W, H);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const pt of pts) {
+    if (pt[ix] < minX) minX = pt[ix];
+    if (pt[ix] > maxX) maxX = pt[ix];
+    if (pt[iy] < minY) minY = pt[iy];
+    if (pt[iy] > maxY) maxY = pt[iy];
+  }
+  const pad = 28;
+  const sx = (W - 2*pad) / Math.max(1e-6, maxX - minX);
+  const sy = (H - 2*pad) / Math.max(1e-6, maxY - minY);
+  const sc = Math.min(sx, sy);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  ctx.lineWidth = 1.1;
+  for (let i = 1; i < pts.length; i++) {
+    const t = i / pts.length;
+    ctx.strokeStyle = t < 0.5 ? colorA : colorB;
+    ctx.beginPath();
+    ctx.moveTo(W/2 + (pts[i-1][ix]-cx)*sc, H/2 - (pts[i-1][iy]-cy)*sc);
+    ctx.lineTo(W/2 + (pts[i][ix]-cx)*sc, H/2 - (pts[i][iy]-cy)*sc);
+    ctx.stroke();
+  }
+}
+function render() {
+  const a = parseFloat(document.getElementById('inpA').value);
+  const b = parseFloat(document.getElementById('inpB').value);
+  document.getElementById('valA').textContent = a.toFixed(2);
+  document.getElementById('valB').textContent = b.toFixed(2);
+  const res = simulate(a, b);
+  drawProj(document.getElementById('cXZ'), res.pts, 0, 2, 'rgba(56,189,248,0.55)', 'rgba(244,114,182,0.55)');
+  drawProj(document.getElementById('cXY'), res.pts, 0, 1, 'rgba(52,211,153,0.55)', 'rgba(167,139,250,0.55)');
+  document.getElementById('stEq').textContent = b > 0 ? '0 (Hidden)' : '2 (Self-Excited)';
+  if (res.escaped || !Number.isFinite(res.lambda1)) {
+    document.getElementById('stL1').textContent = 'N/A';
+    document.getElementById('stR').textContent = '> 1e4';
+    document.getElementById('stRegime').textContent = 'Escaped / Diverged';
+  } else {
+    document.getElementById('stL1').textContent = (res.lambda1 >= 0 ? '+' : '') + res.lambda1.toFixed(4);
+    document.getElementById('stR').textContent = res.maxR.toFixed(3);
+    document.getElementById('stRegime').textContent = res.lambda1 > 0.02 ? 'Chaotic Hidden' : 'Periodic / Weak';
+  }
+}
+function applyPreset(a, b) {
+  document.getElementById('inpA').value = a;
+  document.getElementById('inpB').value = b;
+  render();
+}
+document.getElementById('inpA').addEventListener('input', render);
+document.getElementById('inpB').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

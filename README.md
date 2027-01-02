@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1776 / 1776，探索 444，真实需求 556）
+## 作品总览（已完成 1792 / 1792，探索 448，真实需求 561）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1771,6 +1771,22 @@
 | P14 | `Lorenz-96 (1996) 高维大气混沌与最大 Lyapunov 指数仿真实验室` | A (解析几何与非线性动力学仿真) | 常规 | V3 | 已完成 | 1 | `lorenz96-atmospheric-chaos-lab--gem111i8--p14/` |
 | P15 | `Tunstall (8-bit VF) 变长到定长编码 vs Huffman / RLE / 定长码 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `tunstall-vs-huffman-rle-fixed-prefix-code-lab--gem111i8--p15/` |
 | P16 | `DAWG (Minimal Acyclic DFA) Daciuk 线性增量最小化词典自动机引擎` | E (经典数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `dawg-minimal-acyclic-dfa-engine--gem111i8--p16/` |
+| P01 | `Granville's Egg Curve 格兰维尔蛋形四次曲线交互几何与解析面积工作室` | A (数学曲线与解析几何交互可视化) | 常规 | V3 | 已完成 | 1 | `egg-granville-oval-curve-studio--gem112j9--p01/` |
+| P02 | `渐开线齿轮齿廓（Involute of a Circle）参数化与曲率弧长交互工作室` | A (数学曲线与解析几何交互可视化) | 常规 | V3 | 已完成 | 1 | `gear-involute-tooth-profile-studio--gem112j9--p02/` |
+| P03 | `Tetroid 4×4 四连块字母分区逻辑谜题与回溯唯一解验证实验室` | B (逻辑谜题与组合求解实验室) | 常规 | V3 | 已完成 | 1 | `tetroid-4x4-tetromino-region-puzzle-lab--gem112j9--p03/` |
+| P04 | `Pentominous 4×5 五连块字母分区谜题与唯一解验证实验室` | B (逻辑谜题与组合求解实验室) | 常规 | V3 | 已完成 | 1 | `pentominous-4x5-shape-border-puzzle-lab--gem112j9--p04/` |
+| P05 | `Excalidraw 自托管白板 (.env) 离线安全配置审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `excalidraw-env-whiteboard-sec-auditor--gem112j9--p05/` |
+| P06 | `Jitsi Meet Docker (.env) 视频会议离线安全配置审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `jitsi-env-video-meet-sec-auditor--gem112j9--p06/` |
+| P07 | `RFC 9309 robots.txt 爬虫策略与敏感路径泄露离线审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `rfc9309-robots-txt-sec-auditor--gem112j9--p07/` |
+| P08 | `RFC 9218 HTTP/2 & HTTP/3 Priority 请求头安全与流饥饿交互调试器` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `rfc9218-http-priority-sec-debugger--gem112j9--p08/` |
+| P09 | `Dudkowski (2016) 无平衡点隐藏混沌吸引子交互相图与李雅普诺夫实验室` | A (数学曲线与解析几何交互可视化) | 常规 | V3 | 已完成 | 1 | `dudkowski-2016-hidden-chaos-lab--gem112j9--p09/` |
+| P10 | `RFC 8446 TLS 1.3 密码套件与握手配置离线安全审计器 CLI` | C (离线安全审计与配置调试工具) | 需求 | V3 | 已完成 | 1 | `rfc8446-tls13-cipher-sec-auditor--gem112j9--p10/` |
+| P11 | `Strand Sort vs 归并排序 / 插入排序 / 自然归并排序 12 种子自适应比较探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `strand-sort-vs-merge-insertion-timsort-lab--gem112j9--p11/` |
+| P12 | `Cocktail Shaker Sort vs 冒泡 / 地精 / 插入排序 12 种子尾端乌龟元素探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `cocktail-shaker-vs-bubble-gnome-insertion-lab--gem112j9--p12/` |
+| P13 | `Apostolico-Giancarlo vs BMH / KMP / 朴素匹配 12 种子字符表敏感性探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `apostolico-giancarlo-vs-bmh-kmp-naive-lab--gem112j9--p13/` |
+| P14 | `Belousov-Zhabotinsky (Willamowski-Rössler) 3D 化学混沌吸引子交互实验室` | A (数学曲线与解析几何交互可视化) | 常规 | V3 | 已完成 | 1 | `belousov-zhabotinsky-3d-chaos-lab--gem112j9--p14/` |
+| P15 | `Crochemore-Perrin Two-Way (O(1) 空间) vs KMP / BMH / 朴素匹配 12 种子 2n 上界探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `two-way-crochemore-perrin-vs-kmp-bmh-naive-lab--gem112j9--p15/` |
+| P16 | `Huet List Zipper 函数式持久化光标数据结构引擎与 3,000 步快照模糊测试` | E (函数式数据结构与持久化引擎) | 常规 | V3 | 已完成 | 1 | `zipper-persistent-list-cursor-engine--gem112j9--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

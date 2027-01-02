@@ -1,0 +1,51 @@
+{
+  "slot": "P07",
+  "project_id": "rfc9309-robots-txt-sec-auditor--gem112j9--p07",
+  "batch_id": "20270102-gem-112j9",
+  "tag": "gem112j9",
+  "name": "RFC 9309 robots.txt 爬虫策略与敏感路径泄露离线审计器 CLI",
+  "category": "C",
+  "category_name": "离线安全审计与配置调试工具",
+  "summary": "零依赖纯 Python RFC 9309 robots.txt 合规与安全审计器，支持最长产品标识前缀匹配（User-agent）、最长路径 Allow/Disallow 优先级判定，并检测 500 KiB 截断风险、孤立指令、敏感后台路径暴露（信息侦察面）、意外全站屏蔽、明文 HTTP Sitemap 及非标指令。",
+  "purpose": "零依赖纯 Python RFC 9309 robots.txt 合规与安全审计器，支持最长产品标识前缀匹配（User-agent）、最长路径 Allow/Disallow 优先级判定，并检测 500 KiB 截断风险、孤立指令、敏感后台路径暴露（信息侦察面）、意外全站屏蔽、明文 HTTP Sitemap 及非标指令。",
+  "entry": "audit_robots.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "IETF RFC 9309 — Robots Exclusion Protocol",
+      "url": "https://datatracker.ietf.org/doc/html/rfc9309"
+    },
+    {
+      "title": "Google Search Central — How Google Interprets robots.txt",
+      "url": "https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt"
+    },
+    {
+      "title": "OWASP WSTG — Review Webserver Metafiles for Information Leakage (WSTG-INFO-03)",
+      "url": "https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/03-Review_Webserver_Metafiles_for_Information_Leakage"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "1 名独立评审（B）给出 PASS_WITH_FIXES：指出 is_allowed() 仅做精确 UA 匹配未实现 RFC 9309 §2.2.1 产品前缀匹配、SENSITIVE_PATTERNS 缺少路径边界导致 /configuration-guide 误报、单文件 Allow: /favicon.ico 意外抑制 ROB-004。"
+    },
+    {
+      "stage": "V3",
+      "summary": "实现 RFC 9309 最长产品标识前缀匹配（Googlebot 匹配 Googlebot-Image）、为敏感路径正则增加 (?:/|$|\\?|#) 边界、收紧 ROB-004 抑制条件仅认根目录/目录级 Allow，回归自测全通过（bad=30, clean=100）。"
+    }
+  ],
+  "demand_evidence": "RFC 9309（2022）将 robots.txt 正式标准化，运维与 SEO 团队在上线发布中常误将 /admin/、/backups/、/.env 等敏感路径写入 Disallow 暴露攻击面，或误留 User-agent: * / Disallow: / 导致整站掉出搜索引擎索引。"
+}
