@@ -1,0 +1,50 @@
+{
+  "slot": "P11",
+  "project_id": "walsh-hadamard-vs-dct-haar-fft-energy-lab--gem113k0--p11",
+  "batch_id": "20270102-gem-113k0",
+  "tag": "gem113k0",
+  "name": "快速沃尔什-阿达玛变换 (FWHT) vs DCT-II / Haar-DWT / 等自由度 rFFT 能量紧致性探索实验",
+  "category": "D",
+  "category_name": "探索研发与对照实验",
+  "summary": "12 种子对照实验（N=512, Top-10% 即 51 实自由度, df=11, t_crit=2.201）：在二进 Walsh 阶跃信号上 FWHT 重构 RMSE=0.152 显著优于 rFFT(0.309, t=-13.44)、DCT-II(0.362, t=-10.10) 与 Haar-DWT(0.739, t=-29.35)；但在随机电报信号上显著劣于 Haar-DWT(0.097, t=+14.81)，在光滑 AR(1)+正弦信号上显著劣于 DCT-II(0.078, t=+20.05) 与 rFFT(0.086, t=+17.24)。官方结论：有条件成立。",
+  "purpose": "12 种子对照实验（N=512, Top-10% 即 51 实自由度, df=11, t_crit=2.201）：在二进 Walsh 阶跃信号上 FWHT 重构 RMSE=0.152 显著优于 rFFT(0.309, t=-13.44)、DCT-II(0.362, t=-10.10) 与 Haar-DWT(0.739, t=-29.35)；但在随机电报信号上显著劣于 Haar-DWT(0.097, t=+14.81)，在光滑 AR(1)+正弦信号上显著劣于 DCT-II(0.078, t=+20.05) 与 rFFT(0.086, t=+17.24)。官方结论：有条件成立。",
+  "entry": "experiment.py",
+  "is_exploratory": true,
+  "has_demand_evidence": false,
+  "independent_review_count": 3,
+  "official_verdict": "有条件成立",
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Beauchamp, K. G. (1984) — Applications of Walsh and Related Functions",
+      "url": "https://www.sciencedirect.com/book/9780120841806/applications-of-walsh-and-related-functions"
+    },
+    {
+      "title": "Ahmed, N., Natarajan, T. & Rao, K. R. (1974) — Discrete Cosine Transform, IEEE Trans. Computers",
+      "url": "https://doi.org/10.1109/T-C.1974.223784"
+    },
+    {
+      "title": "Mallat, S. (2008) — A Wavelet Tour of Signal Processing",
+      "url": "https://www.sciencedirect.com/book/9780123743701/a-wavelet-tour-of-signal-processing"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "3 名独立评审（A/B/C）指出：使用内置 hash(r) 导致跨进程 PYTHONHASHSEED 复现漂移、复数 FFT 保留 51 复系数与实变换自由度不对等、fwht_ortho 缺少 2^k 长度检查。"
+    },
+    {
+      "stage": "V3",
+      "summary": "改用确定性索引偏移 seed+r_idx*1000、补齐 2^k 长度断言并将 FFT 改为严格等实自由度（51 Real DOFs）rFFT；PYTHONHASHSEED=0 vs 42 逐字节一致，图表视觉检查通过，结论维持「有条件成立」。"
+    }
+  ]
+}
