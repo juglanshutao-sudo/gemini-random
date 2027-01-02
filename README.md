@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1696 / 1696，探索 424，真实需求 531）
+## 作品总览（已完成 1712 / 1712，探索 428，真实需求 536）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1691,6 +1691,22 @@
 | P14 | `Hadley (1982) 大气环流混沌吸引子与最大李雅普诺夫指数实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `hadley-1982-atmospheric-chaos-lab--gem106d3--p14/` |
 | P15 | `异步标签传播（LPA）vs 贪心模块度 / 递归谱二分社区发现 12 种子相变坍塌探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `label-prop-vs-greedy-modularity-spectral-comm-lab--gem106d3--p15/` |
 | P16 | `Duval (1983) 线性时间 O(n) Lyndon 分解与最小循环表示引擎` | E (经典算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `duval-lyndon-factorization-string-engine--gem106d3--p16/` |
+| P01 | `Evans-Fung (1972) 双凹圆盘红细胞曲线交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `biconcave-disc-rbc-curve-studio--gem107e4--p01/` |
+| P02 | `Oval of Descartes 笛卡尔卵形双极光学曲线工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `oval-of-descartes-bipolar-studio--gem107e4--p02/` |
+| P03 | `Lighthouses 4×4 灯塔视距与不相邻船只逻辑谜题实验室` | B (组合谜题与交互求解) | 常规 | V3 | 已完成 | 1 | `lighthouses-4x4-visibility-puzzle-lab--gem107e4--p03/` |
+| P04 | `ABCD (Easy as ABCD) 4×4 边际计数无相邻字母谜题实验室` | B (组合谜题与交互求解) | 常规 | V3 | 已完成 | 1 | `abcd-4x4-no-adj-count-puzzle-lab--gem107e4--p04/` |
+| P05 | `Dashy conf.yml 自托管仪表盘配置安全审计器` | C (实用工程安全审计与工具) | 需求 | V3 | 已完成 | 1 | `dashy-yml-dashboard-sec-auditor--gem107e4--p05/` |
+| P06 | `Diun diun.yml 容器镜像更新通知器安全审计器` | C (实用工程安全审计与工具) | 需求 | V3 | 已完成 | 1 | `diun-yml-image-notifier-sec-auditor--gem107e4--p06/` |
+| P07 | `Deluge core.conf / web.conf 客户端配置安全审计器` | C (实用工程安全审计与工具) | 需求 | V3 | 已完成 | 1 | `deluge-conf-torrent-sec-auditor--gem107e4--p07/` |
+| P08 | `UCAN v0.10.0 能力委托令牌离线安全调试器` | C (实用工程安全审计与工具) | 需求 | V3 | 已完成 | 1 | `ucan-delegation-token-sec-debugger--gem107e4--p08/` |
+| P09 | `Shinriki-Yamamoto-Mori (1981) 改进自治电路混沌振荡器实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `shinriki-1981-oscillator-chaos-lab--gem107e4--p09/` |
+| P10 | `Maybe Finance 自托管 Rails .env 配置安全审计器` | C (实用工程安全审计与工具) | 需求 | V3 | 已完成 | 1 | `maybe-finance-env-sec-auditor--gem107e4--p10/` |
+| P11 | `Zeckendorf Fibonacci Coding vs Elias Gamma/Delta & LEB128 12 种子对照实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `fibonacci-coding-vs-elias-gamma-delta-varint-lab--gem107e4--p11/` |
+| P12 | `Deficit Round Robin (DRR) vs Packet-RR, Packet-WRR & VC-WFQ 12 种子调度实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `drr-vs-rr-wrr-wfq-packet-scheduler-lab--gem107e4--p12/` |
+| P13 | `Control Variates MC vs Crude, Antithetic & Stratified 12 种子方差缩减实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `control-variates-vs-crude-antithetic-stratified-mc-lab--gem107e4--p13/` |
+| P14 | `Li-Tang-Chen (2005) 四维超混沌陈氏系统双正李雅普诺夫谱实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `chen-hyperchaos-2005-4d-lab--gem107e4--p14/` |
+| P15 | `BOCPD (NIG) vs CUSUM, Page-Hinkley & EWMA 12 种子在线变点检测实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bocpd-vs-cusum-pagehinkley-ewma-changepoint-lab--gem107e4--p15/` |
+| P16 | `Okasaki (1997) 持久化 Braun Tree 函数式弹性数组引擎` | E (算法数据结构与底层引擎) | 常规 | V3 | 已完成 | 1 | `braun-tree-functional-array-engine--gem107e4--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shinriki (1981) Nonlinear Oscillator Chaos Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#1e293b;--ink:#e2e8f0;--muted:#94a3b8;--acc:#38bdf8;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:20px;display:flex;flex-direction:column;align-items:center}
+  .wrap{max-width:900px;width:100%;background:var(--panel);border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  .sub{color:var(--muted);font-size:.88rem;margin-bottom:14px}
+  .bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:12px}
+  label{font-size:.88rem;color:var(--muted)}
+  canvas{width:100%;max-width:860px;height:420px;background:#020617;border-radius:10px;border:1px solid #334155}
+  .metrics{display:flex;gap:18px;margin-top:10px;font-size:.9rem;color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Shinriki (1981) Negative-Resistance Oscillator Chaos Lab</h1>
+  <div class="sub">dx/dt = μx - f(x-y), dy/dt = f(x-y) - z, dz/dt = βy - γz, with smooth cubic diode f(u) = 0.1u + u³ (β=14, γ=0.1).</div>
+  <div class="bar">
+    <label>Negative conductance μ: <input id="mu" type="range" min="2.20" max="2.40" step="0.01" value="2.30"> <span id="muVal">2.30</span></label>
+    <label>Projection: <select id="proj"><option value="xy">X–Y</option><option value="xz">X–Z</option><option value="yz">Y–Z</option></select></label>
+  </div>
+  <canvas id="cv" width="860" height="420"></canvas>
+  <div class="metrics" id="metrics"></div>
+</div>
+<script>
+function shinrikiDeriv(s, mu=2.30, beta=14.0, gamma=0.1, a=0.1, b=1.0){
+  const [x,y,z] = s;
+  const u = x - y;
+  const f = a*u + b*u*u*u;
+  return [mu*x - f, f - z, beta*y - gamma*z];
+}
+function rk4Step(s, dt, mu){
+  const k1 = shinrikiDeriv(s, mu);
+  const k2 = shinrikiDeriv([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], mu);
+  const k3 = shinrikiDeriv([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], mu);
+  const k4 = shinrikiDeriv([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], mu);
+  return [
+    s[0] + (dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),
+    s[1] + (dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),
+    s[2] + (dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])
+  ];
+}
+function simulate(mu, steps=6000, dt=0.01){
+  let s = [0.1, 0.0, 0.0];
+  for (let i=0;i<2000;i++) s = rk4Step(s, dt, mu);
+  const pts = [];
+  let maxR = 0;
+  for (let i=0;i<steps;i++){
+    s = rk4Step(s, dt, mu);
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    pts.push(s);
+  }
+  return { pts, maxR };
+}
+function draw(){
+  const mu = parseFloat(document.getElementById('mu').value);
+  const proj = document.getElementById('proj').value;
+  document.getElementById('muVal').textContent = mu.toFixed(2);
+  const { pts, maxR } = simulate(mu, 6000, 0.01);
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#020617'; ctx.fillRect(0,0,cv.width,cv.height);
+  const ix = proj === 'yz' ? 1 : 0, iy = proj === 'xy' ? 1 : 2;
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  for (const p of pts){ if(p[ix]<minX)minX=p[ix]; if(p[ix]>maxX)maxX=p[ix]; if(p[iy]<minY)minY=p[iy]; if(p[iy]>maxY)maxY=p[iy]; }
+  const sx = (cv.width-60)/Math.max(1e-6,maxX-minX), sy = (cv.height-60)/Math.max(1e-6,maxY-minY);
+  ctx.beginPath(); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.1;
+  pts.forEach((p, idx) => {
+    const px = 30 + (p[ix]-minX)*sx, py = cv.height - 30 - (p[iy]-minY)*sy;
+    if (idx===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+  });
+  ctx.stroke();
+  document.getElementById('metrics').textContent = `μ = ${mu.toFixed(2)} | Trajectory points = ${pts.length} | Bounded max ||s|| = ${maxR.toFixed(3)}`;
+}
+if (typeof document !== 'undefined'){
+  document.getElementById('mu').oninput = draw;
+  document.getElementById('proj').onchange = draw;
+  draw();
+}
+if (typeof globalThis !== 'undefined') globalThis.__SHINRIKI_TEST__ = { simulate };
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lighthouses 4×4 Ship-Visibility Puzzle Lab</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--ink:#e2e8f0;--muted:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--bad:#ef4444;--ship:#f59e0b;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:20px;display:flex;flex-direction:column;align-items:center}
+  .wrap{max-width:780px;width:100%;background:var(--panel);border-radius:14px;padding:20px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  .sub{color:var(--muted);font-size:.9rem;margin-bottom:16px}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center}
+  button,select{background:#334155;color:var(--ink);border:1px solid #475569;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:.9rem}
+  button:hover{background:#475569}
+  .grid{display:grid;grid-template-columns:repeat(4,78px);gap:6px;justify-content:center;margin:16px 0}
+  .cell{width:78px;height:78px;border-radius:10px;background:#0f172a;border:2px solid #334155;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;user-select:none;font-size:1.35rem;font-weight:700;transition:.12s}
+  .cell.clue{background:#1e3a5f;border-color:var(--acc);cursor:default;color:var(--acc)}
+  .cell.ship{background:#451a03;border-color:var(--ship);color:var(--ship)}
+  .cell.err{border-color:var(--bad);box-shadow:0 0 0 2px rgba(239,68,68,.35)}
+  .cell small{font-size:.65rem;color:var(--muted);font-weight:500}
+  .status{padding:10px 14px;border-radius:8px;background:#0f172a;border-left:4px solid var(--acc);font-size:.92rem;line-height:1.45}
+  .status.ok{border-left-color:var(--ok);color:#bbf7d0}
+  .status.bad{border-left-color:var(--bad);color:#fecaca}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lighthouses 4×4 Ship-Visibility Puzzle Lab</h1>
+  <div class="sub">Place ships on empty cells so no two ships touch (even diagonally), no ship touches a lighthouse (even diagonally), and each lighthouse sees exactly its numbered count of ships along its row and column.</div>
+  <div class="controls">
+    <select id="preset"></select>
+    <button id="btnCheck">Validate</button>
+    <button id="btnHint">Hint</button>
+    <button id="btnSolve">Show Unique Solution</button>
+    <button id="btnReset">Reset</button>
+  </div>
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">Click any ocean cell to toggle a ship (⚓).</div>
+</div>
+<script>
+const PUZZLES = [
+  { id: "LH-1", name: "LH-1 (Dual-2 Beacon)", clues: {"0,0": 2, "2,2": 2}, solution: [2, 8] },
+  { id: "LH-2", name: "LH-2 (Corner & South)", clues: {"0,0": 1, "3,2": 2}, solution: [6, 12] }
+];
+let cur = 0;
+let ships = new Set();
+
+function parseKey(k){ const [r,c] = k.split(',').map(Number); return [r,c]; }
+function idxOf(r,c){ return r*4+c; }
+function rcOf(i){ return [Math.floor(i/4), i%4]; }
+
+function validateBoard(puzzle, shipSet){
+  const errors = new Set();
+  const msgs = [];
+  const clueEntries = Object.entries(puzzle.clues).map(([k,v]) => [...parseKey(k), v]);
+  for (const s of shipSet){
+    const [r,c] = rcOf(s);
+    if (puzzle.clues[`${r},${c}`] !== undefined){ errors.add(s); msgs.push(`Ship cannot occupy lighthouse (${r},${c}).`); }
+    for (const [lr,lc] of clueEntries){
+      if (Math.abs(r-lr)<=1 && Math.abs(c-lc)<=1){
+        errors.add(s); msgs.push(`Ship at (${r},${c}) touches lighthouse (${lr},${lc}).`);
+      }
+    }
+    for (const o of shipSet){
+      if (o <= s) continue;
+      const [or,oc] = rcOf(o);
+      if (Math.abs(r-or)<=1 && Math.abs(c-oc)<=1){
+        errors.add(s); errors.add(o); msgs.push(`Ships at (${r},${c}) and (${or},${oc}) touch.`);
+      }
+    }
+  }
+  let allCluesExact = true;
+  for (const [lr,lc,need] of clueEntries){
+    let seen = 0;
+    for (const s of shipSet){
+      const [r,c] = rcOf(s);
+      if (r === lr || c === lc) seen++;
+    }
+    if (seen !== need){
+      allCluesExact = false;
+      if (seen > need){ errors.add(idxOf(lr,lc)); msgs.push(`Lighthouse (${lr},${lc}) sees ${seen} > ${need}.`); }
+      else { msgs.push(`Lighthouse (${lr},${lc}) sees ${seen}/${need}.`); }
+    }
+  }
+  const solved = errors.size === 0 && allCluesExact;
+  return { solved, errors, msgs };
+}
+
+function render(){
+  const p = PUZZLES[cur];
+  const res = validateBoard(p, ships);
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  for (let i=0;i<16;i++){
+    const [r,c] = rcOf(i);
+    const key = `${r},${c}`;
+    const div = document.createElement('div');
+    div.className = 'cell';
+    if (p.clues[key] !== undefined){
+      div.classList.add('clue');
+      div.innerHTML = `<span>${p.clues[key]}</span><small>BEACON</small>`;
+    } else if (ships.has(i)){
+      div.classList.add('ship');
+      div.innerHTML = `<span>⚓</span><small>(${r},${c})</small>`;
+      div.onclick = () => { ships.delete(i); render(); };
+    } else {
+      div.innerHTML = `<small>(${r},${c})</small>`;
+      div.onclick = () => { ships.add(i); render(); };
+    }
+    if (res.errors.has(i)) div.classList.add('err');
+    grid.appendChild(div);
+  }
+  const st = document.getElementById('status');
+  st.className = 'status' + (res.solved ? ' ok' : (res.errors.size ? ' bad' : ''));
+  st.textContent = res.solved ? `Solved ${p.id}! Every lighthouse visibility count and no-touch constraint is satisfied.` : (res.msgs.join(' | ') || 'Place ships on empty cells.');
+}
+
+function init(){
+  const sel = document.getElementById('preset');
+  PUZZLES.forEach((p, idx) => {
+    const o = document.createElement('option'); o.value = idx; o.textContent = p.name; sel.appendChild(o);
+  });
+  sel.onchange = () => { cur = Number(sel.value); ships = new Set(); render(); };
+  document.getElementById('btnCheck').onclick = render;
+  document.getElementById('btnReset').onclick = () => { ships = new Set(); render(); };
+  document.getElementById('btnSolve').onclick = () => { ships = new Set(PUZZLES[cur].solution); render(); };
+  document.getElementById('btnHint').onclick = () => {
+    const p = PUZZLES[cur];
+    const wrong = [...ships].find(x => !p.solution.includes(x));
+    if (wrong !== undefined) { ships.delete(wrong); render(); return; }
+    const next = p.solution.find(x => !ships.has(x));
+    if (next !== undefined) ships.add(next);
+    render();
+  };
+  render();
+}
+if (typeof document !== 'undefined') init();
+if (typeof globalThis !== 'undefined') globalThis.__LH_TEST__ = { PUZZLES, validateBoard };
+</script>
+</body>
+</html>

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Oval of Descartes 笛卡尔卵形双极光学曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.32rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; text-align: center; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1060px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Oval of Descartes 笛卡尔卵形双极光学曲线工作室</h1>
+<div class="sub">双极方程：r₁ + m·r₂ = a（焦点 F₁=(0,0), F₂=(c,0)）；无像差折射满足斯涅尔定律 sin(θ₁)/sin(θ₂) = m</div>
+<div class="wrap">
+  <canvas id="cv" width="640" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.5, 2.2, 4.6)">玻璃折射 m=1.50</button>
+      <button onclick="setPreset(1.33, 2.0, 4.2)">水折射 m=1.33</button>
+      <button onclick="setPreset(1.0, 2.0, 3.8)">椭圆退化 m=1.00</button>
+    </div>
+    <div><label>折射率比 m <span id="vm">1.50</span></label><input id="sm" type="range" min="1.0" max="2.2" step="0.01" value="1.50"></div>
+    <div><label>焦距 c <span id="vc">2.20</span></label><input id="sc" type="range" min="1.0" max="3.0" step="0.05" value="2.20"></div>
+    <div><label>光程常数 a <span id="va">4.60</span></label><input id="sa" type="range" min="2.5" max="6.5" step="0.05" value="4.60"></div>
+    <div><label>光线探针角 φ (deg) <span id="vp">40</span></label><input id="sp" type="range" min="5" max="175" step="1" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact polar root r1(phi) solving r1 + m * sqrt(r1^2 - 2*c*r1*cos(phi) + c^2) = a
+function cartesianOvalRoots(phi, m, c, a) {
+  const cs = Math.cos(phi);
+  const A = 1 - m * m;
+  const B = 2 * (m * m * c * cs - a);
+  const C = a * a - m * m * c * c;
+  const roots = [];
+  if (Math.abs(A) < 1e-12) {
+    if (Math.abs(B) > 1e-12) {
+      const r = -C / B;
+      if (r > 0 && r <= a + 1e-9) roots.push(r);
+    }
+    return roots;
+  }
+  const disc = B * B - 4 * A * C;
+  if (disc < -1e-12) return [];
+  const sd = Math.sqrt(Math.max(0, disc));
+  for (const r of [(-B - sd) / (2 * A), (-B + sd) / (2 * A)]) {
+    if (r > 0) {
+      const r2 = Math.sqrt(Math.max(0, r * r - 2 * c * r * cs + c * c));
+      if (Math.abs(r + m * r2 - a) < 1e-7) roots.push(r);
+    }
+  }
+  return roots.sort((u, v) => u - v);
+}
+
+function bipolarResidual(x, y, m, c, a) {
+  return Math.hypot(x, y) + m * Math.hypot(x - c, y) - a;
+}
+
+// Verify Snell's law: gradient of g(x,y) = r1 + m*r2 is n = u1 + m*u2, so |u1 x n| / |u2 x n| = m!
+function snellRatioAt(x, y, m, c) {
+  const r1 = Math.hypot(x, y), r2 = Math.hypot(x - c, y);
+  if (r1 < 1e-12 || r2 < 1e-12) return NaN;
+  const u1x = x / r1, u1y = y / r1;
+  const u2x = (x - c) / r2, u2y = y / r2;
+  const nx = u1x + m * u2x, ny = u1y + m * u2y;
+  const nLen = Math.hypot(nx, ny);
+  if (nLen < 1e-12) return NaN;
+  const sin1 = Math.abs(u1x * ny - u1y * nx) / nLen;
+  const sin2 = Math.abs(u2x * ny - u2y * nx) / nLen;
+  return sin2 > 1e-12 ? sin1 / sin2 : m;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sm = document.getElementById("sm"), sc = document.getElementById("sc"), sa = document.getElementById("sa"), sp = document.getElementById("sp");
+const vm = document.getElementById("vm"), vc = document.getElementById("vc"), va = document.getElementById("va"), vp = document.getElementById("vp"), met = document.getElementById("met");
+function setPreset(m, c, a) { sm.value = m; sc.value = c; sa.value = a; draw(); }
+
+function draw() {
+  const m = parseFloat(sm.value), c = parseFloat(sc.value), a = parseFloat(sa.value), deg = parseFloat(sp.value);
+  vm.textContent = m.toFixed(2); vc.textContent = c.toFixed(2); va.textContent = a.toFixed(2); vp.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const scale = 68, cx = W * 0.42, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = "#1e293b"; ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  let maxRes = 0, pts = 0;
+  ctx.fillStyle = "#38bdf8";
+  for (let i = 0; i <= 720; i++) {
+    const phi = (2 * Math.PI * i) / 720;
+    for (const r of cartesianOvalRoots(phi, m, c, a)) {
+      const x = r * Math.cos(phi), y = r * Math.sin(phi);
+      maxRes = Math.max(maxRes, Math.abs(bipolarResidual(x, y, m, c, a)));
+      pts++;
+      const [px, py] = toPx(x, y);
+      ctx.fillRect(px - 1, py - 1, 2.2, 2.2);
+    }
+  }
+  // Foci
+  for (const [fx, col, lbl] of [[0, "#fbbf24", "F₁"], [c, "#34d399", "F₂"]]) {
+    const [px, py] = toPx(fx, 0);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "12px sans-serif"; ctx.fillText(lbl, px + 7, py - 6);
+  }
+  const phi0 = deg * Math.PI / 180;
+  const pr = cartesianOvalRoots(phi0, m, c, a);
+  let snellTxt = "当前参数无实卵形支";
+  if (pr.length > 0) {
+    const r = pr[0], x = r * Math.cos(phi0), y = r * Math.sin(phi0);
+    const [px, py] = toPx(x, y), [f1x, f1y] = toPx(0, 0), [f2x, f2y] = toPx(c, 0);
+    ctx.strokeStyle = "#f43f5e"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(f1x, f1y); ctx.lineTo(px, py); ctx.lineTo(f2x, f2y); ctx.stroke();
+    const sr = snellRatioAt(x, y, m, c);
+    snellTxt = `探针 (x,y)=(${x.toFixed(3)}, ${y.toFixed(3)})
+斯涅尔比 sinθ₁/sinθ₂ = ${sr.toFixed(8)}
+与 m 偏差 = ${Math.abs(sr - m).toExponential(2)}`;
+  }
+  met.textContent = `采样点数: ${pts} | 当前方向卵形支数: ${pr.length}
+最大双极残差: ${maxRes.toExponential(2)}
+${snellTxt}`;
+}
+[sm, sc, sa, sp].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

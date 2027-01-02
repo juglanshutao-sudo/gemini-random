@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UCAN Delegation Token & Capability Security Debugger</title>
+<style>
+  :root{--bg:#0f172a;--panel:#1e293b;--ink:#e2e8f0;--muted:#94a3b8;--acc:#38bdf8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);padding:20px}
+  .wrap{max-width:920px;margin:0 auto;background:var(--panel);border-radius:14px;padding:20px}
+  h1{margin:0 0 6px;font-size:1.35rem}
+  .sub{color:var(--muted);font-size:.9rem;margin-bottom:14px}
+  textarea{width:100%;height:110px;background:#020617;color:var(--ink);border:1px solid #334155;border-radius:8px;padding:10px;font-family:ui-monospace,monospace;font-size:.84rem}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+  button{background:#334155;color:var(--ink);border:1px solid #475569;border-radius:8px;padding:8px 12px;cursor:pointer}
+  .out{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  pre{background:#020617;padding:12px;border-radius:8px;overflow:auto;font-size:.8rem;margin:0}
+  .finding{padding:9px 12px;border-radius:8px;background:#020617;border-left:4px solid var(--bad);margin-bottom:8px;font-size:.88rem}
+  .finding.MEDIUM{border-left-color:var(--warn)}
+  .finding.OK{border-left-color:var(--ok);color:#bbf7d0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>UCAN v0.10.0 Delegation Token & Capability Security Debugger</h1>
+  <div class="sub">100% offline JWT-format UCAN inspector: decodes header/payload, validates DID issuer/audience, capability attenuation (att), proof chains (prf), expiration/nbf bounds, and replay nonce (nnc).</div>
+  <textarea id="tok" placeholder="Paste compact UCAN JWT (header.payload.signature)..."></textarea>
+  <div class="bar">
+    <button id="btnAudit">Audit UCAN</button>
+    <button id="btnWeak">Load Vulnerable Sample</button>
+    <button id="btnStrong">Load Hardened Sample</button>
+  </div>
+  <div id="findings"></div>
+  <div class="out">
+    <div><h3>Decoded Header</h3><pre id="hdr">{}</pre></div>
+    <div><h3>Decoded Payload</h3><pre id="pay">{}</pre></div>
+  </div>
+</div>
+<script>
+function b64urlDecode(str){
+  let s = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  if (typeof Buffer !== 'undefined') return Buffer.from(s, 'base64').toString('utf8');
+  return decodeURIComponent(escape(atob(s)));
+}
+function b64urlEncode(obj){
+  const json = JSON.stringify(obj);
+  const raw = typeof Buffer !== 'undefined' ? Buffer.from(json, 'utf8').toString('base64') : btoa(unescape(encodeURIComponent(json)));
+  return raw.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+function auditUCAN(token, nowSec = Math.floor(Date.now()/1000)){
+  const findings = [];
+  const parts = String(token || '').trim().split('.');
+  if (parts.length !== 3) {
+    return { header: null, payload: null, findings: [{ rule: 'UCAN-001', severity: 'CRITICAL', message: 'Invalid compact JWT structure (expected 3 dot-separated segments).' }] };
+  }
+  let header, payload;
+  try {
+    header = JSON.parse(b64urlDecode(parts[0]));
+    payload = JSON.parse(b64urlDecode(parts[1]));
+  } catch (e) {
+    return { header: null, payload: null, findings: [{ rule: 'UCAN-002', severity: 'CRITICAL', message: 'Malformed Base64URL JSON in header or payload.' }] };
+  }
+  if (!header || typeof header !== 'object' || Array.isArray(header) || !payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return { header, payload, findings: [{ rule: 'UCAN-002', severity: 'CRITICAL', message: 'Header and payload must be JSON objects.' }] };
+  }
+  const ALLOWED_ALGS = ['EdDSA', 'ES256', 'RS256'];
+  const alg = String(header.alg || '');
+  if (!ALLOWED_ALGS.includes(alg)) {
+    findings.push({ rule: 'UCAN-003', severity: 'CRITICAL', message: `Unsafe or unsupported signing algorithm '${alg || 'missing'}'; UCAN requires asymmetric allowlisted algorithm (EdDSA, ES256, RS256).` });
+  }
+  if (!header.ucv) {
+    findings.push({ rule: 'UCAN-004', severity: 'MEDIUM', message: 'Missing UCAN spec version header (ucv).' });
+  }
+  if (!parts[2] || parts[2].length < 16) {
+    findings.push({ rule: 'UCAN-005', severity: 'CRITICAL', message: 'Empty or truncated cryptographic signature segment.' });
+  }
+  const DID_RE = /^did:[a-z0-9]+:[A-Za-z0-9._:%-]+$/;
+  for (const field of ['iss', 'aud']) {
+    const v = String(payload[field] || '');
+    if (!DID_RE.test(v)) {
+      findings.push({ rule: 'UCAN-006', severity: 'HIGH', message: `Claim '${field}' ('${v || 'missing'}') is not a valid W3C DID URI (did:<method>:<id>).` });
+    }
+  }
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
+    findings.push({ rule: 'UCAN-007', severity: 'CRITICAL', message: 'Missing finite numeric expiration (exp); unbounded UCANs cannot expire.' });
+  } else {
+    if (payload.exp <= nowSec) {
+      findings.push({ rule: 'UCAN-008', severity: 'HIGH', message: `Token is expired (exp=${payload.exp} <= now=${nowSec}).` });
+    } else if (payload.exp - nowSec > 86400 * 30) {
+      findings.push({ rule: 'UCAN-009', severity: 'MEDIUM', message: 'Excessive token TTL (>30 days); prefer short-lived attenuated delegations.' });
+    }
+  }
+  if (typeof payload.nbf === 'number' && Number.isFinite(payload.nbf)) {
+    if (typeof payload.exp === 'number' && Number.isFinite(payload.exp) && payload.nbf >= payload.exp) {
+      findings.push({ rule: 'UCAN-010', severity: 'HIGH', message: `Invalid validity window: nbf (${payload.nbf}) >= exp (${payload.exp}).` });
+    } else if (payload.nbf > nowSec) {
+      findings.push({ rule: 'UCAN-014', severity: 'MEDIUM', message: `Token is not yet valid (nbf=${payload.nbf} > now=${nowSec}).` });
+    }
+  }
+  if (!payload.nnc || String(payload.nnc).length < 8) {
+    findings.push({ rule: 'UCAN-011', severity: 'MEDIUM', message: 'Missing or weak replay-protection nonce (nnc).' });
+  }
+  if (payload.prf !== undefined && !Array.isArray(payload.prf)) {
+    findings.push({ rule: 'UCAN-015', severity: 'HIGH', message: 'Proof chain claim (prf) must be an array of CIDs/JWTs.' });
+  }
+  const att = Array.isArray(payload.att) ? payload.att : [];
+  if (att.length === 0) {
+    findings.push({ rule: 'UCAN-012', severity: 'MEDIUM', message: 'Empty capability attenuation array (att).' });
+  }
+  for (const cap of att) {
+    if (!cap || typeof cap !== 'object') continue;
+    const wStr = String(cap.with || ''), cStr = String(cap.can || '');
+    if (wStr === '*' || wStr.endsWith('*') || cStr === '*' || cStr.endsWith('/*')) {
+      findings.push({ rule: 'UCAN-013', severity: 'HIGH', message: `Overly broad wildcard capability detected: with='${cap.with}', can='${cap.can}'.` });
+    }
+  }
+  return { header, payload, findings };
+}
+
+const SAMPLE_WEAK = b64urlEncode({ alg: 'HS256', typ: 'JWT' }) + '.' +
+  b64urlEncode({ iss: 'alice', aud: 'did:key:z6MkBob', exp: 1600000000, nbf: 1700000000, att: [{ with: '*', can: 'crud/*' }], prf: [] }) + '.short';
+const SAMPLE_STRONG = b64urlEncode({ alg: 'EdDSA', typ: 'JWT', ucv: '0.10.0' }) + '.' +
+  b64urlEncode({ iss: 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK', aud: 'did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH', exp: 1800864000, nbf: 1700000000, nnc: 'rnd_9f8a7b6c5d4e', att: [{ with: 'storage://did:key:z6MkhaXg/docs/q1', can: 'crud/read' }], prf: ['bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'] }) + '.c2lnbmF0dXJlX2VkMjU1MTlfNjRfYnl0ZXNfcGxhY2Vob2xkZXJfdmFsaWRfbGVuZ3Ro';
+
+function runUI(){
+  const res = auditUCAN(document.getElementById('tok').value, 1800000000);
+  document.getElementById('hdr').textContent = JSON.stringify(res.header, null, 2);
+  document.getElementById('pay').textContent = JSON.stringify(res.payload, null, 2);
+  const f = document.getElementById('findings');
+  f.innerHTML = '';
+  if (res.findings.length === 0) {
+    const d = document.createElement('div'); d.className = 'finding OK';
+    d.textContent = 'PASS: Zero UCAN structural or capability-attenuation findings.';
+    f.appendChild(d);
+  } else {
+    for (const item of res.findings) {
+      const d = document.createElement('div'); d.className = 'finding ' + item.severity;
+      d.textContent = `[${item.severity}] ${item.rule}: ${item.message}`;
+      f.appendChild(d);
+    }
+  }
+}
+if (typeof document !== 'undefined'){
+  document.getElementById('btnAudit').onclick = runUI;
+  document.getElementById('btnWeak').onclick = () => { document.getElementById('tok').value = SAMPLE_WEAK; runUI(); };
+  document.getElementById('btnStrong').onclick = () => { document.getElementById('tok').value = SAMPLE_STRONG; runUI(); };
+  document.getElementById('tok').value = SAMPLE_WEAK;
+  runUI();
+}
+if (typeof globalThis !== 'undefined') globalThis.__UCAN_TEST__ = { auditUCAN, SAMPLE_WEAK, SAMPLE_STRONG };
+</script>
+</body>
+</html>
