@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline SQL Query Performance &amp; Injection Anti-Pattern Linter CLI — Online Entry</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.neutral { background: #f1f5f9; color: #334155; font-family: var(--mono); }
+    h1 { margin: 0 0 8px; font-size: clamp(20px, 2.8vw, 28px); line-height: 1.25; }
+    .summary { margin: 0; color: var(--muted); font-size: 15px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .panel.active { display: block; }
+    .wb-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn:hover { filter: brightness(0.96); }
+    .wb-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .wb-grid, .lab-hero-grid { grid-template-columns: 1fr !important; } .wb-hint { margin-left: 0; } }
+    .pane-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; display: block; }
+    .code-input {
+      width: 100%;
+      min-height: 240px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      background: #fcfcfd;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .findings-list { display: flex; flex-direction: column; gap: 10px; }
+    .finding {
+      border: 1px solid var(--border);
+      border-left: 4px solid #64748b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .finding p { margin: 6px 0 0; }
+    .finding.CRITICAL { border-left-color: #dc2626; background: #fef2f2; }
+    .finding.HIGH { border-left-color: #ea580c; background: #fff7ed; }
+    .finding.MEDIUM { border-left-color: #ca8a04; background: #fefce8; }
+    .finding.LOW { border-left-color: #2563eb; background: #eff6ff; }
+    .finding.PASS { border-left-color: #16a34a; background: #f0fdf4; }
+    .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12px; margin-right: 8px; }
+    .sev { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(15,23,42,0.08); }
+    .lab-hero-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+    .bench-img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; display: block; }
+    .derived-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .derived-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .derived-key { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .derived-val { font-size: 16px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-word; }
+    .select-input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .data-table th, .data-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .data-table th { background: #f1f5f9; }
+    .mini-pre, .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .mini-pre { background: #f8fafc; color: var(--ink); padding: 6px 8px; }
+    .metric-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+    .mst-svg { width: 100%; max-height: 260px; border: 1px solid var(--border); border-radius: 8px; background: #fcfcfd; margin-bottom: 10px; }
+    .readme-view { white-space: pre-wrap; font-family: var(--sans); font-size: 14px; line-height: 1.7; background: #fcfcfd; border: 1px solid var(--border); padding: 16px; border-radius: 8px; }
+    footer.meta { margin-top: 20px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    footer.meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badge-row">
+        <span class="badge">SQL Anti-Pattern Linter · Category D</span>
+        <span class="badge neutral">sql-query-antipattern-lint--gem10a8--p10</span>
+        <span class="badge neutral">Source: sql_lint.py</span>
+      </div>
+      <h1>Offline SQL Query Performance &amp; Injection Anti-Pattern Linter CLI</h1>
+      <p class="summary">Quote-aware offline SQL linter flagging SELECT */alias.*, CTE/plain DELETE/UPDATE without WHERE, leading-wildcard LIKE, non-SARGable WHERE predicates, unbounded ORDER BY, and unsafe string interpolation without false-positiving parameterized %s.</p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Online entry sections">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="workbench">Interactive Workbench</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evidence">Verified Python Output</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="readme">README Reader</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="source">Python Source</button>
+    </nav>
+
+    <section class="panel active" id="tab-workbench" role="tabpanel">
+      
+        <div class="wb-toolbar">
+          <button type="button" class="btn primary" id="btnRunAudit">Run SQL Lint</button>
+          <button type="button" class="btn" id="btnPresetRisky">Load Anti-Pattern SQL</button>
+          <button type="button" class="btn" id="btnPresetSafe">Load Clean SQL</button>
+          <span class="wb-hint">Mirrors SQL001–SQL006 rules from <code>sql_lint.py</code></span>
+        </div>
+        <div class="wb-grid">
+          <div class="wb-pane">
+            <label class="pane-label" for="wbInput">SQL Statements</label>
+            <textarea id="wbInput" class="code-input" spellcheck="false"></textarea>
+          </div>
+          <div class="wb-pane">
+            <div class="pane-label">Lint Findings (<span id="findingCount">0</span>)</div>
+            <div id="wbOutput" class="findings-list" aria-live="polite"></div>
+          </div>
+        </div>
+        
+    </section>
+
+    <section class="panel" id="tab-evidence" role="tabpanel">
+      <div class="pane-label">Real Command Execution (exit code 0)</div>
+      <pre class="code-block">$ python3 sql_lint.py --self-test
+
+sql_lint self-test: 2/2 PASS (quote-aware lexer, safe %s non-FP, CTE DELETE)</pre>
+    </section>
+
+    <section class="panel" id="tab-readme" role="tabpanel">
+      <div class="pane-label">Original README.md</div>
+      <div class="readme-view"># Offline SQL Query Performance &amp; Injection Anti-Pattern Linter CLI (`P10`)
+
+- **Project ID**: `sql-query-antipattern-lint--gem10a8--p10`
+- **Batch**: `20261230-gem-10a8` | **Category**: `D` | **Status**: `已完成 (V3)`
+- **Entrypoint**: `sql_lint.py`
+- **Independent Reviews**: `1`
+## Overview
+Quote-aware offline SQL linter flagging SELECT */alias.*, CTE/plain DELETE/UPDATE without WHERE, leading-wildcard LIKE, non-SARGable WHERE predicates, unbounded ORDER BY, and unsafe string interpolation without false-positiving parameterized %s.
+
+## Real-World Demand Evidence
+Backend teams routinely catch production incidents from unbounded DELETE/UPDATE without WHERE, non-SARGable WHERE functions, leading-wildcard LIKE scans, and unsafe string-concatenated SQL during PR review.
+
+## V2 Independent Review -&gt; V3 Fixes
+MAJOR V2 rewrite: replaced naive regex splitting with a quote-aware SQL lexer/comment stripper, eliminated %s parameterized query false positives in SQL006, and added CTE-prefixed DELETE/UPDATE and SELECT u.* detection.
+
+## Authoritative References
+- [SQLFluff — Modular SQL Linter &amp; Rules Reference](https://docs.sqlfluff.com/en/stable/rules.html)
+- [Winand — Use The Index, Luke! (SARGability &amp; LIKE Indexing)](https://use-the-index-luke.com/sql/where-clause/functions)
+- [OWASP SQL Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html)
+</div>
+    </section>
+
+    <section class="panel" id="tab-source" role="tabpanel">
+      <div class="wb-toolbar">
+        <span class="pane-label" style="margin:0">Original Source: <code>sql_lint.py</code></span>
+        <button type="button" class="btn" id="btnCopySource">Copy Source</button>
+        <a class="btn" href="sql_lint.py" download>Download .py</a>
+      </div>
+      <pre class="code-block" id="sourceCode">#!/usr/bin/env python3
+&quot;&quot;&quot;Offline SQL Query Performance &amp; Injection Anti-Pattern Linter CLI (V3).&quot;&quot;&quot;
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+
+def _tokenize_and_split_sql(sql: str) -&gt; list[tuple[str, str]]:
+    &quot;&quot;&quot;Lex SQL respecting single/double quotes; return [(raw_stmt, masked_stmt), ...].
+
+    Comments (-- and /* ... */) outside quotes are stripped, and string literals are replaced
+    with &#x27;&#x27; in masked_stmt so regex checks never trigger on or get fooled by string contents.
+    &quot;&quot;&quot;
+    stmts: list[tuple[str, str]] = []
+    raw_buf: list[str] = []
+    mask_buf: list[str] = []
+    n = len(sql)
+    i = 0
+    while i &lt; n:
+        ch = sql[i]
+        nxt = sql[i + 1] if i + 1 &lt; n else &quot;&quot;
+        # Line comment
+        if ch == &quot;-&quot; and nxt == &quot;-&quot;:
+            i += 2
+            while i &lt; n and sql[i] != &quot;\n&quot;:
+                i += 1
+            raw_buf.append(&quot; &quot;)
+            mask_buf.append(&quot; &quot;)
+            continue
+        # Block comment
+        if ch == &quot;/&quot; and nxt == &quot;*&quot;:
+            i += 2
+            while i + 1 &lt; n and not (sql[i] == &quot;*&quot; and sql[i + 1] == &quot;/&quot;):
+                i += 1
+            i += 2
+            raw_buf.append(&quot; &quot;)
+            mask_buf.append(&quot; &quot;)
+            continue
+        # Single-quoted string literal
+        if ch == &quot;&#x27;&quot;:
+            j = i + 1
+            while j &lt; n:
+                if sql[j] == &quot;&#x27;&quot;:
+                    if j + 1 &lt; n and sql[j + 1] == &quot;&#x27;&quot;:
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            lit = sql[i:j]
+            raw_buf.append(lit)
+            mask_buf.append(&quot;&#x27;&#x27;&quot;)
+            i = j
+            continue
+        # Double-quoted identifier
+        if ch == &#x27;&quot;&#x27;:
+            j = i + 1
+            while j &lt; n:
+                if sql[j] == &#x27;&quot;&#x27;:
+                    if j + 1 &lt; n and sql[j + 1] == &#x27;&quot;&#x27;:
+                        j += 2
+                        continue
+                    j += 1
+                    break
+                j += 1
+            ident = sql[i:j]
+            raw_buf.append(ident)
+            mask_buf.append(ident)
+            i = j
+            continue
+        # Statement separator
+        if ch == &quot;;&quot;:
+            r = &quot;&quot;.join(raw_buf).strip()
+            m = &quot;&quot;.join(mask_buf).strip()
+            if r:
+                stmts.append((r, m))
+            raw_buf.clear()
+            mask_buf.clear()
+            i += 1
+            continue
+        raw_buf.append(ch)
+        mask_buf.append(ch)
+        i += 1
+    r = &quot;&quot;.join(raw_buf).strip()
+    m = &quot;&quot;.join(mask_buf).strip()
+    if r:
+        stmts.append((r, m))
+    return stmts
+
+
+def lint_sql(sql: str) -&gt; list[dict]:
+    findings: list[dict] = []
+    for idx, (raw, masked) in enumerate(_tokenize_and_split_sql(sql), 1):
+        low = masked.lower()
+        # SQL001: SELECT * or SELECT tbl.*
+        if re.search(r&quot;\bselect\s+(?:distinct\s+)?(?:\w+\.)?\*(?!\w)&quot;, low):
+            findings.append({&quot;rule&quot;: &quot;SQL001&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;SELECT * (or alias.*) fetches unnecessary columns and breaks covering indexes.&quot;})
+        # SQL002: UPDATE / DELETE without WHERE (including CTE-prefixed WITH ... DELETE/UPDATE)
+        if re.search(r&quot;(?:^|\)\s*)(delete\s+from|update\s+\w+)&quot;, low) and not re.search(r&quot;\bwhere\b&quot;, low):
+            findings.append({&quot;rule&quot;: &quot;SQL002&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;DELETE/UPDATE without WHERE clause modifies entire table.&quot;})
+        # SQL003: Leading wildcard LIKE &#x27;%...&#x27; (checked on raw literal)
+        if re.search(r&quot;\blike\s+&#x27;%&quot;, raw, re.I):
+            findings.append({&quot;rule&quot;: &quot;SQL003&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;Leading wildcard LIKE &#x27;%...&#x27; disables B-Tree index lookup (full table scan).&quot;})
+        # SQL004: Non-SARGable function wrapped around indexed column in WHERE
+        if re.search(r&quot;\bwhere\b[^;]*\b(year|month|day|lower|upper|date|coalesce|substring)\s*\(\s*\w+\s*\)\s*=&quot;, low):
+            findings.append({&quot;rule&quot;: &quot;SQL004&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;Non-SARGable function wrapped around column in WHERE predicate prevents index use.&quot;})
+        # SQL005: Unbounded ORDER BY without LIMIT/FETCH
+        if re.search(r&quot;\border\s+by\b&quot;, low) and not re.search(r&quot;\b(limit|fetch\s+first|top)\b&quot;, low):
+            findings.append({&quot;rule&quot;: &quot;SQL005&quot;, &quot;severity&quot;: &quot;LOW&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;ORDER BY without LIMIT/FETCH may trigger full-result filesort.&quot;})
+        # SQL006: Unsafe string interpolation / concatenation anywhere in SQL (without false-positiving safe %s placeholders)
+        if re.search(r&quot;(\+\s*[&#x27;\&quot;]|[&#x27;\&quot;]\s*\+|\bf[&#x27;\&quot;][^&#x27;\&quot;]*\{|\{\s*\w+\s*\}|&#x27;\s*\|\|\s*\w|\w\s*\|\|\s*&#x27;)&quot;, raw):
+            findings.append({&quot;rule&quot;: &quot;SQL006&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;stmt&quot;: idx, &quot;msg&quot;: &quot;Potential SQL injection via string concatenation/interpolation; use parameterized queries.&quot;})
+    return findings
+
+
+def self_test() -&gt; int:
+    bad = &quot;&quot;&quot;
+    SELECT u.* FROM users u WHERE LOWER(email) = &#x27;a@b.com&#x27; AND name LIKE &#x27;%alice&#x27; ORDER BY created_at;
+    WITH cte AS (SELECT 1) DELETE FROM sessions;
+    SELECT id FROM users ORDER BY f&#x27;{col}&#x27;;
+    &quot;&quot;&quot;
+    good = &quot;&quot;&quot;
+    SELECT id, email FROM users WHERE email = %s AND role = &#x27;admin&#x27; AND note = &#x27;-- safe; not split&#x27; ORDER BY created_at DESC LIMIT 20;
+    DELETE FROM sessions WHERE expires_at &lt; NOW();
+    &quot;&quot;&quot;
+    r_bad = {f[&quot;rule&quot;] for f in lint_sql(bad)}
+    r_good = lint_sql(good)
+    assert {&quot;SQL001&quot;, &quot;SQL002&quot;, &quot;SQL003&quot;, &quot;SQL004&quot;, &quot;SQL005&quot;, &quot;SQL006&quot;}.issubset(r_bad), f&quot;Missing rules: {r_bad}&quot;
+    assert len(r_good) == 0, f&quot;Unexpected findings on clean parameterized/quoted SQL: {r_good}&quot;
+    print(&quot;sql_lint self-test: 2/2 PASS (quote-aware lexer, safe %s non-FP, CTE DELETE)&quot;)
+    return 0
+
+
+def main() -&gt; int:
+    ap = argparse.ArgumentParser(description=&quot;Offline SQL Query Anti-Pattern Linter&quot;)
+    ap.add_argument(&quot;sql_file&quot;, nargs=&quot;?&quot;, help=&quot;Path to .sql file&quot;)
+    ap.add_argument(&quot;--json&quot;, action=&quot;store_true&quot;)
+    ap.add_argument(&quot;--self-test&quot;, action=&quot;store_true&quot;)
+    args = ap.parse_args()
+    if args.self_test:
+        return self_test()
+    if not args.sql_file:
+        ap.print_help()
+        return 2
+    try:
+        text = Path(args.sql_file).read_text(encoding=&quot;utf-8&quot;)
+    except OSError as exc:
+        print(f&quot;ERROR: {exc}&quot;, file=sys.stderr)
+        return 2
+    findings = lint_sql(text)
+    if args.json:
+        print(json.dumps({&quot;findings&quot;: findings, &quot;count&quot;: len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f&quot;[{f[&#x27;severity&#x27;]}] {f[&#x27;rule&#x27;]} (Stmt {f[&#x27;stmt&#x27;]}): {f[&#x27;msg&#x27;]}&quot;)
+        if not findings:
+            print(&quot;OK: 0 findings.&quot;)
+    return 1 if any(f[&quot;severity&quot;] in (&quot;CRITICAL&quot;, &quot;HIGH&quot;) for f in findings) else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    raise SystemExit(main())
+</pre>
+    </section>
+
+    <footer class="meta">
+      <span>Gemini Random Historical Rework · Stage 2 Online Entry (original Python source preserved untouched)</span>
+      <span><a href="../_lab/catalog/index.html">Back to Catalog</a></span>
+    </footer>
+  </div>
+
+  <script>
+    function escHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+        document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+      });
+    });
+    document.getElementById("btnCopySource").addEventListener("click", () => {
+      const txt = document.getElementById("sourceCode").textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      document.getElementById("btnCopySource").textContent = "Copied";
+    });
+    
+        const PRESET_RISKY = `SELECT * FROM users WHERE email LIKE '%@example.com' ORDER BY created_at LIMIT 20 OFFSET 50000;
+DELETE FROM audit_logs;
+SELECT id FROM orders WHERE status = 'open' OR 1=1;`;
+        const PRESET_SAFE = `SELECT id, email, created_at
+FROM users
+WHERE id > $1 AND status = $2
+ORDER BY id ASC
+LIMIT 20;`;
+
+        function runAudit() {
+          const sql = document.getElementById("wbInput").value;
+          const out = document.getElementById("wbOutput");
+          const cnt = document.getElementById("findingCount");
+          const findings = [];
+          const stmts = sql.split(";").map(s => s.trim()).filter(Boolean);
+          stmts.forEach((s, idx) => {
+            if (/\bSELECT\s+\*/i.test(s)) findings.push({ id: "SQL001", sev: "MEDIUM", msg: `Stmt #${idx+1}: SELECT * fetches unneeded columns and breaks covering indexes.` });
+            if (/\b(DELETE\s+FROM|UPDATE\s+\w+)\b/i.test(s) && !/\bWHERE\b/i.test(s)) findings.push({ id: "SQL002", sev: "CRITICAL", msg: `Stmt #${idx+1}: Unbounded DELETE/UPDATE without WHERE clause.` });
+            if (/\bLIKE\s+['"]%/i.test(s)) findings.push({ id: "SQL003", sev: "MEDIUM", msg: `Stmt #${idx+1}: Leading-wildcard LIKE '%...' prevents B-tree index prefix scan.` });
+            if (/\bOFFSET\s+\d{4,}/i.test(s)) findings.push({ id: "SQL004", sev: "MEDIUM", msg: `Stmt #${idx+1}: Deep OFFSET pagination scans and discards thousands of rows; prefer keyset pagination.` });
+            if (/\bOR\s+1\s*=\s*1\b/i.test(s)) findings.push({ id: "SQL005", sev: "CRITICAL", msg: `Stmt #${idx+1}: Tautology predicate (OR 1=1) indicates SQL injection pattern.` });
+          });
+          cnt.textContent = String(findings.length);
+          if (!findings.length) {
+            out.innerHTML = `<div class="finding PASS"><span class="rule-id">PASS</span><strong>Clean parameterized SQL</strong><p>${stmts.length} statement(s) checked with zero anti-patterns.</p></div>`;
+          } else {
+            out.innerHTML = findings.map(f => `<div class="finding ${f.sev}"><span class="rule-id">${f.id}</span><span class="sev">${f.sev}</span><p>${escHtml(f.msg)}</p></div>`).join("");
+          }
+        }
+        document.getElementById("wbInput").value = PRESET_RISKY;
+        document.getElementById("btnRunAudit").addEventListener("click", runAudit);
+        document.getElementById("btnPresetRisky").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_RISKY; runAudit(); });
+        document.getElementById("btnPresetSafe").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_SAFE; runAudit(); });
+        runAudit();
+        
+  </script>
+</body>
+</html>

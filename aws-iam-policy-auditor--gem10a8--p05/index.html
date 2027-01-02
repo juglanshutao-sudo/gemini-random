@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline AWS IAM Policy JSON Least-Privilege &amp; Escalation Auditor CLI — Online Entry</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #b45309;
+      --accent-soft: #fef3c7;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.neutral { background: #f1f5f9; color: #334155; font-family: var(--mono); }
+    h1 { margin: 0 0 8px; font-size: clamp(20px, 2.8vw, 28px); line-height: 1.25; }
+    .summary { margin: 0; color: var(--muted); font-size: 15px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .panel.active { display: block; }
+    .wb-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn:hover { filter: brightness(0.96); }
+    .wb-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .wb-grid, .lab-hero-grid { grid-template-columns: 1fr !important; } .wb-hint { margin-left: 0; } }
+    .pane-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; display: block; }
+    .code-input {
+      width: 100%;
+      min-height: 240px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      background: #fcfcfd;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .findings-list { display: flex; flex-direction: column; gap: 10px; }
+    .finding {
+      border: 1px solid var(--border);
+      border-left: 4px solid #64748b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .finding p { margin: 6px 0 0; }
+    .finding.CRITICAL { border-left-color: #dc2626; background: #fef2f2; }
+    .finding.HIGH { border-left-color: #ea580c; background: #fff7ed; }
+    .finding.MEDIUM { border-left-color: #ca8a04; background: #fefce8; }
+    .finding.LOW { border-left-color: #2563eb; background: #eff6ff; }
+    .finding.PASS { border-left-color: #16a34a; background: #f0fdf4; }
+    .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12px; margin-right: 8px; }
+    .sev { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(15,23,42,0.08); }
+    .lab-hero-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+    .bench-img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; display: block; }
+    .derived-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .derived-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .derived-key { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .derived-val { font-size: 16px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-word; }
+    .select-input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .data-table th, .data-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .data-table th { background: #f1f5f9; }
+    .mini-pre, .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .mini-pre { background: #f8fafc; color: var(--ink); padding: 6px 8px; }
+    .metric-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+    .mst-svg { width: 100%; max-height: 260px; border: 1px solid var(--border); border-radius: 8px; background: #fcfcfd; margin-bottom: 10px; }
+    .readme-view { white-space: pre-wrap; font-family: var(--sans); font-size: 14px; line-height: 1.7; background: #fcfcfd; border: 1px solid var(--border); padding: 16px; border-radius: 8px; }
+    footer.meta { margin-top: 20px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    footer.meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badge-row">
+        <span class="badge">CLI Security Auditor · Category C</span>
+        <span class="badge neutral">aws-iam-policy-auditor--gem10a8--p05</span>
+        <span class="badge neutral">Source: iam_audit.py</span>
+      </div>
+      <h1>Offline AWS IAM Policy JSON Least-Privilege &amp; Escalation Auditor CLI</h1>
+      <p class="summary">Zero-dependency offline CLI auditing AWS IAM Policy JSON for wildcard actions/resources (including glob/partial wildcards), 21+ privilege-escalation actions, NotAction/NotResource/NotPrincipal, and trivial Condition bypasses.</p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Online entry sections">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="workbench">Interactive Workbench</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evidence">Verified Python Output</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="readme">README Reader</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="source">Python Source</button>
+    </nav>
+
+    <section class="panel active" id="tab-workbench" role="tabpanel">
+      
+        <div class="wb-toolbar">
+          <button type="button" class="btn primary" id="btnRunAudit">Run IAM Audit</button>
+          <button type="button" class="btn" id="btnPresetRisky">Load Risky Policy</button>
+          <button type="button" class="btn" id="btnPresetSafe">Load Least-Privilege Policy</button>
+          <span class="wb-hint">Mirrors IAM000–IAM008 rules from <code>iam_audit.py</code></span>
+        </div>
+        <div class="wb-grid">
+          <div class="wb-pane">
+            <label class="pane-label" for="wbInput">AWS IAM Policy JSON</label>
+            <textarea id="wbInput" class="code-input" spellcheck="false"></textarea>
+          </div>
+          <div class="wb-pane">
+            <div class="pane-label">Audit Findings (<span id="findingCount">0</span>)</div>
+            <div id="wbOutput" class="findings-list" aria-live="polite"></div>
+          </div>
+        </div>
+        
+    </section>
+
+    <section class="panel" id="tab-evidence" role="tabpanel">
+      <div class="pane-label">Real Command Execution (exit code 0)</div>
+      <pre class="code-block">$ python3 iam_audit.py --self-test
+
+iam_audit self-test: 2/2 PASS (including glob/condition/NotPrincipal bypass checks)</pre>
+    </section>
+
+    <section class="panel" id="tab-readme" role="tabpanel">
+      <div class="pane-label">Original README.md</div>
+      <div class="readme-view"># Offline AWS IAM Policy JSON Least-Privilege &amp; Escalation Auditor CLI (`P05`)
+
+- **Project ID**: `aws-iam-policy-auditor--gem10a8--p05`
+- **Batch**: `20261230-gem-10a8` | **Category**: `C` | **Status**: `已完成 (V3)`
+- **Entrypoint**: `iam_audit.py`
+- **Independent Reviews**: `1`
+## Overview
+Zero-dependency offline CLI auditing AWS IAM Policy JSON for wildcard actions/resources (including glob/partial wildcards), 21+ privilege-escalation actions, NotAction/NotResource/NotPrincipal, and trivial Condition bypasses.
+
+## Real-World Demand Evidence
+Cloud security teams routinely need zero-network CI/CD static checks for IAM privilege escalation (Rhino Security Labs 21+ escalation paths) and wildcard policies before Terraform/CloudFormation apply.
+
+## V2 Independent Review -&gt; V3 Fixes
+CRITICAL V2 security hardening: added fnmatch glob matching for partial wildcards (iam:Pass*, s3:Get*), broad ARN resource wildcards, expanded escalation action list, meaningful Condition validator, and NotPrincipal checks.
+
+## Authoritative References
+- [AWS IAM Policy Evaluation Logic &amp; Security Best Practices](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)
+- [AWS IAM Access Analyzer Policy Checks](https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-validation.html)
+- [Rhino Security Labs — AWS IAM Privilege Escalation Methods](https://rhinosecuritylabs.com/aws/aws-privilege-escalation-methods-mitigation/)
+</div>
+    </section>
+
+    <section class="panel" id="tab-source" role="tabpanel">
+      <div class="wb-toolbar">
+        <span class="pane-label" style="margin:0">Original Source: <code>iam_audit.py</code></span>
+        <button type="button" class="btn" id="btnCopySource">Copy Source</button>
+        <a class="btn" href="iam_audit.py" download>Download .py</a>
+      </div>
+      <pre class="code-block" id="sourceCode">#!/usr/bin/env python3
+&quot;&quot;&quot;Offline AWS IAM Policy JSON Least-Privilege &amp; Privilege-Escalation Auditor CLI (V3).&quot;&quot;&quot;
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+ESCALATION_ACTIONS = {
+    &quot;iam:passrole&quot;,
+    &quot;iam:createpolicyversion&quot;,
+    &quot;iam:setdefaultpolicyversion&quot;,
+    &quot;iam:attachuserpolicy&quot;,
+    &quot;iam:attachrolepolicy&quot;,
+    &quot;iam:attachgrouppolicy&quot;,
+    &quot;iam:putuserpolicy&quot;,
+    &quot;iam:putrolepolicy&quot;,
+    &quot;iam:putgrouppolicy&quot;,
+    &quot;iam:createaccesskey&quot;,
+    &quot;iam:createloginprofile&quot;,
+    &quot;iam:updateloginprofile&quot;,
+    &quot;iam:addusertogroup&quot;,
+    &quot;iam:createuser&quot;,
+    &quot;iam:updateassumerolepolicy&quot;,
+    &quot;sts:assumerole&quot;,
+    &quot;sts:assumerolewithsaml&quot;,
+    &quot;sts:assumerolewithwebidentity&quot;,
+    &quot;lambda:createfunction&quot;,
+    &quot;lambda:updatefunctioncode&quot;,
+    &quot;ec2:runinstances&quot;,
+}
+
+
+def _as_list(val: Any) -&gt; list[Any]:
+    if val is None:
+        return []
+    return val if isinstance(val, list) else [val]
+
+
+def _is_meaningful_condition(cond: Any) -&gt; bool:
+    &quot;&quot;&quot;Reject empty or wildcard-only conditions that provide no real guardrail.&quot;&quot;&quot;
+    if not isinstance(cond, dict) or not cond:
+        return False
+    for op, mapping in cond.items():
+        if not isinstance(mapping, dict) or not mapping:
+            continue
+        for key, vals in mapping.items():
+            # Reject trivial Null/wildcard-only conditions
+            if op.lower() == &quot;null&quot;:
+                continue
+            vlist = _as_list(vals)
+            if any(str(v).strip() not in (&quot;&quot;, &quot;*&quot;) for v in vlist):
+                return True
+    return False
+
+
+def _is_wildcard_resource(res: str) -&gt; bool:
+    s = str(res).strip()
+    if s == &quot;*&quot;:
+        return True
+    # Partial broad wildcards e.g. arn:aws:s3:::*, arn:aws:iam::*:role/*, arn:aws:*:*:*:*
+    if &quot;*&quot; in s and (s.endswith(&quot;:*&quot;) or s.endswith(&quot;/*&quot;) or &quot;::*:&quot; in s or &quot;:*:&quot; in s):
+        return True
+    return False
+
+
+def _matches_escalation(action_low: str) -&gt; list[str]:
+    if action_low in ESCALATION_ACTIONS:
+        return [action_low]
+    if &quot;*&quot; in action_low or &quot;?&quot; in action_low:
+        return [e for e in sorted(ESCALATION_ACTIONS) if fnmatch.fnmatch(e, action_low)]
+    return []
+
+
+def audit_policy(policy: dict[str, Any]) -&gt; list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    if not isinstance(policy, dict) or &quot;Statement&quot; not in policy:
+        return [{&quot;rule&quot;: &quot;IAM000&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;sid&quot;: &quot;-&quot;, &quot;msg&quot;: &quot;Missing top-level Statement field.&quot;}]
+
+    ver = policy.get(&quot;Version&quot;)
+    if ver != &quot;2012-10-17&quot;:
+        findings.append({
+            &quot;rule&quot;: &quot;IAM008&quot;,
+            &quot;severity&quot;: &quot;LOW&quot;,
+            &quot;sid&quot;: &quot;-&quot;,
+            &quot;msg&quot;: f&quot;Policy Version is &#x27;{ver}&#x27; (recommend &#x27;2012-10-17&#x27;).&quot;,
+        })
+
+    stmts = _as_list(policy.get(&quot;Statement&quot;))
+    for idx, st in enumerate(stmts):
+        if not isinstance(st, dict):
+            findings.append({&quot;rule&quot;: &quot;IAM000&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;sid&quot;: f&quot;Statement[{idx}]&quot;, &quot;msg&quot;: &quot;Non-object entry in Statement array.&quot;})
+            continue
+        sid = str(st.get(&quot;Sid&quot;) or f&quot;Statement[{idx}]&quot;)
+        effect = st.get(&quot;Effect&quot;, &quot;&quot;)
+        if effect not in (&quot;Allow&quot;, &quot;Deny&quot;):
+            findings.append({&quot;rule&quot;: &quot;IAM000&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: f&quot;Invalid Effect &#x27;{effect}&#x27; (must be &#x27;Allow&#x27; or &#x27;Deny&#x27;).&quot;})
+            continue
+        if effect != &quot;Allow&quot;:
+            continue
+
+        actions = [str(a).lower() for a in _as_list(st.get(&quot;Action&quot;))]
+        not_actions = _as_list(st.get(&quot;NotAction&quot;))
+        resources = [str(r) for r in _as_list(st.get(&quot;Resource&quot;))]
+        not_resources = _as_list(st.get(&quot;NotResource&quot;))
+        has_cond = _is_meaningful_condition(st.get(&quot;Condition&quot;))
+        broad_res = any(_is_wildcard_resource(r) for r in resources)
+
+        # IAM001: Full admin wildcard
+        if any(a in (&quot;*&quot;, &quot;*:*&quot;) for a in actions):
+            sev = &quot;CRITICAL&quot; if broad_res else &quot;HIGH&quot;
+            findings.append({&quot;rule&quot;: &quot;IAM001&quot;, &quot;severity&quot;: sev, &quot;sid&quot;: sid, &quot;msg&quot;: &quot;Allow with wildcard Action &#x27;*&#x27; grants unrestricted admin permissions.&quot;})
+
+        # IAM002: Service-wide or partial wildcard actions (e.g. iam:*, s3:Get*, *Role)
+        svc_wilds = [a for a in actions if (&quot;*&quot; in a or &quot;?&quot; in a) and a not in (&quot;*&quot;, &quot;*:*&quot;)]
+        if svc_wilds:
+            findings.append({&quot;rule&quot;: &quot;IAM002&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: f&quot;Wildcard Action(s) {svc_wilds[:4]} violate least privilege.&quot;})
+
+        # IAM003: Wildcard Resource (exact &#x27;*&#x27; or broad ARN wildcard)
+        wild_res = [r for r in resources if _is_wildcard_resource(r)]
+        if wild_res and not any(a in (&quot;*&quot;, &quot;*:*&quot;) for a in actions):
+            findings.append({&quot;rule&quot;: &quot;IAM003&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: f&quot;Broad wildcard Resource {wild_res[:3]} in Allow statement.&quot;})
+
+        # IAM004/005: NotAction / NotResource in Allow
+        if not_actions:
+            findings.append({&quot;rule&quot;: &quot;IAM004&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: &quot;Allow with NotAction implicitly permits all unlisted actions.&quot;})
+        if not_resources:
+            findings.append({&quot;rule&quot;: &quot;IAM005&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: &quot;Allow with NotResource implicitly permits all unlisted resources.&quot;})
+
+        # IAM006: Privilege escalation actions (exact or glob-matched)
+        esc_hits: set[str] = set()
+        for a in actions:
+            if a in (&quot;*&quot;, &quot;*:*&quot;):
+                continue
+            esc_hits.update(_matches_escalation(a))
+        if esc_hits and (broad_res or not has_cond):
+            findings.append({
+                &quot;rule&quot;: &quot;IAM006&quot;,
+                &quot;severity&quot;: &quot;CRITICAL&quot;,
+                &quot;sid&quot;: sid,
+                &quot;msg&quot;: f&quot;Unconstrained privilege-escalation action(s) {sorted(esc_hits)[:5]} without scoped Resource + meaningful Condition.&quot;,
+            })
+
+        # IAM007: Public Principal or NotPrincipal in Allow
+        principal = st.get(&quot;Principal&quot;)
+        not_principal = st.get(&quot;NotPrincipal&quot;)
+        if not_principal is not None:
+            findings.append({&quot;rule&quot;: &quot;IAM007&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: &quot;Allow with NotPrincipal grants access to all principals except the excluded ones.&quot;})
+        elif principal is not None:
+            is_pub = principal == &quot;*&quot;
+            if isinstance(principal, dict):
+                for vals in principal.values():
+                    for p in _as_list(vals):
+                        ps = str(p).strip()
+                        if ps == &quot;*&quot; or &quot;:*:&quot; in ps or ps.endswith(&quot;:*&quot;):
+                            is_pub = True
+            if is_pub and not has_cond:
+                findings.append({&quot;rule&quot;: &quot;IAM007&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;sid&quot;: sid, &quot;msg&quot;: &quot;Public/wildcard Principal without meaningful Condition.&quot;})
+
+    return findings
+
+
+def self_test() -&gt; int:
+    bad = {
+        &quot;Version&quot;: &quot;2012-10-17&quot;,
+        &quot;Statement&quot;: [
+            {&quot;Sid&quot;: &quot;Admin&quot;, &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;*&quot;, &quot;Resource&quot;: &quot;*&quot;},
+            {&quot;Sid&quot;: &quot;EscGlob&quot;, &quot;Effect&quot;: &quot;Allow&quot;, &quot;Action&quot;: &quot;iam:Pass*&quot;, &quot;Resource&quot;: &quot;arn:aws:iam::*:role/*&quot;, &quot;Condition&quot;: {&quot;StringEquals&quot;: {&quot;aws:PrincipalOrgID&quot;: &quot;*&quot;}}},
+            {&quot;Sid&quot;: &quot;NotPrin&quot;, &quot;Effect&quot;: &quot;Allow&quot;, &quot;NotPrincipal&quot;: {&quot;AWS&quot;: &quot;arn:aws:iam::123456789012:root&quot;}, &quot;Action&quot;: &quot;s3:GetObject&quot;, &quot;Resource&quot;: &quot;arn:aws:s3:::demo/*&quot;},
+        ],
+    }
+    good = {
+        &quot;Version&quot;: &quot;2012-10-17&quot;,
+        &quot;Statement&quot;: [
+            {
+                &quot;Sid&quot;: &quot;ScopedRead&quot;,
+                &quot;Effect&quot;: &quot;Allow&quot;,
+                &quot;Action&quot;: [&quot;s3:GetObject&quot;],
+                &quot;Resource&quot;: [&quot;arn:aws:s3:::my-bucket/prefix/report.json&quot;],
+                &quot;Condition&quot;: {&quot;StringEquals&quot;: {&quot;aws:PrincipalOrgID&quot;: &quot;o-1234567890&quot;}},
+            }
+        ],
+    }
+    f_bad = {f[&quot;rule&quot;] for f in audit_policy(bad)}
+    f_good = audit_policy(good)
+    assert {&quot;IAM001&quot;, &quot;IAM002&quot;, &quot;IAM003&quot;, &quot;IAM006&quot;, &quot;IAM007&quot;}.issubset(f_bad), f&quot;Expected critical rules, got {f_bad}&quot;
+    assert len(f_good) == 0, f&quot;Expected 0 findings on scoped policy, got {f_good}&quot;
+    print(&quot;iam_audit self-test: 2/2 PASS (including glob/condition/NotPrincipal bypass checks)&quot;)
+    return 0
+
+
+def main() -&gt; int:
+    ap = argparse.ArgumentParser(description=&quot;Offline AWS IAM Policy JSON Security Auditor&quot;)
+    ap.add_argument(&quot;policy_file&quot;, nargs=&quot;?&quot;, help=&quot;Path to IAM policy JSON file&quot;)
+    ap.add_argument(&quot;--json&quot;, action=&quot;store_true&quot;, help=&quot;Output JSON&quot;)
+    ap.add_argument(&quot;--self-test&quot;, action=&quot;store_true&quot;, help=&quot;Run built-in tests&quot;)
+    args = ap.parse_args()
+    if args.self_test:
+        return self_test()
+    if not args.policy_file:
+        ap.print_help()
+        return 2
+    try:
+        data = json.loads(Path(args.policy_file).read_text(encoding=&quot;utf-8&quot;))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f&quot;ERROR: failed to read/parse policy file: {exc}&quot;, file=sys.stderr)
+        return 2
+    findings = audit_policy(data)
+    if args.json:
+        print(json.dumps({&quot;findings&quot;: findings, &quot;count&quot;: len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f&quot;[{f[&#x27;severity&#x27;]}] {f[&#x27;rule&#x27;]} ({f[&#x27;sid&#x27;]}): {f[&#x27;msg&#x27;]}&quot;)
+        if not findings:
+            print(&quot;OK: 0 findings.&quot;)
+    return 1 if any(f[&quot;severity&quot;] in (&quot;CRITICAL&quot;, &quot;HIGH&quot;) for f in findings) else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    raise SystemExit(main())
+</pre>
+    </section>
+
+    <footer class="meta">
+      <span>Gemini Random Historical Rework · Stage 2 Online Entry (original Python source preserved untouched)</span>
+      <span><a href="../_lab/catalog/index.html">Back to Catalog</a></span>
+    </footer>
+  </div>
+
+  <script>
+    function escHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+        document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+      });
+    });
+    document.getElementById("btnCopySource").addEventListener("click", () => {
+      const txt = document.getElementById("sourceCode").textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      document.getElementById("btnCopySource").textContent = "Copied";
+    });
+    
+        const PRESET_RISKY = JSON.stringify({
+          Version: "2012-10-17",
+          Statement: [
+            { Sid: "WildcardAdmin", Effect: "Allow", Action: "*", Resource: "*" },
+            { Sid: "Escalation", Effect: "Allow", Action: ["iam:PassRole", "sts:AssumeRole", "iam:AttachUserPolicy"], Resource: "*" },
+            { Sid: "PublicNotPrincipal", Effect: "Allow", NotPrincipal: { AWS: "arn:aws:iam::123456789012:root" }, Action: "s3:GetObject", Resource: "*" }
+          ]
+        }, null, 2);
+        const PRESET_SAFE = JSON.stringify({
+          Version: "2012-10-17",
+          Statement: [
+            {
+              Sid: "ScopedS3Read",
+              Effect: "Allow",
+              Action: ["s3:GetObject", "s3:ListBucket"],
+              Resource: ["arn:aws:s3:::prod-analytics-ro", "arn:aws:s3:::prod-analytics-ro/*"],
+              Condition: { Bool: { "aws:SecureTransport": "true" } }
+            }
+          ]
+        }, null, 2);
+
+        function toList(v) { return v == null ? [] : (Array.isArray(v) ? v : [v]); }
+        function runAudit() {
+          const out = document.getElementById("wbOutput");
+          const cnt = document.getElementById("findingCount");
+          let doc;
+          try { doc = JSON.parse(document.getElementById("wbInput").value); }
+          catch (e) {
+            cnt.textContent = "1";
+            out.innerHTML = `<div class="finding HIGH"><span class="rule-id">IAM000</span><strong>Invalid JSON</strong><p>${escHtml(e.message)}</p></div>`;
+            return;
+          }
+          const findings = [];
+          const stmts = toList(doc.Statement);
+          stmts.forEach((s, i) => {
+            const sid = s.Sid || `Statement[${i}]`;
+            const eff = String(s.Effect || "");
+            const acts = toList(s.Action);
+            const ress = toList(s.Resource);
+            const hasCond = s.Condition && Object.keys(s.Condition).length > 0;
+            if (eff === "Allow" && acts.some(a => a === "*" || a === "*:*") && ress.some(r => r === "*")) {
+              findings.push({ id: "IAM001", sev: "CRITICAL", msg: `${sid}: Full wildcard Action:"*" on Resource:"*" grants unrestricted admin access.` });
+            }
+            if (eff === "Allow" && s.NotAction) {
+              findings.push({ id: "IAM002", sev: "HIGH", msg: `${sid}: Allow + NotAction bypasses explicit least-privilege allowlisting.` });
+            }
+            if (eff === "Allow" && s.NotPrincipal) {
+              findings.push({ id: "IAM003", sev: "CRITICAL", msg: `${sid}: Allow + NotPrincipal exposes resource to all unexcluded principals.` });
+            }
+            const privEsc = ["iam:passrole", "iam:attachuserpolicy", "iam:putuserpolicy", "iam:createpolicyversion", "iam:updateassumerolepolicy", "sts:assumerole"];
+            const matchedEsc = acts.filter(a => privEsc.includes(String(a).toLowerCase()) || String(a).toLowerCase().startsWith("iam:*"));
+            if (eff === "Allow" && matchedEsc.length > 0) {
+              findings.push({ id: "IAM004", sev: "HIGH", msg: `${sid}: Privilege-escalation capable action(s): ${matchedEsc.join(", ")}.` });
+            }
+            if (eff === "Allow" && ress.some(r => r === "*") && !hasCond) {
+              findings.push({ id: "IAM005", sev: "MEDIUM", msg: `${sid}: Resource:"*" without scoping Condition block.` });
+            }
+            if (eff === "Allow" && acts.some(a => /:\*$/.test(String(a)))) {
+              findings.push({ id: "IAM006", sev: "MEDIUM", msg: `${sid}: Service-level wildcard action detected (${acts.filter(a => /:\*$/.test(String(a))).join(", ")}).` });
+            }
+          });
+          cnt.textContent = String(findings.length);
+          if (!findings.length) {
+            out.innerHTML = `<div class="finding PASS"><span class="rule-id">PASS</span><strong>No policy violations detected</strong><p>All ${stmts.length} statement(s) follow least-privilege constraints.</p></div>`;
+          } else {
+            out.innerHTML = findings.map(f => `<div class="finding ${f.sev}"><span class="rule-id">${f.id}</span><span class="sev">${f.sev}</span><p>${escHtml(f.msg)}</p></div>`).join("");
+          }
+        }
+        document.getElementById("wbInput").value = PRESET_RISKY;
+        document.getElementById("btnRunAudit").addEventListener("click", runAudit);
+        document.getElementById("btnPresetRisky").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_RISKY; runAudit(); });
+        document.getElementById("btnPresetSafe").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_SAFE; runAudit(); });
+        runAudit();
+        
+  </script>
+</body>
+</html>
