@@ -3,40 +3,363 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Mastermind Codebreaker & Knuth 5-Guess Minimax Coach</title>
+<title>Mastermind Codebreaker &amp; Knuth 5-Guess Minimax Coach</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0f1419; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
-  h1 { margin: 0 0 6px; font-size: 1.3rem; }
-  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
-  .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; max-width: 680px; width: 100%; margin-bottom: 12px; }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-  .peg { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #30363d; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; }
-  button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 0.84rem; }
-  button:hover { background: #30363d; }
-  .hist { font-family: ui-monospace, monospace; font-size: 0.84rem; line-height: 1.6; background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 10px; min-height: 120px; }
+  :root {
+    --linen: #eae4d9;
+    --walnut: #2a2019;
+    --walnut-deep: #1c1510;
+    --brass: #d4a65a;
+    --ivory: #f6f1e7;
+    --ink: #231d18;
+    --muted: #5e554b;
+    --rule: #d4cbbd;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--linen);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabletop {
+    max-width: 1120px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: 24px 28px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 2px solid var(--walnut);
+    padding-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .header h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.26rem, 2.2vw, 1.72rem);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    color: var(--walnut);
+    text-wrap: balance;
+  }
+  .header-sub {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .board-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) 360px;
+    gap: 24px;
+    align-items: stretch;
+  }
+  .walnut-board {
+    background: var(--walnut);
+    color: var(--ivory);
+    border: 2px solid var(--walnut-deep);
+    box-shadow: 0 14px 32px rgba(42, 32, 25, 0.2);
+    padding: 22px 24px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .active-slot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 15px 18px;
+    background: var(--walnut-deep);
+    border: 1px solid rgba(212, 166, 90, 0.48);
+    border-radius: 8px;
+    flex-wrap: wrap;
+  }
+  .slot-label {
+    font-size: 0.84rem;
+    color: #ede4d6;
+    font-weight: 600;
+  }
+  #guessPegs {
+    display: inline-flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .peg {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.36);
+    box-shadow: inset 0 -3px 6px rgba(0, 0, 0, 0.38), 0 2px 5px rgba(0, 0, 0, 0.42);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-weight: 800;
+    font-size: 0.98rem;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 120ms ease;
+  }
+  .peg:hover { transform: scale(1.07); }
+  .peg-mini {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    font-weight: 700;
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.34);
+  }
+  .peg-well {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #120c08;
+    border: 1.5px solid rgba(229, 205, 168, 0.38);
+    box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.82), 0 1px 0 rgba(255, 240, 215, 0.14);
+  }
+  .hist {
+    background: var(--walnut-deep);
+    border: 1px solid rgba(246, 241, 231, 0.16);
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .turn-row {
+    display: grid;
+    grid-template-columns: 36px auto 1fr auto;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(246, 241, 231, 0.12);
+    border-radius: 6px;
+  }
+  .turn-row.slot-next {
+    border-color: rgba(212, 166, 90, 0.52);
+    background: rgba(212, 166, 90, 0.11);
+  }
+  .turn-row.slot-empty {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(246, 241, 231, 0.11);
+  }
+  .turn-no {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--brass);
+    font-weight: 700;
+  }
+  .turn-pegs { display: flex; gap: 9px; }
+  .key-pins {
+    display: grid;
+    grid-template-columns: 11px 11px;
+    gap: 4px;
+    justify-self: end;
+  }
+  .pin {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #120c08;
+    border: 1.5px solid rgba(229, 205, 168, 0.42);
+  }
+  .pin.black { background: #101010; border: 1.5px solid var(--brass); }
+  .pin.white { background: #f8f6f2; border-color: #f8f6f2; }
+  .turn-left {
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: #ded2bf;
+    min-width: 82px;
+    text-align: right;
+  }
+  .slot-next .turn-left {
+    color: #f3d59c;
+    font-weight: 700;
+  }
+  .coach-card {
+    background: #faf7f0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .coach-top {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .coach-title {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  #status {
+    padding: 13px 15px;
+    background: var(--linen);
+    border-left: 3px solid var(--walnut);
+    font-size: 0.85rem;
+    line-height: 1.58;
+    color: var(--ink);
+  }
+  .btn-stack {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 11px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--walnut);
+    background: #ffffff;
+    color: var(--walnut);
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  button:hover { background: var(--linen); }
+  button#submitBtn {
+    grid-column: 1 / -1;
+    background: var(--walnut);
+    color: var(--ivory);
+  }
+  button#submitBtn:hover { background: #3b2d23; }
+  button:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .palette-box {
+    padding: 12px 14px;
+    background: var(--linen);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+  }
+  .palette-k {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px 8px;
+  }
+  .swatch-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--ink);
+  }
+  .swatch-dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .legend {
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.79rem;
+    line-height: 1.56;
+    color: var(--muted);
+  }
+  @media (max-width: 860px) {
+    .tabletop { padding: 14px 14px 20px; min-height: auto; justify-content: flex-start; gap: 14px; }
+    .header { padding-bottom: 10px; gap: 6px; }
+    .header h1 { font-size: 1.24rem; line-height: 1.26; }
+    .board-layout { grid-template-columns: 1fr; gap: 14px; }
+    .walnut-board { padding: 14px; gap: 12px; }
+    .peg { width: 36px; height: 36px; }
+    .peg-mini, .peg-well { width: 22px; height: 22px; }
+    .turn-row { grid-template-columns: 28px auto 1fr auto; padding: 8px 9px; gap: 8px; }
+    .turn-pegs { gap: 6px; }
+    .turn-left { min-width: 60px; font-size: 0.72rem; }
+    .coach-card { padding: 16px; gap: 14px; }
+  }
 </style>
 </head>
 <body>
-<h1>Mastermind Codebreaker & Knuth 5-Guess Minimax Coach</h1>
-<div class="sub">4-peg 6-color Mastermind (1296 codes) with exact candidate filtering & Knuth minimax optimal guess advisor</div>
-<div class="card">
-  <div class="row">
-    <span>Current Guess (click pegs to cycle 0–5):</span>
-    <span id="guessPegs" class="row" style="margin:0"></span>
-  </div>
-  <div class="row">
-    <button id="submitBtn">Submit Guess</button>
-    <button id="hintBtn">Knuth Minimax Hint</button>
-    <button id="autoBtn">Auto-Solve (Knuth &le;5)</button>
-    <button id="newBtn">New Secret Code</button>
-  </div>
-  <div id="status" style="font-size:0.86rem;color:#c9d1d9;margin-top:6px;"></div>
+<div class="tabletop">
+  <header class="header">
+    <h1>Mastermind Codebreaker &amp; Knuth Minimax Coach</h1>
+    <div class="header-sub">4-peg · 6-color (1,296 codes) · Guaranteed ≤ 5-turn minimax elimination</div>
+  </header>
+
+  <main class="board-layout">
+    <section class="walnut-board" aria-label="Mastermind peg board">
+      <div class="active-slot">
+        <span class="slot-label">Current Guess (tap pegs to cycle 0–5)</span>
+        <span id="guessPegs"></span>
+      </div>
+      <div class="hist" id="hist"></div>
+    </section>
+
+    <aside class="coach-card" aria-label="Knuth Minimax Coach controls">
+      <div class="coach-top">
+        <h2 class="coach-title">Knuth 5-Guess Coach</h2>
+        <div id="status"></div>
+        <div class="btn-stack">
+          <button type="button" id="submitBtn">Submit Guess</button>
+          <button type="button" id="hintBtn">Knuth Hint</button>
+          <button type="button" id="autoBtn">Auto-Solve (&le;5)</button>
+          <button type="button" id="newBtn" style="grid-column:1/-1;">New Secret Code</button>
+        </div>
+        <div class="palette-box" aria-label="Peg color index">
+          <div class="palette-k">Peg Color Key (0–5)</div>
+          <div class="palette-grid">
+            <span class="swatch-item"><span class="swatch-dot" style="background:#c93b2b;color:#fff">0</span>Red</span>
+            <span class="swatch-item"><span class="swatch-dot" style="background:#e2b22c;color:#1a1510">1</span>Gold</span>
+            <span class="swatch-item"><span class="swatch-dot" style="background:#2a9154;color:#fff">2</span>Green</span>
+            <span class="swatch-item"><span class="swatch-dot" style="background:#2b6cb0;color:#fff">3</span>Blue</span>
+            <span class="swatch-item"><span class="swatch-dot" style="background:#7e4a9e;color:#fff">4</span>Plum</span>
+            <span class="swatch-item"><span class="swatch-dot" style="background:#d97224;color:#fff">5</span>Amber</span>
+          </div>
+        </div>
+      </div>
+      <p class="legend">
+        <b>Feedback pins:</b> Gold-rimmed black pin = exact color &amp; position; ivory pin = right color in wrong slot. Knuth's 1977 minimax selects the guess minimizing the maximum remaining candidate partition.
+      </p>
+    </aside>
+  </main>
 </div>
-<div class="card">
-  <div class="hist" id="hist"></div>
-</div>
+
 <script>
-const COLORS = ['#e74c3c', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6', '#e67e22'];
+const COLORS = ['#c93b2b', '#e2b22c', '#2a9154', '#2b6cb0', '#7e4a9e', '#d97224'];
 const ALL_CODES = [];
 for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) for (let c = 0; c < 6; c++) for (let d = 0; d < 6; d++) ALL_CODES.push([a, b, c, d]);
 
@@ -49,7 +372,7 @@ function score(secret, guess) {
   }
   let white = 0;
   for (let c = 0; c < 6; c++) white += Math.min(sc[c], gc[c]);
-  return black * 5 + white; // compact feedback key
+  return black * 5 + white;
 }
 
 function knuthBestGuess(cands, turn) {
@@ -84,7 +407,7 @@ function renderPegs() {
     const d = document.createElement('span');
     d.className = 'peg';
     d.style.background = COLORS[v];
-    d.style.color = v === 1 ? '#111' : '#fff';
+    d.style.color = v === 1 ? '#1a1510' : '#fff';
     d.textContent = String(v);
     d.onclick = () => { curGuess[i] = (curGuess[i] + 1) % 6; renderPegs(); };
     el.appendChild(d);
@@ -93,11 +416,29 @@ function renderPegs() {
 
 function renderState(note = '') {
   document.getElementById('status').innerHTML =
-    `Remaining Consistent Codes: <b>${cands.length} / 1296</b> | Turns: <b>${turns.length}</b>` +
-    (solved ? ' — <b style="color:#3fb950">CRACKED!</b>' : '') + (note ? ` | ${note}` : '');
-  document.getElementById('hist').textContent = turns.length === 0
-    ? 'No guesses yet. Click Submit Guess or Knuth Minimax Hint.'
-    : turns.map((t, i) => `#${i + 1}  [${t.g.join(' ')}]  ->  Black(exact)=${t.b}, White(color)=${t.w}   (left: ${t.left})`).join('\n');
+    `Consistent Codes: <b>${cands.length} / 1296</b> · Turns: <b>${turns.length}</b>` +
+    (solved ? ' — <b style="color:#1e7a42">CRACKED!</b>' : '') + (note ? `<br>${note}` : '');
+  const histEl = document.getElementById('hist');
+  const totalSlots = Math.max(6, turns.length);
+  const rows = [];
+  for (let i = 0; i < totalSlots; i++) {
+    if (i < turns.length) {
+      const t = turns[i];
+      const pegs = t.g.map(v => `<span class="peg-mini" style="background:${COLORS[v]};color:${v===1?'#1a1510':'#fff'}">${v}</span>`).join('');
+      const pins = [];
+      for (let k = 0; k < t.b; k++) pins.push('<span class="pin black" title="Exact"></span>');
+      for (let k = 0; k < t.w; k++) pins.push('<span class="pin white" title="Color only"></span>');
+      while (pins.length < 4) pins.push('<span class="pin"></span>');
+      rows.push(`<div class="turn-row"><span class="turn-no">#${i + 1}</span><span class="turn-pegs">${pegs}</span><span class="key-pins">${pins.join('')}</span><span class="turn-left">${t.left} left</span></div>`);
+    } else {
+      const isNext = !solved && i === turns.length;
+      const wells = '<span class="peg-well"></span>'.repeat(4);
+      const pins = '<span class="pin"></span>'.repeat(4);
+      const label = isNext ? 'Ready' : (i < 5 ? '≤5 bound' : 'Spare');
+      rows.push(`<div class="turn-row ${isNext ? 'slot-next' : 'slot-empty'}"><span class="turn-no">#${i + 1}</span><span class="turn-pegs">${wells}</span><span class="key-pins">${pins}</span><span class="turn-left">${label}</span></div>`);
+    }
+  }
+  histEl.innerHTML = rows.join('');
 }
 
 function applyGuess(g) {

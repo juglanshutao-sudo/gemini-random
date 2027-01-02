@@ -3,63 +3,308 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Hilbert, Peano & Z-Order Space-Filling Curve Locality Lab</title>
+<title>Hilbert, Peano &amp; Z-Order Space-Filling Curve Locality Lab</title>
 <style>
-  :root { --bg:#0b1020; --panel:#131b31; --ink:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; --border:#243252; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
-  .wrap { max-width:1060px; margin:0 auto; display:grid; grid-template-columns:1fr 330px; gap:18px; }
-  @media(max-width:860px){ .wrap{grid-template-columns:1fr;} }
-  .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; }
-  h1 { margin:0 0 6px; font-size:1.3rem; }
-  .sub { color:var(--muted); font-size:.88rem; margin:0 0 14px; }
-  canvas { width:100%; max-width:520px; aspect-ratio:1/1; background:#070b15; border-radius:8px; border:1px solid var(--border); display:block; margin:0 auto; }
-  label { display:block; font-size:.84rem; color:var(--muted); margin:12px 0 4px; }
-  select, input[type=range] { width:100%; background:#0b1224; color:var(--ink); border:1px solid var(--border); border-radius:6px; padding:7px; }
-  .kpi-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-  .kpi { background:#0b1224; border:1px solid var(--border); border-radius:8px; padding:10px; }
-  .kpi .v { font-size:1.1rem; font-weight:700; color:var(--accent); }
-  .kpi .l { font-size:.75rem; color:var(--muted); }
-  .note { font-size:.8rem; color:var(--muted); line-height:1.5; margin-top:12px; }
+  :root {
+    --ground: #f4f1ea;
+    --sheet: #fdfcf9;
+    --ink: #17202a;
+    --muted: #525d69;
+    --rule: #d9d3c7;
+    --rule-strong: #b4ac9d;
+    --prussian: #163e72;
+    --vermilion: #c84b31;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .plotter-app {
+    max-width: 1220px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: 18px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .topbar {
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    border-top: 3px double var(--prussian);
+    padding: 14px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .topbar h1 {
+    margin: 0 0 3px;
+    font-family: var(--serif);
+    font-size: clamp(1.16rem, 1.9vw, 1.48rem);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+  .sub {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  .controls-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .ctrl-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+  select {
+    font-family: var(--sans);
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--ground);
+    border: 1px solid var(--rule-strong);
+    padding: 7px 10px;
+    cursor: pointer;
+  }
+  input[type="range"] {
+    width: 108px;
+    accent-color: var(--prussian);
+    cursor: pointer;
+  }
+  .order-pill {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--prussian);
+    min-width: 60px;
+    font-variant-numeric: tabular-nums;
+  }
+  .stage {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) 410px;
+    gap: 18px;
+    align-items: stretch;
+  }
+  .canvas-card {
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  canvas#cv {
+    display: block;
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 1 / 1;
+    background: #fbfaf6;
+    border: 1px solid var(--rule-strong);
+  }
+  .legend-bar {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+    gap: 10px;
+  }
+  .grad-strip {
+    flex: 1;
+    height: 6px;
+    background: linear-gradient(90deg, #163e72 0%, #2a7b88 50%, #c84b31 100%);
+  }
+  .metrics-col {
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .section-h {
+    margin: 0 0 10px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--prussian);
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .kpi {
+    background: var(--ground);
+    border: 1px solid var(--rule);
+    padding: 10px 12px;
+  }
+  .kpi .v {
+    font-family: var(--mono);
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--prussian);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 2px;
+  }
+  .kpi .l {
+    font-size: 0.73rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .bench-box {
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+  }
+  .bench-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .b-row {
+    display: grid;
+    grid-template-columns: 76px 1fr 48px;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.76rem;
+    font-family: var(--mono);
+  }
+  .b-row.active { font-weight: 700; color: var(--prussian); }
+  .b-track {
+    height: 8px;
+    background: var(--ground);
+    border: 1px solid var(--rule);
+    overflow: hidden;
+  }
+  .b-fill {
+    height: 100%;
+    background: #8aa1bc;
+  }
+  .b-row.active .b-fill {
+    background: var(--vermilion);
+  }
+  .b-val {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .note {
+    margin: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .note code {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    background: var(--ground);
+    padding: 1px 4px;
+    color: var(--ink);
+  }
+  @media (max-width: 920px) {
+    .plotter-app { padding: 12px; min-height: auto; }
+    .topbar { padding: 12px 14px; }
+    .stage { grid-template-columns: 1fr; }
+    .canvas-card { padding: 12px; }
+    .metrics-col { padding: 14px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="card">
-    <h1>Hilbert, Peano & Z-Order Space-Filling Curve Locality Lab</h1>
-    <p class="sub">Compare 2D-to-1D spatial locality across Hilbert (2-adic), Peano (3-adic), Z-Order (Morton), and Row-Major Raster curves.</p>
-    <canvas id="cv" width="512" height="512"></canvas>
-  </div>
-  <div class="card">
-    <label for="curve">Space-Filling Curve</label>
-    <select id="curve">
-      <option value="hilbert">Hilbert Curve (2-adic, max step = 1)</option>
-      <option value="peano">Peano Curve (3-adic, max step = 1)</option>
-      <option value="morton">Z-Order / Morton Curve (bit interleave)</option>
-      <option value="raster">Row-Major Raster Scan (baseline)</option>
-    </select>
-    <label for="order">Curve Order (<span id="orderVal">3</span>)</label>
-    <input id="order" type="range" min="1" max="5" step="1" value="3" />
-    <div class="kpi-grid">
-      <div class="kpi"><div class="v" id="kGrid">—</div><div class="l">Grid Size (N×N)</div></div>
-      <div class="kpi"><div class="v" id="kPts">—</div><div class="l">Total Cells</div></div>
-      <div class="kpi"><div class="v" id="kStep">—</div><div class="l">Mean L1 Step</div></div>
-      <div class="kpi"><div class="v" id="kMaxStep">—</div><div class="l">Max L1 Step</div></div>
-      <div class="kpi"><div class="v" id="kGap">—</div><div class="l">Mean 2D-Neighbor 1D Gap</div></div>
-      <div class="kpi"><div class="v" id="kNormGap">—</div><div class="l">Normalized Gap (Gap / N)</div></div>
+<div class="plotter-app">
+  <header class="topbar">
+    <div>
+      <h1>Hilbert, Peano &amp; Z-Order Space-Filling Curve Lab</h1>
+      <p class="sub">Cartographic 2D-to-1D spatial locality &amp; Manhattan continuity benchmark</p>
     </div>
-    <p class="note">
-      <b>Locality metric:</b> For every pair of 4-connected 2D grid neighbors, we measure <code>|d(p) - d(q)|</code> along the 1D curve.
-      Both <b>Hilbert</b> (N=2<sup>k</sup>) and <b>Peano</b> (N=3<sup>k</sup>, capped at k=3 → 27×27) guarantee unit Manhattan step (max step = 1), whereas Z-Order and Raster suffer large diagonal/row jumps.
-    </p>
-  </div>
+    <div class="controls-bar">
+      <div class="ctrl-group">
+        <label for="curve">Curve</label>
+        <select id="curve">
+          <option value="hilbert">Hilbert (2-adic, max step = 1)</option>
+          <option value="peano">Peano (3-adic, max step = 1)</option>
+          <option value="morton">Z-Order / Morton (bit interleave)</option>
+          <option value="raster">Row-Major Raster (baseline)</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <label for="order">Order</label>
+        <input id="order" type="range" min="1" max="5" step="1" value="3" />
+        <span id="orderVal" class="order-pill">3 (2³)</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="canvas-card" aria-label="Space-filling curve plotter sheet">
+      <canvas id="cv" width="560" height="560"></canvas>
+      <div class="legend-bar">
+        <span>d = 0 (Start)</span>
+        <div class="grad-strip" aria-hidden="true"></div>
+        <span>d = N² − 1 (End)</span>
+      </div>
+    </section>
+
+    <aside class="metrics-col" aria-label="Spatial locality telemetry">
+      <div>
+        <h2 class="section-h">Locality Telemetry</h2>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="v" id="kGrid">—</div><div class="l">Grid Size (N×N)</div></div>
+          <div class="kpi"><div class="v" id="kPts">—</div><div class="l">Total Cells</div></div>
+          <div class="kpi"><div class="v" id="kStep">—</div><div class="l">Mean L₁ Step</div></div>
+          <div class="kpi"><div class="v" id="kMaxStep">—</div><div class="l">Max L₁ Step</div></div>
+          <div class="kpi"><div class="v" id="kGap">—</div><div class="l">Mean 2D→1D Gap</div></div>
+          <div class="kpi"><div class="v" id="kNormGap">—</div><div class="l">Norm. Gap (L₁ / N)</div></div>
+        </div>
+      </div>
+
+      <div class="bench-box">
+        <h2 class="section-h">4-Curve Comparison (Norm. Gap · Lower Is Better)</h2>
+        <div class="bench-rows" id="benchRows"></div>
+      </div>
+
+      <p class="note">
+        <b>Locality metric:</b> For every 4-connected 2D grid neighbor pair, we measure <code>|d(p) - d(q)|</code> along the 1D curve.
+        <b>Hilbert</b> (N = 2<sup>k</sup>) and <b>Peano</b> (N = 3<sup>k</sup>, capped at k = 3) preserve unit Manhattan steps, whereas Z-Order and Raster incur long jumps.
+      </p>
+    </aside>
+  </main>
 </div>
+
 <script>
 const cv = document.getElementById('cv');
 const ctx = cv.getContext('2d');
 const curveEl = document.getElementById('curve');
 const orderEl = document.getElementById('order');
 const orderVal = document.getElementById('orderVal');
+
+const SUP = { '0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹' };
+function toSup(n) { return String(n).split('').map(c => SUP[c] || c).join(''); }
 
 function hilbertRot(n, x, y, rx, ry) {
   if (ry === 0) {
@@ -68,32 +313,24 @@ function hilbertRot(n, x, y, rx, ry) {
   }
   return [x, y];
 }
-
 function hilbertD2XY(n, d) {
   let x = 0, y = 0, t = d;
   for (let s = 1; s < n; s <<= 1) {
     const rx = 1 & (t >> 1);
     const ry = 1 & (t ^ rx);
     [x, y] = hilbertRot(s, x, y, rx, ry);
-    x += s * rx;
-    y += s * ry;
+    x += s * rx; y += s * ry;
     t >>= 2;
   }
   return [x, y];
 }
-
 function peanoPoints(order) {
-  // Exact 3-adic Peano curve recursion yielding N = 3^order grid with unit Manhattan step
   const pts = [];
   function rec(x, y, size, flipX, flipY) {
-    if (size === 1) {
-      pts.push([x, y]);
-      return;
-    }
+    if (size === 1) { pts.push([x, y]); return; }
     const s = size / 3;
     const xs = flipX ? [2, 1, 0] : [0, 1, 2];
     const ys = flipY ? [2, 1, 0] : [0, 1, 2];
-    // Snake through 3x3 sub-blocks preserving continuity across boundaries
     rec(x + xs[0] * s, y + ys[0] * s, s, flipX, flipY);
     rec(x + xs[0] * s, y + ys[1] * s, s, !flipX, flipY);
     rec(x + xs[0] * s, y + ys[2] * s, s, flipX, flipY);
@@ -107,7 +344,6 @@ function peanoPoints(order) {
   rec(0, 0, Math.pow(3, order), false, false);
   return pts;
 }
-
 function mortonD2XY(d) {
   let x = 0, y = 0;
   for (let b = 0; b < 10; b++) {
@@ -117,12 +353,8 @@ function mortonD2XY(d) {
   return [x, y];
 }
 
-function render() {
-  const mode = curveEl.value;
-  let k = parseInt(orderEl.value, 10);
-  if (mode === 'peano' && k > 3) k = 3;
-  orderVal.textContent = mode === 'peano' ? `${k} (3^${k})` : `${k} (2^${k})`;
-
+function buildCurveStats(mode, rawK) {
+  const k = mode === 'peano' ? Math.min(rawK, 3) : rawK;
   let n, pts;
   if (mode === 'peano') {
     n = Math.pow(3, k);
@@ -137,14 +369,9 @@ function render() {
       else pts[d] = [d % n, Math.floor(d / n)];
     }
   }
-
   const total = pts.length;
   const idxGrid = new Int32Array(total);
-  for (let d = 0; d < total; d++) {
-    const [x, y] = pts[d];
-    idxGrid[y * n + x] = d;
-  }
-
+  for (let d = 0; d < total; d++) idxGrid[pts[d][1] * n + pts[d][0]] = d;
   let sumStep = 0, maxStep = 0;
   for (let d = 1; d < total; d++) {
     const st = Math.abs(pts[d][0] - pts[d - 1][0]) + Math.abs(pts[d][1] - pts[d - 1][1]);
@@ -161,25 +388,69 @@ function render() {
   }
   const meanStep = total > 1 ? sumStep / (total - 1) : 0;
   const meanGap = gapCnt > 0 ? gapSum / gapCnt : 0;
+  return { k, n, pts, total, meanStep, maxStep, meanGap, normGap: meanGap / n };
+}
 
-  document.getElementById('kGrid').textContent = `${n}×${n}`;
-  document.getElementById('kPts').textContent = total.toLocaleString();
-  document.getElementById('kStep').textContent = meanStep.toFixed(3);
-  document.getElementById('kMaxStep').textContent = String(maxStep);
-  document.getElementById('kGap').textContent = meanGap.toFixed(2);
-  document.getElementById('kNormGap').textContent = (meanGap / n).toFixed(3);
+function plotterColor(t) {
+  const c0 = [22, 62, 114], c1 = [42, 123, 136], c2 = [200, 75, 49];
+  const a = t < 0.5 ? c0 : c1;
+  const b = t < 0.5 ? c1 : c2;
+  const u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * u)},${Math.round(a[1] + (b[1] - a[1]) * u)},${Math.round(a[2] + (b[2] - a[2]) * u)})`;
+}
 
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  const pad = 16;
-  const cell = (cv.width - 2 * pad) / n;
-  ctx.lineWidth = Math.max(1.1, Math.min(3.5, cell * 0.25));
+function render() {
+  const mode = curveEl.value;
+  const rawK = parseInt(orderEl.value, 10);
+  const st = buildCurveStats(mode, rawK);
+  orderVal.textContent = mode === 'peano' ? `${st.k} (3${toSup(st.k)})` : `${st.k} (2${toSup(st.k)})`;
+
+  document.getElementById('kGrid').textContent = `${st.n}×${st.n}`;
+  document.getElementById('kPts').textContent = st.total.toLocaleString();
+  document.getElementById('kStep').textContent = st.meanStep.toFixed(3);
+  document.getElementById('kMaxStep').textContent = String(st.maxStep);
+  document.getElementById('kGap').textContent = st.meanGap.toFixed(2);
+  document.getElementById('kNormGap').textContent = st.normGap.toFixed(3);
+
+  const cmpOrder = Math.min(rawK, 4);
+  const modes = [
+    { id: 'hilbert', label: 'Hilbert' },
+    { id: 'peano', label: 'Peano' },
+    { id: 'morton', label: 'Z-Order' },
+    { id: 'raster', label: 'Raster' }
+  ];
+  const cmp = modes.map(m => ({ ...m, val: buildCurveStats(m.id, cmpOrder).normGap }));
+  const maxVal = Math.max(...cmp.map(c => c.val), 0.1);
+  document.getElementById('benchRows').innerHTML = cmp.map(c =>
+    `<div class="b-row ${c.id === mode ? 'active' : ''}">` +
+    `<span>${c.label}</span>` +
+    `<div class="b-track"><div class="b-fill" style="width:${Math.max(8, (c.val / maxVal) * 100).toFixed(1)}%"></div></div>` +
+    `<span class="b-val">${c.val.toFixed(2)}</span></div>`
+  ).join('');
+
+  ctx.fillStyle = '#fbfaf6';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const pad = 22;
+  const cell = (cv.width - 2 * pad) / st.n;
+
+  if (st.n <= 16) {
+    ctx.strokeStyle = '#e7e1d5';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= st.n; i++) {
+      const pos = pad + i * cell;
+      ctx.beginPath(); ctx.moveTo(pos, pad); ctx.lineTo(pos, cv.height - pad); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad, pos); ctx.lineTo(cv.width - pad, pos); ctx.stroke();
+    }
+  }
+
+  ctx.lineWidth = Math.max(1.3, Math.min(4.0, cell * 0.24));
   ctx.lineCap = 'round';
-  for (let d = 1; d < total; d++) {
-    const hue = (d / total) * 280 + 180;
-    ctx.strokeStyle = `hsl(${hue % 360}, 85%, 60%)`;
+  ctx.lineJoin = 'round';
+  for (let d = 1; d < st.total; d++) {
+    ctx.strokeStyle = plotterColor(d / st.total);
     ctx.beginPath();
-    ctx.moveTo(pad + (pts[d - 1][0] + 0.5) * cell, pad + (pts[d - 1][1] + 0.5) * cell);
-    ctx.lineTo(pad + (pts[d][0] + 0.5) * cell, pad + (pts[d][1] + 0.5) * cell);
+    ctx.moveTo(pad + (st.pts[d - 1][0] + 0.5) * cell, pad + (st.pts[d - 1][1] + 0.5) * cell);
+    ctx.lineTo(pad + (st.pts[d][0] + 0.5) * cell, pad + (st.pts[d][1] + 0.5) * cell);
     ctx.stroke();
   }
 }

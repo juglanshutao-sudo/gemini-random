@@ -3,36 +3,397 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>HTTP Set-Cookie Security & RFC 6265bis Prefix Auditor</title>
+<title>HTTP Set-Cookie Security &amp; RFC 6265bis Prefix Auditor</title>
 <style>
-  :root { --bg:#0b1120; --panel:#111827; --ink:#f1f5f9; --muted:#94a3b8; --border:#1f2937; --accent:#38bdf8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--ink); padding:20px; }
-  .wrap { max-width:920px; margin:0 auto; background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:20px; }
-  h1 { margin:0 0 6px; font-size:1.3rem; }
-  .sub { color:var(--muted); font-size:.88rem; margin:0 0 14px; }
-  textarea { width:100%; min-height:130px; background:#030712; color:#e2e8f0; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,SFMono-Regular,monospace; font-size:.85rem; }
-  .row { display:flex; gap:10px; margin:12px 0; flex-wrap:wrap; }
-  button { background:var(--accent); color:#0b1120; font-weight:700; border:none; border-radius:7px; padding:8px 14px; cursor:pointer; }
-  button.sec { background:#1e293b; color:var(--ink); font-weight:600; }
-  .finding { border-left:4px solid #64748b; background:#030712; padding:10px 12px; border-radius:6px; margin-bottom:8px; font-size:.88rem; }
-  .CRITICAL { border-color:#ef4444; } .HIGH { border-color:#f97316; } .MEDIUM { border-color:#eab308; } .LOW { border-color:#38bdf8; } .PASS { border-color:#22c55e; }
+  :root {
+    --ground: #f1f4f8;
+    --surface: #ffffff;
+    --surface-alt: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --rule: #d5dde7;
+    --rule-strong: #9fb0c4;
+    --brand: #0c3d66;
+    --brand-soft: #eaf2f9;
+    --crit: #b91c1c;
+    --high: #c2410c;
+    --med: #92400e;
+    --pass: #15803d;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  .bench {
+    max-width: 1280px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: 20px 24px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .head-bar {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-top: 3px solid var(--brand);
+    padding: 15px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .spec-kicker {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--brand);
+    margin: 0 0 4px;
+  }
+  .head-bar h1 {
+    margin: 0 0 4px;
+    font-size: clamp(1.12rem, 1.8vw, 1.42rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .sub {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--muted);
+  }
+  .sub code {
+    font-family: var(--mono);
+    font-size: 0.77rem;
+    background: var(--brand-soft);
+    padding: 1px 4px;
+    color: var(--ink);
+  }
+  .tally {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .tally-pill {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border: 1px solid var(--rule);
+    background: var(--ground);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .tally-pill.crit { color: var(--crit); border-color: rgba(185, 28, 28, 0.4); background: #fef2f2; }
+  .tally-pill.high { color: var(--high); border-color: rgba(194, 65, 12, 0.4); background: #fff7ed; }
+  .tally-pill.med  { color: var(--med);  border-color: rgba(146, 64, 14, 0.4); background: #fefce8; }
+  .tally-pill.pass { color: var(--pass); border-color: rgba(21, 128, 61, 0.4); background: #f0fdf4; }
+  .split {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.08fr);
+    gap: 18px;
+    align-items: start;
+  }
+  .pane {
+    min-width: 0;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    padding: 16px 18px 18px;
+  }
+  .pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--rule);
+    flex-wrap: wrap;
+  }
+  .pane-title {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--brand);
+  }
+  .editor-hint {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  textarea {
+    width: 100%;
+    min-height: 118px;
+    background: #f8fafc;
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    padding: 10px 11px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    overflow-x: hidden;
+    resize: vertical;
+  }
+  textarea:focus-visible, button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .row {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 8px 14px;
+    border: 1px solid var(--brand);
+    background: var(--brand);
+    color: #ffffff;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+  button:hover { background: #092e4e; }
+  button.sec {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--rule-strong);
+  }
+  button.sec:hover { background: var(--ground); }
+  .summary-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule);
+  }
+  .matrix-wrap {
+    margin-top: 8px;
+    border: 1px solid var(--rule);
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  table.matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-variant-numeric: tabular-nums;
+  }
+  table.matrix-table th {
+    text-align: left;
+    padding: 6px 8px;
+    background: var(--surface-alt);
+    border-bottom: 1px solid var(--rule-strong);
+    color: var(--muted);
+    font-size: 0.68rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  table.matrix-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: middle;
+  }
+  table.matrix-table tr:last-child td { border-bottom: none; }
+  .cookie-name {
+    font-weight: 700;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .flag-ok { color: var(--pass); font-weight: 700; }
+  .flag-warn { color: var(--crit); font-weight: 700; }
+  .flag-med { color: var(--high); font-weight: 700; }
+  .flag-dim { color: var(--muted); }
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.69rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .badge.pass { background: #f0fdf4; color: var(--pass); border-color: rgba(21, 128, 61, 0.35); }
+  .badge.fail { background: #fef2f2; color: var(--crit); border-color: rgba(185, 28, 28, 0.35); }
+  .filter-bar {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .f-chip {
+    font-family: var(--mono);
+    font-size: 0.71rem;
+    font-weight: 700;
+    padding: 4px 8px;
+    border: 1px solid var(--rule-strong);
+    background: var(--surface-alt);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .f-chip.active {
+    background: var(--brand);
+    border-color: var(--brand);
+    color: #ffffff;
+  }
+  #out {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .group-card {
+    border: 1px solid var(--rule-strong);
+    background: #ffffff;
+  }
+  .group-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: var(--surface-alt);
+    border-bottom: 1px solid var(--rule);
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .group-head code {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .group-count {
+    font-family: var(--mono);
+    font-size: 0.71rem;
+    color: var(--muted);
+  }
+  .finding {
+    display: grid;
+    grid-template-columns: 124px 1fr;
+    gap: 10px;
+    align-items: baseline;
+    border-left: 4px solid var(--muted);
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    line-height: 1.46;
+  }
+  .finding + .finding {
+    border-top: 1px solid var(--rule);
+  }
+  .finding-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+  .sev-tag {
+    font-family: var(--mono);
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border: 1px solid transparent;
+  }
+  .CRITICAL { border-left-color: var(--crit); }
+  .CRITICAL .sev-tag { background: #fef2f2; color: var(--crit); border-color: rgba(185, 28, 28, 0.3); }
+  .HIGH { border-left-color: var(--high); }
+  .HIGH .sev-tag { background: #fff7ed; color: var(--high); border-color: rgba(194, 65, 12, 0.3); }
+  .MEDIUM { border-left-color: var(--med); }
+  .MEDIUM .sev-tag { background: #fefce8; color: var(--med); border-color: rgba(146, 64, 14, 0.3); }
+  .PASS { border-left-color: var(--pass); background: #f7fdf9; }
+  .PASS .sev-tag { background: #dcfce7; color: var(--pass); border-color: rgba(21, 128, 61, 0.3); }
+  @media (max-width: 900px) {
+    .bench { padding: 12px 12px 24px; min-height: auto; gap: 12px; }
+    .head-bar { padding: 12px 14px; gap: 10px; }
+    .head-bar h1 { font-size: 1.12rem; }
+    .sub { font-size: 0.76rem; }
+    .tally {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+      gap: 6px;
+    }
+    .tally-pill { text-align: center; padding: 5px 6px; font-size: 0.71rem; }
+    .split { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .pane { padding: 12px; }
+    textarea {
+      min-height: 128px;
+      font-size: 0.71rem;
+      line-height: 1.5;
+      resize: none;
+    }
+    .summary-section { margin-top: 12px; padding-top: 10px; }
+    table.matrix-table { font-size: 0.67rem; }
+    table.matrix-table th, table.matrix-table td { padding: 5px 4px; }
+    .cookie-name { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+    .badge { padding: 2px 5px; font-size: 0.64rem; }
+    .finding { grid-template-columns: 1fr; gap: 4px; padding: 8px 10px; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <h1>HTTP Set-Cookie Security & RFC 6265bis Prefix Auditor (V3)</h1>
-  <p class="sub">100% offline browser audit of <code>Set-Cookie</code> headers for Secure, HttpOnly, SameSite, 400-day Max-Age/Expires cap, Partitioned (CHIPS), duplicate attributes, and <code>__Host-</code> / <code>__Secure-</code> prefix compliance.</p>
-  <textarea id="inp">Set-Cookie: __Host-sid=abc123; Path=/; Domain=; Secure; SameSite=None
+<div class="bench">
+  <header class="head-bar">
+    <div>
+      <div class="spec-kicker">RFC 6265bis · IETF HTTPBIS · 11-Rule Offline Inspector</div>
+      <h1>HTTP Set-Cookie Security &amp; Prefix Auditor</h1>
+      <p class="sub">Audits <code>Secure</code>, <code>HttpOnly</code>, <code>SameSite</code>, 400-day cap, <code>Partitioned</code> (CHIPS), and <code>__Host-</code> / <code>__Secure-</code> prefixes.</p>
+    </div>
+    <div class="tally" id="tally"></div>
+  </header>
+
+  <main class="split">
+    <section class="pane" aria-label="Set-Cookie Header Input">
+      <div class="pane-head">
+        <h2 class="pane-title">Set-Cookie Headers</h2>
+        <span class="editor-hint">One header per line</span>
+      </div>
+      <textarea id="inp" spellcheck="false" aria-label="Set-Cookie headers to audit">Set-Cookie: __Host-sid=abc123; Path=/; Domain=; Secure; SameSite=None
 Set-Cookie: auth_token=xyz; Path=/; Max-Age=40000000; SameSite=Lax; SameSite=None
 Set-Cookie: __Secure-prefs=dark; Path=/; HttpOnly; SameSite=Strict; Secure</textarea>
-  <div class="row">
-    <button id="auditBtn">Audit Headers</button>
-    <button id="safeBtn" class="sec">Load Hardened Example</button>
-  </div>
-  <div id="out"></div>
+      <div class="row">
+        <button type="button" id="auditBtn">Audit Headers</button>
+        <button type="button" id="safeBtn" class="sec">Load Hardened Example</button>
+      </div>
+      <div class="summary-section" aria-label="Per-Cookie Compliance Matrix">
+        <h2 class="pane-title">Parsed Attribute Matrix</h2>
+        <div class="matrix-wrap" id="cookieSummary"></div>
+      </div>
+    </section>
+
+    <section class="pane" aria-label="RFC 6265bis Audit Findings">
+      <div class="pane-head">
+        <h2 class="pane-title">Compliance Findings (CK001–CK011)</h2>
+        <div class="filter-bar" id="filterBar" role="group" aria-label="Filter by severity">
+          <button type="button" class="f-chip active" data-sev="ALL">All</button>
+          <button type="button" class="f-chip" data-sev="CRITICAL">Critical</button>
+          <button type="button" class="f-chip" data-sev="HIGH">High</button>
+          <button type="button" class="f-chip" data-sev="MEDIUM">Medium</button>
+        </div>
+      </div>
+      <div id="out"></div>
+    </section>
+  </main>
 </div>
+
 <script>
+let activeFilter = 'ALL';
+
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -40,14 +401,14 @@ function esc(s) {
 function auditHeaderLine(line, idx) {
   const findings = [];
   const raw = line.replace(/^set-cookie:\s*/i, '').trim();
-  if (!raw) return findings;
+  if (!raw) return null;
   const parts = raw.split(';').map(p => p.trim()).filter(Boolean);
   const first = parts[0] || '';
   const eqIdx = first.indexOf('=');
   if (eqIdx <= 0) {
     findings.push({ rule: 'CK009', sev: 'HIGH', cookie: first || `(line ${idx})`, msg: 'Nameless or empty-name cookie (RFC 6265bis ambiguity risk).' });
   }
-  const name = eqIdx > 0 ? first.slice(0, eqIdx).trim() : first;
+  const name = eqIdx > 0 ? first.slice(0, eqIdx).trim() : (first || `(line ${idx})`);
   const attrs = new Map();
   const dupes = new Set();
 
@@ -70,11 +431,12 @@ function auditHeaderLine(line, idx) {
   const path = attrs.get('path') || '';
   const samesite = (attrs.get('samesite') || '').toLowerCase();
   const hasPartitioned = attrs.has('partitioned');
+  const isSensitive = /(?:sess|auth|token|jwt|sid|login|sso|oauth|refresh|access|ticket|bearer|remember)/i.test(name) && !/csrf/i.test(name);
 
   if (!hasSecure) {
     findings.push({ rule: 'CK001', sev: 'HIGH', cookie: name, msg: 'Missing Secure attribute (cookie may leak over plaintext HTTP).' });
   }
-  if (!hasHttpOnly && /(?:sess|auth|token|jwt|sid|login|sso|oauth|refresh|access|ticket|bearer|remember)/i.test(name) && !/csrf/i.test(name)) {
+  if (!hasHttpOnly && isSensitive) {
     findings.push({ rule: 'CK002', sev: 'HIGH', cookie: name, msg: 'Sensitive session/auth cookie missing HttpOnly (readable by XSS).' });
   }
   if (samesite === 'none' && !hasSecure) {
@@ -110,27 +472,83 @@ function auditHeaderLine(line, idx) {
   if (hasPartitioned && !hasSecure) {
     findings.push({ rule: 'CK011', sev: 'HIGH', cookie: name, msg: 'Partitioned (CHIPS) cookie requires Secure attribute.' });
   }
-  return findings;
+
+  return { name, hasSecure, hasHttpOnly, isSensitive, samesite: samesite || 'unset', findings };
+}
+
+function sameSiteClass(p) {
+  if (p.samesite === 'strict' || p.samesite === 'lax') return 'flag-ok';
+  if (p.samesite === 'none') return p.hasSecure ? 'flag-med' : 'flag-warn';
+  return 'flag-warn';
 }
 
 function runAudit() {
   const lines = document.getElementById('inp').value.split(/\r?\n/).filter(l => l.trim());
-  const all = [];
-  lines.forEach((l, i) => all.push(...auditHeaderLine(l, i + 1)));
+  const parsed = lines.map((l, i) => auditHeaderLine(l, i + 1)).filter(Boolean);
+  const all = parsed.flatMap(p => p.findings);
   const out = document.getElementById('out');
+  const tally = document.getElementById('tally');
+  const summaryEl = document.getElementById('cookieSummary');
+
+  const nCrit = all.filter(f => f.sev === 'CRITICAL').length;
+  const nHigh = all.filter(f => f.sev === 'HIGH').length;
+  const nMed  = all.filter(f => f.sev === 'MEDIUM').length;
+  const nPassCookies = parsed.filter(p => p.findings.length === 0).length;
+
+  summaryEl.innerHTML =
+    `<table class="matrix-table"><thead><tr><th>Cookie</th><th>Sec</th><th>HttpOnly</th><th>SameSite</th><th>Status</th></tr></thead><tbody>` +
+    parsed.map(p =>
+      `<tr>` +
+      `<td class="cookie-name" title="${esc(p.name)}">${esc(p.name)}</td>` +
+      `<td class="${p.hasSecure ? 'flag-ok' : 'flag-warn'}">${p.hasSecure ? 'YES' : 'NO'}</td>` +
+      `<td class="${p.hasHttpOnly ? 'flag-ok' : (p.isSensitive ? 'flag-warn' : 'flag-dim')}">${p.hasHttpOnly ? 'YES' : 'NO'}</td>` +
+      `<td class="${sameSiteClass(p)}">${esc(p.samesite)}</td>` +
+      `<td>${p.findings.length === 0 ? '<span class="badge pass">PASS</span>' : `<span class="badge fail">${p.findings.length} ERR</span>`}</td>` +
+      `</tr>`
+    ).join('') + `</tbody></table>`;
+
   if (!all.length) {
-    out.innerHTML = '<div class="finding PASS"><b>PASS</b> — 0 security or RFC 6265bis compliance findings.</div>';
+    tally.innerHTML = `<span class="tally-pill pass">0 FINDINGS · ${nPassCookies}/${parsed.length} PASS</span>`;
+    out.innerHTML = '<div class="group-card"><div class="finding PASS"><div class="finding-meta"><span class="sev-tag">PASS</span><b>RFC 6265bis</b></div><div>0 security or prefix violations detected across all submitted headers.</div></div></div>';
     return;
   }
-  out.innerHTML = all.map(f =>
-    `<div class="finding ${f.sev}"><b>[${esc(f.sev)}] ${esc(f.rule)}</b> — <code>${esc(f.cookie)}</code><div>${esc(f.msg)}</div></div>`
-  ).join('');
+
+  tally.innerHTML =
+    `<span class="tally-pill crit">CRITICAL ${nCrit}</span>` +
+    `<span class="tally-pill high">HIGH ${nHigh}</span>` +
+    `<span class="tally-pill med">MEDIUM ${nMed}</span>` +
+    `<span class="tally-pill pass">PASSED ${nPassCookies}/${parsed.length}</span>`;
+
+  const groupsHtml = parsed.map(p => {
+    const filtered = activeFilter === 'ALL' ? p.findings : p.findings.filter(f => f.sev === activeFilter);
+    if (p.findings.length === 0) {
+      if (activeFilter !== 'ALL') return '';
+      return `<div class="group-card"><div class="group-head"><code>${esc(p.name)}</code><span class="group-count">0 findings</span></div>` +
+        `<div class="finding PASS"><div class="finding-meta"><span class="sev-tag">PASS</span><b>COMPLIANT</b></div><div>Passed all CK001–CK011 security &amp; prefix checks.</div></div></div>`;
+    }
+    if (!filtered.length) return '';
+    return `<div class="group-card"><div class="group-head"><code>${esc(p.name)}</code><span class="group-count">${filtered.length} finding${filtered.length > 1 ? 's' : ''}</span></div>` +
+      filtered.map(f =>
+        `<div class="finding ${f.sev}"><div class="finding-meta"><span class="sev-tag">${esc(f.sev)}</span><b>${esc(f.rule)}</b></div><div>${esc(f.msg)}</div></div>`
+      ).join('') + `</div>`;
+  }).filter(Boolean).join('');
+
+  out.innerHTML = groupsHtml || '<div class="group-card"><div class="finding PASS"><div class="finding-meta"><span class="sev-tag">FILTER</span><b>NONE</b></div><div>No findings at this severity level. Select All to inspect other findings.</div></div></div>';
 }
 
 document.getElementById('auditBtn').addEventListener('click', runAudit);
 document.getElementById('safeBtn').addEventListener('click', () => {
   document.getElementById('inp').value = 'Set-Cookie: __Host-sid=abc123; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400';
+  activeFilter = 'ALL';
+  document.querySelectorAll('.f-chip').forEach(b => b.classList.toggle('active', b.dataset.sev === 'ALL'));
   runAudit();
+});
+document.querySelectorAll('.f-chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    activeFilter = btn.dataset.sev;
+    document.querySelectorAll('.f-chip').forEach(b => b.classList.toggle('active', b === btn));
+    runAudit();
+  });
 });
 runAudit();
 </script>
