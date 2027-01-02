@@ -1,0 +1,51 @@
+{
+  "slot": "P10",
+  "project_id": "rathole-toml-tunnel-sec-auditor--gem111i8--p10",
+  "batch_id": "20270102-gem-111i8",
+  "tag": "gem111i8",
+  "name": "Rathole (server.toml / client.toml) 内网穿透隧道离线安全审计器 CLI",
+  "category": "C",
+  "category_name": "离线安全审计与配置调试工具",
+  "summary": "纯 Python 离线审计器，解析 Rathole TOML 配置并核查 7 项安全基线：弱/默认 token 熵值、Noise/TLS 加密缺失、公网全接口绑定、危险内网端口直通、heartbeat_timeout/heartbeat_interval <= 0 异常配置及 pkcs12_password 明文口令。",
+  "purpose": "纯 Python 离线审计器，解析 Rathole TOML 配置并核查 7 项安全基线：弱/默认 token 熵值、Noise/TLS 加密缺失、公网全接口绑定、危险内网端口直通、heartbeat_timeout/heartbeat_interval <= 0 异常配置及 pkcs12_password 明文口令。",
+  "entry": "audit_rathole.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "Rathole Official Documentation — Configuration & Security (Noise / TLS)",
+      "url": "https://github.com/rapiz1/rathole/blob/main/docs/configuration.md"
+    },
+    {
+      "title": "Noise Protocol Framework Specification (Revision 34)",
+      "url": "https://noiseprotocol.org/noise.html"
+    },
+    {
+      "title": "OWASP Transport Layer Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成批次立项登记、权威参照调研与核心规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "完成核心代码实现、自动化自测/基准实验与可视化产出。"
+    },
+    {
+      "stage": "V2",
+      "summary": "1 名独立评审（B）给出 MINOR_FIX：建议将 heartbeat_timeout/heartbeat_interval 非正数（<=0）及 pkcs12_password 明文/弱口令纳入告警。"
+    },
+    {
+      "stage": "V3",
+      "summary": "补齐 heartbeat 非正数校验与 pkcs12_password 审计规则，复跑 --self-test 全部 PASS（secure_score=100, insecure_findings=7, tls_missing_root_flagged=true）。"
+    }
+  ],
+  "demand_evidence": "Rathole（GitHub 10k+ Stars，Rust 高性能反向代理内网穿透工具）在自托管场景中常见 default_token 弱口令、未启用 Noise/TLS 传输加密、服务绑定 0.0.0.0 暴露敏感内网端口、关闭心跳超时（heartbeat_timeout <= 0）及明文硬编码 pkcs12_password 等安全隐患。"
+}

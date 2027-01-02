@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hügelschäffer Egg Curve 许格尔舍费尔卵形曲线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { max-width: 100%; height: auto; background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Hügelschäffer Egg Curve 许格尔舍费尔卵形曲线交互工作室</h1>
+<div class="sub">隐式方程：x²/a² + y² / [b²(1 + w·x)²] = 1（当 w = 0 时退化为标准椭圆，面积精确等于 πab）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.4, 1.0, 0.22)">经典鸡蛋 w=0.22</button>
+      <button onclick="setPreset(1.5, 0.9, 0.35)">尖头鸟蛋 w=0.35</button>
+      <button onclick="setPreset(1.3, 1.0, 0.0)">退化椭圆 w=0</button>
+    </div>
+    <div><label>长半轴 a <span id="va">1.40</span></label><input id="sa" type="range" min="0.8" max="2.0" step="0.05" value="1.4"></div>
+    <div><label>短半轴 b <span id="vb">1.00</span></label><input id="sb" type="range" min="0.5" max="1.5" step="0.05" value="1.0"></div>
+    <div><label>非对称度 w (|w|a &lt; 0.8) <span id="vw">0.22</span></label><input id="sw" type="range" min="-0.35" max="0.35" step="0.01" value="0.22"></div>
+    <div><label>探针参角 t (deg) <span id="vt">40</span></label><input id="st" type="range" min="5" max="175" step="1" value="40"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Hügelschäffer parametrization: x(t) = a cos(t), y(t) = b sin(t) (1 + w * a * cos(t))
+// Satisfies x^2/a^2 + y^2 / (b^2 (1 + w x)^2) = 1 identically.
+// Exact enclosed area: integral_{-a}^{a} 2 b (1 + w x) sqrt(1 - x^2/a^2) dx = pi * a * b (odd w*x term vanishes!)
+function eggPoint(t, a, b, w) {
+  const ct = Math.cos(t), st = Math.sin(t);
+  const x = a * ct;
+  const y = b * st * (1 + w * x);
+  return { x, y };
+}
+function implicitResidual(x, y, a, b, w) {
+  const denom = b * (1 + w * x);
+  return (x * x) / (a * a) + (y * y) / (denom * denom) - 1.0;
+}
+function analyticalCurvature(t, a, b, w) {
+  const ct = Math.cos(t), st = Math.sin(t);
+  const dx = -a * st;
+  const ddx = -a * ct;
+  const dy = b * ct * (1 + w * a * ct) - b * w * a * st * st;
+  const ddy = -b * st * (1 + 4 * w * a * ct);
+  const num = Math.abs(dx * ddy - dy * ddx);
+  const den = Math.pow(dx * dx + dy * dy, 1.5);
+  return den > 1e-12 ? num / den : 0;
+}
+function simpsonMetrics(a, b, w, n = 1200) {
+  // Periodic trapezoidal / Simpson integration over t in [0, pi]
+  const h = Math.PI / n;
+  let area = 0, perim = 0, maxRes = 0;
+  for (let i = 0; i <= n; i++) {
+    const t = i * h;
+    const wt = (i === 0 || i === n) ? 1 : (i % 2 === 1 ? 4 : 2);
+    const { x, y } = eggPoint(t, a, b, w);
+    const ct = Math.cos(t), st = Math.sin(t);
+    const dx = -a * st;
+    const dy = b * ct * (1 + w * a * ct) - b * w * a * st * st;
+    // Area = 2 * integral_0^pi y(t) * (-dx/dt) dt
+    area += wt * (2 * y * (-dx));
+    perim += wt * (2 * Math.hypot(dx, dy));
+    maxRes = Math.max(maxRes, Math.abs(implicitResidual(x, y, a, b, w)));
+  }
+  return { areaNum: area * h / 3, areaExact: Math.PI * a * b, perim: perim * h / 3, maxRes };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), sw = document.getElementById('sw'), st = document.getElementById('st');
+const va = document.getElementById('va'), vb = document.getElementById('vb'), vw = document.getElementById('vw'), vt = document.getElementById('vt'), met = document.getElementById('met');
+function setPreset(a, b, w) { sa.value = a; sb.value = b; sw.value = w; draw(); }
+function draw() {
+  const a = +sa.value, b = +sb.value, w = +sw.value, td = +st.value;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2); vw.textContent = w.toFixed(2); vt.textContent = td;
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.5, sc = Math.min(W, H) * 0.42 / Math.max(a, b * (1 + Math.abs(w) * a));
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for (let i = 0; i <= 360; i++) {
+    const t = (i / 360) * Math.PI * 2;
+    const p = eggPoint(t, a, b, w);
+    const [px, py] = toPx(p.x, p.y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+  const tr = td * Math.PI / 180;
+  const pt = eggPoint(tr, a, b, w);
+  const [px, py] = toPx(pt.x, pt.y);
+  ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+  const m = simpsonMetrics(a, b, w);
+  const kap = analyticalCurvature(tr, a, b, w);
+  const relErr = Math.abs(m.areaNum - m.areaExact) / m.areaExact;
+  met.textContent =
+    `精确面积 πab: ${m.areaExact.toFixed(6)}\n` +
+    `Simpson 面积: ${m.areaNum.toFixed(6)}\n` +
+    `面积相对误差: ${relErr.toExponential(2)}\n` +
+    `卵形闭合周长: ${m.perim.toFixed(5)}\n` +
+    `探针点曲率 κ: ${kap.toFixed(5)}\n` +
+    `最大隐式残差: ${m.maxRes.toExponential(2)}`;
+}
+[sa, sb, sw, st].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>0h h1 (Oh-Hi) 4×4 红蓝平衡无三连唯一行谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f472b6; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; max-width: 640px; text-align: center; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 0.84rem; }
+  .grid { display: grid; grid-template-columns: repeat(4, 72px); gap: 6px; background: #1e293b; padding: 10px; border-radius: 10px; }
+  .cell { width: 72px; height: 72px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem; cursor: pointer; background: #334155; }
+  .c0 { background: #ef4444; } .c1 { background: #3b82f6; } .locked { box-shadow: inset 0 0 0 3px #f8fafc; cursor: default; }
+  .status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.86rem; background: #1e293b; padding: 10px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>0h h1 (Oh-Hi) 4×4 红蓝平衡无三连唯一行谜题实验室</h1>
+<div class="sub">规则：每行每列红蓝各 2 格；任意行/列不可出现 3 个连续同色；4 行互不相同且 4 列互不相同。点击空白格切换红/蓝。</div>
+<div class="bar">
+  <button onclick="loadPuz(0)">关卡 OH-1 (唯一解)</button>
+  <button onclick="loadPuz(1)">关卡 OH-2 (唯一解)</button>
+  <button onclick="resetBoard()">清空可填格</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = [
+  { id: "OH-1", fixed: {3: 1, 4: 0, 6: 0, 14: 0} },
+  { id: "OH-2", fixed: {5: 1, 8: 1, 9: 1, 14: 0} }
+];
+let cur = 0, board = Array(16).fill(-1);
+function checkBoard(b) {
+  if (b.some(v => v === -1)) return "尚有未填格";
+  const rows = [], cols = [];
+  for (let r = 0; r < 4; r++) {
+    const row = [b[r*4], b[r*4+1], b[r*4+2], b[r*4+3]];
+    if (row.reduce((a,x)=>a+x,0) !== 2) return `第 ${r+1} 行红蓝数量不平衡`;
+    if ((row[0]===row[1]&&row[1]===row[2]) || (row[1]===row[2]&&row[2]===row[3])) return `第 ${r+1} 行出现三连`;
+    rows.push(row.join(""));
+  }
+  if (new Set(rows).size !== 4) return "存在重复行";
+  for (let c = 0; c < 4; c++) {
+    const col = [b[c], b[4+c], b[8+c], b[12+c]];
+    if (col.reduce((a,x)=>a+x,0) !== 2) return `第 ${c+1} 列红蓝数量不平衡`;
+    if ((col[0]===col[1]&&col[1]===col[2]) || (col[1]===col[2]&&col[2]===col[3])) return `第 ${c+1} 列出现三连`;
+    cols.push(col.join(""));
+  }
+  return new Set(cols).size === 4 ? "OK" : "存在重复列";
+}
+function loadPuz(idx) { cur = idx; resetBoard(); }
+function resetBoard() {
+  board = Array(16).fill(-1);
+  Object.entries(PUZZLES[cur].fixed).forEach(([k,v]) => board[Number(k)] = v);
+  render();
+}
+function render() {
+  const puz = PUZZLES[cur], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement("div");
+    const locked = i in puz.fixed;
+    el.className = "cell" + (board[i]===0?" c0":board[i]===1?" c1":"") + (locked?" locked":"");
+    el.textContent = board[i]===0 ? "红" : (board[i]===1 ? "蓝" : "");
+    if (!locked) el.onclick = () => { board[i] = (board[i] + 2) % 3 - 1; render(); };
+    g.appendChild(el);
+  }
+  const msg = checkBoard(board);
+  document.getElementById("st").textContent = msg === "OK" ? `${puz.id}: ✓ 全部满足约束（唯一解）` : `${puz.id}: ${msg}`;
+}
+loadPuz(0);
+</script>
+</body>
+</html>

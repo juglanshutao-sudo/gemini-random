@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SARIF v2.1.0 Security Report Offline Debugger</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --crit: #ef4444;
+    --high: #f97316;
+    --med: #eab308;
+    --ok: #22c55e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.25rem; color: var(--accent); }
+  header p { margin: 2px 0 0; font-size: 0.85rem; color: var(--muted); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.secondary { background: #334155; }
+  button:hover { opacity: 0.92; }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 18px 24px;
+    max-width: 1440px;
+    margin: 0 auto;
+  }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card h2 { margin: 0 0 10px; font-size: 1rem; color: #f8fafc; }
+  textarea {
+    width: 100%;
+    min-height: 440px;
+    background: #0b1220;
+    color: #e2e8f0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82rem;
+    resize: vertical;
+  }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: #0b1220;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+  .kpi .val { font-size: 1.35rem; font-weight: 700; }
+  .kpi .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; }
+  .finding {
+    border-left: 4px solid var(--accent);
+    background: #0b1220;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    font-size: 0.85rem;
+  }
+  .finding.CRITICAL { border-color: var(--crit); }
+  .finding.HIGH { border-color: var(--high); }
+  .finding.MEDIUM { border-color: var(--med); }
+  .finding.LOW { border-color: var(--accent); }
+  .badge {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    margin-right: 6px;
+  }
+  .badge.CRITICAL { background: #7f1d1d; color: #fecaca; }
+  .badge.HIGH { background: #7c2d12; color: #fed7aa; }
+  .badge.MEDIUM { background: #713f12; color: #fef08a; }
+  .badge.LOW { background: #0c4a6e; color: #bae6fd; }
+  .ok-banner {
+    background: #14532d;
+    color: #bbf7d0;
+    border-radius: 8px;
+    padding: 12px;
+    font-weight: 600;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 10px; }
+  th, td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>SARIF v2.1.0 Security Report Offline Debugger</h1>
+    <p>OASIS SARIF 2.1.0 structural validator, dangling-rule detector, path-traversal &amp; viewer-XSS auditor (100% offline).</p>
+  </div>
+  <div class="toolbar">
+    <button id="btnAnalyze">Analyze SARIF</button>
+    <button id="btnPresetBroken" class="secondary">Load Defective Sample</button>
+    <button id="btnPresetClean" class="secondary">Load Clean Sample</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>SARIF JSON Input</h2>
+    <textarea id="sarifInput" spellcheck="false" aria-label="SARIF JSON Input"></textarea>
+  </section>
+
+  <section class="card">
+    <h2>Diagnostics &amp; Security Audit</h2>
+    <div class="kpi-row" id="kpiRow"></div>
+    <div id="findingsBox"></div>
+    <h2 style="margin-top:16px;">Parsed Results Preview (XSS-Escaped)</h2>
+    <div id="resultsTableBox"></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const VALID_LEVELS = new Set(["error", "warning", "note", "none"]);
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function hasPathTraversal(uri) {
+    if (typeof uri !== "string" || !uri) return false;
+    let decoded = uri;
+    try { decoded = decodeURIComponent(uri); } catch (_) {}
+    const norm = decoded.replace(/\\/g, "/");
+    if (norm.startsWith("/") || /^[A-Za-z]:\//.test(norm)) return true;
+    const parts = norm.split("/");
+    return parts.includes("..");
+  }
+
+  function hasSuspiciousHtmlPayload(msg) {
+    if (typeof msg !== "string") return false;
+    return /<\s*(script|img|svg|iframe|object|body|details|a)\b|\bon[a-z]+\s*=|(?:javascript|vbscript):|data:text\/html/i.test(msg);
+  }
+
+  function analyzeSarif(rawText) {
+    const findings = [];
+    const parsedResults = [];
+    let doc;
+    try {
+      doc = JSON.parse(rawText);
+    } catch (err) {
+      findings.push({
+        ruleId: "SARIF000",
+        severity: "CRITICAL",
+        path: "$",
+        message: "Invalid JSON syntax: " + err.message
+      });
+      return finalizeReport(findings, parsedResults, 0);
+    }
+
+    if (!doc || typeof doc !== "object" || Array.isArray(doc)) {
+      findings.push({
+        ruleId: "SARIF000",
+        severity: "CRITICAL",
+        path: "$",
+        message: "SARIF root must be a JSON object."
+      });
+      return finalizeReport(findings, parsedResults, 0);
+    }
+
+    if (doc.version !== "2.1.0") {
+      findings.push({
+        ruleId: "SARIF001",
+        severity: "HIGH",
+        path: "$.version",
+        message: "Expected SARIF version '2.1.0', found '" + String(doc.version) + "'."
+      });
+    }
+    if (typeof doc.$schema !== "string" || !doc.$schema.includes("sarif")) {
+      findings.push({
+        ruleId: "SARIF001",
+        severity: "LOW",
+        path: "$.$schema",
+        message: "Missing or non-standard SARIF $schema URI."
+      });
+    }
+
+    if (!Array.isArray(doc.runs) || doc.runs.length === 0) {
+      findings.push({
+        ruleId: "SARIF002",
+        severity: "CRITICAL",
+        path: "$.runs",
+        message: "SARIF 'runs' must be a non-empty array."
+      });
+      return finalizeReport(findings, parsedResults, 0);
+    }
+
+    doc.runs.forEach(function (run, rIdx) {
+      const rPath = "$.runs[" + rIdx + "]";
+      const driver = run && run.tool && run.tool.driver ? run.tool.driver : null;
+      if (!driver || typeof driver.name !== "string" || !driver.name.trim()) {
+        findings.push({
+          ruleId: "SARIF003",
+          severity: "HIGH",
+          path: rPath + ".tool.driver.name",
+          message: "Missing tool.driver.name in run."
+        });
+      }
+
+      const declaredRules = new Map();
+      const rulesArr = driver && Array.isArray(driver.rules) ? driver.rules : [];
+      rulesArr.forEach(function (rule, ruleIdx) {
+        if (rule && typeof rule.id === "string" && rule.id.trim()) {
+          declaredRules.set(rule.id, rule);
+        }
+        const sev = rule && rule.properties ? rule.properties["security-severity"] : undefined;
+        if (sev !== undefined) {
+          const num = Number(sev);
+          if (!Number.isFinite(num) || num < 0 || num > 10) {
+            findings.push({
+              ruleId: "SARIF005",
+              severity: "MEDIUM",
+              path: rPath + ".tool.driver.rules[" + ruleIdx + "].properties.security-severity",
+              message: "Invalid security-severity '" + String(sev) + "' (must be numeric in 0.0–10.0)."
+            });
+          }
+        }
+      });
+
+      const results = Array.isArray(run && run.results) ? run.results : [];
+      results.forEach(function (res, resIdx) {
+        const p = rPath + ".results[" + resIdx + "]";
+        const ruleId = res && typeof res.ruleId === "string" ? res.ruleId : "";
+        if (!ruleId || (declaredRules.size > 0 && !declaredRules.has(ruleId))) {
+          findings.push({
+            ruleId: "SARIF004",
+            severity: "HIGH",
+            path: p + ".ruleId",
+            message: "Dangling or missing ruleId '" + ruleId + "' not declared in tool.driver.rules."
+          });
+        }
+        if (res && res.level !== undefined && !VALID_LEVELS.has(res.level)) {
+          findings.push({
+            ruleId: "SARIF005",
+            severity: "MEDIUM",
+            path: p + ".level",
+            message: "Invalid result.level '" + String(res.level) + "' (allowed: error, warning, note, none)."
+          });
+        }
+
+        const msgText = res && res.message && typeof res.message.text === "string" ? res.message.text : "";
+        if (hasSuspiciousHtmlPayload(msgText)) {
+          findings.push({
+            ruleId: "SARIF008",
+            severity: "HIGH",
+            path: p + ".message.text",
+            message: "Result message contains raw HTML/script payload (potential SARIF viewer XSS vector)."
+          });
+        }
+
+        let firstUri = "(none)";
+        let firstLine = "-";
+        const locs = Array.isArray(res && res.locations) ? res.locations : [];
+        locs.forEach(function (loc, lIdx) {
+          const phys = loc && loc.physicalLocation ? loc.physicalLocation : null;
+          const uri = phys && phys.artifactLocation ? phys.artifactLocation.uri : "";
+          if (lIdx === 0 && uri) firstUri = uri;
+          if (hasPathTraversal(uri)) {
+            findings.push({
+              ruleId: "SARIF006",
+              severity: "CRITICAL",
+              path: p + ".locations[" + lIdx + "].physicalLocation.artifactLocation.uri",
+              message: "Unsafe path traversal or absolute path in artifactLocation.uri: '" + uri + "'."
+            });
+          }
+          const reg = phys && phys.region ? phys.region : null;
+          if (!reg || typeof reg.startLine !== "number" || reg.startLine < 1) {
+            findings.push({
+              ruleId: "SARIF007",
+              severity: "MEDIUM",
+              path: p + ".locations[" + lIdx + "].physicalLocation.region",
+              message: "Missing or invalid physicalLocation.region.startLine (>= 1 required for code-scanning upload)."
+            });
+          } else if (lIdx === 0) {
+            firstLine = String(reg.startLine);
+          }
+        });
+
+        parsedResults.push({
+          runIndex: rIdx,
+          ruleId: ruleId || "(missing)",
+          level: res && res.level ? String(res.level) : "warning",
+          uri: firstUri,
+          line: firstLine,
+          message: msgText
+        });
+      });
+    });
+
+    return finalizeReport(findings, parsedResults, doc.runs.length);
+  }
+
+  function finalizeReport(findings, parsedResults, runCount) {
+    const counts = { CRITICAL: 0, HIGH: 0, MEDIUM: 0, LOW: 0 };
+    findings.forEach(function (f) {
+      if (counts[f.severity] !== undefined) counts[f.severity] += 1;
+    });
+    const score = Math.max(
+      0,
+      100 - counts.CRITICAL * 30 - counts.HIGH * 18 - counts.MEDIUM * 10 - counts.LOW * 4
+    );
+    return {
+      runCount: runCount,
+      resultCount: parsedResults.length,
+      securityScore: score,
+      severityCounts: counts,
+      passed: counts.CRITICAL === 0 && counts.HIGH === 0,
+      findings: findings,
+      parsedResults: parsedResults
+    };
+  }
+
+  const PRESET_BROKEN = JSON.stringify({
+    version: "2.0.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "",
+            rules: [
+              { id: "SQLI-001", properties: { "security-severity": "14.5" } }
+            ]
+          }
+        },
+        results: [
+          {
+            ruleId: "UNDECLARED-999",
+            level: "fatal",
+            message: { text: "Unsanitized input \u003cscript>alert(1)\u003c/script>" },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "../../etc/passwd" },
+                  region: { startLine: 0 }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }, null, 2);
+
+  const PRESET_CLEAN = JSON.stringify({
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "CodeQL-Local",
+            version: "2.19.0",
+            rules: [
+              {
+                id: "PY-SQLI-001",
+                shortDescription: { text: "SQL query built from user-controlled source" },
+                properties: { "security-severity": "8.8" }
+              }
+            ]
+          }
+        },
+        results: [
+          {
+            ruleId: "PY-SQLI-001",
+            level: "error",
+            message: { text: "Parameterized query required for cursor.execute()." },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "src/db/users.py" },
+                  region: { startLine: 42, startColumn: 9 }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }, null, 2);
+
+  function renderReport(report) {
+    const kpiRow = document.getElementById("kpiRow");
+    const findingsBox = document.getElementById("findingsBox");
+    const resultsBox = document.getElementById("resultsTableBox");
+    if (!kpiRow || !findingsBox || !resultsBox) return;
+
+    kpiRow.innerHTML =
+      '<div class="kpi"><div class="val">' + report.securityScore + '</div><div class="lbl">Health Score</div></div>' +
+      '<div class="kpi"><div class="val">' + report.runCount + '</div><div class="lbl">Runs</div></div>' +
+      '<div class="kpi"><div class="val">' + report.resultCount + '</div><div class="lbl">Results</div></div>' +
+      '<div class="kpi"><div class="val">' + report.findings.length + '</div><div class="lbl">Diagnostics</div></div>';
+
+    if (report.findings.length === 0) {
+      findingsBox.innerHTML = '<div class="ok-banner">PASS: Valid OASIS SARIF v2.1.0 report with 0 structural or security defects.</div>';
+    } else {
+      findingsBox.innerHTML = report.findings.map(function (f) {
+        return '<div class="finding ' + escapeHtml(f.severity) + '">' +
+          '<span class="badge ' + escapeHtml(f.severity) + '">' + escapeHtml(f.severity) + '</span>' +
+          '<strong>' + escapeHtml(f.ruleId) + '</strong> <code>' + escapeHtml(f.path) + '</code><br>' +
+          escapeHtml(f.message) +
+          '</div>';
+      }).join("");
+    }
+
+    if (report.parsedResults.length === 0) {
+      resultsBox.innerHTML = '<p style="color:#94a3b8;font-size:0.85rem;">No SARIF results parsed.</p>';
+    } else {
+      const rows = report.parsedResults.map(function (r) {
+        return '<tr><td>' + escapeHtml(r.ruleId) + '</td><td>' + escapeHtml(r.level) +
+          '</td><td><code>' + escapeHtml(r.uri) + ':' + escapeHtml(r.line) + '</code></td><td>' +
+          escapeHtml(r.message) + '</td></tr>';
+      }).join("");
+      resultsBox.innerHTML = '<table><thead><tr><th>Rule ID</th><th>Level</th><th>Location</th><th>Message</th></tr></thead><tbody>' + rows + '</tbody></table>';
+    }
+  }
+
+  if (typeof window !== "undefined") {
+    window.SarifDebugger = {
+      analyzeSarif: analyzeSarif,
+      escapeHtml: escapeHtml,
+      PRESET_BROKEN: PRESET_BROKEN,
+      PRESET_CLEAN: PRESET_CLEAN
+    };
+  }
+
+  if (typeof document !== "undefined") {
+    const inp = document.getElementById("sarifInput");
+    const btnAnalyze = document.getElementById("btnAnalyze");
+    const btnBroken = document.getElementById("btnPresetBroken");
+    const btnClean = document.getElementById("btnPresetClean");
+    if (inp && btnAnalyze && btnBroken && btnClean) {
+      inp.value = PRESET_BROKEN;
+      renderReport(analyzeSarif(inp.value));
+      btnAnalyze.addEventListener("click", function () { renderReport(analyzeSarif(inp.value)); });
+      btnBroken.addEventListener("click", function () { inp.value = PRESET_BROKEN; renderReport(analyzeSarif(inp.value)); });
+      btnClean.addEventListener("click", function () { inp.value = PRESET_CLEAN; renderReport(analyzeSarif(inp.value)); });
+    }
+  }
+})();
+</script>
+</body>
+</html>

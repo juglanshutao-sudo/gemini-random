@@ -1,0 +1,163 @@
+{
+  "experiment": "rendezvous-hrw-vs-maglev-consistent-mod-hash-lab",
+  "seeds": [
+    20270102,
+    20271099,
+    20272096,
+    20273093,
+    20274090,
+    20275087,
+    20276084,
+    20277081,
+    20278078,
+    20279075,
+    20280072,
+    20281069
+  ],
+  "config": {
+    "n_nodes": 20,
+    "k_keys": 4000,
+    "maglev_table_m": 2003,
+    "ring_vnodes": 64
+  },
+  "hypothesis": "Rendezvous (HRW) hashing achieves significantly lower steady-state load CV than 64-vnode Consistent Hash Ring, stays within 0.015 of the theoretical 1/N=0.05 single-node removal bound (beating Modulo Hashing), and exhibits lower disruption than Maglev under 20% node churn (p < 0.05, df=11).",
+  "failure_criterion": "Falsified if HRW fails to beat Consistent Ring (64 vnodes) on steady-state CV, exceeds 0.065 single-node relocation, or has significantly higher 20% churn relocation than Maglev.",
+  "official_verdict": "成立",
+  "verdict_detail": "HRW Rendezvous hashing significantly outperforms 64-vnode Consistent Hash Ring on steady-state CV, outperforms Modulo Hashing by >18x on single-node removal, and significantly outperforms Maglev on 20% node churn while staying within 0.015 of the theoretical 1/N=0.05 relocation lower bound.",
+  "summary": {
+    "steady_state_cv": {
+      "hrw_rendezvous": {
+        "mean": 0.06939,
+        "std": 0.01154
+      },
+      "maglev": {
+        "mean": 0.064,
+        "std": 0.00999
+      },
+      "consistent_ring_64": {
+        "mean": 0.13003,
+        "std": 0.02453
+      },
+      "modulo_hash": {
+        "mean": 0.06632,
+        "std": 0.01066
+      }
+    },
+    "single_removal_reloc": {
+      "hrw_rendezvous": {
+        "mean": 0.0496,
+        "std": 0.00332
+      },
+      "maglev": {
+        "mean": 0.07444,
+        "std": 0.00446
+      },
+      "consistent_ring_64": {
+        "mean": 0.04813,
+        "std": 0.00749
+      },
+      "modulo_hash": {
+        "mean": 0.95125,
+        "std": 0.00353
+      }
+    },
+    "churn_20pct_reloc": {
+      "hrw_rendezvous": {
+        "mean": 0.20125,
+        "std": 0.00638
+      },
+      "maglev": {
+        "mean": 0.22442,
+        "std": 0.00463
+      },
+      "consistent_ring_64": {
+        "mean": 0.19581,
+        "std": 0.01343
+      },
+      "modulo_hash": {
+        "mean": 0.79731,
+        "std": 0.0052
+      }
+    }
+  },
+  "paired_t_tests_df11": {
+    "steady_state_cv": {
+      "hrw_vs_maglev": {
+        "mean_diff": 0.005395,
+        "t_stat": 1.1906,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": false,
+        "deterministic": false
+      },
+      "hrw_vs_consistent_ring_64": {
+        "mean_diff": -0.060634,
+        "t_stat": -6.6361,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": true,
+        "deterministic": false
+      },
+      "hrw_vs_modulo_hash": {
+        "mean_diff": 0.003067,
+        "t_stat": 0.64,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": false,
+        "deterministic": false
+      }
+    },
+    "single_removal_reloc": {
+      "hrw_vs_maglev": {
+        "mean_diff": -0.024833,
+        "t_stat": -13.2163,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": true,
+        "deterministic": false
+      },
+      "hrw_vs_consistent_ring_64": {
+        "mean_diff": 0.001479,
+        "t_stat": 0.5331,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": false,
+        "deterministic": false
+      },
+      "hrw_vs_modulo_hash": {
+        "mean_diff": -0.901646,
+        "t_stat": -603.5845,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": true,
+        "deterministic": false
+      }
+    },
+    "churn_20pct_reloc": {
+      "hrw_vs_maglev": {
+        "mean_diff": -0.023167,
+        "t_stat": -8.9837,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": true,
+        "deterministic": false
+      },
+      "hrw_vs_consistent_ring_64": {
+        "mean_diff": 0.005438,
+        "t_stat": 1.1657,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": false,
+        "deterministic": false
+      },
+      "hrw_vs_modulo_hash": {
+        "mean_diff": -0.596063,
+        "t_stat": -246.7508,
+        "df": 11,
+        "t_crit_005": 2.201,
+        "significant_005": true,
+        "deterministic": false
+      }
+    }
+  }
+}

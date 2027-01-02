@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Lunes of Hippocrates 希波克拉底月牙求积几何交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #fbbf24; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.84rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Lunes of Hippocrates 希波克拉底月牙求积几何交互工作室</h1>
+<div class="sub">直角三角形两直角边外半圆减去斜边外接圆弓形：双月牙总面积精确等于直角三角形面积 ½ab（无 π 项！）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="500"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setLegs(3.0, 4.0)">3-4-5 勾股</button>
+      <button onclick="setLegs(3.5, 3.5)">等腰直角</button>
+      <button onclick="setLegs(2.4, 4.5)">细长直角</button>
+    </div>
+    <div><label>直角边 a <span id="va">3.00</span></label><input id="sa" type="range" min="1.5" max="4.5" step="0.1" value="3.0"></div>
+    <div><label>直角边 b <span id="vb">4.00</span></label><input id="sb" type="range" min="1.5" max="4.5" step="0.1" value="4.0"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact analytical quadrature of Hippocrates' twin lunes on legs a, b and hypotenuse c = sqrt(a^2+b^2):
+// Semi_a + Semi_b + Tri - Semi_c = (pi/8)(a^2 + b^2 - c^2) + ab/2 = ab/2 identically!
+// Individual lune areas:
+// Lune_a = (pi/8)*a^2 - Seg_a, where Seg_a = (c^2/8)*(2*alpha - sin(2*alpha)), alpha = atan2(a, b)
+// Lune_b = (pi/8)*b^2 - Seg_b, where Seg_b = (c^2/8)*(2*beta - sin(2*beta)), beta = atan2(b, a)
+function hippocratesExact(a, b) {
+  const c = Math.hypot(a, b);
+  const alpha = Math.atan2(a, b);
+  const beta = Math.atan2(b, a);
+  const semiA = Math.PI * a * a / 8;
+  const semiB = Math.PI * b * b / 8;
+  const semiC = Math.PI * c * c / 8;
+  const segA = (c * c / 8) * (2 * alpha - Math.sin(2 * alpha));
+  const segB = (c * c / 8) * (2 * beta - Math.sin(2 * beta));
+  const luneA = semiA - segA;
+  const luneB = semiB - segB;
+  const tri = 0.5 * a * b;
+  return { c, luneA, luneB, sumLunes: luneA + luneB, tri, identityResidual: Math.abs((luneA + luneB) - tri), semiA, semiB, semiC };
+}
+// Independent grid/Simpson vertical-slice numerical check for Lune_a + Lune_b
+function luneIntegralCheck(a, b, n = 2000) {
+  // Place right angle C at (0,0), A at (a,0), B at (0,b).
+  // Circumcircle center M=(a/2, b/2), radius R=c/2.
+  // Semicircle on AC: center (a/2, 0), radius a/2 (below y=0 -> y < 0).
+  // Numerical quadrature check for the hypotenuse semicircle
+  // Let hypotenuse AB lie on x-axis: A=(-c/2,0), B=(c/2,0), C=(xC, yC) with yC > 0 on upper semicircle of radius c/2.
+  const c = Math.hypot(a, b), R = c / 2;
+  const xC = (a * a - b * b) / (2 * c), yC = (a * b) / c;
+  // Verify distances |CA|=a, |CB|=b
+  const dCA = Math.hypot(xC + R, yC), dCB = Math.hypot(xC - R, yC);
+  // Numerical integration of upper semicircle minus chord on [A, C] and [C, B] via exact 1D Simpson on circle arc
+  const h = c / n;
+  let semiCArea = 0;
+  for (let i = 0; i <= n; i++) {
+    const x = -R + i * h;
+    const wt = (i === 0 || i === n) ? 1 : (i % 2 === 1 ? 4 : 2);
+    const y = Math.sqrt(Math.max(0, R * R - x * x));
+    semiCArea += wt * y;
+  }
+  semiCArea *= h / 3;
+  const numSum = (Math.PI * a * a / 8) + (Math.PI * b * b / 8) + 0.5 * a * b - semiCArea;
+  return { numSum, dCA, dCB, xC, yC, R };
+}
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), sb = document.getElementById('sb'), va = document.getElementById('va'), vb = document.getElementById('vb'), met = document.getElementById('met');
+function setLegs(a, b) { sa.value = a; sb.value = b; draw(); }
+function draw() {
+  const a = +sa.value, b = +sb.value;
+  va.textContent = a.toFixed(2); vb.textContent = b.toFixed(2);
+  const ex = hippocratesExact(a, b);
+  const num = luneIntegralCheck(a, b);
+  const W = cv.width, H = cv.height, cx = W * 0.5, cy = H * 0.66, sc = Math.min(W * 0.36 / Math.max(num.R, 1), H * 0.36 / Math.max(num.yC + Math.max(a, b) * 0.35, 1));
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  // Draw leg semicircles first (gold fill)
+  const [ax, ay] = toPx(-num.R, 0), [bx, by] = toPx(num.R, 0), [cxp, cyp] = toPx(num.xC, num.yC);
+  const drawSemi = (x1, y1, x2, y2, r, col) => {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(mx, my, r * sc, ang, ang + Math.PI, true); ctx.closePath(); ctx.fill();
+  };
+  drawSemi(ax, ay, cxp, cyp, a / 2, 'rgba(251, 191, 36, 0.72)');
+  drawSemi(cxp, cyp, bx, by, b / 2, 'rgba(56, 189, 248, 0.72)');
+  // Mask out hypotenuse upper semicircle with dark bg
+  ctx.fillStyle = '#020617';
+  ctx.beginPath(); ctx.arc(cx, cy, num.R * sc, Math.PI, 0, false); ctx.closePath(); ctx.fill();
+  // Draw right triangle in emerald
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.35)'; ctx.strokeStyle = '#10b981'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cxp, cyp); ctx.lineTo(bx, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Circumcircle outline
+  ctx.strokeStyle = '#64748b'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.arc(cx, cy, num.R * sc, Math.PI, 0, false); ctx.stroke(); ctx.setLineDash([]);
+  met.textContent =
+    `斜边 c = ${ex.c.toFixed(4)}\n` +
+    `月牙 A (边 a): ${ex.luneA.toFixed(6)}\n` +
+    `月牙 B (边 b): ${ex.luneB.toFixed(6)}\n` +
+    `双月牙之和  : ${ex.sumLunes.toFixed(6)}\n` +
+    `三角形 ½ab  : ${ex.tri.toFixed(6)}\n` +
+    `解析恒等残差: ${ex.identityResidual.toExponential(2)}\n` +
+    `数值积分校验: ${Math.abs(num.numSum - ex.tri).toExponential(2)}`;
+}
+[sa, sb].forEach(el => el.addEventListener('input', draw));
+draw();
+</script>
+</body>
+</html>
