@@ -1,64 +1,471 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bean Curve (1968) Quartic Studio</title>
 <style>
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
-  h1 { font-size:1.25rem; margin:0 0 6px; }
-  .sub { color:#94a3b8; font-size:0.88rem; margin-bottom:12px; }
-  .panel { display:flex; gap:14px; flex-wrap:wrap; align-items:center; background:#1e293b; padding:10px 16px; border-radius:10px; margin-bottom:12px; font-size:0.88rem; }
-  canvas { background:#020617; border:1px solid #334155; border-radius:10px; max-width:100%; }
-  .badge { background:#0f766e; color:#f0fdfa; padding:2px 8px; border-radius:999px; font-family:monospace; font-size:0.82rem; }
+  :root {
+    --vellum: #fafaf7;
+    --sheet: #ffffff;
+    --ink: #141413;
+    --ink-muted: #525049;
+    --rule: #dad7ce;
+    --rule-strong: #b4b0a3;
+    --cobalt: #174ea6;
+    --cobalt-fill: rgba(23, 78, 166, 0.08);
+    --vermilion: #d13a1f;
+    --sans: "Inter", "Helvetica Neue", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--vellum);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(23, 78, 166, 0.16); }
+  .drafting-sheet {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 20px;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--rule-strong);
+    background: var(--sheet);
+    flex-wrap: wrap;
+  }
+  .header h1 {
+    margin: 0;
+    font-size: clamp(1.08rem, 1.7vw, 1.36rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .eq-strip {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    word-break: break-word;
+  }
+  .canvas-stage {
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 14px 24px;
+    background: var(--vellum);
+    overflow: hidden;
+  }
+  canvas#cv {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    aspect-ratio: 920 / 520;
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    cursor: crosshair;
+  }
+  /* Swiss architectural title-block strip along the bottom */
+  .title-block {
+    display: grid;
+    grid-template-columns: 1.15fr 0.9fr 1.15fr 0.95fr;
+    background: var(--sheet);
+    border-top: 1px solid var(--rule-strong);
+  }
+  .tb-cell {
+    padding: 14px 20px;
+    border-right: 1px solid var(--rule);
+    min-width: 0;
+  }
+  .tb-cell:last-child { border-right: none; }
+  .spec-title {
+    margin: 0 0 10px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink-muted);
+  }
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.84rem;
+    margin-bottom: 4px;
+  }
+  .ctrl-val {
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--cobalt);
+    font-variant-numeric: tabular-nums;
+  }
+  .ctrl-val.probe { color: var(--vermilion); }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--rule-strong);
+    outline: none;
+    margin: 6px 0 10px;
+  }
+  input[type="range"]:last-of-type { margin-bottom: 2px; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 13px;
+    height: 13px;
+    background: var(--cobalt);
+    border: 2px solid var(--sheet);
+    box-shadow: 0 0 0 1px var(--cobalt);
+    cursor: pointer;
+  }
+  input[type="range"].probe-slider::-webkit-slider-thumb {
+    background: var(--vermilion);
+    box-shadow: 0 0 0 1px var(--vermilion);
+  }
+  input[type="range"]:focus-visible, button:focus-visible {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 2px;
+  }
+  .toggle-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: var(--sheet);
+    color: var(--ink-muted);
+    border: 1px solid var(--rule-strong);
+    padding: 7px 11px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  button::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: 1.5px solid var(--rule-strong);
+    background: transparent;
+    flex-shrink: 0;
+  }
+  button:hover { border-color: var(--ink); color: var(--ink); }
+  button.active {
+    background: rgba(23, 78, 166, 0.05);
+    color: var(--ink);
+    border-color: var(--cobalt);
+  }
+  button.active::before {
+    border-color: var(--cobalt);
+    background: var(--cobalt);
+  }
+  .hint {
+    margin: 8px 0 0;
+    font-size: 0.74rem;
+    line-height: 1.45;
+    color: var(--ink-muted);
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .metrics dt {
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+  }
+  .metrics dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  #resBadge {
+    display: block;
+    padding: 9px 11px;
+    background: var(--vellum);
+    border: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    line-height: 1.65;
+    color: var(--ink);
+    white-space: pre-line;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 960px) {
+    .drafting-sheet {
+      height: auto;
+      overflow: visible;
+    }
+    .header { padding: 12px 16px; gap: 6px; }
+    .header h1 { font-size: 1.05rem; }
+    .eq-strip { font-size: 0.72rem; }
+    .canvas-stage { padding: 10px 12px; }
+    canvas#cv { width: 100%; height: auto; aspect-ratio: 920 / 560; }
+    .title-block { grid-template-columns: 1fr; }
+    .tb-cell { padding: 14px 16px; border-right: none; border-bottom: 1px solid var(--rule); }
+    .tb-cell:last-child { border-bottom: none; }
+    .toggle-col { display: grid; grid-template-columns: 1fr 1fr; }
+  }
 </style>
 </head>
 <body>
-<h1>豆形四次代数曲线工作室（Bean Curve, Cundy &amp; Rollett 1968）</h1>
-<div class="sub">隐式方程：x⁴ + x²y² + y⁴ = a·x(x² + y²) &nbsp;|&nbsp; 极坐标：r(θ) = a·cos(θ) / (cos⁴θ + cos²θ·sin²θ + sin⁴θ)</div>
-<div class="panel">
-  <label>尺度参数 a: <input id="aSlider" type="range" min="0.5" max="2.5" step="0.05" value="1.5" /> <span id="aVal">1.50</span></label>
-  <span id="resBadge" class="badge">残差检查中...</span>
+<div class="drafting-sheet">
+  <header class="header">
+    <h1>豆形四次代数曲线工作室（Bean Curve, 1968）</h1>
+    <div class="eq-strip">x⁴ + x²y² + y⁴ = a·x(x² + y²) &nbsp;|&nbsp; r(θ) = a·cos θ / (cos⁴θ + cos²θ·sin²θ + sin⁴θ)</div>
+  </header>
+
+  <main class="canvas-stage">
+    <canvas id="cv" width="920" height="520" aria-label="Bean Curve 四次代数曲线工程制图视图"></canvas>
+  </main>
+
+  <section class="title-block" aria-label="曲线参数与几何度量表">
+    <div class="tb-cell">
+      <h2 class="spec-title">几何参数与极角探针</h2>
+      <div class="ctrl-row">
+        <label for="aSlider">尺度参数 a</label>
+        <span class="ctrl-val" id="aVal">1.50</span>
+      </div>
+      <input id="aSlider" type="range" min="0.5" max="2.5" step="0.05" value="1.5">
+      <div class="ctrl-row">
+        <label for="thSlider">极角探针 θ</label>
+        <span class="ctrl-val probe" id="thVal">+32°</span>
+      </div>
+      <input id="thSlider" class="probe-slider" type="range" min="-84" max="84" step="1" value="32">
+    </div>
+
+    <div class="tb-cell">
+      <h2 class="spec-title">图层与交互</h2>
+      <div class="toggle-col">
+        <button type="button" id="btnFill" class="active">面积阴影：开</button>
+        <button type="button" id="btnTan" class="active">切线向量：开</button>
+      </div>
+      <p class="hint">按住并移动鼠标经过图板可直接对齐极角探针。</p>
+    </div>
+
+    <div class="tb-cell">
+      <h2 class="spec-title">探针点几何度量</h2>
+      <dl class="metrics">
+        <div><dt>探针坐标 (x, y)</dt><dd id="mXY">—</dd></div>
+        <div><dt>极径 r(θ)</dt><dd id="mR">—</dd></div>
+        <div><dt>最大高度 y_max</dt><dd id="mYmax">—</dd></div>
+        <div><dt>x 轴跨度 [0, a]</dt><dd id="mXspan">—</dd></div>
+      </dl>
+    </div>
+
+    <div class="tb-cell">
+      <h2 class="spec-title">隐式残差与面积核验</h2>
+      <div id="resBadge">残差检查中...</div>
+    </div>
+  </section>
 </div>
-<canvas id="cv" width="640" height="480"></canvas>
+
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const aSlider = document.getElementById('aSlider'), aVal = document.getElementById('aVal'), resBadge = document.getElementById('resBadge');
+const aSlider = document.getElementById('aSlider'), aVal = document.getElementById('aVal');
+const thSlider = document.getElementById('thSlider'), thVal = document.getElementById('thVal');
+const resBadge = document.getElementById('resBadge');
+const mXY = document.getElementById('mXY'), mR = document.getElementById('mR');
+const mYmax = document.getElementById('mYmax'), mXspan = document.getElementById('mXspan');
+const btnFill = document.getElementById('btnFill'), btnTan = document.getElementById('btnTan');
+
+let showFill = true, showTan = true;
+let lastOx = 220;
+
+function beanPoint(a, th) {
+  const c = Math.cos(th), s = Math.sin(th);
+  const denom = c*c*c*c + c*c*s*s + s*s*s*s;
+  const r = a * c / denom;
+  return { r, x: r * c, y: r * s };
+}
+
+function drawTickLabel(text, x, y, align, baseline, fontPx) {
+  ctx.font = `600 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const metrics = ctx.measureText(text);
+  const padX = Math.round(fontPx * 0.35), padY = Math.round(fontPx * 0.2);
+  const w = metrics.width + padX * 2;
+  const h = fontPx + padY * 2;
+  let rx = x - padX;
+  if (align === 'center') rx = x - w / 2;
+  else if (align === 'right') rx = x - w + padX;
+  let ry = y - padY;
+  if (baseline === 'middle') ry = y - h / 2;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.fillRect(rx, ry, w, h);
+  ctx.fillStyle = '#312f2a';
+  ctx.textAlign = align;
+  ctx.textBaseline = baseline;
+  ctx.fillText(text, x, y);
+}
 
 function draw() {
   const a = parseFloat(aSlider.value);
+  const thDeg = parseFloat(thSlider.value);
+  const thProbe = thDeg * Math.PI / 180;
   aVal.textContent = a.toFixed(2);
+  thVal.textContent = (thDeg > 0 ? '+' : '') + thDeg.toFixed(0) + '°';
+
+  const isNarrow = window.innerWidth <= 960;
+  const fontPx = isNarrow ? 23 : 14;
   const W = cv.width, H = cv.height;
-  ctx.clearRect(0, 0, W, H);
-  // Dynamic equal-aspect scale preventing vertical/horizontal clipping up to a=2.5
-  const scale = Math.min((W * 0.68) / a, (H * 0.42) / (0.67 * a));
-  const ox = W * 0.18, oy = H * 0.5;
-  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(W, oy); ctx.moveTo(ox, 0); ctx.lineTo(ox, H); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Center the bean curve [0, a] symmetrically inside the drafting plate
+  const scale = Math.min((W * 0.58) / a, (H * 0.38) / (0.67 * a));
+  const ox = Math.round(W * 0.50 - (a * 0.5) * scale);
+  const oy = Math.round(H * 0.50);
+  lastOx = ox;
+
+  const stepUnit = a <= 1.0 ? 0.25 : 0.5;
+  ctx.strokeStyle = '#eceae2';
+  ctx.lineWidth = 1;
+  for (let u = -2; u <= 4; u += stepUnit) {
+    const gx = ox + u * scale;
+    if (gx > 18 && gx < W - 18) {
+      ctx.beginPath(); ctx.moveTo(gx, 18); ctx.lineTo(gx, H - 18); ctx.stroke();
+    }
+    const gy = oy - u * scale;
+    if (gy > 18 && gy < H - 18) {
+      ctx.beginPath(); ctx.moveTo(18, gy); ctx.lineTo(W - 18, gy); ctx.stroke();
+    }
+  }
+
+  // Primary axes
+  ctx.strokeStyle = '#928e83';
+  ctx.lineWidth = 1.35;
+  ctx.beginPath();
+  ctx.moveTo(18, oy); ctx.lineTo(W - 18, oy);
+  ctx.moveTo(ox, 18); ctx.lineTo(ox, H - 18);
+  ctx.stroke();
 
   const N = 1200;
-  let maxRes = 0, area = 0;
-  ctx.strokeStyle = '#34d399'; ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  let prevR = 0;
+  let maxRes = 0, area = 0, prevR = 0, yMax = 0;
   const dth = Math.PI / N;
+
+  ctx.beginPath();
   for (let i = 0; i <= N; i++) {
-    const th = -Math.PI/2 + i * dth;
-    const c = Math.cos(th), s = Math.sin(th);
-    const denom = c*c*c*c + c*c*s*s + s*s*s*s;
-    const r = a * c / denom;
-    const x = r * c, y = r * s;
-    const res = Math.abs(x**4 + x*x*y*y + y**4 - a*x*(x*x + y*y));
+    const th = -Math.PI / 2 + i * dth;
+    const pt = beanPoint(a, th);
+    const res = Math.abs(pt.x**4 + pt.x*pt.x*pt.y*pt.y + pt.y**4 - a*pt.x*(pt.x*pt.x + pt.y*pt.y));
     if (res > maxRes) maxRes = res;
-    if (i > 0) area += 0.25 * (prevR*prevR + r*r) * dth;
-    prevR = r;
-    const px = ox + x * scale, py = oy - y * scale;
+    if (Math.abs(pt.y) > yMax) yMax = Math.abs(pt.y);
+    if (i > 0) area += 0.25 * (prevR*prevR + pt.r*pt.r) * dth;
+    prevR = pt.r;
+    const px = ox + pt.x * scale, py = oy - pt.y * scale;
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
+  ctx.closePath();
+  if (showFill) {
+    ctx.fillStyle = 'rgba(23, 78, 166, 0.08)';
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#174ea6';
+  ctx.lineWidth = isNarrow ? 3.4 : 2.8;
   ctx.stroke();
-  resBadge.textContent = `max|F| = ${maxRes.toExponential(2)} | 数值面积 ≈ ${area.toFixed(4)} (理论 1.0580·a² = ${(1.058049*a*a).toFixed(4)})`;
+
+  // Calibrated tick marks & haloed labels dead-centered on their exact gridlines
+  ctx.strokeStyle = '#5c5950';
+  ctx.lineWidth = 1.4;
+  for (let u = stepUnit; u <= a + 0.001; u += stepUnit) {
+    const gx = ox + u * scale;
+    if (gx < W - 36) {
+      ctx.beginPath(); ctx.moveTo(gx, oy - 5); ctx.lineTo(gx, oy + 5); ctx.stroke();
+      drawTickLabel(u.toFixed(2), gx, oy + 12, 'center', 'top', fontPx);
+    }
+  }
+  for (let u = -1; u <= 1; u += stepUnit) {
+    if (Math.abs(u) < 1e-6) continue;
+    const gy = oy - u * scale;
+    if (gy > 26 && gy < H - 24) {
+      ctx.beginPath(); ctx.moveTo(ox - 5, gy); ctx.lineTo(ox + 5, gy); ctx.stroke();
+      drawTickLabel(u.toFixed(2), ox - 12, gy, 'right', 'middle', fontPx);
+    }
+  }
+
+  // Polar ray & tangent probe
+  const pr = beanPoint(a, thProbe);
+  const ppx = ox + pr.x * scale, ppy = oy - pr.y * scale;
+  ctx.strokeStyle = 'rgba(209, 58, 31, 0.62)';
+  ctx.lineWidth = isNarrow ? 2.0 : 1.5;
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ppx, ppy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (showTan) {
+    const eps = 1e-4;
+    const p1 = beanPoint(a, thProbe - eps), p2 = beanPoint(a, thProbe + eps);
+    const dx = (p2.x - p1.x) / (2 * eps), dy = (p2.y - p1.y) / (2 * eps);
+    const len = Math.hypot(dx, dy) || 1;
+    const tx = (dx / len) * 72, ty = -(dy / len) * 72;
+    ctx.strokeStyle = '#d13a1f';
+    ctx.lineWidth = isNarrow ? 2.4 : 2.0;
+    ctx.beginPath();
+    ctx.moveTo(ppx - tx, ppy - ty);
+    ctx.lineTo(ppx + tx, ppy + ty);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#d13a1f';
+  ctx.beginPath(); ctx.arc(ppx, ppy, isNarrow ? 6.5 : 5.2, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+
+  mXY.textContent = `(${pr.x.toFixed(3)}, ${pr.y.toFixed(3)})`;
+  mR.textContent = pr.r.toFixed(4);
+  mYmax.textContent = `±${yMax.toFixed(4)}`;
+  mXspan.textContent = `[0, ${a.toFixed(2)}]`;
+  resBadge.textContent = `max|F| = ${maxRes.toExponential(2)}\n数值面积 ≈ ${area.toFixed(4)}\n理论 1.0580·a² = ${(1.058049 * a * a).toFixed(4)}`;
 }
+
 aSlider.oninput = draw;
+thSlider.oninput = draw;
+window.addEventListener('resize', draw);
+btnFill.onclick = () => {
+  showFill = !showFill;
+  btnFill.classList.toggle('active', showFill);
+  btnFill.textContent = showFill ? '面积阴影：开' : '面积阴影：关';
+  draw();
+};
+btnTan.onclick = () => {
+  showTan = !showTan;
+  btnTan.classList.toggle('active', showTan);
+  btnTan.textContent = showTan ? '切线向量：开' : '切线向量：关';
+  draw();
+};
+cv.addEventListener('pointermove', (e) => {
+  if (e.buttons !== 1) return;
+  const rect = cv.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (cv.width / rect.width) - lastOx;
+  const y = cv.height * 0.5 - (e.clientY - rect.top) * (cv.height / rect.height);
+  if (x > 2) {
+    const deg = Math.max(-84, Math.min(84, Math.round(Math.atan2(y, x) * 180 / Math.PI)));
+    thSlider.value = String(deg);
+    draw();
+  }
+});
 draw();
 </script>
 </body>

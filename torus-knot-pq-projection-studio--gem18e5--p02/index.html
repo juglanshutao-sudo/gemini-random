@@ -2,85 +2,499 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>(p, q)-Torus Knot 3D Projection Studio</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 16px; }
-  h1 { font-size: 20px; margin: 0 0 8px; color: #a78bfa; }
-  .bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #111827; padding: 10px 16px; border-radius: 8px; border: 1px solid #1e293b; margin-bottom: 12px; font-size: 13px; }
-  canvas { background: #020617; border: 1px solid #1e293b; border-radius: 8px; max-width: 100%; }
-  #stats { margin-top: 8px; font-size: 13px; color: #94a3b8; }
+  :root {
+    --obsidian: #0e0c0a;
+    --plinth: #15120f;
+    --rule: rgba(242, 235, 224, 0.14);
+    --rule-strong: rgba(242, 235, 224, 0.30);
+    --ivory: #f4ede2;
+    --muted: #c2b8aa;
+    --bronze: #d4a660;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--obsidian);
+    color: var(--ivory);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(212, 166, 96, 0.28); color: #fff; }
+  /* Left museum exhibition placard + right obsidian sculpture stage */
+  .gallery {
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .placard {
+    background: var(--plinth);
+    border-right: 1px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .stage-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+  }
+  .stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 18px 28px 14px;
+    border-bottom: 1px solid var(--rule);
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .stage-head h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.2rem, 2vw, 1.62rem);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    color: var(--ivory);
+  }
+  .knot-sig {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.12rem;
+    color: var(--bronze);
+  }
+  .canvas-box {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 20px;
+    overflow: hidden;
+  }
+  canvas#cv {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    aspect-ratio: 760 / 620;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas#cv:active { cursor: grabbing; }
+  .stage-foot {
+    padding: 12px 28px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.84rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+  .p-block {
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .p-block:last-child { border-bottom: none; }
+  .p-title {
+    margin: 0 0 12px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ivory);
+    letter-spacing: 0.01em;
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ivory);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    padding: 8px 10px;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  }
+  button:hover { border-color: var(--bronze); background: rgba(212, 166, 96, 0.08); }
+  button.active { background: var(--bronze); color: #14100b; border-color: var(--bronze); font-weight: 600; }
+  button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+  .slider-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.84rem;
+    margin-bottom: 4px;
+  }
+  .slider-row span:last-child {
+    font-family: var(--mono);
+    color: var(--bronze);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    background: rgba(244, 237, 226, 0.22);
+    outline: none;
+    margin: 6px 0 14px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--bronze);
+    border: 2px solid var(--plinth);
+    box-shadow: 0 0 0 1px rgba(212, 166, 96, 0.6);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--bronze);
+    border: 2px solid var(--plinth);
+    box-shadow: 0 0 0 1px rgba(212, 166, 96, 0.6);
+    cursor: pointer;
+  }
+  .inv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .inv-grid dt {
+    font-size: 0.76rem;
+    color: var(--muted);
+    margin-bottom: 3px;
+  }
+  .inv-grid dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    color: var(--ivory);
+  }
+  .toggles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 4px;
+  }
+  @media (max-width: 900px) {
+    .gallery {
+      grid-template-columns: 1fr;
+      height: auto;
+      overflow: visible;
+    }
+    .stage-pane { order: 1; border-bottom: 1px solid var(--rule); height: auto; }
+    .placard { order: 2; border-right: none; }
+    .stage-head { padding: 12px 16px; }
+    .stage-head h1 { font-size: 1.12rem; }
+    .knot-sig { font-size: 0.96rem; }
+    .canvas-box { padding: 6px 12px; }
+    canvas#cv { width: 100%; height: auto; max-height: 270px; object-fit: contain; }
+    .stage-foot { padding: 9px 16px; font-size: 0.76rem; line-height: 1.4; }
+    .p-block { padding: 12px 16px; }
+    .p-title { margin-bottom: 8px; font-size: 0.8rem; }
+    .preset-grid { gap: 6px; }
+    button { padding: 7px 8px; font-size: 0.76rem; }
+    input[type="range"] { margin: 5px 0 10px; }
+  }
 </style>
 </head>
 <body>
-<h1>(p, q)-Torus Knot 3D Projection Studio</h1>
-<div class="bar">
-  <label>p: <input id="pVal" type="range" min="2" max="9" value="3"><span id="pLbl">3</span></label>
-  <label>q: <input id="qVal" type="range" min="2" max="9" value="5"><span id="qLbl">5</span></label>
-  <label>Tilt X: <input id="rx" type="range" min="0" max="360" value="42"><span id="rxLbl">42°</span></label>
-  <label>Spin Y: <input id="ry" type="range" min="0" max="360" value="28"><span id="ryLbl">28°</span></label>
+<div class="gallery">
+  <aside class="placard" aria-label="Topology parameters and invariants">
+    <section class="p-block">
+      <h2 class="p-title">Curated Forms</h2>
+      <div class="preset-grid" id="presets">
+        <button type="button" data-p="2" data-q="3">T(2, 3) Trefoil</button>
+        <button type="button" data-p="3" data-q="5" class="active">T(3, 5) Torus</button>
+        <button type="button" data-p="2" data-q="5">T(2, 5) Cinquefoil</button>
+        <button type="button" data-p="2" data-q="4">L(2, 4) Link</button>
+      </div>
+    </section>
+
+    <section class="p-block">
+      <h2 class="p-title">Winding &amp; Orientation</h2>
+      <div class="slider-row"><label for="pVal">Meridian winding p</label><span id="pLbl">3</span></div>
+      <input id="pVal" type="range" min="2" max="9" value="3">
+      <div class="slider-row"><label for="qVal">Longitude winding q</label><span id="qLbl">5</span></div>
+      <input id="qVal" type="range" min="2" max="9" value="5">
+      <div class="slider-row"><label for="rx">Tilt X</label><span id="rxLbl">42°</span></div>
+      <input id="rx" type="range" min="0" max="360" value="42">
+      <div class="slider-row"><label for="ry">Spin Y</label><span id="ryLbl">28°</span></div>
+      <input id="ry" type="range" min="0" max="360" value="28">
+      <div class="toggles">
+        <button type="button" id="btnCage">Reference Torus</button>
+        <button type="button" id="btnSpin">Auto Orbit</button>
+      </div>
+    </section>
+
+    <section class="p-block">
+      <h2 class="p-title">Topological Invariants</h2>
+      <dl class="inv-grid">
+        <div><dt>Classification</dt><dd id="invClass">Prime Knot</dd></div>
+        <div><dt>Components gcd(p,q)</dt><dd id="invComp">1</dd></div>
+        <div><dt>Crossing Number c</dt><dd id="invCross">10</dd></div>
+        <div><dt>3-Genus g</dt><dd id="invGenus">4</dd></div>
+      </dl>
+    </section>
+  </aside>
+
+  <main class="stage-pane">
+    <header class="stage-head">
+      <h1>(p, q)-Torus Knot 3D Projection Studio</h1>
+      <div class="knot-sig" id="knotSig">T(3, 5)</div>
+    </header>
+    <div class="canvas-box">
+      <canvas id="cv" width="760" height="620" aria-label="Interactive 3D projection of a (p, q)-torus knot"></canvas>
+    </div>
+    <div class="stage-foot" id="stats"></div>
+  </main>
 </div>
-<canvas id="cv" width="660" height="600"></canvas>
-<div id="stats"></div>
+
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const pEl = document.getElementById('pVal'), qEl = document.getElementById('qVal');
 const rxEl = document.getElementById('rx'), ryEl = document.getElementById('ry');
 const statsEl = document.getElementById('stats');
+const knotSig = document.getElementById('knotSig');
+const invClass = document.getElementById('invClass');
+const invComp = document.getElementById('invComp');
+const invCross = document.getElementById('invCross');
+const invGenus = document.getElementById('invGenus');
+const btnCage = document.getElementById('btnCage');
+const btnSpin = document.getElementById('btnSpin');
+
+let showCage = false;
+let autoSpin = false;
+
+const W = cv.width, H = cv.height;
+const zbuf = new Float32Array(W * H);
 
 function gcd(a, b) { while (b) { const t = a % b; a = b; b = t; } return a; }
 
+function proj3d(x0, y0, z0, rx, ry) {
+  const y1 = y0 * Math.cos(rx) - z0 * Math.sin(rx);
+  const z1 = y0 * Math.sin(rx) + z0 * Math.cos(rx);
+  const x2 = x0 * Math.cos(ry) + z1 * Math.sin(ry);
+  const z2 = -x0 * Math.sin(ry) + z1 * Math.cos(ry);
+  const persp = 660 / (660 - z2);
+  return { x: W / 2 + x2 * persp, y: H / 2 + y1 * persp, z: z2, persp };
+}
+
+function drawReferenceTorus(rx, ry, R, r) {
+  ctx.strokeStyle = 'rgba(244, 237, 226, 0.08)';
+  ctx.lineWidth = 1;
+  for (let u = 0; u < 18; u++) {
+    const a = (2 * Math.PI * u) / 18;
+    ctx.beginPath();
+    for (let v = 0; v <= 36; v++) {
+      const b = (2 * Math.PI * v) / 36;
+      const rr = R + r * Math.cos(b);
+      const pt = proj3d(rr * Math.cos(a), rr * Math.sin(a), -r * Math.sin(b), rx, ry);
+      if (v === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+    }
+    ctx.stroke();
+  }
+}
+
+// Per-pixel Z-buffered cylindrical bronze tube renderer:
+// Eliminates painter's-algorithm crossing pinches and dotted specular seam artifacts.
+function renderTubeZBuffered(components, zMin, zMax) {
+  const img = ctx.getImageData(0, 0, W, H);
+  const data = img.data;
+  zbuf.fill(-1e9);
+
+  // Normalized key light from upper-left front & soft rim from lower-right
+  const lx = -0.45, ly = -0.58, lz = 0.679;
+  const hx = -0.26, hy = -0.34, hz = 0.904;
+
+  for (const compPts of components) {
+    const comp = compPts.comp;
+    const pts = compPts.pts;
+    const baseR = comp % 2 === 0 ? 214 : 158;
+    const baseG = comp % 2 === 0 ? 162 : 178;
+    const baseB = comp % 2 === 0 ? 92  : 204;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const segLen2 = dx * dx + dy * dy;
+      if (segLen2 < 1e-6) continue;
+      const segLen = Math.sqrt(segLen2);
+      const invLen2 = 1 / segLen2;
+      const perpX = -dy / segLen, perpY = dx / segLen;
+      const radA = 7.8 * a.persp;
+      const radB = 7.8 * b.persp;
+      const maxRad = Math.max(radA, radB) + 1.2;
+
+      const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - maxRad));
+      const x1 = Math.min(W - 1, Math.ceil(Math.max(a.x, b.x) + maxRad));
+      const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - maxRad));
+      const y1 = Math.min(H - 1, Math.ceil(Math.max(a.y, b.y) + maxRad));
+
+      for (let py = y0; py <= y1; py++) {
+        const rowOff = py * W;
+        for (let px = x0; px <= x1; px++) {
+          let t = ((px - a.x) * dx + (py - a.y) * dy) * invLen2;
+          if (t < 0) t = 0;
+          else if (t > 1) t = 1;
+
+          const cx = a.x + t * dx;
+          const cy = a.y + t * dy;
+          const ox = px - cx;
+          const oy = py - cy;
+          const dist2 = ox * ox + oy * oy;
+          const rad = radA + t * (radB - radA);
+          const outer = rad + 0.9;
+          if (dist2 > outer * outer) continue;
+
+          const dist = Math.sqrt(dist2);
+          const signedPerp = Math.max(-rad, Math.min(rad, ox * perpX + oy * perpY));
+          const uPerp = Math.max(-0.999, Math.min(0.999, signedPerp / rad));
+          const nz = Math.sqrt(1 - uPerp * uPerp);
+          const zCenter = a.z + t * (b.z - a.z);
+          const zSurf = zCenter + nz * 11.5;
+
+          const idx = rowOff + px;
+          if (zSurf <= zbuf[idx]) continue;
+
+          // Pure cylindrical cross-section normal (glass-smooth, zero ribbing)
+          const nx = uPerp * perpX;
+          const ny = uPerp * perpY;
+
+          const depth = Math.max(0, Math.min(1, (zCenter - zMin) / (zMax - zMin)));
+          const diff = Math.max(0, nx * lx + ny * ly + nz * lz);
+          const specDot = Math.max(0, nx * hx + ny * hy + nz * hz);
+          const spec = Math.pow(specDot, 22) * (0.48 + 0.42 * depth);
+          const rim = Math.pow(1 - nz, 2.2) * 0.14 * depth;
+          const shade = (0.24 + 0.76 * depth) * (0.34 + 0.78 * diff) + rim;
+
+          const cr = Math.min(255, baseR * shade + 255 * spec);
+          const cg = Math.min(255, baseG * shade + 244 * spec);
+          const cb = Math.min(255, baseB * shade + 220 * spec);
+
+          const pIdx = idx * 4;
+          if (dist <= rad - 0.15) {
+            zbuf[idx] = zSurf;
+            data[pIdx] = cr;
+            data[pIdx + 1] = cg;
+            data[pIdx + 2] = cb;
+            data[pIdx + 3] = 255;
+          } else {
+            // Smooth outer edge anti-aliasing
+            const cov = Math.max(0, Math.min(1, (outer - dist) / 1.05));
+            data[pIdx] = data[pIdx] * (1 - cov) + cr * cov;
+            data[pIdx + 1] = data[pIdx + 1] * (1 - cov) + cg * cov;
+            data[pIdx + 2] = data[pIdx + 2] * (1 - cov) + cb * cov;
+            data[pIdx + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
 function render() {
   const p = parseInt(pEl.value, 10), q = parseInt(qEl.value, 10);
-  const rx = parseInt(rxEl.value, 10) * Math.PI / 180;
-  const ry = parseInt(ryEl.value, 10) * Math.PI / 180;
+  const rxDeg = parseInt(rxEl.value, 10), ryDeg = parseInt(ryEl.value, 10);
+  const rx = rxDeg * Math.PI / 180;
+  const ry = ryDeg * Math.PI / 180;
+
   document.getElementById('pLbl').textContent = String(p);
   document.getElementById('qLbl').textContent = String(q);
-  document.getElementById('rxLbl').textContent = rxEl.value + '°';
-  document.getElementById('ryLbl').textContent = ryEl.value + '°';
+  document.getElementById('rxLbl').textContent = rxDeg + '°';
+  document.getElementById('ryLbl').textContent = ryDeg + '°';
+
+  document.querySelectorAll('#presets button').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.p, 10) === p && parseInt(b.dataset.q, 10) === q);
+  });
 
   const g = gcd(p, q);
-  const N = 720, R = 145, r = 60;
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const phi = (2 * Math.PI * i) / N;
-    const rr = R + r * Math.cos(q * phi);
-    const x0 = rr * Math.cos(p * phi);
-    const y0 = rr * Math.sin(p * phi);
-    const z0 = -r * Math.sin(q * phi);
-    // Rotate X then Y
-    const y1 = y0 * Math.cos(rx) - z0 * Math.sin(rx);
-    const z1 = y0 * Math.sin(rx) + z0 * Math.cos(rx);
-    const x2 = x0 * Math.cos(ry) + z1 * Math.sin(ry);
-    const z2 = -x0 * Math.sin(ry) + z1 * Math.cos(ry);
-    const persp = 620 / (620 - z2);
-    pts.push({ x: cv.width / 2 + x2 * persp, y: cv.height / 2 + y1 * persp, z: z2, t: i / N });
-  }
-  const segs = [];
-  for (let i = 0; i < N; i++) {
-    segs.push({ a: pts[i], b: pts[i + 1], z: 0.5 * (pts[i].z + pts[i + 1].z), t: pts[i].t });
-  }
-  segs.sort((u, v) => u.z - v.z);
+  const N = 1200, R = 162, r = 68;
+  const components = [];
 
-  ctx.fillStyle = '#020617';
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  ctx.lineCap = 'round';
-  for (const s of segs) {
-    ctx.strokeStyle = '#020617';
-    ctx.lineWidth = 11;
-    ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
-    const light = Math.max(35, Math.min(72, 52 + s.z * 0.12));
-    ctx.strokeStyle = `hsl(${(210 + s.t * 140) % 360}, 82%, ${light}%)`;
-    ctx.lineWidth = 6.5;
-    ctx.beginPath(); ctx.moveTo(s.a.x, s.a.y); ctx.lineTo(s.b.x, s.b.y); ctx.stroke();
+  for (let comp = 0; comp < g; comp++) {
+    const phase = (2 * Math.PI * comp) / g;
+    const steps = Math.floor(N / g);
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const phi = (2 * Math.PI * i) / steps;
+      const rr = R + r * Math.cos((q / g) * phi + phase);
+      const x0 = rr * Math.cos((p / g) * phi);
+      const y0 = rr * Math.sin((p / g) * phi);
+      const z0 = -r * Math.sin((q / g) * phi + phase);
+      pts.push(proj3d(x0, y0, z0, rx, ry));
+    }
+    components.push({ comp, pts });
   }
+
+  ctx.fillStyle = '#0e0c0a';
+  ctx.fillRect(0, 0, W, H);
+  if (showCage) drawReferenceTorus(rx, ry, R, r);
+
+  renderTubeZBuffered(components, -(R + r), R + r);
+
   const crossing = Math.min(p * (q - 1), q * (p - 1));
+  const genus = g === 1 ? ((p - 1) * (q - 1)) / 2 : '—';
+  knotSig.textContent = g === 1 ? `T(${p}, ${q})` : `L(${p}, ${q})`;
+  invClass.textContent = g === 1 ? 'Prime Knot' : 'Torus Link';
+  invComp.textContent = String(g);
+  invCross.textContent = String(crossing);
+  invGenus.textContent = String(genus);
   statsEl.textContent = g === 1
     ? `Prime Torus Knot T(${p}, ${q}) · Single component (gcd=1) · Crossing number c = min(p(q-1), q(p-1)) = ${crossing}`
     : `Torus Link L(${p}, ${q}) · ${g} linked components (gcd=${g}; choose coprime p, q for a single knot)`;
 }
 
 [pEl, qEl, rxEl, ryEl].forEach(el => el.oninput = render);
+document.querySelectorAll('#presets button').forEach(btn => {
+  btn.onclick = () => { pEl.value = btn.dataset.p; qEl.value = btn.dataset.q; render(); };
+});
+btnCage.onclick = () => { showCage = !showCage; btnCage.classList.toggle('active', showCage); render(); };
+btnSpin.onclick = () => { autoSpin = !autoSpin; btnSpin.classList.toggle('active', autoSpin); };
+
+let drag = false, lx = 0, ly = 0;
+cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  ryEl.value = String((parseInt(ryEl.value, 10) + Math.round((e.clientX - lx) * 0.6) + 360) % 360);
+  rxEl.value = String((parseInt(rxEl.value, 10) + Math.round((e.clientY - ly) * 0.6) + 360) % 360);
+  lx = e.clientX; ly = e.clientY;
+  render();
+});
+cv.addEventListener('pointerup', () => { drag = false; });
+
+function loop() {
+  if (autoSpin && !drag) {
+    ryEl.value = String((parseInt(ryEl.value, 10) + 1) % 360);
+    render();
+  }
+  requestAnimationFrame(loop);
+}
 render();
+if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  requestAnimationFrame(loop);
+}
 </script>
 </body>
 </html>

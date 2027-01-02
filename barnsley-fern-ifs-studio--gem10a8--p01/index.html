@@ -3,45 +3,256 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Barnsley Fern & Iterated Function System (IFS) Attractor Studio</title>
+<title>Barnsley Fern &amp; Iterated Function System (IFS) Attractor Studio</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0c1015; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
-  h1 { margin: 0 0 6px; font-size: 1.3rem; }
-  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
-  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
-  canvas { background: #05080d; border: 1px solid #30363d; border-radius: 10px; }
-  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
-  label { font-size: 0.82rem; display: flex; justify-content: space-between; color: #c9d1d9; }
-  select, input[type=range] { width: 100%; accent-color: #3fb950; }
-  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.8rem; line-height: 1.55; }
+  :root {
+    --vellum: #f5f0e6;
+    --plate: #fbf9f3;
+    --ink: #1d241c;
+    --muted: #586055;
+    --rule: #d5cebe;
+    --rule-strong: #9f9886;
+    --botanical: #1e5b34;
+    --botanical-soft: rgba(30, 91, 52, 0.08);
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--vellum);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .folio {
+    max-width: 1260px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    padding: 20px 28px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 18px;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--ink);
+    flex-wrap: wrap;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.24rem, 2.1vw, 1.64rem);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+  .catalogue-no {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+  .specimen-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) 360px;
+    gap: 24px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .plate-frame {
+    background: var(--plate);
+    border: 1px solid var(--rule-strong);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 0;
+  }
+  .plate-inner {
+    border: 1px solid var(--rule);
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    background: #fcfaf4;
+  }
+  canvas#cv {
+    display: block;
+    max-width: 100%;
+    max-height: 620px;
+    width: auto;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+  }
+  .plate-caption {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 10px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 0.86rem;
+    color: var(--muted);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .ledger {
+    background: var(--plate);
+    border: 1px solid var(--rule-strong);
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .ledger-sec {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .ledger-sec:last-child { border-bottom: none; padding-bottom: 0; }
+  .sec-label {
+    margin: 0 0 10px;
+    font-family: var(--serif);
+    font-size: 0.94rem;
+    font-weight: 400;
+    color: var(--ink);
+  }
+  select {
+    width: 100%;
+    font-family: var(--sans);
+    font-size: 0.86rem;
+    color: var(--ink);
+    background: #ffffff;
+    border: 1px solid var(--rule-strong);
+    padding: 9px 10px;
+    cursor: pointer;
+  }
+  select:focus-visible, input[type="range"]:focus-visible {
+    outline: 2px solid var(--botanical);
+    outline-offset: 2px;
+  }
+  .ctrl-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.84rem;
+    margin-bottom: 5px;
+    color: var(--ink);
+  }
+  .ctrl-row span {
+    font-family: var(--mono);
+    font-weight: 600;
+    color: var(--botanical);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--rule-strong);
+    outline: none;
+    margin: 6px 0 14px;
+  }
+  input[type="range"]:last-of-type { margin-bottom: 2px; }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--botanical);
+    border: 2px solid var(--plate);
+    box-shadow: 0 0 0 1px var(--botanical);
+    cursor: pointer;
+  }
+  .stat {
+    background: var(--vellum);
+    border: 1px solid var(--rule);
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    line-height: 1.72;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat b { color: var(--botanical); font-weight: 700; }
+  .note {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+  @media (max-width: 900px) {
+    .folio { padding: 14px 14px 20px; min-height: auto; gap: 14px; }
+    .masthead h1 { font-size: 1.15rem; }
+    .specimen-grid { grid-template-columns: 1fr; gap: 14px; }
+    canvas#cv { width: 100%; height: auto; max-height: 340px; }
+    .ledger { padding: 16px; gap: 14px; }
+  }
 </style>
 </head>
 <body>
-<h1>Barnsley Fern & Iterated Function System (IFS) Attractor Studio</h1>
-<div class="sub">Stochastic Chaos Game over contractive affine maps f<sub>i</sub>(x) = A<sub>i</sub>x + b<sub>i</sub> with live box-counting fractal dimension</div>
-<div class="wrap">
-  <canvas id="cv" width="520" height="520"></canvas>
-  <div class="panel">
-    <label>IFS Attractor Preset</label>
-    <select id="preset">
-      <option value="barnsley">Barnsley Black Spleenwort Fern</option>
-      <option value="culcita">Culcita Mutant Fern</option>
-      <option value="sierpinski">Sierpinski Gasket (D = log3/log2)</option>
-      <option value="maple">Affine Maple Leaf</option>
-    </select>
-    <label>Iterations <span id="vIter">60000</span></label>
-    <input id="iters" type="range" min="10000" max="150000" step="10000" value="60000" />
-    <label>Shear / Curl Perturbation <span id="vCurl">0.00</span></label>
-    <input id="curl" type="range" min="-0.08" max="0.08" step="0.005" value="0.00" />
-    <div class="stat" id="stats"></div>
-  </div>
+<div class="folio">
+  <header class="masthead">
+    <h1>Barnsley Fern &amp; Iterated Function System Studio</h1>
+    <div class="catalogue-no">HERBARIUM PLATE · f<sub>i</sub>(x) = A<sub>i</sub>x + b<sub>i</sub></div>
+  </header>
+
+  <main class="specimen-grid">
+    <section class="plate-frame" aria-label="Botanical IFS attractor specimen plate">
+      <div class="plate-inner">
+        <canvas id="cv" width="600" height="600"></canvas>
+      </div>
+      <div class="plate-caption">
+        <span id="plateTitle">Plate I. Asplenium adiantum-nigrum (Barnsley Black Spleenwort)</span>
+        <span>Stochastic Chaos Game · Deterministic PRNG</span>
+      </div>
+    </section>
+
+    <aside class="ledger" aria-label="IFS parameters and contraction diagnostics">
+      <div class="ledger-sec">
+        <h2 class="sec-label">Botanical Specimen Preset</h2>
+        <select id="preset" aria-label="IFS Attractor Preset">
+          <option value="barnsley">Barnsley Black Spleenwort Fern</option>
+          <option value="culcita">Culcita Mutant Fern</option>
+          <option value="sierpinski">Sierpinski Gasket (D = log 3 / log 2)</option>
+          <option value="maple">Affine Maple Leaf</option>
+        </select>
+      </div>
+
+      <div class="ledger-sec">
+        <h2 class="sec-label">Chaos Game Controls</h2>
+        <div class="ctrl-row"><label for="iters">Iterations</label><span id="vIter">60000</span></div>
+        <input id="iters" type="range" min="10000" max="150000" step="10000" value="60000" />
+        <div class="ctrl-row"><label for="curl">Shear / Curl Perturbation</label><span id="vCurl">0.000</span></div>
+        <input id="curl" type="range" min="-0.08" max="0.08" step="0.005" value="0.00" />
+      </div>
+
+      <div class="ledger-sec">
+        <h2 class="sec-label">Contraction &amp; Fractal Telemetry</h2>
+        <div class="stat" id="stats"></div>
+      </div>
+
+      <p class="note">
+        Each affine contraction map draws the point toward a unique compact attractor by Banach's Fixed-Point Theorem. Adjust shear perturbation to observe frond curvature and spectral norm sensitivity.
+      </p>
+    </aside>
+  </main>
 </div>
+
 <script>
-// Each map: [a, b, c, d, e, f, prob] -> x' = ax + by + e, y' = cx + dy + f
 const PRESETS = {
   barnsley: {
+    caption: 'Plate I. Asplenium adiantum-nigrum (Barnsley Black Spleenwort)',
     bounds: [-2.7, 2.7, 0.0, 10.2],
-    hue: 125,
+    ink: [26, 94, 52],
     maps: [
       [0.00, 0.00, 0.00, 0.16, 0.00, 0.00, 0.01],
       [0.85, 0.04, -0.04, 0.85, 0.00, 1.60, 0.85],
@@ -50,8 +261,9 @@ const PRESETS = {
     ],
   },
   culcita: {
+    caption: 'Plate II. Culcita macrocarpa (Mutant Frond Attractor)',
     bounds: [-2.6, 2.6, 0.0, 10.2],
-    hue: 155,
+    ink: [24, 104, 78],
     maps: [
       [0.00, 0.00, 0.00, 0.25, 0.00, -0.14, 0.02],
       [0.85, 0.02, -0.02, 0.83, 0.00, 1.00, 0.84],
@@ -60,8 +272,9 @@ const PRESETS = {
     ],
   },
   sierpinski: {
+    caption: 'Plate III. Sierpinski Gasket (Self-Similar Contraction, D ≈ 1.585)',
     bounds: [-0.05, 1.05, -0.05, 0.95],
-    hue: 205,
+    ink: [27, 68, 120],
     maps: [
       [0.5, 0.0, 0.0, 0.5, 0.0, 0.0, 0.3333],
       [0.5, 0.0, 0.0, 0.5, 0.5, 0.0, 0.3333],
@@ -69,8 +282,9 @@ const PRESETS = {
     ],
   },
   maple: {
+    caption: 'Plate IV. Acer palmatum (Affine Maple Leaf Attractor)',
     bounds: [-3.5, 3.5, -0.5, 6.2],
-    hue: 25,
+    ink: [164, 62, 32],
     maps: [
       [0.14, 0.01, 0.00, 0.51, -0.08, -1.31, 0.10],
       [0.43, 0.52, -0.45, 0.50, 1.49, -0.75, 0.35],
@@ -82,6 +296,7 @@ const PRESETS = {
 
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const elPreset = document.getElementById('preset'), elIters = document.getElementById('iters'), elCurl = document.getElementById('curl');
+const plateTitle = document.getElementById('plateTitle');
 
 function render() {
   const key = elPreset.value;
@@ -91,6 +306,7 @@ function render() {
   document.getElementById('vCurl').textContent = curl.toFixed(3);
 
   const cfg = PRESETS[key];
+  plateTitle.textContent = cfg.caption;
   const maps = cfg.maps.map((m, idx) => idx === 1 ? [m[0], m[1] + curl, m[2] - curl, m[3], m[4], m[5], m[6]] : m.slice());
   let seed = 424242;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -101,8 +317,7 @@ function render() {
 
   const [xmin, xmax, ymin, ymax] = cfg.bounds;
   const W = cv.width, H = cv.height;
-  ctx.clearRect(0, 0, W, H);
-  const img = ctx.createImageData(W, H);
+  const hits = new Uint16Array(W * H);
   const box16 = new Set(), box32 = new Set(), box64 = new Set();
 
   let x = 0, y = 0;
@@ -114,21 +329,44 @@ function render() {
     const nx = a * x + b * y + e;
     const ny = c * x + d * y + f;
     x = nx; y = ny;
-    if (i < 30) continue; // burn-in
+    if (i < 30) continue;
     const px = Math.floor(((x - xmin) / (xmax - xmin)) * (W - 1));
     const py = Math.floor((1 - (y - ymin) / (ymax - ymin)) * (H - 1));
     if (px >= 0 && px < W && py >= 0 && py < H) {
-      const idx = (py * W + px) * 4;
-      img.data[idx] = Math.min(255, img.data[idx] + (key === 'maple' ? 140 : key === 'sierpinski' ? 40 : 25));
-      img.data[idx + 1] = Math.min(255, img.data[idx + 1] + (key === 'maple' ? 65 : 130));
-      img.data[idx + 2] = Math.min(255, img.data[idx + 2] + (key === 'sierpinski' ? 160 : 45));
-      img.data[idx + 3] = 255;
+      hits[py * W + px]++;
       box16.add(Math.min(15, Math.floor((px * 16) / W)) * 16 + Math.min(15, Math.floor((py * 16) / H)));
       box32.add(Math.min(31, Math.floor((px * 32) / W)) * 32 + Math.min(31, Math.floor((py * 32) / H)));
       box64.add(Math.min(63, Math.floor((px * 64) / W)) * 64 + Math.min(63, Math.floor((py * 64) / H)));
     }
   }
+
+  // Render archival ink absorption onto warm vellum paper
+  const img = ctx.createImageData(W, H);
+  const d = img.data;
+  const bgR = 252, bgG = 250, bgB = 244;
+  const [ir, ig, ib] = cfg.ink;
+  for (let i = 0; i < W * H; i++) {
+    const h = hits[i];
+    const idx = i * 4;
+    if (h === 0) {
+      d[idx] = bgR; d[idx + 1] = bgG; d[idx + 2] = bgB; d[idx + 3] = 255;
+    } else {
+      const alpha = Math.min(0.95, 0.34 + 0.24 * Math.log1p(h));
+      d[idx] = Math.round(bgR * (1 - alpha) + ir * alpha);
+      d[idx + 1] = Math.round(bgG * (1 - alpha) + ig * alpha);
+      d[idx + 2] = Math.round(bgB * (1 - alpha) + ib * alpha);
+      d[idx + 3] = 255;
+    }
+  }
   ctx.putImageData(img, 0, 0);
+
+  // Delicate archival registration corner marks
+  ctx.strokeStyle = 'rgba(159, 152, 134, 0.45)';
+  ctx.lineWidth = 1;
+  const m = 14, L = 12;
+  [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(([cx, cy, dx, dy]) => {
+    ctx.beginPath(); ctx.moveTo(cx, cy + dy * L); ctx.lineTo(cx, cy); ctx.lineTo(cx + dx * L, cy); ctx.stroke();
+  });
 
   const dets = maps.map(m => Math.abs(m[0] * m[3] - m[1] * m[2]));
   const maxDet = Math.max(...dets);
@@ -136,7 +374,8 @@ function render() {
   const dBox = (Math.log(Math.max(1, box64.size)) - Math.log(Math.max(1, box16.size))) / (2 * Math.log(2));
   document.getElementById('stats').innerHTML =
     `Affine Maps: <b>${maps.length}</b><br>` +
-    `Max |det(A<sub>i</sub>)|: <b>${maxDet.toFixed(4)}</b> (||A||<sub>2</sub> max: <b>${maxSpec.toFixed(3)}</b>, ${maxSpec < 1 ? 'Contractive' : 'Locally Expansive'})<br>` +
+    `Max |det(A<sub>i</sub>)|: <b>${maxDet.toFixed(4)}</b><br>` +
+    `Max ||A<sub>i</sub>||<sub>2</sub>: <b>${maxSpec.toFixed(3)}</b> (${maxSpec < 1 ? 'Contractive' : 'Locally Expansive'})<br>` +
     `Box-Counting Dim Est.: <b>${dBox.toFixed(3)}</b><br>` +
     `Occupied Cells (64&times;64): <b>${box64.size}</b>`;
 }

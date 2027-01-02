@@ -3,41 +3,404 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Brachistochrone Variational Descent Lab (Cycloid vs Line vs Parabola & Line)</title>
+<title>Brachistochrone Variational Descent Lab (Cycloid vs Line vs Parabola)</title>
 <style>
-  body { margin: 0; font-family: system-ui, sans-serif; background: #0d1117; color: #e6edf3; display: flex; flex-direction: column; align-items: center; padding: 18px; }
-  h1 { margin: 0 0 6px; font-size: 1.3rem; }
-  .sub { color: #8b949e; font-size: 0.86rem; margin-bottom: 14px; }
-  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
-  canvas { background: #070a0f; border: 1px solid #30363d; border-radius: 10px; }
-  .panel { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 14px; width: 280px; display: flex; flex-direction: column; gap: 10px; }
-  label { font-size: 0.82rem; display: flex; justify-content: space-between; color: #c9d1d9; }
-  input[type=range] { width: 100%; accent-color: #3fb950; }
-  button { background: #238636; color: #fff; border: none; padding: 8px; border-radius: 6px; cursor: pointer; font-weight: 600; }
-  .stat { background: #0d1117; border: 1px solid #21262d; border-radius: 6px; padding: 9px; font-size: 0.8rem; line-height: 1.55; }
+  :root {
+    --slate: #101c19;
+    --board: #162622;
+    --board-deep: #111f1b;
+    --chalk: #f2ede2;
+    --muted: #b8c6bf;
+    --rule: rgba(242, 237, 226, 0.18);
+    --gold: #eab308;
+    --sky: #38bdf8;
+    --coral: #f87171;
+    --emerald: #34d399;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: "Inter", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--slate);
+    color: var(--chalk);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .lab {
+    max-width: 1180px;
+    margin: 0 auto;
+    height: 100dvh;
+    overflow: hidden;
+    padding: 16px 26px 18px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule);
+    flex-wrap: wrap;
+  }
+  .head h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.2rem, 2vw, 1.62rem);
+    font-weight: 400;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .sub {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 0.87rem;
+    color: var(--muted);
+  }
+  .track-stage {
+    background: var(--board);
+    border: 1px solid var(--rule);
+    padding: 12px 18px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  canvas#cv {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .coord-pill {
+    position: absolute;
+    pointer-events: none;
+    background: rgba(16, 28, 25, 0.96);
+    border: 1px solid rgba(242, 237, 226, 0.38);
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--chalk);
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+    font-variant-numeric: tabular-nums;
+  }
+  .coord-pill.start {
+    transform: translate(0%, -128%);
+  }
+  .coord-pill.end {
+    transform: translate(-100%, 0%);
+  }
+  .deck {
+    display: grid;
+    grid-template-columns: 1.04fr 1.66fr 0.88fr;
+    gap: 16px;
+    background: var(--board);
+    border: 1px solid var(--rule);
+    padding: 14px 18px;
+    align-items: start;
+  }
+  .deck-col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .deck-col + .deck-col {
+    border-left: 1px solid var(--rule);
+    padding-left: 16px;
+  }
+  .sec-k {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin: 0 0 8px;
+  }
+  .unit-note {
+    text-transform: none;
+    letter-spacing: 0.01em;
+    font-family: var(--mono);
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .ctrl-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .ctrl label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.79rem;
+    color: var(--muted);
+    margin-bottom: 5px;
+  }
+  .ctrl label span {
+    font-family: var(--mono);
+    font-weight: 700;
+    color: var(--chalk);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--gold);
+    cursor: pointer;
+  }
+  .geom-hint {
+    margin: 10px 0 0;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .stat-row {
+    background: var(--board-deep);
+    border: 1px solid rgba(242, 237, 226, 0.12);
+    padding: 6px 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .stat-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .stat-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--chalk);
+    white-space: nowrap;
+  }
+  .stat-eq {
+    font-family: var(--mono);
+    font-size: 0.71rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .stat-time {
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--chalk);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1.45fr 0.9fr;
+    gap: 8px;
+  }
+  button#raceBtn, button#pauseBtn {
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 9px 10px;
+    cursor: pointer;
+    transition: filter 120ms ease, background 120ms ease;
+    white-space: nowrap;
+  }
+  button#raceBtn {
+    background: var(--gold);
+    color: #141712;
+    border: 1px solid var(--gold);
+  }
+  button#pauseBtn {
+    background: var(--board-deep);
+    color: var(--chalk);
+    border: 1px solid rgba(242, 237, 226, 0.34);
+  }
+  button#raceBtn:hover { filter: brightness(1.08); }
+  button#pauseBtn:hover { background: rgba(242, 237, 226, 0.1); }
+  button#raceBtn:focus-visible, button#pauseBtn:focus-visible {
+    outline: 2px solid var(--chalk);
+    outline-offset: 2px;
+  }
+  .race-status {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--board-deep);
+    border: 1px solid rgba(242, 237, 226, 0.14);
+    padding: 5px 9px;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--chalk);
+    font-variant-numeric: tabular-nums;
+  }
+  .status-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald);
+    flex-shrink: 0;
+  }
+  .status-dot.paused { background: var(--gold); }
+  .status-dot.finished { background: var(--sky); }
+  .principle-note {
+    margin: 8px 0 0;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    line-height: 1.4;
+    color: var(--muted);
+  }
+  .principle-eq {
+    display: block;
+    margin-top: 2px;
+    color: var(--chalk);
+    white-space: nowrap;
+  }
+  @media (max-width: 900px) {
+    .lab {
+      height: auto;
+      min-height: 100dvh;
+      overflow: visible;
+      padding: 14px 14px 20px;
+      grid-template-rows: auto auto auto;
+      gap: 12px;
+    }
+    .head { padding-bottom: 8px; gap: 4px; }
+    .head h1 { font-size: 1.2rem; line-height: 1.25; }
+    .sub { font-size: 0.78rem; line-height: 1.38; }
+    .track-stage { padding: 10px 8px; overflow: visible; }
+    .canvas-wrap {
+      height: auto;
+      aspect-ratio: 1.5 / 1;
+      flex: none;
+    }
+    .coord-pill { font-size: 11px; padding: 2px 6px; }
+    .coord-pill.start { transform: translate(0%, -125%); }
+    .coord-pill.end { transform: translate(-100%, 0%); }
+    .deck {
+      grid-template-columns: 1fr;
+      padding: 13px 14px;
+      gap: 12px;
+    }
+    .deck-col + .deck-col {
+      border-left: none;
+      border-top: 1px solid var(--rule);
+      padding-left: 0;
+      padding-top: 12px;
+    }
+    .ctrl-pair { grid-template-columns: 1fr; gap: 10px; }
+    .stat-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 3px;
+      padding: 7px 10px;
+    }
+    .stat-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .stat-eq { font-size: 0.69rem; }
+  }
 </style>
 </head>
 <body>
-<h1>Brachistochrone Variational Descent Lab</h1>
-<div class="sub">Johann Bernoulli (1696): frictionless gravity race — Cycloid vs Straight Line vs Parabola</div>
-<div class="wrap">
-  <canvas id="cv" width="540" height="360"></canvas>
-  <div class="panel">
-    <label>Horizontal Span X (m) <span id="vX">4.0</span></label>
-    <input id="spanX" type="range" min="1.5" max="6.0" step="0.1" value="4.0" />
-    <label>Drop Height Y (m) <span id="vY">2.0</span></label>
-    <input id="dropY" type="range" min="1.0" max="4.0" step="0.1" value="2.0" />
-    <button id="raceBtn">Restart Gravity Race</button>
-    <div class="stat" id="stats"></div>
-  </div>
+<div class="lab">
+  <header class="head">
+    <h1>Brachistochrone Variational Descent Lab</h1>
+    <div class="sub">Johann Bernoulli (1696) · Frictionless Gravity Race — Cycloid vs Parabola vs Straight Line</div>
+  </header>
+
+  <main class="track-stage">
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="cv" aria-label="Brachistochrone frictionless gravity descent track"></canvas>
+      <div id="pillA" class="coord-pill start" aria-hidden="true">A (0, 0)</div>
+      <div id="pillB" class="coord-pill end" aria-hidden="true">B (4.0m, 2.0m)</div>
+    </div>
+  </main>
+
+  <section class="deck" aria-label="Track geometry and descent stopwatch">
+    <div class="deck-col">
+      <div class="sec-k">Apparatus Geometry <span class="unit-note">(g = 9.81 m/s²)</span></div>
+      <div class="ctrl-pair">
+        <div class="ctrl">
+          <label for="spanX">Span X (m) <span id="vX">4.0</span></label>
+          <input id="spanX" type="range" min="1.5" max="6.0" step="0.1" value="4.0" />
+        </div>
+        <div class="ctrl">
+          <label for="dropY">Drop Y (m) <span id="vY">2.0</span></label>
+          <input id="dropY" type="range" min="1.0" max="4.0" step="0.1" value="2.0" />
+        </div>
+      </div>
+      <p class="geom-hint" id="geomHint">Cycloid wheel R = 1.03 m · θ_max = 3.51 rad</p>
+    </div>
+
+    <div class="deck-col">
+      <div class="sec-k">Parametric Curves &amp; Descent Stopwatch</div>
+      <div class="stat-cards" id="stats"></div>
+    </div>
+
+    <div class="deck-col">
+      <div class="sec-k">Simulation Playback</div>
+      <div class="btn-row">
+        <button type="button" id="raceBtn">Restart Race</button>
+        <button type="button" id="pauseBtn" aria-pressed="false">Pause</button>
+      </div>
+      <div class="race-status" id="raceStatus" aria-live="polite">
+        <span class="status-left"><span class="status-dot" id="statusDot"></span><span id="statusText">Running</span></span>
+        <span id="statusClock">t = 0.00 s</span>
+      </div>
+      <p class="principle-note">
+        Euler–Lagrange functional:
+        <span class="principle-eq">T = ∫ ds / √(2gy)</span>
+      </p>
+    </div>
+  </section>
 </div>
+
 <script>
 const G = 9.81;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-let animId = null, curves = [], tSim = 0;
+const wrap = document.getElementById('canvasWrap');
+const pillA = document.getElementById('pillA'), pillB = document.getElementById('pillB');
+const pauseBtn = document.getElementById('pauseBtn');
+const statusDot = document.getElementById('statusDot');
+const statusText = document.getElementById('statusText');
+const statusClock = document.getElementById('statusClock');
+const geomHint = document.getElementById('geomHint');
+let animId = null, curves = [], tSim = 0, isPaused = false;
 
 function solveCycloidParams(X, Y) {
-  // Solve (th - sin(th)) / (1 - cos(th)) = X / Y via bisection on (0.01, 2*PI - 0.01)
   const target = X / Y;
   let lo = 0.01, hi = 2 * Math.PI - 0.01;
   for (let i = 0; i < 60; i++) {
@@ -66,61 +429,254 @@ function sampleCurve(fn, N = 240) {
   return { pts, totalT: tAcc };
 }
 
+function renderStats() {
+  const narrow = window.innerWidth <= 900;
+  document.getElementById('stats').innerHTML = curves.map(c => narrow
+    ? `<div class="stat-row">` +
+      `<div class="stat-top"><span class="stat-left"><span class="swatch" style="background:${c.color}"></span><span class="stat-name">${c.name}</span></span><span class="stat-time">${c.totalT.toFixed(4)} s</span></div>` +
+      `<span class="stat-eq">${c.eq}</span></div>`
+    : `<div class="stat-row">` +
+      `<span class="stat-left"><span class="swatch" style="background:${c.color}"></span><span class="stat-name">${c.name}</span><span class="stat-eq">${c.eq}</span></span>` +
+      `<span class="stat-time">${c.totalT.toFixed(4)} s</span></div>`
+  ).join('');
+}
+
+function updatePlaybackUI(maxT) {
+  const finished = tSim >= maxT;
+  const shownT = Math.min(tSim, maxT);
+  statusClock.textContent = `t = ${shownT.toFixed(2)} s`;
+  if (finished) {
+    statusDot.className = 'status-dot finished';
+    statusText.textContent = 'Finished';
+    pauseBtn.textContent = 'Replay';
+    pauseBtn.setAttribute('aria-pressed', 'false');
+  } else if (isPaused) {
+    statusDot.className = 'status-dot paused';
+    statusText.textContent = 'Paused';
+    pauseBtn.textContent = 'Resume';
+    pauseBtn.setAttribute('aria-pressed', 'true');
+  } else {
+    statusDot.className = 'status-dot';
+    statusText.textContent = 'Running';
+    pauseBtn.textContent = 'Pause';
+    pauseBtn.setAttribute('aria-pressed', 'false');
+  }
+}
+
 function buildCurves() {
   const X = Number(document.getElementById('spanX').value);
   const Y = Number(document.getElementById('dropY').value);
   document.getElementById('vX').textContent = X.toFixed(1);
   document.getElementById('vY').textContent = Y.toFixed(1);
   const { R, thMax } = solveCycloidParams(X, Y);
+  geomHint.textContent = `Cycloid wheel R = ${R.toFixed(2)} m · θ_max = ${thMax.toFixed(2)} rad`;
 
   const cyc = sampleCurve(u => { const th = u * thMax; return [R * (th - Math.sin(th)), R * (1 - Math.cos(th))]; });
   const line = sampleCurve(u => [u * X, u * Y]);
   const para = sampleCurve(u => [u * X, Y * (2 * u - u * u)]);
   curves = [
-    { name: 'Cycloid (Brachistochrone)', color: '#3fb950', ...cyc },
-    { name: 'Parabola (y = Y(2u-u^2))', color: '#58a6ff', ...para },
-    { name: 'Straight Line', color: '#f85149', ...line },
+    { name: 'Cycloid (Optimal)', eq: 'x = R(θ−sinθ), y = R(1−cosθ)', color: '#eab308', ...cyc },
+    { name: 'Parabola', eq: 'x = uX, y = Y(2u−u²)', color: '#38bdf8', ...para },
+    { name: 'Straight Line', eq: 'y = (Y/X)·x', color: '#f87171', ...line },
   ];
   tSim = 0;
-  document.getElementById('stats').innerHTML = curves.map(c =>
-    `<span style="color:${c.color}">&#9679;</span> ${c.name}: <b>${c.totalT.toFixed(4)} s</b>`
-  ).join('<br>');
+  isPaused = false;
+  renderStats();
+}
+
+function syncCanvasSize() {
+  const rect = wrap.getBoundingClientRect();
+  const w = Math.max(260, Math.round(rect.width));
+  const h = Math.max(180, Math.round(rect.height));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { W: w, H: h };
+}
+
+function positionPills(ox, oy, bx, pillBTopY, X, Y) {
+  pillA.textContent = 'A (0, 0)';
+  pillA.style.left = `${ox}px`;
+  pillA.style.top = `${oy}px`;
+
+  pillB.textContent = `B (${X.toFixed(1)}m, ${Y.toFixed(1)}m)`;
+  pillB.style.left = `${bx}px`;
+  pillB.style.top = `${pillBTopY}px`;
 }
 
 function drawFrame() {
+  const { W, H } = syncCanvasSize();
   const X = Number(document.getElementById('spanX').value);
   const Y = Number(document.getElementById('dropY').value);
-  const maxY = Math.max(Y, ...curves.flatMap(c => c.pts.map(p => p[1])));
-  const pad = 34, sx = (cv.width - 2 * pad) / X, sy = (cv.height - 2 * pad) / Math.max(maxY, 0.5);
-  const sc = Math.min(sx, sy);
+  const curveMaxY = Math.max(Y, ...curves.flatMap(c => c.pts.map(p => p[1])));
+  // Add vertical headroom below the cycloid nadir so the curve, bead, and B callout never collide with the bottom axis
+  const plotMaxY = Math.max(Y + 0.5, Math.ceil((curveMaxY + 0.32) * 2) / 2);
 
-  ctx.clearRect(0, 0, cv.width, cv.height);
+  const narrow = window.innerWidth <= 900;
+  const padL = narrow ? 44 : 56;
+  const padR = narrow ? 16 : 32;
+  const padT = narrow ? 34 : 38;
+  const padB = narrow ? 30 : 34;
+
+  const availW = Math.max(120, W - padL - padR);
+  const availH = Math.max(100, H - padT - padB);
+  const sc = Math.min(availW / X, availH / plotMaxY);
+  const gridW = X * sc;
+  const gridH = plotMaxY * sc;
+  const ox = Math.round(padL + (availW - gridW) * 0.5);
+  const oy = Math.round(padT + (availH - gridH) * 0.5);
+
+  const tickFont = narrow
+    ? '600 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+    : '600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+
+  ctx.fillStyle = '#162622';
+  ctx.fillRect(0, 0, W, H);
+
+  for (let gx = 0; gx <= X + 0.001; gx += 0.5) {
+    const px = ox + gx * sc;
+    const isMajor = Math.abs(gx - Math.round(gx)) < 0.01;
+    ctx.strokeStyle = isMajor ? 'rgba(242, 237, 226, 0.24)' : 'rgba(242, 237, 226, 0.10)';
+    ctx.lineWidth = isMajor ? 1.25 : 1;
+    ctx.beginPath(); ctx.moveTo(px, oy); ctx.lineTo(px, oy + gridH); ctx.stroke();
+  }
+  for (let gy = 0; gy <= plotMaxY + 0.001; gy += 0.5) {
+    const py = oy + gy * sc;
+    const isMajor = Math.abs(gy - Math.round(gy)) < 0.01;
+    ctx.strokeStyle = isMajor ? 'rgba(242, 237, 226, 0.24)' : 'rgba(242, 237, 226, 0.10)';
+    ctx.lineWidth = isMajor ? 1.25 : 1;
+    ctx.beginPath(); ctx.moveTo(ox, py); ctx.lineTo(ox + gridW, py); ctx.stroke();
+  }
+
+  ctx.strokeStyle = 'rgba(242, 237, 226, 0.5)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(ox, oy);
+  ctx.lineTo(ox, oy + gridH);
+  ctx.lineTo(ox + gridW, oy + gridH);
+  ctx.stroke();
+
+  ctx.font = tickFont;
+  ctx.fillStyle = '#dce6e1';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let gx = 0; gx <= Math.floor(X + 0.001); gx += 1) {
+    const px = ox + gx * sc;
+    ctx.fillText(gx === Math.floor(X + 0.001) ? `${gx}m` : String(gx), px, oy + gridH + (narrow ? 7 : 9));
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  const yTickX = ox - (narrow ? 8 : 11);
+  for (let gy = 0; gy <= Math.floor(plotMaxY + 0.001); gy += 1) {
+    const py = oy + gy * sc;
+    ctx.fillText(`${gy}m`, yTickX, py);
+  }
+  if (Math.abs(plotMaxY - Math.round(plotMaxY)) > 0.1) {
+    ctx.fillText(`${plotMaxY.toFixed(1)}m`, yTickX, oy + gridH);
+  }
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  const endX = ox + X * sc, endY = oy + Y * sc;
+  ctx.fillStyle = 'rgba(242, 237, 226, 0.94)';
+  ctx.beginPath(); ctx.arc(ox, oy, narrow ? 4.2 : 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(endX, endY, narrow ? 4.2 : 5, 0, Math.PI * 2); ctx.fill();
+
   for (const c of curves) {
-    ctx.strokeStyle = c.color; ctx.lineWidth = 2.5;
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = narrow ? 2.8 : 3.2;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     c.pts.forEach(([x, y], i) => {
-      const px = pad + x * sc, py = pad + y * sc;
+      const px = ox + x * sc, py = oy + y * sc;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     });
     ctx.stroke();
 
-    // Find bead position at tSim
     let bead = c.pts[c.pts.length - 1];
     for (let i = 0; i < c.pts.length; i++) { if (c.pts[i][2] >= tSim) { bead = c.pts[i]; break; } }
+    const bx = ox + bead[0] * sc, by = oy + bead[1] * sc;
     ctx.fillStyle = c.color;
-    ctx.beginPath();
-    ctx.arc(pad + bead[0] * sc, pad + bead[1] * sc, 7, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(bx, by, narrow ? 6.5 : 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#101c19'; ctx.lineWidth = 1.8; ctx.stroke();
   }
+
+  // Anchor B callout cleanly just below point B inside the open nadir band (no curve crossings)
+  const pillH = pillB.offsetHeight || (narrow ? 20 : 24);
+  const pillW = pillB.offsetWidth || (narrow ? 104 : 118);
+  const xSpanStart = Math.max(0, X - pillW / sc);
+  let maxCurveYUnderPill = Y;
+  for (const c of curves) {
+    for (const [cx, cy] of c.pts) {
+      if (cx >= xSpanStart && cy > maxCurveYUnderPill) maxCurveYUnderPill = cy;
+    }
+  }
+  const clearancePx = narrow ? 10 : 14;
+  const idealTopY = oy + maxCurveYUnderPill * sc + clearancePx;
+  const maxSafeTopY = oy + gridH - pillH - 4;
+  const pillBTopY = Math.min(idealTopY, maxSafeTopY);
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(242, 237, 226, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(endX, endY + 6);
+  ctx.lineTo(endX, pillBTopY);
+  ctx.stroke();
+  ctx.restore();
+
+  positionPills(ox, oy, endX, pillBTopY, X, Y);
+
   const maxT = Math.max(...curves.map(c => c.totalT));
-  const now = performance.now(); const dt = Math.min(0.05, (now - (window._lastTs || now)) / 1000); window._lastTs = now; tSim += dt;
-  if (tSim <= maxT + 0.35) animId = requestAnimationFrame(drawFrame);
+  updatePlaybackUI(maxT);
+  if (!isPaused) {
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - (window._lastTs || now)) / 1000);
+    window._lastTs = now;
+    tSim += dt;
+    if (tSim <= maxT + 0.05) {
+      animId = requestAnimationFrame(drawFrame);
+    } else {
+      tSim = maxT;
+      updatePlaybackUI(maxT);
+      animId = null;
+    }
+  }
 }
 
-function startRace() { if (animId) cancelAnimationFrame(animId); buildCurves(); drawFrame(); }
+function startRace() {
+  if (animId) cancelAnimationFrame(animId);
+  window._lastTs = performance.now();
+  buildCurves();
+  drawFrame();
+}
+
+function togglePause() {
+  const maxT = Math.max(...curves.map(c => c.totalT));
+  if (tSim >= maxT) {
+    startRace();
+    return;
+  }
+  isPaused = !isPaused;
+  if (isPaused) {
+    if (animId) cancelAnimationFrame(animId);
+    animId = null;
+    updatePlaybackUI(maxT);
+  } else {
+    window._lastTs = performance.now();
+    drawFrame();
+  }
+}
+
 document.getElementById('spanX').oninput = startRace;
 document.getElementById('dropY').oninput = startRace;
 document.getElementById('raceBtn').onclick = startRace;
+pauseBtn.onclick = togglePause;
+window.addEventListener('resize', () => { renderStats(); drawFrame(); });
 startRace();
 </script>
 </body>

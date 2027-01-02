@@ -1,42 +1,572 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pan-Xu-Zhou (2010) 三维混沌吸引子实验室</title>
 <style>
-body{margin:0;background:#0b1020;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:18px}
-canvas{background:#0f172a;border:1px solid #334155;border-radius:10px;margin:10px 0}
-.bar{display:flex;gap:16px;align-items:center;font-size:13px;background:#111827;padding:10px 16px;border-radius:8px;border:1px solid #334155}
+  :root {
+    --chassis: #0c1013;
+    --panel: #11171c;
+    --scope-bg: #06090c;
+    --rule: rgba(214, 228, 236, 0.13);
+    --rule-strong: rgba(214, 228, 236, 0.26);
+    --ink: #e8eff3;
+    --ink-muted: #8fa1ae;
+    --phosphor: #2ee6a6;
+    --amber: #f5a623;
+    --focus: #2ee6a6;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: "Inter", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--chassis);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(46, 230, 166, 0.25); color: #fff; }
+  .shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 348px;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .stage-col {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--rule);
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+  }
+  .topbar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 18px;
+    padding: 16px 24px 14px;
+    border-bottom: 1px solid var(--rule);
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .topbar h1 {
+    margin: 0;
+    font-size: clamp(1.06rem, 1.7vw, 1.34rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-wrap: balance;
+  }
+  .eq-line {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .scope-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--scope-bg);
+    padding: 12px 18px 0;
+  }
+  .scope-frame {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas#cv {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    aspect-ratio: 880 / 620;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas#cv:active { cursor: grabbing; }
+  .scope-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 10px 4px 12px;
+    border-top: 1px solid rgba(214, 228, 236, 0.09);
+    flex-shrink: 0;
+  }
+  .scope-hud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .scope-hud strong { color: var(--phosphor); font-weight: 500; }
+  .scope-legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
+  }
+  .legend-bar {
+    width: 68px;
+    height: 5px;
+    background: linear-gradient(90deg, #167c7e, #2ee6a6, #f5a623);
+  }
+  .rail {
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+  }
+  .rail-block {
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .rail-block:last-child { border-bottom: none; }
+  .block-title {
+    margin: 0 0 12px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  .param-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+    font-size: 0.88rem;
+  }
+  .param-val {
+    font-family: var(--mono);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--phosphor);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    background: rgba(214, 228, 236, 0.2);
+    outline: none;
+    margin: 8px 0 12px;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    background: var(--phosphor);
+    border: 2px solid var(--chassis);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: var(--phosphor);
+    border: 2px solid var(--chassis);
+    border-radius: 0;
+    cursor: pointer;
+  }
+  input[type="range"]:focus-visible, button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .btn-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .btn-group-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--ink);
+    background: transparent;
+    border: 1px solid var(--rule-strong);
+    padding: 8px 6px;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+  button:hover {
+    background: rgba(46, 230, 166, 0.08);
+    border-color: var(--phosphor);
+  }
+  button.active {
+    background: var(--phosphor);
+    color: #06100c;
+    border-color: var(--phosphor);
+    font-weight: 600;
+  }
+  .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .telemetry {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .tel-item dt {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    margin-bottom: 3px;
+  }
+  .tel-item dd {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.86rem;
+    color: var(--ink);
+  }
+  .note {
+    margin: 12px 0 0;
+    font-size: 0.78rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+  @media (max-width: 900px) {
+    .shell {
+      grid-template-columns: 1fr;
+      height: auto;
+      overflow: visible;
+    }
+    .stage-col { border-right: none; border-bottom: 1px solid var(--rule); height: auto; }
+    .topbar { padding: 14px 16px 12px; gap: 6px; }
+    .topbar h1 { font-size: 1.02rem; }
+    .eq-line { font-size: 0.74rem; }
+    .scope-wrap { padding: 10px 12px 0; }
+    .scope-frame { min-height: 250px; }
+    canvas#cv { width: 100%; height: auto; max-height: 300px; }
+    .scope-footer { padding: 8px 2px 10px; gap: 6px 12px; }
+    .scope-hud { font-size: 0.72rem; gap: 4px 12px; }
+    .scope-legend { font-size: 0.7rem; }
+    .legend-bar { width: 52px; }
+    .rail-block { padding: 14px 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button { transition: none; }
+  }
 </style>
 </head>
 <body>
-<h2>Pan-Xu-Zhou (2010) 三维混沌吸引子实验室</h2>
-<div class="bar">
-  <span>ẋ = a(y-x), ẏ = cx-xz, ż = xy-bz (a=10, b=8/3, ∇·F=-12.67)</span>
-  <label>c = <b id="vc">24.0</b> <input id="sc" type="range" min="18" max="28" step="0.5" value="24"></label>
+<div class="shell">
+  <main class="stage-col">
+    <header class="topbar">
+      <h1>Pan-Xu-Zhou (2010) 三维混沌吸引子实验室</h1>
+      <div class="eq-line">ẋ = a(y−x) &nbsp;|&nbsp; ẏ = cx−xz &nbsp;|&nbsp; ż = xy−bz</div>
+    </header>
+    <div class="scope-wrap">
+      <div class="scope-frame">
+        <canvas id="cv" width="880" height="620" aria-label="Pan-Xu-Zhou 2010 三维混沌吸引子相空间示波视图"></canvas>
+      </div>
+      <div class="scope-footer">
+        <div class="scope-hud" id="hud">
+          <span>视角 <strong id="viewLabel">3D 等轴</strong></span>
+          <span>点数 <strong>9,000</strong></span>
+          <span>步长 <strong>dt=0.005</strong></span>
+        </div>
+        <div class="scope-legend" aria-hidden="true">
+          <span>低速</span><span class="legend-bar"></span><span>高速 |v|</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="rail" aria-label="参数与相空间控制面板">
+    <section class="rail-block">
+      <h2 class="block-title">分岔参数控制</h2>
+      <div class="param-row">
+        <label for="sc">耦合参数 c (a=10, b=8/3)</label>
+        <span class="param-val" id="vc">24.0</span>
+      </div>
+      <input id="sc" type="range" min="18" max="28" step="0.5" value="24" aria-label="耦合参数 c">
+      <div class="btn-group" role="group" aria-label="参数预设">
+        <button type="button" data-c="19.5">c = 19.5</button>
+        <button type="button" data-c="24" class="active">c = 24.0</button>
+        <button type="button" data-c="27.5">c = 27.5</button>
+      </div>
+    </section>
+
+    <section class="rail-block">
+      <h2 class="block-title">投影平面与视点</h2>
+      <div class="btn-group-4" id="planeBtns" role="group" aria-label="投影平面选择">
+        <button type="button" data-plane="3d" class="active">3D</button>
+        <button type="button" data-plane="xz">X–Z</button>
+        <button type="button" data-plane="xy">X–Y</button>
+        <button type="button" data-plane="yz">Y–Z</button>
+      </div>
+      <div class="action-row">
+        <button type="button" id="toggleTrace" class="active">示踪粒子：开</button>
+        <button type="button" id="resetView">重置视角</button>
+      </div>
+      <p class="note">在 3D 模式下拖拽画布可旋转观测方位角与俯仰角，观察双翼折叠结构。</p>
+    </section>
+
+    <section class="rail-block">
+      <h2 class="block-title">动力学不变量遥测</h2>
+      <dl class="telemetry">
+        <div class="tel-item"><dt>相空间散度 ∇·F</dt><dd id="telDiv">-12.667</dd></div>
+        <div class="tel-item"><dt>非零平衡点 z*</dt><dd id="telZ">24.00</dd></div>
+        <div class="tel-item"><dt>平衡点 ±x* = ±y*</dt><dd id="telXY">±8.000</dd></div>
+        <div class="tel-item"><dt>轨线最大模长 max‖s‖</dt><dd id="telMax">—</dd></div>
+      </dl>
+    </section>
+  </aside>
 </div>
-<canvas id="cv" width="660" height="460"></canvas>
+
 <script>
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),sc=document.getElementById('sc'),vc=document.getElementById('vc');
-function f(s,c){const[x,y,z]=s;return[10*(y-x),c*x-x*z,x*y-(8/3)*z];}
-function rk4(s,dt,c){
-  const k1=f(s,c),k2=f([s[0]+.5*dt*k1[0],s[1]+.5*dt*k1[1],s[2]+.5*dt*k1[2]],c);
-  const k3=f([s[0]+.5*dt*k2[0],s[1]+.5*dt*k2[1],s[2]+.5*dt*k2[2]],c);
-  const k4=f([s[0]+dt*k3[0],s[1]+dt*k3[1],s[2]+dt*k3[2]],c);
-  return [s[0]+(dt/6)*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),s[1]+(dt/6)*(k1[1]+2*k2[1]+2*k3[1]+k4[1]),s[2]+(dt/6)*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const sc = document.getElementById('sc');
+const vc = document.getElementById('vc');
+const viewLabel = document.getElementById('viewLabel');
+const telZ = document.getElementById('telZ');
+const telXY = document.getElementById('telXY');
+const telMax = document.getElementById('telMax');
+const toggleTraceBtn = document.getElementById('toggleTrace');
+const resetViewBtn = document.getElementById('resetView');
+
+const A = 10, B = 8 / 3;
+let plane = '3d';
+let yaw = 0.92, pitch = 0.16;
+let traceOn = true;
+let cachedPts = [];
+let maxSpeed = 1;
+let traceIdx = 0;
+let rafId = null;
+
+function f(s, c) {
+  const [x, y, z] = s;
+  return [A * (y - x), c * x - x * z, x * y - B * z];
 }
-function draw(){
-  const c=+sc.value; vc.textContent=c.toFixed(1);
-  ctx.clearRect(0,0,cv.width,cv.height);
-  let s=[1,1,1]; for(let i=0;i<1500;i++) s=rk4(s,0.005,c);
-  ctx.beginPath(); ctx.strokeStyle='#38bdf8'; ctx.lineWidth=1.1;
-  for(let i=0;i<9000;i++){
-    s=rk4(s,0.005,c);
-    const px=cv.width/2 + (s[0]*0.86 - s[1]*0.5)*7.5, py=cv.height - 30 - s[2]*7.2;
-    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+
+function rk4(s, dt, c) {
+  const k1 = f(s, c);
+  const k2 = f([s[0] + 0.5 * dt * k1[0], s[1] + 0.5 * dt * k1[1], s[2] + 0.5 * dt * k1[2]], c);
+  const k3 = f([s[0] + 0.5 * dt * k2[0], s[1] + 0.5 * dt * k2[1], s[2] + 0.5 * dt * k2[2]], c);
+  const k4 = f([s[0] + dt * k3[0], s[1] + dt * k3[1], s[2] + dt * k3[2]], c);
+  return [
+    s[0] + (dt / 6) * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]),
+    s[1] + (dt / 6) * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]),
+    s[2] + (dt / 6) * (k1[2] + 2 * k2[2] + 2 * k3[2] + k4[2])
+  ];
+}
+
+function computeTrajectory(c) {
+  let s = [1, 1, 1];
+  for (let i = 0; i < 1500; i++) s = rk4(s, 0.005, c);
+  const pts = [];
+  let mNorm = 0, mSpd = 1e-6;
+  for (let i = 0; i < 9000; i++) {
+    const v = f(s, c);
+    const spd = Math.hypot(v[0], v[1], v[2]);
+    if (spd > mSpd) mSpd = spd;
+    const norm = Math.hypot(s[0], s[1], s[2]);
+    if (norm > mNorm) mNorm = norm;
+    pts.push([s[0], s[1], s[2], spd]);
+    s = rk4(s, 0.005, c);
   }
-  ctx.stroke();
+  cachedPts = pts;
+  maxSpeed = mSpd;
+  telZ.textContent = c.toFixed(2);
+  telXY.textContent = '±' + Math.sqrt(B * c).toFixed(3);
+  telMax.textContent = mNorm.toFixed(2);
 }
-sc.addEventListener('input', draw); draw();
+
+function project(p, W, H) {
+  const [x, y, z] = p;
+  const zc = z - 24;
+  if (plane === 'xz') return [W * 0.5 + x * (W * 0.0175), H * 0.52 - zc * (H * 0.019)];
+  if (plane === 'xy') return [W * 0.5 + x * (W * 0.0175), H * 0.5 - y * (H * 0.0145)];
+  if (plane === 'yz') return [W * 0.5 + y * (W * 0.0145), H * 0.52 - zc * (H * 0.019)];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const xr = x * cy - y * sy;
+  const yr = x * sy + y * cy;
+  const zr = zc * cp - yr * sp;
+  const scaleX = W * 0.0185;
+  const scaleZ = H * 0.0195;
+  return [W * 0.5 + xr * scaleX, H * 0.52 - zr * scaleZ];
+}
+
+function drawGraticule(W, H) {
+  ctx.fillStyle = '#06090c';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(214, 228, 236, 0.065)';
+  ctx.lineWidth = 1;
+  const cols = 10, rows = 8;
+  for (let i = 1; i < cols; i++) {
+    const x = Math.round((W / cols) * i) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x, H - 16); ctx.stroke();
+  }
+  for (let j = 1; j < rows; j++) {
+    const y = Math.round((H / rows) * j) + 0.5;
+    ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(W - 16, y); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(46, 230, 166, 0.34)';
+  const m = 16, b = 12;
+  [[m, m, 1, 1], [W - m, m, -1, 1], [m, H - m, 1, -1], [W - m, H - m, -1, -1]].forEach(([x, y, dx, dy]) => {
+    ctx.beginPath();
+    ctx.moveTo(x + dx * b, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * b);
+    ctx.stroke();
+  });
+}
+
+function speedColor(t) {
+  if (t < 0.5) {
+    const k = t * 2;
+    const r = Math.round(22 + (46 - 22) * k);
+    const g = Math.round(124 + (230 - 124) * k);
+    const b = Math.round(138 + (166 - 138) * k);
+    return `rgba(${r},${g},${b},0.82)`;
+  }
+  const k = (t - 0.5) * 2;
+  const r = Math.round(46 + (245 - 46) * k);
+  const g = Math.round(230 + (166 - 230) * k);
+  const b = Math.round(166 + (35 - 166) * k);
+  return `rgba(${r},${g},${b},0.92)`;
+}
+
+function renderFrame() {
+  const W = cv.width, H = cv.height;
+  drawGraticule(W, H);
+  if (!cachedPts.length) return;
+
+  const c = +sc.value;
+  const eq = Math.sqrt(B * c);
+  [[eq, eq, c], [-eq, -eq, c]].forEach((ep) => {
+    const [ex, ey] = project(ep, W, H);
+    ctx.strokeStyle = 'rgba(245, 166, 35, 0.65)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ex - 7, ey); ctx.lineTo(ex + 7, ey);
+    ctx.moveTo(ex, ey - 7); ctx.lineTo(ex, ey + 7);
+    ctx.stroke();
+  });
+
+  ctx.lineWidth = 1.25;
+  const step = 30;
+  for (let i = 0; i < cachedPts.length - 1; i += step) {
+    const end = Math.min(i + step, cachedPts.length - 1);
+    const midSpd = cachedPts[Math.min(i + 15, end)][3] / maxSpeed;
+    ctx.beginPath();
+    ctx.strokeStyle = speedColor(Math.pow(midSpd, 0.65));
+    for (let j = i; j <= end; j++) {
+      const [px, py] = project(cachedPts[j], W, H);
+      if (j === i) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  if (traceOn) {
+    const [tx, ty] = project(cachedPts[traceIdx], W, H);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(tx, ty, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 166, 35, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(tx, ty, 7.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+function draw() {
+  const c = +sc.value;
+  vc.textContent = c.toFixed(1);
+  document.querySelectorAll('[data-c]').forEach(btn => {
+    btn.classList.toggle('active', Math.abs(parseFloat(btn.dataset.c) - c) < 0.05);
+  });
+  computeTrajectory(c);
+  renderFrame();
+}
+
+function tick() {
+  if (traceOn && cachedPts.length) {
+    traceIdx = (traceIdx + 6) % cachedPts.length;
+    renderFrame();
+  }
+  rafId = requestAnimationFrame(tick);
+}
+
+sc.addEventListener('input', draw);
+document.querySelectorAll('[data-c]').forEach(btn => {
+  btn.addEventListener('click', () => { sc.value = btn.dataset.c; draw(); });
+});
+
+const PLANE_NAMES = { '3d': '3D 等轴', 'xz': 'X–Z 平面', 'xy': 'X–Y 平面', 'yz': 'Y–Z 平面' };
+document.querySelectorAll('#planeBtns button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    plane = btn.dataset.plane;
+    viewLabel.textContent = PLANE_NAMES[plane];
+    document.querySelectorAll('#planeBtns button').forEach(b => b.classList.toggle('active', b === btn));
+    renderFrame();
+  });
+});
+
+toggleTraceBtn.addEventListener('click', () => {
+  traceOn = !traceOn;
+  toggleTraceBtn.classList.toggle('active', traceOn);
+  toggleTraceBtn.textContent = traceOn ? '示踪粒子：开' : '示踪粒子：关';
+  renderFrame();
+});
+
+resetViewBtn.addEventListener('click', () => {
+  yaw = 0.92; pitch = 0.16; plane = '3d';
+  viewLabel.textContent = PLANE_NAMES['3d'];
+  document.querySelectorAll('#planeBtns button').forEach(b => b.classList.toggle('active', b.dataset.plane === '3d'));
+  renderFrame();
+});
+
+let dragging = false, lastX = 0, lastY = 0;
+cv.addEventListener('pointerdown', (e) => {
+  if (plane !== '3d') return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  yaw += (e.clientX - lastX) * 0.008;
+  pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - lastY) * 0.008));
+  lastX = e.clientX; lastY = e.clientY;
+  renderFrame();
+});
+cv.addEventListener('pointerup', () => { dragging = false; });
+
+draw();
+if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  rafId = requestAnimationFrame(tick);
+}
 </script>
-</body></html>
+</body>
+</html>

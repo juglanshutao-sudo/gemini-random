@@ -1,48 +1,418 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><title>Mosaic 4×4 3×3邻域涂黑谜题实验室</title>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mosaic 4×4 3×3邻域涂黑谜题实验室</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
-  .grid { display: grid; grid-template-columns: repeat(4, 68px); gap: 4px; margin: 14px 0; }
-  .cell { width: 68px; height: 68px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 700; border-radius: 8px; cursor: pointer; background: #e2e8f0; color: #0f172a; user-select: none; }
-  .cell.black { background: #1e293b; color: #38bdf8; border: 2px solid #38bdf8; }
-  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; margin: 0 4px; cursor: pointer; }
-  #st { margin-top: 8px; font-weight: 600; color: #34d399; }
-</style></head>
+  :root {
+    --paper: #f5f1e8;
+    --board-bg: #e7e0d2;
+    --cell-bg: #fcfaf5;
+    --ink: #1c1a17;
+    --ink-soft: #635d53;
+    --rule: rgba(28, 26, 23, 0.16);
+    --rule-strong: rgba(28, 26, 23, 0.34);
+    --jade: #246a49;
+    --vermilion: #c23b2b;
+    --serif: Georgia, "Songti SC", "Noto Serif CJK SC", "STSong", serif;
+    --sans: "Inter", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: rgba(36, 106, 73, 0.18); }
+  .page {
+    max-width: 880px;
+    min-height: 100vh;
+    margin: 0 auto;
+    padding: 32px 24px 40px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .masthead {
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 14px;
+    margin-bottom: 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(1.38rem, 2.5vw, 1.95rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+  .masthead-meta {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .workspace {
+    display: grid;
+    grid-template-columns: auto minmax(260px, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+  .board-frame {
+    background: var(--board-bg);
+    padding: 14px;
+    border: 2px solid var(--ink);
+    box-shadow: 6px 6px 0 rgba(28, 26, 23, 0.08);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 84px);
+    gap: 4px;
+  }
+  .cell {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--serif);
+    font-size: 1.65rem;
+    font-weight: 700;
+    cursor: pointer;
+    background: var(--cell-bg);
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    user-select: none;
+    transition: background 120ms ease, transform 90ms ease, border-color 120ms ease;
+  }
+  .cell:hover { border-color: var(--ink); }
+  .cell:active { transform: scale(0.97); }
+  .cell:focus-visible { outline: 2px solid var(--vermilion); outline-offset: -3px; }
+  .cell.in-zone {
+    background: #efe7d8;
+    border-color: rgba(28, 26, 23, 0.5);
+  }
+  .cell.active-clue {
+    box-shadow: inset 0 0 0 2px var(--vermilion);
+    border-color: var(--vermilion);
+  }
+  .cell.black {
+    background: var(--ink);
+    color: #f8f5ee;
+    border-color: var(--ink);
+    box-shadow: inset 0 0 0 3px rgba(248, 245, 238, 0.14);
+  }
+  .cell.black.in-zone { background: #2d2924; }
+  .cell.black.active-clue { box-shadow: inset 0 0 0 2px #ff8e80; }
+  .cell.marked::after {
+    content: "";
+    position: absolute;
+    inset: 14px;
+    background:
+      linear-gradient(45deg, transparent 47%, rgba(99, 93, 83, 0.45) 47%, rgba(99, 93, 83, 0.45) 53%, transparent 53%),
+      linear-gradient(-45deg, transparent 47%, rgba(99, 93, 83, 0.45) 47%, rgba(99, 93, 83, 0.45) 53%, transparent 53%);
+    pointer-events: none;
+  }
+  .cell.clue-ok { color: var(--jade); }
+  .cell.black.clue-ok { color: #7ce0ac; }
+  .cell.clue-over { color: var(--vermilion); }
+  .cell.black.clue-over { color: #ff8e80; }
+  .clue-dot {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .cell.clue-ok .clue-dot { background: var(--jade); }
+  .cell.black.clue-ok .clue-dot { background: #7ce0ac; }
+  .cell.clue-over .clue-dot { background: var(--vermilion); }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .level-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 14px;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.86rem;
+    font-weight: 500;
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    padding: 9px 14px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+  button:hover { border-color: var(--ink); background: rgba(28, 26, 23, 0.05); }
+  button.active { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  button:focus-visible { outline: 2px solid var(--vermilion); outline-offset: 2px; }
+  .status-box {
+    padding: 14px 16px;
+    border: 1.5px solid var(--ink);
+    box-shadow: 4px 4px 0 rgba(28, 26, 23, 0.08);
+    background: var(--cell-bg);
+  }
+  .status-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    color: var(--ink-soft);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  #st {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  #st.solved { color: var(--jade); }
+  #st.error { color: var(--vermilion); }
+  .tool-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rules {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.84rem;
+    line-height: 1.65;
+    color: var(--ink-soft);
+  }
+  .rules li { margin-bottom: 4px; }
+  @media (max-width: 760px) {
+    .page {
+      min-height: auto;
+      justify-content: flex-start;
+      padding: 14px 14px 20px;
+    }
+    .masthead { padding-bottom: 10px; margin-bottom: 14px; gap: 4px; }
+    .masthead h1 { font-size: 1.32rem; }
+    .masthead-meta { font-size: 0.74rem; }
+    .workspace { grid-template-columns: 1fr; gap: 14px; }
+    .board-frame { justify-self: center; padding: 8px; box-shadow: 4px 4px 0 rgba(28, 26, 23, 0.08); }
+    .grid { grid-template-columns: repeat(4, 66px); gap: 4px; }
+    .cell { width: 66px; height: 66px; font-size: 1.42rem; }
+    .side { gap: 12px; }
+    .level-tabs { padding-bottom: 10px; }
+    button { padding: 7px 11px; font-size: 0.82rem; }
+    .status-box { padding: 10px 12px; }
+    .status-head { font-size: 0.76rem; margin-bottom: 4px; }
+    #st { font-size: 0.86rem; }
+    .rules { font-size: 0.77rem; line-height: 1.5; }
+    .rules li { margin-bottom: 2px; }
+  }
+</style>
+</head>
 <body>
-<h1>Mosaic (Fill-a-Pix) 4×4 涂黑计数谜题实验室</h1>
-<p>数字表示以该格为中心的 3×3 邻域（含自身）内黑格总数；所有关卡经 2¹⁶ 全空间穷举验证唯一解。</p>
-<div><button onclick="load(0)">关卡 MS-1</button><button onclick="load(1)">关卡 MS-2</button><button onclick="reset()">清空</button></div>
-<div class="grid" id="grid"></div>
-<div id="st"></div>
+<div class="page">
+  <header class="masthead">
+    <h1>Mosaic 4×4 涂黑计数谜题</h1>
+    <div class="masthead-meta">Fill-a-Pix · 2¹⁶ 穷举唯一解验证</div>
+  </header>
+
+  <div class="workspace">
+    <div class="board-frame">
+      <div class="grid" id="grid" role="grid" aria-label="4×4 涂黑谜题棋盘"></div>
+    </div>
+
+    <aside class="side">
+      <div class="level-tabs" role="tablist" aria-label="关卡选择">
+        <button type="button" id="btnMs1" class="active" onclick="load(0)">关卡 MS-1</button>
+        <button type="button" id="btnMs2" onclick="load(1)">关卡 MS-2</button>
+      </div>
+
+      <div class="status-box" aria-live="polite">
+        <div class="status-head">
+          <span id="progLbl">线索满足进度</span>
+          <span id="progVal">0 / 8</span>
+        </div>
+        <div id="st">点击棋盘格开始涂黑推理</div>
+      </div>
+
+      <div class="tool-row">
+        <button type="button" id="modeBtn" onclick="toggleMode()">操作模式：涂黑</button>
+        <button type="button" onclick="undo()">撤销</button>
+        <button type="button" onclick="reset()">清空棋盘</button>
+      </div>
+
+      <ul class="rules">
+        <li>数字表示以该格为中心的 <strong>3×3 邻域（含自身）</strong> 内黑格总数。</li>
+        <li>红框标示当前待核验线索及其 3×3 邻域；悬停任意线索可即时切换预览。</li>
+        <li>左键涂黑，右键（或切换标记模式）标 <strong>×</strong> 排除白格。</li>
+      </ul>
+    </aside>
+  </div>
+</div>
+
 <script>
-const PUZZLES = [{"id": "MS-1", "clues": [[1, 1, 6], [1, 2, 5], [1, 3, 4], [2, 1, 5], [2, 2, 6], [3, 1, 3], [3, 2, 3], [3, 3, 2]]}, {"id": "MS-2", "clues": [[1, 1, 4], [1, 2, 5], [1, 3, 3], [2, 1, 5], [2, 2, 4], [2, 3, 3], [3, 1, 3], [3, 2, 3], [3, 3, 2]]}];
-let cur = 0, board = new Array(16).fill(0);
-function checkBoard(puz, b) {
-  for (const [r, c, target] of puz.clues) {
-    let cnt = 0;
-    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+const PUZZLES = [
+  { id: "MS-1", clues: [[1, 1, 6], [1, 2, 5], [1, 3, 4], [2, 1, 5], [2, 2, 6], [3, 1, 3], [3, 2, 3], [3, 3, 2]] },
+  { id: "MS-2", clues: [[1, 1, 4], [1, 2, 5], [1, 3, 3], [2, 1, 5], [2, 2, 4], [2, 3, 3], [3, 1, 3], [3, 2, 3], [3, 3, 2]] }
+];
+let cur = 0;
+let board = new Array(16).fill(0);
+let marks = new Array(16).fill(0);
+let history = [];
+let markMode = false;
+let hoverIdx = -1;
+let defaultFocusIdx = -1;
+
+function count3x3(b, r, c) {
+  let cnt = 0;
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
       const nr = r + dr, nc = c + dc;
       if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4 && b[nr * 4 + nc]) cnt++;
     }
-    if (cnt !== target) return `线索 (${r+1},${c+1}) 期望 ${target}，当前 ${cnt}`;
   }
-  return "OK";
+  return cnt;
 }
-function load(i) { cur = i; board = new Array(16).fill(0); render(); }
-function reset() { board = new Array(16).fill(0); render(); }
+
+function checkBoard(puz, b) {
+  for (const [r, c, target] of puz.clues) {
+    const cnt = count3x3(b, r, c);
+    if (cnt !== target) return { msg: `线索 (${r + 1},${c + 1}) 期望 ${target}，当前 ${cnt}`, idx: r * 4 + c };
+  }
+  return { msg: "OK", idx: -1 };
+}
+
+function load(i) {
+  cur = i;
+  board = new Array(16).fill(0);
+  marks = new Array(16).fill(0);
+  history = [];
+  hoverIdx = -1;
+  document.getElementById('btnMs1').classList.toggle('active', i === 0);
+  document.getElementById('btnMs2').classList.toggle('active', i === 1);
+  render();
+}
+
+function reset() {
+  history.push({ b: board.slice(), m: marks.slice() });
+  board = new Array(16).fill(0);
+  marks = new Array(16).fill(0);
+  render();
+}
+
+function undo() {
+  if (!history.length) return;
+  const prev = history.pop();
+  board = prev.b;
+  marks = prev.m;
+  render();
+}
+
+function toggleMode() {
+  markMode = !markMode;
+  const btn = document.getElementById('modeBtn');
+  btn.textContent = markMode ? '操作模式：标 × 排除' : '操作模式：涂黑';
+  btn.classList.toggle('active', markMode);
+}
+
+function isInZone(idx, center) {
+  if (center < 0) return false;
+  const r = Math.floor(idx / 4), c = idx % 4;
+  const cr = Math.floor(center / 4), cc = center % 4;
+  return Math.abs(r - cr) <= 1 && Math.abs(c - cc) <= 1;
+}
+
+function updateZoneHighlight(cmap) {
+  const focusCenter = (hoverIdx >= 0 && cmap.has(hoverIdx)) ? hoverIdx : defaultFocusIdx;
+  const cells = document.querySelectorAll('#grid .cell');
+  cells.forEach((el, idx) => {
+    el.classList.toggle('in-zone', focusCenter >= 0 && isInZone(idx, focusCenter));
+    el.classList.toggle('active-clue', focusCenter >= 0 && idx === focusCenter);
+  });
+}
+
 function render() {
-  const g = document.getElementById('grid'); g.innerHTML = '';
-  const cmap = new Map(PUZZLES[cur].clues.map(([r, c, v]) => [r * 4 + c, v]));
+  const g = document.getElementById('grid');
+  g.innerHTML = '';
+  const puz = PUZZLES[cur];
+  const cmap = new Map(puz.clues.map(([r, c, v]) => [r * 4 + c, v]));
+  const chk = checkBoard(puz, board);
+  defaultFocusIdx = chk.idx;
+  const focusCenter = (hoverIdx >= 0 && cmap.has(hoverIdx)) ? hoverIdx : defaultFocusIdx;
+  let okCount = 0, overCount = 0;
+
   for (let i = 0; i < 16; i++) {
-    const d = document.createElement('div');
-    d.className = 'cell' + (board[i] ? ' black' : '');
-    d.textContent = cmap.has(i) ? cmap.get(i) : '';
-    d.onclick = () => { board[i] ^= 1; render(); };
+    const r = Math.floor(i / 4), c = i % 4;
+    const d = document.createElement('button');
+    d.type = 'button';
+    let cls = 'cell';
+    if (board[i]) cls += ' black';
+    else if (marks[i]) cls += ' marked';
+    if (focusCenter >= 0 && isInZone(i, focusCenter)) cls += ' in-zone';
+    if (focusCenter >= 0 && i === focusCenter) cls += ' active-clue';
+
+    if (cmap.has(i)) {
+      const target = cmap.get(i);
+      const cnt = count3x3(board, r, c);
+      if (cnt === target) { cls += ' clue-ok'; okCount++; }
+      else if (cnt > target) { cls += ' clue-over'; overCount++; }
+      d.textContent = String(target);
+      const dot = document.createElement('span');
+      dot.className = 'clue-dot';
+      d.appendChild(dot);
+    }
+    d.className = cls;
+    d.setAttribute('aria-label', `第${r + 1}行第${c + 1}列${cmap.has(i) ? '，线索' + cmap.get(i) : ''}${board[i] ? '，已涂黑' : marks[i] ? '，已标排除' : ''}`);
+    d.onclick = () => {
+      history.push({ b: board.slice(), m: marks.slice() });
+      if (markMode) {
+        marks[i] ^= 1;
+        if (marks[i]) board[i] = 0;
+      } else {
+        board[i] ^= 1;
+        if (board[i]) marks[i] = 0;
+      }
+      render();
+    };
+    d.oncontextmenu = (e) => {
+      e.preventDefault();
+      history.push({ b: board.slice(), m: marks.slice() });
+      marks[i] ^= 1;
+      if (marks[i]) board[i] = 0;
+      render();
+    };
+    d.onmouseenter = () => { if (cmap.has(i)) { hoverIdx = i; updateZoneHighlight(cmap); } };
+    d.onmouseleave = () => { if (hoverIdx !== -1) { hoverIdx = -1; updateZoneHighlight(cmap); } };
     g.appendChild(d);
   }
-  const msg = checkBoard(PUZZLES[cur], board);
-  document.getElementById('st').textContent = msg === "OK" ? "✓ 全部线索满足（唯一解通关）" : msg;
+
+  document.getElementById('progVal').textContent = `${okCount} / ${puz.clues.length}`;
+  const st = document.getElementById('st');
+  if (chk.msg === "OK") {
+    st.textContent = `全部 ${puz.clues.length} 条线索满足，唯一解通关`;
+    st.className = 'solved';
+  } else {
+    st.textContent = chk.msg;
+    st.className = overCount > 0 ? 'error' : '';
+  }
 }
+
 load(0);
-</script></body></html>
+</script>
+</body>
+</html>
