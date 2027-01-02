@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RFC 8941 Structured Field Values (SFV) HTTP Header Security Debugger</title>
+<style>
+  :root {
+    --bg: #f8fafc; --card: #ffffff; --ink: #0f172a; --muted: #475569;
+    --border: #cbd5e1; --accent: #2563eb; --ok: #059669; --warn: #d97706; --crit: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  header { background: var(--card); border-bottom: 1px solid var(--border); padding: 16px 24px; }
+  header h1 { margin: 0; font-size: 1.25rem; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+  main { max-width: 1120px; margin: 20px auto; padding: 0 20px 40px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  select, button, textarea { font: inherit; border-radius: 6px; border: 1px solid var(--border); padding: 8px 10px; }
+  button { background: var(--accent); color: #fff; border: none; cursor: pointer; font-weight: 600; }
+  button.secondary { background: #e2e8f0; color: var(--ink); }
+  textarea { width: 100%; min-height: 84px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92rem; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  pre { background: #f1f5f9; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; font-size: 0.85rem; margin: 8px 0 0; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; color: #fff; }
+  .badge.OK { background: var(--ok); }
+  .badge.HIGH, .badge.CRITICAL { background: var(--crit); }
+  .badge.MEDIUM, .badge.LOW { background: var(--warn); }
+  ul.findings { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  ul.findings li { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #fff; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>RFC 8941 Structured Field Values (SFV) HTTP Header Security Debugger</h1>
+  <p>Strict RFC 8941 §4.2 Parser, §4.1 Canonical Serializer &amp; Security Lint for Permissions-Policy, Signature-Input, Cache-Status &amp; Priority headers.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <label for="fieldType"><strong>Field Type:</strong></label>
+      <select id="fieldType">
+        <option value="dictionary">Dictionary (Permissions-Policy, Signature-Input)</option>
+        <option value="list">List (Cache-Status, Accept-CH)</option>
+        <option value="item">Item (Sec-CH-UA-Mobile, Priority item)</option>
+      </select>
+      <label for="presetSelect"><strong>Presets:</strong></label>
+      <select id="presetSelect">
+        <option value="perm_insecure">Permissions-Policy (Wildcard + Duplicate Key)</option>
+        <option value="perm_hardened">Permissions-Policy (Hardened)</option>
+        <option value="sig_input">RFC 9421 Signature-Input (Inner List + Params)</option>
+        <option value="cache_status">Cache-Status (List + Params)</option>
+        <option value="bad_b64">Malformed Byte Sequence &amp; Int Overflow</option>
+      </select>
+      <button id="runBtn">Parse &amp; Audit</button>
+    </div>
+    <textarea id="headerInput" spellcheck="false"></textarea>
+  </section>
+
+  <div class="grid2">
+    <section class="card">
+      <h2 style="margin-top:0;font-size:1.05rem;">Security Findings &amp; Parse Status</h2>
+      <div id="statusBadge"></div>
+      <ul id="findingsList" class="findings"></ul>
+      <h3 style="font-size:0.95rem;margin-bottom:4px;">Canonical RFC 8941 §4.1 Serialization</h3>
+      <pre id="canonicalOut"></pre>
+    </section>
+    <section class="card">
+      <h2 style="margin-top:0;font-size:1.05rem;">Parsed AST (JSON)</h2>
+      <pre id="astOut"></pre>
+    </section>
+  </div>
+</main>
+<script>
+(function () {
+  const MAX_INT = 999999999999999;
+  const MIN_INT = -999999999999999;
+
+  function SFVParser(input) {
+    this.s = input;
+    this.i = 0;
+    this.warnings = [];
+  }
+  SFVParser.prototype.skipSP = function () {
+    while (this.i < this.s.length && this.s[this.i] === " ") this.i++;
+  };
+  SFVParser.prototype.skipOWS = function () {
+    while (this.i < this.s.length && (this.s[this.i] === " " || this.s[this.i] === "\t")) this.i++;
+  };
+  SFVParser.prototype.eof = function () { return this.i >= this.s.length; };
+  SFVParser.prototype.peek = function () { return this.s[this.i]; };
+
+  SFVParser.prototype.parseKey = function () {
+    const start = this.i;
+    const ch0 = this.s[this.i];
+    if (!ch0 || !/[a-z*]/.test(ch0)) {
+      throw new SyntaxError(`Invalid key start '${ch0 || "EOF"}' at offset ${this.i} (RFC 8941 keys must be lowercase [a-z*])`);
+    }
+    this.i++;
+    while (this.i < this.s.length && /[a-z0-9_\-.*]/.test(this.s[this.i])) this.i++;
+    return this.s.slice(start, this.i);
+  };
+
+  SFVParser.prototype.parseBoolean = function () {
+    if (this.s[this.i] !== "?") throw new SyntaxError(`Expected '?' at ${this.i}`);
+    this.i++;
+    const v = this.s[this.i];
+    if (v !== "0" && v !== "1") throw new SyntaxError(`Invalid boolean '?${v || ""}' at ${this.i}`);
+    this.i++;
+    return { type: "boolean", value: v === "1" };
+  };
+
+  SFVParser.prototype.parseString = function () {
+    if (this.s[this.i] !== '"') throw new SyntaxError(`Expected '"' at ${this.i}`);
+    this.i++;
+    let out = "";
+    while (this.i < this.s.length) {
+      const ch = this.s[this.i++];
+      if (ch === "\\") {
+        if (this.i >= this.s.length) throw new SyntaxError("Dangling escape in string");
+        const nxt = this.s[this.i++];
+        if (nxt !== '"' && nxt !== "\\") throw new SyntaxError(`Invalid escape '\\${nxt}' at ${this.i - 1}`);
+        out += nxt;
+      } else if (ch === '"') {
+        return { type: "string", value: out };
+      } else {
+        const code = ch.charCodeAt(0);
+        if (code < 0x20 || code > 0x7e) throw new SyntaxError(`Non-VCHAR 0x${code.toString(16)} in string at ${this.i - 1}`);
+        out += ch;
+      }
+    }
+    throw new SyntaxError("Unterminated string literal");
+  };
+
+  SFVParser.prototype.parseToken = function () {
+    const start = this.i;
+    const ch0 = this.s[this.i];
+    if (!ch0 || !/[A-Za-z*]/.test(ch0)) throw new SyntaxError(`Invalid token start at ${this.i}`);
+    this.i++;
+    while (this.i < this.s.length && /[A-Za-z0-9!#$%&'*+\-.^_`|~:/]/.test(this.s[this.i])) this.i++;
+    return { type: "token", value: this.s.slice(start, this.i) };
+  };
+
+  SFVParser.prototype.parseByteSeq = function () {
+    if (this.s[this.i] !== ":") throw new SyntaxError(`Expected ':' at ${this.i}`);
+    this.i++;
+    const start = this.i;
+    while (this.i < this.s.length && this.s[this.i] !== ":") {
+      if (!/[A-Za-z0-9+/=]/.test(this.s[this.i])) {
+        throw new SyntaxError(`Invalid Base64 character '${this.s[this.i]}' in byte sequence at ${this.i}`);
+      }
+      this.i++;
+    }
+    if (this.s[this.i] !== ":") throw new SyntaxError("Unterminated byte sequence");
+    const b64 = this.s.slice(start, this.i);
+    this.i++;
+    if (b64.length % 4 !== 0 || /=[^=]/.test(b64) || /===/.test(b64)) {
+      throw new SyntaxError(`Invalid Base64 padding in byte sequence ':${b64}:'`);
+    }
+    const b64Alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if (b64.endsWith("==")) {
+      const v = b64Alpha.indexOf(b64[b64.length - 3]);
+      if ((v & 0x0f) !== 0) throw new SyntaxError(`Non-canonical Base64 trailing bits in ':${b64}:'`);
+    } else if (b64.endsWith("=")) {
+      const v = b64Alpha.indexOf(b64[b64.length - 2]);
+      if ((v & 0x03) !== 0) throw new SyntaxError(`Non-canonical Base64 trailing bits in ':${b64}:'`);
+    }
+    return { type: "bytes", value: b64 };
+  };
+
+  SFVParser.prototype.parseNumber = function () {
+    const start = this.i;
+    let sign = 1;
+    if (this.s[this.i] === "-") { sign = -1; this.i++; }
+    if (this.i >= this.s.length || !/[0-9]/.test(this.s[this.i])) {
+      throw new SyntaxError(`Expected digit at ${this.i}`);
+    }
+    let isDec = false;
+    let intDigits = 0;
+    let fracDigits = 0;
+    while (this.i < this.s.length && /[0-9.]/.test(this.s[this.i])) {
+      const ch = this.s[this.i++];
+      if (ch === ".") {
+        if (isDec) throw new SyntaxError(`Duplicate '.' in number at ${this.i - 1}`);
+        if (intDigits > 12) throw new SyntaxError("Decimal integer part exceeds 12 digits (RFC 8941 §3.3.2)");
+        isDec = true;
+      } else if (!isDec) {
+        intDigits++;
+        if (intDigits > 15) throw new SyntaxError("Integer exceeds 15 digits (RFC 8941 §3.3.1)");
+      } else {
+        fracDigits++;
+        if (fracDigits > 3) throw new SyntaxError("Decimal fractional part exceeds 3 digits (RFC 8941 §3.3.2)");
+      }
+    }
+    const raw = this.s.slice(start, this.i);
+    if (isDec) {
+      if (fracDigits === 0) throw new SyntaxError("Decimal cannot end with '.'");
+      const val = Number(raw);
+      return { type: "decimal", value: val };
+    }
+    const val = Number(raw);
+    if (val > MAX_INT || val < MIN_INT) throw new SyntaxError("Integer out of RFC 8941 range");
+    return { type: "integer", value: sign === -1 && val === 0 ? 0 : val };
+  };
+
+  SFVParser.prototype.parseBareItem = function () {
+    const ch = this.peek();
+    if (ch === undefined) throw new SyntaxError("Unexpected EOF while parsing bare item");
+    if (ch === "?") return this.parseBoolean();
+    if (ch === '"') return this.parseString();
+    if (ch === ":") return this.parseByteSeq();
+    if (ch === "-" || /[0-9]/.test(ch)) return this.parseNumber();
+    if (/[A-Za-z*]/.test(ch)) return this.parseToken();
+    throw new SyntaxError(`Unexpected character '${ch}' at offset ${this.i}`);
+  };
+
+  SFVParser.prototype.parseParameters = function () {
+    const params = [];
+    const seen = new Set();
+    while (!this.eof() && this.peek() === ";") {
+      this.i++;
+      this.skipSP();
+      const k = this.parseKey();
+      let val = { type: "boolean", value: true };
+      if (!this.eof() && this.peek() === "=") {
+        this.i++;
+        val = this.parseBareItem();
+      }
+      if (seen.has(k)) {
+        this.warnings.push({
+          rule_id: "SFV-DUP-PARAM", severity: "HIGH",
+          message: `Duplicate parameter key ';${k}' overwrites earlier value (parser differential risk).`,
+        });
+      }
+      seen.add(k);
+      const idx = params.findIndex(p => p.key === k);
+      if (idx >= 0) params[idx] = { key: k, value: val };
+      else params.push({ key: k, value: val });
+    }
+    return params;
+  };
+
+  SFVParser.prototype.parseItem = function () {
+    const bare = this.parseBareItem();
+    const params = this.parseParameters();
+    return { kind: "item", item: bare, params };
+  };
+
+  SFVParser.prototype.parseInnerList = function () {
+    if (this.s[this.i] !== "(") throw new SyntaxError(`Expected '(' at ${this.i}`);
+    this.i++;
+    const items = [];
+    while (!this.eof()) {
+      this.skipSP();
+      if (this.peek() === ")") {
+        this.i++;
+        const params = this.parseParameters();
+        return { kind: "inner_list", items, params };
+      }
+      items.push(this.parseItem());
+      if (this.peek() !== " " && this.peek() !== ")") {
+        throw new SyntaxError(`Expected space or ')' in inner list at ${this.i}`);
+      }
+    }
+    throw new SyntaxError("Unterminated inner list");
+  };
+
+  SFVParser.prototype.parseItemOrInnerList = function () {
+    return this.peek() === "(" ? this.parseInnerList() : this.parseItem();
+  };
+
+  SFVParser.prototype.parseList = function () {
+    const members = [];
+    this.skipSP();
+    if (this.eof()) return { kind: "list", members };
+    while (!this.eof()) {
+      members.push(this.parseItemOrInnerList());
+      this.skipOWS();
+      if (this.eof()) break;
+      if (this.peek() !== ",") throw new SyntaxError(`Expected ',' in list at ${this.i}`);
+      this.i++;
+      this.skipOWS();
+      if (this.eof()) throw new SyntaxError("Trailing ',' in list (forbidden by RFC 8941)");
+    }
+    return { kind: "list", members };
+  };
+
+  SFVParser.prototype.parseDictionary = function () {
+    const entries = [];
+    const seen = new Set();
+    this.skipSP();
+    if (this.eof()) return { kind: "dictionary", entries };
+    while (!this.eof()) {
+      const k = this.parseKey();
+      let member;
+      if (!this.eof() && this.peek() === "=") {
+        this.i++;
+        member = this.parseItemOrInnerList();
+      } else {
+        const params = this.parseParameters();
+        member = { kind: "item", item: { type: "boolean", value: true }, params };
+      }
+      if (seen.has(k)) {
+        this.warnings.push({
+          rule_id: "SFV-DUP-KEY", severity: "HIGH",
+          message: `Duplicate dictionary key '${k}' silently overwrites previous directive (RFC 8941 §4.2.2 last-wins).`,
+        });
+      }
+      seen.add(k);
+      const idx = entries.findIndex(e => e.key === k);
+      if (idx >= 0) entries[idx] = { key: k, value: member };
+      else entries.push({ key: k, value: member });
+      this.skipOWS();
+      if (this.eof()) break;
+      if (this.peek() !== ",") throw new SyntaxError(`Expected ',' in dictionary at ${this.i}`);
+      this.i++;
+      this.skipOWS();
+      if (this.eof()) throw new SyntaxError("Trailing ',' in dictionary (forbidden by RFC 8941)");
+    }
+    return { kind: "dictionary", entries };
+  };
+
+  function serializeBare(b) {
+    if (b.type === "boolean") return b.value ? "?1" : "?0";
+    if (b.type === "integer") return String(b.value);
+    if (b.type === "decimal") {
+      const s = b.value.toFixed(3).replace(/0+$/, "");
+      return s.endsWith(".") ? s + "0" : s;
+    }
+    if (b.type === "string") return '"' + b.value.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    if (b.type === "token") return b.value;
+    if (b.type === "bytes") return ":" + b.value + ":";
+    return "";
+  }
+  function serializeParams(params) {
+    return params.map(p => (p.value.type === "boolean" && p.value.value === true)
+      ? `;${p.key}` : `;${p.key}=${serializeBare(p.value)}`).join("");
+  }
+  function serializeMember(m) {
+    if (m.kind === "inner_list") {
+      return "(" + m.items.map(serializeMember).join(" ") + ")" + serializeParams(m.params);
+    }
+    return serializeBare(m.item) + serializeParams(m.params);
+  }
+  function serializeSFV(ast) {
+    if (ast.kind === "item") return serializeMember(ast);
+    if (ast.kind === "list") return ast.members.map(serializeMember).join(", ");
+    if (ast.kind === "dictionary") {
+      return ast.entries.map(e => {
+        if (e.value.kind === "item" && e.value.item.type === "boolean" && e.value.item.value === true) {
+          return e.key + serializeParams(e.value.params);
+        }
+        return `${e.key}=${serializeMember(e.value)}`;
+      }).join(", ");
+    }
+    return "";
+  }
+
+  function auditSFV(input, fieldType) {
+    const parser = new SFVParser(input);
+    const findings = [];
+    let ast = null;
+    let canonical = "";
+    try {
+      if (fieldType === "dictionary") ast = parser.parseDictionary();
+      else if (fieldType === "list") ast = parser.parseList();
+      else {
+        parser.skipSP();
+        ast = parser.parseItem();
+        parser.skipSP();
+        if (!parser.eof()) throw new SyntaxError(`Trailing input at offset ${parser.i}`);
+      }
+      canonical = serializeSFV(ast);
+      findings.push(...parser.warnings);
+
+      // Security-semantic lints on valid AST
+      if (ast.kind === "dictionary") {
+        const sensitiveFeatures = new Set(["camera", "microphone", "geolocation", "payment", "usb", "fullscreen", "midi", "bluetooth", "hid", "serial"]);
+        for (const e of ast.entries) {
+          if (sensitiveFeatures.has(e.key)) {
+            if (e.value.kind === "item" && e.value.item.type === "token" && e.value.item.value === "*") {
+              findings.push({
+                rule_id: "SFV-PERM-WILDCARD", severity: "HIGH",
+                message: `Sensitive feature '${e.key}=*' grants access to all third-party origins.`,
+              });
+            }
+            if (e.value.kind === "inner_list" && e.value.items.some(it => it.item.type === "token" && it.item.value === "*")) {
+              findings.push({
+                rule_id: "SFV-PERM-WILDCARD", severity: "HIGH",
+                message: `Sensitive feature '${e.key}' inner list contains wildcard '*'.`,
+              });
+            }
+          }
+          if (e.value.kind === "inner_list") {
+            for (const it of e.value.items) {
+              if (it.item.type === "string" && /^http:\/\//i.test(it.item.value)) {
+                findings.push({
+                  rule_id: "SFV-HTTP-ORIGIN", severity: "MEDIUM",
+                  message: `Allowlist entry '${e.key}' includes insecure plaintext HTTP origin '${it.item.value}'.`,
+                });
+              }
+            }
+          }
+        }
+      }
+      return { ok: true, ast, canonical, findings };
+    } catch (err) {
+      findings.push({
+        rule_id: "SFV-SYNTAX-ERROR", severity: "CRITICAL",
+        message: `RFC 8941 parse failure (browsers/proxies will silently ignore this header): ${err.message}`,
+      });
+      return { ok: false, ast: null, canonical: "", findings };
+    }
+  }
+
+  const PRESETS = {
+    perm_insecure: {
+      type: "dictionary",
+      value: 'geolocation=(self "http://legacy.example.com"), camera=*, camera=*, microphone=(self)',
+    },
+    perm_hardened: {
+      type: "dictionary",
+      value: 'camera=(), microphone=(), geolocation=(self "https://maps.example.org"), payment=()',
+    },
+    sig_input: {
+      type: "dictionary",
+      value: 'sig1=("@method" "@target-uri" "content-digest");created=1704067200;keyid="rsa-key-1";alg="rsa-pss-sha512"',
+    },
+    cache_status: {
+      type: "list",
+      value: 'OriginCache; hit; ttl=3600, EdgeCDN; fwd=uri-miss; stored',
+    },
+    bad_b64: {
+      type: "dictionary",
+      value: 'digest=:not_valid_b64!, count=10000000000000000',
+    },
+  };
+
+  if (typeof window !== "undefined") {
+    window.SFVDebugger = { auditSFV, serializeSFV, PRESETS };
+    if (typeof document !== "undefined" && document.getElementById("runBtn")) {
+      const typeEl = document.getElementById("fieldType");
+      const presetEl = document.getElementById("presetSelect");
+      const inputEl = document.getElementById("headerInput");
+      const statusEl = document.getElementById("statusBadge");
+      const findingsEl = document.getElementById("findingsList");
+      const canonicalEl = document.getElementById("canonicalOut");
+      const astEl = document.getElementById("astOut");
+
+      function render() {
+        const res = auditSFV(inputEl.value, typeEl.value);
+        statusEl.innerHTML = res.ok
+          ? (res.findings.length === 0
+              ? '<span class="badge OK">VALID RFC 8941 — 0 Security Issues</span>'
+              : `<span class="badge MEDIUM">VALID RFC 8941 — ${res.findings.length} Security Warning(s)</span>`)
+          : '<span class="badge CRITICAL">INVALID RFC 8941 — Header Rejected</span>';
+        findingsEl.innerHTML = res.findings.length === 0
+          ? "<li>No syntax or security issues detected.</li>"
+          : res.findings.map(f => `<li><span class="badge ${f.severity}">${f.severity}</span> <strong class="mono">${f.rule_id}</strong>: ${f.message}</li>`).join("");
+        canonicalEl.textContent = res.canonical || "(unavailable due to parse error)";
+        astEl.textContent = res.ast ? JSON.stringify(res.ast, null, 2) : "(no AST)";
+      }
+
+      function applyPreset() {
+        const p = PRESETS[presetEl.value];
+        if (!p) return;
+        typeEl.value = p.type;
+        inputEl.value = p.value;
+        render();
+      }
+      presetEl.addEventListener("change", applyPreset);
+      document.getElementById("runBtn").addEventListener("click", render);
+      applyPreset();
+    }
+  }
+})();
+</script>
+</body>
+</html>

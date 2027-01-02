@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Hadley (1982) 大气环流混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #34d399; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  .met { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+  button { background: #059669; color: #fff; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Hadley (1982) 大气环流混沌系统相空间实验室</h1>
+<div class="sub">dx = −y² − z² − ax + aF, dy = xy − bxz − y + G, dz = bxy + xz − z（经典参数 a=0.25, b=4, G=1, F∈[7.5,8.5]；配套 Python 验证器计算 Benettin λ₁）</div>
+<div class="wrap">
+  <canvas id="cv" width="620" height="480"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setF(7.5)">F = 7.5</button>
+      <button onclick="setF(8.0)">F = 8.0 (经典)</button>
+      <button onclick="setF(8.5)">F = 8.5</button>
+    </div>
+    <label>太阳热强迫 F: <span id="vf">8.00</span></label>
+    <input id="sf" type="range" min="7.0" max="9.0" step="0.25" value="8.0">
+    <div class="met" id="met"></div>
+  </div>
+</div>
+<script>
+function rk4(s, dt, a, b, F, G) {
+  const f = ([x, y, z]) => [-y*y - z*z - a*x + a*F, x*y - b*x*z - y + G, b*x*y + x*z - z];
+  const k1 = f(s);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]]);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]]);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]]);
+  return [0,1,2].map(i => s[i] + (dt/6)*(k1[i] + 2*k2[i] + 2*k3[i] + k4[i]));
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sf = document.getElementById("sf"), vf = document.getElementById("vf"), met = document.getElementById("met");
+function setF(v) { sf.value = v; draw(); }
+function draw() {
+  const F = parseFloat(sf.value), a = 0.25, b = 4.0, G = 1.0, dt = 0.01;
+  vf.textContent = F.toFixed(2);
+  let s = [0.1, 0, 0], maxR = 0;
+  for (let i = 0; i < 1500; i++) s = rk4(s, dt, a, b, F, G);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.1; ctx.beginPath();
+  for (let i = 0; i < 6500; i++) {
+    s = rk4(s, dt, a, b, F, G);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const px = cv.width * 0.42 + s[0] * 115, py = cv.height * 0.52 - s[1] * 115;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  met.textContent = `a = 0.25, b = 4, G = 1, F = ${F.toFixed(2)}
+投影平面: (x, y)
+RK4 步长 dt = 0.01
+有界吸引子半径 maxR = ${maxR.toFixed(3)}`;
+}
+sf.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

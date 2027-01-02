@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trisectrix of Catalan 卡塔兰三等分角线交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trisectrix of Catalan 卡塔兰三等分角线交互工作室</h1>
+<div class="sub">极坐标 r(θ) = a·sec³(θ/3)（绘图区间 θ ∈ [−210°, 210°]）⇔ 参数 x(t)=a(1−3t²), y(t)=at(3−t²)（t=tan(θ/3)）⇔ 隐式三次 27a·y² = (a−x)(8a+x)²</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 45)">经典 a=1.0, θ=45°</button>
+      <button onclick="setPreset(1.4, 90)">放大 a=1.4, θ=90°</button>
+      <button onclick="setPreset(0.75, 135)">紧凑 a=0.75, θ=135°</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.8" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">45</span></label>
+      <input id="st" type="range" min="-165" max="165" step="1" value="45">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Polar: r(theta) = a / cos^3(theta/3), theta in (-3*pi/2, 3*pi/2)
+// Parametric (t = tan(theta/3)): x = a(1 - 3t^2), y = a*t*(3 - t^2)
+// Implicit cubic: F(x,y;a) = 27*a*y^2 - (a - x)*(8*a + x)^2 = 0
+// Note: Wait! Check x = a(1-3t^2), y = a*t*(3-t^2):
+//   a - x = 3a t^2; 8a + x = a(9 - 3t^2) = 3a(3 - t^2)
+//   (a - x)(8a + x)^2 = 3a t^2 * 9a^2 (3 - t^2)^2 = 27 a^3 t^2 (3 - t^2)^2 = 27 a y^2! Exact!
+function catalanPoint(theta, a) {
+  const c = Math.cos(theta / 3);
+  const r = a / (c * c * c);
+  return { r, x: r * Math.cos(theta), y: r * Math.sin(theta) };
+}
+
+function implicitF(x, y, a) {
+  return 27 * a * y * y - (a - x) * (8 * a + x) * (8 * a + x);
+}
+
+// Analytical curvature via parametric t = tan(theta/3):
+// dx/dt = -6at, dy/dt = 3a(1 - t^2), d2x/dt2 = -6a, d2y/dt2 = -6at
+// |x'y'' - y'x''| = 18 a^2 (1 + t^2), (x'^2 + y'^2)^(3/2) = 27 a^3 (1 + t^2)^3
+// => kappa(t) = 2 / (3 a (1 + t^2)^2) = (2 / (3a)) * cos^4(theta/3)!
+function exactCurvature(theta, a) {
+  const c = Math.cos(theta / 3);
+  return (2 / (3 * a)) * Math.pow(c, 4);
+}
+
+function fdCurvature(theta, a) {
+  const h = 1e-5;
+  const p0 = catalanPoint(theta, a), pp = catalanPoint(theta + h, a), pm = catalanPoint(theta - h, a);
+  const dx = (pp.x - pm.x) / (2 * h), dy = (pp.y - pm.y) / (2 * h);
+  const ddx = (pp.x - 2 * p0.x + pm.x) / (h * h), ddy = (pp.y - 2 * p0.y + pm.y) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+
+// Exact enclosed loop area (t in [-sqrt(3), sqrt(3)]):
+// A = 2 * integral_0^{sqrt(3)} y * (-dx/dt) dt = 2 * 6a^2 * integral_0^{sqrt(3)} t^2(3 - t^2) dt = 24*sqrt(3)/5 * a^2
+function exactLoopArea(a) {
+  return (24 * Math.sqrt(3) / 5) * a * a;
+}
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const sa = document.getElementById('sa'), st = document.getElementById('st');
+const va = document.getElementById('va'), vt = document.getElementById('vt'), met = document.getElementById('met');
+
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value);
+  const deg = parseFloat(st.value), th = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const maxX = Math.max(2 * a, 1.5), minX = Math.min(-21.5 * a, -8.5 * a);
+  const maxY = Math.max(12.5 * a, 6.0);
+  const scale = Math.min((W - 48) / (maxX - minX), (H - 40) / (2 * maxY));
+  const cx = W - 28 - maxX * scale, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let g = -16; g <= 8; g += 2) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = '#475569';
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Plot curve for theta in [-210 deg, 210 deg]
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  let first = true;
+  for (let d = -210; d <= 210; d += 0.5) {
+    const pt = catalanPoint(d * Math.PI / 180, a);
+    const [px, py] = toPx(pt.x, pt.y);
+    if (first) { ctx.moveTo(px, py); first = false; } else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Mark double point (-8a, 0) and vertex (a, 0)
+  ctx.fillStyle = '#fbbf24';
+  for (const [sx, sy] of [[-8 * a, 0], [a, 0]]) {
+    const [px, py] = toPx(sx, sy);
+    ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Probe point + trisected angle ray
+  const pt = catalanPoint(th, a);
+  const [ppx, ppy] = toPx(pt.x, pt.y);
+  ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ppx, ppy); ctx.stroke();
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const res = Math.abs(implicitF(pt.x, pt.y, a));
+  const kEx = exactCurvature(th, a), kFd = fdCurvature(th, a);
+  met.textContent =
+    `尺度 a = ${a.toFixed(2)}, 极角 θ = ${deg}° (θ/3 = ${(deg / 3).toFixed(1)}°)
+` +
+    `极径 r = ${pt.r.toFixed(4)} | (x, y) = (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)})
+` +
+    `隐式残差 |F(x,y)| = ${res.toExponential(2)}
+` +
+    `解析曲率 κ = ${kEx.toFixed(5)} (FD偏差 ${Math.abs(kEx - kFd).toExponential(2)})
+` +
+    `闭合环解析面积 = ${exactLoopArea(a).toFixed(4)} (24√3/5·a²)`;
+}
+
+sa.addEventListener('input', draw);
+st.addEventListener('input', draw);
+draw();
+</script>
+</body>
+</html>

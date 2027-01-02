@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1680 / 1680，探索 420，真实需求 526）
+## 作品总览（已完成 1696 / 1696，探索 424，真实需求 531）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1675,6 +1675,22 @@
 | P14 | `Wien-Bridge 混沌非线性电路振荡器相空间与李雅普诺夫指数实验室` | E (动力系统混沌与物理仿真) | 常规 | V3 | 已完成 | 1 | `wien-bridge-oscillator-chaos-lab--gem105c2--p14/` |
 | P15 | `Lanczos 三对角化 vs 幂迭代 / 块子空间迭代（k=4）12 种子主特征值收敛探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `power-iter-vs-subspace-iter-lanczos-eig-lab--gem105c2--p15/` |
 | P16 | `Binary Buddy Allocator 2 次幂内存池分裂与 XOR 伙伴合并引擎` | F (系统算法与核心数据结构引擎) | 常规 | V3 | 已完成 | 1 | `buddy-alloc-memory-pool-engine--gem105c2--p16/` |
+| P01 | `Catalan 三等分角线（Trisectrix of Catalan）三次代数曲线工作室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `trisectrix-of-catalan-cubic-studio--gem106d3--p01/` |
+| P02 | `渐开线齿轮齿廓（Involute Gear Tooth Profile）与啮合线工作室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `gear-involute-tooth-profile-studio--gem106d3--p02/` |
+| P03 | `Heyabon 4×4 房间涂黑逻辑谜题与唯一解验证实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `heyabon-4x4-room-shading-puzzle-lab--gem106d3--p03/` |
+| P04 | `Signpost 4×4 有向哈密顿路径谜题与唯一解验证实验室` | B (经典逻辑谜题与唯一解验证实验室) | 常规 | V3 | 已完成 | 1 | `signpost-4x4-directed-path-puzzle-lab--gem106d3--p04/` |
+| P05 | `PowerDNS Authoritative Server（pdns.conf）安全基线审计器` | C (真实安全需求配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `powerdns-conf-auth-sec-auditor--gem106d3--p05/` |
+| P06 | `Wazuh SIEM（ossec.conf）XML 安全配置审计器` | C (真实安全需求配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `wazuh-ossec-conf-siem-sec-auditor--gem106d3--p06/` |
+| P07 | `Matrix Dendrite（dendrite.yaml）联邦通信安全配置审计器` | C (真实安全需求配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `dendrite-yaml-matrix-sec-auditor--gem106d3--p07/` |
+| P08 | `RFC 8941 结构化 HTTP 头（Structured Field Values）解析与安全调试器` | C (真实安全需求配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `rfc8941-sfv-http-header-sec-debugger--gem106d3--p08/` |
+| P09 | `Chen-Ueta (1999) 双涡卷混沌吸引子与最大李雅普诺夫指数实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `chen-ueta-1999-chaos-lab--gem106d3--p09/` |
+| P10 | `MicroBin（.env）自托管代码剪贴板安全配置审计器` | C (真实安全需求配置审计与协议调试工具) | 需求 | V3 | 已完成 | 1 | `microbin-env-pastebin-sec-auditor--gem106d3--p10/` |
+| P11 | `Eytzinger (BFS) 内存布局 vs 有序二分 / 无分支二分 / 16 路 B-Tree 缓存缺失与延迟 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `eytzinger-layout-vs-sorted-binary-btree-search-lab--gem106d3--p11/` |
+| P12 | `Blocked Bloom vs Standard Bloom / Cuckoo-4 / Static XOR 过滤器缓存局部性与误判率 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `blocked-bloom-vs-standard-bloom-xor-cuckoo-filter-lab--gem106d3--p12/` |
+| P13 | `Simple-16 vs Varint (LEB128) / Elias-Delta / Fixed-32 无损整数压缩 12 种子探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `simple16-vs-varint-elias-delta-fixed32-intcomp-lab--gem106d3--p13/` |
+| P14 | `Hadley (1982) 大气环流混沌吸引子与最大李雅普诺夫指数实验室` | A (交互式数学几何与动力学实验室) | 常规 | V3 | 已完成 | 1 | `hadley-1982-atmospheric-chaos-lab--gem106d3--p14/` |
+| P15 | `异步标签传播（LPA）vs 贪心模块度 / 递归谱二分社区发现 12 种子相变坍塌探索实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `label-prop-vs-greedy-modularity-spectral-comm-lab--gem106d3--p15/` |
+| P16 | `Duval (1983) 线性时间 O(n) Lyndon 分解与最小循环表示引擎` | E (经典算法与数据结构引擎) | 常规 | V3 | 已完成 | 1 | `duval-lyndon-factorization-string-engine--gem106d3--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

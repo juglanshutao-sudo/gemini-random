@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Signpost 4×4 有向路标汉密尔顿路径谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 20px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #a78bfa; }
+  .sub { color: #94a3b8; font-size: 0.86rem; margin-bottom: 14px; text-align: center; max-width: 560px; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button.sec { background: #334155; }
+  .grid { display: grid; grid-template-columns: repeat(4, 76px); grid-template-rows: repeat(4, 76px); gap: 4px; background: #1e293b; padding: 6px; border-radius: 10px; }
+  .cell { background: #020617; border: 1px solid #475569; border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
+  .cell.done { background: #312e81; border-color: #a78bfa; }
+  .num { font-weight: 700; font-size: 1.15rem; color: #fbbf24; }
+  .arr { font-size: 1.05rem; color: #94a3b8; }
+  .status { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.88rem; padding: 8px 14px; border-radius: 8px; background: #1e293b; }
+</style>
+</head>
+<body>
+<h1>Signpost 4×4 有向路标汉密尔顿路径谜题实验室</h1>
+<div class="sub">从起点 1 出发，依次点击当前格箭头指向射线上的未访问格，连成 1→2→…→16 汉密尔顿路径直达终点 ★（所有关卡经全空间回溯验证严格唯一解）。</div>
+<div class="row">
+  <button onclick="loadPuzzle('SP-1')">关卡 SP-1</button>
+  <button onclick="loadPuzzle('SP-2')">关卡 SP-2</button>
+  <button class="sec" onclick="resetPath()">重置</button>
+  <button class="sec" onclick="showSolution()">显示唯一解</button>
+</div>
+<div id="grid" class="grid"></div>
+<div id="status" class="status"></div>
+<script>
+const GLYPH = { N:"↑", NE:"↗", E:"→", SE:"↘", S:"↓", SW:"↙", W:"←", NW:"↖", END:"★" };
+const DIRS = { N:[-1,0], NE:[-1,1], E:[0,1], SE:[1,1], S:[1,0], SW:[1,-1], W:[0,-1], NW:[-1,-1], END:[0,0] };
+const PUZZLES = {
+  "SP-1": {
+    arrows: ["S","SW","END","W","E","NW","SE","W","E","SE","SE","NW","NE","NW","W","N"],
+    givens: { 1: 7, 16: 2 },
+    sol: [7,6,11,1,4,5,0,12,9,14,13,8,10,15,3,2]
+  },
+  "SP-2": {
+    arrows: ["S","SE","S","S","NE","NW","E","N","NE","NW","NW","NW","NE","END","N","W"],
+    givens: { 1: 8, 16: 13 },
+    sol: [8,2,14,10,5,0,12,9,4,1,11,6,7,3,15,13]
+  }
+};
+let curId = "SP-1", path = [];
+
+function canStep(fromIdx, toIdx, arrows) {
+  const dn = arrows[fromIdx];
+  if (dn === "END") return false;
+  const [dr, dc] = DIRS[dn];
+  let r = Math.floor(fromIdx / 4) + dr, c = (fromIdx % 4) + dc;
+  while (r >= 0 && r < 4 && c >= 0 && c < 4) {
+    if (r * 4 + c === toIdx) return true;
+    r += dr; c += dc;
+  }
+  return false;
+}
+
+function verifyPath(p, pz) {
+  if (p.length !== 16) return `当前已连接 ${p.length}/16 格`;
+  if (new Set(p).size !== 16) return "存在重复访问格";
+  if (p[0] !== pz.givens[1] || p[15] !== pz.givens[16]) return "起终点与题目不符";
+  for (let i = 0; i < 15; i++) if (!canStep(p[i], p[i + 1], pz.arrows)) return `第 ${i + 1}→${i + 2} 步未沿箭头方向`;
+  return "OK";
+}
+
+function loadPuzzle(id) { curId = id; path = [PUZZLES[id].givens[1]]; render(); }
+function resetPath() { path = [PUZZLES[curId].givens[1]]; render(); }
+function showSolution() { path = PUZZLES[curId].sol.slice(); render(); }
+
+function clickCell(idx) {
+  const pz = PUZZLES[curId];
+  const pos = path.indexOf(idx);
+  if (pos >= 0 && pos < path.length - 1) { path = path.slice(0, pos + 1); render(); return; }
+  if (pos === path.length - 1 && path.length > 1) { path.pop(); render(); return; }
+  if (pos === -1 && canStep(path[path.length - 1], idx, pz.arrows)) {
+    if (idx === pz.givens[16] && path.length !== 15) return;
+    path.push(idx);
+    render();
+  }
+}
+
+function render() {
+  const pz = PUZZLES[curId], g = document.getElementById("grid");
+  g.innerHTML = "";
+  for (let i = 0; i < 16; i++) {
+    const d = document.createElement("div");
+    const step = path.indexOf(i) + 1;
+    d.className = "cell" + (step > 0 ? " done" : "");
+    const label = step > 0 ? String(step) : (i === pz.givens[16] ? "16" : "");
+    d.innerHTML = `<div class="num">${label}</div><div class="arr">${GLYPH[pz.arrows[i]]}</div>`;
+    d.onclick = () => clickCell(i);
+    g.appendChild(d);
+  }
+  const msg = verifyPath(path, pz);
+  document.getElementById("status").textContent = msg === "OK" ? `✓ ${curId} 完成 1→16 唯一解路径！` : `进行中：${msg}`;
+}
+loadPuzzle("SP-1");
+</script>
+</body>
+</html>
