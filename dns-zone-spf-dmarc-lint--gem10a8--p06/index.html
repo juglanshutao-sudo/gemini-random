@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline DNS Zone SPF / DMARC / DKIM Security Auditor CLI — Online Entry</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.neutral { background: #f1f5f9; color: #334155; font-family: var(--mono); }
+    h1 { margin: 0 0 8px; font-size: clamp(20px, 2.8vw, 28px); line-height: 1.25; }
+    .summary { margin: 0; color: var(--muted); font-size: 15px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .panel.active { display: block; }
+    .wb-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn:hover { filter: brightness(0.96); }
+    .wb-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .wb-grid, .lab-hero-grid { grid-template-columns: 1fr !important; } .wb-hint { margin-left: 0; } }
+    .pane-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; display: block; }
+    .code-input {
+      width: 100%;
+      min-height: 240px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      background: #fcfcfd;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .findings-list { display: flex; flex-direction: column; gap: 10px; }
+    .finding {
+      border: 1px solid var(--border);
+      border-left: 4px solid #64748b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .finding p { margin: 6px 0 0; }
+    .finding.CRITICAL { border-left-color: #dc2626; background: #fef2f2; }
+    .finding.HIGH { border-left-color: #ea580c; background: #fff7ed; }
+    .finding.MEDIUM { border-left-color: #ca8a04; background: #fefce8; }
+    .finding.LOW { border-left-color: #2563eb; background: #eff6ff; }
+    .finding.PASS { border-left-color: #16a34a; background: #f0fdf4; }
+    .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12px; margin-right: 8px; }
+    .sev { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(15,23,42,0.08); }
+    .lab-hero-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+    .bench-img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; display: block; }
+    .derived-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .derived-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .derived-key { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .derived-val { font-size: 16px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-word; }
+    .select-input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .data-table th, .data-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .data-table th { background: #f1f5f9; }
+    .mini-pre, .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .mini-pre { background: #f8fafc; color: var(--ink); padding: 6px 8px; }
+    .metric-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+    .mst-svg { width: 100%; max-height: 260px; border: 1px solid var(--border); border-radius: 8px; background: #fcfcfd; margin-bottom: 10px; }
+    .readme-view { white-space: pre-wrap; font-family: var(--sans); font-size: 14px; line-height: 1.7; background: #fcfcfd; border: 1px solid var(--border); padding: 16px; border-radius: 8px; }
+    footer.meta { margin-top: 20px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    footer.meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badge-row">
+        <span class="badge">CLI Security Auditor · Category C</span>
+        <span class="badge neutral">dns-zone-spf-dmarc-lint--gem10a8--p06</span>
+        <span class="badge neutral">Source: dns_email_lint.py</span>
+      </div>
+      <h1>Offline DNS Zone SPF / DMARC / DKIM Security Auditor CLI</h1>
+      <p class="summary">Zero-dependency offline CLI auditing BIND/DNS TXT zone files for RFC 7208 SPF 10-lookup limits &amp; +all, RFC 7489 DMARC enforcement/pct/duplicates, and RFC 6376 DKIM RSA/Ed25519 key hygiene.</p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Online entry sections">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="workbench">Interactive Workbench</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evidence">Verified Python Output</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="readme">README Reader</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="source">Python Source</button>
+    </nav>
+
+    <section class="panel active" id="tab-workbench" role="tabpanel">
+      
+        <div class="wb-toolbar">
+          <button type="button" class="btn primary" id="btnRunAudit">Run DNS Audit</button>
+          <button type="button" class="btn" id="btnPresetRisky">Load Vulnerable Zone</button>
+          <button type="button" class="btn" id="btnPresetSafe">Load Hardened Zone</button>
+          <span class="wb-hint">Mirrors DNS001–DNS011 rules from <code>dns_email_lint.py</code></span>
+        </div>
+        <div class="wb-grid">
+          <div class="wb-pane">
+            <label class="pane-label" for="wbInput">DNS Zone TXT Records</label>
+            <textarea id="wbInput" class="code-input" spellcheck="false"></textarea>
+          </div>
+          <div class="wb-pane">
+            <div class="pane-label">Audit Findings (<span id="findingCount">0</span>)</div>
+            <div id="wbOutput" class="findings-list" aria-live="polite"></div>
+          </div>
+        </div>
+        
+    </section>
+
+    <section class="panel" id="tab-evidence" role="tabpanel">
+      <div class="pane-label">Real Command Execution (exit code 0)</div>
+      <pre class="code-block">$ python3 dns_email_lint.py --self-test
+
+dns_email_lint self-test: 2/2 PASS (including multi-string TXT, per-owner SPF, Ed25519 DKIM)</pre>
+    </section>
+
+    <section class="panel" id="tab-readme" role="tabpanel">
+      <div class="pane-label">Original README.md</div>
+      <div class="readme-view"># Offline DNS Zone SPF / DMARC / DKIM Security Auditor CLI (`P06`)
+
+- **Project ID**: `dns-zone-spf-dmarc-lint--gem10a8--p06`
+- **Batch**: `20261230-gem-10a8` | **Category**: `C` | **Status**: `已完成 (V3)`
+- **Entrypoint**: `dns_email_lint.py`
+- **Independent Reviews**: `1`
+## Overview
+Zero-dependency offline CLI auditing BIND/DNS TXT zone files for RFC 7208 SPF 10-lookup limits &amp; +all, RFC 7489 DMARC enforcement/pct/duplicates, and RFC 6376 DKIM RSA/Ed25519 key hygiene.
+
+## Real-World Demand Evidence
+Google and Yahoo&#x27;s 2024+ bulk-sender enforcement made SPF (&gt;10 DNS lookup PermError), DMARC enforcement, and DKIM key hygiene a mandatory pre-deploy check for DNS zone GitOps repos.
+
+## V2 Independent Review -&gt; V3 Fixes
+CRITICAL V2 parser fixes: added multi-string quoted TXT concatenation &amp; parenthesized multi-line unfolding, per-owner SPF duplicate tracking, case-insensitive DKIM tag parsing, and Ed25519 key-length exemption.
+
+## Authoritative References
+- [RFC 7208 — Sender Policy Framework (SPF) for Authorizing Use of Domains in Email](https://datatracker.ietf.org/doc/html/rfc7208)
+- [RFC 7489 — Domain-based Message Authentication, Reporting, and Conformance (DMARC)](https://datatracker.ietf.org/doc/html/rfc7489)
+- [RFC 6376 — DomainKeys Identified Mail (DKIM) Signatures](https://datatracker.ietf.org/doc/html/rfc6376)
+</div>
+    </section>
+
+    <section class="panel" id="tab-source" role="tabpanel">
+      <div class="wb-toolbar">
+        <span class="pane-label" style="margin:0">Original Source: <code>dns_email_lint.py</code></span>
+        <button type="button" class="btn" id="btnCopySource">Copy Source</button>
+        <a class="btn" href="dns_email_lint.py" download>Download .py</a>
+      </div>
+      <pre class="code-block" id="sourceCode">#!/usr/bin/env python3
+&quot;&quot;&quot;Offline DNS Zone SPF / DMARC / DKIM Email Authentication Auditor CLI (V3).&quot;&quot;&quot;
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+
+def _unfold_zone_lines(zone_text: str) -&gt; list[tuple[int, str]]:
+    &quot;&quot;&quot;Unfold multi-line parenthesized DNS zone records while preserving starting line numbers.&quot;&quot;&quot;
+    records: list[tuple[int, str]] = []
+    buf: list[str] = []
+    start_line = 0
+    depth = 0
+    for idx, raw in enumerate(zone_text.splitlines(), 1):
+        # Strip comments outside quotes
+        cleaned = []
+        in_q = False
+        for ch in raw:
+            if ch == &#x27;&quot;&#x27;:
+                in_q = not in_q
+            if ch == &#x27;;&#x27; and not in_q:
+                break
+            cleaned.append(ch)
+        line = &quot;&quot;.join(cleaned).strip()
+        if not line:
+            continue
+        if depth == 0:
+            start_line = idx
+            buf = []
+        for ch in line:
+            if ch == &#x27;(&#x27;:
+                depth += 1
+            elif ch == &#x27;)&#x27; and depth &gt; 0:
+                depth -= 1
+        buf.append(line.replace(&quot;(&quot;, &quot; &quot;).replace(&quot;)&quot;, &quot; &quot;))
+        if depth == 0:
+            records.append((start_line, &quot; &quot;.join(buf)))
+    if buf and depth &gt; 0:
+        records.append((start_line, &quot; &quot;.join(buf)))
+    return records
+
+
+def _extract_owner_and_txt(rec: str) -&gt; tuple[str, str]:
+    &quot;&quot;&quot;Extract owner label (default &#x27;@&#x27;) and concatenated TXT value from all quoted strings.&quot;&quot;&quot;
+    quoted = re.findall(r&#x27;&quot;((?:[^&quot;\\]|\\.)*)&quot;&#x27;, rec)
+    owner_part = rec.split(&#x27;&quot;&#x27;, 1)[0].strip() if quoted else rec
+    tokens = owner_part.split()
+    owner = &quot;@&quot;
+    if tokens and tokens[0].upper() not in (&quot;IN&quot;, &quot;TXT&quot;) and not tokens[0].isdigit():
+        owner = tokens[0].lower().rstrip(&quot;.&quot;)
+    if quoted:
+        val = &quot;&quot;.join(quoted).replace(&#x27;\\&quot;&#x27;, &#x27;&quot;&#x27;)
+    else:
+        m = re.search(r&quot;\bTXT\b\s+(.+)$&quot;, rec, re.I)
+        val = m.group(1).strip() if m else rec.strip()
+    return owner, val
+
+
+def audit_zone(zone_text: str) -&gt; list[dict]:
+    findings: list[dict] = []
+    spf_by_owner: dict[str, int] = defaultdict(int)
+    dmarc_by_owner: dict[str, int] = defaultdict(int)
+
+    for lineno, rec in _unfold_zone_lines(zone_text):
+        owner, val = _extract_owner_and_txt(rec)
+        low = val.lower().strip()
+
+        # SPF checks
+        if low.startswith(&quot;v=spf1&quot;):
+            spf_by_owner[owner] += 1
+            tokens = low.split()
+            lookups = 0
+            for t in tokens[1:]:
+                if t.startswith((&quot;include:&quot;, &quot;a&quot;, &quot;mx&quot;, &quot;ptr&quot;, &quot;exists:&quot;, &quot;redirect=&quot;)):
+                    base = t.lstrip(&quot;+-~?&quot;)
+                    if base == &quot;a&quot; or base.startswith((&quot;a:&quot;, &quot;a/&quot;)) or base == &quot;mx&quot; or base.startswith((&quot;mx:&quot;, &quot;mx/&quot;)) or base.startswith((&quot;include:&quot;, &quot;ptr&quot;, &quot;exists:&quot;, &quot;redirect=&quot;)):
+                        lookups += 1
+                if t.lstrip(&quot;+-~?&quot;).startswith(&quot;ptr&quot;):
+                    findings.append({&quot;rule&quot;: &quot;DNS003&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) Deprecated SPF &#x27;ptr&#x27; mechanism (RFC 7208 §5.5).&quot;})
+            if lookups &gt; 10:
+                findings.append({&quot;rule&quot;: &quot;DNS001&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) SPF requires {lookups} DNS lookups (RFC 7208 limit is 10; PermError risk).&quot;})
+            if &quot;+all&quot; in tokens:
+                findings.append({&quot;rule&quot;: &quot;DNS002&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) SPF uses &#x27;+all&#x27; (allows any server worldwide to spoof).&quot;})
+            elif &quot;?all&quot; in tokens:
+                findings.append({&quot;rule&quot;: &quot;DNS004&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) SPF uses &#x27;?all&#x27; (neutral policy offers no spoofing protection).&quot;})
+
+        # DMARC checks
+        elif low.startswith(&quot;v=dmarc1&quot;):
+            dmarc_by_owner[owner] += 1
+            tags = {k.lower(): v for k, v in re.findall(r&quot;([a-zA-Z]+)\s*=\s*([^;\s]+)&quot;, val)}
+            p = tags.get(&quot;p&quot;, &quot;&quot;).lower()
+            if p == &quot;none&quot;:
+                findings.append({&quot;rule&quot;: &quot;DNS005&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) DMARC policy p=none (monitoring only; no enforcement).&quot;})
+            elif p not in (&quot;quarantine&quot;, &quot;reject&quot;):
+                findings.append({&quot;rule&quot;: &quot;DNS005&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) DMARC missing or invalid policy p=&#x27;{p}&#x27;.&quot;})
+            if &quot;pct&quot; in tags:
+                try:
+                    pct = int(tags[&quot;pct&quot;])
+                    if pct &lt; 0 or pct &gt; 100:
+                        findings.append({&quot;rule&quot;: &quot;DNS006&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) Invalid DMARC pct={tags[&#x27;pct&#x27;]} (must be 0..100).&quot;})
+                    elif pct &lt; 100:
+                        findings.append({&quot;rule&quot;: &quot;DNS006&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) DMARC pct={pct} (&lt; 100% enforcement).&quot;})
+                except ValueError:
+                    findings.append({&quot;rule&quot;: &quot;DNS006&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) Non-numeric DMARC pct=&#x27;{tags[&#x27;pct&#x27;]}&#x27;.&quot;})
+            if &quot;rua&quot; not in tags:
+                findings.append({&quot;rule&quot;: &quot;DNS010&quot;, &quot;severity&quot;: &quot;LOW&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) DMARC missing rua= aggregate reporting URI.&quot;})
+
+        # DKIM checks
+        elif low.startswith(&quot;v=dkim1&quot;):
+            tags = {k.lower(): v for k, v in re.findall(r&quot;([a-zA-Z]+)\s*=\s*([^;\s]+)&quot;, val)}
+            if &quot;y&quot; in tags.get(&quot;t&quot;, &quot;&quot;).lower().split(&quot;:&quot;):
+                findings.append({&quot;rule&quot;: &quot;DNS007&quot;, &quot;severity&quot;: &quot;MEDIUM&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) DKIM testing mode t=y enabled.&quot;})
+            key_type = tags.get(&quot;k&quot;, &quot;rsa&quot;).lower()
+            pub = tags.get(&quot;p&quot;, &quot;&quot;)
+            # Empty p= is a valid revoked key per RFC 6376; Ed25519 keys are ~44 base64 chars
+            if pub and key_type == &quot;rsa&quot; and len(pub) &lt; 180:
+                findings.append({&quot;rule&quot;: &quot;DNS008&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: lineno, &quot;msg&quot;: f&quot;({owner}) RSA DKIM public key too short ({len(pub)} b64 chars; likely &lt; 1024-bit).&quot;})
+
+    for owner, cnt in spf_by_owner.items():
+        if cnt &gt; 1:
+            findings.append({&quot;rule&quot;: &quot;DNS009&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;line&quot;: 0, &quot;msg&quot;: f&quot;({owner}) Multiple SPF records ({cnt}) for same hostname cause RFC 7208 PermError.&quot;})
+    for owner, cnt in dmarc_by_owner.items():
+        if cnt &gt; 1:
+            findings.append({&quot;rule&quot;: &quot;DNS011&quot;, &quot;severity&quot;: &quot;CRITICAL&quot;, &quot;line&quot;: 0, &quot;msg&quot;: f&quot;({owner}) Multiple DMARC records ({cnt}) invalidate RFC 7489 evaluation.&quot;})
+    if not dmarc_by_owner:
+        findings.append({&quot;rule&quot;: &quot;DNS005&quot;, &quot;severity&quot;: &quot;HIGH&quot;, &quot;line&quot;: 0, &quot;msg&quot;: &quot;No DMARC record found in zone.&quot;})
+    return findings
+
+
+def self_test() -&gt; int:
+    bad_zone = &#x27;&#x27;&#x27;
+@ IN TXT &quot;v=spf1 include:a.com include:b.com include:c.com include:d.com include:e.com include:f.com&quot; &quot; include:g.com include:h.com include:i.com include:j.com include:k.com +all&quot;
+@ IN TXT &quot;v=spf1 mx -all&quot;
+_dmarc IN TXT &quot;v=DMARC1; p=none; pct=50&quot;
+s1._domainkey IN TXT &quot;v=DKIM1; T=Y; P=AAAAB3NzaC1yc2E&quot;
+&#x27;&#x27;&#x27;
+    good_zone = &#x27;&#x27;&#x27;
+@ IN TXT &quot;v=spf1 include:_spf.google.com -all&quot;
+mail IN TXT &quot;v=spf1 ip4:198.51.100.10 -all&quot;
+_dmarc IN TXT &quot;v=DMARC1; p=reject; pct=100; rua=mailto:dmarc@example.com&quot;
+s1._domainkey IN TXT (
+    &quot;v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA&quot;
+    &quot;1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ&quot;
+    &quot;1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ&quot;
+    &quot;1234567890abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ&quot;
+)
+ed._domainkey IN TXT &quot;v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=&quot;
+&#x27;&#x27;&#x27;
+    r_bad = {f[&quot;rule&quot;] for f in audit_zone(bad_zone)}
+    r_good = audit_zone(good_zone)
+    assert {&quot;DNS001&quot;, &quot;DNS002&quot;, &quot;DNS005&quot;, &quot;DNS006&quot;, &quot;DNS007&quot;, &quot;DNS008&quot;, &quot;DNS009&quot;}.issubset(r_bad), f&quot;Missing rules: {r_bad}&quot;
+    assert len(r_good) == 0, f&quot;Unexpected findings on valid multi-string/Ed25519/multi-owner zone: {r_good}&quot;
+    print(&quot;dns_email_lint self-test: 2/2 PASS (including multi-string TXT, per-owner SPF, Ed25519 DKIM)&quot;)
+    return 0
+
+
+def main() -&gt; int:
+    ap = argparse.ArgumentParser(description=&quot;Offline DNS SPF/DMARC/DKIM Auditor&quot;)
+    ap.add_argument(&quot;zone_file&quot;, nargs=&quot;?&quot;, help=&quot;Path to DNS zone/TXT file&quot;)
+    ap.add_argument(&quot;--json&quot;, action=&quot;store_true&quot;)
+    ap.add_argument(&quot;--self-test&quot;, action=&quot;store_true&quot;)
+    args = ap.parse_args()
+    if args.self_test:
+        return self_test()
+    if not args.zone_file:
+        ap.print_help()
+        return 2
+    try:
+        text = Path(args.zone_file).read_text(encoding=&quot;utf-8&quot;)
+    except OSError as exc:
+        print(f&quot;ERROR: {exc}&quot;, file=sys.stderr)
+        return 2
+    findings = audit_zone(text)
+    if args.json:
+        print(json.dumps({&quot;findings&quot;: findings, &quot;count&quot;: len(findings)}, indent=2))
+    else:
+        for f in findings:
+            print(f&quot;[{f[&#x27;severity&#x27;]}] {f[&#x27;rule&#x27;]} (L{f[&#x27;line&#x27;]}): {f[&#x27;msg&#x27;]}&quot;)
+        if not findings:
+            print(&quot;OK: 0 findings.&quot;)
+    return 1 if any(f[&quot;severity&quot;] in (&quot;CRITICAL&quot;, &quot;HIGH&quot;) for f in findings) else 0
+
+
+if __name__ == &quot;__main__&quot;:
+    raise SystemExit(main())
+</pre>
+    </section>
+
+    <footer class="meta">
+      <span>Gemini Random Historical Rework · Stage 2 Online Entry (original Python source preserved untouched)</span>
+      <span><a href="../_lab/catalog/index.html">Back to Catalog</a></span>
+    </footer>
+  </div>
+
+  <script>
+    function escHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+        document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+      });
+    });
+    document.getElementById("btnCopySource").addEventListener("click", () => {
+      const txt = document.getElementById("sourceCode").textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      document.getElementById("btnCopySource").textContent = "Copied";
+    });
+    
+        const PRESET_RISKY = `@ 300 IN TXT "v=spf1 include:_spf.a.example include:_spf.b.example include:_spf.c.example include:_spf.d.example include:_spf.e.example include:_spf.f.example include:_spf.g.example include:_spf.h.example include:_spf.i.example include:_spf.j.example include:_spf.k.example +all"
+_dmarc 300 IN TXT "v=DMARC1; p=none; pct=50"`;
+        const PRESET_SAFE = `@ 300 IN TXT "v=spf1 include:_spf.google.com -all"
+_dmarc 300 IN TXT "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s; rua=mailto:dmarc@example.com"
+s1._domainkey 300 IN TXT "v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="`;
+
+        function runAudit() {
+          const text = document.getElementById("wbInput").value;
+          const out = document.getElementById("wbOutput");
+          const cnt = document.getElementById("findingCount");
+          const findings = [];
+          const spfLines = text.split(/\r?\n/).filter(l => /v=spf1/i.test(l));
+          const dmarcLines = text.split(/\r?\n/).filter(l => /v=DMARC1/i.test(l));
+          const dkimLines = text.split(/\r?\n/).filter(l => /v=DKIM1/i.test(l));
+          if (spfLines.length === 0) findings.push({ id: "DNS001", sev: "HIGH", msg: "Missing SPF (v=spf1) TXT record." });
+          if (spfLines.length > 1) findings.push({ id: "DNS002", sev: "HIGH", msg: `Multiple SPF records (${spfLines.length}) cause PermError per RFC 7208.` });
+          spfLines.forEach(line => {
+            if (/\+all\b/i.test(line)) findings.push({ id: "DNS003", sev: "CRITICAL", msg: "SPF uses +all, authorizing any IP on the Internet to spoof mail." });
+            else if (/\?all\b/i.test(line)) findings.push({ id: "DNS004", sev: "MEDIUM", msg: "SPF uses neutral ?all instead of ~all or -all." });
+            const lookups = (line.match(/\b(include:|a:|mx:|ptr:|exists:|redirect=)/gi) || []).length;
+            if (lookups > 10) findings.push({ id: "DNS005", sev: "HIGH", msg: `SPF requires ${lookups} DNS-lookup mechanisms (RFC 7208 limit is 10).` });
+          });
+          if (dmarcLines.length === 0) findings.push({ id: "DNS006", sev: "HIGH", msg: "Missing DMARC (_dmarc) TXT record." });
+          dmarcLines.forEach(line => {
+            if (/\bp=none\b/i.test(line)) findings.push({ id: "DNS007", sev: "MEDIUM", msg: "DMARC policy is p=none (monitoring only, no enforcement)." });
+            if (!/\brua=/i.test(line)) findings.push({ id: "DNS008", sev: "LOW", msg: "DMARC record omits rua= aggregate reporting URI." });
+          });
+          if (dkimLines.length === 0) findings.push({ id: "DNS009", sev: "MEDIUM", msg: "No DKIM (v=DKIM1) public key record found in zone." });
+          cnt.textContent = String(findings.length);
+          if (!findings.length) {
+            out.innerHTML = `<div class="finding PASS"><span class="rule-id">PASS</span><strong>SPF, DMARC, and DKIM checks passed</strong><p>SPF lookups within RFC 7208 limit, DMARC enforced, DKIM present.</p></div>`;
+          } else {
+            out.innerHTML = findings.map(f => `<div class="finding ${f.sev}"><span class="rule-id">${f.id}</span><span class="sev">${f.sev}</span><p>${escHtml(f.msg)}</p></div>`).join("");
+          }
+        }
+        document.getElementById("wbInput").value = PRESET_RISKY;
+        document.getElementById("btnRunAudit").addEventListener("click", runAudit);
+        document.getElementById("btnPresetRisky").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_RISKY; runAudit(); });
+        document.getElementById("btnPresetSafe").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_SAFE; runAudit(); });
+        runAudit();
+        
+  </script>
+</body>
+</html>

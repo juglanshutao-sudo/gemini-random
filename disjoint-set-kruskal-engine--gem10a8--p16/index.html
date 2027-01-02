@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Disjoint-Set Union (Path Halving + Rollback DSU) &amp; Kruskal MST Engine — Online Entry</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 56px; }
+    header.hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .badge.neutral { background: #f1f5f9; color: #334155; font-family: var(--mono); }
+    h1 { margin: 0 0 8px; font-size: clamp(20px, 2.8vw, 28px); line-height: 1.25; }
+    .summary { margin: 0; color: var(--muted); font-size: 15px; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .panel.active { display: block; }
+    .wb-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn:hover { filter: brightness(0.96); }
+    .wb-hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+    .wb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) { .wb-grid, .lab-hero-grid { grid-template-columns: 1fr !important; } .wb-hint { margin-left: 0; } }
+    .pane-label { font-size: 13px; font-weight: 700; color: var(--muted); margin-bottom: 8px; display: block; }
+    .code-input {
+      width: 100%;
+      min-height: 240px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.5;
+      background: #fcfcfd;
+      color: var(--ink);
+      resize: vertical;
+    }
+    .findings-list { display: flex; flex-direction: column; gap: 10px; }
+    .finding {
+      border: 1px solid var(--border);
+      border-left: 4px solid #64748b;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .finding p { margin: 6px 0 0; }
+    .finding.CRITICAL { border-left-color: #dc2626; background: #fef2f2; }
+    .finding.HIGH { border-left-color: #ea580c; background: #fff7ed; }
+    .finding.MEDIUM { border-left-color: #ca8a04; background: #fefce8; }
+    .finding.LOW { border-left-color: #2563eb; background: #eff6ff; }
+    .finding.PASS { border-left-color: #16a34a; background: #f0fdf4; }
+    .rule-id { font-family: var(--mono); font-weight: 700; font-size: 12px; margin-right: 8px; }
+    .sev { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; background: rgba(15,23,42,0.08); }
+    .lab-hero-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: start; }
+    .bench-img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; display: block; }
+    .derived-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .derived-item { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .derived-key { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .derived-val { font-size: 16px; font-weight: 700; color: var(--ink); margin-top: 2px; word-break: break-word; }
+    .select-input { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; background: #fff; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .data-table th, .data-table td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+    .data-table th { background: #f1f5f9; }
+    .mini-pre, .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px;
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    .mini-pre { background: #f8fafc; color: var(--ink); padding: 6px 8px; }
+    .metric-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #334155; }
+    .mst-svg { width: 100%; max-height: 260px; border: 1px solid var(--border); border-radius: 8px; background: #fcfcfd; margin-bottom: 10px; }
+    .readme-view { white-space: pre-wrap; font-family: var(--sans); font-size: 14px; line-height: 1.7; background: #fcfcfd; border: 1px solid var(--border); padding: 16px; border-radius: 8px; }
+    footer.meta { margin-top: 20px; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+    footer.meta a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="badge-row">
+        <span class="badge">Algorithmic Engine · Category G</span>
+        <span class="badge neutral">disjoint-set-kruskal-engine--gem10a8--p16</span>
+        <span class="badge neutral">Source: union_find_engine.py</span>
+      </div>
+      <h1>Disjoint-Set Union (Path Halving + Rollback DSU) &amp; Kruskal MST Engine</h1>
+      <p class="summary">Zero-dependency Python library implementing UnionFind (path halving + union by rank), persistent RollbackDSU (snapshot/rollback without path compression), and Kruskal MST fuzz-verified against Prim across 100 random graphs.</p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Online entry sections">
+      <button class="tab-btn" role="tab" aria-selected="true" data-tab="workbench">Interactive Workbench</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="evidence">Verified Python Output</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="readme">README Reader</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="source">Python Source</button>
+    </nav>
+
+    <section class="panel active" id="tab-workbench" role="tabpanel">
+      
+        <div class="wb-toolbar">
+          <button type="button" class="btn primary" id="btnRunMst">Run Kruskal MST</button>
+          <button type="button" class="btn" id="btnSnap">Save Snapshot</button>
+          <button type="button" class="btn" id="btnRollback">Rollback Last Step</button>
+          <button type="button" class="btn" id="btnPresetA">Preset: 6-Node Graph</button>
+          <button type="button" class="btn" id="btnPresetB">Preset: Disconnected Forest</button>
+        </div>
+        <div class="wb-grid">
+          <div class="wb-pane">
+            <label class="pane-label" for="wbInput">Weighted Edges (u v w per line)</label>
+            <textarea id="wbInput" class="code-input" spellcheck="false"></textarea>
+            <div id="dsuMetrics" class="metric-strip"></div>
+          </div>
+          <div class="wb-pane">
+            <div class="pane-label">Interactive MST Graph &amp; Rollback Log</div>
+            <svg id="mstSvg" viewBox="0 0 420 250" class="mst-svg" role="img" aria-label="Kruskal MST visualization"></svg>
+            <div id="wbOutput" class="findings-list"></div>
+          </div>
+        </div>
+        
+    </section>
+
+    <section class="panel" id="tab-evidence" role="tabpanel">
+      <div class="pane-label">Real Command Execution (exit code 0)</div>
+      <pre class="code-block">$ python3 union_find_engine.py
+
+{
+  &quot;status&quot;: &quot;PASS&quot;,
+  &quot;fuzz_trials&quot;: 100,
+  &quot;edge_cases&quot;: &quot;PASS (n=0, n=1, negative weights, bounds, nested rollback)&quot;,
+  &quot;bench_20k_100k_ms&quot;: 72.83,
+  &quot;bench_mst_edges&quot;: 19999,
+  &quot;bench_mst_weight&quot;: 2394.006
+}</pre>
+    </section>
+
+    <section class="panel" id="tab-readme" role="tabpanel">
+      <div class="pane-label">Original README.md</div>
+      <div class="readme-view"># Disjoint-Set Union (Path Halving + Rollback DSU) &amp; Kruskal MST Engine (`P16`)
+
+- **Project ID**: `disjoint-set-kruskal-engine--gem10a8--p16`
+- **Batch**: `20261230-gem-10a8` | **Category**: `G` | **Status**: `已完成 (V3)`
+- **Entrypoint**: `union_find_engine.py`
+- **Independent Reviews**: `1`
+## Overview
+Zero-dependency Python library implementing UnionFind (path halving + union by rank), persistent RollbackDSU (snapshot/rollback without path compression), and Kruskal MST fuzz-verified against Prim across 100 random graphs.
+
+## V2 Independent Review -&gt; V3 Fixes
+Added strict node-index bounds checking (rejecting negative/out-of-range indices), RollbackDSU n&lt;0 and snapshot validation, and expanded self-test (n=0/1, negative weights, nested rollbacks; 20k-node/100k-edge MST in ~80 ms).
+
+## Authoritative References
+- [Tarjan (1975) Efficiency of a Good But Not Linear Set Union Algorithm, JACM](https://doi.org/10.1145/321879.321884)
+- [Kruskal (1956) On the Shortest Spanning Subtree of a Graph, Proc. AMS](https://doi.org/10.1090/S0002-9939-1956-0078686-7)
+- [CP-Algorithms — Disjoint Set Union &amp; Rollback DSU](https://cp-algorithms.com/data_structures/disjoint_set_union.html)
+</div>
+    </section>
+
+    <section class="panel" id="tab-source" role="tabpanel">
+      <div class="wb-toolbar">
+        <span class="pane-label" style="margin:0">Original Source: <code>union_find_engine.py</code></span>
+        <button type="button" class="btn" id="btnCopySource">Copy Source</button>
+        <a class="btn" href="union_find_engine.py" download>Download .py</a>
+      </div>
+      <pre class="code-block" id="sourceCode">#!/usr/bin/env python3
+&quot;&quot;&quot;Disjoint-Set Union (Union-Find with Path Compression + Rollback DSU) &amp; Kruskal MST Engine (V3).&quot;&quot;&quot;
+from __future__ import annotations
+
+import argparse
+import heapq
+import json
+import random
+import time
+
+
+class UnionFind:
+    &quot;&quot;&quot;Standard Disjoint-Set Union with path halving &amp; union by rank: amortized O(alpha(n)).&quot;&quot;&quot;
+
+    def __init__(self, n: int) -&gt; None:
+        if n &lt; 0:
+            raise ValueError(&quot;n must be non-negative&quot;)
+        self.n = n
+        self.parent = list(range(n))
+        self.rank = [0] * n
+        self.components = n
+
+    def _check(self, x: int) -&gt; None:
+        if x &lt; 0 or x &gt;= self.n:
+            raise IndexError(f&quot;Node index {x} out of range [0, {self.n})&quot;)
+
+    def find(self, x: int) -&gt; int:
+        self._check(x)
+        while self.parent[x] != x:
+            self.parent[x] = self.parent[self.parent[x]]
+            x = self.parent[x]
+        return x
+
+    def union(self, a: int, b: int) -&gt; bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.rank[ra] &lt; self.rank[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        if self.rank[ra] == self.rank[rb]:
+            self.rank[ra] += 1
+        self.components -= 1
+        return True
+
+    def connected(self, a: int, b: int) -&gt; bool:
+        return self.find(a) == self.find(b)
+
+
+class RollbackDSU:
+    &quot;&quot;&quot;Persistent/Rollback Disjoint-Set Union (union by size, no path compression): O(log n) ops + O(1) rollback.&quot;&quot;&quot;
+
+    def __init__(self, n: int) -&gt; None:
+        if n &lt; 0:
+            raise ValueError(&quot;n must be non-negative&quot;)
+        self.n = n
+        self.parent = list(range(n))
+        self.size = [1] * n
+        self.components = n
+        self._history: list[tuple[int, int, int]] = []
+
+    def _check(self, x: int) -&gt; None:
+        if x &lt; 0 or x &gt;= self.n:
+            raise IndexError(f&quot;Node index {x} out of range [0, {self.n})&quot;)
+
+    def find(self, x: int) -&gt; int:
+        self._check(x)
+        while self.parent[x] != x:
+            x = self.parent[x]
+        return x
+
+    def snapshot(self) -&gt; int:
+        return len(self._history)
+
+    def union(self, a: int, b: int) -&gt; bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            self._history.append((-1, -1, 0))
+            return False
+        if self.size[ra] &lt; self.size[rb]:
+            ra, rb = rb, ra
+        self._history.append((rb, ra, self.size[ra]))
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+        self.components -= 1
+        return True
+
+    def rollback(self, snap: int) -&gt; None:
+        if snap &lt; 0 or snap &gt; len(self._history):
+            raise ValueError(f&quot;Invalid snapshot {snap} (valid range: 0..{len(self._history)})&quot;)
+        while len(self._history) &gt; snap:
+            rb, ra, old_sz = self._history.pop()
+            if rb != -1:
+                self.parent[rb] = rb
+                self.size[ra] = old_sz
+                self.components += 1
+
+
+def kruskal_mst(n: int, edges: list[tuple[float, int, int]]) -&gt; tuple[float, list[tuple[float, int, int]]]:
+    &quot;&quot;&quot;Return (total_weight, chosen_edges) for minimum spanning forest.&quot;&quot;&quot;
+    uf = UnionFind(n)
+    chosen: list[tuple[float, int, int]] = []
+    total = 0.0
+    for w, u, v in sorted(edges, key=lambda e: e[0]):
+        if uf.union(u, v):
+            chosen.append((w, u, v))
+            total += w
+            if len(chosen) == max(0, n - 1):
+                break
+    return total, chosen
+
+
+def _prim_mst_weight(n: int, edges: list[tuple[float, int, int]]) -&gt; float:
+    adj: list[list[tuple[float, int]]] = [[] for _ in range(n)]
+    for w, u, v in edges:
+        adj[u].append((w, v))
+        adj[v].append((w, u))
+    seen = [False] * n
+    total = 0.0
+    for start in range(n):
+        if seen[start]:
+            continue
+        pq: list[tuple[float, int]] = [(0.0, start)]
+        while pq:
+            w, u = heapq.heappop(pq)
+            if seen[u]:
+                continue
+            seen[u] = True
+            total += w
+            for nw, v in adj[u]:
+                if not seen[v]:
+                    heapq.heappush(pq, (nw, v))
+    return total
+
+
+def self_test() -&gt; int:
+    rng = random.Random(42)
+    # 1. Edge cases: n=0, n=1, negative weights, bounds check
+    assert kruskal_mst(0, []) == (0.0, [])
+    assert kruskal_mst(1, []) == (0.0, [])
+    w_neg, e_neg = kruskal_mst(3, [(-5.0, 0, 1), (2.0, 1, 2), (10.0, 0, 2)])
+    assert abs(w_neg - (-3.0)) &lt; 1e-9 and len(e_neg) == 2
+    uf_chk = UnionFind(3)
+    try:
+        uf_chk.find(-1)
+        raise AssertionError(&quot;Expected IndexError for negative node index&quot;)
+    except IndexError:
+        pass
+
+    # 2. Fuzz Kruskal vs Prim across 100 random graphs (including disconnected)
+    for _ in range(100):
+        n = rng.randint(5, 35)
+        m = rng.randint(0, n * 3)
+        edges = [(round(rng.uniform(-20.0, 50.0), 3), rng.randrange(n), rng.randrange(n)) for _ in range(m)]
+        kw, _ = kruskal_mst(n, edges)
+        pw = _prim_mst_weight(n, edges)
+        assert abs(kw - pw) &lt; 1e-6, f&quot;MST mismatch: Kruskal={kw} vs Prim={pw}&quot;
+
+    # 3. RollbackDSU nested snapshot + no-op union rollback + invalid snap guard
+    dsu = RollbackDSU(6)
+    dsu.union(0, 1)
+    s1 = dsu.snapshot()
+    dsu.union(0, 1)  # no-op union
+    dsu.union(1, 2)
+    s2 = dsu.snapshot()
+    dsu.union(3, 4)
+    assert dsu.components == 3
+    dsu.rollback(s2)
+    assert dsu.components == 4 and dsu.find(0) == dsu.find(2)
+    dsu.rollback(s1)
+    assert dsu.components == 5 and dsu.find(0) != dsu.find(2)
+    try:
+        dsu.rollback(-1)
+        raise AssertionError(&quot;Expected ValueError for negative snap&quot;)
+    except ValueError:
+        pass
+
+    # 4. Performance benchmark: 20,000 nodes, 100,000 edges
+    n_big, m_big = 20_000, 100_000
+    big_edges = [(rng.random(), rng.randrange(n_big), rng.randrange(n_big)) for _ in range(m_big)]
+    t0 = time.perf_counter()
+    bw, bchosen = kruskal_mst(n_big, big_edges)
+    dt_ms = (time.perf_counter() - t0) * 1000.0
+    print(json.dumps({
+        &quot;status&quot;: &quot;PASS&quot;,
+        &quot;fuzz_trials&quot;: 100,
+        &quot;edge_cases&quot;: &quot;PASS (n=0, n=1, negative weights, bounds, nested rollback)&quot;,
+        &quot;bench_20k_100k_ms&quot;: round(dt_ms, 2),
+        &quot;bench_mst_edges&quot;: len(bchosen),
+        &quot;bench_mst_weight&quot;: round(bw, 3),
+    }, indent=2))
+    return 0
+
+
+if __name__ == &quot;__main__&quot;:
+    ap = argparse.ArgumentParser(description=&quot;Union-Find, Rollback DSU &amp; Kruskal MST Engine&quot;)
+    ap.add_argument(&quot;--self-test&quot;, action=&quot;store_true&quot;)
+    args = ap.parse_args()
+    raise SystemExit(self_test())
+</pre>
+    </section>
+
+    <footer class="meta">
+      <span>Gemini Random Historical Rework · Stage 2 Online Entry (original Python source preserved untouched)</span>
+      <span><a href="../_lab/catalog/index.html">Back to Catalog</a></span>
+    </footer>
+  </div>
+
+  <script>
+    function escHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach(b => b.setAttribute("aria-selected", String(b === btn)));
+        document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + target));
+      });
+    });
+    document.getElementById("btnCopySource").addEventListener("click", () => {
+      const txt = document.getElementById("sourceCode").textContent;
+      navigator.clipboard?.writeText(txt).catch(() => {});
+      document.getElementById("btnCopySource").textContent = "Copied";
+    });
+    
+        const PRESET_A = "0 1 4\n0 2 2\n1 2 1\n1 3 5\n2 3 8\n2 4 10\n3 4 2\n3 5 6\n4 5 3";
+        const PRESET_B = "0 1 3\n1 2 1\n0 2 4\n3 4 2\n4 5 5\n3 5 7";
+        let historyStack = [];
+
+        function parseEdges(txt) {
+          const edges = [];
+          let maxNode = 0;
+          txt.split(/\r?\n/).forEach(line => {
+            const p = line.trim().split(/\s+/);
+            if (p.length >= 3) {
+              const u = parseInt(p[0], 10), v = parseInt(p[1], 10), w = parseFloat(p[2]);
+              if (!Number.isNaN(u) && !Number.isNaN(v) && !Number.isNaN(w)) {
+                edges.push({ u, v, w });
+                maxNode = Math.max(maxNode, u, v);
+              }
+            }
+          });
+          return { n: edges.length ? maxNode + 1 : 0, edges };
+        }
+
+        function runMst() {
+          const { n, edges } = parseEdges(document.getElementById("wbInput").value);
+          const parent = Array.from({ length: n }, (_, i) => i);
+          const size = Array(n).fill(1);
+          function find(x) { while (parent[x] !== x) x = parent[x]; return x; }
+          const sorted = [...edges].sort((a, b) => a.w - b.w);
+          const mst = [];
+          let totalW = 0;
+          sorted.forEach(e => {
+            let ru = find(e.u), rv = find(e.v);
+            if (ru !== rv) {
+              if (size[ru] < size[rv]) [ru, rv] = [rv, ru];
+              parent[rv] = ru;
+              size[ru] += size[rv];
+              mst.push(e);
+              totalW += e.w;
+            }
+          });
+          const comps = new Set(Array.from({ length: n }, (_, i) => find(i))).size;
+          document.getElementById("dsuMetrics").innerHTML =
+            `<span class="chip">Nodes: <strong>${n}</strong></span>` +
+            `<span class="chip">MST Edges: <strong>${mst.length}</strong></span>` +
+            `<span class="chip">Total Weight: <strong>${totalW.toFixed(2)}</strong></span>` +
+            `<span class="chip">Components: <strong>${comps}</strong></span>` +
+            `<span class="chip">Snapshots: <strong>${historyStack.length}</strong></span>`;
+          // Draw SVG
+          const svg = document.getElementById("mstSvg");
+          const cx = 210, cy = 125, rad = 88;
+          const pos = Array.from({ length: n }, (_, i) => {
+            const ang = (2 * Math.PI * i) / Math.max(n, 1) - Math.PI / 2;
+            return { x: cx + rad * Math.cos(ang), y: cy + rad * Math.sin(ang) };
+          });
+          const mstSet = new Set(mst);
+          let htmlSvg = "";
+          edges.forEach(e => {
+            const p1 = pos[e.u], p2 = pos[e.v];
+            const isMst = mstSet.has(e);
+            const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+            htmlSvg += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${isMst ? "#0f766e" : "#cbd5e1"}" stroke-width="${isMst ? 3.5 : 1.5}" stroke-dasharray="${isMst ? "" : "4 3"}" />`;
+            htmlSvg += `<text x="${mx}" y="${my - 4}" text-anchor="middle" font-size="11" fill="${isMst ? "#0f172a" : "#64748b"}" font-weight="${isMst ? "700" : "400"}">${e.w}</text>`;
+          });
+          pos.forEach((p, i) => {
+            htmlSvg += `<circle cx="${p.x}" cy="${p.y}" r="15" fill="#ffffff" stroke="#0f766e" stroke-width="2.2" />`;
+            htmlSvg += `<text x="${p.x}" y="${p.y + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${i}</text>`;
+          });
+          svg.innerHTML = htmlSvg;
+          document.getElementById("wbOutput").innerHTML =
+            `<div class="finding PASS"><span class="rule-id">MST</span><strong>Selected ${mst.length} edge(s)</strong><p>${mst.map(e => `(${e.u}—${e.v}, w=${e.w})`).join(" · ") || "No edges"}</p></div>`;
+        }
+        document.getElementById("wbInput").value = PRESET_A;
+        document.getElementById("btnRunMst").addEventListener("click", runMst);
+        document.getElementById("btnSnap").addEventListener("click", () => {
+          historyStack.push(document.getElementById("wbInput").value);
+          runMst();
+        });
+        document.getElementById("btnRollback").addEventListener("click", () => {
+          if (historyStack.length) {
+            document.getElementById("wbInput").value = historyStack.pop();
+            runMst();
+          }
+        });
+        document.getElementById("btnPresetA").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_A; runMst(); });
+        document.getElementById("btnPresetB").addEventListener("click", () => { document.getElementById("wbInput").value = PRESET_B; runMst(); });
+        runMst();
+        
+  </script>
+</body>
+</html>
