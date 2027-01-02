@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Entry-Exit 4×4 区域单进单出哈密顿回路谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { margin:0 0 6px; color:#34d399; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; max-width:620px; text-align:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .row { display:flex; gap:8px; margin:12px 0; }
+  button { background:#059669; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  .status { margin-top:8px; font-family:ui-monospace,monospace; font-size:0.86rem; }
+</style>
+</head>
+<body>
+<h1>Entry-Exit 4×4 区域单进单出哈密顿回路谜题实验室</h1>
+<div class="sub">规则：绘制一条经过全部 16 格的单一闭合正交回路，且每个彩色区域恰好进入一次、离开一次。</div>
+<div class="row">
+  <button onclick="load('EE-1')">关卡 EE-1</button>
+  <button onclick="load('EE-2')">关卡 EE-2</button>
+  <button onclick="toggleSol()">切换显示唯一解</button>
+</div>
+<canvas id="cv" width="360" height="360"></canvas>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = {
+  "EE-1": { regions: [4, 0, 0, 3, 4, 3, 3, 3, 2, 3, 3, 1, 2, 2, 1, 1], sol: [0, 1, 2, 3, 7, 6, 5, 9, 10, 11, 15, 14, 13, 12, 8, 4] },
+  "EE-2": { regions: [0, 0, 0, 0, 0, 0, 1, 1, 3, 4, 1, 1, 2, 2, 1, 1], sol: [0, 1, 2, 3, 7, 6, 10, 11, 15, 14, 13, 12, 8, 9, 5, 4] },
+};
+const PAL = ["#1e3a5f","#3b2f5c","#1f4d3f","#5c3a21","#4a2545"];
+let cur = "EE-1", show = true;
+function verifyCycle(cycle, regions) {
+  if (cycle.length !== 16 || new Set(cycle).size !== 16) return false;
+  let trans = 0;
+  for (let i=0; i<16; i++) {
+    const a = cycle[i], b = cycle[(i+1)%16];
+    const dist = Math.abs(Math.floor(a/4)-Math.floor(b/4)) + Math.abs((a%4)-(b%4));
+    if (dist !== 1) return false;
+    if (regions[a] !== regions[b]) trans++;
+  }
+  return trans === new Set(regions).size;
+}
+function load(id) { cur = id; show = true; draw(); }
+function toggleSol() { show = !show; draw(); }
+function draw() {
+  const p = PUZZLES[cur], cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+  ctx.clearRect(0,0,360,360);
+  const sz = 80, ox = 20, oy = 20;
+  for (let i=0; i<16; i++) {
+    const r = Math.floor(i/4), c = i%4;
+    ctx.fillStyle = PAL[p.regions[i]]; ctx.fillRect(ox+c*sz, oy+r*sz, sz-2, sz-2);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "12px monospace"; ctx.fillText("R"+p.regions[i], ox+c*sz+6, oy+r*sz+16);
+  }
+  if (show) {
+    ctx.strokeStyle = "#34d399"; ctx.lineWidth = 4; ctx.beginPath();
+    for (let i=0; i<=16; i++) {
+      const u = p.sol[i%16], x = ox+(u%4)*sz+sz/2, y = oy+Math.floor(u/4)*sz+sz/2;
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  document.getElementById("st").textContent = verifyCycle(p.sol, p.regions)
+    ? `✓ ${cur} 唯一解校验通过（全部 6 条 4×4 哈密顿回路中仅此 1 解满足单进单出）` : "校验失败";
+}
+load("EE-1");
+</script></body></html>

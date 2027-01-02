@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Wilson-Cowan (1972) 兴奋-抑制神经群振荡与极限环实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; width:300px; display:flex; flex-direction:column; gap:10px; }
+  .metrics { background:#0f172a; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; white-space:pre-wrap; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 10px; cursor:pointer; }
+</style>
+</head>
+<body>
+<h1>Wilson-Cowan (1972) 兴奋-抑制神经群振荡与极限环实验室</h1>
+<div class="sub">dE/dt = −E + (1−E)S(16E − 12I + P), dI/dt = −I + (1−I)S(15E − 3I − 0.2)（Hopf 分岔与极限环）</div>
+<div class="wrap">
+  <canvas id="cv" width="560" height="460"></canvas>
+  <div class="panel">
+    <button onclick="setP(1.0)">静息稳态 P = 1.0</button>
+    <button onclick="setP(1.5)">强极限环振荡 P = 1.5</button>
+    <button onclick="setP(2.0)">高频衰减 P = 2.0</button>
+    <label>外部兴奋输入 P: <span id="vp">1.50</span></label>
+    <input id="sp" type="range" min="0.5" max="2.5" step="0.05" value="1.5">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const sig = (x, a, th) => 1 / (1 + Math.exp(-a * (x - th))) - 1 / (1 + Math.exp(a * th));
+function deriv(E, I, P) {
+  return [
+    -E + (1 - E) * sig(16 * E - 12 * I + P, 1.3, 4.0),
+    -I + (1 - I) * sig(15 * E - 3 * I - 0.2, 2.0, 3.7),
+  ];
+}
+function rk4(E, I, P, dt = 0.02) {
+  const [k1e, k1i] = deriv(E, I, P);
+  const [k2e, k2i] = deriv(E + 0.5*dt*k1e, I + 0.5*dt*k1i, P);
+  const [k3e, k3i] = deriv(E + 0.5*dt*k2e, I + 0.5*dt*k2i, P);
+  const [k4e, k4i] = deriv(E + dt*k3e, I + dt*k3i, P);
+  return [E + dt*(k1e+2*k2e+2*k3e+k4e)/6, I + dt*(k1i+2*k2i+2*k3i+k4i)/6];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), sp = document.getElementById("sp");
+function setP(v) { sp.value = v; draw(); }
+function draw() {
+  const P = parseFloat(sp.value); document.getElementById("vp").textContent = P.toFixed(2);
+  let E = 0.2, I = 0.1;
+  // Align with verify_wilson_cowan.py: 4000 burn-in + 4000 measurement steps (dt=0.02)
+  for (let k=0; k<4000; k++) [E, I] = rk4(E, I, P, 0.02);
+  const pts = []; let minE = 1, maxE = 0, minI = 1, maxI = 0;
+  for (let k=0; k<4000; k++) {
+    [E, I] = rk4(E, I, P, 0.02); pts.push([E, I]);
+    if (E < minE) minE = E; if (E > maxE) maxE = E;
+    if (I < minI) minI = I; if (I > maxI) maxI = I;
+  }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // Axes & labels (E in [0, 0.55], I in [0, 0.45])
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(50, 420); ctx.lineTo(540, 420); ctx.moveTo(50, 420); ctx.lineTo(50, 20); ctx.stroke();
+  ctx.fillStyle = "#94a3b8"; ctx.font = "12px ui-monospace,monospace";
+  ctx.fillText("E (兴奋群活动)", 440, 444);
+  ctx.fillText("I (抑制群活动)", 10, 16);
+  for (let t = 0; t <= 5; t++) {
+    const val = t * 0.1;
+    const tx = 50 + val * 850, ty = 420 - val * 850;
+    if (tx <= 540) { ctx.fillText(val.toFixed(1), tx - 10, 434); }
+    if (ty >= 25) { ctx.fillText(val.toFixed(1), 18, ty + 4); }
+  }
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2; ctx.beginPath();
+  pts.forEach(([e, i], idx) => {
+    const x = 50 + e * 850, y = 420 - i * 850;
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  const ampE = maxE - minE, ampI = maxI - minI;
+  document.getElementById("met").textContent = `输入 P = ${P.toFixed(2)} (RK4 dt=0.02, 4000+4000步)\nE 振幅 ΔE = ${ampE.toFixed(5)}\nI 振幅 ΔI = ${ampI.toFixed(5)}\n状态: ${ampE > 0.02 ? "极限环振荡 (Limit Cycle)" : "稳态不动点"}`;
+}
+sp.addEventListener("input", draw); draw();
+</script></body></html>
