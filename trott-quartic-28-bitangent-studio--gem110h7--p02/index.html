@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trott 四次曲线与实双切线交互探索工作室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:#a78bfa; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; text-align:center; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; width:320px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:0.85rem; display:flex; justify-content:space-between; align-items:center; }
+  input[type=range] { width:100%; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  button { background:#7c3aed; color:#fff; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; font-size:0.82rem; }
+  button:hover { background:#6d28d9; }
+  .metrics { background:#0f172a; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.78rem; line-height:1.5; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Trott 四次曲线与实双切线交互探索工作室</h1>
+<div class="sub">F(x,y) = 144(x⁴ + y⁴) − 225(x² + y²) + 350x²y² + 81 = 0（Plücker 28 条全实双切线经典范例）</div>
+<div class="wrap">
+  <canvas id="cv" width="560" height="560"></canvas>
+  <div class="panel">
+    <div class="btns">
+      <button onclick="setView(1.15, true, true)">标准视图 + 8条轴平行双切线</button>
+      <button onclick="setView(0.95, true, false)">聚焦四叶内卵</button>
+      <button onclick="setView(1.30, false, false)">仅曲线等值线</button>
+    </div>
+    <label>视野范围 L <span id="vl">1.15</span></label>
+    <input id="sl" type="range" min="0.80" max="1.50" step="0.05" value="1.15">
+    <label><input id="cbBit" type="checkbox" checked> 显示 8 条精确轴平行实双切线</label>
+    <label><input id="cbPts" type="checkbox" checked> 标注 16 个精确切点 (|F| &lt; 10⁻¹³)</label>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Trott quartic: F(x, y) = 144(x^4 + y^4) - 225(x^2 + y^2) + 350 x^2 y^2 + 81 = 0
+function trottF(x, y) {
+  const x2 = x * x, y2 = y * y;
+  return 144 * (x2 * x2 + y2 * y2) - 225 * (x2 + y2) + 350 * x2 * y2 + 81;
+}
+
+// Analytical axis-parallel real bitangents derived by requiring discriminant_y(F(x, y)) = 0:
+// (350 x^2 - 225)^2 - 4 * 144 * (144 x^4 - 225 x^2 + 81) = 0
+// => 39556 x^4 - 27900 x^2 + 3969 = 0 => x^2 = (27900 ± sqrt(27900^2 - 4*39556*3969)) / (2*39556)
+function computeExactAxisBitangents() {
+  const A = 39556, B = -27900, C = 3969;
+  const disc = Math.sqrt(B * B - 4 * A * C);
+  const x2Inner = (-B - disc) / (2 * A);
+  const x2Outer = (-B + disc) / (2 * A);
+  const xInner = Math.sqrt(x2Inner); // ~0.44456422
+  const xOuter = Math.sqrt(x2Outer); // ~0.71252459
+  // For each bitangent x = c, double root in y^2 is y^2 = (225 - 350 c^2) / 288
+  const yForInner = Math.sqrt((225 - 350 * x2Inner) / 288); // ~0.73557214
+  const yForOuter = Math.sqrt((225 - 350 * x2Outer) / 288); // ~0.40529368
+  const lines = [
+    { axis: "x", val:  xInner, touch: yForInner },
+    { axis: "x", val: -xInner, touch: yForInner },
+    { axis: "x", val:  xOuter, touch: yForOuter },
+    { axis: "x", val: -xOuter, touch: yForOuter },
+    { axis: "y", val:  xInner, touch: yForInner },
+    { axis: "y", val: -xInner, touch: yForInner },
+    { axis: "y", val:  xOuter, touch: yForOuter },
+    { axis: "y", val: -xOuter, touch: yForOuter },
+  ];
+  const points = [];
+  for (const ln of lines) {
+    if (ln.axis === "x") {
+      points.push([ln.val, ln.touch], [ln.val, -ln.touch]);
+    } else {
+      points.push([ln.touch, ln.val], [-ln.touch, ln.val]);
+    }
+  }
+  return { xInner, xOuter, yForInner, yForOuter, lines, points };
+}
+
+const BIT = computeExactAxisBitangents();
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sl = document.getElementById("sl"), cbBit = document.getElementById("cbBit"), cbPts = document.getElementById("cbPts");
+function setView(l, b, p) { sl.value = l; cbBit.checked = b; cbPts.checked = p; draw(); }
+
+function draw() {
+  const L = parseFloat(sl.value);
+  document.getElementById("vl").textContent = L.toFixed(2);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const W = cv.width, H = cv.height;
+  const toX = x => ((x + L) / (2 * L)) * W;
+  const toY = y => ((L - y) / (2 * L)) * H;
+
+  // Coordinate axes
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, toY(0)); ctx.lineTo(W, toY(0)); ctx.moveTo(toX(0), 0); ctx.lineTo(toX(0), H); ctx.stroke();
+
+  // Marching squares zero contour of F(x, y) = 0
+  const N = 180;
+  const grid = Array.from({ length: N + 1 }, (_, iy) => {
+    const y = L - (2 * L * iy) / N;
+    return Array.from({ length: N + 1 }, (_, ix) => trottF(-L + (2 * L * ix) / N, y));
+  });
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.2; ctx.beginPath();
+  for (let iy = 0; iy < N; iy++) {
+    for (let ix = 0; ix < N; ix++) {
+      const x0 = -L + (2 * L * ix) / N, x1 = -L + (2 * L * (ix + 1)) / N;
+      const y0 = L - (2 * L * iy) / N, y1 = L - (2 * L * (iy + 1)) / N;
+      const v00 = grid[iy][ix], v10 = grid[iy][ix + 1], v11 = grid[iy + 1][ix + 1], v01 = grid[iy + 1][ix];
+      const pts = [];
+      const interp = (a, b, va, vb) => a + (b - a) * (va / (va - vb));
+      if ((v00 > 0) !== (v10 > 0)) pts.push([interp(x0, x1, v00, v10), y0]);
+      if ((v10 > 0) !== (v11 > 0)) pts.push([x1, interp(y0, y1, v10, v11)]);
+      if ((v11 > 0) !== (v01 > 0)) pts.push([interp(x1, x0, v11, v01), y1]);
+      if ((v01 > 0) !== (v00 > 0)) pts.push([x0, interp(y1, y0, v01, v00)]);
+      if (pts.length >= 2) {
+        ctx.moveTo(toX(pts[0][0]), toY(pts[0][1]));
+        ctx.lineTo(toX(pts[1][0]), toY(pts[1][1]));
+      }
+    }
+  }
+  ctx.stroke();
+
+  if (cbBit.checked) {
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.72)"; ctx.lineWidth = 1.3; ctx.setLineDash([5, 4]);
+    for (const ln of BIT.lines) {
+      ctx.beginPath();
+      if (ln.axis === "x") {
+        ctx.moveTo(toX(ln.val), 0); ctx.lineTo(toX(ln.val), H);
+      } else {
+        ctx.moveTo(0, toY(ln.val)); ctx.lineTo(W, toY(ln.val));
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  if (cbPts.checked) {
+    ctx.fillStyle = "#facc15";
+    for (const [px, py] of BIT.points) {
+      ctx.beginPath(); ctx.arc(toX(px), toY(py), 4, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  const maxRes = Math.max(...BIT.points.map(([px, py]) => Math.abs(trottF(px, py))));
+  document.getElementById("met").textContent =
+    `Plücker 理论总实双切线数: 28 条\n` +
+    `已解析绘制轴平行实双切线: 8 条 (4 竖 + 4 横)\n` +
+    `  内组: x, y = ±${BIT.xInner.toFixed(6)} (切于 ±${BIT.yForInner.toFixed(6)})\n` +
+    `  外组: x, y = ±${BIT.xOuter.toFixed(6)} (切于 ±${BIT.yForOuter.toFixed(6)})\n` +
+    `16 个切点最大残差 max|F(x,y)| = ${maxRes.toExponential(2)}\n` +
+    `对称群: D4（四重轴对称，4 个凸卵分支）`;
+}
+[sl, cbBit, cbPts].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

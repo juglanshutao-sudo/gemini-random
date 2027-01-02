@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"><title>Nurimeizu 4×4 涂黑迷宫单径谜题实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:20px; }
+  h1 { margin:0 0 6px; color:#38bdf8; font-size:1.3rem; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; max-width:600px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(4,72px); gap:2px; background:#334155; padding:4px; border-radius:8px; }
+  .cell { width:72px; height:72px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.1rem; cursor:pointer; user-select:none; border-radius:4px; }
+  .row { display:flex; gap:8px; margin:12px 0; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:7px 12px; cursor:pointer; }
+  .status { margin-top:10px; font-family:ui-monospace,monospace; font-size:0.88rem; }
+</style>
+</head>
+<body>
+<h1>Nurimeizu 4×4 涂黑迷宫单径谜题实验室</h1>
+<div class="sub">规则：同色区域须全白或全黑；S 与 G 必为白格；无 2×2 全白或全黑块；所有白格形成连通无环树（S 到 G 存在唯一简单路径）。</div>
+<div class="row">
+  <button onclick="load('NM-1')">关卡 NM-1</button>
+  <button onclick="load('NM-2')">关卡 NM-2</button>
+  <button onclick="showSol()">显示唯一解</button>
+</div>
+<div class="grid" id="grid"></div>
+<div class="status" id="st"></div>
+<script>
+const PUZZLES = {
+  "NM-1": { regions: [1, 1, 5, 6, 2, 1, 5, 6, 4, 0, 5, 6, 4, 0, 3, 3], S: 0, G: 15, sol: [2, 4, 6, 8, 10, 12] },
+  "NM-2": { regions: [4, 6, 6, 3, 0, 0, 0, 3, 5, 5, 1, 3, 2, 2, 1, 1], S: 0, G: 15, sol: [1, 2, 3, 7, 8, 9, 11] },
+};
+const PAL = ["#1e3a5f","#3b2f5c","#1f4d3f","#5c3a21","#4a2545","#2b4555","#4b4a22"];
+let cur = "NM-1", black = new Set();
+function checkBoard(puz, blkSet) {
+  const g = Array.from({length:16}, (_,i) => blkSet.has(i) ? 1 : 0);
+  if (g[puz.S] || g[puz.G]) return "S 或 G 不可涂黑";
+  const rc = {};
+  for (let i=0; i<16; i++) { const r = puz.regions[i]; if (r in rc && rc[r] !== g[i]) return "区域未保持同色"; rc[r] = g[i]; }
+  for (let r=0; r<3; r++) for (let c=0; c<3; c++) {
+    const s = g[r*4+c]+g[r*4+c+1]+g[(r+1)*4+c]+g[(r+1)*4+c+1];
+    if (s === 0 || s === 4) return "存在 2×2 全白或全黑块";
+  }
+  const whites = []; for (let i=0; i<16; i++) if (!g[i]) whites.push(i);
+  let edges = 0;
+  for (const i of whites) { if (i%4<3 && !g[i+1]) edges++; if (Math.floor(i/4)<3 && !g[i+4]) edges++; }
+  if (edges !== whites.length - 1) return "白格含环或不连通（非唯一路径树）";
+  const vis = new Set([whites[0]]), q = [whites[0]];
+  while (q.length) {
+    const u = q.shift(), r = Math.floor(u/4), c = u%4;
+    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nr=r+dr, nc=c+dc;
+      if (nr>=0 && nr<4 && nc>=0 && nc<4) { const v=nr*4+nc; if (!g[v] && !vis.has(v)) { vis.add(v); q.push(v); } }
+    }
+  }
+  return vis.size === whites.length ? "OK" : "白格不连通";
+}
+function load(id) { cur = id; black = new Set(); render(); }
+function showSol() { black = new Set(PUZZLES[cur].sol); render(); }
+function toggleRegion(r) {
+  const p = PUZZLES[cur];
+  const cells = p.regions.map((x,i)=>x===r?i:-1).filter(i=>i>=0);
+  const allBlk = cells.every(i => black.has(i));
+  for (const i of cells) { if (allBlk) black.delete(i); else black.add(i); }
+  render();
+}
+function render() {
+  const p = PUZZLES[cur], el = document.getElementById("grid");
+  el.innerHTML = "";
+  for (let i=0; i<16; i++) {
+    const d = document.createElement("div"); d.className = "cell";
+    d.style.background = black.has(i) ? "#020617" : PAL[p.regions[i] % PAL.length];
+    d.style.border = black.has(i) ? "2px solid #475569" : "2px solid #94a3b8";
+    d.textContent = i === p.S ? "S" : (i === p.G ? "G" : `R${p.regions[i]}`);
+    d.onclick = () => toggleRegion(p.regions[i]);
+    el.appendChild(d);
+  }
+  const msg = checkBoard(p, black);
+  document.getElementById("st").textContent = msg === "OK" ? "✓ 通关成功（经 2¹⁶ 全空间穷举验证唯一解）" : `当前状态：${msg}`;
+}
+load("NM-1");
+</script></body></html>

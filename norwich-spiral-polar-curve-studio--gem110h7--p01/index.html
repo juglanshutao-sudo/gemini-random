@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Norwich (Sturm) 螺线等曲率半径交互实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { margin:0 0 6px; font-size:1.3rem; color:#38bdf8; }
+  .sub { color:#94a3b8; font-size:0.86rem; margin-bottom:14px; text-align:center; }
+  .wrap { display:flex; gap:16px; flex-wrap:wrap; justify-content:center; }
+  canvas { background:#020617; border:1px solid #334155; border-radius:10px; }
+  .panel { background:#1e293b; border:1px solid #334155; border-radius:10px; padding:14px; width:310px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:0.85rem; display:flex; justify-content:space-between; }
+  input[type=range] { width:100%; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  button { background:#0284c7; color:#fff; border:none; border-radius:6px; padding:6px 10px; cursor:pointer; font-size:0.82rem; }
+  button:hover { background:#0369a1; }
+  .metrics { background:#0f172a; border-radius:8px; padding:10px; font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.55; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Norwich (Sturm) 螺线等曲率半径交互实验室</h1>
+<div class="sub">精确参数方程：r(u) = a / cos²(u)，θ(u) = tan(u) − 2u，u ∈ (−1.35, 1.35)；处处满足解析恒等式 ρ(u) ≡ r(u)</div>
+<div class="wrap">
+  <canvas id="cv" width="560" height="560"></canvas>
+  <div class="panel">
+    <div class="btns">
+      <button onclick="setPreset(0.65, 0.55)">温和螺臂 (u=0.55)</button>
+      <button onclick="setPreset(0.50, 0.95)">大曲率区 (u=0.95)</button>
+      <button onclick="setPreset(0.42, 1.18)">外展渐近 (u=1.18)</button>
+    </div>
+    <label>尺度参数 a <span id="va">0.65</span></label>
+    <input id="sa" type="range" min="0.25" max="1.20" step="0.05" value="0.65">
+    <label>当前采样参数 u (rad) <span id="vu">0.55</span></label>
+    <input id="su" type="range" min="-1.28" max="1.28" step="0.01" value="0.55">
+    <label>绘制半范围 u_max <span id="vm">1.28</span></label>
+    <input id="sm" type="range" min="0.60" max="1.35" step="0.02" value="1.28">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact Norwich / Sturm spiral: r(u) = a / cos^2(u), theta(u) = tan(u) - 2u
+function norwichPoint(a, u) {
+  const c = Math.cos(u);
+  const r = a / (c * c);
+  const th = Math.tan(u) - 2 * u;
+  return { r, th, x: r * Math.cos(th), y: r * Math.sin(th) };
+}
+
+function numericalCurvature(a, u) {
+  const h = 1e-4;
+  const p0 = norwichPoint(a, u - h);
+  const p1 = norwichPoint(a, u);
+  const p2 = norwichPoint(a, u + h);
+  const xp = (p2.x - p0.x) / (2 * h), yp = (p2.y - p0.y) / (2 * h);
+  const xpp = (p2.x - 2 * p1.x + p0.x) / (h * h), ypp = (p2.y - 2 * p1.y + p0.y) / (h * h);
+  const speed = Math.hypot(xp, yp);
+  const cross = xp * ypp - yp * xpp;
+  const rho = Math.abs(cross) > 1e-12 ? (speed ** 3) / Math.abs(cross) : Infinity;
+  // Unit normal pointing toward center of curvature (sign of cross)
+  const sgn = cross >= 0 ? 1 : -1;
+  const nx = -sgn * yp / speed, ny = sgn * xp / speed;
+  return { ...p1, rho, cx: p1.x + rho * nx, cy: p1.y + rho * ny, ratio: rho / p1.r };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), su = document.getElementById("su"), sm = document.getElementById("sm");
+function setPreset(a, u) { sa.value = a; su.value = u; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), u0 = parseFloat(su.value), uMax = parseFloat(sm.value);
+  document.getElementById("va").textContent = a.toFixed(2);
+  document.getElementById("vu").textContent = u0.toFixed(2);
+  document.getElementById("vm").textContent = uMax.toFixed(2);
+
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  const cx0 = cv.width / 2, cy0 = cv.height / 2;
+  const maxR = Math.max(4.5, a / (Math.cos(Math.min(uMax, 1.25)) ** 2) * 1.15);
+  const scale = (cv.width * 0.44) / maxR;
+  const toX = x => cx0 + x * scale;
+  const toY = y => cy0 - y * scale;
+
+  // Polar grid
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let rr = 1; rr <= 6; rr++) {
+    ctx.beginPath(); ctx.arc(cx0, cy0, rr * scale, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(0, cy0); ctx.lineTo(cv.width, cy0); ctx.moveTo(cx0, 0); ctx.lineTo(cx0, cv.height); ctx.stroke();
+
+  // Curve
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2; ctx.beginPath();
+  const N = 600;
+  for (let i = 0; i <= N; i++) {
+    const u = -uMax + (2 * uMax * i) / N;
+    const pt = norwichPoint(a, u);
+    const sx = toX(pt.x), sy = toY(pt.y);
+    if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+  }
+  ctx.stroke();
+
+  const cur = numericalCurvature(a, u0);
+  // Osculating circle
+  ctx.strokeStyle = "rgba(250, 204, 21, 0.72)"; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.arc(toX(cur.cx), toY(cur.cy), cur.rho * scale, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Polar radius vector r (origin -> P)
+  ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx0, cy0); ctx.lineTo(toX(cur.x), toY(cur.y)); ctx.stroke();
+
+  // Curvature radius vector rho (C -> P)
+  ctx.strokeStyle = "#facc15"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(toX(cur.cx), toY(cur.cy)); ctx.lineTo(toX(cur.x), toY(cur.y)); ctx.stroke();
+
+  // Points: origin, P, center of curvature C
+  [[cx0, cy0, "#94a3b8", "O"], [toX(cur.x), toY(cur.y), "#f87171", "P"], [toX(cur.cx), toY(cur.cy), "#facc15", "C"]].forEach(([px, py, col, lbl]) => {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillText(lbl, px + 7, py - 6);
+  });
+
+  document.getElementById("met").textContent =
+    `u = ${u0.toFixed(3)} rad | θ(u) = ${cur.th.toFixed(4)} rad\n` +
+    `极径 r(u) = a/cos²(u) = ${cur.r.toFixed(6)}\n` +
+    `数值曲率半径 ρ(u)     = ${cur.rho.toFixed(6)}\n` +
+    `比值 ρ(u) / r(u)      = ${cur.ratio.toFixed(6)} (理论恒为 1.000000)\n` +
+    `相对误差 |ρ/r − 1|    = ${Math.abs(cur.ratio - 1).toExponential(2)}\n` +
+    `曲率中心 C = (${cur.cx.toFixed(3)}, ${cur.cy.toFixed(3)})`;
+}
+[sa, su, sm].forEach(el => el.addEventListener("input", draw));
+draw();
+</script>
+</body>
+</html>

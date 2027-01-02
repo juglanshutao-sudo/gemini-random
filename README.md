@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1744 / 1744，探索 436，真实需求 546）
+## 作品总览（已完成 1760 / 1760，探索 440，真实需求 551）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1739,6 +1739,22 @@
 | P14 | `Sine-Circle Map 正弦圆映射与 Arnold 舌锁模混沌交互实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `circle-map-arnold-tongues-chaos-lab--gem109g6--p14/` |
 | P15 | `中国剩余定理 (CRT-Garner) vs 直接大整数模幂与滑窗基线加速对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `crt-garner-vs-direct-modexp-bigint-lab--gem109g6--p15/` |
 | P16 | `纯 Python 三维八叉树 (Octree3D) 空间索引与精确 k-NN 检索引擎` | E (工程数据结构与算法引擎) | 常规 | V3 | 已完成 | 1 | `octree-3d-spatial-index-engine--gem109g6--p16/` |
+| P01 | `Norwich (Sturm) 螺线等曲率半径交互实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `norwich-spiral-polar-curve-studio--gem110h7--p01/` |
+| P02 | `Trott 四次曲线与实双切线交互探索工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `trott-quartic-28-bitangent-studio--gem110h7--p02/` |
+| P03 | `Nurimeizu 4×4 涂黑迷宫路径逻辑谜题与唯一解验证实验室` | B (组合约束与唯一解逻辑谜题) | 常规 | V3 | 已完成 | 1 | `nurimeizu-4x4-maze-path-puzzle-lab--gem110h7--p03/` |
+| P04 | `Entry-Exit 4×4 分区进出单回路谜题与唯一解验证实验室` | B (组合约束与唯一解逻辑谜题) | 常规 | V3 | 已完成 | 1 | `entry-exit-4x4-region-loop-puzzle-lab--gem110h7--p04/` |
+| P05 | `Typebot 自托管对话机器人 .env 安全配置审计器` | C (真实需求安全审计与工程排障) | 需求 | V3 | 已完成 | 1 | `typebot-env-chatbot-sec-auditor--gem110h7--p05/` |
+| P06 | `Castopod 自托管播客/ActivityPub 平台 .env 安全配置审计器` | C (真实需求安全审计与工程排障) | 需求 | V3 | 已完成 | 1 | `castopod-env-podcast-sec-auditor--gem110h7--p06/` |
+| P07 | `OpenPanel 自托管产品分析平台 .env 安全配置审计器` | C (真实需求安全审计与工程排障) | 需求 | V3 | 已完成 | 1 | `openpanel-env-analytics-sec-auditor--gem110h7--p07/` |
+| P08 | `age v1 加密文件头与接收者 Stanza 离线安全调试器` | C (真实需求安全审计与工程排障) | 需求 | V3 | 已完成 | 1 | `age-encryption-header-sec-debugger--gem110h7--p08/` |
+| P09 | `Wilson-Cowan (1972) 兴奋-抑制神经群振荡与极限环实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `wilson-cowan-1972-neural-oscillator-lab--gem110h7--p09/` |
+| P10 | `StashApp 自托管媒体库 config.yml 安全配置审计器` | C (真实需求安全审计与工程排障) | 需求 | V3 | 已完成 | 1 | `stashapp-yaml-media-sec-auditor--gem110h7--p10/` |
+| P11 | `Powersort vs Timsort 合并策略 / 自底向上归并 / 三路快排对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `powersort-vs-timsort-mergesort-quicksort-lab--gem110h7--p11/` |
+| P12 | `BBHash (Limasset 2017) 最小完美哈希 vs CHD / Python Dict / 排序二分对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `bbhash-mphf-vs-chd-dict-binarysearch-lab--gem110h7--p12/` |
+| P13 | `NitroSketch (SIGCOMM 2019) 几何跳步子采样 vs CountSketch / CMS / 精确计数对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `nitro-sketch-vs-cms-countsketch-exact-lab--gem110h7--p13/` |
+| P14 | `Kapitza (1951) 高频垂直受迫倒立摆动态稳定化实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `kapitza-pendulum-1951-inverted-stability-lab--gem110h7--p14/` |
+| P15 | `Elastic Sketch (SIGCOMM 2018) 弹性草图 vs CMS / Space-Saving / 精确计数对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `elastic-sketch-vs-cms-spacesaving-exact-lab--gem110h7--p15/` |
+| P16 | `HAMT (Bagwell 2001) 32 叉位图压缩持久化哈希字典树引擎` | E (底层数据结构与核心算法引擎) | 常规 | V3 | 已完成 | 1 | `hamt-persistent-hash-trie-engine--gem110h7--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

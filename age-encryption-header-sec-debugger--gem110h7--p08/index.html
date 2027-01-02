@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>age v1 Encryption Header &amp; Recipient Stanza Security Debugger</title>
+<style>
+  :root { --bg:#0d1117; --card:#161b22; --border:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#58a6ff; --ok:#3fb950; --warn:#d29922; --bad:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:ui-sans-serif,system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; }
+  .wrap { max-width:1100px; margin:0 auto; }
+  h1 { margin:0 0 6px; font-size:22px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:16px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:860px){ .grid { grid-template-columns:1fr; } }
+  .panel { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:16px; }
+  textarea { width:100%; min-height:240px; background:#090c10; color:#c9d1d9; border:1px solid var(--border); border-radius:8px; padding:10px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  button { background:#21262d; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:7px 12px; cursor:pointer; font-size:12px; }
+  button:hover { border-color:var(--accent); }
+  .badge { display:inline-block; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:600; margin-right:6px; }
+  .b-ok { background:#1b4721; color:var(--ok); }
+  .b-warn { background:#3d2f00; color:var(--warn); }
+  .b-bad { background:#490202; color:var(--bad); }
+  .b-info { background:#122d4f; color:var(--accent); }
+  .item { border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:8px; background:#0d1117; font-size:12.5px; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#79c0ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>age v1 Encryption Header &amp; Recipient Stanza Security Debugger</h1>
+  <div class="sub">Offline parser &amp; security auditor for <code>age-encryption.org/v1</code> ASCII headers (X25519, scrypt, ssh-ed25519, ssh-rsa, HMAC line, strict canonical unpadded Base64 zero-trailing-bit &amp; final-line &lt;64 checks). Runs 100% locally.</div>
+  <div class="grid">
+    <div class="panel">
+      <label for="hdrInput" style="font-size:13px;font-weight:600;">Paste age v1 header (up to <code>--- &lt;MAC&gt;</code>)</label>
+      <textarea id="hdrInput"></textarea>
+      <div class="btns">
+        <button id="btnParse">Audit Header</button>
+        <button id="btnSampleGood">Load Valid X25519 Sample</button>
+        <button id="btnSampleScrypt">Load Weak scrypt + Mix Sample</button>
+        <button id="btnSampleBad">Load Malformed / Non-Canonical Sample</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="summary" style="margin-bottom:10px;font-size:13px;"></div>
+      <div id="stanzas"></div>
+      <div id="findings"></div>
+    </div>
+  </div>
+</div>
+<script>
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+const B64_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const B64_UNPADDED_RE = /^[A-Za-z0-9+/]+$/;
+
+// Strict age v1 canonical unpadded Base64 validator:
+// Rejects padding '=', invalid length % 4 === 1, and non-zero unused trailing bits.
+function b64ByteLen(s) {
+  if (!B64_UNPADDED_RE.test(s) || s.length % 4 === 1) return -1;
+  const rem = s.length % 4;
+  if (rem === 2) {
+    // 12 bits -> 8 bits used, bottom 4 bits MUST be 0
+    if ((B64_ALPHA.indexOf(s[s.length - 1]) & 0x0f) !== 0) return -1;
+  } else if (rem === 3) {
+    // 18 bits -> 16 bits used, bottom 2 bits MUST be 0
+    if ((B64_ALPHA.indexOf(s[s.length - 1]) & 0x03) !== 0) return -1;
+  }
+  return Math.floor((s.length * 3) / 4);
+}
+
+function parseAgeHeader(raw) {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  // Trim trailing empty lines
+  while (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const findings = [];
+  const stanzas = [];
+  let version = null;
+  let mac = null;
+
+  const addFinding = (code, severity, msg) => findings.push({ code, severity, message: msg });
+
+  if (!lines.length) {
+    addFinding("AGE-001", "CRITICAL", "Empty input: expected 'age-encryption.org/v1' version line.");
+    return { version, stanzas, mac, findings };
+  }
+
+  version = lines[0];
+  if (version !== "age-encryption.org/v1") {
+    addFinding("AGE-001", "CRITICAL", `Invalid version line '${version}'; spec requires exact 'age-encryption.org/v1'.`);
+  }
+
+  let i = 1;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith("---")) {
+      const parts = line.split(" ");
+      if (parts.length !== 2 || parts[0] !== "---") {
+        addFinding("AGE-002", "CRITICAL", "Malformed MAC footer: expected '--- <43-char canonical unpadded base64 HMAC-SHA256>'.");
+      } else {
+        mac = parts[1];
+        const macBytes = b64ByteLen(mac);
+        if (mac.includes("=") || mac.length !== 43 || macBytes !== 32) {
+          addFinding("AGE-002", "CRITICAL", `Header MAC must be 43-char canonical unpadded Base64 (32 bytes, zero trailing bits); got len=${mac.length}, bytes=${macBytes}.`);
+        }
+      }
+      break;
+    }
+    if (!line.startsWith("-> ")) {
+      addFinding("AGE-003", "CRITICAL", `Unexpected line ${i+1}: expected stanza header starting with '-> '.`);
+      i++;
+      continue;
+    }
+    const args = line.slice(3).split(" ");
+    const type = args[0] || "";
+    const rest = args.slice(1);
+    const bodyLines = [];
+    i++;
+    while (i < lines.length && !lines[i].startsWith("-> ") && !lines[i].startsWith("---")) {
+      const bl = lines[i];
+      if (bl.includes("=")) {
+        addFinding("AGE-004", "HIGH", `Stanza '${type}' body contains non-canonical Base64 padding '=' on line ${i+1}.`);
+      }
+      if (bl.length > 64) {
+        addFinding("AGE-005", "HIGH", `Stanza '${type}' body line ${i+1} exceeds 64-column wrap limit (${bl.length} chars).`);
+      }
+      bodyLines.push(bl);
+      i++;
+      if (bl.length < 64) break;
+    }
+    if (bodyLines.length > 0 && bodyLines[bodyLines.length - 1].length === 64) {
+      addFinding("AGE-005", "HIGH", `Stanza '${type}' terminates on a full 64-char body line; age v1 spec requires a final short line (<64 chars, or an empty line if body length is a multiple of 64).`);
+    }
+    const bodyJoined = bodyLines.join("");
+    const bodyBytes = bodyJoined.length === 0 ? 0 : b64ByteLen(bodyJoined);
+    if (bodyBytes < 0) {
+      addFinding("AGE-006", "CRITICAL", `Stanza '${type}' body is not valid canonical unpadded Base64 (invalid chars or non-zero trailing bits).`);
+    }
+    stanzas.push({ type, args: rest, bodyLen: bodyJoined.length, bodyBytes });
+
+    // Type-specific audits
+    if (type === "X25519") {
+      if (rest.length !== 1 || b64ByteLen(rest[0]) !== 32) {
+        addFinding("AGE-007", "HIGH", "X25519 stanza must have 1 canonical ephemeral share argument (32 bytes / 43 Base64 chars).");
+      }
+      if (bodyBytes !== 32) {
+        addFinding("AGE-008", "HIGH", `X25519 wrapped file key must be 32 bytes (16B key + 16B Poly1305 tag); got ${bodyBytes}.`);
+      }
+    } else if (type === "scrypt") {
+      if (rest.length !== 2) {
+        addFinding("AGE-009", "CRITICAL", "scrypt stanza requires 2 arguments: <16-byte salt> <work factor N>.");
+      } else {
+        if (b64ByteLen(rest[0]) !== 16) {
+          addFinding("AGE-009", "HIGH", `scrypt salt must be 16 bytes (22 canonical unpadded Base64 chars); got ${b64ByteLen(rest[0])} bytes.`);
+        }
+        const wf = Number(rest[1]);
+        if (!Number.isInteger(wf) || wf < 1 || wf > 22) {
+          addFinding("AGE-010", "HIGH", `Invalid scrypt work factor '${rest[1]}' (expected integer 1..22).`);
+        } else if (wf < 18) {
+          addFinding("AGE-010", "HIGH", `Weak scrypt work factor 2^${wf} (< 2^18 default); vulnerable to offline GPU passphrase cracking.`);
+        }
+      }
+    } else if (type === "ssh-rsa") {
+      addFinding("AGE-011", "MEDIUM", "ssh-rsa recipient detected: prefer modern X25519 or ssh-ed25519 recipients where possible.");
+    } else if (type !== "ssh-ed25519") {
+      addFinding("AGE-012", "LOW", `Non-standard or plugin recipient stanza type '${type}'.`);
+    }
+  }
+
+  if (stanzas.length === 0) {
+    addFinding("AGE-013", "CRITICAL", "Header contains 0 recipient stanzas.");
+  }
+  if (!mac) {
+    addFinding("AGE-002", "CRITICAL", "Missing '--- <MAC>' header authentication footer.");
+  }
+  const hasScrypt = stanzas.some(s => s.type === "scrypt");
+  if (hasScrypt && stanzas.length > 1) {
+    addFinding("AGE-014", "CRITICAL", "Spec violation: scrypt stanza MUST NOT be combined with any other recipient stanza.");
+  }
+  return { version, stanzas, mac, findings };
+}
+
+// Note: 'A' (0), 'E' (4), 'I' (8) all have bottom 2 bits = 00 so 43-char strings ending in A/E/I are canonical!
+const SAMPLE_GOOD = [
+  "age-encryption.org/v1",
+  "-> X25519 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+  "--- CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA"
+].join("\n");
+
+const SAMPLE_SCRYPT_MIX = [
+  "age-encryption.org/v1",
+  "-> scrypt AAAAAAAAAAAAAAAAAAAAAA 14",
+  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+  "-> ssh-rsa DDDD",
+  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA",
+  "--- CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCA"
+].join("\n");
+
+const SAMPLE_BAD = [
+  "age-encryption.org/v2",
+  "-> X25519 short",
+  "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+].join("\n");
+
+function render() {
+  const res = parseAgeHeader(document.getElementById("hdrInput").value);
+  const sum = document.getElementById("summary");
+  const sevCount = { CRITICAL:0, HIGH:0, MEDIUM:0, LOW:0 };
+  res.findings.forEach(f => sevCount[f.severity] = (sevCount[f.severity]||0) + 1);
+  sum.innerHTML = `<span class="badge ${sevCount.CRITICAL||sevCount.HIGH ? 'b-bad' : 'b-ok'}">${res.findings.length === 0 ? 'SPEC-COMPLIANT' : res.findings.length + ' FINDINGS'}</span>`
+    + `<span class="badge b-info">Stanzas: ${res.stanzas.length}</span>`
+    + `<span class="badge b-info">MAC: ${res.mac ? 'Present (32B)' : 'Missing'}</span>`;
+
+  document.getElementById("stanzas").innerHTML = res.stanzas.map((s, idx) =>
+    `<div class="item"><strong>#${idx+1} <code>${escHtml(s.type)}</code></strong> — args: <code>${escHtml(s.args.join(" "))}</code> | wrapped key: ${s.bodyBytes} B</div>`
+  ).join("");
+
+  document.getElementById("findings").innerHTML = res.findings.map(f => {
+    const cls = f.severity === "CRITICAL" || f.severity === "HIGH" ? "b-bad" : (f.severity === "MEDIUM" ? "b-warn" : "b-info");
+    return `<div class="item"><span class="badge ${cls}">${escHtml(f.severity)}</span><strong>${escHtml(f.code)}</strong>: ${escHtml(f.message)}</div>`;
+  }).join("");
+}
+
+if (typeof document !== "undefined") {
+  document.getElementById("hdrInput").value = SAMPLE_GOOD;
+  document.getElementById("btnParse").onclick = render;
+  document.getElementById("btnSampleGood").onclick = () => { document.getElementById("hdrInput").value = SAMPLE_GOOD; render(); };
+  document.getElementById("btnSampleScrypt").onclick = () => { document.getElementById("hdrInput").value = SAMPLE_SCRYPT_MIX; render(); };
+  document.getElementById("btnSampleBad").onclick = () => { document.getElementById("hdrInput").value = SAMPLE_BAD; render(); };
+  render();
+}
+</script>
+</body>
+</html>
