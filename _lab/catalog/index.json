@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T23:24:35.837689+00:00",
-  "total_projects": 832,
-  "exploration_count": 200,
-  "demand_count": 250,
+  "generated_at": "2027-01-02T05:31:23.094099+00:00",
+  "total_projects": 848,
+  "exploration_count": 204,
+  "demand_count": 255,
   "projects": [
     {
       "batch_id": "20261230-g10p",
@@ -25241,6 +25241,690 @@
       "dir": "semver-2-0-range-resolver-engine--g52b--p16",
       "path": "projects/semver-2-0-range-resolver-engine--g52b--p16",
       "name": "SemVer 2.0.0 Parser, Precedence Engine & NPM-Style Range Resolver"
+    },
+    {
+      "id": "morphology-vanherk-separable-naive-scaling-lab--g53c--p01",
+      "slug": "morphology-vanherk-separable-naive-scaling-lab--g53c--p01",
+      "batch_id": "20270102-g53c",
+      "slot": "P01",
+      "title": "2D Morphological Dilation Scaling Lab: Naive 2D vs Separable vs Monotonic Deque vs Van Herk/Gil-Werman",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python benchmark comparing Naive 2D O(N^2 r^2), Separable 1D+1D O(N^2 r), Monotonic Deque O(N^2), and Van Herk/Gil-Werman prefix-suffix O(N^2) flat grayscale dilation across binary blobs, smooth gradients, and uniform noise (48x48, r=1..12).",
+      "key_finding": "At 48x48 with r=12 (25x25 window), all four exact algorithms achieve max_abs_err=0.0; Monotonic Deque reaches 1.84 ms (37.0x vs Naive 67.92 ms on binary blobs) and Van Herk reaches 2.98 ms (22.8x), proving O(1)-in-r scaling while revealing Python deque C-extension advantage over pure-Python prefix-suffix block loops.",
+      "review_summary": "Independent R1-R3 reviews caught a P0 short-circuit bug (k >= n instead of radius >= n - 1 causing 646 mismatches on wide radii), float('inf') OverflowError on huge ints, and non-interleaved timing jitter; V2 fixed all issues, re-ran 3x5 interleaved trials, and visually verified benchmark.png.",
+      "tests_passed": "3/3 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "OpenCV cv::dilate (imgproc)",
+          "url": "https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html",
+          "gap": "C++/SIMD production implementation; lacks pure-Python algorithmic scaling comparison across Van Herk vs deque."
+        },
+        {
+          "name": "scikit-image morphology.dilation",
+          "url": "https://scikit-image.org/docs/stable/api/skimage.morphology.html",
+          "gap": "Exposes single optimized backend rather than side-by-side O(r^2)/O(r)/O(1)-in-r instrumentation."
+        },
+        {
+          "name": "Van Herk (1992) / Gil & Werman (1993) 1D Max Filter",
+          "url": "https://doi.org/10.1016/0167-8655(92)90069-C",
+          "gap": "Theoretical 3-comparisons/pixel paper without reproducible Python timing + IQR benchmark suite."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "morphology-vanherk-separable-naive-scaling-lab--g53c--p01",
+      "path": "projects/morphology-vanherk-separable-naive-scaling-lab--g53c--p01",
+      "name": "2D Morphological Dilation Scaling Lab: Naive 2D vs Separable vs Monotonic Deque vs Van Herk/Gil-Werman"
+    },
+    {
+      "id": "median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+      "slug": "median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+      "batch_id": "20270102-g53c",
+      "slot": "P02",
+      "title": "2D Median Filter Scaling Lab: Naive Timsort vs Quickselect vs Huang Sliding Histogram vs Separable Approx",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python benchmark comparing exact 2D Naive Sort (C Timsort), Quickselect, Huang (1979) O(r) sliding 256-bin histogram, and approximate Separable 1D+1D median across 10%/30% salt-and-pepper and sharp-checker denoising regimes (44x44, r=1..6).",
+      "key_finding": "At 44x44, r=6 on 30% S&P noise, Huang's O(r) histogram reaches 9.87 ms (4.03x faster than C Timsort 39.76 ms and 9.68x faster than Python Quickselect 95.58 ms) with exact parity (mae_vs_exact=0.0, mae_vs_clean=1.3771), while Separable 1D+1D drops to 3.36 ms at the cost of corner/edge distortion (mae_vs_exact=10.5122 on sharp checker).",
+      "review_summary": "R1-R3 flagged missing mae_vs_exact metric, unvalidated mae_score dimensions, weak separable approximation tests, and overlapping exact-algorithm curves; V2 added mae_vs_exact, strict shape checks, interleaved 3x5 timing, and curve-overlap annotation.",
+      "tests_passed": "3/3 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "OpenCV cv::medianBlur",
+          "url": "https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html",
+          "gap": "Production C++ implementation without pure-Python Quickselect vs Timsort constant-factor analysis."
+        },
+        {
+          "name": "SciPy ndimage.median_filter",
+          "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.median_filter.html",
+          "gap": "No built-in separable-approximation vs exact-2D MAE distortion breakdown."
+        },
+        {
+          "name": "Huang, Yang & Tang (1979) Fast 2D Median Filtering",
+          "url": "https://doi.org/10.1109/TASSP.1979.1163188",
+          "gap": "Seminal O(r) histogram algorithm paper without reproducible 3-regime denoising benchmark."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+      "path": "projects/median-filter-huang-histogram-quickselect-scaling-lab--g53c--p02",
+      "name": "2D Median Filter Scaling Lab: Naive Timsort vs Quickselect vs Huang Sliding Histogram vs Separable Approx"
+    },
+    {
+      "id": "box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+      "slug": "box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+      "batch_id": "20270102-g53c",
+      "slot": "P03",
+      "title": "2D Box Filter Speed vs Precision Lab: Naive 2D vs Separable vs Sliding Separable vs Integral Image (SAT)",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python scaling and floating-point drift study comparing Naive 2D, Separable 1D+1D, Sliding Separable, and Summed-Area Table (Integral Image) box filters against an exact math.fsum reference across unit uniform, high-offset (1e9+[0,1]), and cancellation-spike (+/-1e8) regimes (52x52, r=1..15).",
+      "key_finding": "At 52x52, r=15 on High Offset (1e9+[0,1]), Integral Image SAT achieves 2.16 ms (40.4x vs Naive 87.19 ms), but suffers catastrophic cancellation at small radii (r=1: 1.25e-4 abs error vs 3.58e-7 for Separable — 350x worse against exact math.fsum), exposing the classic SAT precision trap.",
+      "review_summary": "R1-R3 caught P0 naive float64 reference error, P0 invalid negative symlog ticks/collisions on benchmark.png, sliding cancellation drift, and radius==0 int return; V2 added exact math.fsum reference, max_rel_err, clean log error axis, and visually verified benchmark.png.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "Crow (1984) Summed-Area Tables for Texture Mapping",
+          "url": "https://doi.org/10.1145/800031.808600",
+          "gap": "Original SAT paper; does not quantify IEEE-754 float64 cancellation against math.fsum on high-offset/spike inputs."
+        },
+        {
+          "name": "OpenCV cv::boxFilter / cv::integral",
+          "url": "https://docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html",
+          "gap": "Library routines without side-by-side floating-point drift vs speedup trade-off instrumentation."
+        },
+        {
+          "name": "SciPy ndimage.uniform_filter",
+          "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.uniform_filter.html",
+          "gap": "Single separable implementation; lacks SAT vs sliding-sum cancellation comparison."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+      "path": "projects/box-filter-integral-separable-naive-scaling-lab--g53c--p03",
+      "name": "2D Box Filter Speed vs Precision Lab: Naive 2D vs Separable vs Sliding Separable vs Integral Image (SAT)"
+    },
+    {
+      "id": "ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+      "slug": "ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+      "batch_id": "20270102-g53c",
+      "slot": "P04",
+      "title": "2D Connected-Component Labeling Scaling Lab: BFS vs DFS vs Two-Pass Union-Find vs Run-Length Scanline UF",
+      "category": "F",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": true,
+      "is_real_demand": false,
+      "summary": "Pure-Python 4-connectivity CCL benchmark comparing Flood-Fill BFS, Flood-Fill DFS, Two-Pass Union-Find (path compression + rank), and Run-Length Scanline UF across sparse dots (p=0.20), 2D percolation threshold (p=0.59), and dense horizontal bars + bridges (N=32..128).",
+      "key_finding": "At 128x128 (16,384 px), performance flips sharply by topology: DFS (4.78 ms, 291.8 us/kpx) and Two-Pass UF (4.81 ms) lead on sparse dots (~1,995 comps); Two-Pass UF leads at percolation (8.00 ms, 488.5 us/kpx, ~524 comps); Run-Length Scanline UF wins dense stripes at 4.72 ms (288.3 us/kpx, 1.64x faster than BFS 7.74 ms).",
+      "review_summary": "R1-R3 caught unguarded canonicalize([]) on empty grids, non-interleaved timing, and missing mean_components annotations; V2 guarded empty inputs, re-ran 3x5 interleaved benchmarks, added mean_components in panel titles, and visually verified benchmark.png.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "OpenCV cv::connectedComponents (BBDT / SAUF / Spaghetti)",
+          "url": "https://docs.opencv.org/4.x/d3/dc0/group__imgproc__shape.html",
+          "gap": "C++ decision-tree backends without pure-Python topology-crossover measurement."
+        },
+        {
+          "name": "scikit-image measure.label",
+          "url": "https://scikit-image.org/docs/stable/api/skimage.measure.html",
+          "gap": "Single scanline/UF implementation; does not contrast BFS/DFS/Two-Pass/RLE across percolation vs stripes."
+        },
+        {
+          "name": "He et al. (2009) Fast Connected-Component Labeling",
+          "url": "https://doi.org/10.1109/TIP.2009.2022921",
+          "gap": "Run-based CCL paper without pure-Python us/kpx scaling curves across density regimes."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+      "path": "projects/ccl-two-pass-uf-bfs-scanline-scaling-lab--g53c--p04",
+      "name": "2D Connected-Component Labeling Scaling Lab: BFS vs DFS vs Two-Pass Union-Find vs Run-Length Scanline UF"
+    },
+    {
+      "id": "kamailio-sip-hardening-auditor--g53c--p05",
+      "slug": "kamailio-sip-hardening-auditor--g53c--p05",
+      "batch_id": "20270102-g53c",
+      "slot": "P05",
+      "title": "Kamailio SIP Proxy Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Zero-dependency Python static security auditor for kamailio.cfg detecting exposed SIP listeners, disabled TLS, missing pike flood protection, sipt/auth vulnerable version ranges (CVE-2026-159624, CVE-2026-108822), and TCP exhaustion misconfigurations with JSON and SARIF 2.1.0 output.",
+      "key_finding": "Flags 5/5 critical/high misconfigurations on insecure_kamailio.cfg with exit code 2 and valid SARIF 2.1.0 (ruleIndex + severity mapping), while handling C-style /* */ comments, last-wins enable_tls, quoted/proto-less listen, and full-path loadmodule directives.",
+      "review_summary": "R4 caught last-wins enable_tls bypass, /* */ block comments, quoted/proto-less listen, full-path loadmodule, and SARIF ruleIndex/level gaps; V2 fixed all parser edge cases and verified 3/3 unittests + SARIF 2.1.0 rc=2.",
+      "tests_passed": "3/3 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+      "references": [
+        {
+          "name": "Kamailio Core Cookbook",
+          "url": "https://www.kamailio.org/wikidocs/cookbooks/devel/core/",
+          "gap": "Reference syntax manual without automated security linting or 2026 CVE version checks."
+        },
+        {
+          "name": "Sipvicious PRO / SIP Security Checklists",
+          "url": "https://github.com/EnableSecurity/sipvicious",
+          "gap": "Active network scanner rather than offline CI/CD static config auditor with SARIF output."
+        },
+        {
+          "name": "Lynis Security Auditing Tool",
+          "url": "https://cisofy.com/lynis/",
+          "gap": "General Linux host auditor lacking deep Kamailio SIP module and directive semantics."
+        }
+      ],
+      "cve_evidence": [
+        {
+          "cve": "CVE-2026-159624",
+          "url": "https://www.cve.org/CVERecord?id=CVE-2026-159624",
+          "summary": "Kamailio 6.1.0–6.1.6 auth module SHA-512 stack-based buffer overflow."
+        },
+        {
+          "cve": "CVE-2026-108822",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-108822",
+          "summary": "Kamailio <= 6.0.7 / 6.1.3 sipt module buffer overflow."
+        }
+      ],
+      "dir": "kamailio-sip-hardening-auditor--g53c--p05",
+      "path": "projects/kamailio-sip-hardening-auditor--g53c--p05",
+      "name": "Kamailio SIP Proxy Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "knot-dns-hardening-auditor--g53c--p06",
+      "slug": "knot-dns-hardening-auditor--g53c--p06",
+      "batch_id": "20270102-g53c",
+      "slot": "P06",
+      "title": "Knot DNS Authoritative Server Hardening & CVE-2026-156850 Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Zero-dependency static auditor for Knot DNS knot.conf detecting exposed AXFR/IXFR ACLs, missing RRL rate-limiting, root privilege execution, leaked version banners, and vulnerable Knot DNS versions (<3.5.10, 3.6.0-3.6.1 per CVE-2026-156850) with JSON and SARIF 2.1.0 output.",
+      "key_finding": "Flags 5/5 misconfigurations on insecure_knot.conf (exit code 2, SARIF 2.1.0 with error/warning/note levels), with section-aware YAML parsing for multi-line ACL address lists, user:group root checks, and strict version: off/none matching.",
+      "review_summary": "R4 caught section-unaware parsing, multi-line YAML ACL address lists, user: knot:root privilege miss, and version: offline false positive; V2 implemented section-aware parser and passed 2/2 unittests + SARIF rc=2.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+      "references": [
+        {
+          "name": "Knot DNS Official Documentation",
+          "url": "https://www.knot-dns.cz/docs/latest/html/",
+          "gap": "Configuration reference without automated security policy verification or SARIF CI integration."
+        },
+        {
+          "name": "knotc conf-check",
+          "url": "https://www.knot-dns.cz/docs/latest/html/man_knotc.html",
+          "gap": "Validates syntax only, not security posture (wildcards, missing RRL, root group, CVE versions)."
+        },
+        {
+          "name": "CIS BIND DNS Benchmark",
+          "url": "https://www.cisecurity.org/benchmark/bind",
+          "gap": "Targets BIND9 syntax rather than Knot DNS YAML configuration blocks."
+        }
+      ],
+      "cve_evidence": [
+        {
+          "cve": "CVE-2026-156850",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-156850",
+          "summary": "Knot DNS < 3.5.10 and 3.6.0 < 3.6.2 knot_dname_wire_check compression pointer CPU DoS."
+        }
+      ],
+      "dir": "knot-dns-hardening-auditor--g53c--p06",
+      "path": "projects/knot-dns-hardening-auditor--g53c--p06",
+      "name": "Knot DNS Authoritative Server Hardening & CVE-2026-156850 Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "net-snmp-snmpd-hardening-auditor--g53c--p07",
+      "slug": "net-snmp-snmpd-hardening-auditor--g53c--p07",
+      "batch_id": "20270102-g53c",
+      "slot": "P07",
+      "title": "Net-SNMP snmpd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Zero-dependency static auditor for Net-SNMP snmpd.conf detecting default/weak v1/v2c communities, com2sec VACM mappings, wildcard agentAddress endpoints, weak rouser/rwuser secLevel, dangerous extend/sh/pass directives, and vulnerable 5.10 pre/rc versions (CVE-2026-151973, CVE-2026-151974).",
+      "key_finding": "Flags 7/7 critical/high issues on insecure_snmpd.conf (rc=2, SARIF 2.1.0), parsing multi-endpoint agentAddress lines, com2sec VACM rules, default rouser authNoPriv, sh/pass exec vectors, and 5.10-pre1/rc1 version formats without false positives on mydefault/noauth_view.",
+      "review_summary": "R4 caught multi-endpoint agentAddress wildcard bypass, com2sec VACM omission, rouser default secLevel, sh/pass directives, 5.10-rc1 version syntax, and substring FPs; V2 fixed all findings and verified 2/2 unittests + SARIF rc=2.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+      "references": [
+        {
+          "name": "Net-SNMP snmpd.conf(5) Manual",
+          "url": "https://net-snmp.sourceforge.io/docs/man/snmpd.conf.html",
+          "gap": "Directive manual without automated security auditing or 2026 CVE version range checks."
+        },
+        {
+          "name": "nmap snmp-brute / snmp-info NSE",
+          "url": "https://nmap.org/nsedoc/scripts/snmp-brute.html",
+          "gap": "Runtime network prober rather than offline pre-deployment config linter with SARIF output."
+        },
+        {
+          "name": "OpenSCAP / ComplianceAsCode",
+          "url": "https://github.com/ComplianceAsCode/content",
+          "gap": "Heavy SCAP framework lacking granular com2sec/extend/CVE-2026-151974 checks."
+        }
+      ],
+      "cve_evidence": [
+        {
+          "cve": "CVE-2026-151973",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-151973",
+          "summary": "Net-SNMP 5.10.pre2 < 5.10.rc2 VACM access control drop."
+        },
+        {
+          "cve": "CVE-2026-151974",
+          "url": "https://www.cve.org/CVERecord?id=CVE-2026-151974",
+          "summary": "Net-SNMP 5.10.pre1 < 5.10.rc2 nsExtendConfigTable remote code execution."
+        }
+      ],
+      "dir": "net-snmp-snmpd-hardening-auditor--g53c--p07",
+      "path": "projects/net-snmp-snmpd-hardening-auditor--g53c--p07",
+      "name": "Net-SNMP snmpd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "coturn-turn-hardening-auditor--g53c--p08",
+      "slug": "coturn-turn-hardening-auditor--g53c--p08",
+      "batch_id": "20270102-g53c",
+      "slot": "P08",
+      "title": "Coturn TURN/STUN Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Zero-dependency static auditor for Coturn turnserver.conf detecting exposed telnet CLI (CVE-2026-146839), --mobility DoS (CVE-2026-68555), OAuth GCM risk (CVE-2026-43994), missing SSRF denied-peer-ip ranges, missing TLS cert/pkey, and --no-auth misconfigurations with JSON and SARIF 2.1.0 output.",
+      "key_finding": "Flags 8/8 high/critical findings on insecure_turnserver.conf (rc=2, SARIF 2.1.0), properly evaluating boolean toggles (no-cli=0, mobility=false), CLI-style flags (--no-auth), full private/link-local SSRF denied-peer-ip coverage, and TLS cert/pkey presence.",
+      "review_summary": "R4 caught no-cli=0/mobility=false boolean handling, --no-auth CLI syntax, partial denied-peer-ip SSRF bypass, and missing cert/pkey checks; V2 fixed all issues and passed 2/2 unittests + SARIF rc=2.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+      "references": [
+        {
+          "name": "Coturn turnserver.conf Reference",
+          "url": "https://github.com/coturn/coturn/blob/master/examples/etc/turnserver.conf",
+          "gap": "Annotated example config without automated SSRF/CVE/TLS policy verification."
+        },
+        {
+          "name": "Trickle ICE / WebRTC STUN-TURN Tester",
+          "url": "https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/",
+          "gap": "Connectivity tester only; does not audit server-side SSRF peer blocks or telnet CLI exposure."
+        },
+        {
+          "name": "Mozilla Observatory / SSL Labs",
+          "url": "https://www.ssllabs.com/",
+          "gap": "HTTP/TLS endpoint scanners that cannot inspect offline TURN server configs."
+        }
+      ],
+      "cve_evidence": [
+        {
+          "cve": "CVE-2026-146839",
+          "url": "https://www.cve.org/CVERecord?id=CVE-2026-146839",
+          "summary": "Coturn < 4.19.0 telnet CLI use-after-free vulnerability."
+        },
+        {
+          "cve": "CVE-2026-68555",
+          "url": "https://www.sentinelone.com/vulnerability-database/cve-2026-68555/",
+          "summary": "Coturn 4.15.0 --mobility memory exhaustion DoS."
+        },
+        {
+          "cve": "CVE-2026-43994",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-43994",
+          "summary": "Coturn < 4.10.0 OAuth GCM stack buffer overflow."
+        }
+      ],
+      "dir": "coturn-turn-hardening-auditor--g53c--p08",
+      "path": "projects/coturn-turn-hardening-auditor--g53c--p08",
+      "name": "Coturn TURN/STUN Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "xrdp-rdp-hardening-auditor--g53c--p09",
+      "slug": "xrdp-rdp-hardening-auditor--g53c--p09",
+      "batch_id": "20270102-g53c",
+      "slot": "P09",
+      "title": "xrdp RDP Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+      "category": "E",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": true,
+      "summary": "Zero-dependency static auditor for xrdp.ini detecting exposed wildcard ports (tcp://0.0.0.0:3389, [::]), weak security_layer/crypt_level, legacy SSL/TLS protocols, clipboard/drive redirection risks (cliprdr), and vulnerable xrdp versions (CVE-2026-32107, CVE-2026-33516, CVE-2026-42218).",
+      "key_finding": "Flags 5/5 critical/high issues on insecure_xrdp.ini (rc=2, SARIF 2.1.0), parsing tcp:// and IPv6 [::] port URIs, applying last-wins ssl_protocols semantics, avoiding -TLSv1.1 negation false positives, and auditing [Channels] cliprdr/rdpdr exposure.",
+      "review_summary": "R4 caught port=tcp://0.0.0.0:3389/[::] formats, last-wins ssl_protocols, -TLSv1.1 negation FP, and cliprdr channel check; V2 fixed all parser issues and verified 2/2 unittests + SARIF rc=2.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+      "references": [
+        {
+          "name": "xrdp.ini(5) Official Manual",
+          "url": "https://github.com/neutrinolabs/xrdp/blob/devel/docs/man/xrdp.ini.5.in",
+          "gap": "Configuration reference without automated hardening audit or 2026 CVE checks."
+        },
+        {
+          "name": "rdp-sec-check",
+          "url": "https://github.com/CiscoCXSecurity/rdp-sec-check",
+          "gap": "Active network RDP protocol prober rather than offline xrdp.ini static analyzer."
+        },
+        {
+          "name": "CIS Ubuntu Linux Benchmark",
+          "url": "https://www.cisecurity.org/benchmark/ubuntu_linux",
+          "gap": "Generic OS hardening guide lacking xrdp.ini channel/TLS/CVE-2026-42218 rules."
+        }
+      ],
+      "cve_evidence": [
+        {
+          "cve": "CVE-2026-32107",
+          "url": "https://www.sentinelone.com/vulnerability-database/cve-2026-32107/",
+          "summary": "xrdp <= 0.10.5 privilege escalation vulnerability."
+        },
+        {
+          "cve": "CVE-2026-33516",
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-33516",
+          "summary": "xrdp <= 0.10.5 capability out-of-bounds read."
+        },
+        {
+          "cve": "CVE-2026-42218",
+          "url": "https://www.cve.org/CVERecord?id=CVE-2026-42218",
+          "summary": "xrdp <= 0.10.6 login timing username enumeration."
+        }
+      ],
+      "dir": "xrdp-rdp-hardening-auditor--g53c--p09",
+      "path": "projects/xrdp-rdp-hardening-auditor--g53c--p09",
+      "name": "xrdp RDP Server Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)"
+    },
+    {
+      "id": "klotski-huarong-dao-bfs-studio--g53c--p10",
+      "slug": "klotski-huarong-dao-bfs-studio--g53c--p10",
+      "batch_id": "20270102-g53c",
+      "slot": "P10",
+      "title": "Klotski (Huarong Dao) Shortest-Path BFS Solver & Interactive HiDPI Canvas Studio",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Canonical symmetry-pruned BFS shortest-path solver for Klotski / Huarong Dao sliding-block puzzles paired with an interactive HiDPI HTML5 Canvas studio supporting click-to-select, directional/arrow moves, preset switcher, real-time BFS hint, and auto-solve animation.",
+      "key_finding": "Solves classic Huarong Dao opening configurations with exact minimal step count via canonical shape-signature hashing (6 steps on mini-escape preset) and runs live BFS hint/auto-solve inside the interactive Canvas studio.",
+      "review_summary": "R5 caught P0 static web stub and P1 missing bid/max_states validation; V2 built full interactive Canvas game with live JS BFS solver/auto-play and added strict Python input guards (2/2 unittest + node --check).",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + node --check",
+      "references": [
+        {
+          "name": "GNOME Klotski",
+          "url": "https://wiki.gnome.org/Apps/Klotski",
+          "gap": "Desktop GTK game without built-in live BFS shortest-path hint or canonical state-space explorer."
+        },
+        {
+          "name": "Klotski BFS Canonical Solver (K. H. Rosen / algorithmic demos)",
+          "url": "https://en.wikipedia.org/wiki/Klotski",
+          "gap": "Algorithmic description without playable HiDPI web studio + Python verified test suite."
+        },
+        {
+          "name": "Huarong Dao Web Puzzles",
+          "url": "https://github.com/topics/klotski",
+          "gap": "Most web clones lack exact optimal-step BFS hints and symmetry-pruned state encoding."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "klotski-huarong-dao-bfs-studio--g53c--p10",
+      "path": "projects/klotski-huarong-dao-bfs-studio--g53c--p10",
+      "name": "Klotski (Huarong Dao) Shortest-Path BFS Solver & Interactive HiDPI Canvas Studio"
+    },
+    {
+      "id": "onitama-card-minimax-studio--g53c--p11",
+      "slug": "onitama-card-minimax-studio--g53c--p11",
+      "batch_id": "20270102-g53c",
+      "slot": "P11",
+      "title": "Onitama Martial Arts Card-Rotation Alpha-Beta AI & Interactive HiDPI Canvas Studio",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Complete Onitama 5x5 tactical board engine with rotating 5-card movement pool, Way of the Stone / Way of the Stream win detection, alpha-beta minimax AI, and an interactive HiDPI Canvas studio with playable card selection and AI opponent.",
+      "key_finding": "Validates all card-relative move vectors, swaps used cards through the side-card slot deterministically, and evaluates tactical master-capture and temple-arch threats via alpha-beta search in both Python and browser JS.",
+      "review_summary": "R5 caught P0 static web stub and P1 missing move legality check in apply(); V2 enforced strict move validation in apply() and delivered a full playable Canvas studio vs alpha-beta AI (2/2 unittest + node --check).",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + node --check",
+      "references": [
+        {
+          "name": "BoardGameArena Onitama",
+          "url": "https://boardgamearena.com/gamepanel?game=onitama",
+          "gap": "Online multiplayer platform; not an offline open-source alpha-beta minimax engine + Canvas studio."
+        },
+        {
+          "name": "Onitama Rules (Arcane Wonders)",
+          "url": "https://www.arcanewonders.com/product/onitama/",
+          "gap": "Tabletop rulebook without programmable AI search or move-legality unit tests."
+        },
+        {
+          "name": "GitHub Onitama AI Engines",
+          "url": "https://github.com/topics/onitama",
+          "gap": "Typically CLI-only or framework-heavy; lacks zero-dependency Python+Canvas dual parity."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "onitama-card-minimax-studio--g53c--p11",
+      "path": "projects/onitama-card-minimax-studio--g53c--p11",
+      "name": "Onitama Martial Arts Card-Rotation Alpha-Beta AI & Interactive HiDPI Canvas Studio"
+    },
+    {
+      "id": "santorini-tower-minimax-studio--g53c--p12",
+      "slug": "santorini-tower-minimax-studio--g53c--p12",
+      "batch_id": "20270102-g53c",
+      "slot": "P12",
+      "title": "Santorini 3D-Tower Alpha-Beta Minimax Engine & Interactive HiDPI Canvas Studio",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "5x5 Santorini tower-building strategy engine with 0-3 level climbing, level-4 domes, true multi-ply alpha-beta minimax with heuristic move ordering, and an interactive HiDPI Canvas studio with step-by-step worker move + build controls and AI opponent.",
+      "key_finding": "Upgraded from 1-ply greedy truncation to true depth-parameterized alpha-beta search with tactical move ordering (level-3 wins, ascent, center control), enforcing legal move+build validation and interactive Human-vs-AI Canvas play.",
+      "review_summary": "R5 caught P0 static web stub, P0 1-ply best_move ignoring depth with blind [:28] truncation, and P1 apply() skipping legality checks; V2 implemented true multi-ply alpha-beta with move ordering, strict apply() validation, and full Canvas studio.",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + node --check",
+      "references": [
+        {
+          "name": "BoardGameArena Santorini",
+          "url": "https://boardgamearena.com/gamepanel?game=santorini",
+          "gap": "Closed online client without inspectable alpha-beta search or heuristic move ordering."
+        },
+        {
+          "name": "Santorini Rules (Roxley Games)",
+          "url": "https://roxley.com/products/santorini",
+          "gap": "Physical board game ruleset without software AI or Canvas visualization."
+        },
+        {
+          "name": "AlphaZero-General Santorini Implementations",
+          "url": "https://github.com/suragnair/alpha-zero-general",
+          "gap": "Heavy neural-net training framework rather than instant zero-dependency alpha-beta + Canvas studio."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "santorini-tower-minimax-studio--g53c--p12",
+      "path": "projects/santorini-tower-minimax-studio--g53c--p12",
+      "name": "Santorini 3D-Tower Alpha-Beta Minimax Engine & Interactive HiDPI Canvas Studio"
+    },
+    {
+      "id": "tak-stack-strategy-minimax-studio--g53c--p13",
+      "slug": "tak-stack-strategy-minimax-studio--g53c--p13",
+      "batch_id": "20270102-g53c",
+      "slot": "P13",
+      "title": "Tak Stack-Road Strategy Engine, Alpha-Beta AI & Interactive HiDPI Canvas Studio",
+      "category": "B",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "5x5 Tak abstract strategy engine supporting flat stones, standing walls, capstones (wall-flattening), carry-limit stack drops, road-victory BFS detection, alpha-beta AI opponent, and an interactive HiDPI Canvas studio.",
+      "key_finding": "Enforces full Tak placement/movement rules (bounds, game-over guards, road connectivity across N-S / E-W edges) with a heuristic alpha-beta AI and playable Canvas interface for stone placement and stack movement.",
+      "review_summary": "R5 caught P0 static web stub and P1 missing AI + missing r,c bounds and game-over checks; V2 added bounds/game-over enforcement, heuristic alpha-beta best_move(), and full playable Canvas studio (2/2 unittest + node --check).",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning) + node --check",
+      "references": [
+        {
+          "name": "Playtak.com (Official Community Tak Server)",
+          "url": "https://www.playtak.com/",
+          "gap": "Online multiplayer server; not a self-contained offline Python+Canvas studio with embedded AI."
+        },
+        {
+          "name": "Tak University / Cheapass Games Rules",
+          "url": "https://ustak.org/play-beautiful-game-tak/",
+          "gap": "Rules specification without unit-tested road-detection and stack-drop engine."
+        },
+        {
+          "name": "Taktician (Go Tak AI Engine)",
+          "url": "https://github.com/nelhage/taktician",
+          "gap": "CLI Go engine without integrated browser Canvas visual board."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "tak-stack-strategy-minimax-studio--g53c--p13",
+      "path": "projects/tak-stack-strategy-minimax-studio--g53c--p13",
+      "name": "Tak Stack-Road Strategy Engine, Alpha-Beta AI & Interactive HiDPI Canvas Studio"
+    },
+    {
+      "id": "json-patch-rfc6902-atomic-engine--g53c--p14",
+      "slug": "json-patch-rfc6902-atomic-engine--g53c--p14",
+      "batch_id": "20270102-g53c",
+      "slot": "P14",
+      "title": "RFC 6902 JSON Patch & RFC 6901 JSON Pointer Atomic Engine + Diff Generator",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency strict RFC 6902 JSON Patch and RFC 6901 JSON Pointer engine with atomic rollback semantics (add, remove, replace, move, copy, test), minimal diff generation, and strict pointer/index validation.",
+      "key_finding": "Guarantees zero partial mutation on failed patch sequences via atomic execution, strictly rejecting malformed RFC 6901 ~ escapes, non-string path/from fields, leading-zero or Unicode array indices, and invalid self-prefix moves.",
+      "review_summary": "R5 caught invalid RFC 6901 ~ escape acceptance, non-str from/path handling, and Unicode digits in _parse_index; V2 enforced ASCII-digit regex, strict escape validation, and type checks (3/3 unittest).",
+      "tests_passed": "3/3 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "RFC 6902 (JSON Patch) & RFC 6901 (JSON Pointer)",
+          "url": "https://datatracker.ietf.org/doc/html/rfc6902",
+          "gap": "IETF specification without reference Python implementation."
+        },
+        {
+          "name": "python-json-patch (stefankoegl)",
+          "url": "https://github.com/stefankoegl/python-json-patch",
+          "gap": "Third-party package; our engine provides a clean zero-dependency atomic implementation with strict RFC 6901 escape/index hardening."
+        },
+        {
+          "name": "fast-json-patch (JS)",
+          "url": "https://github.com/Starcounter-Jack/JSON-Patch",
+          "gap": "JavaScript ecosystem library rather than pure-Python stdlib engine."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "json-patch-rfc6902-atomic-engine--g53c--p14",
+      "path": "projects/json-patch-rfc6902-atomic-engine--g53c--p14",
+      "name": "RFC 6902 JSON Patch & RFC 6901 JSON Pointer Atomic Engine + Diff Generator"
+    },
+    {
+      "id": "uri-template-rfc6570-engine--g53c--p15",
+      "slug": "uri-template-rfc6570-engine--g53c--p15",
+      "batch_id": "20270102-g53c",
+      "slot": "P15",
+      "title": "RFC 6570 Level 1–4 URI Template Parser & Expander Engine",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency RFC 6570 Level 1–4 URI Template engine supporting all 8 operators (simple, +, #, ., /, ;, ?, &), prefix (:n) and explode (*) modifiers, strict percent-encoding, and RFC-compliant variable grammar validation.",
+      "key_finding": "Passes full Level 1–4 operator and modifier test matrix, strictly rejecting prefix :n on composite list/dict values, enforcing RFC 6570 varname syntax, and handling empty associative-array values cleanly.",
+      "review_summary": "R5 caught :n prefix allowed on list/dict, loose VAR_RE grammar, and empty dict value edge case; V2 tightened RFC 6570 grammar and modifier validation (2/2 unittest).",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "RFC 6570 (URI Template)",
+          "url": "https://datatracker.ietf.org/doc/html/rfc6570",
+          "gap": "IETF specification without standalone Python runtime."
+        },
+        {
+          "name": "uritemplate (python-hyper)",
+          "url": "https://github.com/python-hyper/uritemplate",
+          "gap": "External package; our implementation provides compact zero-dependency Level 1-4 expansion with strict grammar rejection."
+        },
+        {
+          "name": "uritemplate-test (Official RFC 6570 Test Suite)",
+          "url": "https://github.com/uri-templates/uritemplate-test",
+          "gap": "JSON test vectors rather than an executable engine."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "uri-template-rfc6570-engine--g53c--p15",
+      "path": "projects/uri-template-rfc6570-engine--g53c--p15",
+      "name": "RFC 6570 Level 1–4 URI Template Parser & Expander Engine"
+    },
+    {
+      "id": "pratt-parser-ast-evaluator-engine--g53c--p16",
+      "slug": "pratt-parser-ast-evaluator-engine--g53c--p16",
+      "batch_id": "20270102-g53c",
+      "slot": "P16",
+      "title": "Pratt Top-Down Operator Precedence Parser, AST Serializer & Safe Evaluator Engine",
+      "category": "G",
+      "status": "V3",
+      "version": "V3",
+      "created_at": "2027-01-02",
+      "updated_at": "2027-01-02",
+      "is_exploration": false,
+      "is_real_demand": false,
+      "summary": "Zero-dependency Pratt parser and AST evaluator supporting right-associative exponentiation, unary precedence, short-circuit comparisons/ternary/functions, S-expression/JSON AST serialization, and strict real-valued finite-math safety guards.",
+      "key_finding": "Parses complex nested expressions into inspectable ASTs with exact operator binding power while blocking complex-number leaks ((-2)^0.5), int/float inconsistencies on //, non-finite OverflowError/NaN/Inf outputs, and function arity mismatches.",
+      "review_summary": "R5 caught (-2)^0.5 complex return, // int return, OverflowError/non-finite leaks, .5/1. float literals, and arity TypeError; V2 hardened lexer and evaluator with strict finite real-number semantics (2/2 unittest).",
+      "tests_passed": "2/2 unittest (-W error::ResourceWarning)",
+      "references": [
+        {
+          "name": "Pratt (1973) Top Down Operator Precedence",
+          "url": "https://doi.org/10.1145/512927.512931",
+          "gap": "Foundational paper without modern Python AST serializer and safe math evaluator."
+        },
+        {
+          "name": "Crafting Interpreters — Pratt Parsing (R. Nystrom)",
+          "url": "https://craftinginterpreters.com/compiling-expressions.html",
+          "gap": "Tutorial walkthrough in C/Java rather than standalone Python AST + safe evaluator library."
+        },
+        {
+          "name": "simpleeval (Python)",
+          "url": "https://github.com/danthedeckie/simpleeval",
+          "gap": "Wraps Python's ast.parse rather than implementing an independent Pratt parser from scratch."
+        }
+      ],
+      "cve_evidence": [],
+      "dir": "pratt-parser-ast-evaluator-engine--g53c--p16",
+      "path": "projects/pratt-parser-ast-evaluator-engine--g53c--p16",
+      "name": "Pratt Top-Down Operator Precedence Parser, AST Serializer & Safe Evaluator Engine"
     }
   ]
 }
