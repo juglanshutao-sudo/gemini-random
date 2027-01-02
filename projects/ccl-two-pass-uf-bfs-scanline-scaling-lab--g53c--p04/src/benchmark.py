@@ -1,7 +1,8 @@
-"""Benchmark 2D Connected-Component Labeling across grid sizes and topologies."""
+"""V2 Benchmark: 2D Connected-Component Labeling (interleaved 3x5, mean_components annotation)."""
 import csv
 import gc
 import json
+import platform
 import random
 import statistics
 import time
@@ -35,31 +36,11 @@ def make_grid(regime: str, n: int, seed: int):
         return [[1 if rng.random() < 0.20 else 0 for _ in range(n)] for _ in range(n)]
     if regime == "percolation_59pct":
         return [[1 if rng.random() < 0.59 else 0 for _ in range(n)] for _ in range(n)]
-    # Dense horizontal bars with random vertical bridges (high run-length compression)
     g = [[1 if (y % 2 == 0) else 0 for _ in range(n)] for y in range(n)]
     for y in range(1, n, 2):
         for _ in range(max(1, n // 8)):
             g[y][rng.randrange(n)] = 1
     return g
-
-
-def measure_ms(fn, grid):
-    res = fn(grid)
-    gc.disable()
-    try:
-        t0 = time.perf_counter()
-        fn(grid)
-        dt = time.perf_counter() - t0
-        reps = max(1, min(16, int(0.012 / max(dt, 1e-6))))
-        samples = []
-        for _ in range(4):
-            s0 = time.perf_counter()
-            for _ in range(reps):
-                fn(grid)
-            samples.append(((time.perf_counter() - s0) / reps) * 1000.0)
-        return res, samples
-    finally:
-        gc.enable()
 
 
 def run():
@@ -68,15 +49,34 @@ def run():
         for n in SIZES:
             grids = [make_grid(regime, n, 400 + i) for i in range(3)]
             refs = [bfs_flood_ccl(g) for g in grids]
-            for key, label, fn in ALGOS:
-                all_ms = []
-                comp_counts = []
-                for g, (ref_lbl, ref_k) in zip(grids, refs):
-                    (lbl, k), s = measure_ms(fn, g)
-                    assert k == ref_k and lbl == ref_lbl, f"CCL mismatch in {key} n={n}"
-                    all_ms.extend(s)
-                    comp_counts.append(k)
-                q1, med, q3 = statistics.quantiles(all_ms, n=4)
+            for g, (ref_lbl, ref_k) in zip(grids, refs):
+                for key, _, fn in ALGOS:
+                    lbl, k = fn(g)
+                    assert k == ref_k and lbl == ref_lbl
+            comp_mean = round(statistics.mean([k for _, k in refs]), 1)
+            reps_map = {}
+            for key, _, fn in ALGOS:
+                t0 = time.perf_counter()
+                fn(grids[0])
+                dt = time.perf_counter() - t0
+                reps_map[key] = max(1, min(40, int(0.020 / max(dt, 1e-6))))
+            samples = {k: [] for k, _, _ in ALGOS}
+            gc.disable()
+            try:
+                for rnd in range(5):
+                    for idx, g in enumerate(grids):
+                        order = list(ALGOS)
+                        random.Random(rnd * 41 + idx).shuffle(order)
+                        for key, _, fn in order:
+                            reps = reps_map[key]
+                            s0 = time.perf_counter()
+                            for _ in range(reps):
+                                fn(g)
+                            samples[key].append(((time.perf_counter() - s0) / reps) * 1000.0)
+            finally:
+                gc.enable()
+            for key, label, _ in ALGOS:
+                q1, med, q3 = statistics.quantiles(samples[key], n=4)
                 rows.append({
                     "regime": regime,
                     "side": n,
@@ -86,7 +86,9 @@ def run():
                     "median_ms": round(med, 4),
                     "q1_ms": round(q1, 4),
                     "q3_ms": round(q3, 4),
-                    "mean_components": round(statistics.mean(comp_counts), 1),
+                    "reps": reps_map[key],
+                    "n_samples": len(samples[key]),
+                    "mean_components": comp_mean,
                     "us_per_kpx": round((med * 1000.0) / (n * n / 1000.0), 2),
                 })
 
@@ -97,9 +99,12 @@ def run():
         w.writeheader()
         w.writerows(rows)
     with open(data_dir / "benchmark_summary.json", "w", encoding="utf-8") as f:
-        json.dump({"meta": {"sizes": SIZES, "instances": 3, "reps": 4}, "rows": rows}, f, indent=2)
+        json.dump({
+            "meta": {"sizes": SIZES, "instances": 3, "rounds": 5, "interleaved": True, "gc_disabled": True, "python": platform.python_version()},
+            "rows": rows,
+        }, f, indent=2)
 
-    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.8), sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.9), sharex=True)
     styles = {
         "bfs": ("#d62728", "s", "--"),
         "dfs": ("#ff7f0e", "^", "-."),
@@ -113,6 +118,7 @@ def run():
     }
     for col, regime in enumerate(REGIMES):
         ax_t, ax_u = axes[0, col], axes[1, col]
+        max_k = [row["mean_components"] for row in rows if row["regime"] == regime and row["side"] == 128][0]
         for key, label, _ in ALGOS:
             sub = [row for row in rows if row["regime"] == regime and row["algo"] == key]
             xs = [row["side"] for row in sub]
@@ -125,23 +131,22 @@ def run():
             ax_t.fill_between(xs, q1s, q3s, color=c, alpha=0.14)
             ax_u.plot(xs, us, color=c, marker=mk, linestyle=ls, linewidth=2)
         ax_t.set_yscale("log")
-        ax_t.set_title(titles[regime], fontsize=10.5, fontweight="bold")
+        ax_t.set_title(f"{titles[regime]} (N=128: ~{int(round(max_k))} comps)", fontsize=10.0, fontweight="bold")
         ax_t.grid(True, which="both", alpha=0.25)
         ax_u.grid(True, which="both", alpha=0.25)
         ax_u.set_xticks(SIZES)
-        ax_u.set_xlabel("Grid Side Length (N x N)")
+        ax_u.set_xlabel("Grid Side Length (N × N)")
         if col == 0:
             ax_t.set_ylabel("Labeling Time (ms, median & IQR)")
-            ax_u.set_ylabel("Cost per 1,000 Pixels (us/kpx)")
+            ax_u.set_ylabel("Cost per 1,000 Pixels (μs/kpx)")
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.945), fontsize=9.5)
-    fig.suptitle("2D Connected-Component Labeling (Pure Python): BFS/DFS vs Two-Pass UF vs Scanline RLE", fontsize=12, fontweight="bold", y=0.985)
+    fig.suptitle("2D Connected-Component Labeling (Pure Python, Interleaved 3×5): BFS/DFS vs Two-Pass UF vs Scanline RLE", fontsize=11.5, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.89])
-    assets_dir = ROOT / "assets"
-    assets_dir.mkdir(exist_ok=True)
-    fig.savefig(assets_dir / "benchmark.png", dpi=160)
+    (ROOT / "assets").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
     plt.close(fig)
-    print(f"P04 benchmark complete: {len(rows)} rows")
+    print(f"P04 V2 benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

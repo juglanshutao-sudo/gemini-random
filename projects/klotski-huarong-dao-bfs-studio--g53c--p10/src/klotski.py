@@ -24,6 +24,8 @@ class KlotskiBoard:
         grid = [[None] * self.COLS for _ in range(self.ROWS)]
         has_cao = False
         for b in blocks:
+            if not isinstance(b.bid, str) or not b.bid.strip():
+                raise ValueError('block id must be a non-empty string')
             for val in (b.r, b.c, b.h, b.w):
                 if isinstance(val, bool) or not isinstance(val, int):
                     raise ValueError("coordinates and sizes must be integers")
@@ -83,12 +85,14 @@ class KlotskiBoard:
         return out
 
     def solve_bfs(self, max_states: int = 120000) -> Optional[List[Tuple[str, int, int]]]:
+        if isinstance(max_states, bool) or not isinstance(max_states, int) or max_states < 1:
+            raise ValueError('max_states must be >= 1')
         if self.is_solved():
             return []
         start = self.canonical_key()
         visited = {start}
         q = deque([(self, [])])
-        while q and len(visited) <= max_states:
+        while q and len(visited) < max_states:
             cur, path = q.popleft()
             for mv, nxt in cur.neighbors():
                 if nxt.is_solved():

@@ -4,7 +4,7 @@ import math
 import re
 from typing import Dict, List, Optional, Tuple
 
-TOKEN_RE = re.compile(r"\s*(?:(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\*{2}|//|[+\-*/%^(),]))")
+TOKEN_RE = re.compile(r"\s*(?:((?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?)|([A-Za-z_][A-Za-z0-9_]*)|(\*{2}|//|[+\-*/%^(),]))")
 
 
 @dataclass(frozen=True)
@@ -155,6 +155,8 @@ SAFE_FUNCS = {
 def eval_ast(node: object, env: Optional[Dict[str, float]] = None) -> float:
     env = env or {}
     if isinstance(node, Num):
+        if not math.isfinite(node.value):
+            raise ValueError('numeric literal overflow')
         return node.value
     if isinstance(node, Var):
         if node.name not in env:
@@ -182,16 +184,30 @@ def eval_ast(node: object, env: Optional[Dict[str, float]] = None) -> float:
         if node.op == "//":
             if b == 0:
                 raise ZeroDivisionError("floor division by zero")
-            return math.floor(a / b)
+            return float(math.floor(a / b))
         if node.op == "%":
             if b == 0:
                 raise ZeroDivisionError("modulo by zero")
             return a % b
         if node.op in ("^", "**"):
-            return a ** b
+            if a < 0 and not float(b).is_integer():
+                raise ValueError('negative base with fractional exponent')
+            try:
+                res = float(a ** b)
+            except OverflowError as exc:
+                raise ValueError('exponentiation overflow') from exc
+            if not math.isfinite(res):
+                raise ValueError('non-finite exponentiation result')
+            return res
     if isinstance(node, Call):
         if node.name not in SAFE_FUNCS:
             raise ValueError(f"unknown function: {node.name}")
         args = [eval_ast(a, env) for a in node.args]
-        return float(SAFE_FUNCS[node.name](*args))
+        try:
+            res = float(SAFE_FUNCS[node.name](*args))
+        except TypeError as exc:
+            raise ValueError(f'invalid arguments for {node.name}') from exc
+        if not math.isfinite(res):
+            raise ValueError('non-finite function result')
+        return res
     raise ValueError(f"unknown AST node: {node}")

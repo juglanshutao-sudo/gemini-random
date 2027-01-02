@@ -24,6 +24,8 @@ def _validate(grid: List[List[int]]) -> Tuple[int, int]:
 
 
 def canonicalize(labels: List[List[int]]) -> Tuple[List[List[int]], int]:
+    if not labels or not labels[0]:
+        raise ValueError('labels must be non-empty')
     h, w = len(labels), len(labels[0])
     remap = {}
     nxt = 1

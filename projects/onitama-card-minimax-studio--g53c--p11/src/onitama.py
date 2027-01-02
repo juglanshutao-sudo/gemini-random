@@ -58,6 +58,8 @@ class OnitamaState:
         return None
 
     def legal_moves(self) -> List[Tuple[str, int, int, int, int]]:
+        if self.winner() is not None:
+            return []
         sign = 1 if self.turn == 0 else -1
         moves = []
         for card in self.hands[self.turn]:
@@ -74,9 +76,9 @@ class OnitamaState:
         return moves
 
     def apply(self, move: Tuple[str, int, int, int, int]) -> "OnitamaState":
+        if move not in self.legal_moves():
+            raise ValueError(f"illegal move: {move}")
         card, r, c, nr, nc = move
-        if card not in self.hands[self.turn]:
-            raise ValueError("card not in current player hand")
         grid = [list(row) for row in self.board]
         piece = grid[r][c]
         grid[r][c] = 0

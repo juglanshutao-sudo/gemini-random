@@ -1,3 +1,4 @@
+import re
 """Zero-dependency RFC 6901 JSON Pointer & RFC 6902 JSON Patch Atomic Engine."""
 import copy
 from typing import Any, List, Tuple
@@ -8,6 +9,8 @@ class PatchError(ValueError):
 
 
 def _decode_token(tok: str) -> str:
+    if re.search(r"~(?![01])", tok):
+        raise PatchError(f"invalid RFC 6901 tilde escape in token: {tok}")
     return tok.replace("~1", "/").replace("~0", "~")
 
 
@@ -28,7 +31,7 @@ def parse_pointer(ptr: str) -> List[str]:
 def _parse_index(tok: str, length: int, allow_dash: bool = False) -> int:
     if allow_dash and tok == "-":
         return length
-    if not tok.isdigit() or (len(tok) > 1 and tok.startswith("0")):
+    if not re.fullmatch(r"0|[1-9][0-9]*", tok):
         raise PatchError(f"invalid array index: {tok}")
     idx = int(tok)
     if idx < 0 or idx > (length if allow_dash else length - 1):
@@ -92,6 +95,8 @@ def apply_patch(doc: Any, ops: List[dict]) -> Any:
             raise PatchError("operation requires 'op' and 'path'")
         op = op_obj["op"]
         path = op_obj["path"]
+        if not isinstance(path, str):
+            raise PatchError("path must be str")
         if op == "add":
             if "value" not in op_obj:
                 raise PatchError("add requires 'value'")
@@ -137,6 +142,8 @@ def apply_patch(doc: Any, ops: List[dict]) -> Any:
             if "from" not in op_obj:
                 raise PatchError("move requires 'from'")
             frm = op_obj["from"]
+            if not isinstance(frm, str):
+                raise PatchError("from must be str")
             if path == frm:
                 resolve_pointer(work, frm)
                 continue

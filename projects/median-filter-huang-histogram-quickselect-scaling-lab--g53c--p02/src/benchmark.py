@@ -1,7 +1,8 @@
-"""Benchmark 2D Median Filtering: Naive Sort vs Quickselect vs Huang Histogram vs Separable Approx."""
+"""V2 Benchmark: 2D Median Filtering (interleaved 3x5, mae_vs_exact, overlap annotation)."""
 import csv
 import gc
 import json
+import platform
 import random
 import statistics
 import time
@@ -21,8 +22,8 @@ from src.median_algos import (
 
 ROOT = Path(__file__).resolve().parents[1]
 ALGOS = [
-    ("naive_sort", "Naive Sort 2D (exact)", naive_sort_median),
-    ("quickselect", "Quickselect 2D (exact)", quickselect_median),
+    ("naive_sort", "Naive Sort 2D (C Timsort, exact)", naive_sort_median),
+    ("quickselect", "Quickselect 2D (Python, exact)", quickselect_median),
     ("huang_hist", "Huang Sliding Hist O(r) (exact)", huang_histogram_median),
     ("sep_approx", "Separable 1D+1D (approx)", separable_approx_median),
 ]
@@ -55,41 +56,44 @@ def make_pair(regime: str, n: int, seed: int):
     return clean, noisy
 
 
-def measure_ms(fn, img, r):
-    res = fn(img, r)
-    gc.disable()
-    try:
-        t0 = time.perf_counter()
-        fn(img, r)
-        dt = time.perf_counter() - t0
-        reps = max(1, min(12, int(0.015 / max(dt, 1e-6))))
-        samples = []
-        for _ in range(4):
-            s0 = time.perf_counter()
-            for _ in range(reps):
-                fn(img, r)
-            samples.append(((time.perf_counter() - s0) / reps) * 1000.0)
-        return res, samples
-    finally:
-        gc.enable()
-
-
 def run():
     rows = []
     for regime in REGIMES:
         pairs = [make_pair(regime, SIDE, 200 + i) for i in range(3)]
         for r in RADII:
             exact_refs = [naive_sort_median(noisy, r) for _, noisy in pairs]
-            for key, label, fn in ALGOS:
-                all_ms = []
-                maes = []
-                for (clean, noisy), ref in zip(pairs, exact_refs):
-                    out, s = measure_ms(fn, noisy, r)
-                    all_ms.extend(s)
+            maes_clean = {k: [] for k, _, _ in ALGOS}
+            maes_exact = {k: [] for k, _, _ in ALGOS}
+            for (clean, noisy), ref in zip(pairs, exact_refs):
+                for key, _, fn in ALGOS:
+                    out = fn(noisy, r)
                     if key != "sep_approx":
-                        assert out == ref, f"Exact mismatch in {key} r={r}"
-                    maes.append(mae_score(out, clean))
-                q1, med, q3 = statistics.quantiles(all_ms, n=4)
+                        assert out == ref
+                    maes_clean[key].append(mae_score(out, clean))
+                    maes_exact[key].append(mae_score(out, ref))
+            reps_map = {}
+            for key, _, fn in ALGOS:
+                t0 = time.perf_counter()
+                fn(pairs[0][1], r)
+                dt = time.perf_counter() - t0
+                reps_map[key] = max(1, min(30, int(0.020 / max(dt, 1e-6))))
+            samples = {k: [] for k, _, _ in ALGOS}
+            gc.disable()
+            try:
+                for rnd in range(5):
+                    for idx, (_, noisy) in enumerate(pairs):
+                        order = list(ALGOS)
+                        random.Random(rnd * 29 + idx).shuffle(order)
+                        for key, _, fn in order:
+                            reps = reps_map[key]
+                            s0 = time.perf_counter()
+                            for _ in range(reps):
+                                fn(noisy, r)
+                            samples[key].append(((time.perf_counter() - s0) / reps) * 1000.0)
+            finally:
+                gc.enable()
+            for key, label, _ in ALGOS:
+                q1, med, q3 = statistics.quantiles(samples[key], n=4)
                 rows.append({
                     "regime": regime,
                     "radius": r,
@@ -99,7 +103,10 @@ def run():
                     "median_ms": round(med, 4),
                     "q1_ms": round(q1, 4),
                     "q3_ms": round(q3, 4),
-                    "mae_vs_clean": round(statistics.mean(maes), 4),
+                    "reps": reps_map[key],
+                    "n_samples": len(samples[key]),
+                    "mae_vs_clean": round(statistics.mean(maes_clean[key]), 4),
+                    "mae_vs_exact": round(statistics.mean(maes_exact[key]), 4),
                 })
 
     data_dir = ROOT / "data"
@@ -109,9 +116,12 @@ def run():
         w.writeheader()
         w.writerows(rows)
     with open(data_dir / "benchmark_summary.json", "w", encoding="utf-8") as f:
-        json.dump({"meta": {"side": SIDE, "radii": RADII, "instances": 3, "reps": 4}, "rows": rows}, f, indent=2)
+        json.dump({
+            "meta": {"side": SIDE, "radii": RADII, "instances": 3, "rounds": 5, "interleaved": True, "gc_disabled": True, "python": platform.python_version()},
+            "rows": rows,
+        }, f, indent=2)
 
-    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.8), sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(13.5, 6.9), sharex=True)
     styles = {
         "naive_sort": ("#d62728", "s", "--"),
         "quickselect": ("#ff7f0e", "^", "-."),
@@ -145,15 +155,15 @@ def run():
         if col == 0:
             ax_t.set_ylabel("Filter Time (ms, median & IQR)")
             ax_m.set_ylabel("Denoised MAE vs Clean (0-255)")
+            ax_m.text(0.05, 0.85, "3 exact algos coincide (identical MAE)", transform=ax_m.transAxes, fontsize=8.3, color="#333", bbox=dict(boxstyle="round,pad=0.25", fc="#f7f7f7", ec="#ccc"))
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.945), fontsize=9.3)
-    fig.suptitle("2D Median Filtering (Pure Python, 44x44): Runtime Scaling vs Denoising MAE", fontsize=12, fontweight="bold", y=0.985)
+    fig.legend(handles, labels, loc="upper center", ncol=4, frameon=False, bbox_to_anchor=(0.5, 0.945), fontsize=9.0)
+    fig.suptitle("2D Median Filtering (Pure Python, 44×44, Interleaved 3×5): Runtime Scaling vs Denoising MAE", fontsize=11.8, fontweight="bold", y=0.985)
     fig.tight_layout(rect=[0, 0, 1, 0.89])
-    assets_dir = ROOT / "assets"
-    assets_dir.mkdir(exist_ok=True)
-    fig.savefig(assets_dir / "benchmark.png", dpi=160)
+    (ROOT / "assets").mkdir(exist_ok=True)
+    fig.savefig(ROOT / "assets/benchmark.png", dpi=160)
     plt.close(fig)
-    print(f"P02 benchmark complete: {len(rows)} rows")
+    print(f"P02 V2 benchmark complete: {len(rows)} rows")
 
 
 if __name__ == "__main__":

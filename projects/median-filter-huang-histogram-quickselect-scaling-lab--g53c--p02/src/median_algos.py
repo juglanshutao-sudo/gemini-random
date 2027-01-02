@@ -176,6 +176,8 @@ def separable_approx_median(img: List[List[int]], radius: int) -> List[List[int]
 
 
 def mae_score(a: List[List[int]], b: List[List[int]]) -> float:
+    if not a or not a[0] or len(a) != len(b) or any(len(ra) != len(a[0]) or len(rb) != len(a[0]) for ra, rb in zip(a, b)):
+        raise ValueError('images must be non-empty and have matching dimensions')
     h, w = len(a), len(a[0])
     tot = 0
     for y in range(h):

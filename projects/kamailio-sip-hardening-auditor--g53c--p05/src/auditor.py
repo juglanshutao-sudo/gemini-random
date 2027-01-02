@@ -6,27 +6,36 @@ import sys
 from pathlib import Path
 from typing import List, Tuple
 
+def _sarif_level(sev: str) -> str:
+    if sev in ("CRITICAL", "HIGH"):
+        return "error"
+    if sev == "MEDIUM":
+        return "warning"
+    return "note"
+
+
 def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
     rules = []
-    seen = set()
+    rule_idx = {}
     results = []
     for f in findings:
         rid = f["rule_id"]
-        if rid not in seen:
-            seen.add(rid)
+        if rid not in rule_idx:
+            rule_idx[rid] = len(rules)
             rules.append({
                 "id": rid,
                 "name": rid,
                 "shortDescription": {"text": f["title"]},
-                "defaultConfiguration": {"level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"},
+                "defaultConfiguration": {"level": _sarif_level(f["severity"])},
             })
         results.append({
             "ruleId": rid,
-            "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
+            "ruleIndex": rule_idx[rid],
+            "level": _sarif_level(f["severity"]),
             "message": {"text": f["message"]},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": str(file_path)},
+                    "artifactLocation": {"uri": str(file_path).replace("\\", "/")},
                     "region": {"startLine": max(1, int(f.get("line", 1)))},
                 }
             }],
@@ -35,17 +44,22 @@ def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": rules}},
+            "tool": {"driver": {"name": tool_name, "version": "1.1.0", "rules": rules}},
             "results": results,
         }],
     }
 
 
-def _parse_ver(v: str) -> Tuple[int, int, int]:
-    m = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", v)
+def _parse_ver(v: str) -> Tuple[int, int, int, int]:
+    m = re.fullmatch(r"\s*(\d+)\.(\d+)(?:\.(\d+))?(?:-(?:rc|pre|alpha|beta)\d*)?\s*", v, re.I)
     if not m:
         raise ValueError(f"Invalid version: {v}")
-    return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    is_pre = 0 if "-" in v else 1
+    return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), is_pre
+
+
+def _strip_block_comments(text: str) -> str:
+    return re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
 
 
 def _strip_comment(line: str) -> str:
@@ -56,6 +70,10 @@ def _strip_comment(line: str) -> str:
         ch = line[i]
         if in_q:
             out.append(ch)
+            if ch == "\\" and i + 1 < len(line):
+                out.append(line[i + 1])
+                i += 2
+                continue
             if ch == in_q:
                 in_q = None
         else:
@@ -74,35 +92,43 @@ def audit_config(text: str, version: str = "") -> List[dict]:
     findings = []
     if version:
         v = _parse_ver(version)
-        if (6, 1, 0) <= v <= (6, 1, 6):
+        if (6, 1, 0, 0) <= v < (6, 1, 7, 1):
             findings.append({
                 "rule_id": "KAM-CVE-2026-159624",
                 "severity": "CRITICAL",
                 "title": "Kamailio 6.1.0-6.1.6 auth module SHA-512 stack buffer overflow",
-                "message": f"Kamailio {version} is vulnerable to CVE-2026-159624 (auth_check_response/post_auth stack overflow). Upgrade to >= 6.1.7.",
+                "message": f"Kamailio {version} is vulnerable to CVE-2026-159624. Upgrade to >= 6.1.7.",
                 "line": 1,
             })
-        if v <= (6, 0, 7) or ((6, 1, 0) <= v <= (6, 1, 3)):
+        if v < (6, 0, 8, 1) or ((6, 1, 0, 0) <= v < (6, 1, 4, 1)):
             findings.append({
                 "rule_id": "KAM-CVE-2026-108822",
                 "severity": "HIGH",
                 "title": "Kamailio sipt module buffer overflow (CVE-2026-108822)",
-                "message": f"Kamailio {version} is vulnerable to CVE-2026-108822 in sipt isup_get_calling_party(). Upgrade to >= 6.0.8 / 6.1.4.",
+                "message": f"Kamailio {version} is vulnerable to CVE-2026-108822. Upgrade to >= 6.0.8 / 6.1.4.",
                 "line": 1,
             })
 
+    cleaned_text = _strip_block_comments(text)
     tls_enabled = False
     pike_loaded = False
-    for lineno, raw in enumerate(text.splitlines(), 1):
+    tcp_max_val = None
+    disable_tcp_no_line = None
+
+    for lineno, raw in enumerate(cleaned_text.splitlines(), 1):
         line = _strip_comment(raw)
         if not line:
             continue
         low = line.lower()
-        if re.search(r"\benable_tls\s*=\s*(yes|1|true)\b", low):
-            tls_enabled = True
-        if re.search(r"loadmodule\s+['\"]?pike(\.so)?['\"]?", low):
+        m_tls = re.search(r"\benable_tls\s*=\s*(yes|1|true|no|0|false)\b", low)
+        if m_tls:
+            tls_enabled = m_tls.group(1) in ("yes", "1", "true")
+        m_tmx = re.search(r"\btcp_max_connections\s*=\s*(\d+)", low)
+        if m_tmx:
+            tcp_max_val = int(m_tmx.group(1))
+        if re.search(r'''loadmodule\s+['"]?(?:[^\s'"]*/)?pike(?:\.so)?['"]?''', low):
             pike_loaded = True
-        if re.search(r"loadmodule\s+['\"]?sipt(\.so)?['\"]?", low):
+        if re.search(r'''loadmodule\s+['"]?(?:[^\s'"]*/)?sipt(?:\.so)?['"]?''', low):
             findings.append({
                 "rule_id": "KAM-SIPT-MODULE",
                 "severity": "HIGH",
@@ -110,11 +136,11 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                 "message": "Disable sipt.so unless SS7 ISUP parsing is explicitly required.",
                 "line": lineno,
             })
-        if re.search(r"\blisten\s*=\s*(udp|tcp):\s*(0\.0\.0\.0|\[::\]|\*)", low):
+        if re.search(r"""\blisten\s*=\s*['"]?(?:(?:udp|tcp|tls|ws|wss):)?\s*(?:0\.0\.0\.0|\[::\]|\*)(?::\d+)?['"]?""", low):
             findings.append({
                 "rule_id": "KAM-WILDCARD-LISTEN",
                 "severity": "HIGH",
-                "title": "Wildcard plaintext SIP listener (0.0.0.0 / [::])",
+                "title": "Wildcard SIP listener (0.0.0.0 / [::] / *)",
                 "message": "Bind SIP listeners to explicit interface IPs and prefer TLS.",
                 "line": lineno,
             })
@@ -126,15 +152,17 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                 "message": "Set auto_aliases=no and declare explicit alias= hostnames.",
                 "line": lineno,
             })
-        if re.search(r"\bdisable_tcp\s*=\s*(no|0|false)\b", low) and "tcp_max_connections" not in text.lower():
-            findings.append({
-                "rule_id": "KAM-TCP-UNBOUNDED",
-                "severity": "MEDIUM",
-                "title": "TCP enabled without tcp_max_connections limit",
-                "message": "Configure tcp_max_connections to mitigate connection exhaustion.",
-                "line": lineno,
-            })
+        if re.search(r"\bdisable_tcp\s*=\s*(no|0|false)\b", low):
+            disable_tcp_no_line = lineno
 
+    if disable_tcp_no_line is not None and (tcp_max_val is None or tcp_max_val <= 0):
+        findings.append({
+            "rule_id": "KAM-TCP-UNBOUNDED",
+            "severity": "MEDIUM",
+            "title": "TCP enabled without positive tcp_max_connections limit",
+            "message": "Configure tcp_max_connections > 0 to mitigate connection exhaustion.",
+            "line": disable_tcp_no_line,
+        })
     if not tls_enabled:
         findings.append({
             "rule_id": "KAM-TLS-DISABLED",
@@ -157,7 +185,7 @@ def audit_config(text: str, version: str = "") -> List[dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Kamailio SIP Hardening Auditor")
     ap.add_argument("config", help="Path to kamailio.cfg")
-    ap.add_argument("--version", default="", help="Deployed Kamailio version (e.g. 6.1.3)")
+    ap.add_argument("--version", default="")
     ap.add_argument("--format", choices=("json", "sarif"), default="json")
     args = ap.parse_args(argv)
     text = Path(args.config).read_text(encoding="utf-8")

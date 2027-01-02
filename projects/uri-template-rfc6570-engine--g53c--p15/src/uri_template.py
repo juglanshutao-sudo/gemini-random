@@ -15,7 +15,7 @@ OPS = {
 }
 SAFE_U = "-._~"
 SAFE_UR = "-._~:/?#[]@!$&'()*+,;="
-VAR_RE = re.compile(r"^([A-Za-z0-9_%.]+)(?::([1-9][0-9]{0,3})|(\*))?$")
+VAR_RE = re.compile(r"^((?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2})+(?:\.(?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2})+)*)(?::([1-9][0-9]{0,3})|(\*))?$")
 
 
 def _encode(val: str, allow: str) -> str:
@@ -29,6 +29,8 @@ def _encode(val: str, allow: str) -> str:
 def expand(template: str, variables: Dict[str, Any]) -> str:
     if not isinstance(template, str):
         raise ValueError("template must be str")
+    if not isinstance(variables, dict):
+        raise ValueError("variables must be dict")
     out = []
     i = 0
     n = len(template)
@@ -55,6 +57,8 @@ def expand(template: str, variables: Dict[str, Any]) -> str:
                 val = variables[name]
                 if isinstance(val, bool):
                     val = "true" if val else "false"
+                if max_len is not None and isinstance(val, (list, tuple, dict)):
+                    raise ValueError(f"prefix modifier not allowed on composite variable: {name}")
                 if isinstance(val, (list, tuple)):
                     items = [str(x) for x in val if x is not None]
                     if not items:
@@ -76,7 +80,7 @@ def expand(template: str, variables: Dict[str, Any]) -> str:
                     if explode:
                         for k, v in items:
                             ek, ev = _encode(k, spec["allow"]), _encode(v, spec["allow"])
-                            parts.append(f"{ek}={ev}" if v else f"{ek}{spec['ifemp']}")
+                            parts.append(f"{ek}={ev}" if (v or not spec["named"]) else f"{ek}{spec['ifemp']}")
                     else:
                         joined = ",".join(f"{_encode(k, spec['allow'])},{_encode(v, spec['allow'])}" for k, v in items)
                         parts.append(f"{name}={joined}" if spec["named"] else joined)

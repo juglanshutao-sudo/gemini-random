@@ -6,27 +6,36 @@ import sys
 from pathlib import Path
 from typing import List
 
+def _sarif_level(sev: str) -> str:
+    if sev in ("CRITICAL", "HIGH"):
+        return "error"
+    if sev == "MEDIUM":
+        return "warning"
+    return "note"
+
+
 def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
     rules = []
-    seen = set()
+    rule_idx = {}
     results = []
     for f in findings:
         rid = f["rule_id"]
-        if rid not in seen:
-            seen.add(rid)
+        if rid not in rule_idx:
+            rule_idx[rid] = len(rules)
             rules.append({
                 "id": rid,
                 "name": rid,
                 "shortDescription": {"text": f["title"]},
-                "defaultConfiguration": {"level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"},
+                "defaultConfiguration": {"level": _sarif_level(f["severity"])},
             })
         results.append({
             "ruleId": rid,
-            "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
+            "ruleIndex": rule_idx[rid],
+            "level": _sarif_level(f["severity"]),
             "message": {"text": f["message"]},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": str(file_path)},
+                    "artifactLocation": {"uri": str(file_path).replace("\\", "/")},
                     "region": {"startLine": max(1, int(f.get("line", 1)))},
                 }
             }],
@@ -35,16 +44,19 @@ def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": rules}},
+            "tool": {"driver": {"name": tool_name, "version": "1.1.0", "rules": rules}},
             "results": results,
         }],
     }
 
 
 def _strip_comment(line: str) -> str:
+    s = line.lstrip()
+    if s.startswith("#"):
+        return ""
     in_q = None
     out = []
-    for ch in line:
+    for i, ch in enumerate(line):
         if in_q:
             out.append(ch)
             if ch == in_q:
@@ -53,7 +65,7 @@ def _strip_comment(line: str) -> str:
             if ch in ("'", '"'):
                 in_q = ch
                 out.append(ch)
-            elif ch == "#":
+            elif ch == "#" and (i == 0 or line[i - 1].isspace()):
                 break
             else:
                 out.append(ch)
@@ -62,8 +74,7 @@ def _strip_comment(line: str) -> str:
 
 def _is_vuln_510_pre(ver: str) -> bool:
     v = ver.strip().lower()
-    # 5.10.pre1 / 5.10.pre2 / 5.10.rc1 (< 5.10.rc2)
-    return bool(re.match(r"^5\.10\.(pre\d+|rc1)$", v))
+    return bool(re.match(r"^5\.10(?:\.0)?[.-]?(pre\d+|rc1)(?:[.-]\d+)?$", v))
 
 
 def audit_config(text: str, version: str = "") -> List[dict]:
@@ -77,7 +88,7 @@ def audit_config(text: str, version: str = "") -> List[dict]:
             "line": 1,
         })
 
-    has_authpriv = False
+    has_ro_authpriv = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = _strip_comment(raw)
         if not line:
@@ -94,7 +105,8 @@ def audit_config(text: str, version: str = "") -> List[dict]:
             })
         elif cmd in ("rocommunity", "rocommunity6"):
             comm = toks[1].strip("\"'").lower() if len(toks) > 1 else ""
-            if comm in ("public", "private", "community") or len(toks) <= 2 or "default" in line.lower():
+            src = toks[2].lower() if len(toks) > 2 else ""
+            if comm in ("public", "private", "community") or len(toks) <= 2 or src == "default":
                 findings.append({
                     "rule_id": "SNMP-WEAK-ROCOMMUNITY",
                     "severity": "HIGH",
@@ -102,31 +114,44 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                     "message": "Eliminate default 'public'/'private' communities and restrict source subnets.",
                     "line": lineno,
                 })
-        elif cmd == "agentaddress":
-            val = " ".join(toks[1:]).lower()
-            if re.search(r"(udp6?:)?(0\.0\.0\.0|\[::\]|\*)?:?161\b", val) and "127.0.0.1" not in val and "localhost" not in val and "10." not in val:
+        elif cmd in ("com2sec", "com2sec6"):
+            # com2sec secName source community
+            src = toks[2].lower() if len(toks) > 2 else ""
+            comm = toks[3].strip("\"'").lower() if len(toks) > 3 else ""
+            if src in ("default", "0.0.0.0/0", "::/0") or comm in ("public", "private"):
                 findings.append({
-                    "rule_id": "SNMP-WILDCARD-LISTEN",
+                    "rule_id": "SNMP-WEAK-COM2SEC",
                     "severity": "HIGH",
-                    "title": "snmpd bound to wildcard interface",
-                    "message": "Bind agentAddress to loopback or an isolated management IP.",
+                    "title": "Permissive VACM com2sec community mapping",
+                    "message": "Restrict com2sec source subnet and avoid default public/private communities.",
                     "line": lineno,
                 })
+        elif cmd == "agentaddress":
+            endpoints = [e.strip().lower() for e in " ".join(toks[1:]).split(",") if e.strip()]
+            for ep in endpoints:
+                if re.search(r"^(?:(?:udp|tcp)6?:)?(?:0\.0\.0\.0|\[::\]|\*|):?\d+$", ep):
+                    findings.append({
+                        "rule_id": "SNMP-WILDCARD-LISTEN",
+                        "severity": "HIGH",
+                        "title": "snmpd bound to wildcard interface",
+                        "message": f"Wildcard endpoint '{ep}' exposed; bind agentAddress to loopback or management IP.",
+                        "line": lineno,
+                    })
+                    break
         elif cmd in ("rouser", "rwuser"):
-            rest = " ".join(toks[2:]).lower()
-            if "noauth" in rest or "authnopriv" in rest:
+            sec_tok = toks[2].lower() if len(toks) > 2 and not toks[2].startswith("-") else ""
+            if sec_tok in ("", "noauth", "auth", "authnopriv"):
                 findings.append({
                     "rule_id": "SNMP-V3-WEAK-SECLEVEL",
                     "severity": "HIGH",
-                    "title": "SNMPv3 user permits unencrypted noauth/authnopriv access",
-                    "message": "Enforce 'priv' (authPriv) security level for all SNMPv3 users.",
+                    "title": "SNMPv3 user permits unencrypted noauth/authNoPriv access",
+                    "message": "Explicitly specify 'priv' (authPriv) security level for all SNMPv3 users.",
                     "line": lineno,
                 })
-            elif "priv" in rest:
-                has_authpriv = True
+            elif sec_tok == "priv" and cmd == "rouser":
+                has_ro_authpriv = True
         elif cmd == "createuser":
-            low = line.lower()
-            if re.search(r"\b(md5|des)\b", low):
+            if any(t.lower() in ("md5", "des") for t in toks[2:]):
                 findings.append({
                     "rule_id": "SNMP-V3-WEAK-CRYPTO",
                     "severity": "HIGH",
@@ -134,20 +159,20 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                     "message": "Use SHA-256/SHA-512 authentication and AES-128/AES-256 privacy.",
                     "line": lineno,
                 })
-        elif cmd in ("extend", "extend-sh", "exec"):
+        elif cmd in ("extend", "extend-sh", "exec", "sh", "pass", "pass_persist"):
             findings.append({
                 "rule_id": "SNMP-EXTEND-ENABLED",
                 "severity": "MEDIUM",
-                "title": "NET-SNMP-EXTEND-MIB command execution directive active",
-                "message": "Remove unnecessary extend/exec directives to minimize CVE-2026-151974 impact.",
+                "title": "SNMP command execution directive active",
+                "message": "Remove unnecessary extend/exec/sh/pass directives to minimize CVE-2026-151974 impact.",
                 "line": lineno,
             })
 
-    if not has_authpriv:
+    if not has_ro_authpriv:
         findings.append({
             "rule_id": "SNMP-NO-V3-AUTHPRIV",
             "severity": "MEDIUM",
-            "title": "No SNMPv3 authPriv user configured",
+            "title": "No SNMPv3 read-only authPriv user configured",
             "message": "Provision at least one rouser with 'priv' (authPriv) security level.",
             "line": 1,
         })
@@ -157,7 +182,7 @@ def audit_config(text: str, version: str = "") -> List[dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Net-SNMP snmpd Hardening Auditor")
     ap.add_argument("config", help="Path to snmpd.conf")
-    ap.add_argument("--version", default="", help="Deployed Net-SNMP version (e.g. 5.10.pre2)")
+    ap.add_argument("--version", default="")
     ap.add_argument("--format", choices=("json", "sarif"), default="json")
     args = ap.parse_args(argv)
     text = Path(args.config).read_text(encoding="utf-8")

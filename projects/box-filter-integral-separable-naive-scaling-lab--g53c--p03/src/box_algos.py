@@ -17,15 +17,20 @@ def _validate(grid: List[List[float]], radius: int):
         if len(row) != w:
             raise ValueError("grid rows must have equal length")
         for v in row:
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
                 raise ValueError("grid values must be finite numbers")
+            try:
+                if not math.isfinite(v):
+                    raise ValueError("grid values must be finite numbers")
+            except OverflowError as exc:
+                raise ValueError("grid integer exceeds float64 range") from exc
     return len(grid), w
 
 
 def naive_2d_box(grid: List[List[float]], radius: int) -> List[List[float]]:
     h, w = _validate(grid, radius)
     if radius == 0:
-        return [list(row) for row in grid]
+        return [[float(v) for v in row] for row in grid]
     out = [[0.0] * w for _ in range(h)]
     for y in range(h):
         y0 = max(0, y - radius)
@@ -45,7 +50,7 @@ def naive_2d_box(grid: List[List[float]], radius: int) -> List[List[float]]:
 def separable_1d_box(grid: List[List[float]], radius: int) -> List[List[float]]:
     h, w = _validate(grid, radius)
     if radius == 0:
-        return [list(row) for row in grid]
+        return [[float(v) for v in row] for row in grid]
     horiz = [[0.0] * w for _ in range(h)]
     for y in range(h):
         row = grid[y]
@@ -69,7 +74,7 @@ def sliding_separable_box(grid: List[List[float]], radius: int) -> List[List[flo
     """O(H*W) sliding-window separable box filter (avoids full 2D prefix accumulation)."""
     h, w = _validate(grid, radius)
     if radius == 0:
-        return [list(row) for row in grid]
+        return [[float(v) for v in row] for row in grid]
     horiz = [[0.0] * w for _ in range(h)]
     for y in range(h):
         row = grid[y]
@@ -105,7 +110,7 @@ def integral_image_box(grid: List[List[float]], radius: int) -> List[List[float]
     """O(H*W) Summed-Area Table (Integral Image) box filter."""
     h, w = _validate(grid, radius)
     if radius == 0:
-        return [list(row) for row in grid]
+        return [[float(v) for v in row] for row in grid]
     sat = [[0.0] * (w + 1) for _ in range(h + 1)]
     for y in range(h):
         row = grid[y]
@@ -127,4 +132,21 @@ def integral_image_box(grid: List[List[float]], radius: int) -> List[List[float]
             x1 = min(w - 1, x + radius)
             s = r1[x1 + 1] - r0[x1 + 1] - r1[x0] + r0[x0]
             out[y][x] = s / (dy * (x1 - x0 + 1))
+    return out
+
+
+def exact_fsum_2d_box(grid: List[List[float]], radius: int) -> List[List[float]]:
+    """High-precision math.fsum reference 2D box filter."""
+    h, w = _validate(grid, radius)
+    if radius == 0:
+        return [[float(v) for v in row] for row in grid]
+    out = [[0.0] * w for _ in range(h)]
+    for y in range(h):
+        y0 = max(0, y - radius)
+        y1 = min(h - 1, y + radius)
+        for x in range(w):
+            x0 = max(0, x - radius)
+            x1 = min(w - 1, x + radius)
+            vals = [grid[yy][xx] for yy in range(y0, y1 + 1) for xx in range(x0, x1 + 1)]
+            out[y][x] = math.fsum(vals) / len(vals)
     return out

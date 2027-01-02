@@ -1,11 +1,11 @@
-"""Santorini 5x5 3D Tower-Building Board Game Engine & Alpha-Beta AI."""
+"""Santorini 5x5 3D Tower-Building Board Game Engine & True Alpha-Beta Minimax AI."""
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
 
 @dataclass(frozen=True)
 class SantoriniState:
-    levels: Tuple[Tuple[int, ...], ...]  # 5x5 heights 0..4 (4 = dome)
+    levels: Tuple[Tuple[int, ...], ...]
     workers: Tuple[Tuple[Tuple[int, int], Tuple[int, int]], Tuple[Tuple[int, int], Tuple[int, int]]]
     turn: int = 0
 
@@ -17,16 +17,24 @@ class SantoriniState:
     def _occupied(self) -> set:
         return {self.workers[0][0], self.workers[0][1], self.workers[1][0], self.workers[1][1]}
 
-    def winner(self) -> Optional[int]:
+    def _climbed_winner(self) -> Optional[int]:
         for p in (0, 1):
             for r, c in self.workers[p]:
                 if self.levels[r][c] == 3:
                     return p
+        return None
+
+    def winner(self) -> Optional[int]:
+        cw = self._climbed_winner()
+        if cw is not None:
+            return cw
         if not self.legal_moves():
             return 1 - self.turn
         return None
 
     def legal_moves(self) -> List[Tuple[int, Tuple[int, int], Tuple[int, int]]]:
+        if self._climbed_winner() is not None:
+            return []
         occ = self._occupied()
         moves = []
         for wi, (r, c) in enumerate(self.workers[self.turn]):
@@ -41,7 +49,6 @@ class SantoriniState:
                     if (nr, nc) in occ or self.levels[nr][nc] >= 4 or self.levels[nr][nc] > cur_h + 1:
                         continue
                     if self.levels[nr][nc] == 3:
-                        # Instant win on climb to level 3; dummy build at origin
                         moves.append((wi, (nr, nc), (r, c)))
                         continue
                     new_occ = (occ - {(r, c)}) | {(nr, nc)}
@@ -54,7 +61,9 @@ class SantoriniState:
                                 moves.append((wi, (nr, nc), (br, bc)))
         return moves
 
-    def apply(self, move: Tuple[int, Tuple[int, int], Tuple[int, int]]) -> "SantoriniState":
+    def apply(self, move: Tuple[int, Tuple[int, int], Tuple[int, int]], validate: bool = True) -> "SantoriniState":
+        if validate and move not in self.legal_moves():
+            raise ValueError(f"illegal move: {move}")
         wi, (nr, nc), (br, bc) = move
         lv = [list(row) for row in self.levels]
         w_list = [list(self.workers[0]), list(self.workers[1])]
@@ -68,12 +77,13 @@ class SantoriniState:
         )
 
     def evaluate(self) -> int:
-        for p in (0, 1):
-            for r, c in self.workers[p]:
-                if self.levels[r][c] == 3:
-                    return 10000 if p == 0 else -10000
-        s0 = sum(self.levels[r][c] * 40 + (2 - abs(r - 2)) + (2 - abs(c - 2)) for r, c in self.workers[0])
-        s1 = sum(self.levels[r][c] * 40 + (2 - abs(r - 2)) + (2 - abs(c - 2)) for r, c in self.workers[1])
+        cw = self._climbed_winner()
+        if cw == 0:
+            return 10000
+        if cw == 1:
+            return -10000
+        s0 = sum(self.levels[r][c] * 50 + (2 - abs(r - 2)) * 2 + (2 - abs(c - 2)) * 2 for r, c in self.workers[0])
+        s1 = sum(self.levels[r][c] * 50 + (2 - abs(r - 2)) * 2 + (2 - abs(c - 2)) * 2 for r, c in self.workers[1])
         return s0 - s1
 
 
@@ -83,11 +93,52 @@ def best_move(state: SantoriniState, depth: int = 2):
     moves = state.legal_moves()
     if not moves:
         return None
-    best = moves[0]
-    best_v = -10**9 if state.turn == 0 else 10**9
-    for mv in moves[:28]:
-        nxt = state.apply(mv)
-        v = nxt.evaluate()
-        if (state.turn == 0 and v > best_v) or (state.turn == 1 and v < best_v):
-            best_v, best = v, mv
+
+    def ordered(st: SantoriniState, mvs: list) -> list:
+        # Prioritize climbing, domes on level 3 (blocking!), and central builds
+        def key(mv):
+            _, (nr, nc), (br, bc) = mv
+            return (st.levels[nr][nc] == 3, st.levels[br][bc] == 3, st.levels[nr][nc], st.levels[br][bc])
+        return sorted(mvs, key=key, reverse=True)
+
+    def alphabeta(st: SantoriniState, d: int, alpha: int, beta: int) -> int:
+        cw = st._climbed_winner()
+        if cw is not None:
+            return (10000 + d) if cw == 0 else (-10000 - d)
+        mvs = st.legal_moves()
+        if not mvs:
+            return (-10000 - d) if st.turn == 0 else (10000 + d)
+        if d == 0:
+            return st.evaluate()
+        cand = ordered(st, mvs)[:24]
+        if st.turn == 0:
+            val = -10**9
+            for mv in cand:
+                val = max(val, alphabeta(st.apply(mv, validate=False), d - 1, alpha, beta))
+                alpha = max(alpha, val)
+                if alpha >= beta:
+                    break
+            return val
+        val = 10**9
+        for mv in cand:
+            val = min(val, alphabeta(st.apply(mv, validate=False), d - 1, alpha, beta))
+            beta = min(beta, val)
+            if alpha >= beta:
+                break
+        return val
+
+    cand = ordered(state, moves)[:32]
+    best = cand[0]
+    if state.turn == 0:
+        best_v = -10**9
+        for mv in cand:
+            v = alphabeta(state.apply(mv, validate=False), depth - 1, -10**9, 10**9)
+            if v > best_v:
+                best_v, best = v, mv
+    else:
+        best_v = 10**9
+        for mv in cand:
+            v = alphabeta(state.apply(mv, validate=False), depth - 1, -10**9, 10**9)
+            if v < best_v:
+                best_v, best = v, mv
     return best

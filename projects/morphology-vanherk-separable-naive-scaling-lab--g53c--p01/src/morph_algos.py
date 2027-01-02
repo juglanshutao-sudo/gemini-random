@@ -1,11 +1,4 @@
-"""2D Grayscale Morphological Dilation (Flat Square Structuring Element of radius r).
-
-Compares four exact algorithms:
-1. naive_2d_dilate: O(H * W * (2r+1)^2)
-2. separable_1d_dilate: O(H * W * (2r+1))
-3. deque_separable_dilate: O(H * W) monotonic deque sliding max
-4. vanherk_dilate: O(H * W) Van Herk / Gil-Werman prefix-suffix (~3 comps/px, O(1) in r)
-"""
+"""2D Grayscale Morphological Dilation (Flat Square Structuring Element of radius r)."""
 from collections import deque
 import math
 from typing import List
@@ -21,13 +14,18 @@ def _validate_grid(grid: List[List[float]], radius: int):
         if len(row) != w:
             raise ValueError("grid rows must have equal length")
         for v in row:
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
                 raise ValueError("grid values must be finite numbers")
+            try:
+                if not math.isfinite(v):
+                    raise ValueError("grid values must be finite numbers")
+            except OverflowError as exc:
+                raise ValueError("grid integer exceeds float64 range") from exc
     return len(grid), w
 
 
-def naive_2d_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
-    h, w = _validate_grid(grid, radius)
+def _naive_2d_core(grid: List[List[float]], radius: int) -> List[List[float]]:
+    h, w = len(grid), len(grid[0])
     if radius == 0:
         return [list(row) for row in grid]
     out = [[0.0] * w for _ in range(h)]
@@ -48,6 +46,11 @@ def naive_2d_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
     return out
 
 
+def naive_2d_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
+    _validate_grid(grid, radius)
+    return _naive_2d_core(grid, radius)
+
+
 def _dilate_1d_naive(arr: List[float], radius: int) -> List[float]:
     n = len(arr)
     out = [0.0] * n
@@ -66,8 +69,6 @@ def _dilate_1d_deque(arr: List[float], radius: int) -> List[float]:
     n = len(arr)
     out = [0.0] * n
     dq = deque()
-    # Window for index i is [max(0, i-r), min(n-1, i+r)]
-    # Maintain decreasing deque over right endpoint hi = min(n-1, i+r)
     added = -1
     for i in range(n):
         hi = n - 1 if i + radius >= n else i + radius
@@ -87,14 +88,12 @@ def _dilate_1d_deque(arr: List[float], radius: int) -> List[float]:
 def _dilate_1d_vanherk(arr: List[float], radius: int) -> List[float]:
     """Van Herk / Gil-Werman prefix-suffix 1D max filter for window size k = 2*r + 1."""
     n = len(arr)
-    k = 2 * radius + 1
-    if k >= n:
+    if radius >= n - 1:
         m = max(arr)
         return [m] * n
-    # Pad both sides with -inf by radius so output i corresponds to [i, i + k - 1] in padded
+    k = 2 * radius + 1
     pad = [-math.inf] * radius + list(arr) + [-math.inf] * radius
     m_len = len(pad)
-    # Pad tail to multiple of k for uniform block processing
     rem = m_len % k
     if rem:
         pad.extend([-math.inf] * (k - rem))
@@ -121,8 +120,8 @@ def _dilate_1d_vanherk(arr: List[float], radius: int) -> List[float]:
     return out
 
 
-def _apply_separable(grid: List[List[float]], radius: int, fn_1d) -> List[List[float]]:
-    h, w = _validate_grid(grid, radius)
+def _apply_separable_core(grid: List[List[float]], radius: int, fn_1d) -> List[List[float]]:
+    h, w = len(grid), len(grid[0])
     if radius == 0:
         return [list(row) for row in grid]
     horiz = [fn_1d(row, radius) for row in grid]
@@ -136,12 +135,15 @@ def _apply_separable(grid: List[List[float]], radius: int, fn_1d) -> List[List[f
 
 
 def separable_1d_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
-    return _apply_separable(grid, radius, _dilate_1d_naive)
+    _validate_grid(grid, radius)
+    return _apply_separable_core(grid, radius, _dilate_1d_naive)
 
 
 def deque_separable_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
-    return _apply_separable(grid, radius, _dilate_1d_deque)
+    _validate_grid(grid, radius)
+    return _apply_separable_core(grid, radius, _dilate_1d_deque)
 
 
 def vanherk_dilate(grid: List[List[float]], radius: int) -> List[List[float]]:
-    return _apply_separable(grid, radius, _dilate_1d_vanherk)
+    _validate_grid(grid, radius)
+    return _apply_separable_core(grid, radius, _dilate_1d_vanherk)

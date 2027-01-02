@@ -6,27 +6,36 @@ import sys
 from pathlib import Path
 from typing import List, Tuple
 
+def _sarif_level(sev: str) -> str:
+    if sev in ("CRITICAL", "HIGH"):
+        return "error"
+    if sev == "MEDIUM":
+        return "warning"
+    return "note"
+
+
 def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
     rules = []
-    seen = set()
+    rule_idx = {}
     results = []
     for f in findings:
         rid = f["rule_id"]
-        if rid not in seen:
-            seen.add(rid)
+        if rid not in rule_idx:
+            rule_idx[rid] = len(rules)
             rules.append({
                 "id": rid,
                 "name": rid,
                 "shortDescription": {"text": f["title"]},
-                "defaultConfiguration": {"level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning"},
+                "defaultConfiguration": {"level": _sarif_level(f["severity"])},
             })
         results.append({
             "ruleId": rid,
-            "level": "error" if f["severity"] in ("CRITICAL", "HIGH") else "warning",
+            "ruleIndex": rule_idx[rid],
+            "level": _sarif_level(f["severity"]),
             "message": {"text": f["message"]},
             "locations": [{
                 "physicalLocation": {
-                    "artifactLocation": {"uri": str(file_path)},
+                    "artifactLocation": {"uri": str(file_path).replace("\\", "/")},
                     "region": {"startLine": max(1, int(f.get("line", 1)))},
                 }
             }],
@@ -35,17 +44,17 @@ def to_sarif(tool_name: str, file_path: str, findings: list) -> dict:
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": "2.1.0",
         "runs": [{
-            "tool": {"driver": {"name": tool_name, "version": "1.0.0", "rules": rules}},
+            "tool": {"driver": {"name": tool_name, "version": "1.1.0", "rules": rules}},
             "results": results,
         }],
     }
 
 
-def _parse_ver(v: str) -> Tuple[int, int, int]:
-    m = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", v)
+def _parse_ver(v: str) -> Tuple[int, int, int, int]:
+    m = re.fullmatch(r"\s*(\d+)\.(\d+)(?:\.(\d+))?(?:-(?:rc|pre|alpha|beta)\d*)?\s*", v, re.I)
     if not m:
         raise ValueError(f"Invalid version: {v}")
-    return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)
+    return int(m.group(1)), int(m.group(2)), int(m.group(3) or 0), (0 if "-" in v else 1)
 
 
 def _strip_comment(line: str) -> str:
@@ -67,51 +76,71 @@ def _strip_comment(line: str) -> str:
     return "".join(out).strip()
 
 
+def _is_truthy(val: str) -> bool:
+    return val.strip().lower() not in ("0", "false", "no", "off")
+
+
 def audit_config(text: str, version: str = "") -> List[dict]:
     findings = []
     if version:
         v = _parse_ver(version)
-        if v < (4, 19, 0):
+        if v < (4, 19, 0, 1):
             findings.append({
                 "rule_id": "COTURN-CVE-2026-146839",
                 "severity": "CRITICAL",
                 "title": "Coturn < 4.19.0 Admin Telnet CLI Use-After-Free",
-                "message": f"Coturn {version} is vulnerable to CVE-2026-146839 in turn_admin_server. Upgrade to >= 4.19.0 and set no-cli.",
+                "message": f"Coturn {version} is vulnerable to CVE-2026-146839. Upgrade to >= 4.19.0 and set no-cli.",
                 "line": 1,
             })
-        if v == (4, 15, 0):
+        if (4, 15, 0, 0) <= v < (4, 16, 0, 1):
             findings.append({
                 "rule_id": "COTURN-CVE-2026-68555",
                 "severity": "HIGH",
-                "title": "Coturn 4.15.0 Mobility Allocation Memory Exhaustion",
-                "message": "Coturn 4.15.0 is vulnerable to CVE-2026-68555 when --mobility is active. Upgrade to >= 4.16.0.",
+                "title": "Coturn 4.15.x Mobility Allocation Memory Exhaustion",
+                "message": f"Coturn {version} is vulnerable to CVE-2026-68555 when mobility is active. Upgrade to >= 4.16.0.",
                 "line": 1,
             })
-        if v < (4, 10, 0):
+        if v < (4, 10, 0, 1):
             findings.append({
                 "rule_id": "COTURN-CVE-2026-43994",
                 "severity": "CRITICAL",
                 "title": "Coturn < 4.10.0 OAuth GCM Stack Buffer Overflow",
-                "message": f"Coturn {version} is vulnerable to CVE-2026-43994 in decode_oauth_token_gcm(). Upgrade to >= 4.10.0.",
+                "message": f"Coturn {version} is vulnerable to CVE-2026-43994. Upgrade to >= 4.10.0.",
                 "line": 1,
             })
 
     no_cli = False
-    has_denied_loopback = False
+    denied_loopback = False
+    denied_linklocal = False
     has_auth = False
+    has_cert = False
+    has_pkey = False
     for lineno, raw in enumerate(text.splitlines(), 1):
         line = _strip_comment(raw)
         if not line:
             continue
-        low = line.lower()
-        key = low.split("=", 1)[0].strip()
+        if "=" in line:
+            k_raw, val = line.split("=", 1)
+        else:
+            k_raw, val = line, "true"
+        key = k_raw.strip().lstrip("-").lower()
+        val_l = val.strip().strip("'\"").lower()
+        truthy = _is_truthy(val_l)
+
         if key == "no-cli":
-            no_cli = True
-        elif key in ("lt-cred-mech", "use-auth-secret"):
+            no_cli = truthy
+        elif key in ("lt-cred-mech", "use-auth-secret") and truthy:
             has_auth = True
-        elif key == "denied-peer-ip" and ("127.0.0.0" in low or "0.0.0.0" in low or "169.254." in low):
-            has_denied_loopback = True
-        elif key == "no-auth":
+        elif key == "cert" and val_l:
+            has_cert = True
+        elif key == "pkey" and val_l:
+            has_pkey = True
+        elif key == "denied-peer-ip":
+            if val_l in ("127.0.0.0-127.255.255.255", "127.0.0.0/8"):
+                denied_loopback = True
+            if val_l in ("169.254.0.0-169.254.255.255", "169.254.0.0/16"):
+                denied_linklocal = True
+        elif key == "no-auth" and truthy:
             findings.append({
                 "rule_id": "COTURN-NO-AUTH",
                 "severity": "CRITICAL",
@@ -119,7 +148,7 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                 "message": "Remove no-auth and enforce lt-cred-mech or use-auth-secret.",
                 "line": lineno,
             })
-        elif key == "mobility":
+        elif key == "mobility" and truthy:
             findings.append({
                 "rule_id": "COTURN-MOBILITY-ENABLED",
                 "severity": "MEDIUM",
@@ -127,15 +156,15 @@ def audit_config(text: str, version: str = "") -> List[dict]:
                 "message": "Disable mobility unless explicitly required and enforce user-quota.",
                 "line": lineno,
             })
-        elif key in ("no-tls", "no-dtls"):
+        elif key in ("no-tls", "no-dtls") and truthy:
             findings.append({
                 "rule_id": "COTURN-TLS-DISABLED",
                 "severity": "HIGH",
-                "title": f"Encrypted TURN transport disabled ({key})",
-                "message": "Enable TLS/DTLS with valid cert and pkey.",
+                "title": "Encrypted TURN transport disabled (no-tls / no-dtls)",
+                "message": f"Remove {key} and configure valid cert and pkey.",
                 "line": lineno,
             })
-        elif key == "allow-loopback-peers":
+        elif key == "allow-loopback-peers" and truthy:
             findings.append({
                 "rule_id": "COTURN-LOOPBACK-RELAY",
                 "severity": "CRITICAL",
@@ -160,12 +189,20 @@ def audit_config(text: str, version: str = "") -> List[dict]:
             "message": "Enable lt-cred-mech or use-auth-secret.",
             "line": 1,
         })
-    if not has_denied_loopback:
+    if not (denied_loopback and denied_linklocal):
         findings.append({
             "rule_id": "COTURN-NO-DENIED-PEER-IP",
             "severity": "HIGH",
-            "title": "Missing denied-peer-ip for loopback/link-local SSRF protection",
-            "message": "Add denied-peer-ip=127.0.0.0-127.255.255.255 and 169.254.0.0-169.254.255.255.",
+            "title": "Incomplete denied-peer-ip for loopback/link-local SSRF protection",
+            "message": "Deny full 127.0.0.0-127.255.255.255 and 169.254.0.0-169.254.255.255 ranges.",
+            "line": 1,
+        })
+    if not (has_cert and has_pkey):
+        findings.append({
+            "rule_id": "COTURN-MISSING-TLS-CERT",
+            "severity": "MEDIUM",
+            "title": "TLS cert/pkey pair not configured",
+            "message": "Configure both cert= and pkey= for encrypted TURN/TURNS transport.",
             "line": 1,
         })
     return findings
@@ -174,7 +211,7 @@ def audit_config(text: str, version: str = "") -> List[dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Coturn TURN/STUN Hardening Auditor")
     ap.add_argument("config", help="Path to turnserver.conf")
-    ap.add_argument("--version", default="", help="Deployed Coturn version (e.g. 4.15.0)")
+    ap.add_argument("--version", default="")
     ap.add_argument("--format", choices=("json", "sarif"), default="json")
     args = ap.parse_args(argv)
     text = Path(args.config).read_text(encoding="utf-8")
