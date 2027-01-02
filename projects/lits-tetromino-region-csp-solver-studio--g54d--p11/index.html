@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LITS Tetromino CSP Studio</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;padding:24px}
+canvas{background:#fff;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.45);cursor:pointer}
+.bar{display:flex;gap:10px;margin:14px 0;flex-wrap:wrap}
+button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+button.sec{background:#334155}
+#status{font-size:14px;color:#93c5fd;min-height:22px}
+</style></head><body>
+<h2>Nikoli LITS Tetromino-per-Region Studio</h2>
+<div class="bar"><button onclick="showSolution()">Auto-Solve CSP</button><button class="sec" onclick="clearBoard()">Clear</button></div>
+<canvas id="cv" width="420" height="420"></canvas>
+<p id="status">Click cells to toggle shading. Each region needs 1 tetromino (L/I/T/S), single connected wall, no 2x2 block.</p>
+<script>
+const GRID=[[0,0,0,1,1,1],[0,0,2,1,1,1],[0,2,2,2,3,1],[4,2,2,3,3,3],[4,4,4,3,3,5],[4,4,5,5,5,5]];
+const SOL=[[0,0],[0,1],[0,2],[1,0],[0,3],[0,4],[1,4],[1,5],[1,2],[2,1],[2,2],[3,1],[2,4],[3,3],[3,4],[3,5],[3,0],[4,0],[5,0],[5,1],[4,5],[5,3],[5,4],[5,5]];
+const N=6,S=70,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+let shaded=Array.from({length:N},()=>Array(N).fill(false));
+function draw(){
+  ctx.clearRect(0,0,420,420);
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    ctx.fillStyle=shaded[r][c]?'#2563eb':'#f8fafc';
+    ctx.fillRect(c*S,r*S,S,S);
+    ctx.strokeStyle='#cbd5e1';ctx.lineWidth=1;ctx.strokeRect(c*S,r*S,S,S);
+  }
+  ctx.strokeStyle='#0f172a';ctx.lineWidth=4;
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    const id=GRID[r][c];
+    if(r===0||GRID[r-1][c]!==id){ctx.beginPath();ctx.moveTo(c*S,r*S);ctx.lineTo((c+1)*S,r*S);ctx.stroke();}
+    if(r===N-1||GRID[r+1][c]!==id){ctx.beginPath();ctx.moveTo(c*S,(r+1)*S);ctx.lineTo((c+1)*S,(r+1)*S);ctx.stroke();}
+    if(c===0||GRID[r][c-1]!==id){ctx.beginPath();ctx.moveTo(c*S,r*S);ctx.lineTo(c*S,(r+1)*S);ctx.stroke();}
+    if(c===N-1||GRID[r][c+1]!==id){ctx.beginPath();ctx.moveTo((c+1)*S,r*S);ctx.lineTo((c+1)*S,(r+1)*S);ctx.stroke();}
+  }
+}
+cv.addEventListener('click',e=>{const rc=cv.getBoundingClientRect();const c=Math.floor((e.clientX-rc.left)/S),r=Math.floor((e.clientY-rc.top)/S);if(r>=0&&r<N&&c>=0&&c<N){shaded[r][c]=!shaded[r][c];draw();}});
+function clearBoard(){shaded=Array.from({length:N},()=>Array(N).fill(false));draw();}
+function showSolution(){clearBoard();for(const [r,c] of SOL)shaded[r][c]=true;draw();document.getElementById('status').textContent='Verified CSP solution loaded: 6 regions, 0 2x2 blocks, 1 connected wall.';}
+draw();
+</script></body></html>

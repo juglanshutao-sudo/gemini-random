@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kaleidoscope Dn/Cn Rosette Studio</title>
+<style>body{margin:0;background:#090d16;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
+canvas{background:#020617;border:1px solid #1e293b;border-radius:12px;cursor:crosshair}
+.ctrl{display:flex;gap:12px;margin:12px 0;align-items:center;flex-wrap:wrap}button{background:#2563eb;color:#fff;border:0;border-radius:6px;padding:7px 12px;cursor:pointer}</style></head><body>
+<h2>Dihedral D<sub>n</sub> &amp; Cyclic C<sub>n</sub> Kaleidoscope Studio</h2>
+<div class="ctrl">
+<label>Order n <input id="ord" type="range" min="3" max="16" value="8" oninput="document.getElementById('ov').textContent=this.value"><span id="ov">8</span></label>
+<select id="grp"><option value="Dn">Dihedral Dn (Reflections)</option><option value="Cn">Cyclic Cn (Rotations)</option></select>
+<button onclick="drawPreset()">Procedural Rosette</button>
+<button onclick="ctx.clearRect(0,0,460,460)">Clear</button>
+</div>
+<canvas id="cv" width="460" height="460"></canvas>
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),CX=230,CY=230;
+let down=false,lx=0,ly=0,hue=195;
+function mirrorLine(x1,y1,x2,y2){
+  const n=+document.getElementById('ord').value,grp=document.getElementById('grp').value;
+  ctx.lineWidth=2;ctx.strokeStyle=`hsl(${hue},85%,62%)`;hue=(hue+1)%360;
+  for(let k=0;k<n;k++){
+    const a=2*Math.PI*k/n,ca=Math.cos(a),sa=Math.sin(a);
+    ctx.beginPath();ctx.moveTo(CX+x1*ca-y1*sa,CY+x1*sa+y1*ca);ctx.lineTo(CX+x2*ca-y2*sa,CY+x2*sa+y2*ca);ctx.stroke();
+    if(grp==='Dn'){ctx.beginPath();ctx.moveTo(CX+x1*ca+y1*sa,CY+x1*sa-y1*ca);ctx.lineTo(CX+x2*ca+y2*sa,CY+x2*sa-y2*ca);ctx.stroke();}
+  }
+}
+cv.onpointerdown=e=>{down=true;const r=cv.getBoundingClientRect();lx=e.clientX-r.left-CX;ly=e.clientY-r.top-CY;};
+cv.onpointerup=()=>down=false;
+cv.onpointermove=e=>{if(!down)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left-CX,y=e.clientY-r.top-CY;mirrorLine(lx,ly,x,y);lx=x;ly=y;};
+function drawPreset(){ctx.clearRect(0,0,460,460);for(let i=0;i<140;i++){const t1=i/140,t2=(i+1)/140;mirrorLine(40+155*t1*Math.cos(2.4*t1),55*Math.sin(4*t1),40+155*t2*Math.cos(2.4*t2),55*Math.sin(4*t2));}}
+drawPreset();
+</script></body></html>
