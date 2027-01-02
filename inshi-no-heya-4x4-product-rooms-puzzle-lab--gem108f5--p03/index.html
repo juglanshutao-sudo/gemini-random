@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Inshi no Heya 4×4 因子房间拉丁方谜题实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #38bdf8; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .bar { display: flex; gap: 8px; margin-bottom: 12px; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  .grid { display: grid; grid-template-columns: repeat(4, 76px); gap: 0; background: #1e293b; padding: 12px; border-radius: 10px; }
+  .cell { width: 76px; height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; position: relative; font-size: 1.45rem; font-weight: 700; box-sizing: border-box; user-select: none; }
+  .clue { position: absolute; top: 3px; left: 5px; font-size: 0.72rem; color: #fbbf24; font-weight: 700; }
+  #st { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 0.88rem; }
+</style>
+</head>
+<body>
+<h1>Inshi no Heya 4×4 因子房间拉丁方谜题实验室</h1>
+<div class="sub">每行、每列填入 1–4 不重复，且每个粗边框房间内所有数字之积等于左上角目标乘积（点击格子循环 1→2→3→4→空）</div>
+<div class="bar">
+  <button onclick="loadP('IH-1')">关卡 IH-1 (唯一解)</button>
+  <button onclick="loadP('IH-2')">关卡 IH-2 (唯一解 · 非循环)</button>
+  <button onclick="showSol()">显示唯一解</button>
+  <button onclick="resetG()">清空</button>
+</div>
+<div class="grid" id="grid"></div>
+<div id="st"></div>
+<script>
+const COLORS = ["#1e3a5f","#3b1f4b","#1b4332","#4a2511","#1e293b","#3f2e18","#164e63","#4c1d3d"];
+const PUZZLES = {
+  "IH-1": {
+    rooms: [[2,[[0,0],[0,1]]],[12,[[0,2],[1,2]]],[4,[[0,3],[1,3]]],[6,[[1,0],[2,0]]],[12,[[1,1],[2,1]]],[2,[[2,2],[2,3]]],[4,[[3,0],[3,1]]],[6,[[3,2],[3,3]]]],
+    sol: [[1,2,3,4],[2,3,4,1],[3,4,1,2],[4,1,2,3]]
+  },
+  "IH-2": {
+    rooms: [[4,[[0,0],[1,0]]],[12,[[0,1],[0,2]]],[6,[[0,3],[1,3]]],[8,[[1,1],[2,1]]],[3,[[1,2],[2,2]]],[6,[[2,0],[3,0]]],[4,[[2,3],[3,3]]],[2,[[3,1],[3,2]]]],
+    sol: [[1,3,4,2],[4,2,1,3],[2,4,3,1],[3,1,2,4]]
+  }
+};
+let cur = "IH-1", vals = Array.from({length:4}, () => [0,0,0,0]);
+function checkBoard(key, g) {
+  const p = PUZZLES[key];
+  for (let i = 0; i < 4; i++) {
+    const rs = new Set(g[i]), cs = new Set([g[0][i],g[1][i],g[2][i],g[3][i]]);
+    if (rs.has(0) || cs.has(0)) return "进行中：仍有空格未填";
+    if (rs.size !== 4 || cs.size !== 4) return "冲突：存在同行或同列重复数字";
+  }
+  for (const [prod, cells] of p.rooms) {
+    const acc = cells.reduce((a,[r,c]) => a * g[r][c], 1);
+    if (acc !== prod) return `房间乘积不匹配：期望 ${prod}，当前 ${acc}`;
+  }
+  return "OK";
+}
+function loadP(k) { cur = k; resetG(); }
+function resetG() { vals = Array.from({length:4}, () => [0,0,0,0]); render(); }
+function showSol() { vals = PUZZLES[cur].sol.map(r => r.slice()); render(); }
+function render() {
+  const p = PUZZLES[cur], roomMap = {}, clueMap = {};
+  p.rooms.forEach(([prod, cells], idx) => {
+    cells.forEach(([r,c], ci) => { roomMap[`${r},${c}`] = idx; if (ci === 0) clueMap[`${r},${c}`] = prod; });
+  });
+  const el = document.getElementById("grid");
+  el.textContent = "";
+  const outer = "3px solid #f8fafc";
+  const inner = "1px dashed #64748b";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    const rid = roomMap[`${r},${c}`];
+    const d = document.createElement("div");
+    d.className = "cell";
+    d.style.background = COLORS[rid % COLORS.length];
+    d.style.borderTop = (r === 0 || roomMap[`${r-1},${c}`] !== rid) ? outer : inner;
+    d.style.borderBottom = (r === 3 || roomMap[`${r+1},${c}`] !== rid) ? outer : inner;
+    d.style.borderLeft = (c === 0 || roomMap[`${r},${c-1}`] !== rid) ? outer : inner;
+    d.style.borderRight = (c === 3 || roomMap[`${r},${c+1}`] !== rid) ? outer : inner;
+    const cl = clueMap[`${r},${c}`];
+    if (cl) {
+      const sp = document.createElement("span");
+      sp.className = "clue";
+      sp.textContent = `×${cl}`;
+      d.appendChild(sp);
+    }
+    if (vals[r][c]) {
+      d.appendChild(document.createTextNode(String(vals[r][c])));
+    }
+    d.onclick = () => { vals[r][c] = (vals[r][c] + 1) % 5; render(); };
+    el.appendChild(d);
+  }
+  const msg = checkBoard(cur, vals);
+  document.getElementById("st").textContent = msg === "OK" ? `✓ 恭喜通关 ${cur}！（经全状态穷举唯一解）` : msg;
+}
+loadP("IH-1");
+</script>
+</body>
+</html>

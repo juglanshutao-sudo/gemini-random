@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Dadras-Momeni (2010) 多涡卷混沌系统相空间实验室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.3rem; color: #f472b6; }
+  .sub { font-size: 0.86rem; color: #94a3b8; margin-bottom: 12px; }
+  .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 290px; display: flex; flex-direction: column; gap: 10px; }
+  button { background: #db2777; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Dadras-Momeni (2010) 多涡卷混沌系统相空间实验室</h1>
+<div class="sub">dx/dt = y − 3x + 2.7yz, dy/dt = c·y − xz + z, dz/dt = 2xy − 9z（RK4 相空间投影，配套 Python Benettin Lyapunov 验证器）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="480"></canvas>
+  <div class="panel">
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button onclick="setC(1.7)">经典 c = 1.7</button>
+      <button onclick="setC(2.0)">c = 2.0</button>
+      <button onclick="setC(2.3)">c = 2.3</button>
+    </div>
+    <label>参数 c: <span id="vc">1.7</span></label>
+    <input id="sc" type="range" min="1.5" max="2.5" step="0.05" value="1.7">
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+const LYAP_REF = { "1.7": "+0.38860", "2.0": "+0.63722", "2.3": "+0.81757" };
+function f(s, c) { const [x,y,z] = s; return [y - 3*x + 2.7*y*z, c*y - x*z + z, 2*x*y - 9*z]; }
+function rk4(s, dt, c) {
+  const k1 = f(s, c);
+  const k2 = f([s[0]+0.5*dt*k1[0], s[1]+0.5*dt*k1[1], s[2]+0.5*dt*k1[2]], c);
+  const k3 = f([s[0]+0.5*dt*k2[0], s[1]+0.5*dt*k2[1], s[2]+0.5*dt*k2[2]], c);
+  const k4 = f([s[0]+dt*k3[0], s[1]+dt*k3[1], s[2]+dt*k3[2]], c);
+  return [s[0]+dt/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]), s[1]+dt/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1]), s[2]+dt/6*(k1[2]+2*k2[2]+2*k3[2]+k4[2])];
+}
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), scEl = document.getElementById("sc");
+function setC(v) { scEl.value = v; draw(); }
+function draw() {
+  const c = parseFloat(scEl.value);
+  document.getElementById("vc").textContent = c.toFixed(2);
+  let s = [1.1, 2.1, -2.0], maxR = 0;
+  for (let i = 0; i < 3000; i++) s = rk4(s, 0.005, c);
+  const W = cv.width, H = cv.height, sc = 11.5;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#f472b6"; ctx.lineWidth = 1.0; ctx.beginPath();
+  for (let i = 0; i < 12000; i++) {
+    s = rk4(s, 0.005, c);
+    maxR = Math.max(maxR, Math.hypot(s[0], s[1], s[2]));
+    const px = W/2 + s[0]*sc, py = H/2 - s[2]*sc;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  const ref = LYAP_REF[c.toFixed(1)] || "见 verify_dadras.py";
+  document.getElementById("met").textContent = `投影平面: x–z
+参数 c = ${c.toFixed(2)}
+吸引子最大半径 maxR = ${maxR.toFixed(3)}
+Benettin λ₁ (离线基准): ${ref}`;
+}
+scEl.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

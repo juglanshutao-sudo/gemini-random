@@ -1,0 +1,51 @@
+{
+  "slot": "P07",
+  "project_id": "kitchenowl-env-grocery-sec-auditor--gem108f5--p07",
+  "batch_id": "20270102-gem-108f5",
+  "tag": "gem108f5",
+  "name": "KitchenOwl .env 自托管家庭食谱与采购服务安全配置审计器",
+  "category": "C",
+  "category_name": "自托管与协议安全审计",
+  "summary": "离线审计 KitchenOwl 自托管服务 `.env` 的安全配置 CLI（规则 KO-001~KO-008），检测弱/默认 JWT_SECRET_KEY（兼容 32 字节十六进制随机密钥）、开放注册、非 HTTPS/无协议头公网 FRONT_URL 与 OIDC_ISSUER、MariaDB/PostgreSQL 弱密码、无 TLS 的 SMTP 与 Flask 调试模式。",
+  "purpose": "离线审计 KitchenOwl 自托管服务 `.env` 的安全配置 CLI（规则 KO-001~KO-008），检测弱/默认 JWT_SECRET_KEY（兼容 32 字节十六进制随机密钥）、开放注册、非 HTTPS/无协议头公网 FRONT_URL 与 OIDC_ISSUER、MariaDB/PostgreSQL 弱密码、无 TLS 的 SMTP 与 Flask 调试模式。",
+  "entry": "audit_kitchenowl.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "KitchenOwl Official Self-Hosting & Environment Docs",
+      "url": "https://docs.kitchenowl.org/self-hosting/advanced/"
+    },
+    {
+      "title": "KitchenOwl GitHub Repository",
+      "url": "https://github.com/TomBursch/kitchenowl"
+    },
+    {
+      "title": "OWASP JSON Web Token Cheat Sheet for Java/Web",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,712 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 审计器/求解器或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验统计严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用独立评审 MAJOR 修复：修正 _is_weak_secret 使高熵 32+ 字节十六进制密钥（如 openssl rand -hex 32）不再误报 KO-001；修复无协议头公网 URL 绕过 KO-003/KO-004；扩展 KO-005 支持 mariadb 与 DB_URI/SQLALCHEMY_DATABASE_URI；扩展 KO-007 识别 on；增强 parse_env_text 与 main() 异常处理并复验自测。"
+    }
+  ],
+  "demand_evidence": "KitchenOwl 自托管用户在部署 Docker Compose 时频繁遗留默认 JWT_SECRET_KEY='please change'、公网开启 OPEN_REGISTRATION=true 且未启用 EMAIL_MANDATORY、或以明文 HTTP 配置 FRONT_URL/OIDC_ISSUER，导致会话令牌可伪造及匿名注册滥用。"
+}

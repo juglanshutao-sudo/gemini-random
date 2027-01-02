@@ -1,0 +1,92 @@
+{
+  "experiment": "ch-bl-bounded-load-vs-ring-rendezvous-jump-hash-lab",
+  "seeds": [
+    10801,
+    10802,
+    10803,
+    10804,
+    10805,
+    10806,
+    10807,
+    10808,
+    10809,
+    10810,
+    10811,
+    10812
+  ],
+  "n_servers": 32,
+  "n_keys": 8000,
+  "n_requests": 40000,
+  "zipf_alpha": 1.1,
+  "bounded_c": 1.25,
+  "verdict": "有条件成立",
+  "tradeoff_notes": "CH-BL routes requests per-request once a server hits capacity cap c=1.25, which splits ultra-hot keys across spillover servers (trading cache affinity and higher churn displacement for strict peak-load capping). JumpHash churn measures removal of the highest-indexed bucket (N-1), as JumpHash does not support arbitrary node removal.",
+  "tests": {
+    "max_load_chbl_vs_ring": {
+      "mean_diff": -4.444133333333332,
+      "sd_diff": 0.4289466280284411,
+      "t_stat": -35.89008154382036,
+      "df": 11,
+      "t_crit": 2.201,
+      "significant": true
+    },
+    "max_load_chbl_vs_hrw": {
+      "mean_diff": -4.836866666666666,
+      "sd_diff": 1.066171534325533,
+      "t_stat": -15.71548019503779,
+      "df": 11,
+      "t_crit": 2.201,
+      "significant": true
+    },
+    "max_load_chbl_vs_jump": {
+      "mean_diff": -4.300933333333333,
+      "sd_diff": 0.28852574907413003,
+      "t_stat": -51.637921933864845,
+      "df": 11,
+      "t_crit": 2.201,
+      "significant": true
+    },
+    "churn_pct_chbl_vs_hrw": {
+      "mean_diff": 7.65125,
+      "sd_diff": 4.293492234554736,
+      "t_stat": 6.173228233536437,
+      "df": 11,
+      "t_crit": 2.201,
+      "significant": true
+    }
+  },
+  "summary": {
+    "CH-BL(1.25)": {
+      "max_load_ratio_mean": 1.2503999999999997,
+      "max_load_ratio_std": 2.319180260577507e-16,
+      "load_cv_mean": 0.28074114556192525,
+      "load_cv_std": 0.012649098834403714,
+      "churn_move_pct_mean": 9.782499999999999,
+      "churn_move_pct_std": 3.980624665460526
+    },
+    "Ring(100vn)": {
+      "max_load_ratio_mean": 5.694533333333333,
+      "max_load_ratio_std": 0.428946628028441,
+      "load_cv_mean": 1.0508825234293926,
+      "load_cv_std": 0.07102535018199822,
+      "churn_move_pct_mean": 3.7383333333333333,
+      "churn_move_pct_std": 4.663341848607036
+    },
+    "Rendezvous": {
+      "max_load_ratio_mean": 6.087266666666667,
+      "max_load_ratio_std": 1.066171534325533,
+      "load_cv_mean": 1.1218988243577608,
+      "load_cv_std": 0.15485066934405559,
+      "churn_move_pct_mean": 2.13125,
+      "churn_move_pct_std": 0.9749321071932977
+    },
+    "JumpHash": {
+      "max_load_ratio_mean": 5.551333333333333,
+      "max_load_ratio_std": 0.28852574907413003,
+      "load_cv_mean": 1.0059081907688239,
+      "load_cv_std": 0.043764889342003684,
+      "churn_move_pct_mean": 4.41625,
+      "churn_move_pct_std": 4.27567372415793
+    }
+  }
+}

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OAuth 2.0 PKCE (RFC 7636) 挑战码离线安全调试器</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 1.55rem; }
+  .sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
+  .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+  }
+  .card h2 { margin: 0 0 12px; font-size: 1.05rem; color: var(--accent); }
+  label { display: block; font-size: 0.84rem; color: var(--muted); margin: 10px 0 4px; }
+  input, select, textarea {
+    width: 100%; background: #0b1220; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 9px 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  button {
+    background: #0284c7; color: #fff; border: none; border-radius: 8px; padding: 8px 12px;
+    font-size: 0.84rem; cursor: pointer; font-weight: 600;
+  }
+  button.sec { background: #334155; }
+  button.warn { background: #b45309; }
+  button:hover { opacity: 0.92; }
+  .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .kpi div { background: #0b1220; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+  .kpi span { display: block; font-size: 0.72rem; color: var(--muted); }
+  .kpi strong { font-size: 0.96rem; font-family: ui-monospace, monospace; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; margin-right: 6px; }
+  .ok { background: rgba(34,197,94,0.18); color: #86efac; }
+  .warn-b { background: rgba(245,158,11,0.2); color: #fcd34d; }
+  .err { background: rgba(239,68,68,0.2); color: #fca5a5; }
+  ul.checks { list-style: none; padding: 0; margin: 10px 0 0; }
+  ul.checks li {
+    padding: 8px 10px; border-radius: 8px; background: #0b1220; border: 1px solid var(--border);
+    margin-bottom: 8px; font-size: 0.84rem;
+  }
+  .err-banner { display: none; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: rgba(239,68,68,0.2); color: #fca5a5; font-size: 0.84rem; }
+  svg { width: 100%; height: auto; background: #0b1220; border-radius: 8px; border: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>OAuth 2.0 PKCE (RFC 7636) 挑战码离线安全调试器</h1>
+  <div class="sub">完全离线同步 SHA-256 (FIPS 180-4) · Base64URL 编码 · 无偏拒绝采样 CSPRNG · RFC 7636 Appendix B 标准向量校验</div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Verifier 与 Challenge 计算 / 校验</h2>
+      <div class="row">
+        <button id="btnGen">生成 64 字符高熵 Verifier</button>
+        <button class="sec" id="btnRfc">载入 RFC 7636 Appendix B 标准向量</button>
+        <button class="warn" id="btnWeak">测试短/非法字符</button>
+        <button class="warn" id="btnPlain">测试 plain 降级</button>
+      </div>
+      <div id="errBanner" class="err-banner"></div>
+
+      <label for="verifier">code_verifier (RFC 7636 §4.1: 43–128 位 [A-Za-z0-9-._~])</label>
+      <textarea id="verifier" rows="2">dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk</textarea>
+
+      <label for="method">code_challenge_method</label>
+      <select id="method">
+        <option value="S256" selected>S256 (推荐 / OAuth 2.1 强制)</option>
+        <option value="plain">plain (不安全 — 仅限受限客户端历史兼容)</option>
+      </select>
+
+      <label for="expected">待比对的 code_challenge（可选，用于 Token Endpoint 验签模拟）</label>
+      <input id="expected" value="E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM" />
+
+      <div class="kpi">
+        <div><span>长度 (43–128)</span><strong id="kLen">-</strong></div>
+        <div><span>估算熵值 (bits)</span><strong id="kEnt">-</strong></div>
+        <div><span>合规状态</span><strong id="kStatus">-</strong></div>
+        <div><span>Token 验签</span><strong id="kMatch">-</strong></div>
+      </div>
+
+      <label>计算得到的 code_challenge (Base64URL 无填充)</label>
+      <input id="outChallenge" readonly />
+
+      <label>SHA-256 十六进制摘要 (FIPS 180-4)</label>
+      <input id="outHex" readonly />
+    </div>
+
+    <div class="card">
+      <h2>2. RFC 7636 / OAuth 2.1 安全审计清单</h2>
+      <ul class="checks" id="checkList"></ul>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h2>3. PKCE 抗授权码拦截协议时序图 (RFC 7636 §1.1)</h2>
+    <svg viewBox="0 0 980 235" aria-label="PKCE Protocol Flow">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8" />
+        </marker>
+        <marker id="arrOk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e" />
+        </marker>
+      </defs>
+      <rect x="25" y="16" width="170" height="36" rx="8" fill="#1e293b" stroke="#38bdf8" />
+      <text x="110" y="39" fill="#f1f5f9" font-size="13" text-anchor="middle" font-weight="700">Public Client (App)</text>
+      <line x1="110" y1="52" x2="110" y2="220" stroke="#334155" stroke-dasharray="4 4" />
+
+      <rect x="405" y="16" width="170" height="36" rx="8" fill="#1e293b" stroke="#f59e0b" />
+      <text x="490" y="39" fill="#f1f5f9" font-size="13" text-anchor="middle" font-weight="700">User-Agent / Redirect</text>
+      <line x1="490" y1="52" x2="490" y2="220" stroke="#334155" stroke-dasharray="4 4" />
+
+      <rect x="785" y="16" width="170" height="36" rx="8" fill="#1e293b" stroke="#22c55e" />
+      <text x="870" y="39" fill="#f1f5f9" font-size="13" text-anchor="middle" font-weight="700">Authorization Server</text>
+      <line x1="870" y1="52" x2="870" y2="220" stroke="#334155" stroke-dasharray="4 4" />
+
+      <line x1="110" y1="84" x2="862" y2="84" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr)" />
+      <text x="490" y="76" fill="#bae6fd" font-size="12" text-anchor="middle">① /authorize?code_challenge=BASE64URL(SHA256(verifier))&amp;code_challenge_method=S256</text>
+
+      <line x1="870" y1="126" x2="118" y2="126" stroke="#f59e0b" stroke-width="2" marker-end="url(#arr)" />
+      <text x="490" y="118" fill="#fde68a" font-size="12" text-anchor="middle">② 302 Redirect ?code=AUTH_CODE（即使被恶意 App 拦截，也无法反推 code_verifier）</text>
+
+      <line x1="110" y1="168" x2="862" y2="168" stroke="#22c55e" stroke-width="2" marker-end="url(#arrOk)" />
+      <text x="490" y="160" fill="#bbf7d0" font-size="12" text-anchor="middle">③ POST /token { code, code_verifier } → 服务端重新计算 SHA-256 并恒定时间比对</text>
+
+      <line x1="870" y1="206" x2="118" y2="206" stroke="#22c55e" stroke-width="2" marker-end="url(#arrOk)" />
+      <text x="490" y="198" fill="#86efac" font-size="12" text-anchor="middle" id="svgResult">④ 验签通过：签发 Access Token</text>
+    </svg>
+  </div>
+</div>
+
+<script>
+const RFC7636_CHARSET = /^[A-Za-z0-9\-._~]+$/;
+const UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+const RFC_TEST_VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const RFC_TEST_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+function utf8Bytes(str) {
+  const bytes = [];
+  for (let i = 0; i < str.length; i++) {
+    let c = str.charCodeAt(i);
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) { bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f)); }
+    else if (c < 0xd800 || c >= 0xe000) {
+      bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    } else {
+      i++;
+      c = 0x10000 + (((c & 0x3ff) << 10) | (str.charCodeAt(i) & 0x3ff));
+      bytes.push(0xf0 | (c >> 18), 0x80 | ((c >> 12) & 0x3f), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    }
+  }
+  return bytes;
+}
+
+const SHA256_K = [
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+];
+
+function sha256Bytes(msg) {
+  const bytes = utf8Bytes(msg);
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while ((bytes.length % 64) !== 56) bytes.push(0);
+  const hi = Math.floor(bitLen / 0x100000000);
+  const lo = bitLen >>> 0;
+  for (let i = 3; i >= 0; i--) bytes.push((hi >>> (i * 8)) & 0xff);
+  for (let i = 3; i >= 0; i--) bytes.push((lo >>> (i * 8)) & 0xff);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let off = 0; off < bytes.length; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = ((bytes[off + i*4] << 24) | (bytes[off + i*4 + 1] << 16) | (bytes[off + i*4 + 2] << 8) | bytes[off + i*4 + 3]) >>> 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = (rotr(w[i-15], 7) ^ rotr(w[i-15], 18) ^ (w[i-15] >>> 3)) >>> 0;
+      const s1 = (rotr(w[i-2], 17) ^ rotr(w[i-2], 19) ^ (w[i-2] >>> 10)) >>> 0;
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0;
+      const ch = ((e & f) ^ ((~e) & g)) >>> 0;
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0;
+      const maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0;
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  const out = [];
+  for (const h of [h0, h1, h2, h3, h4, h5, h6, h7]) {
+    out.push((h >>> 24) & 0xff, (h >>> 16) & 0xff, (h >>> 8) & 0xff, h & 0xff);
+  }
+  return out;
+}
+
+function bytesToHex(bytes) {
+  return bytes.map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+function bytesToBase64Url(bytes) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += alphabet[b0 >> 2];
+    out += alphabet[((b0 & 3) << 4) | (b1 >> 4)];
+    if (i + 1 < bytes.length) out += alphabet[((b1 & 15) << 2) | (b2 >> 6)];
+    if (i + 2 < bytes.length) out += alphabet[b2 & 63];
+  }
+  return out;
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= (a.charCodeAt(i) ^ b.charCodeAt(i));
+  return diff === 0;
+}
+
+function shannonEntropyBits(str) {
+  if (!str.length) return 0;
+  const freq = {};
+  for (const ch of str) freq[ch] = (freq[ch] || 0) + 1;
+  let h = 0;
+  for (const k in freq) {
+    const p = freq[k] / str.length;
+    h -= p * Math.log2(p);
+  }
+  return h * str.length;
+}
+
+function evaluatePkce(verifier, method, expectedChallenge) {
+  const digest = sha256Bytes(verifier);
+  const hex = bytesToHex(digest);
+  const s256 = bytesToBase64Url(digest);
+  const validMethod = method === "S256" || method === "plain";
+  const challenge = method === "S256" ? s256 : (method === "plain" ? verifier : "");
+  const lenOk = verifier.length >= 43 && verifier.length <= 128;
+  const charsetOk = verifier.length > 0 && RFC7636_CHARSET.test(verifier);
+  const methodOk = method === "S256";
+  const entropy = shannonEntropyBits(verifier);
+  const entropyOk = entropy >= 160;
+  const trimmedExp = (expectedChallenge || "").trim();
+  const match = trimmedExp ? (validMethod && constantTimeEqual(challenge, trimmedExp)) : null;
+  const checks = [
+    { badge: lenOk ? "PASS" : "FAIL", level: lenOk ? "ok" : "err", title: "长度合规 (RFC 7636 §4.1)", detail: `当前 ${verifier.length} 字符（要求 43–128 字符，对应 ≥256 bit 随机字节）。` },
+    { badge: charsetOk ? "PASS" : "FAIL", level: charsetOk ? "ok" : "err", title: "Unreserved 字符集检查", detail: charsetOk ? "所有字符均属于 [A-Za-z0-9-._~]。" : "包含非法字符（如 +, /, = 或空格），会导致授权服务器拒绝。" },
+    { badge: methodOk ? "PASS" : "FAIL", level: methodOk ? "ok" : "err", title: "抗降级方法检查 (OAuth 2.1)", detail: methodOk ? "使用 S256 单向哈希，阻断授权码拦截攻击。" : (validMethod ? "使用 plain 方法将明文暴露 verifier，严禁在生产环境使用。" : `不支持的 code_challenge_method: ${method}。`) },
+    { badge: entropyOk ? "PASS" : "WARN", level: entropyOk ? "ok" : "warn-b", title: "随机熵值估计", detail: `Shannon 总熵约 ${entropy.toFixed(1)} bits（建议 ≥ 160 bits，避免低熵或重复字符串）。` },
+    { badge: match === true ? "PASS" : (match === false ? "FAIL" : "SKIP"), level: match === true ? "ok" : (match === false ? "err" : "warn-b"), title: "Token Endpoint 恒定时间验签", detail: match === true ? "code_challenge 精确匹配！" : (match === false ? "不匹配：Token Endpoint 将返回 invalid_grant。" : "未输入待比对的 code_challenge（已跳过验签）。") }
+  ];
+  const compliant = lenOk && charsetOk && methodOk && entropyOk;
+  return { hex, s256, challenge, lenOk, charsetOk, methodOk, entropy, entropyOk, match, compliant, checks };
+}
+
+function generateVerifier(len = 64) {
+  if (typeof crypto === "undefined" || !crypto.getRandomValues) {
+    throw new Error("当前浏览器环境缺少加密安全随机数生成器 (crypto.getRandomValues)，拒绝降级到 Math.random()。");
+  }
+  // Rejection sampling: 66 * 3 = 198 <= 256, completely eliminating modulo bias
+  const limit = Math.floor(256 / UNRESERVED.length) * UNRESERVED.length; // 198
+  const buf = new Uint8Array(64);
+  let out = "";
+  while (out.length < len) {
+    crypto.getRandomValues(buf);
+    for (let i = 0; i < buf.length && out.length < len; i++) {
+      if (buf[i] < limit) {
+        out += UNRESERVED[buf[i] % UNRESERVED.length];
+      }
+    }
+  }
+  return out;
+}
+
+function render() {
+  const v = document.getElementById("verifier").value;
+  const m = document.getElementById("method").value;
+  const exp = document.getElementById("expected").value;
+  const res = evaluatePkce(v, m, exp);
+  document.getElementById("outChallenge").value = res.challenge;
+  document.getElementById("outHex").value = res.hex;
+  document.getElementById("kLen").textContent = `${v.length} (${res.lenOk ? "OK" : "FAIL"})`;
+  document.getElementById("kEnt").textContent = `${res.entropy.toFixed(1)} b`;
+  document.getElementById("kStatus").textContent = res.compliant ? "RFC PASS" : "NON-COMPLIANT";
+  document.getElementById("kMatch").textContent = res.match === true ? "MATCH" : (res.match === false ? "MISMATCH" : "SKIP");
+  document.getElementById("svgResult").textContent = res.match === true
+    ? "④ 验签通过：签发 Access Token"
+    : (res.match === false
+      ? "④ 验签失败：返回 400 invalid_grant（拦截攻击被阻断）"
+      : "④ 待验签：请输入待比对的 code_challenge 以模拟服务端校验");
+  const ul = document.getElementById("checkList");
+  ul.textContent = "";
+  for (const c of res.checks) {
+    const li = document.createElement("li");
+    const badge = document.createElement("span");
+    badge.className = `badge ${c.level}`;
+    badge.textContent = c.badge;
+    const title = document.createElement("strong");
+    title.textContent = c.title;
+    const detail = document.createElement("div");
+    detail.style.color = "#94a3b8";
+    detail.style.marginTop = "3px";
+    detail.textContent = c.detail;
+    li.appendChild(badge);
+    li.appendChild(title);
+    li.appendChild(detail);
+    ul.appendChild(li);
+  }
+}
+
+document.getElementById("verifier").addEventListener("input", render);
+document.getElementById("method").addEventListener("change", render);
+document.getElementById("expected").addEventListener("input", render);
+document.getElementById("btnGen").addEventListener("click", () => {
+  const banner = document.getElementById("errBanner");
+  try {
+    banner.style.display = "none";
+    const v = generateVerifier(64);
+    document.getElementById("verifier").value = v;
+    document.getElementById("method").value = "S256";
+    document.getElementById("expected").value = evaluatePkce(v, "S256", "").challenge;
+    render();
+  } catch (err) {
+    banner.textContent = err.message;
+    banner.style.display = "block";
+  }
+});
+document.getElementById("btnRfc").addEventListener("click", () => {
+  document.getElementById("verifier").value = RFC_TEST_VERIFIER;
+  document.getElementById("method").value = "S256";
+  document.getElementById("expected").value = RFC_TEST_CHALLENGE;
+  render();
+});
+document.getElementById("btnWeak").addEventListener("click", () => {
+  document.getElementById("verifier").value = "short+illegal/chars==";
+  document.getElementById("method").value = "S256";
+  render();
+});
+document.getElementById("btnPlain").addEventListener("click", () => {
+  document.getElementById("verifier").value = RFC_TEST_VERIFIER;
+  document.getElementById("method").value = "plain";
+  document.getElementById("expected").value = RFC_TEST_VERIFIER;
+  render();
+});
+render();
+</script>
+</body>
+</html>
