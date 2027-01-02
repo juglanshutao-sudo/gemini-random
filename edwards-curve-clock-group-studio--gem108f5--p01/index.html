@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Edwards Curve 爱德华兹曲线与完备群律交互工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #38bdf8; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #0284c7; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Edwards Curve 爱德华兹曲线与完备群律交互工作室</h1>
+<div class="sub">隐式方程：x² + y² = 1 + d·x²y²（d &lt; 1 时为光滑闭曲线；d &lt; 0 时实数域完备群律无奇异分母）</div>
+<div class="wrap">
+  <canvas id="cv" width="600" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(-5.0, 35, 110)">星形 d=-5</button>
+      <button onclick="setPreset(0.0, 35, 110)">单位圆 d=0</button>
+      <button onclick="setPreset(-30.0, 25, 95)">深凹 d=-30</button>
+    </div>
+    <div><label>曲线参数 d <span id="vd">-5.0</span></label><input id="sd" type="range" min="-40" max="0.8" step="0.2" value="-5.0"></div>
+    <div><label>点 P 极角 θ₁ (deg) <span id="vt1">35</span></label><input id="st1" type="range" min="0" max="360" step="1" value="35"></div>
+    <div><label>点 Q 极角 θ₂ (deg) <span id="vt2">110</span></label><input id="st2" type="range" min="0" max="360" step="1" value="110"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Exact implicit residual F(x, y; d) = x^2 + y^2 - 1 - d*x^2*y^2
+function implicitF(x, y, d) {
+  return x * x + y * y - 1.0 - d * x * x * y * y;
+}
+
+// Polar radius r(theta) solving d*sin^2(theta)*cos^2(theta)*r^4 - r^2 + 1 = 0
+function edwardsPoint(theta, d) {
+  const c = Math.cos(theta), s = Math.sin(theta);
+  const k = d * c * c * s * s;
+  let r2;
+  if (Math.abs(k) < 1e-12) {
+    r2 = 1.0;
+  } else {
+    const disc = 1.0 - 4.0 * k;
+    r2 = 2.0 / (1.0 + Math.sqrt(Math.max(0.0, disc)));
+  }
+  const r = Math.sqrt(r2);
+  return [r * c, r * s];
+}
+
+// Complete Edwards addition law (Bernstein & Lange 2007): identity = (0, 1)
+function edwardsAdd(P, Q, d) {
+  const [x1, y1] = P, [x2, y2] = Q;
+  const t = d * x1 * x2 * y1 * y2;
+  const x3 = (x1 * y2 + y1 * x2) / (1.0 + t);
+  const y3 = (y1 * y2 - x1 * x2) / (1.0 - t);
+  return [x3, y3];
+}
+
+function verifyGroupLaw(d) {
+  const P = edwardsPoint(0.6, d);
+  const Q = edwardsPoint(1.9, d);
+  const R = edwardsPoint(3.4, d);
+  const PQ = edwardsAdd(P, Q, d);
+  const lhs = edwardsAdd(PQ, R, d);
+  const rhs = edwardsAdd(P, edwardsAdd(Q, R, d), d);
+  const assocErr = Math.hypot(lhs[0] - rhs[0], lhs[1] - rhs[1]);
+  const resSum = Math.abs(implicitF(PQ[0], PQ[1], d));
+  const idCheck = edwardsAdd(P, [0, 1], d);
+  const idErr = Math.hypot(idCheck[0] - P[0], idCheck[1] - P[1]);
+  return { assocErr, resSum, idErr };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sd = document.getElementById("sd"), st1 = document.getElementById("st1"), st2 = document.getElementById("st2");
+const vd = document.getElementById("vd"), vt1 = document.getElementById("vt1"), vt2 = document.getElementById("vt2"), met = document.getElementById("met");
+
+function setPreset(d, a1, a2) { sd.value = d; st1.value = a1; st2.value = a2; draw(); }
+
+function draw() {
+  const d = parseFloat(sd.value);
+  const th1 = parseFloat(st1.value) * Math.PI / 180;
+  const th2 = parseFloat(st2.value) * Math.PI / 180;
+  vd.textContent = d.toFixed(1); vt1.textContent = st1.value; vt2.textContent = st2.value;
+
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, sc = 190;
+  const toPx = (x, y) => [cx + x * sc, cy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  const N = 720;
+  for (let i = 0; i <= N; i++) {
+    const th = (2 * Math.PI * i) / N;
+    const [x, y] = edwardsPoint(th, d);
+    const [px, py] = toPx(x, y);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.stroke();
+
+  const P = edwardsPoint(th1, d), Q = edwardsPoint(th2, d), S = edwardsAdd(P, Q, d);
+  for (const [pt, col] of [[P, "#22c55e"], [Q, "#f59e0b"], [S, "#f43f5e"], [[0, 1], "#a855f7"]]) {
+    const [px, py] = toPx(pt[0], pt[1]);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const chk = verifyGroupLaw(d);
+  met.textContent =
+    `参数 d = ${d.toFixed(1)}（单位元 O = (0, 1)）
+` +
+    `P = (${P[0].toFixed(4)}, ${P[1].toFixed(4)})
+` +
+    `Q = (${Q[0].toFixed(4)}, ${Q[1].toFixed(4)})
+` +
+    `P + Q = (${S[0].toFixed(4)}, ${S[1].toFixed(4)})
+` +
+    `|F(P+Q)| = ${Math.abs(implicitF(S[0], S[1], d)).toExponential(2)}
+` +
+    `群结合律误差 = ${chk.assocErr.toExponential(2)}
+` +
+    `单位元误差 = ${chk.idErr.toExponential(2)}`;
+}
+sd.addEventListener("input", draw); st1.addEventListener("input", draw); st2.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

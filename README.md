@@ -7,7 +7,7 @@
 - 交互式作品目录：[`_lab/catalog/index.html`](_lab/catalog/index.html)（元数据 [`_lab/catalog/catalog.json`](_lab/catalog/catalog.json)）
 - 当前批次账本：[`_lab/batches/20261230-gem-7f4a/report.md`](_lab/batches/20261230-gem-7f4a/report.md)
 
-## 作品总览（已完成 1712 / 1712，探索 428，真实需求 536）
+## 作品总览（已完成 1728 / 1728，探索 432，真实需求 541）
 
 | 槽位 | 作品名称 | 类别 | 配额标签 | 当前阶段 | 状态 | 独立评审数 | 目录 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1707,6 +1707,22 @@
 | P14 | `Li-Tang-Chen (2005) 四维超混沌陈氏系统双正李雅普诺夫谱实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `chen-hyperchaos-2005-4d-lab--gem107e4--p14/` |
 | P15 | `BOCPD (NIG) vs CUSUM, Page-Hinkley & EWMA 12 种子在线变点检测实验` | D (探索研发与对照实验) | 探索 | V3 | 已完成 | 3 | `bocpd-vs-cusum-pagehinkley-ewma-changepoint-lab--gem107e4--p15/` |
 | P16 | `Okasaki (1997) 持久化 Braun Tree 函数式弹性数组引擎` | E (算法数据结构与底层引擎) | 常规 | V3 | 已完成 | 1 | `braun-tree-functional-array-engine--gem107e4--p16/` |
+| P01 | `Edwards 曲线 (x²+y²=1+dx²y²) 统一群律与时钟群交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `edwards-curve-clock-group-studio--gem108f5--p01/` |
+| P02 | `阿基米德鞋匠刀 (Arbelos) 与双生圆几何不变量工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `arbelos-archimedes-twin-circles-studio--gem108f5--p02/` |
+| P03 | `Inshi no Heya 4×4 因子房间拉丁方谜题实验室` | B (逻辑谜题与组合验证) | 常规 | V3 | 已完成 | 1 | `inshi-no-heya-4x4-product-rooms-puzzle-lab--gem108f5--p03/` |
+| P04 | `Sandwich Sudoku 4×4 夹心和数独交互与唯一解实验室` | B (逻辑谜题与组合验证) | 常规 | V3 | 已完成 | 1 | `sandwich-sudoku-4x4-crust-sum-puzzle-lab--gem108f5--p04/` |
+| P05 | `Jellyseerr settings.json 自托管媒体请求服务安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `jellyseerr-settings-media-sec-auditor--gem108f5--p05/` |
+| P06 | `TubeArchivist .env 自托管视频归档服务安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `tubearchivist-env-video-sec-auditor--gem108f5--p06/` |
+| P07 | `KitchenOwl .env 自托管家庭食谱与采购服务安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `kitchenowl-env-grocery-sec-auditor--gem108f5--p07/` |
+| P08 | `OAuth 2.0 PKCE (RFC 7636) 挑战码离线安全调试器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `rfc7636-pkce-oauth2-challenge-debugger--gem108f5--p08/` |
+| P09 | `Wang-Sun (2010) 四翼混沌吸引子 RK4 交互动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `wang-sun-2010-four-wing-chaos-lab--gem108f5--p09/` |
+| P10 | `Lidarr config.xml 自托管音乐管理服务安全配置审计器` | C (自托管与协议安全审计) | 需求 | V3 | 已完成 | 1 | `lidarr-config-music-sec-auditor--gem108f5--p10/` |
+| P11 | `Householder vs Givens/MGS/CGS QR 分解病态正交性与耗时对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `householder-vs-givens-mgs-cgs-qr-orthog-lab--gem108f5--p11/` |
+| P12 | `Halley 三阶求根法 vs Newton/Secant/Bisection 单根与重根收敛对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `halley-vs-newton-secant-bisection-root-lab--gem108f5--p12/` |
+| P13 | `Owen 扰动 Sobol 与 Halton 准蒙特卡洛 vs 拉丁超立方与标准 MC 高维积分实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `sobol-halton-qmc-vs-stratified-mc-quad-lab--gem108f5--p13/` |
+| P14 | `Dadras-Momeni (2010) 多卷混沌吸引子 RK4 交互动力学实验室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dadras-2010-multi-scroll-chaos-lab--gem108f5--p14/` |
+| P15 | `有界负载一致性哈希 (CH-BL) vs 虚拟节点环/Rendezvous/JumpHash 偏斜流量对照实验` | D (探索研发与统计对照实验) | 探索 | V3 | 已完成 | 3 | `ch-bl-bounded-load-vs-ring-rendezvous-jump-hash-lab--gem108f5--p15/` |
+| P16 | `Hybrid Logical Clock (HLC) 分布式因果时钟引擎与漂移保护验证器` | E (分布式系统与算法引擎) | 常规 | V3 | 已完成 | 1 | `hybrid-logical-clock-hlc-distributed-engine--gem108f5--p16/` |
 | P01 | `Anguinea (Serpentine) 牛顿蛇形三次曲线解析几何交互工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `anguinea-newton-cubic-curve-studio--gem99w5--p01/` |
 | P02 | `Dumbbell Sextic 哑铃六次代数曲线几何与面积积分工作室` | A (数学几何与动力学可视化) | 常规 | V3 | 已完成 | 1 | `dumbell-sextic-curve-studio--gem99w5--p02/` |
 | P03 | `Rassi Silai 4×4 区域唯一路径逻辑谜题与回溯验证实验室` | B (逻辑谜题与组合求解) | 常规 | V3 | 已完成 | 1 | `rassi-silai-4x4-path-region-puzzle-lab--gem99w5--p03/` |

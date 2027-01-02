@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Arbelos 阿基米德鞋匠刀与孪生圆几何工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #fbbf24; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.79rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #d97706; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Arbelos 阿基米德鞋匠刀与孪生圆几何工作室</h1>
+<div class="sub">鞋匠刀面积 A = π·r₁r₂ = π(h/2)²；阿基米德孪生圆等半径 r_t = r₁r₂/(r₁+r₂)；帕普斯链第 n 圆心高 y_n = 2n·r_n</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="440"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(0.50, 6)">对称 t=0.50</button>
+      <button onclick="setPreset(0.30, 8)">偏心 t=0.30</button>
+      <button onclick="setPreset(0.72, 10)">深链 t=0.72</button>
+    </div>
+    <div><label>分割比 t = r₁/(r₁+r₂) <span id="vt">0.35</span></label><input id="st" type="range" min="0.10" max="0.90" step="0.01" value="0.35"></div>
+    <div><label>帕普斯链圆数 N <span id="vn">7</span></label><input id="sn" type="range" min="1" max="14" step="1" value="7"></div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+// Unit outer radius R = 1 => diameter [0, 2], inner split at x = 2*t, r1 = t, r2 = 1 - t
+function arbelosMetrics(t, nChain) {
+  const r1 = t, r2 = 1.0 - t;
+  const areaExact = Math.PI * r1 * r2; // (pi/2)*(1^2 - r1^2 - r2^2)
+  const h = 2.0 * Math.sqrt(r1 * r2);  // vertical chord at x = 2*r1
+  const areaChord = Math.PI * (h / 2.0) * (h / 2.0);
+  const rTwin = (r1 * r2) / (r1 + r2);
+  // Twin circle centers: left (2*r1 - rTwin, 2*r1*sqrt(r2/(r1+r2))?), exact: y1 = 2*sqrt(r1*rTwin), y2 = 2*sqrt(r2*rTwin)
+  const leftTwin = { x: 2 * r1 - rTwin, y: 2 * Math.sqrt(r1 * rTwin), r: rTwin };
+  const rightTwin = { x: 2 * r1 + rTwin, y: 2 * Math.sqrt(r2 * rTwin), r: rTwin };
+  // Pappus chain circles (n = 1..nChain)
+  const pappus = [];
+  for (let n = 1; n <= nChain; n++) {
+    const denom = n * n * (1 - t) * (1 - t) + t;
+    const rn = (t * (1 - t)) / denom;
+    const xn = (t * (1 + t)) / denom;
+    const yn = 2 * n * rn;
+    pappus.push({ n, x: xn, y: yn, r: rn, ratioErr: Math.abs(yn / rn - 2 * n) });
+  }
+  return { r1, r2, areaExact, areaChord, areaDiff: Math.abs(areaExact - areaChord), h, rTwin, leftTwin, rightTwin, pappus };
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const st = document.getElementById("st"), sn = document.getElementById("sn");
+const vt = document.getElementById("vt"), vn = document.getElementById("vn"), met = document.getElementById("met");
+function setPreset(t, n) { st.value = t; sn.value = n; draw(); }
+
+function draw() {
+  const t = parseFloat(st.value), nC = parseInt(sn.value, 10);
+  vt.textContent = t.toFixed(2); vn.textContent = String(nC);
+  const m = arbelosMetrics(t, nC);
+  const W = cv.width, H = cv.height, sc = 280, ox = 50, oy = H - 45;
+  const toPx = (x, y) => [ox + x * sc, oy - y * sc];
+  ctx.clearRect(0, 0, W, H);
+
+  // Outer semicircle
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(...toPx(1, 0), sc, Math.PI, 0); ctx.stroke();
+  // Inner semicircles
+  ctx.strokeStyle = "#94a3b8";
+  ctx.beginPath(); ctx.arc(...toPx(m.r1, 0), m.r1 * sc, Math.PI, 0); ctx.stroke();
+  ctx.beginPath(); ctx.arc(...toPx(2 * m.r1 + m.r2, 0), m.r2 * sc, Math.PI, 0); ctx.stroke();
+  // Baseline & vertical chord h
+  ctx.beginPath(); ctx.moveTo(...toPx(0, 0)); ctx.lineTo(...toPx(2, 0)); ctx.stroke();
+  ctx.strokeStyle = "#f43f5e"; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(...toPx(2 * m.r1, 0)); ctx.lineTo(...toPx(2 * m.r1, m.h)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Archimedes twin circles
+  for (const c of [m.leftTwin, m.rightTwin]) {
+    ctx.strokeStyle = "#fbbf24"; ctx.fillStyle = "rgba(251,191,36,0.22)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(...toPx(c.x, c.y), c.r * sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  // Pappus chain
+  for (const c of m.pappus) {
+    ctx.strokeStyle = "#34d399"; ctx.fillStyle = "rgba(52,211,153,0.16)"; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(...toPx(c.x, c.y), c.r * sc, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+  const maxPappusErr = Math.max(...m.pappus.map(p => p.ratioErr));
+  met.textContent =
+    `r₁ = ${m.r1.toFixed(3)}, r₂ = ${m.r2.toFixed(3)} (R = 1)
+` +
+    `鞋匠刀面积 A = ${m.areaExact.toFixed(6)}
+` +
+    `垂弦直径圆面积 = ${m.areaChord.toFixed(6)}
+` +
+    `面积恒等偏差 = ${m.areaDiff.toExponential(2)}
+` +
+    `阿基米德孪生圆半径 r_t = ${m.rTwin.toFixed(6)}
+` +
+    `帕普斯链 y_n/r_n = 2n 最大误差 = ${maxPappusErr.toExponential(2)}`;
+}
+st.addEventListener("input", draw); sn.addEventListener("input", draw);
+draw();
+</script>
+</body>
+</html>

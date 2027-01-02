@@ -1,0 +1,51 @@
+{
+  "slot": "P06",
+  "project_id": "tubearchivist-env-video-sec-auditor--gem108f5--p06",
+  "batch_id": "20270102-gem-108f5",
+  "tag": "gem108f5",
+  "name": "TubeArchivist .env 自托管视频归档服务安全配置审计器",
+  "category": "C",
+  "category_name": "自托管与协议安全审计",
+  "summary": "面向 TubeArchivist Docker 部署 `.env` 的安全审计 CLI（规则 TA-001~TA-008），核查 TA_PASSWORD 与 ELASTIC_PASSWORD 强度、DJANGO_DEBUG、非 HTTPS 公网 TA_HOST、Redis 认证凭据、ES 暴露及不安全 Cookie 策略。",
+  "purpose": "面向 TubeArchivist Docker 部署 `.env` 的安全审计 CLI（规则 TA-001~TA-008），核查 TA_PASSWORD 与 ELASTIC_PASSWORD 强度、DJANGO_DEBUG、非 HTTPS 公网 TA_HOST、Redis 认证凭据、ES 暴露及不安全 Cookie 策略。",
+  "entry": "audit_tubearchivist.py",
+  "is_exploratory": false,
+  "has_demand_evidence": true,
+  "independent_review_count": 1,
+  "official_verdict": null,
+  "current_stage": "V3",
+  "status": "已完成",
+  "references": [
+    {
+      "title": "TubeArchivist Official Installation & Environment Variables",
+      "url": "https://docs.tubearchivist.com/installation/docker-compose/"
+    },
+    {
+      "title": "TubeArchivist GitHub Repository",
+      "url": "https://github.com/tubearchivist/tubearchivist"
+    },
+    {
+      "title": "OWASP Docker Security Cheat Sheet",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"
+    }
+  ],
+  "iterations": [
+    {
+      "stage": "V0",
+      "summary": "完成全历史 1,712 项目零重叠立项、真实权威参照调研与核心技术规格冻结。"
+    },
+    {
+      "stage": "V1",
+      "summary": "实现完整可运行核心源码、交互页面/CLI 审计器/求解器或 12 种子对照实验并生成初始图表。"
+    },
+    {
+      "stage": "V2",
+      "summary": "组织 1 名独立只读子智能体评审，逐行核查算法保真度、安全边界与实验统计严谨性。"
+    },
+    {
+      "stage": "V3",
+      "summary": "应用独立评审修复：增强 parse_env_text 支持 export 前缀、单层引号剥离与行内 # 注释；修复 REDIS_CON 空字符串回退到 REDIS_HOST；补充 main() 文件读取异常处理并复验自测通过。"
+    }
+  ],
+  "demand_evidence": "TubeArchivist 自托管部署文档与社区故障帖高频报告默认 TA_PASSWORD/ELASTIC_PASSWORD 未修改、Elasticsearch 禁用安全校验、Redis 无密码暴露及非 HTTPS 公网 TA_HOST 导致视频归档库与索引被未授权访问的运维痛点。"
+}
