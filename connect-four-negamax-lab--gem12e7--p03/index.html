@@ -2,46 +2,354 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>Connect Four Negamax Alpha-Beta Coach</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connect Four — Negamax Alpha-Beta &amp; Threat Coach</title>
 <style>
-  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f1f5f9; --muted:#94a3b8; --blue:#2563eb; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
-  h1 { margin:0; font-size:1.3rem; color:#60a5fa; }
-  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; background:var(--panel); padding:10px 14px; border-radius:10px; }
-  select, button { background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px 10px; cursor:pointer; }
-  button:hover { border-color:#60a5fa; }
-  .scores { display:grid; grid-template-columns:repeat(7,64px); gap:8px; text-align:center; font-family:ui-monospace,monospace; font-size:0.78rem; color:#93c5fd; }
-  .board { display:grid; grid-template-columns:repeat(7,64px); grid-template-rows:repeat(6,64px); gap:8px; background:#1d4ed8; padding:12px; border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,0.45); }
-  .cell { width:64px; height:64px; border-radius:50%; background:#0f172a; cursor:pointer; transition:transform 0.1s; }
-  .cell:hover { transform:scale(1.04); }
-  .cell.p1 { background:radial-gradient(circle at 30% 30%, #f87171, #dc2626); }
-  .cell.p2 { background:radial-gradient(circle at 30% 30%, #fde047, #eab308); }
-  .status { font-family:ui-monospace,monospace; font-size:0.9rem; color:#cbd5e1; }
+  :root {
+    --bg: #f4efe4;
+    --surface: #fbf9f3;
+    --surface-2: #ede6d6;
+    --rule: #d5cbb8;
+    --rule-strong: #bdb099;
+    --ink: #1e2124;
+    --muted: #615c53;
+    --walnut: #23395b;
+    --walnut-deep: #172740;
+    --brass: #b88b4a;
+    --red: #c9322c;
+    --gold: #d99b1e;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  .parlor {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 16px 24px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    border-bottom: 1.5px solid var(--rule-strong);
+    padding-bottom: 10px;
+  }
+  .kicker {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--brass);
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-family: var(--serif);
+    font-size: 1.48rem;
+    line-height: 1.15;
+    font-weight: 700;
+    color: var(--walnut-deep);
+    letter-spacing: -0.01em;
+  }
+  .players {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .pl-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    display: inline-block;
+    box-shadow: inset 0 -1px 2px rgba(0,0,0,0.25);
+  }
+  .dot.r { background: var(--red); }
+  .dot.y { background: var(--gold); }
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) 340px;
+    gap: 20px;
+    align-items: stretch;
+  }
+  .board-stage {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 16px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    box-shadow: 0 3px 14px rgba(23, 39, 64, 0.06);
+  }
+  .scores {
+    width: 100%;
+    max-width: 520px;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 9px;
+    padding: 0 14px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .scores div {
+    padding: 3px 0;
+    border-radius: 5px;
+  }
+  .scores .best {
+    color: #ffffff;
+    background: var(--red);
+  }
+  .board {
+    width: 100%;
+    max-width: 520px;
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 9px;
+    background: linear-gradient(180deg, #28426b 0%, var(--walnut-deep) 100%);
+    padding: 14px;
+    border-radius: 14px;
+    border: 2px solid #122036;
+    box-shadow: inset 0 2px 6px rgba(255,255,255,0.14), 0 10px 24px rgba(23, 39, 64, 0.22);
+  }
+  .cell {
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 56%, #ece5d5 0%, #ded5c2 72%, #c9beaa 100%);
+    box-shadow: inset 0 3px 6px rgba(10, 18, 32, 0.48);
+    cursor: pointer;
+    transition: transform 0.08s ease;
+  }
+  .cell:hover { transform: scale(1.04); }
+  .cell.p1 {
+    background: radial-gradient(circle at 32% 28%, #f2645e 0%, #c9322c 58%, #881a16 100%);
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.32), 0 2px 5px rgba(0,0,0,0.35);
+  }
+  .cell.p2 {
+    background: radial-gradient(circle at 32% 28%, #fde073 0%, #d99b1e 60%, #946308 100%);
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.28), 0 2px 5px rgba(0,0,0,0.35);
+  }
+  .stage-caption {
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--muted);
+    padding-top: 2px;
+  }
+  .coach-rail {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    box-shadow: 0 3px 14px rgba(23, 39, 64, 0.06);
+  }
+  .rail-top {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rail-title {
+    font-family: var(--serif);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--walnut-deep);
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 7px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .field label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  select {
+    width: 100%;
+    appearance: none;
+    background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2323395b' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 11px center;
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 7px;
+    padding: 8px 30px 8px 11px;
+    font-family: var(--sans);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  button {
+    font-family: var(--sans);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 9px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    border: 1px solid var(--rule-strong);
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  button.primary {
+    background: var(--walnut);
+    border-color: var(--walnut);
+    color: #ffffff;
+  }
+  button.primary:hover { background: var(--walnut-deep); }
+  button:hover:not(.primary) { background: #e3dac7; }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kpi {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .kpi-k {
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .kpi-v {
+    margin-top: 2px;
+    font-family: var(--mono);
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--walnut-deep);
+    font-variant-numeric: tabular-nums;
+  }
+  .status {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-left: 3.5px solid var(--brass);
+    border-radius: 0 7px 7px 0;
+    padding: 10px 12px;
+    font-family: var(--mono);
+    font-size: 0.76rem;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .heur-note {
+    font-size: 0.72rem;
+    line-height: 1.48;
+    color: var(--muted);
+    border-top: 1px solid var(--rule);
+    padding-top: 9px;
+  }
+  @media (max-width: 860px) {
+    .parlor { padding: 12px 12px 20px; gap: 12px; }
+    .masthead { flex-direction: column; align-items: flex-start; gap: 8px; }
+    h1 { font-size: 1.24rem; }
+    .workspace { grid-template-columns: 1fr; gap: 14px; }
+    .board-stage { padding: 12px; }
+    .board { gap: 6px; padding: 10px; border-radius: 10px; }
+    .scores { gap: 6px; padding: 0 10px; font-size: 0.72rem; }
+    .coach-rail { padding: 14px; }
+  }
 </style>
 </head>
 <body>
-<h1>Connect Four — Negamax Alpha-Beta &amp; Threat Coach</h1>
-<div class="bar">
-  <label>AI Depth:
-    <select id="depth">
-      <option value="3">3-Ply (Fast)</option>
-      <option value="5" selected>5-Ply (Strong)</option>
-      <option value="6">6-Ply (Master)</option>
-    </select>
-  </label>
-  <button id="hint">Evaluate Columns</button>
-  <button id="reset">New Game</button>
-</div>
-<div class="scores" id="scores"></div>
-<div class="board" id="board"></div>
-<div class="status" id="status">Your turn (Red). Click any column to drop a disc.</div>
+<main class="parlor">
+  <header class="masthead">
+    <div>
+      <div class="kicker">Mid-Century Tabletop Edition &middot; Alpha-Beta Search</div>
+      <h1>Connect Four &mdash; Negamax Threat Coach</h1>
+    </div>
+    <div class="players">
+      <span class="pl-badge"><i class="dot r"></i>You (Red)</span>
+      <span class="pl-badge"><i class="dot y"></i>AI (Gold)</span>
+    </div>
+  </header>
+
+  <section class="workspace">
+    <div class="board-stage">
+      <div class="scores" id="scores"></div>
+      <div class="board" id="board" role="grid" aria-label="7 by 6 Connect Four board"></div>
+      <div class="stage-caption">
+        <span>Click any column C1&ndash;C7 to drop your disc</span>
+        <span>Center-first move ordering</span>
+      </div>
+    </div>
+
+    <aside class="coach-rail">
+      <div class="rail-top">
+        <div class="rail-title">Search Engine &amp; Coach</div>
+        <div class="field">
+          <label for="depth">Negamax Search Depth</label>
+          <select id="depth">
+            <option value="3">3-Ply (Fast Club)</option>
+            <option value="5" selected>5-Ply (Strong Parlor)</option>
+            <option value="6">6-Ply (Master Tactical)</option>
+          </select>
+        </div>
+
+        <div class="btn-grid">
+          <button id="hint" class="primary" type="button">Evaluate Columns</button>
+          <button id="reset" type="button">New Game</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-k">Active Turn</div><div class="kpi-v" id="kTurn">You (Red)</div></div>
+          <div class="kpi"><div class="kpi-k">Discs Played</div><div class="kpi-v" id="kMoves">0 / 42</div></div>
+          <div class="kpi"><div class="kpi-k">Last Eval</div><div class="kpi-v" id="kEval">&mdash;</div></div>
+          <div class="kpi"><div class="kpi-k">Nodes Searched</div><div class="kpi-v" id="kNodes">0</div></div>
+        </div>
+
+        <div class="status" id="status">Your turn (Red). Click any column to drop a disc or press Evaluate Columns.</div>
+      </div>
+
+      <div class="heur-note">
+        Negamax with alpha-beta pruning scores center-column control (+4) and 4-cell threat windows (+12/+3 vs &minus;14/&minus;2) to surface forced wins and tactical blocks.
+      </div>
+    </aside>
+  </section>
+</main>
 <script>
 const ROWS = 6, COLS = 7;
 const COL_ORDER = [3, 2, 4, 1, 5, 0, 6];
 let grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
-let turn = 1, gameOver = false, nodesVisited = 0;
+let turn = 1, gameOver = false, nodesVisited = 0, discsPlayed = 0;
 
 function dropRow(b, c) {
   for (let r = ROWS - 1; r >= 0; r--) if (b[r][c] === 0) return r;
@@ -124,7 +432,14 @@ function bestMove(b, p, depth) {
   return { col: bestCol, val: bestVal, colScores, nodes: nodesVisited };
 }
 
-function render(colScores = null) {
+function updateKpis(evalStr = null, nodes = null) {
+  document.getElementById('kTurn').textContent = gameOver ? 'Finished' : (turn === 1 ? 'You (Red)' : 'AI (Gold)');
+  document.getElementById('kMoves').textContent = `${discsPlayed} / 42`;
+  if (evalStr !== null) document.getElementById('kEval').textContent = evalStr;
+  if (nodes !== null) document.getElementById('kNodes').textContent = nodes.toLocaleString();
+}
+
+function render(colScores = null, bestCol = -1) {
   const boardEl = document.getElementById('board');
   boardEl.innerHTML = '';
   for (let r = 0; r < ROWS; r++) {
@@ -139,9 +454,13 @@ function render(colScores = null) {
   scEl.innerHTML = '';
   for (let c = 0; c < COLS; c++) {
     const d = document.createElement('div');
-    d.textContent = colScores && colScores[c] !== null ? (colScores[c] > 50000 ? 'WIN' : colScores[c] < -50000 ? 'LOSS' : colScores[c]) : `C${c+1}`;
+    if (c === bestCol) d.className = 'best';
+    d.textContent = colScores && colScores[c] !== null
+      ? (colScores[c] > 50000 ? 'WIN' : colScores[c] < -50000 ? 'LOSS' : colScores[c])
+      : `C${c+1}`;
     scEl.appendChild(d);
   }
+  updateKpis();
 }
 
 function handleHuman(c) {
@@ -149,6 +468,7 @@ function handleHuman(c) {
   const r = dropRow(grid, c);
   if (r === -1) return;
   grid[r][c] = 1;
+  discsPlayed++;
   if (hasWin(grid, 1)) { gameOver = true; render(); document.getElementById('status').textContent = 'You win! (4-in-a-row)'; return; }
   if (isFull(grid)) { gameOver = true; render(); document.getElementById('status').textContent = 'Draw!'; return; }
   turn = 2;
@@ -157,23 +477,28 @@ function handleHuman(c) {
   const res = bestMove(grid, 2, depth);
   const ar = dropRow(grid, res.col);
   grid[ar][res.col] = 2;
-  if (hasWin(grid, 2)) { gameOver = true; render(); document.getElementById('status').textContent = `AI wins in column ${res.col+1} (${res.nodes} nodes).`; return; }
+  discsPlayed++;
+  updateKpis(String(res.val), res.nodes);
+  if (hasWin(grid, 2)) { gameOver = true; render(); document.getElementById('status').textContent = `AI wins in column C${res.col+1} (${res.nodes.toLocaleString()} nodes).`; return; }
   if (isFull(grid)) { gameOver = true; render(); document.getElementById('status').textContent = 'Draw!'; return; }
   turn = 1;
   render();
-  document.getElementById('status').textContent = `AI dropped C${res.col+1} (eval=${res.val}, ${res.nodes} nodes). Your turn.`;
+  document.getElementById('status').textContent = `AI dropped C${res.col+1} · eval=${res.val} · ${res.nodes.toLocaleString()} nodes. Your turn.`;
 }
 
 document.getElementById('hint').addEventListener('click', () => {
   if (gameOver) return;
   const res = bestMove(grid, 1, Number(document.getElementById('depth').value));
-  render(res.colScores);
-  document.getElementById('status').textContent = `Coach recommends C${res.col+1} (eval=${res.val}, ${res.nodes} nodes).`;
+  render(res.colScores, res.col);
+  updateKpis(res.val > 50000 ? 'WIN' : String(res.val), res.nodes);
+  document.getElementById('status').textContent = `Coach recommends C${res.col+1} · eval=${res.val} · ${res.nodes.toLocaleString()} nodes.`;
 });
 document.getElementById('reset').addEventListener('click', () => {
   grid = Array.from({length: ROWS}, () => Array(COLS).fill(0));
-  turn = 1; gameOver = false; render();
-  document.getElementById('status').textContent = 'Your turn (Red). Click any column to drop a disc.';
+  turn = 1; gameOver = false; discsPlayed = 0;
+  render();
+  updateKpis('—', 0);
+  document.getElementById('status').textContent = 'Your turn (Red). Click any column to drop a disc or press Evaluate Columns.';
 });
 render();
 </script>

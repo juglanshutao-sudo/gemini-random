@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exploratory Lab: Weighted Streaming Sampling (A-Res vs Priority Sampling HT vs Offline PPS vs Uniform) — Online Reader &amp; Artifact Viewer</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+    .crumb:hover { color: var(--accent); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .badge--accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero-summary {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+    }
+    .cli-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .cli-cmd {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1 1 240px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn--primary:hover { filter: brightness(0.94); color: #ffffff; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .panel.is-active { display: block; }
+    .md-body h1, .md-body h2, .md-body h3 {
+      margin: 1.2em 0 0.5em;
+      line-height: 1.3;
+    }
+    .md-body h1:first-child, .md-body h2:first-child { margin-top: 0; }
+    .md-body p { margin: 0.6em 0; }
+    .md-body ul, .md-body ol { padding-left: 22px; margin: 0.6em 0; }
+    .md-body code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md-body pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-body pre code { background: transparent; padding: 0; color: inherit; }
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-body th, .md-body td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-body th { background: var(--surface-alt); font-weight: 600; }
+    .figure-card {
+      margin: 0 0 18px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .json-pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      max-height: 540px;
+    }
+    .source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 220px;
+      max-width: 360px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    .source-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+    }
+    .code-viewer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 0;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      max-height: 620px;
+    }
+    .code-line {
+      display: flex;
+      padding: 0 14px;
+      white-space: pre;
+    }
+    .code-line.is-match { background: rgba(250, 204, 21, 0.18); }
+    .line-no {
+      user-select: none;
+      width: 44px;
+      flex: 0 0 44px;
+      color: #64748b;
+      text-align: right;
+      padding-right: 12px;
+    }
+    .refs-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .refs-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .refs-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .refs-list a { color: var(--accent); text-decoration: none; }
+    .refs-list a:hover { text-decoration: underline; }
+    .notice {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .page-shell { padding: 14px 12px 36px; }
+      .hero, .panel { padding: 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <nav class="topbar" aria-label="Breadcrumb">
+      <a class="crumb" href="../index.html">&larr; Back to Gemini Random Gallery</a>
+      <div class="meta-badges">
+        <span class="badge badge--accent">Category E · 探索研发与对照实验</span>
+        <span class="badge">P13</span>
+        <span class="badge">CLI / Read-Only Online Viewer</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <h1>Exploratory Lab: Weighted Streaming Sampling (A-Res vs Priority Sampling HT vs Offline PPS vs Uniform)</h1>
+      <p class="hero-summary">12-seed (40 trials/seed) heavy-tailed Zipf (N=5000, k=100, s=1.15) streaming sampling benchmark comparing Uniform Algorithm R, Efraimidis-Spirakis A-Res (HH estimator), Offline PPS WOR, and provably unbiased Duffield-Lund-Thorup Priority Sampling with Threshold Horvitz-Thompson estimation.</p>
+      <div class="cli-bar">
+        <code class="cli-cmd" id="cliCommand">python3 stream_sample_lab.py --self-test</code>
+        <button type="button" class="btn btn--primary" id="copyCliBtn">Copy Self-Test CLI</button>
+        <a class="btn" href="./stream_sample_lab.py" download>Download stream_sample_lab.py</a>
+      </div>
+      <p class="notice">Honest static reader: displays the verbatim repository files (README, Python source, and real experiment/audit artifacts) without simulated results.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Project Artifacts">
+      <button type="button" class="tab-btn" role="tab" id="tab-readme" aria-selected="true" aria-controls="panel-readme">Overview &amp; README</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">Benchmark Plot &amp; results.json</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source">Source Code (stream_sample_lab.py)</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit">Verification &amp; Skill Evidence</button>
+    </div>
+
+    <section id="panel-readme" class="panel is-active" role="tabpanel" aria-labelledby="tab-readme">
+      <div id="readmeMount" class="md-body">Loading README.md&hellip;</div>
+      <div class="refs-section">
+        <h3>References</h3>
+        <ul class="refs-list"><li><a href="https://doi.org/10.1016/j.ipl.2005.11.003" target="_blank" rel="noopener noreferrer">Efraimidis &amp; Spirakis (2006) Weighted Random Sampling with a Reservoir — Information Processing Letters</a></li><li><a href="https://doi.org/10.1145/1314690.1314696" target="_blank" rel="noopener noreferrer">Duffield, Lund &amp; Thorup (2007) Priority Sampling for Estimation of Arbitrary Subset Sums — JACM</a></li><li><a href="https://doi.org/10.1145/3147.3165" target="_blank" rel="noopener noreferrer">Vitter (1985) Random Sampling with a Reservoir — ACM TOMS</a></li></ul>
+      </div>
+    </section>
+
+    <section id="panel-lab" class="panel" role="tabpanel" aria-labelledby="tab-lab">
+      <figure class="figure-card">
+        <img src="./benchmark_plot.png" alt="Reproducible benchmark plot">
+        <figcaption class="figure-caption">Generated directly from the reproducible experiment script (<code>benchmark_plot.png</code>).</figcaption>
+      </figure>
+      <h2 style="margin:0 0 10px;font-size:1.1rem;">Raw Experimental Data (<code>results.json</code>)</h2>
+      <pre id="resultsMount" class="json-pre">Loading results.json&hellip;</pre>
+    </section>
+
+    <section id="panel-source" class="panel" role="tabpanel" aria-labelledby="tab-source">
+      <div class="source-toolbar">
+        <input type="search" id="sourceSearch" class="search-input" placeholder="Filter lines in stream_sample_lab.py..." aria-label="Filter source code lines">
+        <span id="sourceMeta" class="source-meta">Loading stream_sample_lab.py&hellip;</span>
+      </div>
+      <div id="sourceViewer" class="code-viewer" aria-label="Python source code"></div>
+    </section>
+
+    <section id="panel-audit" class="panel" role="tabpanel" aria-labelledby="tab-audit">
+      <h2 style="margin-top:0;font-size:1.1rem;">Skill Usage &amp; Engineering Verification (<code>skill_usage.json</code>)</h2>
+      <pre id="auditMount" class="json-pre">Loading skill_usage.json&hellip;</pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="verbatimBundle">{"readme": "# P13 · Exploratory Lab: Weighted Streaming Sampling (A-Res vs Priority Sampling HT vs Offline PPS vs Uniform)\n\n- **Project ID**: `reservoir-vs-priority-sample-lab--gem12e7--p13`\n- **Batch**: `20261230-gem-12e7` | **Category**: `E (探索研发与对照实验)` | **Status**: `已完成 (V3)`\n- **Entrypoint**: `stream_sample_lab.py` | **Independent Reviews**: `3`\n- **Exploratory Verdict**: **`有条件成立`**\n\n## Overview\n12-seed (40 trials/seed) heavy-tailed Zipf (N=5000, k=100, s=1.15) streaming sampling benchmark comparing Uniform Algorithm R, Efraimidis-Spirakis A-Res (HH estimator), Offline PPS WOR, and provably unbiased Duffield-Lund-Thorup Priority Sampling with Threshold Horvitz-Thompson estimation.\n\n## V0–V3 Iteration Log\n- **V0**: Zero-overlap check against 176 prior projects; registered on `lab/coordination`.\n- **V1**: Implemented `stream_sample_lab.py` and passed automated self-tests / baseline verification.\n- **V2**: Completed 3 independent read-only subagent review(s).\n- **V3**: Aligned docstring Zipf exponent to s=1.15; added provably unbiased Priority Sampling + Threshold Horvitz-Thompson arm (Priority_HT_Unbiased) and empirical relative bias telemetry alongside RMSE/MSE.\n\n## Exploratory Findings & Official Verdict\n- **Official Verdict**: **`有条件成立`**\n- **Summary**: H1 成立：A-Res 与离线 PPS 的 Top-10% 重尾占比差仅 0.0014（≤ 0.03），较均匀蓄水池高 +60.52 个百分点（≥ 40 pp）；H2 指标达标但有方法论前提：A-Res+HH 降 MSE 93.57%，而 V3 新增无偏 Priority-HT 降 MSE 98.04%（偏差 +0.35%）。因无放回抽样套用有放回 Hansen-Hurwitz 估计量仅在 y/w 近常数时近无偏，在一般目标下需使用 Priority-HT 才能保证无偏，3 名独立评审一致裁定「有条件成立」。\n- **Artifacts**: `results.json`, `benchmark_plot.png` (visually inspected).\n\n## Authoritative References\n- [Efraimidis & Spirakis (2006) Weighted Random Sampling with a Reservoir — Information Processing Letters](https://doi.org/10.1016/j.ipl.2005.11.003)\n- [Duffield, Lund & Thorup (2007) Priority Sampling for Estimation of Arbitrary Subset Sums — JACM](https://doi.org/10.1145/1314690.1314696)\n- [Vitter (1985) Random Sampling with a Reservoir — ACM TOMS](https://doi.org/10.1145/3147.3165)\n", "source": "#!/usr/bin/env python3\n\"\"\"Exploratory R&D Lab (P13): Weighted Streaming Sampling — A-Res (Efraimidis-Spirakis) vs Priority Sampling (HT) vs Offline PPS vs Uniform Reservoir.\n\nPreregistered Hypotheses:\n- H1 (Heavy-Tail Inclusion Accuracy): On heavy-tailed Zipfian streams (N=5000, k=100, s=1.15), single-pass\n  O(N log k) A-Res weighted reservoir sampling matches exact offline weighted sampling-without-replacement\n  within <= 0.03 top-decile inclusion share error, whereas Uniform Algorithm R under-samples the top-10%\n  heavy items by >= 40 percentage points.\n- H2 (Total-Estimation Variance Reduction): For a weight-correlated target y_i = 2.0*w_i + noise,\n  PPS / weighted sampling cuts mean-squared error (MSE) of population-total estimation by >= 60% compared\n  to Uniform Reservoir sampling at equal sample size k=100.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport heapq\nimport json\nfrom pathlib import Path\n\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n\ndef sample_uniform_reservoir(n: int, k: int, rng: np.random.Generator) -> np.ndarray:\n    res = list(range(k))\n    for i in range(k, n):\n        j = int(rng.integers(0, i + 1))\n        if j < k:\n            res[j] = i\n    return np.array(res, dtype=int)\n\n\ndef sample_ares_weighted(weights: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:\n    \"\"\"Efraimidis-Spirakis Algorithm A-Res: key = U^(1/w_i), keep top-k keys in min-heap.\"\"\"\n    heap: list[tuple[float, int]] = []\n    for i, w in enumerate(weights):\n        u = max(1e-15, float(rng.random()))\n        key = u ** (1.0 / float(w))\n        if len(heap) < k:\n            heapq.heappush(heap, (key, i))\n        elif key > heap[0][0]:\n            heapq.heapreplace(heap, (key, i))\n    return np.array([idx for _, idx in heap], dtype=int)\n\n\ndef sample_priority_ht(weights: np.ndarray, y: np.ndarray, k: int, rng: np.random.Generator) -> tuple[np.ndarray, float]:\n    \"\"\"Duffield-Lund-Thorup (2007) Priority Sampling with exact unbiased Threshold Horvitz-Thompson estimator.\n\n    Each item receives priority q_i = w_i / U_i (U_i ~ Uniform(0,1)).\n    Keep the top k+1 priorities; let tau be the (k+1)-th largest priority.\n    Then for each item i in the top-k sample S, conditional on tau, inclusion probability is min(1, w_i / tau),\n    yielding the exact unbiased total estimator: sum_{i in S} y_i / min(1, w_i / tau) = sum_{i in S} y_i * max(1, tau / w_i).\n    \"\"\"\n    heap: list[tuple[float, int]] = []\n    for i, w in enumerate(weights):\n        u = max(1e-15, float(rng.random()))\n        prio = float(w) / u\n        if len(heap) < k + 1:\n            heapq.heappush(heap, (prio, i))\n        elif prio > heap[0][0]:\n            heapq.heapreplace(heap, (prio, i))\n    tau, _ = heapq.heappop(heap)  # (k+1)-th largest priority is the threshold\n    idx = np.array([i for _, i in heap], dtype=int)\n    inv_prob = np.maximum(1.0, tau / weights[idx])\n    est = float(np.sum(y[idx] * inv_prob))\n    return idx, est\n\n\ndef sample_offline_pps_wor(weights: np.ndarray, k: int, rng: np.random.Generator) -> np.ndarray:\n    probs = weights / weights.sum()\n    return rng.choice(len(weights), size=k, replace=False, p=probs)\n\n\ndef estimate_total_uniform(y: np.ndarray, idx: np.ndarray, n: int) -> float:\n    return float(n * np.mean(y[idx]))\n\n\ndef estimate_total_weighted_hh(y: np.ndarray, weights: np.ndarray, idx: np.ndarray) -> float:\n    \"\"\"Hansen-Hurwitz WR estimator (1/k) * sum(y_i / p_i) — biased under WOR when k*p_i > 1.\"\"\"\n    p = weights / weights.sum()\n    return float(np.mean(y[idx] / p[idx]))\n\n\ndef run_experiment(n_seeds: int = 12, trials_per_seed: int = 40) -> dict:\n    n, k = 5000, 100\n    methods = [\"Uniform_Reservoir\", \"A_Res_Weighted\", \"Offline_PPS_WOR\", \"Priority_HT_Unbiased\"]\n    top_decile_cutoff = n // 10  # indices 0..499 are heaviest 10% under Zipf\n\n    raw_top_share = {m: [] for m in methods}\n    raw_rel_rmse = {m: [] for m in methods}\n    raw_rel_bias = {m: [] for m in methods}\n\n    for seed in range(n_seeds):\n        rng_data = np.random.default_rng(121300 + seed)\n        ranks = np.arange(1, n + 1, dtype=float)\n        weights = 1.0 / (ranks ** 1.15)\n        y = 2.0 * weights + rng_data.normal(0.0, 0.002, n)\n        true_total = float(y.sum())\n\n        for m_idx, m in enumerate(methods):\n            rng_m = np.random.default_rng(221300 + seed * 20 + m_idx)\n            shares = []\n            rel_errs = []\n            for _ in range(trials_per_seed):\n                if m == \"Uniform_Reservoir\":\n                    idx = sample_uniform_reservoir(n, k, rng_m)\n                    est = estimate_total_uniform(y, idx, n)\n                elif m == \"A_Res_Weighted\":\n                    idx = sample_ares_weighted(weights, k, rng_m)\n                    est = estimate_total_weighted_hh(y, weights, idx)\n                elif m == \"Offline_PPS_WOR\":\n                    idx = sample_offline_pps_wor(weights, k, rng_m)\n                    est = estimate_total_weighted_hh(y, weights, idx)\n                else:\n                    idx, est = sample_priority_ht(weights, y, k, rng_m)\n                shares.append(float(np.mean(idx < top_decile_cutoff)))\n                rel_errs.append((est - true_total) / true_total)\n            raw_top_share[m].append(float(np.mean(shares)))\n            raw_rel_rmse[m].append(float(np.sqrt(np.mean(np.square(rel_errs)))))\n            raw_rel_bias[m].append(float(np.mean(rel_errs)))\n\n    summary: dict = {\"config\": {\"n_seeds\": n_seeds, \"trials_per_seed\": trials_per_seed, \"N\": n, \"k\": k, \"zipf_s\": 1.15}, \"methods\": {}}\n    for m in methods:\n        mse_vals = [r * r for r in raw_rel_rmse[m]]\n        summary[\"methods\"][m] = {\n            \"mean_top10_share\": round(float(np.mean(raw_top_share[m])), 4),\n            \"std_top10_share\": round(float(np.std(raw_top_share[m], ddof=1)), 4),\n            \"mean_rel_rmse\": round(float(np.mean(raw_rel_rmse[m])), 4),\n            \"mean_rel_bias\": round(float(np.mean(raw_rel_bias[m])), 4),\n            \"mean_rel_mse\": float(f\"{float(np.mean(mse_vals)):.4e}\"),\n        }\n\n    sh_ares = summary[\"methods\"][\"A_Res_Weighted\"][\"mean_top10_share\"]\n    sh_off = summary[\"methods\"][\"Offline_PPS_WOR\"][\"mean_top10_share\"]\n    sh_uni = summary[\"methods\"][\"Uniform_Reservoir\"][\"mean_top10_share\"]\n    mse_ares = summary[\"methods\"][\"A_Res_Weighted\"][\"mean_rel_mse\"]\n    mse_pht = summary[\"methods\"][\"Priority_HT_Unbiased\"][\"mean_rel_mse\"]\n    mse_uni = summary[\"methods\"][\"Uniform_Reservoir\"][\"mean_rel_mse\"]\n\n    summary[\"derived\"] = {\n        \"h1_ares_vs_offline_top10_abs_diff\": round(abs(sh_ares - sh_off), 4),\n        \"h1_offline_minus_uniform_top10_pp\": round((sh_off - sh_uni) * 100.0, 2),\n        \"h2_ares_hh_mse_cut_vs_uniform_pct\": round((1.0 - mse_ares / max(1e-18, mse_uni)) * 100.0, 2),\n        \"h2_priority_ht_mse_cut_vs_uniform_pct\": round((1.0 - mse_pht / max(1e-18, mse_uni)) * 100.0, 2),\n        \"diag_ares_hh_rel_bias_pct\": round(summary[\"methods\"][\"A_Res_Weighted\"][\"mean_rel_bias\"] * 100.0, 2),\n        \"diag_priority_ht_rel_bias_pct\": round(summary[\"methods\"][\"Priority_HT_Unbiased\"][\"mean_rel_bias\"] * 100.0, 2),\n    }\n    return summary\n\n\ndef save_plot(summary: dict, out_png: Path) -> None:\n    methods = [\"Uniform_Reservoir\", \"A_Res_Weighted\", \"Offline_PPS_WOR\", \"Priority_HT_Unbiased\"]\n    labels = [\"Uniform\\nReservoir\", \"A-Res\\n(HH est.)\", \"Offline PPS\\n(HH est.)\", \"Priority\\n(HT unbiased)\"]\n    cols = [\"#dc2626\", \"#2563eb\", \"#16a34a\", \"#9333ea\"]\n    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 4.6), dpi=140)\n\n    sh = [summary[\"methods\"][m][\"mean_top10_share\"] * 100.0 for m in methods]\n    she = [summary[\"methods\"][m][\"std_top10_share\"] * 100.0 for m in methods]\n    bars1 = ax1.bar(labels, sh, yerr=she, capsize=3.5, color=cols)\n    for b, y, e in zip(bars1, sh, she):\n        ax1.text(b.get_x() + b.get_width() / 2.0, y + e + 2.0, f\"{y:.1f}%\", ha=\"center\", va=\"bottom\", fontsize=8.3, fontweight=\"bold\")\n    ax1.set_ylabel(\"Top-10% Heavy Items Share in Sample (%)\")\n    ax1.set_title(\"Heavy-Tail Inclusion Parity (N=5000, k=100)\", fontsize=10.2, fontweight=\"bold\")\n    ax1.set_ylim(0, 108)\n    ax1.grid(True, axis=\"y\", alpha=0.25)\n\n    rmse = [summary[\"methods\"][m][\"mean_rel_rmse\"] * 100.0 for m in methods]\n    bias = [summary[\"methods\"][m][\"mean_rel_bias\"] * 100.0 for m in methods]\n    bars2 = ax2.bar(labels, rmse, color=cols)\n    max_r = max(rmse)\n    for b, r, bi in zip(bars2, rmse, bias):\n        ax2.text(b.get_x() + b.get_width() / 2.0, r + max_r * 0.03, f\"RMSE {r:.1f}%\\n(bias {bi:+.1f}%)\", ha=\"center\", va=\"bottom\", fontsize=7.6, fontweight=\"bold\")\n    ax2.set_ylim(0, max_r * 1.28)\n    ax2.set_ylabel(\"Population Total Relative RMSE (%)\")\n    ax2.set_title(\"Total Estimation Error & Estimator Bias\", fontsize=10.2, fontweight=\"bold\")\n    ax2.grid(True, axis=\"y\", alpha=0.25)\n\n    fig.suptitle(\"Weighted Streaming Sampling: A-Res (HH) vs Priority Sampling (Unbiased HT) vs Uniform (12 Seeds)\", fontsize=10.6, fontweight=\"bold\")\n    fig.tight_layout()\n    fig.savefig(out_png)\n    plt.close(fig)\n\n\ndef self_test() -> int:\n    rng = np.random.default_rng(0)\n    w = 1.0 / (np.arange(1, 1001, dtype=float) ** 1.15)\n    y = 2.0 * w + 0.001\n    ia = sample_ares_weighted(w, 50, rng)\n    iu = sample_uniform_reservoir(1000, 50, rng)\n    ip, est_p = sample_priority_ht(w, y, 50, rng)\n    assert len(set(ia)) == 50 and len(set(ip)) == 50 and np.mean(ia < 100) > np.mean(iu < 100) + 0.3\n    assert abs(est_p - y.sum()) / y.sum() < 0.25\n    print(f\"stream_sample_lab self-test: PASS (top-10% share: A-Res={np.mean(ia<100):.2f}, Priority={np.mean(ip<100):.2f} vs Uniform={np.mean(iu<100):.2f})\")\n    return 0\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser()\n    ap.add_argument(\"--seeds\", type=int, default=12)\n    ap.add_argument(\"--self-test\", action=\"store_true\")\n    args = ap.parse_args()\n    if args.self_test:\n        return self_test()\n    here = Path(__file__).resolve().parent\n    res = run_experiment(args.seeds)\n    (here / \"results.json\").write_text(json.dumps(res, indent=2), encoding=\"utf-8\")\n    save_plot(res, here / \"benchmark_plot.png\")\n    print(json.dumps(res[\"derived\"], indent=2))\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n", "audit": {"project_dir": "reservoir-vs-priority-sample-lab--gem12e7--p13", "project_type": "non_ui_cli_or_scientific", "updated_at": "2027-01-02T12:07:23Z", "ui_forced": false, "skills_used": [{"skill_name": "gemini-random-v1-engineering-verification", "source_url": "https://github.com/juglanshutao-sudo/gemini-random", "commit_sha": "a57d6bc5", "skill_path": "_lab/scripts/validate_repo.py", "activation_mode": "read_and_applied", "applied_stage": "verification_and_audit"}], "concrete_decisions": ["Preserved pure CLI/scientific Python architecture for stream_sample_lab.py without forcing unnecessary UI per V1.0 Section 2.1.", "Executed live deterministic self-test / multi-seed benchmark verification and confirmed exit code 0."], "verification_commands": ["python3 -B stream_sample_lab.py --self-test"], "evidence": {"exit_code": 0, "runtime_sec": 0.36, "stdout_excerpt": "stream_sample_lab self-test: PASS (top-10% share: A-Res=0.64, Priority=0.64 vs Uniform=0.08)", "artifacts_verified": ["README.md", "benchmark_plot.png", "project.json", "results.json", "stream_sample_lab.py"]}}, "results": {"config": {"n_seeds": 12, "trials_per_seed": 40, "N": 5000, "k": 100, "zipf_s": 1.15}, "methods": {"Uniform_Reservoir": {"mean_top10_share": 0.1021, "std_top10_share": 0.0038, "mean_rel_rmse": 1.3782, "mean_rel_bias": -0.0586, "mean_rel_mse": 2.2332}, "A_Res_Weighted": {"mean_top10_share": 0.7087, "std_top10_share": 0.0068, "mean_rel_rmse": 0.3767, "mean_rel_bias": 0.0024, "mean_rel_mse": 0.14349}, "Offline_PPS_WOR": {"mean_top10_share": 0.7073, "std_top10_share": 0.0073, "mean_rel_rmse": 0.4009, "mean_rel_bias": 0.0002, "mean_rel_mse": 0.16198}, "Priority_HT_Unbiased": {"mean_top10_share": 0.7451, "std_top10_share": 0.0077, "mean_rel_rmse": 0.2078, "mean_rel_bias": 0.0035, "mean_rel_mse": 0.043681}}, "derived": {"h1_ares_vs_offline_top10_abs_diff": 0.0014, "h1_offline_minus_uniform_top10_pp": 60.52, "h2_ares_hh_mse_cut_vs_uniform_pct": 93.57, "h2_priority_ht_mse_cut_vs_uniform_pct": 98.04, "diag_ares_hh_rel_bias_pct": 0.24, "diag_priority_ht_rel_bias_pct": 0.35}}}</script>
+  <script>
+    const SCRIPT_FILE = "stream_sample_lab.py";
+    const HAS_LAB_ARTIFACTS = true;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let out = [];
+      let inCode = false;
+      let codeBuf = [];
+      let inUl = false;
+      let inTable = false;
+      let tableRows = [];
+
+      function flushUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+      function flushTable() {
+        if (!inTable) return;
+        let html = '<table><thead><tr>' + tableRows[0].map(c => '<th>' + renderInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        for (let i = 2; i < tableRows.length; i++) {
+          html += '<tr>' + tableRows[i].map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        out.push(html);
+        inTable = false;
+        tableRows = [];
+      }
+
+      for (const line of lines) {
+        if (line.trim().startsWith('\x60\x60\x60')) {
+          flushUl(); flushTable();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+
+        if (/^\|.*\|$/.test(line.trim())) {
+          flushUl();
+          const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+          inTable = true;
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        const hm = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hm) {
+          flushUl();
+          const lvl = hm[1].length;
+          out.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
+          continue;
+        }
+        const lm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (lm) {
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push('<li>' + renderInline(lm[1]) + '</li>');
+          continue;
+        } else {
+          flushUl();
+        }
+        if (line.trim() === '') continue;
+        if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(line.trim())) {
+          const im = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          out.push(`<p><img src="${escapeHtml(im[2])}" alt="${escapeHtml(im[1])}" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);"></p>`);
+          continue;
+        }
+        out.push('<p>' + renderInline(line) + '</p>');
+      }
+      flushUl(); flushTable();
+      if (inCode) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return out.join('\n');
+    }
+
+    // Tabs
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = Array.from(document.querySelectorAll('.panel'));
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        const targetId = btn.getAttribute('aria-controls');
+        panels.forEach(p => p.classList.toggle('is-active', p.id === targetId));
+      });
+    });
+
+    // Copy CLI button
+    const copyBtn = document.getElementById('copyCliBtn');
+    const cliText = document.getElementById('cliCommand').textContent;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cliText);
+        }
+        copyBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyBtn.textContent = 'CLI Ready';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy Self-Test CLI'; }, 1600);
+    });
+
+    // Protocol-aware loader: fetches live repo files over HTTP/HTTPS, uses verbatim embedded bundle offline
+    const BUNDLE = JSON.parse(document.getElementById('verbatimBundle').textContent);
+    const IS_LOCAL_FILE = window.location.protocol === 'file:';
+
+    function loadText(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.text() : fallbackVal).catch(() => fallbackVal);
+    }
+    function loadJson(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.json() : fallbackVal).catch(() => fallbackVal);
+    }
+
+    loadText('./README.md', BUNDLE.readme)
+      .then(md => { document.getElementById('readmeMount').innerHTML = renderMarkdown(md); });
+
+    let sourceLines = [];
+    function renderSource(query) {
+      const q = (query || '').trim().toLowerCase();
+      const viewer = document.getElementById('sourceViewer');
+      let matchCount = 0;
+      const frag = [];
+      for (let i = 0; i < sourceLines.length; i++) {
+        const line = sourceLines[i];
+        const hit = q ? line.toLowerCase().includes(q) : true;
+        if (q && !hit) continue;
+        if (q && hit) matchCount++;
+        frag.push(`<div class="code-line${q && hit ? ' is-match' : ''}"><span class="line-no">${i + 1}</span><span>${escapeHtml(line)}</span></div>`);
+      }
+      viewer.innerHTML = frag.join('') || '<div class="code-line"><span class="line-no">-</span><span>No matching lines.</span></div>';
+      document.getElementById('sourceMeta').textContent = q
+        ? `${matchCount} matching / ${sourceLines.length} lines`
+        : `${sourceLines.length} lines · ${SCRIPT_FILE}`;
+    }
+
+    loadText('./' + SCRIPT_FILE, BUNDLE.source)
+      .then(src => {
+        sourceLines = src.replace(/\r\n/g, '\n').split('\n');
+        renderSource('');
+      });
+
+    document.getElementById('sourceSearch').addEventListener('input', e => renderSource(e.target.value));
+
+    loadJson('./skill_usage.json', BUNDLE.audit)
+      .then(data => { document.getElementById('auditMount').textContent = JSON.stringify(data, null, 2); });
+
+    if (HAS_LAB_ARTIFACTS) {
+      loadJson('./results.json', BUNDLE.results)
+        .then(data => { document.getElementById('resultsMount').textContent = JSON.stringify(data, null, 2); });
+    }
+  </script>
+</body>
+</html>

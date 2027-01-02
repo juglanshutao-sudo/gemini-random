@@ -5,44 +5,293 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <title>Gielis Superformula 2D Parametric Bio-Shape &amp; SVG Studio</title>
 <style>
-  :root { --bg:#0b101d; --panel:#131c31; --fg:#e2e8f0; --muted:#94a3b8; --accent:#34d399; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
-  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:10px; }
-  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
-  p.sub { margin:0; font-size:0.8rem; color:var(--muted); line-height:1.4; }
-  label { display:flex; flex-direction:column; gap:3px; font-size:0.8rem; color:#cbd5e1; }
-  select, input[type=range], button { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
-  button { cursor:pointer; padding:7px; }
-  button:hover { border-color:var(--accent); }
-  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
-  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
-  canvas { background:#060a14; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+  :root {
+    --bg: #f4f1ea;
+    --surface: #fbf9f4;
+    --surface-2: #ede9de;
+    --plate: #f7f4ec;
+    --ink: #1c2621;
+    --muted: #5c6861;
+    --sage: #1b4332;
+    --sage-mid: #2d6a4f;
+    --terra: #a44a3f;
+    --rule: #d7d1c3;
+    --rule-strong: #beb6a4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .folio {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 14px 22px 16px;
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 20px;
+    align-items: stretch;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    box-shadow: 0 2px 10px rgba(27, 67, 50, 0.05);
+  }
+  .kicker {
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--terra);
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.32rem;
+    line-height: 1.18;
+    color: var(--sage);
+  }
+  .eq {
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border-left: 3px solid var(--sage);
+    border-radius: 0 6px 6px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.67rem;
+    line-height: 1.5;
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rule {
+    height: 1px;
+    background: var(--rule);
+  }
+  .ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .ctrl-num {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--terra);
+    font-variant-numeric: tabular-nums;
+  }
+  select {
+    width: 100%;
+    appearance: none;
+    background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%231b4332' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    padding: 7px 28px 7px 10px;
+    font-size: 0.79rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--sage-mid);
+    margin: 1px 0 0;
+    cursor: pointer;
+  }
+  button#exportSvg {
+    width: 100%;
+    background: var(--sage);
+    color: #fbf9f4;
+    border: 1px solid var(--sage);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+  }
+  button#exportSvg:hover {
+    background: var(--sage-mid);
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .m-card {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .m-k {
+    font-size: 0.67rem;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .m-v {
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--sage);
+    font-variant-numeric: tabular-nums;
+  }
+  .folio-note {
+    margin-top: auto;
+    padding-top: 9px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.72rem;
+    line-height: 1.48;
+    color: var(--muted);
+  }
+  .plate-box {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px 18px 15px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 9px;
+    box-shadow: 0 2px 10px rgba(27, 67, 50, 0.05);
+  }
+  .plate-head {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 7px;
+    gap: 10px;
+  }
+  .plate-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .plate-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  canvas {
+    width: min(100%, 600px);
+    height: auto;
+    aspect-ratio: 1 / 1;
+    display: block;
+    background: var(--plate);
+    border: 1px solid var(--rule-strong);
+    border-radius: 8px;
+  }
+  .plate-foot {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.71rem;
+    color: var(--muted);
+    border-top: 1px solid var(--rule);
+    padding-top: 7px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 900px) {
+    .folio {
+      grid-template-columns: 1fr;
+      padding: 12px 12px 20px;
+      gap: 14px;
+    }
+    .plate-box {
+      order: -1;
+      padding: 12px;
+    }
+    .plate-head {
+      flex-direction: column;
+      gap: 2px;
+    }
+    canvas {
+      width: 100%;
+    }
+  }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Gielis Superformula Studio</h1>
-  <p class="sub">Parametric polar curve $r(\phi) = (|\cos(m\phi/4)/a|^{n_2} + |\sin(m\phi/4)/b|^{n_3})^{-1/n_1}$ with numerical area/perimeter &amp; clean SVG export.</p>
-  <label>Bio-Shape Preset
-    <select id="preset">
-      <option value="5,0.3,0.3,0.3">Starfish (m=5, n1=n2=n3=0.3)</option>
-      <option value="6,1,7,8">Botanical Lotus (m=6, n1=1, n2=7, n3=8)</option>
-      <option value="8,0.5,0.5,8">Octagonal Gear (m=8, n1=0.5, n2=0.5, n3=8)</option>
-      <option value="4,2,2,2">Euclidean Circle (m=4, n1=n2=n3=2)</option>
-      <option value="3,4.5,10,10">Rounded Triangle (m=3, n1=4.5, n2=10, n3=10)</option>
-    </select>
-  </label>
-  <label>Symmetry m: <span id="mVal">5</span><input id="m" type="range" min="1" max="16" step="1" value="5" /></label>
-  <label>Exponent n₁: <span id="n1Val">0.3</span><input id="n1" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
-  <label>Exponent n₂: <span id="n2Val">0.3</span><input id="n2" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
-  <label>Exponent n₃: <span id="n3Val">0.3</span><input id="n3" type="range" min="0.2" max="12" step="0.1" value="0.3" /></label>
-  <button id="exportSvg">Download SVG</button>
-  <div class="stats" id="stats">Ready</div>
-</aside>
-<main><canvas id="cv" width="640" height="640"></canvas></main>
+<div class="folio">
+  <aside class="panel">
+    <div>
+      <div class="kicker">Herbarium Folio &middot; Polar Morphometrics</div>
+      <h1>Gielis Superformula Studio</h1>
+    </div>
+    <p class="eq">r(&phi;) = (|cos(m&phi;/4)/a|<sup>n₂</sup> + |sin(m&phi;/4)/b|<sup>n₃</sup>)<sup>&minus;1/n₁</sup></p>
+    <div class="rule"></div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="preset"><span>Bio-Shape Specimen Preset</span></label>
+      <select id="preset">
+        <option value="5,0.3,0.3,0.3">Starfish (m=5, n₁=n₂=n₃=0.3)</option>
+        <option value="6,1,7,8">Botanical Lotus (m=6, n₁=1, n₂=7, n₃=8)</option>
+        <option value="8,0.5,0.5,8">Octagonal Gear (m=8, n₁=0.5, n₂=0.5, n₃=8)</option>
+        <option value="4,2,2,2">Euclidean Circle (m=4, n₁=n₂=n₃=2)</option>
+        <option value="3,4.5,10,10">Rounded Triangle (m=3, n₁=4.5, n₂=10, n₃=10)</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="m"><span>Rotational Symmetry m</span><span class="ctrl-num" id="mVal">5</span></label>
+      <input id="m" type="range" min="1" max="16" step="1" value="5" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="n1"><span>Global Exponent n₁</span><span class="ctrl-num" id="n1Val">0.3</span></label>
+      <input id="n1" type="range" min="0.2" max="12" step="0.1" value="0.3" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="n2"><span>Cosine Exponent n₂</span><span class="ctrl-num" id="n2Val">0.3</span></label>
+      <input id="n2" type="range" min="0.2" max="12" step="0.1" value="0.3" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="n3"><span>Sine Exponent n₃</span><span class="ctrl-num" id="n3Val">0.3</span></label>
+      <input id="n3" type="range" min="0.2" max="12" step="0.1" value="0.3" />
+    </div>
+    <button type="button" id="exportSvg">Export Vector Specimen (SVG)</button>
+    <div class="rule"></div>
+    <div class="metrics" id="stats"></div>
+    <div class="folio-note">
+      Generalizes the Lam&eacute; superellipse to natural botanical and marine symmetries: m sets rotational lobes while n₁, n₂, n₃ govern tip sharpness and concavity.
+    </div>
+  </aside>
+
+  <main class="plate-box">
+    <div class="plate-head">
+      <div class="plate-title" id="plateTitle">Specimen Plate &mdash; Starfish</div>
+      <div class="plate-code" id="plateCode">m = 5 &middot; n₁ = 0.3 &middot; n₂ = 0.3 &middot; n₃ = 0.3</div>
+    </div>
+    <canvas id="cv" width="640" height="640"></canvas>
+    <div class="plate-foot">
+      <span>720-sample closed polar contour with shoelace area &amp; isoperimetric quotient</span>
+      <span>Normalized to outer reference ring r<sub>max</sub></span>
+    </div>
+  </main>
+</div>
+
 <script>
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
 
 function superRadius(phi, m, n1, n2, n3, a = 1, b = 1) {
   const t1 = Math.pow(Math.abs(Math.cos(m * phi / 4) / a), n2);
@@ -77,9 +326,9 @@ function computeMetrics(pts) {
 }
 
 function buildSvgString(pts, maxR) {
-  const scale = 220 / maxR;
+  const scale = 215 / maxR;
   const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${(250 + p.x * scale).toFixed(2)} ${(250 - p.y * scale).toFixed(2)}`).join(' ') + ' Z';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="#060a14"/><path d="${d}" fill="rgba(52,211,153,0.22)" stroke="#34d399" stroke-width="2.5"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500"><rect width="500" height="500" fill="#f7f4ec"/><path d="${d}" fill="rgba(45,106,79,0.18)" stroke="#1b4332" stroke-width="2.4"/></svg>`;
 }
 
 let lastData = null;
@@ -96,32 +345,68 @@ function render() {
 
   const { pts, maxR } = sampleCurve(m, n1, n2, n3);
   lastData = { pts, maxR };
-  const scale = (cv.width * 0.42) / maxR;
+  const radiusPx = cv.width * 0.385;
+  const scale = radiusPx / maxR;
   const cx = cv.width / 2, cy = cv.height / 2;
 
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  ctx.strokeStyle = 'rgba(148,163,184,0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(cx, cy, cv.width * 0.42, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#f7f4ec';
+  ctx.fillRect(0, 0, cv.width, cv.height);
 
+  // Botanical polar reticle
+  ctx.strokeStyle = 'rgba(27, 67, 50, 0.14)';
+  ctx.lineWidth = 1.1;
+  for (const frac of [0.33, 0.66, 1.0]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, radiusPx * frac, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let k = 0; k < 12; k++) {
+    const ang = (k * Math.PI) / 6;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang) * radiusPx, cy + Math.sin(ang) * radiusPx);
+    ctx.stroke();
+  }
+
+  // Large high-legibility polar degree markers (legible even at 390px mobile width)
+  ctx.fillStyle = '#3c4c43';
+  ctx.font = '700 20px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('0°', cx + radiusPx + 30, cy);
+  ctx.fillText('90°', cx, cy - radiusPx - 24);
+  ctx.fillText('180°', cx - radiusPx - 36, cy);
+  ctx.fillText('270°', cx, cy + radiusPx + 26);
+
+  // Superformula contour
   ctx.beginPath();
   pts.forEach((p, i) => {
     const px = cx + p.x * scale, py = cy - p.y * scale;
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   });
   ctx.closePath();
-  ctx.fillStyle = 'rgba(52, 211, 153, 0.22)';
+  ctx.fillStyle = 'rgba(45, 106, 79, 0.18)';
   ctx.fill();
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = '#1b4332';
+  ctx.lineWidth = 2.8;
   ctx.stroke();
 
+  // Origin dot
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#a44a3f';
+  ctx.fill();
+
   const met = computeMetrics(pts);
+  const sel = document.getElementById('preset');
+  const presetLabel = sel.options[sel.selectedIndex].text.split(' (')[0];
+  document.getElementById('plateTitle').textContent = `Specimen Plate — ${presetLabel}`;
+  document.getElementById('plateCode').textContent = `m = ${m} · n₁ = ${n1.toFixed(1)} · n₂ = ${n2.toFixed(1)} · n₃ = ${n3.toFixed(1)}`;
   document.getElementById('stats').innerHTML =
-    `Max radius r_max: <b>${maxR.toFixed(4)}</b><br>` +
-    `Area (unit scale): <b>${met.area.toFixed(4)}</b><br>` +
-    `Perimeter: <b>${met.perim.toFixed(4)}</b><br>` +
-    `Circularity 4πA/P²: <b>${met.isoperimetric.toFixed(4)}</b>`;
+    `<div class="m-card"><div class="m-k">Max Radius r<sub>max</sub></div><div class="m-v">${maxR.toFixed(4)}</div></div>` +
+    `<div class="m-card"><div class="m-k">Area (Unit Scale)</div><div class="m-v">${met.area.toFixed(4)}</div></div>` +
+    `<div class="m-card"><div class="m-k">Perimeter P</div><div class="m-v">${met.perim.toFixed(4)}</div></div>` +
+    `<div class="m-card"><div class="m-k">Circularity 4&pi;A/P&sup2;</div><div class="m-v">${met.isoperimetric.toFixed(4)}</div></div>`;
 }
 
 document.getElementById('preset').addEventListener('change', e => {
@@ -132,7 +417,7 @@ document.getElementById('preset').addEventListener('change', e => {
   document.getElementById('n3').value = n3;
   render();
 });
-['m','n1','n2','n3'].forEach(id => document.getElementById(id).addEventListener('input', render));
+['m', 'n1', 'n2', 'n3'].forEach(id => document.getElementById(id).addEventListener('input', render));
 document.getElementById('exportSvg').addEventListener('click', () => {
   if (!lastData) return;
   const blob = new Blob([buildSvgString(lastData.pts, lastData.maxR)], { type: 'image/svg+xml' });

@@ -2,48 +2,205 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>Poincaré Disk Hyperbolic {p,q} Tessellation Lab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Poincaré Disk Hyperbolic {p, q} Tessellation Lab</title>
 <style>
-  :root { --bg:#090d16; --panel:#12192b; --fg:#e2e8f0; --muted:#94a3b8; --accent:#a78bfa; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
-  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
-  h1 { font-size:1.08rem; margin:0; color:var(--accent); }
-  p.sub { margin:0; font-size:0.82rem; color:var(--muted); line-height:1.45; }
-  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
-  select, input[type=range], button { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px; cursor:pointer; }
-  button:hover { border-color:var(--accent); }
-  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
-  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
-  canvas { background:#050811; border:1px solid #1e293b; border-radius:50%; cursor:grab; max-width:100%; max-height:92vh; }
+  :root {
+    --bg: #070911;
+    --panel: #101320;
+    --panel-2: #161b2c;
+    --border: #252b40;
+    --brass: #d4af37;
+    --ink: #f2efe9;
+    --muted: #9aa3b8;
+    --serif: Georgia, "Times New Roman", serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  .obs {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px 26px;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 1.55rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  .masthead .eq {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--brass);
+    white-space: nowrap;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) 360px;
+    gap: 24px;
+    align-items: center;
+  }
+  .disk-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  canvas {
+    width: 100%;
+    max-width: 560px;
+    aspect-ratio: 1 / 1;
+    display: block;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas:active { cursor: grabbing; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sub {
+    margin: 0;
+    font-size: 0.83rem;
+    line-height: 1.5;
+    color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 10px;
+  }
+  .field label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .field label b { font-family: var(--mono); color: var(--brass); font-size: 0.88rem; }
+  select, button {
+    width: 100%;
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid #303854;
+    border-radius: 7px;
+    padding: 9px 11px;
+    font-size: 0.85rem;
+    font-family: var(--sans);
+    cursor: pointer;
+  }
+  button.brass-btn {
+    border-color: rgba(212, 175, 55, 0.65);
+    color: var(--brass);
+    font-weight: 700;
+  }
+  button.brass-btn:hover { background: rgba(212, 175, 55, 0.12); }
+  input[type="range"] { width: 100%; accent-color: var(--brass); cursor: pointer; }
+  .kpis {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kpi {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 9px 11px;
+  }
+  .kpi .kl { font-size: 0.69rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .kpi .kv { margin-top: 3px; font-family: var(--mono); font-size: 0.96rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .kpi.gold .kv { color: var(--brass); }
+  .hint {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  @media (max-width: 880px) {
+    .obs { padding: 14px 12px 22px; justify-content: flex-start; gap: 12px; }
+    .masthead { flex-direction: column; gap: 4px; }
+    .masthead h1 { font-size: 1.26rem; line-height: 1.25; }
+    .layout { grid-template-columns: 1fr; gap: 14px; }
+    .disk-stage { padding: 10px; }
+    .panel { padding: 14px; }
+  }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Poincaré Disk {p, q} Lab</h1>
-  <p class="sub">Hyperbolic tessellation satisfying (p − 2)(q − 2) &gt; 4. Drag inside the disk to compose an exact Möbius isometry Tₐ(z) = (z − a) / (1 − ā·z).</p>
-  <label>Schläfli Symbol {p, q}
-    <select id="tiling">
-      <option value="7,3">{7, 3} Heptagonal (order-3)</option>
-      <option value="5,4">{5, 4} Pentagonal (order-4)</option>
-      <option value="6,4">{6, 4} Hexagonal (order-4)</option>
-      <option value="8,3">{8, 3} Octagonal (order-3)</option>
-      <option value="4,5">{4, 5} Square (order-5)</option>
-    </select>
-  </label>
-  <label>Reflection Layers: <span id="dVal">3</span>
-    <input id="depth" type="range" min="1" max="4" value="3" />
-  </label>
-  <button id="reset">Reset Möbius Origin</button>
-  <div class="stats" id="stats">Ready</div>
-</aside>
-<main><canvas id="cv" width="660" height="660"></canvas></main>
+<main class="obs">
+  <header class="masthead">
+    <h1>Poincaré Disk Hyperbolic {p, q} Lab</h1>
+    <span class="eq">Tₐ(z) = (z − a) / (1 − ā·z) · (p−2)(q−2) &gt; 4</span>
+  </header>
+
+  <section class="layout">
+    <div class="disk-stage">
+      <canvas id="cv" width="660" height="660" aria-label="Interactive Poincare disk hyperbolic tessellation"></canvas>
+    </div>
+
+    <aside class="panel">
+      <p class="sub">Drag anywhere inside the Poincaré disk to compose an exact orientation-preserving Möbius isometry across hyperbolic geodesics orthogonal to the boundary circle |z| = 1.</p>
+
+      <div class="field">
+        <label for="tiling"><span>Schläfli Symbol {p, q}</span></label>
+        <select id="tiling">
+          <option value="7,3">{7, 3} Heptagonal (Order-3)</option>
+          <option value="5,4">{5, 4} Pentagonal (Order-4)</option>
+          <option value="6,4">{6, 4} Hexagonal (Order-4)</option>
+          <option value="8,3">{8, 3} Octagonal (Order-3)</option>
+          <option value="4,5">{4, 5} Square (Order-5)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="depth"><span>Reflection Layers</span><b id="dVal">3</b></label>
+        <input id="depth" type="range" min="1" max="4" value="3" />
+      </div>
+
+      <button id="reset" class="brass-btn" type="button">Reset Möbius Origin (a = 0)</button>
+
+      <div class="kpis">
+        <div class="kpi gold"><div class="kl">Schläfli {p, q}</div><div class="kv" id="kSym">{7, 3}</div></div>
+        <div class="kpi"><div class="kl">Tiles Packed</div><div class="kv" id="kTiles">—</div></div>
+        <div class="kpi"><div class="kl">Gaussian Area</div><div class="kv" id="kArea">—</div></div>
+        <div class="kpi gold"><div class="kl">Möbius Shift a</div><div class="kv" id="kShift">(0.00, 0.00)</div></div>
+      </div>
+
+      <p class="hint">Gauss-Bonnet deficit: A = π(p − 2 − 2p/q) steradians per regular hyperbolic p-gon.</p>
+    </aside>
+  </section>
+</main>
 <script>
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const R = cv.width * 0.47, CX = cv.width / 2, CY = cv.height / 2;
+const R = cv.width * 0.45, CX = cv.width / 2, CY = cv.height / 2;
 
-const cAdd = (a,b) => [a[0]+b[0], a[1]+b[1]];
 const cSub = (a,b) => [a[0]-b[0], a[1]-b[1]];
 const cMul = (a,b) => [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
 const cDiv = (a,b) => { const d=b[0]*b[0]+b[1]*b[1]; return [(a[0]*b[0]+a[1]*b[1])/d, (a[1]*b[0]-a[0]*b[1])/d]; };
@@ -54,10 +211,9 @@ function mobius(z, a) {
   return cDiv(cSub(z, a), cSub([1,0], cMul(cConj(a), z)));
 }
 
-// Compute geodesic circle orthogonal to unit disk passing through p1, p2
 function geodesicCircle(p1, p2) {
   const cross = p1[0]*p2[1] - p1[1]*p2[0];
-  if (Math.abs(cross) < 1e-7) return null; // diameter line
+  if (Math.abs(cross) < 1e-7) return null;
   const a1 = p1[0], b1 = p1[1], c1 = (cAbs2(p1) + 1) / 2;
   const a2 = p2[0], b2 = p2[1], c2 = (cAbs2(p2) + 1) / 2;
   const det = a1*b2 - a2*b1;
@@ -81,8 +237,6 @@ function reflectPoint(z, p1, p2) {
 }
 
 function centralPolygon(p, q) {
-  // Hyperbolic circumradius r_h of regular {p,q} polygon:
-  // cosh(r_h) = cot(pi/p)*cot(pi/q) -> Euclidean radius r_e = tanh(r_h/2)
   const cosP = Math.cos(Math.PI / p), sinP = Math.sin(Math.PI / p);
   const cosQ = Math.cos(Math.PI / q), sinQ = Math.sin(Math.PI / q);
   const coshR = (cosP / sinP) * (cosQ / sinQ);
@@ -151,13 +305,37 @@ function drawGeodesicEdge(p1, p2) {
   ctx.arc(CX + g.cx*R, CY - g.cy*R, g.r*R, a1, a2, diff < 0);
 }
 
+const LAYER_COLORS = [
+  'rgba(212, 175, 55, 0.34)',
+  'rgba(99, 102, 241, 0.36)',
+  'rgba(56, 189, 248, 0.28)',
+  'rgba(167, 139, 250, 0.24)',
+  'rgba(45, 212, 191, 0.20)',
+];
+
 function draw() {
-  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#101320';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // Subtle astrolabe outer degree ticks
+  ctx.save();
+  ctx.strokeStyle = 'rgba(212, 175, 55, 0.38)';
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < 36; i++) {
+    const a = (i * Math.PI * 2) / 36;
+    const r0 = R + 4, r1 = R + (i % 3 === 0 ? 13 : 8);
+    ctx.beginPath();
+    ctx.moveTo(CX + Math.cos(a) * r0, CY + Math.sin(a) * r0);
+    ctx.lineTo(CX + Math.cos(a) * r1, CY + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   ctx.save();
   ctx.beginPath();
   ctx.arc(CX, CY, R, 0, Math.PI * 2);
   ctx.clip();
-  ctx.fillStyle = '#070b17';
+  ctx.fillStyle = '#060811';
   ctx.fillRect(0, 0, cv.width, cv.height);
 
   for (const poly of cachedPolys) {
@@ -168,26 +346,25 @@ function draw() {
       drawGeodesicEdge(tv[i], tv[(i + 1) % tv.length]);
     }
     ctx.closePath();
-    const hue = (250 + poly.layer * 28) % 360;
-    ctx.fillStyle = `hsla(${hue}, 68%, ${36 - poly.layer * 4}%, 0.72)`;
+    ctx.fillStyle = LAYER_COLORS[poly.layer % LAYER_COLORS.length];
     ctx.fill();
-    ctx.strokeStyle = 'rgba(226,232,240,0.45)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = poly.layer === 0 ? 'rgba(212,175,55,0.85)' : 'rgba(226,232,240,0.42)';
+    ctx.lineWidth = poly.layer === 0 ? 1.6 : 1.0;
     ctx.stroke();
   }
   ctx.restore();
+
   ctx.beginPath();
   ctx.arc(CX, CY, R, 0, Math.PI * 2);
-  ctx.strokeStyle = '#a78bfa';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
   const deficit = Math.PI * (curP - 2 - (2 * curP) / curQ);
-  document.getElementById('stats').innerHTML =
-    `Tiling: <b>{${curP}, ${curQ}}</b><br>` +
-    `Tiles generated: <b>${cachedPolys.length}</b><br>` +
-    `Gaussian tile area: <b>${deficit.toFixed(4)} sr</b><br>` +
-    `Möbius shift a: <b>(${offset[0].toFixed(2)}, ${offset[1].toFixed(2)})</b>`;
+  document.getElementById('kSym').textContent = `{${curP}, ${curQ}}`;
+  document.getElementById('kTiles').textContent = String(cachedPolys.length);
+  document.getElementById('kArea').textContent = `${deficit.toFixed(4)} sr`;
+  document.getElementById('kShift').textContent = `(${offset[0].toFixed(2)}, ${offset[1].toFixed(2)})`;
 }
 
 let dragging = false, lastPt = null;
@@ -195,10 +372,11 @@ cv.addEventListener('pointerdown', e => { dragging = true; lastPt = [e.offsetX, 
 window.addEventListener('pointerup', () => { dragging = false; });
 cv.addEventListener('pointermove', e => {
   if (!dragging) return;
-  const dx = Math.max(-0.4, Math.min(0.4, (e.offsetX - lastPt[0]) / R * 0.75));
-  const dy = Math.max(-0.4, Math.min(0.4, -(e.offsetY - lastPt[1]) / R * 0.75));
+  const rect = cv.getBoundingClientRect();
+  const scaleR = (rect.width / cv.width) * R;
+  const dx = Math.max(-0.4, Math.min(0.4, (e.offsetX - lastPt[0]) / scaleR * 0.75));
+  const dy = Math.max(-0.4, Math.min(0.4, -(e.offsetY - lastPt[1]) / scaleR * 0.75));
   lastPt = [e.offsetX, e.offsetY];
-  // Exact hyperbolic Möbius composition instead of Euclidean additive offset
   const next = mobius(offset, [dx, dy]);
   if (Math.hypot(next[0], next[1]) < 0.92) { offset = next; draw(); }
 });

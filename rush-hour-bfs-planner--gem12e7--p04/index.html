@@ -2,47 +2,260 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>Rush Hour Sliding-Block &amp; Optimal BFS Solver</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Rush Hour — Shortest-Path BFS Optimal Planner</title>
 <style>
-  :root { --bg:#0f172a; --panel:#1e293b; --fg:#f8fafc; --muted:#94a3b8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; flex-direction:column; align-items:center; padding:20px; gap:14px; }
-  h1 { margin:0; font-size:1.3rem; color:#f97316; }
-  .bar { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); padding:10px 14px; border-radius:10px; align-items:center; }
-  select, button { background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:6px 10px; cursor:pointer; }
-  button:hover { border-color:#f97316; }
-  .grid-wrap { position:relative; width:396px; height:396px; background:#1e293b; border:6px solid #475569; border-radius:10px; }
-  .exit-mark { position:absolute; right:-18px; top:130px; width:18px; height:64px; background:#ef4444; border-radius:0 6px 6px 0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; }
-  .car { position:absolute; border-radius:8px; display:flex; align-items:center; justify-content:center; font-weight:700; font-family:ui-monospace,monospace; cursor:pointer; user-select:none; border:2px solid rgba(255,255,255,0.22); transition:left 0.12s, top 0.12s; }
-  .controls { display:flex; gap:8px; }
-  .status { font-family:ui-monospace,monospace; font-size:0.86rem; color:#cbd5e1; }
+  :root {
+    --bg: #14181f;
+    --panel: #1c222d;
+    --panel-2: #232b38;
+    --border: #323c4e;
+    --ink: #f1f5f9;
+    --muted: #94a3b8;
+    --orange: #f97316;
+    --red: #e11d48;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  .dispatch {
+    max-width: 1020px;
+    margin: 0 auto;
+    padding: 16px 24px 18px;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 14px;
+  }
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    border-bottom: 2px solid var(--orange);
+    padding-bottom: 8px;
+  }
+  .masthead h1 {
+    margin: 0;
+    font-size: 1.46rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .masthead .tag {
+    font-family: var(--mono);
+    font-size: 0.74rem;
+    color: var(--orange);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: stretch;
+  }
+  .lot-shell {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 40px 20px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lot-frame {
+    position: relative;
+    width: min(100%, 456px);
+    aspect-ratio: 1 / 1;
+    flex-shrink: 0;
+    background:
+      linear-gradient(to right, rgba(148,163,184,0.14) 1px, transparent 1px) 0 0 / calc(100% / 6) calc(100% / 6),
+      linear-gradient(to bottom, rgba(148,163,184,0.14) 1px, transparent 1px) 0 0 / calc(100% / 6) calc(100% / 6),
+      #161c26;
+    border: 4px solid #475569;
+    border-radius: 8px;
+  }
+  .exit-lane {
+    position: absolute;
+    left: 0;
+    top: calc(200% / 6);
+    width: 100%;
+    height: calc(100% / 6);
+    background: rgba(225, 29, 72, 0.10);
+    pointer-events: none;
+  }
+  .exit-gate {
+    position: absolute;
+    right: -24px;
+    top: calc(200% / 6);
+    width: 24px;
+    height: calc(100% / 6);
+    background: var(--orange);
+    color: #14181f;
+    border-radius: 0 5px 5px 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 0.66rem;
+    font-weight: 800;
+    writing-mode: vertical-rl;
+    letter-spacing: 0.1em;
+  }
+  .car {
+    position: absolute;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 1rem;
+    font-weight: 800;
+    color: #0b1018;
+    cursor: pointer;
+    user-select: none;
+    border: 1.5px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42);
+    transition: left 0.14s ease, top 0.14s ease;
+  }
+  .car.target { color: #ffffff; }
+  .car.selected {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.92), 0 4px 12px rgba(0, 0, 0, 0.5);
+    z-index: 4;
+  }
+  .sidebar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 13px;
+  }
+  .side-top {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .field label {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  select, button {
+    width: 100%;
+    border-radius: 7px;
+    padding: 9px 11px;
+    font-family: var(--sans);
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  select { background: var(--panel-2); color: var(--ink); border: 1px solid var(--border); }
+  .btn-stack { display: flex; flex-direction: column; gap: 8px; }
+  .slide-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button.primary { background: var(--orange); color: #14181f; border: none; font-weight: 800; }
+  button.primary:hover { background: #fb923c; }
+  button.sec { background: var(--panel-2); color: var(--ink); border: 1px solid var(--border); }
+  button.sec:hover { border-color: var(--orange); }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: var(--panel-2); border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; }
+  .kpi .kl { font-size: 0.67rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .kpi .kv { margin-top: 2px; font-family: var(--mono); font-size: 1rem; font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; }
+  .status {
+    background: #11151c;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--orange);
+    border-radius: 6px;
+    padding: 10px 11px;
+    font-family: var(--mono);
+    font-size: 0.77rem;
+    line-height: 1.5;
+    color: var(--ink);
+  }
+  .algo-note {
+    font-size: 0.72rem;
+    line-height: 1.48;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 10px;
+  }
+  @media (max-width: 820px) {
+    .dispatch { padding: 14px 12px 22px; justify-content: flex-start; gap: 12px; }
+    .masthead { flex-direction: column; gap: 4px; }
+    .masthead h1 { font-size: 1.24rem; line-height: 1.25; }
+    .layout { grid-template-columns: 1fr; gap: 14px; }
+    .lot-shell { padding: 16px 38px 16px 16px; }
+    .lot-frame { width: 100%; max-width: 310px; height: auto; aspect-ratio: 1 / 1; }
+    .sidebar { padding: 14px; }
+  }
 </style>
 </head>
 <body>
-<h1>Rush Hour — Shortest-Path BFS Optimal Planner</h1>
-<div class="bar">
-  <select id="level">
-    <option value="0">Level 1 — Classic Jam</option>
-    <option value="1">Level 2 — Crosslock</option>
-    <option value="2">Level 3 — Gridlock Twist</option>
-  </select>
-  <button id="solveBtn">Solve Optimal BFS</button>
-  <button id="stepBtn">Apply Next Optimal Move</button>
-  <button id="resetBtn">Reset</button>
-</div>
-<div class="grid-wrap" id="board"><div class="exit-mark">OUT</div></div>
-<div class="controls">
-  <button id="mvNeg">Slide -1</button>
-  <button id="mvPos">Slide +1</button>
-</div>
-<div class="status" id="status">Select a vehicle and slide, or run Optimal BFS.</div>
+<main class="dispatch">
+  <header class="masthead">
+    <h1>Rush Hour &mdash; Shortest-Path BFS Planner</h1>
+    <span class="tag">Exact State-Space Search</span>
+  </header>
+
+  <section class="layout">
+    <div class="lot-shell">
+      <div class="lot-frame" id="board" aria-label="6 by 6 Rush Hour puzzle grid">
+        <div class="exit-lane"></div>
+        <div class="exit-gate">EXIT</div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="side-top">
+        <div class="field">
+          <label for="level">Traffic Scenario</label>
+          <select id="level">
+            <option value="0">Level 1 &mdash; Classic Jam</option>
+            <option value="1">Level 2 &mdash; Crosslock</option>
+            <option value="2">Level 3 &mdash; Gridlock Twist</option>
+          </select>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><div class="kl">Moves Made</div><div class="kv" id="kMoves">0</div></div>
+          <div class="kpi"><div class="kl">Selected Car</div><div class="kv" id="kSel">X (H)</div></div>
+        </div>
+
+        <div class="slide-row">
+          <button id="mvNeg" class="sec" type="button">&larr; Slide &minus;1</button>
+          <button id="mvPos" class="sec" type="button">Slide +1 &rarr;</button>
+        </div>
+
+        <div class="btn-stack">
+          <button id="solveBtn" class="primary" type="button">Solve Optimal BFS</button>
+          <button id="stepBtn" class="sec" type="button">Apply Next Optimal Move</button>
+          <button id="resetBtn" class="sec" type="button">Reset Level</button>
+        </div>
+
+        <div class="status" id="status">Select any vehicle to slide, or compute the exact shortest-path BFS plan.</div>
+      </div>
+
+      <div class="algo-note">
+        Breadth-first search explores reachable 6&times;6 board configurations layer by layer, guaranteeing the minimum-move escape path for target vehicle X.
+      </div>
+    </aside>
+  </section>
+</main>
 <script>
-const N = 6, CELL = 64;
-const COLORS = ['#ef4444','#38bdf8','#34d399','#a78bfa','#fbbf24','#f472b6','#22d3ee','#fb923c','#818cf8'];
+const N = 6;
+const COLORS = ['#e11d48','#38bdf8','#4ade80','#a78bfa','#fbbf24','#f472b6','#14b8a6','#fb923c','#818cf8'];
 
 const LEVELS = [
-  // Each car: {id, r, c, len, dir: 'H'|'V'} — car 0 is red target at row 2
   [
     {id:0,r:2,c:1,len:2,dir:'H'}, {id:1,r:0,c:0,len:2,dir:'H'}, {id:2,r:0,c:5,len:3,dir:'V'},
     {id:3,r:1,c:0,len:3,dir:'V'}, {id:4,r:1,c:3,len:3,dir:'V'}, {id:5,r:4,c:0,len:2,dir:'V'},
@@ -119,25 +332,29 @@ function loadLevel() {
   cars = LEVELS[idx].map(x => ({...x}));
   selected = 0; moveCount = 0; cachedPlan = [];
   render();
-  document.getElementById('status').textContent = `Level ${idx+1} loaded. Red car (X) must reach right exit.`;
+  document.getElementById('status').textContent = `Level ${idx+1} loaded · Guide red car X to the EXIT bay.`;
 }
 
 function render() {
   const board = document.getElementById('board');
   board.querySelectorAll('.car').forEach(el => el.remove());
+  const pct = 100 / N;
+  const pad = 0.9;
   for (const car of cars) {
     const el = document.createElement('div');
-    el.className = 'car';
-    el.style.left = (car.c * CELL + 4) + 'px';
-    el.style.top = (car.r * CELL + 4) + 'px';
-    el.style.width = ((car.dir === 'H' ? car.len : 1) * CELL - 8) + 'px';
-    el.style.height = ((car.dir === 'V' ? car.len : 1) * CELL - 8) + 'px';
+    el.className = 'car' + (car.id === 0 ? ' target' : '') + (car.id === selected ? ' selected' : '');
+    el.style.left = `calc(${car.c * pct}% + ${pad}%)`;
+    el.style.top = `calc(${car.r * pct}% + ${pad}%)`;
+    el.style.width = `calc(${(car.dir === 'H' ? car.len : 1) * pct}% - ${pad * 2}%)`;
+    el.style.height = `calc(${(car.dir === 'V' ? car.len : 1) * pct}% - ${pad * 2}%)`;
     el.style.background = COLORS[car.id % COLORS.length];
-    if (car.id === selected) el.style.outline = '3px solid #f8fafc';
     el.textContent = car.id === 0 ? 'X' : String.fromCharCode(64 + car.id);
     el.addEventListener('click', () => { selected = car.id; render(); });
     board.appendChild(el);
   }
+  document.getElementById('kMoves').textContent = String(moveCount);
+  const sc = cars.find(x => x.id === selected);
+  document.getElementById('kSel').textContent = sc ? `${sc.id === 0 ? 'X' : String.fromCharCode(64 + sc.id)} (${sc.dir})` : '—';
 }
 
 function slideSelected(delta) {
@@ -159,7 +376,7 @@ document.getElementById('solveBtn').addEventListener('click', () => {
   const res = solveBFS(cars);
   cachedPlan = res.moves;
   document.getElementById('status').textContent = res.solved
-    ? `Optimal BFS: ${res.moves.length} moves (${res.states} states explored).`
+    ? `Optimal BFS: ${res.moves.length} moves (${res.states.toLocaleString()} states explored).`
     : `Unsolvable (${res.states} states explored).`;
 });
 document.getElementById('stepBtn').addEventListener('click', () => {
@@ -171,10 +388,11 @@ document.getElementById('stepBtn').addEventListener('click', () => {
   const m = cachedPlan.shift();
   const car = cars.find(x => x.id === m.id);
   if (car.dir === 'H') car.c += m.delta; else car.r += m.delta;
+  selected = car.id;
   moveCount++; render();
   document.getElementById('status').textContent = cars[0].c === 4
     ? `Escaped in ${moveCount} moves!`
-    : `Applied optimal move (${cachedPlan.length} left).`;
+    : `Applied optimal move on ${car.id === 0 ? 'X' : String.fromCharCode(64 + car.id)} (${cachedPlan.length} left).`;
 });
 document.getElementById('level').addEventListener('change', loadLevel);
 document.getElementById('resetBtn').addEventListener('click', loadLevel);
