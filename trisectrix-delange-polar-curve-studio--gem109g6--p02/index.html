@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Trisectrix of Delange 德朗日三等分角极坐标曲线工作室</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; display: flex; flex-direction: column; align-items: center; padding: 18px; }
+  h1 { margin: 0 0 6px; font-size: 1.35rem; color: #a78bfa; }
+  .sub { font-size: 0.88rem; color: #94a3b8; margin-bottom: 14px; }
+  .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; max-width: 1080px; width: 100%; }
+  canvas { background: #020617; border: 1px solid #334155; border-radius: 10px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 0.85rem; display: flex; justify-content: space-between; }
+  input[type=range] { width: 100%; }
+  .metrics { background: #0f172a; border-radius: 8px; padding: 10px; font-family: ui-monospace, monospace; font-size: 0.8rem; line-height: 1.55; white-space: pre-wrap; }
+  button { background: #7c3aed; color: #fff; border: none; border-radius: 6px; padding: 7px 10px; cursor: pointer; font-size: 0.82rem; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<h1>Trisectrix of Delange 德朗日三等分角极坐标曲线工作室</h1>
+<div class="sub">极坐标方程 r(θ) = a · sec(θ/3)，内环闭合区间 θ ∈ [−π, π]，解析闭合面积 A = 3√3 · a²（虚线金射线为 θ/3 三等分角参考线）</div>
+<div class="wrap">
+  <canvas id="cv" width="660" height="520"></canvas>
+  <div class="panel">
+    <div class="row">
+      <button onclick="setPreset(1.0, 90)">经典 a=1.0 (90°)</button>
+      <button onclick="setPreset(1.4, 120)">放大 a=1.4 (120°)</button>
+      <button onclick="setPreset(0.75, 45)">紧凑 a=0.75 (45°)</button>
+    </div>
+    <div>
+      <label>尺度参数 a <span id="va">1.00</span></label>
+      <input id="sa" type="range" min="0.5" max="1.6" step="0.05" value="1.0">
+    </div>
+    <div>
+      <label>探针极角 θ (deg) <span id="vt">90</span></label>
+      <input id="st" type="range" min="-180" max="180" step="1" value="90">
+    </div>
+    <div class="metrics" id="met"></div>
+  </div>
+</div>
+<script>
+function delangeR(theta, a) {
+  return a / Math.cos(theta / 3.0);
+}
+
+// Analytical polar curvature: kappa = |r^2 + 2 r'^2 - r r''| / (r^2 + r'^2)^(3/2)
+function analyticalCurvature(theta, a) {
+  const u = theta / 3.0;
+  const c = Math.cos(u), s = Math.sin(u), t = s / c;
+  const r = a / c;
+  const rp = (a / 3.0) * (1 / c) * t;
+  const rpp = (a / 9.0) * (1 / c) * (2 * t * t + 1);
+  return Math.abs(r * r + 2 * rp * rp - r * rpp) / Math.pow(r * r + rp * rp, 1.5);
+}
+
+function fdCurvature(theta, a) {
+  const h = 1e-4;
+  const pt = th => { const r = delangeR(th, a); return [r * Math.cos(th), r * Math.sin(th)]; };
+  const [x0, y0] = pt(theta), [xp, yp] = pt(theta + h), [xm, ym] = pt(theta - h);
+  const dx = (xp - xm) / (2 * h), dy = (yp - ym) / (2 * h);
+  const ddx = (xp - 2 * x0 + xm) / (h * h), ddy = (yp - 2 * y0 + ym) / (h * h);
+  return Math.abs(dx * ddy - dy * ddx) / Math.pow(dx * dx + dy * dy, 1.5);
+}
+
+// Closed inner-loop area: A = (1/2) int_{-pi}^{pi} r(theta)^2 dtheta = 3*sqrt(3)*a^2
+function exactLoopArea(a) { return 3.0 * Math.sqrt(3.0) * a * a; }
+
+function simpsonLoopArea(a, N = 1200) {
+  const lo = -Math.PI, hi = Math.PI, h = (hi - lo) / N;
+  let sum = delangeR(lo, a) ** 2 + delangeR(hi, a) ** 2;
+  for (let i = 1; i < N; i++) {
+    const th = lo + i * h;
+    sum += (i % 2 === 0 ? 2 : 4) * (delangeR(th, a) ** 2);
+  }
+  return 0.5 * (h / 3.0) * sum;
+}
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const sa = document.getElementById("sa"), st = document.getElementById("st");
+const va = document.getElementById("va"), vt = document.getElementById("vt"), met = document.getElementById("met");
+
+function setPreset(a, deg) { sa.value = a; st.value = deg; draw(); }
+
+function draw() {
+  const a = parseFloat(sa.value), deg = parseFloat(st.value), th0 = deg * Math.PI / 180;
+  va.textContent = a.toFixed(2); vt.textContent = deg.toFixed(0);
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  // Dynamic scale to reduce outer-branch clipping across a in [0.5, 1.6]
+  const scale = Math.min(76, 86 / Math.max(a, 0.85));
+  const cx = W * 0.56, cy = H * 0.5;
+  const toPx = (x, y) => [cx + x * scale, cy - y * scale];
+
+  ctx.strokeStyle = "#1e293b"; ctx.lineWidth = 1;
+  for (let g = -6; g <= 6; g++) {
+    const [px] = toPx(g, 0); ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, H); ctx.stroke();
+    const [, py] = toPx(0, g); ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(W, py); ctx.stroke();
+  }
+  ctx.strokeStyle = "#475569";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(W, cy); ctx.moveTo(cx, 0); ctx.lineTo(cx, H); ctx.stroke();
+
+  // Outer branches (-235 deg .. +235 deg)
+  ctx.strokeStyle = "#4c1d95"; ctx.lineWidth = 1.6; ctx.beginPath();
+  for (let i = 0; i <= 900; i++) {
+    const th = (-235 + 470 * i / 900) * Math.PI / 180;
+    const r = delangeR(th, a);
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Closed inner loop [-pi, pi]
+  ctx.strokeStyle = "#a78bfa"; ctx.lineWidth = 2.6; ctx.beginPath();
+  for (let i = 0; i <= 600; i++) {
+    const th = -Math.PI + 2 * Math.PI * i / 600;
+    const r = delangeR(th, a);
+    const [px, py] = toPx(r * Math.cos(th), r * Math.sin(th));
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Double point at (-2a, 0)
+  const [dpx, dpy] = toPx(-2 * a, 0);
+  ctx.fillStyle = "#fbbf24"; ctx.beginPath(); ctx.arc(dpx, dpy, 4.5, 0, Math.PI * 2); ctx.fill();
+
+  // Probe point (theta) & trisection reference ray (theta/3)
+  const r0 = delangeR(th0, a);
+  const [ppx, ppy] = toPx(r0 * Math.cos(th0), r0 * Math.sin(th0));
+  ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ppx, ppy); ctx.stroke();
+
+  // Dashed gold trisection reference ray at angle theta/3
+  const thThird = th0 / 3.0;
+  const rayLen = Math.max(r0, 2.2 * a);
+  const [tpx, tpy] = toPx(rayLen * Math.cos(thThird), rayLen * Math.sin(thThird));
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = "#fbbf24";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tpx, tpy); ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(ppx, ppy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+  const aEx = exactLoopArea(a), aSimp = simpsonLoopArea(a);
+  const relErr = Math.abs(aSimp - aEx) / aEx;
+  const kAn = analyticalCurvature(th0, a), kFd = fdCurvature(th0, a);
+  met.textContent =
+    `尺度参数 a = ${a.toFixed(2)}\n` +
+    `极角 θ = ${deg.toFixed(0)}° (三等分角 θ/3 = ${(deg / 3).toFixed(1)}°)\n` +
+    `极径 r(θ) = ${r0.toFixed(5)}\n` +
+    `解析内环面积: ${aEx.toFixed(6)}\n` +
+    `Simpson 面积: ${aSimp.toFixed(6)} (相对误差 ${relErr.toExponential(2)})\n` +
+    `解析曲率 κ: ${kAn.toFixed(5)} (差分偏差 ${Math.abs(kAn - kFd).toExponential(2)})`;
+}
+sa.addEventListener("input", draw); st.addEventListener("input", draw); draw();
+</script>
+</body>
+</html>

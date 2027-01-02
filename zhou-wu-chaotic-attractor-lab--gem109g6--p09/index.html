@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Zhou-Wu Chaotic Attractor RK4 Lab</title>
+<style>
+  :root{--bg:#0b1120;--panel:#111827;--ink:#f8fafc;--muted:#94a3b8;--accent:#38bdf8;--border:#1f2937}
+  body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);padding:18px}
+  .wrap{max-width:1040px;margin:0 auto;display:grid;grid-template-columns:320px 1fr;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px}
+  h1{margin:0 0 6px;font-size:1.2rem}
+  p{margin:0 0 12px;color:var(--muted);font-size:.86rem;line-height:1.45}
+  label{display:flex;justify-content:space-between;font-size:.85rem;margin-top:10px}
+  input[type=range]{width:100%}
+  .presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+  button{background:#1e293b;color:var(--ink);border:1px solid #334155;border-radius:8px;padding:7px 10px;cursor:pointer;font-size:.82rem}
+  button:hover{border-color:var(--accent)}
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .m{background:#0f172a;border:1px solid #1e293b;border-radius:8px;padding:8px}
+  .m.wide{grid-column:span 2}
+  .m span{display:block;font-size:.72rem;color:var(--muted)}
+  .m strong{font-size:.95rem;color:var(--accent)}
+  canvas{width:100%;height:540px;background:#020617;border-radius:10px;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Zhou-Wu Chaotic Attractor</h1>
+    <p>dx/dt = a(y - x), dy/dt = bx - xz, dz/dt = xy - cz (Zhou et al., 2008). RK4 integrator + Benettin tangent renormalization for largest Lyapunov exponent.</p>
+    <label>a <span id="va">10.0</span></label><input id="sa" type="range" min="4" max="16" step="0.5" value="10">
+    <label>b <span id="vb">16.0</span></label><input id="sb" type="range" min="8" max="24" step="0.5" value="16">
+    <label>c <span id="vc">1.0</span></label><input id="sc" type="range" min="0.5" max="3.0" step="0.1" value="1.0">
+    <label>Yaw (deg) <span id="vy">35</span></label><input id="sy" type="range" min="0" max="360" step="5" value="35">
+    <div class="presets">
+      <button onclick="applyPreset(10,14,1)">b=14 (Chaotic)</button>
+      <button onclick="applyPreset(10,16,1)">b=16 (Canonical)</button>
+      <button onclick="applyPreset(10,18,1)">b=18 (High-b)</button>
+    </div>
+    <div class="metrics">
+      <div class="m"><span>Lyapunov λ₁</span><strong id="mLyap">--</strong></div>
+      <div class="m"><span>Max Radius</span><strong id="mRad">--</strong></div>
+      <div class="m"><span>Divergence ∇·F</span><strong id="mDiv">--</strong></div>
+      <div class="m wide"><span>Equilibria (0,0,0) &amp; (±√(bc), ±√(bc), b)</span><strong id="mEq">--</strong></div>
+    </div>
+  </div>
+  <div class="card">
+    <canvas id="cv" width="680" height="540"></canvas>
+  </div>
+</div>
+<script>
+function zhouDeriv(x, y, z, a, b, c) {
+  return [a * (y - x), b * x - x * z, x * y - c * z];
+}
+
+function rk4Step(s, dt, a, b, c) {
+  const [x, y, z] = s;
+  const k1 = zhouDeriv(x, y, z, a, b, c);
+  const k2 = zhouDeriv(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2], a, b, c);
+  const k3 = zhouDeriv(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2], a, b, c);
+  const k4 = zhouDeriv(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2], a, b, c);
+  return [
+    x + (dt/6)*(k1[0] + 2*k2[0] + 2*k3[0] + k4[0]),
+    y + (dt/6)*(k1[1] + 2*k2[1] + 2*k3[1] + k4[1]),
+    z + (dt/6)*(k1[2] + 2*k2[2] + 2*k3[2] + k4[2])
+  ];
+}
+
+function simulateZhouWu(a, b, c, dt = 0.005, nTrans = 2000, nSteps = 6000) {
+  let s = [1.0, 1.0, 1.0];
+  for (let i = 0; i < nTrans; i++) s = rk4Step(s, dt, a, b, c);
+  const eps = 1e-7;
+  let sp = [s[0] + eps, s[1], s[2]];
+  const pts = [];
+  let lyapSum = 0, maxR = 0;
+  for (let i = 0; i < nSteps; i++) {
+    s = rk4Step(s, dt, a, b, c);
+    sp = rk4Step(sp, dt, a, b, c);
+    const dx = sp[0]-s[0], dy = sp[1]-s[1], dz = sp[2]-s[2];
+    const dist = Math.hypot(dx, dy, dz) || eps;
+    lyapSum += Math.log(dist / eps);
+    const sc = eps / dist;
+    sp = [s[0] + dx*sc, s[1] + dy*sc, s[2] + dz*sc];
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    pts.push(s);
+  }
+  return {
+    pts,
+    lambda1: lyapSum / (nSteps * dt),
+    maxR,
+    divergence: -(a + c),
+    eqCoord: Math.sqrt(Math.max(0, b * c))
+  };
+}
+
+function render() {
+  if (typeof document === "undefined") return;
+  const a = parseFloat(document.getElementById("sa").value);
+  const b = parseFloat(document.getElementById("sb").value);
+  const c = parseFloat(document.getElementById("sc").value);
+  const yaw = parseFloat(document.getElementById("sy").value) * Math.PI / 180;
+  document.getElementById("va").textContent = a.toFixed(1);
+  document.getElementById("vb").textContent = b.toFixed(1);
+  document.getElementById("vc").textContent = c.toFixed(1);
+  document.getElementById("vy").textContent = Math.round(yaw * 180 / Math.PI);
+
+  const res = simulateZhouWu(a, b, c);
+  document.getElementById("mLyap").textContent = (res.lambda1 >= 0 ? "+" : "") + res.lambda1.toFixed(4);
+  document.getElementById("mRad").textContent = res.maxR.toFixed(2);
+  document.getElementById("mDiv").textContent = res.divergence.toFixed(1);
+  document.getElementById("mEq").textContent = `(0, 0, 0) & (±${res.eqCoord.toFixed(2)}, ±${res.eqCoord.toFixed(2)}, ${b.toFixed(1)})`;
+
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#020617";
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  // Dynamic canvas scaling derived from res.maxR
+  const scale = Math.min(12.0, (Math.min(cv.width, cv.height) * 0.46) / Math.max(res.maxR, 1.0));
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = "#38bdf8";
+  ctx.beginPath();
+  res.pts.forEach((p, idx) => {
+    const xr = p[0]*cy - p[1]*sy;
+    const zr = p[2] - b;
+    const sx = cv.width*0.5 + xr*scale;
+    const syPos = cv.height*0.52 - zr*scale;
+    if (idx === 0) ctx.moveTo(sx, syPos);
+    else ctx.lineTo(sx, syPos);
+  });
+  ctx.stroke();
+}
+
+function applyPreset(a, b, c) {
+  document.getElementById("sa").value = a;
+  document.getElementById("sb").value = b;
+  document.getElementById("sc").value = c;
+  render();
+}
+
+if (typeof document !== "undefined") {
+  ["sa","sb","sc","sy"].forEach(id => document.getElementById(id).oninput = render);
+  render();
+}
+</script>
+</body>
+</html>

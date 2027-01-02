@@ -1,0 +1,93 @@
+{
+  "seeds": 12,
+  "bit_sizes": [
+    512,
+    1024,
+    2048
+  ],
+  "reps": 3,
+  "methodology_notes": {
+    "amortized_precomputation": "CRT parameters (dp, dq, qinv) are precomputed once at key-generation time per RFC 8017 PKCS#1 v2.2; timing measures per-operation private exponentiation only.",
+    "baseline_tiers": "Primary apples-to-apples comparison is C-level pow() Direct_pow vs C-level CRT_Garner; Window4_Py and Binary_Py are pure-Python educational reference baselines timed with the same symmetric REPS=3.",
+    "non_crypto_rng": "Miller-Rabin and key generation use deterministic random.Random seeds for exact benchmark reproducibility only (never for production cryptography).",
+    "bit_size_scaling": "CPython's bigint multiplication switches between schoolbook and Karatsuba thresholds around ~1024-bit limbs, explaining mild non-monotonicity in speedup between 512, 1024, and 2048 bits."
+  },
+  "benchmarks": {
+    "512": {
+      "CRT_Garner": {
+        "mean_ms": 0.20427683335179203,
+        "std_ms": 0.010605702421439022
+      },
+      "Direct_pow": {
+        "mean_ms": 0.6177590833481695,
+        "std_ms": 0.01429019452504957
+      },
+      "Window4_Py": {
+        "mean_ms": 0.7159304999630774,
+        "std_ms": 0.01732227075482949
+      },
+      "Binary_Py": {
+        "mean_ms": 0.836858333337255,
+        "std_ms": 0.030870272962926427
+      },
+      "speedup_crt_over_direct": 3.0241269810772216,
+      "speedup_crt_over_window4": 3.5047072554240617,
+      "t_direct_minus_crt": {
+        "mean_diff": 0.4134822499963775,
+        "t_stat": 108.61813678522456,
+        "significant": true
+      }
+    },
+    "1024": {
+      "CRT_Garner": {
+        "mean_ms": 1.2873731666584518,
+        "std_ms": 0.04290364433713414
+      },
+      "Direct_pow": {
+        "mean_ms": 3.5889155833249085,
+        "std_ms": 0.11028927148729382
+      },
+      "Window4_Py": {
+        "mean_ms": 3.8019508333238465,
+        "std_ms": 0.16666946011379433
+      },
+      "Binary_Py": {
+        "mean_ms": 4.716301972292865,
+        "std_ms": 0.1420377970054778
+      },
+      "speedup_crt_over_direct": 2.787781877293913,
+      "speedup_crt_over_window4": 2.953262450849675,
+      "t_direct_minus_crt": {
+        "mean_diff": 2.301542416666457,
+        "t_stat": 64.35182485278477,
+        "significant": true
+      }
+    },
+    "2048": {
+      "CRT_Garner": {
+        "mean_ms": 7.0993373611195745,
+        "std_ms": 0.19321456626185515
+      },
+      "Direct_pow": {
+        "mean_ms": 24.471286194435987,
+        "std_ms": 0.40230324417150365
+      },
+      "Window4_Py": {
+        "mean_ms": 25.040723722238706,
+        "std_ms": 0.34616404648248245
+      },
+      "Binary_Py": {
+        "mean_ms": 31.683267861075773,
+        "std_ms": 0.43292685513123963
+      },
+      "speedup_crt_over_direct": 3.4469817321904017,
+      "speedup_crt_over_window4": 3.5271916868435382,
+      "t_direct_minus_crt": {
+        "mean_diff": 17.371948833316413,
+        "t_stat": 188.71593114964585,
+        "significant": true
+      }
+    }
+  },
+  "verdict": "成立"
+}

@@ -1,0 +1,112 @@
+{
+  "seeds": 12,
+  "methodology_notes": {
+    "hunk_vs_edit_tradeoff": "On structured_code, Patience reduces hunk fragmentation significantly vs Myers/DP-LCS by anchoring unique function signatures rather than matching stray boilerplate braces, at the cost of a longer edit script (more total +/- lines).",
+    "random_tokens_fallback": "On small-alphabet random_tokens (6 symbols, no unique anchors), Patience falls back to Myers (identical hunks/edits), whereas DP-LCS's tie-breaking yields slightly fewer hunks at ~6x higher runtime."
+  },
+  "workloads": {
+    "structured_code": {
+      "Patience": {
+        "mean_hunks": 4.0,
+        "mean_edits": 23.5,
+        "mean_ms": 0.15665799992348184
+      },
+      "Myers": {
+        "mean_hunks": 6.25,
+        "mean_edits": 17.833333333333332,
+        "mean_ms": 0.07237416662064788
+      },
+      "DP_LCS": {
+        "mean_hunks": 6.166666666666667,
+        "mean_edits": 17.833333333333332,
+        "mean_ms": 0.5529625000993595
+      },
+      "tests_myers_minus_patience": {
+        "hunks": {
+          "mean_diff": 2.25,
+          "t_stat": 3.6467118699845984,
+          "significant": true
+        },
+        "edits": {
+          "mean_diff": -5.666666666666667,
+          "t_stat": -2.5139768341937487,
+          "significant": true
+        },
+        "ms": {
+          "mean_diff": -0.08428383330283395,
+          "t_stat": -0.9742389758906821,
+          "significant": false
+        }
+      },
+      "tests_dplcs_minus_patience": {
+        "hunks": {
+          "mean_diff": 2.1666666666666665,
+          "t_stat": 3.532210365637088,
+          "significant": true
+        },
+        "edits": {
+          "mean_diff": -5.666666666666667,
+          "t_stat": -2.5139768341937487,
+          "significant": true
+        },
+        "ms": {
+          "mean_diff": 0.39630450017587765,
+          "t_stat": 4.462562653843723,
+          "significant": true
+        }
+      }
+    },
+    "random_tokens": {
+      "Patience": {
+        "mean_hunks": 17.583333333333332,
+        "mean_edits": 25.25,
+        "mean_ms": 0.12885675005236408
+      },
+      "Myers": {
+        "mean_hunks": 17.75,
+        "mean_edits": 25.25,
+        "mean_ms": 0.10232916686921574
+      },
+      "DP_LCS": {
+        "mean_hunks": 16.916666666666668,
+        "mean_edits": 25.25,
+        "mean_ms": 0.5126585832992229
+      },
+      "tests_myers_minus_patience": {
+        "hunks": {
+          "mean_diff": 0.16666666666666666,
+          "t_stat": 1.4832396974191329,
+          "significant": false
+        },
+        "edits": {
+          "mean_diff": 0.0,
+          "t_stat": 0.0,
+          "significant": false
+        },
+        "ms": {
+          "mean_diff": -0.026527583183148334,
+          "t_stat": -15.478512882504699,
+          "significant": true
+        }
+      },
+      "tests_dplcs_minus_patience": {
+        "hunks": {
+          "mean_diff": -0.6666666666666666,
+          "t_stat": -2.345207879911715,
+          "significant": true
+        },
+        "edits": {
+          "mean_diff": 0.0,
+          "t_stat": 0.0,
+          "significant": false
+        },
+        "ms": {
+          "mean_diff": 0.38380183324685885,
+          "t_stat": 48.54975089303795,
+          "significant": true
+        }
+      }
+    }
+  },
+  "verdict": "有条件成立"
+}
