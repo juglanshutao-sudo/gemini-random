@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Sprott (1997) 最简混沌急动方程实验室</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#090d16; color:#e2e8f0; display:flex; justify-content:center; padding:24px; }
+  .wrap { max-width:860px; width:100%; background:#111827; border-radius:16px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  .eq { color:#38bdf8; font-family:ui-monospace,monospace; margin:0 0 14px; font-size:.95rem; }
+  .controls { display:flex; gap:14px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  button { background:#1f2937; color:#f8fafc; border:1px solid #374151; border-radius:8px; padding:7px 12px; cursor:pointer; }
+  button:hover { border-color:#38bdf8; }
+  canvas { width:100%; height:420px; background:#020617; border-radius:12px; border:1px solid #1e293b; display:block; }
+  .metrics { margin-top:12px; display:flex; gap:16px; flex-wrap:wrap; font-family:ui-monospace,monospace; font-size:.9rem; color:#93c5fd; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sprott (1997) 最简混沌急动方程相空间与 Lyapunov 实验室</h1>
+  <div class="eq">x''' + A x'' - (x')² + x = 0 ｜ 初始条件 x₀ = (-0.5, 0, 0), RK4 dt = 0.01</div>
+  <div class="controls">
+    <label>阻尼系数 A: <input id="sliderA" type="range" min="2.012" max="2.080" step="0.001" value="2.017" oninput="runSim()" /> <span id="valA">2.017</span></label>
+    <button onclick="setA(2.017)">经典混沌 (2.017)</button>
+    <button onclick="setA(2.025)">中等混沌 (2.025)</button>
+    <button onclick="setA(2.040)">弱混沌态 (2.040)</button>
+  </div>
+  <canvas id="cv" width="820" height="420"></canvas>
+  <div id="metrics" class="metrics"></div>
+</div>
+<script>
+function rk4Step(s, A, h) {
+  const f = ([x, v, a]) => [v, a, -A*a + v*v - x];
+  const k1 = f(s);
+  const k2 = f([s[0]+0.5*h*k1[0], s[1]+0.5*h*k1[1], s[2]+0.5*h*k1[2]]);
+  const k3 = f([s[0]+0.5*h*k2[0], s[1]+0.5*h*k2[1], s[2]+0.5*h*k2[2]]);
+  const k4 = f([s[0]+h*k3[0], s[1]+h*k3[1], s[2]+h*k3[2]]);
+  return [
+    s[0]+h*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6,
+    s[1]+h*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6,
+    s[2]+h*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6
+  ];
+}
+
+function simulateSprott(A, steps=12000, trans=3000, dt=0.01) {
+  let s = [-0.5, 0.0, 0.0];
+  for (let i = 0; i < trans; i++) {
+    s = rk4Step(s, A, dt);
+    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1]) || !Number.isFinite(s[2])) break;
+  }
+  const eps = 1e-7;
+  let sp = [s[0]+eps, s[1], s[2]];
+  let lyapSum = 0, maxR = 0, validSteps = 0;
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    s = rk4Step(s, A, dt);
+    sp = rk4Step(sp, A, dt);
+    const dx = sp[0]-s[0], dv = sp[1]-s[1], da = sp[2]-s[2];
+    const d = Math.hypot(dx, dv, da);
+    if (!Number.isFinite(d) || d === 0) break;
+    lyapSum += Math.log(d / eps);
+    validSteps++;
+    sp = [s[0]+dx*eps/d, s[1]+dv*eps/d, s[2]+da*eps/d];
+    const r = Math.hypot(s[0], s[1], s[2]);
+    if (r > maxR) maxR = r;
+    if (i % 2 === 0) pts.push(s);
+  }
+  return { lambda1: validSteps > 0 ? lyapSum / (validSteps * dt) : NaN, maxR, pts };
+}
+
+function setA(v) {
+  if (typeof document !== "undefined") document.getElementById("sliderA").value = v;
+  runSim();
+}
+
+function runSim() {
+  if (typeof document === "undefined") return;
+  const A = parseFloat(document.getElementById("sliderA").value);
+  document.getElementById("valA").textContent = A.toFixed(3);
+  const res = simulateSprott(A);
+  const cv = document.getElementById("cv");
+  const ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = "#38bdf8";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (let i = 0; i < res.pts.length; i++) {
+    const [x, v] = res.pts[i];
+    const px = cv.width * 0.5 + x * 46;
+    const py = cv.height * 0.52 - v * 62;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  document.getElementById("metrics").textContent =
+    `λ₁ = ${res.lambda1 >= 0 ? "+" : ""}${res.lambda1.toFixed(4)}  |  max‖x‖ = ${res.maxR.toFixed(3)}  |  状态：${res.lambda1 > 0.01 ? "混沌吸引子" : "周期/准周期轨线"}`;
+}
+if (typeof document !== "undefined") runSim();
+if (typeof module !== "undefined") module.exports = { simulateSprott };
+</script>
+</body>
+</html>

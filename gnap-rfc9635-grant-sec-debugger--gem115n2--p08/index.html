@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>GNAP (RFC 9635) 授权请求与密钥证明安全离线调试器</title>
+<style>
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:#0b1120; color:#e2e8f0; display:flex; justify-content:center; padding:24px; }
+  .app { max-width:920px; width:100%; background:#111827; border-radius:16px; padding:24px; box-shadow:0 12px 32px rgba(0,0,0,.45); }
+  h1 { margin:0 0 8px; font-size:1.35rem; }
+  p.sub { margin:0 0 14px; color:#94a3b8; font-size:.9rem; }
+  textarea { width:100%; height:230px; background:#020617; color:#a5f3fc; border:1px solid #334155; border-radius:10px; padding:12px; font-family:ui-monospace,monospace; font-size:.86rem; box-sizing:border-box; }
+  .bar { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+  button { background:#1e293b; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:8px 14px; cursor:pointer; }
+  button:hover { border-color:#38bdf8; }
+  .out { background:#020617; border:1px solid #1e293b; border-radius:10px; padding:14px; font-size:.9rem; line-height:1.55; }
+  .crit { color:#f87171; font-weight:700; } .high { color:#fb923c; font-weight:700; } .med { color:#facc15; font-weight:700; } .ok { color:#4ade80; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>GNAP (RFC 9635) 授权请求与密钥证明安全离线调试器</h1>
+  <p class="sub">依据 IETF RFC 9635 离线审计 Grant Request JSON：校验 client.key.proof（httpsig / jwsd / jws / mtls）、access_token 绑定、interact.finish 回调安全与哈希方法。</p>
+  <div class="bar">
+    <button onclick="loadSample('insecure')">载入高危示例</button>
+    <button onclick="loadSample('secure')">载入合规示例</button>
+    <button onclick="runAudit()">执行 RFC 9635 审计</button>
+  </div>
+  <textarea id="input"></textarea>
+  <div id="out" class="out" style="margin-top:14px;"></div>
+</div>
+<script>
+const SAMPLES = {
+  insecure: {
+    access_token: { flags: ["bearer"], access: [{ type: "payments", actions: ["*"] }] },
+    client: { key: { proof: "none", jwk: { kty: "RSA", alg: "none", d: "PRIVATE_KEY_LEAK" } } },
+    interact: { start: ["redirect"], finish: { method: "redirect", uri: "http://client.example/cb", nonce: "123", hash_method: "sha-1" } }
+  },
+  secure: {
+    access_token: { access: [{ type: "payments", actions: ["read"], locations: ["https://api.bank.example/v1"] }] },
+    client: { key: { proof: "httpsig", jwk: { kty: "EC", crv: "P-256", alg: "ES256", x: "abc", y: "def" } } },
+    interact: { start: ["redirect"], finish: { method: "redirect", uri: "https://client.example/cb", nonce: "9f8e7d6c5b4a39281706f5e4d3c2b1a0", hash_method: "sha-256" } }
+  }
+};
+
+function escHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function auditGnap(req) {
+  const findings = [];
+  const add = (id, sev, msg) => findings.push({ id, sev, msg });
+  if (!req || typeof req !== "object") { add("GNAP-00", "CRITICAL", "Request payload must be a valid JSON object."); return { score: 0, count: 1, findings }; }
+
+  // GNAP-01: client.key.proof validation (RFC 9635 Section 7.3)
+  const key = req.client && req.client.key;
+  const validProofs = new Set(["httpsig", "mtls", "jwsd", "jws"]);
+  const proof = key ? (typeof key.proof === "string" ? key.proof : key.proof && key.proof.method) : null;
+  if (!key || !validProofs.has(proof)) {
+    add("GNAP-01", "CRITICAL", `Missing or unsupported client.key.proof ('${proof}'). Must use httpsig, jwsd, jws, or mtls.`);
+  } else if (proof !== "mtls" && !key.jwk && !key.cert) {
+    add("GNAP-01", "CRITICAL", `Proof method '${proof}' requires key material (client.key.jwk or client.key.cert).`);
+  }
+  // GNAP-02: Private key material leaked in JWK (incl. RSA CRT params dp/dq/qi)
+  if (key && key.jwk && ["d", "p", "q", "dp", "dq", "qi", "k"].some(k => k in key.jwk)) {
+    add("GNAP-02", "CRITICAL", "Private/symmetric JWK parameters (d/p/q/dp/dq/qi/k) leaked inside client.key.jwk.");
+  }
+  // GNAP-03: Weak/none JWK algorithm (case-insensitive)
+  if (key && key.jwk) {
+    const algUpper = String(key.jwk.alg || "").toUpperCase();
+    if (!algUpper || algUpper === "NONE" || algUpper.startsWith("HS")) {
+      add("GNAP-03", "HIGH", "JWK algorithm is missing, 'none', or symmetric HS* instead of asymmetric signing.");
+    }
+  }
+  // GNAP-04: Bearer token downgrade flag
+  const atList = Array.isArray(req.access_token) ? req.access_token : (req.access_token ? [req.access_token] : []);
+  if (atList.some(t => t && Array.isArray(t.flags) && t.flags.includes("bearer"))) {
+    add("GNAP-04", "HIGH", "access_token requests 'bearer' flag, disabling key-bound proof-of-possession.");
+  }
+  // GNAP-05: Wildcard access actions
+  if (atList.some(t => t && Array.isArray(t.access) && t.access.some(a => a && Array.isArray(a.actions) && a.actions.includes("*")))) {
+    add("GNAP-05", "MEDIUM", "Wildcard '*' action requested in access_token.access; apply least privilege.");
+  }
+  // GNAP-06: Plaintext HTTP interact.finish.uri
+  const fin = req.interact && req.interact.finish;
+  if (fin && typeof fin.uri === "string" && fin.uri.startsWith("http://")) {
+    add("GNAP-06", "CRITICAL", "interact.finish.uri uses plaintext HTTP instead of HTTPS.");
+  }
+  // GNAP-07: Short interact.finish.nonce (< 16 chars)
+  if (fin && (!fin.nonce || String(fin.nonce).length < 16)) {
+    add("GNAP-07", "HIGH", "interact.finish.nonce is missing or too short (< 16 chars), risking replay/mix-up.");
+  }
+  // GNAP-08: Weak hash_method
+  const validHashes = new Set(["sha-256", "sha-384", "sha-512", "sha3-512"]);
+  if (fin && fin.hash_method && !validHashes.has(String(fin.hash_method).toLowerCase())) {
+    add("GNAP-08", "HIGH", `Weak interact.finish.hash_method '${fin.hash_method}'; use sha-256 or stronger.`);
+  }
+  const penalty = { CRITICAL: 25, HIGH: 15, MEDIUM: 8 };
+  const score = Math.max(0, 100 - findings.reduce((s, f) => s + (penalty[f.sev] || 5), 0));
+  return { score, count: findings.length, findings };
+}
+
+function loadSample(name) {
+  if (typeof document !== "undefined") {
+    document.getElementById("input").value = JSON.stringify(SAMPLES[name], null, 2);
+    runAudit();
+  }
+}
+function runAudit() {
+  if (typeof document === "undefined") return;
+  const out = document.getElementById("out");
+  try {
+    const parsed = JSON.parse(document.getElementById("input").value);
+    const res = auditGnap(parsed);
+    if (res.count === 0) {
+      out.innerHTML = `<div class="ok">✔ RFC 9635 合规得分：${res.score}/100（0 项告警）</div>`;
+    } else {
+      out.innerHTML = `<div><strong>安全得分：${res.score}/100 ｜ 检出 ${res.count} 项问题</strong></div>` +
+        res.findings.map(f => `<div><span class="${f.sev==='CRITICAL'?'crit':f.sev==='HIGH'?'high':'med'}">[${escHtml(f.id)} ${escHtml(f.sev)}]</span> ${escHtml(f.msg)}</div>`).join("");
+    }
+  } catch (e) {
+    out.innerHTML = `<span class="crit">JSON 解析错误：${escHtml(e.message)}</span>`;
+  }
+}
+if (typeof document !== "undefined") loadSample("insecure");
+if (typeof module !== "undefined") module.exports = { SAMPLES, escHtml, auditGnap };
+</script>
+</body>
+</html>
