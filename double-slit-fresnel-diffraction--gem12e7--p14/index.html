@@ -5,54 +5,424 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <title>Young's Double-Slit Interference &amp; Far-Field Fraunhofer Diffraction</title>
 <style>
-  :root { --bg:#080c17; --panel:#11182c; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
-  aside { width:320px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
-  h1 { margin:0; font-size:1.08rem; color:var(--accent); }
-  p.sub { margin:0; font-size:0.81rem; color:var(--muted); line-height:1.45; }
-  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
-  input[type=range] { width:100%; }
-  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0b1222; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.58; }
-  main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:16px; }
-  canvas { background:#04070f; border:1px solid #1e293b; border-radius:10px; max-width:100%; }
+  :root {
+    --bg: #0a0d12;
+    --panel: #121721;
+    --panel-2: #0c1018;
+    --well: #06090e;
+    --fg: #edf2f7;
+    --muted: #98a4b7;
+    --rule: #242d3e;
+    --rule-strong: #344158;
+    --laser: #39ff5a;
+    --amber: #f5b942;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .bench {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 14px 20px 16px;
+    display: grid;
+    grid-template-columns: 356px minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+  .rail {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .kicker {
+    font-size: 0.67rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--laser);
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-size: 1.24rem;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: var(--fg);
+  }
+  .eq {
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--panel-2);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--laser);
+    border-radius: 0 6px 6px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.68rem;
+    line-height: 1.48;
+    color: #d6e0ee;
+    overflow-wrap: anywhere;
+  }
+  .preset-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+  .lam-btn {
+    background: var(--panel-2);
+    color: #d6e0ee;
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    padding: 6px 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .lam-btn:hover {
+    border-color: var(--laser);
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .ctrl {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #d9e2ef;
+  }
+  .ctrl-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: var(--laser);
+    font-variant-numeric: tabular-nums;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--laser);
+    margin: 1px 0 0;
+    cursor: pointer;
+  }
+  .rule {
+    height: 1px;
+    background: var(--rule);
+  }
+  .telemetry {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .t-card {
+    background: var(--panel-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+  .t-card.wide {
+    grid-column: 1 / -1;
+  }
+  .t-k {
+    font-size: 0.68rem;
+    letter-spacing: 0.02em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .t-v {
+    margin-top: 3px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--fg);
+    font-variant-numeric: tabular-nums;
+  }
+  .t-v.warn {
+    color: var(--amber);
+  }
+  .bench-note {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
+    font-size: 0.72rem;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .stage {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 15px 17px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .stage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 8px;
+  }
+  .stage-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #d7e1ef;
+  }
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .leg-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .swatch-solid {
+    width: 14px;
+    height: 2.5px;
+    background: var(--laser);
+    display: inline-block;
+  }
+  .swatch-dash {
+    width: 14px;
+    height: 0;
+    border-top: 2px dashed #94a3b8;
+    display: inline-block;
+  }
+  .sub-cap {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    gap: 8px;
+  }
+  .screen-frame {
+    background: var(--well);
+    border: 1px solid var(--rule-strong);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .screen-frame canvas {
+    width: 100%;
+    height: 96px;
+    display: block;
+    border: none;
+    border-radius: 0;
+  }
+  .ruler-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #0d121c;
+    border-top: 1px solid var(--rule);
+    padding: 5px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+  }
+  .plot-shell {
+    background: var(--well);
+    border: 1px solid var(--rule-strong);
+    border-radius: 8px;
+    padding: 10px 12px 8px 8px;
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    column-gap: 8px;
+    row-gap: 6px;
+  }
+  .y-axis {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: flex-end;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    padding: 2px 0;
+  }
+  .plot-shell canvas {
+    width: 100%;
+    height: 318px;
+    display: block;
+    background: var(--well);
+    border: none;
+    border-radius: 4px;
+  }
+  .x-axis {
+    grid-column: 2;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    border-top: 1px solid var(--rule);
+    padding-top: 5px;
+  }
+  @media (max-width: 900px) {
+    .bench {
+      grid-template-columns: 1fr;
+      padding: 12px 12px 20px;
+      gap: 14px;
+    }
+    .stage {
+      order: -1;
+      padding: 12px;
+    }
+    .stage-head {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+    .sub-cap {
+      flex-direction: column;
+      gap: 2px;
+    }
+    .screen-frame canvas {
+      height: 76px;
+    }
+    .plot-shell {
+      padding: 8px 8px 7px 6px;
+      grid-template-columns: 30px minmax(0, 1fr);
+      column-gap: 6px;
+    }
+    .plot-shell canvas {
+      height: 196px;
+    }
+    .ruler-bar, .y-axis, .x-axis {
+      font-size: 0.7rem;
+    }
+  }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Far-Field Fraunhofer Double-Slit Lab</h1>
-  <p class="sub">Exact far-field Fraunhofer optical intensity: I(θ) = I₀ · cos²(πd·sinθ / λ) · sinc²(πa·sinθ / λ), with missing-order detection when d/a is an integer ≥ 2.</p>
-  <label>Wavelength λ: <span id="lamVal">532</span> nm
-    <input id="lam" type="range" min="380" max="700" value="532" />
-  </label>
-  <label>Slit Separation d: <span id="dVal">120</span> μm
-    <input id="d" type="range" min="40" max="300" value="120" />
-  </label>
-  <label>Slit Width a: <span id="aVal">30</span> μm
-    <input id="a" type="range" min="10" max="100" value="30" />
-  </label>
-  <label>Screen Distance L: <span id="LVal">1.5</span> m
-    <input id="L" type="range" min="0.5" max="3.0" step="0.1" value="1.5" />
-  </label>
-  <div class="stats" id="stats">Computing...</div>
-</aside>
-<main>
-  <canvas id="screen" width="720" height="120"></canvas>
-  <canvas id="plot" width="720" height="360"></canvas>
-</main>
+<div class="bench">
+  <aside class="rail">
+    <div>
+      <div class="kicker">Optical Bench &middot; Far-Field Fraunhofer</div>
+      <h1>Double-Slit Diffraction Lab</h1>
+    </div>
+    <p class="eq">I(&theta;) = I₀&middot;cos&sup2;(&pi;d&middot;sin&theta;/&lambda;)&middot;sinc&sup2;(&pi;a&middot;sin&theta;/&lambda;)</p>
+    <div class="preset-row">
+      <button type="button" class="lam-btn" data-lam="405"><span class="dot" style="background:#8b5cf6"></span>405</button>
+      <button type="button" class="lam-btn" data-lam="488"><span class="dot" style="background:#22d3ee"></span>488</button>
+      <button type="button" class="lam-btn" data-lam="532"><span class="dot" style="background:#39ff5a"></span>532</button>
+      <button type="button" class="lam-btn" data-lam="633"><span class="dot" style="background:#ff4b2b"></span>633</button>
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="lam"><span>Wavelength &lambda;</span><span class="ctrl-val"><span id="lamVal">532</span> nm</span></label>
+      <input id="lam" type="range" min="380" max="700" value="532" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="d"><span>Slit Separation d</span><span class="ctrl-val"><span id="dVal">120</span> &mu;m</span></label>
+      <input id="d" type="range" min="40" max="300" value="120" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="a"><span>Slit Width a</span><span class="ctrl-val"><span id="aVal">30</span> &mu;m</span></label>
+      <input id="a" type="range" min="10" max="100" value="30" />
+    </div>
+    <div class="ctrl">
+      <label class="ctrl-head" for="L"><span>Screen Distance L</span><span class="ctrl-val"><span id="LVal">1.5</span> m</span></label>
+      <input id="L" type="range" min="0.5" max="3.0" step="0.1" value="1.5" />
+    </div>
+    <div class="rule"></div>
+    <div class="telemetry" id="stats"></div>
+    <div class="bench-note">
+      Amber markers locate suppressed missing interference orders whenever d/a is an integer &ge; 2 and an interference maximum coincides with a single-slit zero.
+    </div>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-head">
+      <span class="stage-title">Detector Screen &amp; Normalized Intensity Profile</span>
+      <div class="legend">
+        <span class="leg-item"><span class="swatch-solid"></span>Total I(&theta;)/I₀</span>
+        <span class="leg-item"><span class="swatch-dash"></span>Envelope sinc&sup2;(&beta;)</span>
+      </div>
+    </div>
+    <div class="sub-cap">
+      <span>Simulated Optical Screen (&minus;4.0 cm to +4.0 cm)</span>
+      <span id="screenTag">532 nm &middot; d/a = 4.00</span>
+    </div>
+    <div class="screen-frame">
+      <canvas id="screen" width="820" height="96"></canvas>
+      <div class="ruler-bar">
+        <span>&minus;4 cm</span>
+        <span>&minus;2 cm</span>
+        <span>0</span>
+        <span>+2 cm</span>
+        <span>+4 cm</span>
+      </div>
+    </div>
+    <div class="sub-cap">
+      <span>Far-Field Irradiance Oscilloscope (I / I₀)</span>
+      <span>Fresnel F = a&sup2;/(&lambda;L) &ll; 1</span>
+    </div>
+    <div class="plot-shell">
+      <div class="y-axis">
+        <span>1.0</span>
+        <span>0.5</span>
+        <span>0.0</span>
+      </div>
+      <canvas id="plot" width="820" height="320"></canvas>
+      <div class="x-axis">
+        <span>&minus;4 cm</span>
+        <span>&minus;2 cm</span>
+        <span>0</span>
+        <span>+2 cm</span>
+        <span>+4 cm</span>
+      </div>
+    </div>
+  </main>
+</div>
+
 <script>
 const sc = document.getElementById('screen'), sctx = sc.getContext('2d');
 const pl = document.getElementById('plot'), pctx = pl.getContext('2d');
 
 function wavelengthToRGB(nm) {
-  let r=0, g=0, b=0;
-  if (nm < 440) { r = -(nm-440)/(440-380); b = 1; }
-  else if (nm < 490) { g = (nm-440)/(490-440); b = 1; }
-  else if (nm < 510) { g = 1; b = -(nm-510)/(510-490); }
-  else if (nm < 580) { r = (nm-510)/(580-510); g = 1; }
-  else if (nm < 645) { r = 1; g = -(nm-645)/(645-580); }
+  let r = 0, g = 0, b = 0;
+  if (nm < 440) { r = -(nm - 440) / (440 - 380); b = 1; }
+  else if (nm < 490) { g = (nm - 440) / (490 - 440); b = 1; }
+  else if (nm < 510) { g = 1; b = -(nm - 510) / (510 - 490); }
+  else if (nm < 580) { r = (nm - 510) / (580 - 510); g = 1; }
+  else if (nm < 645) { r = 1; g = -(nm - 645) / (645 - 580); }
   else { r = 1; }
-  return [Math.round(r*255), Math.round(g*255), Math.round(b*255)];
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
 }
 
 function sinc(x) { return Math.abs(x) < 1e-9 ? 1.0 : Math.sin(x) / x; }
@@ -83,34 +453,67 @@ function render() {
 
   const lam = lamNm * 1e-9, d = dUm * 1e-6, a = aUm * 1e-6;
   const [R, G, B] = wavelengthToRGB(lamNm);
-  const yMax = 0.04; // +/- 4 cm screen window
+  const laserCss = `rgb(${R},${G},${B})`;
+  document.documentElement.style.setProperty('--laser', laserCss);
 
-  sctx.clearRect(0, 0, sc.width, sc.height);
-  pctx.clearRect(0, 0, pl.width, pl.height);
-  pctx.strokeStyle = 'rgba(148,163,184,0.22)';
-  pctx.beginPath(); pctx.moveTo(0, pl.height - 26); pctx.lineTo(pl.width, pl.height - 26); pctx.stroke();
+  const yMax = 0.04;
+  const padT = 10, padB = 10;
+  const plotW = pl.width;
+  const plotH = pl.height - padT - padB;
 
-  const envPts = [], totPts = [];
+  sctx.fillStyle = '#04060a';
+  sctx.fillRect(0, 0, sc.width, sc.height);
+  pctx.fillStyle = '#06090e';
+  pctx.fillRect(0, 0, pl.width, pl.height);
+
+  // Screen strip
   for (let px = 0; px < sc.width; px++) {
     const y = ((px / (sc.width - 1)) * 2 - 1) * yMax;
-    const { total, env } = intensity(y, L, d, a, lam);
-    const bright = Math.pow(total, 0.55); // gamma lift for optical visibility
-    sctx.fillStyle = `rgb(${Math.round(R*bright)},${Math.round(G*bright)},${Math.round(B*bright)})`;
+    const { total } = intensity(y, L, d, a, lam);
+    const bright = Math.pow(total, 0.55);
+    sctx.fillStyle = `rgb(${Math.round(R * bright)},${Math.round(G * bright)},${Math.round(B * bright)})`;
     sctx.fillRect(px, 0, 1, sc.height);
-    envPts.push([px, pl.height - 26 - env * (pl.height - 52)]);
-    totPts.push([px, pl.height - 26 - total * (pl.height - 52)]);
   }
 
-  pctx.strokeStyle = 'rgba(148,163,184,0.65)';
-  pctx.setLineDash([5, 4]);
-  pctx.lineWidth = 1.6;
+  // Oscilloscope gridlines
+  pctx.strokeStyle = 'rgba(148,163,184,0.18)';
+  pctx.lineWidth = 1.1;
+  for (const val of [0, 0.5, 1.0]) {
+    const py = padT + (1 - val) * plotH;
+    pctx.beginPath(); pctx.moveTo(0, py); pctx.lineTo(plotW, py); pctx.stroke();
+  }
+  for (const cm of [-4, -2, 0, 2, 4]) {
+    const px = ((cm / 4) * 0.5 + 0.5) * plotW;
+    pctx.beginPath(); pctx.moveTo(px, padT); pctx.lineTo(px, padT + plotH); pctx.stroke();
+  }
+
+  // Curves
+  const envPts = [], totPts = [];
+  for (let i = 0; i <= plotW; i++) {
+    const y = ((i / plotW) * 2 - 1) * yMax;
+    const { total, env } = intensity(y, L, d, a, lam);
+    envPts.push([i, padT + (1 - env) * plotH]);
+    totPts.push([i, padT + (1 - total) * plotH]);
+  }
+
+  pctx.beginPath();
+  pctx.moveTo(0, padT + plotH);
+  totPts.forEach(([x, y]) => pctx.lineTo(x, y));
+  pctx.lineTo(plotW, padT + plotH);
+  pctx.closePath();
+  pctx.fillStyle = `rgba(${R},${G},${B},0.16)`;
+  pctx.fill();
+
+  pctx.strokeStyle = 'rgba(170, 184, 206, 0.8)';
+  pctx.setLineDash([6, 4]);
+  pctx.lineWidth = 1.8;
   pctx.beginPath();
   envPts.forEach(([x, y], i) => i === 0 ? pctx.moveTo(x, y) : pctx.lineTo(x, y));
   pctx.stroke();
   pctx.setLineDash([]);
 
-  pctx.strokeStyle = `rgb(${R},${G},${B})`;
-  pctx.lineWidth = 2.1;
+  pctx.strokeStyle = laserCss;
+  pctx.lineWidth = 2.4;
   pctx.beginPath();
   totPts.forEach(([x, y], i) => i === 0 ? pctx.moveTo(x, y) : pctx.lineTo(x, y));
   pctx.stroke();
@@ -118,24 +521,45 @@ function render() {
   const fringeMm = (lam * L / d) * 1000;
   const centralWidthMm = (2 * lam * L / a) * 1000;
   const ratio = dUm / aUm;
-  let missing;
+  const fresnel = (a * a) / (lam * L);
+  let missing, isMissing = false;
   if (Math.abs(ratio - 1) < 0.05) {
-    missing = 'Degenerate single-slit limit (d = a)';
+    missing = 'Single-slit limit (d = a)';
   } else if (Math.abs(ratio - Math.round(ratio)) < 0.05) {
     const m = Math.round(ratio);
     missing = `m = ±${m}, ±${2 * m}, ...`;
+    isMissing = true;
+    for (const sign of [-1, 1]) {
+      const yMiss = sign * m * lam * L / d;
+      if (Math.abs(yMiss) <= yMax) {
+        const mx = ((yMiss / yMax) * 0.5 + 0.5) * plotW;
+        const my = padT + plotH;
+        pctx.beginPath();
+        pctx.arc(mx, my - 3, 6, 0, Math.PI * 2);
+        pctx.fillStyle = '#f5b942';
+        pctx.fill();
+      }
+    }
   } else {
     missing = 'None (d/a non-integer)';
   }
+
+  document.getElementById('screenTag').textContent = `${lamNm} nm · d/a = ${ratio.toFixed(2)}`;
   document.getElementById('stats').innerHTML =
-    `Regime: <b>Far-Field Fraunhofer (F = a²/λL ≪ 1)</b><br>` +
-    `Fringe spacing Δy = λL/d: <b>${fringeMm.toFixed(2)} mm</b><br>` +
-    `Central envelope width 2λL/a: <b>${centralWidthMm.toFixed(2)} mm</b><br>` +
-    `Ratio d/a: <b>${ratio.toFixed(2)}</b><br>` +
-    `Missing interference orders: <b>${missing}</b>`;
+    `<div class="t-card"><div class="t-k">Fringe Spacing &Delta;y</div><div class="t-v">${fringeMm.toFixed(2)} mm</div></div>` +
+    `<div class="t-card"><div class="t-k">Central Envelope 2&lambda;L/a</div><div class="t-v">${centralWidthMm.toFixed(2)} mm</div></div>` +
+    `<div class="t-card"><div class="t-k">Slit Ratio d / a</div><div class="t-v">${ratio.toFixed(2)}</div></div>` +
+    `<div class="t-card"><div class="t-k">Fresnel Number F</div><div class="t-v">${fresnel.toExponential(2)}</div></div>` +
+    `<div class="t-card wide"><div class="t-k">Missing Interference Orders</div><div class="t-v ${isMissing ? 'warn' : ''}">${missing}</div></div>`;
 }
 
-['lam','d','a','L'].forEach(id => document.getElementById(id).addEventListener('input', render));
+document.querySelectorAll('.lam-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('lam').value = btn.dataset.lam;
+    render();
+  });
+});
+['lam', 'd', 'a', 'L'].forEach(id => document.getElementById(id).addEventListener('input', render));
 render();
 </script>
 </body>

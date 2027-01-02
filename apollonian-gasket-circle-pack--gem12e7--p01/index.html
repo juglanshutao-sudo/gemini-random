@@ -5,63 +5,323 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <title>Apollonian Gasket &amp; Descartes Circle Theorem Studio</title>
 <style>
-  :root { --bg:#0b1020; --panel:#131b31; --fg:#e2e8f0; --muted:#94a3b8; --accent:#38bdf8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); display:flex; min-height:100vh; }
-  aside { width:310px; padding:18px; background:var(--panel); border-right:1px solid #1e293b; display:flex; flex-direction:column; gap:12px; }
-  h1 { font-size:1.08rem; margin:0; color:var(--accent); }
-  p.sub { margin:0; font-size:0.82rem; color:var(--muted); line-height:1.45; }
-  label { display:flex; flex-direction:column; gap:4px; font-size:0.82rem; color:#cbd5e1; }
-  select, input[type=range] { width:100%; background:#0f172a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:5px; }
-  .stats { font-family:ui-monospace,monospace; font-size:0.78rem; background:#0f172a; padding:10px; border-radius:8px; border:1px solid #1e293b; line-height:1.55; }
-  main { flex:1; display:flex; align-items:center; justify-content:center; padding:16px; }
-  canvas { background:#060913; border:1px solid #1e293b; border-radius:12px; max-width:100%; max-height:92vh; }
+  :root {
+    --bg: #f6f2e9;
+    --surface: #fcfaf4;
+    --surface-2: #efe9dc;
+    --ink: #1a222d;
+    --muted: #5b6573;
+    --prussian: #163a59;
+    --copper: #b85a34;
+    --rule: #d8cfc0;
+    --rule-strong: #bfb39e;
+    --plate-bg: #faf7f0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .frame {
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 14px 22px 16px;
+    display: grid;
+    grid-template-columns: 340px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .sidebar {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 2px 10px rgba(22, 58, 89, 0.05);
+  }
+  .kicker {
+    font-size: 0.68rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--copper);
+    font-weight: 700;
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.38rem;
+    line-height: 1.18;
+    font-weight: 700;
+    color: var(--prussian);
+    letter-spacing: -0.01em;
+  }
+  .theorem {
+    margin: 0;
+    padding: 9px 11px;
+    background: var(--surface-2);
+    border-left: 3px solid var(--prussian);
+    border-radius: 0 6px 6px 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    line-height: 1.48;
+    color: var(--ink);
+  }
+  .divider {
+    height: 1px;
+    background: var(--rule);
+    margin: 0;
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ctrl-label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+  }
+  .ctrl-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.76rem;
+    color: var(--copper);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  select {
+    width: 100%;
+    appearance: none;
+    background: #ffffff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23163a59' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 10px center;
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    padding: 7px 28px 7px 10px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  select:focus, input:focus {
+    outline: 2px solid var(--prussian);
+    outline-offset: 1px;
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--copper);
+    margin: 2px 0 0;
+    cursor: pointer;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .toggle-row input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--prussian);
+    margin: 0;
+    cursor: pointer;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+  .stat-cell {
+    background: var(--surface-2);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 7px 9px;
+  }
+  .stat-cell.wide {
+    grid-column: 1 / -1;
+  }
+  .stat-k {
+    font-size: 0.64rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .stat-v {
+    margin-top: 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--prussian);
+    font-variant-numeric: tabular-nums;
+  }
+  .stage {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 14px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(22, 58, 89, 0.05);
+  }
+  .plate-head {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 7px;
+    gap: 12px;
+  }
+  .plate-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .plate-meta {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .canvas-wrap {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+  canvas {
+    width: min(100%, 620px);
+    height: auto;
+    aspect-ratio: 1 / 1;
+    display: block;
+    background: var(--plate-bg);
+    border: 1px solid var(--rule-strong);
+    border-radius: 8px;
+  }
+  .plate-foot {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.72rem;
+    color: var(--muted);
+    border-top: 1px solid var(--rule);
+    padding-top: 7px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 900px) {
+    .frame {
+      grid-template-columns: 1fr;
+      padding: 12px 12px 20px;
+      gap: 14px;
+    }
+    .stage {
+      order: -1;
+      padding: 12px;
+    }
+    .sidebar {
+      padding: 14px;
+    }
+    .plate-head {
+      flex-direction: column;
+      gap: 2px;
+    }
+    canvas {
+      width: 100%;
+    }
+  }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Apollonian Gasket Studio</h1>
-  <p class="sub">Exact Complex Descartes Circle Theorem: k₄ = k₁ + k₂ + k₃ ± 2√(k₁k₂ + k₂k₃ + k₃k₁) and k₄z₄ = ∑kᵢzᵢ ± 2√(∑kᵢkⱼzᵢzⱼ).</p>
-  <label>Seed Quadruplet (Curvatures)
-    <select id="preset">
-      <option value="sym">Symmetric (-1, 2, 2, 3)</option>
-      <option value="belt">Compact (-2, 3, 6, 7)</option>
-      <option value="asym">Asymmetric (-1, 2, 3, 6)</option>
-      <option value="quint">Steiner Chain (-3, 5, 8, 8)</option>
-    </select>
-  </label>
-  <label>Max Curvature Cutoff: <span id="kVal">60</span>
-    <input id="maxK" type="range" min="15" max="160" value="60" />
-  </label>
-  <label>Color Palette
-    <select id="pal">
-      <option value="ocean">Ocean Spectral</option>
-      <option value="amber">Solar Gold</option>
-      <option value="neon">Cyber Magenta</option>
-    </select>
-  </label>
-  <label><input id="labels" type="checkbox" checked /> Show integer bend labels</label>
-  <div class="stats" id="stats">Computing...</div>
-</aside>
-<main><canvas id="cv" width="680" height="680"></canvas></main>
+<div class="frame">
+  <aside class="sidebar">
+    <div>
+      <div class="kicker">Plate I &middot; Complex Circle Packing</div>
+      <h1>Apollonian Gasket Studio</h1>
+    </div>
+    <p class="theorem">k₄ = k₁ + k₂ + k₃ &plusmn; 2&radic;(k₁k₂ + k₂k₃ + k₃k₁)<br>k₄z₄ = &Sigma;kᵢzᵢ &plusmn; 2&radic;(&Sigma;kᵢkⱼzᵢzⱼ)</p>
+    <div class="divider"></div>
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="preset"><span>Seed Quadruplet (Curvatures)</span></label>
+      <select id="preset">
+        <option value="sym">Symmetric (&minus;1, 2, 2, 3)</option>
+        <option value="belt">Compact (&minus;2, 3, 6, 7)</option>
+        <option value="asym">Asymmetric (&minus;1, 2, 3, 6)</option>
+        <option value="quint">Steiner Chain (&minus;3, 5, 8, 8)</option>
+      </select>
+    </div>
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="maxK">
+        <span>Max Curvature Cutoff (k<sub>max</sub>)</span>
+        <span class="ctrl-val" id="kVal">60</span>
+      </label>
+      <input id="maxK" type="range" min="15" max="160" value="60" />
+    </div>
+    <div class="ctrl-group">
+      <label class="ctrl-label" for="pal"><span>Plate Ink Palette</span></label>
+      <select id="pal">
+        <option value="ocean">Prussian &amp; Copper Plate</option>
+        <option value="amber">Ochre &amp; Burnt Sienna</option>
+        <option value="neon">Indigo &amp; Carmine Ink</option>
+      </select>
+    </div>
+    <label class="toggle-row" for="labels">
+      <input id="labels" type="checkbox" checked />
+      <span>Engrave integer bend labels (k)</span>
+    </label>
+    <div class="divider"></div>
+    <div class="stats-grid" id="stats"></div>
+  </aside>
+
+  <main class="stage">
+    <div class="plate-head">
+      <div class="plate-title" id="plateTitle">Symmetric Gasket &mdash; Seed (&minus;1, 2, 2, 3)</div>
+      <div class="plate-meta" id="plateMeta">Exact Complex Descartes Solver</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="cv" width="640" height="640"></canvas>
+    </div>
+    <div class="plate-foot">
+      <span>Outer bounding circle k₀ &lt; 0 encloses mutually tangent inner circles kᵢ = 1/rᵢ</span>
+      <span>Hausdorff dimension d<sub>H</sub> &approx; 1.3057</span>
+    </div>
+  </main>
+</div>
+
 <script>
-const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const cAdd = (a,b) => [a[0]+b[0], a[1]+b[1]];
-const cSub = (a,b) => [a[0]-b[0], a[1]-b[1]];
-const cMul = (a,b) => [a[0]*b[0]-a[1]*b[1], a[0]*b[1]+a[1]*b[0]];
-const cScale = (a,s) => [a[0]*s, a[1]*s];
-const cSqrt = ([x,y]) => {
-  const r = Math.hypot(x,y), ang = Math.atan2(y,x)/2;
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const cAdd = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const cMul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+const cScale = (a, s) => [a[0] * s, a[1] * s];
+const cSqrt = ([x, y]) => {
+  const r = Math.hypot(x, y), ang = Math.atan2(y, x) / 2;
   const sr = Math.sqrt(r);
-  return [sr*Math.cos(ang), sr*Math.sin(ang)];
+  return [sr * Math.cos(ang), sr * Math.sin(ang)];
 };
 
 function makeCircle(k, x, y) { return { k, z: [x, y], r: Math.abs(1 / k) }; }
 
 function descartesNext(c1, c2, c3) {
-  const k1=c1.k, k2=c2.k, k3=c3.k;
+  const k1 = c1.k, k2 = c2.k, k3 = c3.k;
   const sumK = k1 + k2 + k3;
-  const rootK = 2 * Math.sqrt(Math.max(0, k1*k2 + k2*k3 + k3*k1));
+  const rootK = 2 * Math.sqrt(Math.max(0, k1 * k2 + k2 * k3 + k3 * k1));
   const kz1 = cScale(c1.z, k1), kz2 = cScale(c2.z, k2), kz3 = cScale(c3.z, k3);
   const sumKZ = cAdd(cAdd(kz1, kz2), kz3);
   const prod = cAdd(cAdd(cMul(kz1, kz2), cMul(kz2, kz3)), cMul(kz3, kz1));
@@ -85,7 +345,6 @@ function descartesNext(c1, c2, c3) {
 }
 
 function seedQuad(preset) {
-  // Construct 3 mutually tangent circles (outer k0 < 0, two inner k1, k2 > 0) then select exact target k3
   let k0, k1, k2, k3Target;
   if (preset === 'belt') { k0 = -2; k1 = 3; k2 = 6; k3Target = 7; }
   else if (preset === 'asym') { k0 = -1; k1 = 2; k2 = 3; k3Target = 6; }
@@ -94,20 +353,19 @@ function seedQuad(preset) {
   const R = -1 / k0, r1 = 1 / k1, r2 = 1 / k2;
   const c0 = makeCircle(k0, 0, 0);
   const c1 = makeCircle(k1, -(R - r1), 0);
-  // Solve (x2 + d01)^2 + y2^2 = d12^2 and x2^2 + y2^2 = d02^2
   const d01 = R - r1, d02 = R - r2, d12 = r1 + r2;
-  const x2e = (d12*d12 - d02*d02 - d01*d01) / (2 * d01);
-  const y2e = Math.sqrt(Math.max(0, d02*d02 - x2e*x2e));
+  const x2e = (d12 * d12 - d02 * d02 - d01 * d01) / (2 * d01);
+  const y2e = Math.sqrt(Math.max(0, d02 * d02 - x2e * x2e));
   const c2 = makeCircle(k2, x2e, y2e);
   const cands = descartesNext(c0, c1, c2);
-  const c3 = cands.sort((a,b) => Math.abs(a.k - k3Target) - Math.abs(b.k - k3Target))[0];
+  const c3 = cands.sort((a, b) => Math.abs(a.k - k3Target) - Math.abs(b.k - k3Target))[0];
   return [c0, c1, c2, c3];
 }
 
 function buildGasket(preset, maxK) {
   const quad = seedQuad(preset);
   const circles = [...quad];
-  const seen = new Set(circles.map(c => `${Math.round(c.k*100)}:${Math.round(c.z[0]*1000)}:${Math.round(c.z[1]*1000)}`));
+  const seen = new Set(circles.map(c => `${Math.round(c.k * 100)}:${Math.round(c.z[0] * 1000)}:${Math.round(c.z[1] * 1000)}`));
   const queue = [
     [quad[0], quad[1], quad[2]],
     [quad[0], quad[1], quad[3]],
@@ -118,7 +376,7 @@ function buildGasket(preset, maxK) {
     const [a, b, c] = queue.shift();
     for (const n of descartesNext(a, b, c)) {
       if (n.k > maxK) continue;
-      const key = `${Math.round(n.k*100)}:${Math.round(n.z[0]*1000)}:${Math.round(n.z[1]*1000)}`;
+      const key = `${Math.round(n.k * 100)}:${Math.round(n.z[0] * 1000)}:${Math.round(n.z[1] * 1000)}`;
       if (seen.has(key)) continue;
       seen.add(key);
       circles.push(n);
@@ -128,12 +386,42 @@ function buildGasket(preset, maxK) {
   return circles;
 }
 
-function colorFor(k, maxK, pal) {
+function plateColors(k, maxK, pal) {
   const t = Math.min(1, Math.log1p(Math.abs(k)) / Math.log1p(maxK));
-  if (pal === 'amber') return `hsl(${32 + t*42}, 90%, ${62 - t*22}%)`;
-  if (pal === 'neon') return `hsl(${290 - t*110}, 88%, ${64 - t*18}%)`;
-  return `hsl(${195 + t*65}, 85%, ${64 - t*22}%)`;
+  if (pal === 'amber') {
+    const h = 24 + t * 22;
+    return {
+      stroke: `hsl(${h}, 64%, ${36 + t * 14}%)`,
+      fill: `hsla(${h}, 72%, 52%, ${0.14 + (1 - t) * 0.08})`,
+      ink: '#4a2511'
+    };
+  }
+  if (pal === 'neon') {
+    const h = 242 + t * 92;
+    return {
+      stroke: `hsl(${h}, 54%, ${34 + t * 12}%)`,
+      fill: `hsla(${h}, 60%, 54%, ${0.13 + (1 - t) * 0.07})`,
+      ink: '#241b42'
+    };
+  }
+  // Default: Prussian & Copper Plate
+  const isCopper = t > 0.48;
+  const h = isCopper ? (18 + (t - 0.48) * 18) : (206 - t * 14);
+  const s = isCopper ? 58 : 62;
+  const l = isCopper ? (42 + (t - 0.48) * 10) : (26 + t * 16);
+  return {
+    stroke: `hsl(${h}, ${s}%, ${l}%)`,
+    fill: `hsla(${h}, ${s}%, ${l + 18}%, ${0.13 + (1 - t) * 0.07})`,
+    ink: isCopper ? '#6c2f17' : '#122c44'
+  };
 }
+
+const PRESET_NAMES = {
+  sym: 'Symmetric Gasket',
+  belt: 'Compact Belt Gasket',
+  asym: 'Asymmetric Gasket',
+  quint: 'Steiner Chain Gasket'
+};
 
 function render() {
   const preset = document.getElementById('preset').value;
@@ -144,50 +432,63 @@ function render() {
 
   const circles = buildGasket(preset, maxK);
   const R = circles[0].r;
-  const scale = (cv.width * 0.45) / R;
+  const scale = (cv.width * 0.445) / R;
   const cx = cv.width / 2, cy = cv.height / 2;
 
-  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#faf7f0';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+
+  // Fine archival crosshair reticle
+  ctx.strokeStyle = 'rgba(22, 58, 89, 0.09)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, 18); ctx.lineTo(cx, cv.height - 18);
+  ctx.moveTo(18, cy); ctx.lineTo(cv.width - 18, cy);
+  ctx.stroke();
+
   for (const c of circles) {
     const px = cx + c.z[0] * scale, py = cy - c.z[1] * scale, pr = c.r * scale;
     ctx.beginPath();
     ctx.arc(px, py, pr, 0, Math.PI * 2);
     if (c.k < 0) {
-      ctx.fillStyle = '#0c1326';
+      ctx.fillStyle = '#f3ede0';
       ctx.fill();
-      ctx.strokeStyle = '#64748b';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#163a59';
+      ctx.lineWidth = 2.4;
       ctx.stroke();
     } else {
-      ctx.fillStyle = colorFor(c.k, maxK, pal);
-      ctx.globalAlpha = 0.22;
+      const col = plateColors(c.k, maxK, pal);
+      ctx.fillStyle = col.fill;
       ctx.fill();
-      ctx.globalAlpha = 1.0;
-      ctx.strokeStyle = colorFor(c.k, maxK, pal);
-      ctx.lineWidth = Math.max(0.8, Math.min(2.2, pr / 18));
+      ctx.strokeStyle = col.stroke;
+      ctx.lineWidth = Math.max(0.85, Math.min(2.1, pr / 19));
       ctx.stroke();
-      if (showLabels && pr >= 14) {
-        ctx.fillStyle = '#f8fafc';
-        ctx.font = `600 ${Math.min(18, Math.max(9, Math.floor(pr * 0.48)))}px ui-monospace,monospace`;
+      if (showLabels && pr >= 13) {
+        ctx.fillStyle = col.ink;
+        ctx.font = `700 ${Math.min(18, Math.max(9, Math.floor(pr * 0.46)))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(Math.round(c.k), px, py);
+        ctx.fillText(Math.round(c.k), px, py + 0.5);
       }
     }
   }
+
   const areaSum = circles.slice(1).reduce((s, c) => s + Math.PI * c.r * c.r, 0);
   const fillPct = (areaSum / (Math.PI * R * R)) * 100;
   const maxObsK = Math.max(...circles.map(c => c.k));
   const seedBends = circles.slice(0, 4).map(c => Math.round(c.k)).join(', ');
+
+  document.getElementById('plateTitle').textContent = `${PRESET_NAMES[preset]} — Seed (${seedBends})`;
+  document.getElementById('plateMeta').textContent = `N = ${circles.length} circles · cutoff k ≤ ${maxK}`;
   document.getElementById('stats').innerHTML =
-    `Seed bends: <b>(${seedBends})</b><br>` +
-    `Circles packed: <b>${circles.length}</b><br>` +
-    `Max bend k_max: <b>${maxObsK.toFixed(1)}</b><br>` +
-    `Area coverage: <b>${fillPct.toFixed(2)}%</b><br>` +
-    `Hausdorff dim ≈ <b>1.3057</b>`;
+    `<div class="stat-cell wide"><div class="stat-k">Seed Quadruplet</div><div class="stat-v">(${seedBends})</div></div>` +
+    `<div class="stat-cell"><div class="stat-k">Circles Packed</div><div class="stat-v">${circles.length}</div></div>` +
+    `<div class="stat-cell"><div class="stat-k">Max Bend k<sub>max</sub></div><div class="stat-v">${maxObsK.toFixed(1)}</div></div>` +
+    `<div class="stat-cell"><div class="stat-k">Area Coverage</div><div class="stat-v">${fillPct.toFixed(2)}%</div></div>` +
+    `<div class="stat-cell"><div class="stat-k">Hausdorff Dim</div><div class="stat-v">&approx; 1.3057</div></div>`;
 }
 
-['preset','maxK','pal','labels'].forEach(id => document.getElementById(id).addEventListener('input', render));
+['preset', 'maxK', 'pal', 'labels'].forEach(id => document.getElementById(id).addEventListener('input', render));
 render();
 </script>
 </body>

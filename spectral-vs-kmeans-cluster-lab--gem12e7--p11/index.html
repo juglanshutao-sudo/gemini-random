@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exploratory Lab: Non-Convex vs Density-Heterogeneous Clustering (K-Means++ vs Spectral vs DBSCAN) — Online Reader &amp; Artifact Viewer</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+    .crumb:hover { color: var(--accent); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .badge--accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero-summary {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+    }
+    .cli-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .cli-cmd {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1 1 240px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn--primary:hover { filter: brightness(0.94); color: #ffffff; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .panel.is-active { display: block; }
+    .md-body h1, .md-body h2, .md-body h3 {
+      margin: 1.2em 0 0.5em;
+      line-height: 1.3;
+    }
+    .md-body h1:first-child, .md-body h2:first-child { margin-top: 0; }
+    .md-body p { margin: 0.6em 0; }
+    .md-body ul, .md-body ol { padding-left: 22px; margin: 0.6em 0; }
+    .md-body code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md-body pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-body pre code { background: transparent; padding: 0; color: inherit; }
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-body th, .md-body td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-body th { background: var(--surface-alt); font-weight: 600; }
+    .figure-card {
+      margin: 0 0 18px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .json-pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      max-height: 540px;
+    }
+    .source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 220px;
+      max-width: 360px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    .source-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+    }
+    .code-viewer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 0;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      max-height: 620px;
+    }
+    .code-line {
+      display: flex;
+      padding: 0 14px;
+      white-space: pre;
+    }
+    .code-line.is-match { background: rgba(250, 204, 21, 0.18); }
+    .line-no {
+      user-select: none;
+      width: 44px;
+      flex: 0 0 44px;
+      color: #64748b;
+      text-align: right;
+      padding-right: 12px;
+    }
+    .refs-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .refs-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .refs-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .refs-list a { color: var(--accent); text-decoration: none; }
+    .refs-list a:hover { text-decoration: underline; }
+    .notice {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .page-shell { padding: 14px 12px 36px; }
+      .hero, .panel { padding: 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <nav class="topbar" aria-label="Breadcrumb">
+      <a class="crumb" href="../index.html">&larr; Back to Gemini Random Gallery</a>
+      <div class="meta-badges">
+        <span class="badge badge--accent">Category E · 探索研发与对照实验</span>
+        <span class="badge">P11</span>
+        <span class="badge">CLI / Read-Only Online Viewer</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <h1>Exploratory Lab: Non-Convex vs Density-Heterogeneous Clustering (K-Means++ vs Spectral vs DBSCAN)</h1>
+      <p class="hero-summary">12-seed reproducible clustering benchmark comparing K-Means++, Normalized k-NN Spectral Clustering, fixed-ε DBSCAN, and label-free k-distance Auto-ε DBSCAN across Concentric Rings, Two Moons, and 5× density-heterogeneous Gaussian blobs.</p>
+      <div class="cli-bar">
+        <code class="cli-cmd" id="cliCommand">python3 cluster_lab.py --self-test</code>
+        <button type="button" class="btn btn--primary" id="copyCliBtn">Copy Self-Test CLI</button>
+        <a class="btn" href="./cluster_lab.py" download>Download cluster_lab.py</a>
+      </div>
+      <p class="notice">Honest static reader: displays the verbatim repository files (README, Python source, and real experiment/audit artifacts) without simulated results.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Project Artifacts">
+      <button type="button" class="tab-btn" role="tab" id="tab-readme" aria-selected="true" aria-controls="panel-readme">Overview &amp; README</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">Benchmark Plot &amp; results.json</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source">Source Code (cluster_lab.py)</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit">Verification &amp; Skill Evidence</button>
+    </div>
+
+    <section id="panel-readme" class="panel is-active" role="tabpanel" aria-labelledby="tab-readme">
+      <div id="readmeMount" class="md-body">Loading README.md&hellip;</div>
+      <div class="refs-section">
+        <h3>References</h3>
+        <ul class="refs-list"><li><a href="https://proceedings.neurips.cc/paper/2001/hash/801272ee79cfde7fa5960571fee36b9b-Abstract.html" target="_blank" rel="noopener noreferrer">Ng, Jordan &amp; Weiss (2001) On Spectral Clustering: Analysis and an Algorithm — NeurIPS</a></li><li><a href="https://dl.acm.org/doi/10.5555/1283383.1283494" target="_blank" rel="noopener noreferrer">Arthur &amp; Vassilvitskii (2007) k-means++: The Advantages of Careful Seeding — SODA</a></li><li><a href="https://cdn.aaai.org/KDD/1996/KDD96-037.pdf" target="_blank" rel="noopener noreferrer">Ester et al. (1996) A Density-Based Algorithm for Discovering Clusters (DBSCAN) — KDD</a></li></ul>
+      </div>
+    </section>
+
+    <section id="panel-lab" class="panel" role="tabpanel" aria-labelledby="tab-lab">
+      <figure class="figure-card">
+        <img src="./benchmark_plot.png" alt="Reproducible benchmark plot">
+        <figcaption class="figure-caption">Generated directly from the reproducible experiment script (<code>benchmark_plot.png</code>).</figcaption>
+      </figure>
+      <h2 style="margin:0 0 10px;font-size:1.1rem;">Raw Experimental Data (<code>results.json</code>)</h2>
+      <pre id="resultsMount" class="json-pre">Loading results.json&hellip;</pre>
+    </section>
+
+    <section id="panel-source" class="panel" role="tabpanel" aria-labelledby="tab-source">
+      <div class="source-toolbar">
+        <input type="search" id="sourceSearch" class="search-input" placeholder="Filter lines in cluster_lab.py..." aria-label="Filter source code lines">
+        <span id="sourceMeta" class="source-meta">Loading cluster_lab.py&hellip;</span>
+      </div>
+      <div id="sourceViewer" class="code-viewer" aria-label="Python source code"></div>
+    </section>
+
+    <section id="panel-audit" class="panel" role="tabpanel" aria-labelledby="tab-audit">
+      <h2 style="margin-top:0;font-size:1.1rem;">Skill Usage &amp; Engineering Verification (<code>skill_usage.json</code>)</h2>
+      <pre id="auditMount" class="json-pre">Loading skill_usage.json&hellip;</pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="verbatimBundle">{"readme": "# P11 · Exploratory Lab: Non-Convex vs Density-Heterogeneous Clustering (K-Means++ vs Spectral vs DBSCAN)\n\n- **Project ID**: `spectral-vs-kmeans-cluster-lab--gem12e7--p11`\n- **Batch**: `20261230-gem-12e7` | **Category**: `E (探索研发与对照实验)` | **Status**: `已完成 (V3)`\n- **Entrypoint**: `cluster_lab.py` | **Independent Reviews**: `3`\n- **Exploratory Verdict**: **`部分成立`**\n\n## Overview\n12-seed reproducible clustering benchmark comparing K-Means++, Normalized k-NN Spectral Clustering, fixed-ε DBSCAN, and label-free k-distance Auto-ε DBSCAN across Concentric Rings, Two Moons, and 5× density-heterogeneous Gaussian blobs.\n\n## V0–V3 Iteration Log\n- **V0**: Zero-overlap check against 176 prior projects; registered on `lab/coordination`.\n- **V1**: Implemented `cluster_lab.py` and passed automated self-tests / baseline verification.\n- **V2**: Completed 3 independent read-only subagent review(s).\n- **V3**: Decoupled per-(seed, dataset, method) RNG streams, added DBSCAN noise-rate telemetry, and added label-free k-distance DBSCAN_AutoEps diagnostic arm without moving preregistered H1/H2 goalposts.\n\n## Exploratory Findings & Official Verdict\n- **Official Verdict**: **`部分成立`**\n- **Summary**: H1 部分成立：Spectral_kNN 在两个非凸数据集上均达到 ARI=1.000（高于 K-Means++ +0.8387），但固定 ε 的 DBSCAN 在 concentric_rings 上仅 0.8350（< 0.90 阈值未达标）；H2 部分成立：Spectral/K-Means++ 耗时比 17.68×（≥ 5× 达标），但异质高斯团上 K-Means++ − DBSCAN = +0.1518 ARI（< +0.20 阈值未达标）。3 名独立评审一致裁定「部分成立」。\n- **Artifacts**: `results.json`, `benchmark_plot.png` (visually inspected).\n\n## Authoritative References\n- [Ng, Jordan & Weiss (2001) On Spectral Clustering: Analysis and an Algorithm — NeurIPS](https://proceedings.neurips.cc/paper/2001/hash/801272ee79cfde7fa5960571fee36b9b-Abstract.html)\n- [Arthur & Vassilvitskii (2007) k-means++: The Advantages of Careful Seeding — SODA](https://dl.acm.org/doi/10.5555/1283383.1283494)\n- [Ester et al. (1996) A Density-Based Algorithm for Discovering Clusters (DBSCAN) — KDD](https://cdn.aaai.org/KDD/1996/KDD96-037.pdf)\n", "source": "#!/usr/bin/env python3\n\"\"\"Exploratory R&D Lab (P11): Non-Convex vs Density-Heterogeneous Clustering — K-Means++ vs Spectral (Normalized Laplacian) vs DBSCAN.\n\nPreregistered Hypotheses:\n- H1 (Non-Convex Geometry — Concentric Rings & Two-Moons): Across 12 seeds (N=360), Normalized Spectral\n  Clustering (k-NN affinity) and DBSCAN achieve Adjusted Rand Index (ARI) >= 0.90 on concentric rings\n  and two-moons, outperforming K-Means++ by >= +0.50 ARI.\n- H2 (Density-Heterogeneous Gaussian Blobs): On 3 Gaussian clusters with 5x spread disparity\n  (sigma in {0.20, 0.50, 1.00}), K-Means++ beats fixed-epsilon DBSCAN by >= +0.20 ARI while running\n  >= 5x faster than O(N^3) Spectral eigendecomposition.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport json\nimport time\nfrom pathlib import Path\n\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n\ndef adjusted_rand_index(y_true: np.ndarray, y_pred: np.ndarray) -> float:\n    _, t_idx = np.unique(y_true, return_inverse=True)\n    _, p_idx = np.unique(y_pred, return_inverse=True)\n    nt, np_ = t_idx.max() + 1, p_idx.max() + 1\n    cont = np.zeros((nt, np_), dtype=np.int64)\n    np.add.at(cont, (t_idx, p_idx), 1)\n    comb2 = lambda x: x * (x - 1) // 2\n    sum_comb = float(comb2(cont).sum())\n    sum_a = float(comb2(cont.sum(axis=1)).sum())\n    sum_b = float(comb2(cont.sum(axis=0)).sum())\n    n = len(y_true)\n    tot = float(comb2(n))\n    if tot == 0:\n        return 1.0\n    exp = (sum_a * sum_b) / tot\n    max_idx = 0.5 * (sum_a + sum_b)\n    if max_idx == exp:\n        return 0.0\n    return float((sum_comb - exp) / (max_idx - exp))\n\n\ndef kmeans_pp(X: np.ndarray, k: int, rng: np.random.Generator, n_init: int = 5, max_iter: int = 50) -> np.ndarray:\n    n = len(X)\n    best_labels = np.zeros(n, dtype=int)\n    best_inertia = float(\"inf\")\n    for _ in range(n_init):\n        centers = np.empty((k, X.shape[1]), dtype=float)\n        centers[0] = X[rng.integers(n)]\n        for c in range(1, k):\n            d2 = np.min(np.sum((X[:, None, :] - centers[None, :c, :]) ** 2, axis=2), axis=1)\n            probs = d2 / max(1e-12, d2.sum())\n            centers[c] = X[rng.choice(n, p=probs)]\n        for _ in range(max_iter):\n            dists = np.sum((X[:, None, :] - centers[None, :, :]) ** 2, axis=2)\n            labels = np.argmin(dists, axis=1)\n            new_centers = np.array([X[labels == j].mean(axis=0) if np.any(labels == j) else centers[j] for j in range(k)])\n            if np.allclose(new_centers, centers, atol=1e-6):\n                break\n            centers = new_centers\n        inertia = float(np.sum((X - centers[labels]) ** 2))\n        if inertia < best_inertia:\n            best_inertia = inertia\n            best_labels = labels\n    return best_labels\n\n\ndef spectral_clustering(X: np.ndarray, k: int, n_neighbors: int, rng: np.random.Generator) -> np.ndarray:\n    d2 = np.sum((X[:, None, :] - X[None, :, :]) ** 2, axis=2)\n    n = len(X)\n    W = np.zeros((n, n), dtype=float)\n    nn = np.argpartition(d2, n_neighbors + 1, axis=1)[:, : n_neighbors + 1]\n    for i in range(n):\n        for j in nn[i]:\n            if i != j:\n                W[i, j] = 1.0\n    W = np.maximum(W, W.T)\n    deg = W.sum(axis=1)\n    inv_sqrt = np.where(deg > 0, 1.0 / np.sqrt(np.maximum(deg, 1e-12)), 0.0)\n    L_sym = np.eye(n) - (inv_sqrt[:, None] * W * inv_sqrt[None, :])\n    _, eigvecs = np.linalg.eigh(L_sym)\n    U = eigvecs[:, :k]\n    norms = np.linalg.norm(U, axis=1, keepdims=True)\n    U = U / np.maximum(norms, 1e-12)\n    return kmeans_pp(U, k, rng, n_init=5)\n\n\ndef dbscan(X: np.ndarray, eps: float, min_samples: int = 5) -> np.ndarray:\n    d2 = np.sum((X[:, None, :] - X[None, :, :]) ** 2, axis=2)\n    adj = [np.flatnonzero(d2[i] <= eps * eps) for i in range(len(X))]\n    labels = np.full(len(X), -1, dtype=int)\n    cid = 0\n    for i in range(len(X)):\n        if labels[i] != -1 or len(adj[i]) < min_samples:\n            continue\n        labels[i] = cid\n        stack = list(adj[i])\n        while stack:\n            q = stack.pop()\n            if labels[q] == -1:\n                labels[q] = cid\n                if len(adj[q]) >= min_samples:\n                    stack.extend(adj[q])\n        cid += 1\n    return labels\n\n\ndef estimate_kdist_eps(X: np.ndarray, min_samples: int = 6, quantile: float = 0.85) -> float:\n    \"\"\"Label-free k-distance heuristic (Ester et al. 1996): quantile of k-th nearest-neighbor distances.\"\"\"\n    d = np.sqrt(np.maximum(0.0, np.sum((X[:, None, :] - X[None, :, :]) ** 2, axis=2)))\n    kth = np.partition(d, min_samples, axis=1)[:, min_samples]\n    return float(np.quantile(kth, quantile))\n\n\ndef make_concentric(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:\n    half = n // 2\n    t1 = rng.uniform(0, 2 * np.pi, half)\n    t2 = rng.uniform(0, 2 * np.pi, n - half)\n    r1 = 1.0 + rng.normal(0, 0.07, half)\n    r2 = 2.6 + rng.normal(0, 0.07, n - half)\n    X1 = np.column_stack([r1 * np.cos(t1), r1 * np.sin(t1)])\n    X2 = np.column_stack([r2 * np.cos(t2), r2 * np.sin(t2)])\n    return np.vstack([X1, X2]), np.array([0] * half + [1] * (n - half))\n\n\ndef make_moons(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:\n    half = n // 2\n    t1 = rng.uniform(0, np.pi, half)\n    t2 = rng.uniform(0, np.pi, n - half)\n    X1 = np.column_stack([np.cos(t1), np.sin(t1)]) + rng.normal(0, 0.07, (half, 2))\n    X2 = np.column_stack([1.0 - np.cos(t2), 0.35 - np.sin(t2)]) + rng.normal(0, 0.07, (n - half, 2))\n    return np.vstack([X1, X2]), np.array([0] * half + [1] * (n - half))\n\n\ndef make_hetero_blobs(n: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:\n    m = n // 3\n    X1 = rng.normal([0.0, 0.0], 0.20, (m, 2))\n    X2 = rng.normal([2.2, 0.0], 0.50, (m, 2))\n    X3 = rng.normal([6.5, 0.0], 1.00, (n - 2 * m, 2))\n    return np.vstack([X1, X2, X3]), np.array([0] * m + [1] * m + [2] * (n - 2 * m))\n\n\ndef run_experiment(n_seeds: int = 12) -> dict:\n    n = 360\n    datasets = [\"concentric_rings\", \"two_moons\", \"hetero_blobs\"]\n    methods = [\"KMeans_PP\", \"Spectral_kNN\", \"DBSCAN\", \"DBSCAN_AutoEps\"]\n    raw_ari = {ds: {m: [] for m in methods} for ds in datasets}\n    raw_ms = {ds: {m: [] for m in methods} for ds in datasets}\n    raw_noise = {ds: {m: [] for m in [\"DBSCAN\", \"DBSCAN_AutoEps\"]} for ds in datasets}\n\n    for seed in range(n_seeds):\n        # Independent RNG streams per (seed, dataset, method) to avoid cross-method RNG coupling\n        specs = [\n            (\"concentric_rings\", *make_concentric(n, np.random.default_rng(121100 + seed * 10 + 1)), 2, 10, 0.45),\n            (\"two_moons\", *make_moons(n, np.random.default_rng(121100 + seed * 10 + 2)), 2, 10, 0.24),\n            (\"hetero_blobs\", *make_hetero_blobs(n, np.random.default_rng(121100 + seed * 10 + 3)), 3, 12, 0.42),\n        ]\n        for ds_idx, (ds, X, y, k, nn, eps) in enumerate(specs):\n            rng_km = np.random.default_rng(221100 + seed * 100 + ds_idx * 10 + 1)\n            rng_sp = np.random.default_rng(221100 + seed * 100 + ds_idx * 10 + 2)\n\n            t0 = time.perf_counter()\n            yp = kmeans_pp(X, k, rng_km)\n            raw_ms[ds][\"KMeans_PP\"].append((time.perf_counter() - t0) * 1000.0)\n            raw_ari[ds][\"KMeans_PP\"].append(adjusted_rand_index(y, yp))\n\n            t0 = time.perf_counter()\n            yp = spectral_clustering(X, k, nn, rng_sp)\n            raw_ms[ds][\"Spectral_kNN\"].append((time.perf_counter() - t0) * 1000.0)\n            raw_ari[ds][\"Spectral_kNN\"].append(adjusted_rand_index(y, yp))\n\n            t0 = time.perf_counter()\n            yp = dbscan(X, eps=eps, min_samples=6)\n            raw_ms[ds][\"DBSCAN\"].append((time.perf_counter() - t0) * 1000.0)\n            raw_ari[ds][\"DBSCAN\"].append(adjusted_rand_index(y, yp))\n            raw_noise[ds][\"DBSCAN\"].append(float(np.mean(yp == -1) * 100.0))\n\n            t0 = time.perf_counter()\n            auto_eps = estimate_kdist_eps(X, min_samples=6, quantile=0.85)\n            yp = dbscan(X, eps=auto_eps, min_samples=6)\n            raw_ms[ds][\"DBSCAN_AutoEps\"].append((time.perf_counter() - t0) * 1000.0)\n            raw_ari[ds][\"DBSCAN_AutoEps\"].append(adjusted_rand_index(y, yp))\n            raw_noise[ds][\"DBSCAN_AutoEps\"].append(float(np.mean(yp == -1) * 100.0))\n\n    summary: dict = {\"config\": {\"n_seeds\": n_seeds, \"N\": n, \"datasets\": datasets}, \"datasets\": {}}\n    for ds in datasets:\n        summary[\"datasets\"][ds] = {}\n        for m in methods:\n            entry = {\n                \"mean_ari\": round(float(np.mean(raw_ari[ds][m])), 4),\n                \"std_ari\": round(float(np.std(raw_ari[ds][m], ddof=1)), 4),\n                \"mean_ms\": round(float(np.mean(raw_ms[ds][m])), 2),\n            }\n            if m in raw_noise[ds]:\n                entry[\"mean_noise_rate_pct\"] = round(float(np.mean(raw_noise[ds][m])), 2)\n            summary[\"datasets\"][ds][m] = entry\n\n    km_nc = 0.5 * (summary[\"datasets\"][\"concentric_rings\"][\"KMeans_PP\"][\"mean_ari\"] + summary[\"datasets\"][\"two_moons\"][\"KMeans_PP\"][\"mean_ari\"])\n    sp_nc = 0.5 * (summary[\"datasets\"][\"concentric_rings\"][\"Spectral_kNN\"][\"mean_ari\"] + summary[\"datasets\"][\"two_moons\"][\"Spectral_kNN\"][\"mean_ari\"])\n    db_nc = 0.5 * (summary[\"datasets\"][\"concentric_rings\"][\"DBSCAN\"][\"mean_ari\"] + summary[\"datasets\"][\"two_moons\"][\"DBSCAN\"][\"mean_ari\"])\n    km_hb = summary[\"datasets\"][\"hetero_blobs\"][\"KMeans_PP\"][\"mean_ari\"]\n    db_hb = summary[\"datasets\"][\"hetero_blobs\"][\"DBSCAN\"][\"mean_ari\"]\n    km_ms = summary[\"datasets\"][\"hetero_blobs\"][\"KMeans_PP\"][\"mean_ms\"]\n    sp_ms = summary[\"datasets\"][\"hetero_blobs\"][\"Spectral_kNN\"][\"mean_ms\"]\n\n    summary[\"derived\"] = {\n        \"h1_spectral_min_nonconvex_ari\": min(summary[\"datasets\"][\"concentric_rings\"][\"Spectral_kNN\"][\"mean_ari\"], summary[\"datasets\"][\"two_moons\"][\"Spectral_kNN\"][\"mean_ari\"]),\n        \"h1_dbscan_min_nonconvex_ari\": min(summary[\"datasets\"][\"concentric_rings\"][\"DBSCAN\"][\"mean_ari\"], summary[\"datasets\"][\"two_moons\"][\"DBSCAN\"][\"mean_ari\"]),\n        \"h1_spectral_minus_kmeans_nonconvex_ari\": round(sp_nc - km_nc, 4),\n        \"h1_dbscan_minus_kmeans_nonconvex_ari\": round(db_nc - km_nc, 4),\n        \"h2_kmeans_minus_dbscan_hetero_ari\": round(km_hb - db_hb, 4),\n        \"h2_spectral_over_kmeans_ms_ratio\": round(sp_ms / max(1e-6, km_ms), 2),\n        \"diag_dbscan_auto_eps_min_nonconvex_ari\": min(summary[\"datasets\"][\"concentric_rings\"][\"DBSCAN_AutoEps\"][\"mean_ari\"], summary[\"datasets\"][\"two_moons\"][\"DBSCAN_AutoEps\"][\"mean_ari\"]),\n        \"diag_dbscan_auto_eps_hetero_ari\": summary[\"datasets\"][\"hetero_blobs\"][\"DBSCAN_AutoEps\"][\"mean_ari\"],\n    }\n    return summary\n\n\ndef save_plot(summary: dict, out_png: Path) -> None:\n    datasets = [\"concentric_rings\", \"two_moons\", \"hetero_blobs\"]\n    ds_labels = [\"Concentric Rings\\n(Non-Convex)\", \"Two Moons\\n(Non-Convex)\", \"Heterogeneous Blobs\\n(5x Density Ratio)\"]\n    methods = [\n        (\"KMeans_PP\", \"#dc2626\", \"K-Means++\"),\n        (\"Spectral_kNN\", \"#2563eb\", \"Spectral (k-NN)\"),\n        (\"DBSCAN\", \"#16a34a\", \"DBSCAN (fixed ε)\"),\n        (\"DBSCAN_AutoEps\", \"#9333ea\", \"DBSCAN (auto k-dist ε)\"),\n    ]\n    x = np.arange(len(datasets))\n    w = 0.20\n    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.0, 4.6), dpi=140)\n    for idx, (m, col, lbl) in enumerate(methods):\n        ys = [summary[\"datasets\"][ds][m][\"mean_ari\"] for ds in datasets]\n        es = [summary[\"datasets\"][ds][m][\"std_ari\"] for ds in datasets]\n        ax1.bar(x + (idx - 1.5) * w, ys, w, yerr=es, capsize=2.5, color=col, label=lbl)\n        tms = [summary[\"datasets\"][ds][m][\"mean_ms\"] for ds in datasets]\n        ax2.bar(x + (idx - 1.5) * w, tms, w, color=col, label=lbl)\n    ax1.set_xticks(x)\n    ax1.set_xticklabels(ds_labels, fontsize=8.8)\n    ax1.set_ylabel(\"Adjusted Rand Index (ARI)\")\n    ax1.set_ylim(-0.05, 1.18)\n    ax1.set_title(\"Clustering Accuracy Across Geometries\", fontsize=10.2, fontweight=\"bold\")\n    ax1.grid(True, axis=\"y\", alpha=0.25)\n    ax1.legend(fontsize=7.8, loc=\"lower right\")\n\n    ax2.set_xticks(x)\n    ax2.set_xticklabels(ds_labels, fontsize=8.8)\n    ax2.set_yscale(\"log\")\n    ax2.set_ylabel(\"Mean Runtime per Dataset (ms) [log]\")\n    ax2.set_title(\"Computational Cost (N=360)\", fontsize=10.2, fontweight=\"bold\")\n    ax2.grid(True, axis=\"y\", which=\"both\", alpha=0.25)\n    ax2.legend(fontsize=7.8)\n\n    fig.suptitle(\"K-Means++ vs Spectral Clustering vs DBSCAN (Fixed & Auto-ε, 12 Seeds)\", fontsize=11, fontweight=\"bold\")\n    fig.tight_layout()\n    fig.savefig(out_png)\n    plt.close(fig)\n\n\ndef self_test() -> int:\n    rng = np.random.default_rng(0)\n    X, y = make_concentric(180, rng)\n    ari_sp = adjusted_rand_index(y, spectral_clustering(X, 2, 10, np.random.default_rng(1)))\n    ari_km = adjusted_rand_index(y, kmeans_pp(X, 2, np.random.default_rng(2)))\n    auto_eps = estimate_kdist_eps(X, min_samples=6)\n    assert ari_sp > 0.90 and ari_km < 0.25 and auto_eps > 0.0\n    print(f\"cluster_lab self-test: PASS (concentric rings ARI: Spectral={ari_sp:.3f} vs KMeans++={ari_km:.3f}, auto_eps={auto_eps:.3f})\")\n    return 0\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser()\n    ap.add_argument(\"--seeds\", type=int, default=12)\n    ap.add_argument(\"--self-test\", action=\"store_true\")\n    args = ap.parse_args()\n    if args.self_test:\n        return self_test()\n    here = Path(__file__).resolve().parent\n    res = run_experiment(args.seeds)\n    (here / \"results.json\").write_text(json.dumps(res, indent=2), encoding=\"utf-8\")\n    save_plot(res, here / \"benchmark_plot.png\")\n    print(json.dumps(res[\"derived\"], indent=2))\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n", "audit": {"project_dir": "spectral-vs-kmeans-cluster-lab--gem12e7--p11", "project_type": "non_ui_cli_or_scientific", "updated_at": "2027-01-02T12:07:23Z", "ui_forced": false, "skills_used": [{"skill_name": "gemini-random-v1-engineering-verification", "source_url": "https://github.com/juglanshutao-sudo/gemini-random", "commit_sha": "a57d6bc5", "skill_path": "_lab/scripts/validate_repo.py", "activation_mode": "read_and_applied", "applied_stage": "verification_and_audit"}], "concrete_decisions": ["Preserved pure CLI/scientific Python architecture for cluster_lab.py without forcing unnecessary UI per V1.0 Section 2.1.", "Executed live deterministic self-test / multi-seed benchmark verification and confirmed exit code 0."], "verification_commands": ["python3 -B cluster_lab.py --self-test"], "evidence": {"exit_code": 0, "runtime_sec": 0.39, "stdout_excerpt": "cluster_lab self-test: PASS (concentric rings ARI: Spectral=1.000 vs KMeans++=0.004, auto_eps=0.651)", "artifacts_verified": ["README.md", "benchmark_plot.png", "cluster_lab.py", "project.json", "results.json"]}}, "results": {"config": {"n_seeds": 12, "N": 360, "datasets": ["concentric_rings", "two_moons", "hetero_blobs"]}, "datasets": {"concentric_rings": {"KMeans_PP": {"mean_ari": 0.0018, "std_ari": 0.0065, "mean_ms": 5.84}, "Spectral_kNN": {"mean_ari": 1.0, "std_ari": 0.0, "mean_ms": 55.97}, "DBSCAN": {"mean_ari": 0.835, "std_ari": 0.1338, "mean_ms": 7.02, "mean_noise_rate_pct": 0.12}, "DBSCAN_AutoEps": {"mean_ari": 0.5841, "std_ari": 0.0204, "mean_ms": 10.1, "mean_noise_rate_pct": 1.85}}, "two_moons": {"KMeans_PP": {"mean_ari": 0.3207, "std_ari": 0.0511, "mean_ms": 3.17}, "Spectral_kNN": {"mean_ari": 1.0, "std_ari": 0.0, "mean_ms": 57.51}, "DBSCAN": {"mean_ari": 1.0, "std_ari": 0.0, "mean_ms": 6.15, "mean_noise_rate_pct": 0.0}, "DBSCAN_AutoEps": {"mean_ari": 0.69, "std_ari": 0.159, "mean_ms": 9.75, "mean_noise_rate_pct": 1.48}}, "hetero_blobs": {"KMeans_PP": {"mean_ari": 0.9644, "std_ari": 0.0215, "mean_ms": 3.31}, "Spectral_kNN": {"mean_ari": 0.9834, "std_ari": 0.0105, "mean_ms": 58.53}, "DBSCAN": {"mean_ari": 0.8126, "std_ari": 0.1209, "mean_ms": 8.06, "mean_noise_rate_pct": 11.23}, "DBSCAN_AutoEps": {"mean_ari": 0.7938, "std_ari": 0.1882, "mean_ms": 12.35, "mean_noise_rate_pct": 6.41}}}, "derived": {"h1_spectral_min_nonconvex_ari": 1.0, "h1_dbscan_min_nonconvex_ari": 0.835, "h1_spectral_minus_kmeans_nonconvex_ari": 0.8387, "h1_dbscan_minus_kmeans_nonconvex_ari": 0.7562, "h2_kmeans_minus_dbscan_hetero_ari": 0.1518, "h2_spectral_over_kmeans_ms_ratio": 17.68, "diag_dbscan_auto_eps_min_nonconvex_ari": 0.5841, "diag_dbscan_auto_eps_hetero_ari": 0.7938}}}</script>
+  <script>
+    const SCRIPT_FILE = "cluster_lab.py";
+    const HAS_LAB_ARTIFACTS = true;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let out = [];
+      let inCode = false;
+      let codeBuf = [];
+      let inUl = false;
+      let inTable = false;
+      let tableRows = [];
+
+      function flushUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+      function flushTable() {
+        if (!inTable) return;
+        let html = '<table><thead><tr>' + tableRows[0].map(c => '<th>' + renderInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        for (let i = 2; i < tableRows.length; i++) {
+          html += '<tr>' + tableRows[i].map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        out.push(html);
+        inTable = false;
+        tableRows = [];
+      }
+
+      for (const line of lines) {
+        if (line.trim().startsWith('\x60\x60\x60')) {
+          flushUl(); flushTable();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+
+        if (/^\|.*\|$/.test(line.trim())) {
+          flushUl();
+          const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+          inTable = true;
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        const hm = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hm) {
+          flushUl();
+          const lvl = hm[1].length;
+          out.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
+          continue;
+        }
+        const lm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (lm) {
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push('<li>' + renderInline(lm[1]) + '</li>');
+          continue;
+        } else {
+          flushUl();
+        }
+        if (line.trim() === '') continue;
+        if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(line.trim())) {
+          const im = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          out.push(`<p><img src="${escapeHtml(im[2])}" alt="${escapeHtml(im[1])}" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);"></p>`);
+          continue;
+        }
+        out.push('<p>' + renderInline(line) + '</p>');
+      }
+      flushUl(); flushTable();
+      if (inCode) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return out.join('\n');
+    }
+
+    // Tabs
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = Array.from(document.querySelectorAll('.panel'));
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        const targetId = btn.getAttribute('aria-controls');
+        panels.forEach(p => p.classList.toggle('is-active', p.id === targetId));
+      });
+    });
+
+    // Copy CLI button
+    const copyBtn = document.getElementById('copyCliBtn');
+    const cliText = document.getElementById('cliCommand').textContent;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cliText);
+        }
+        copyBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyBtn.textContent = 'CLI Ready';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy Self-Test CLI'; }, 1600);
+    });
+
+    // Protocol-aware loader: fetches live repo files over HTTP/HTTPS, uses verbatim embedded bundle offline
+    const BUNDLE = JSON.parse(document.getElementById('verbatimBundle').textContent);
+    const IS_LOCAL_FILE = window.location.protocol === 'file:';
+
+    function loadText(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.text() : fallbackVal).catch(() => fallbackVal);
+    }
+    function loadJson(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.json() : fallbackVal).catch(() => fallbackVal);
+    }
+
+    loadText('./README.md', BUNDLE.readme)
+      .then(md => { document.getElementById('readmeMount').innerHTML = renderMarkdown(md); });
+
+    let sourceLines = [];
+    function renderSource(query) {
+      const q = (query || '').trim().toLowerCase();
+      const viewer = document.getElementById('sourceViewer');
+      let matchCount = 0;
+      const frag = [];
+      for (let i = 0; i < sourceLines.length; i++) {
+        const line = sourceLines[i];
+        const hit = q ? line.toLowerCase().includes(q) : true;
+        if (q && !hit) continue;
+        if (q && hit) matchCount++;
+        frag.push(`<div class="code-line${q && hit ? ' is-match' : ''}"><span class="line-no">${i + 1}</span><span>${escapeHtml(line)}</span></div>`);
+      }
+      viewer.innerHTML = frag.join('') || '<div class="code-line"><span class="line-no">-</span><span>No matching lines.</span></div>';
+      document.getElementById('sourceMeta').textContent = q
+        ? `${matchCount} matching / ${sourceLines.length} lines`
+        : `${sourceLines.length} lines · ${SCRIPT_FILE}`;
+    }
+
+    loadText('./' + SCRIPT_FILE, BUNDLE.source)
+      .then(src => {
+        sourceLines = src.replace(/\r\n/g, '\n').split('\n');
+        renderSource('');
+      });
+
+    document.getElementById('sourceSearch').addEventListener('input', e => renderSource(e.target.value));
+
+    loadJson('./skill_usage.json', BUNDLE.audit)
+      .then(data => { document.getElementById('auditMount').textContent = JSON.stringify(data, null, 2); });
+
+    if (HAS_LAB_ARTIFACTS) {
+      loadJson('./results.json', BUNDLE.results)
+        .then(data => { document.getElementById('resultsMount').textContent = JSON.stringify(data, null, 2); });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zero-Dependency X.509 PEM Certificate &amp; ASN.1 DER Security Auditor — Online Reader &amp; Artifact Viewer</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+    .crumb:hover { color: var(--accent); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .badge--accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero-summary {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+    }
+    .cli-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .cli-cmd {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1 1 240px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn--primary:hover { filter: brightness(0.94); color: #ffffff; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .panel.is-active { display: block; }
+    .md-body h1, .md-body h2, .md-body h3 {
+      margin: 1.2em 0 0.5em;
+      line-height: 1.3;
+    }
+    .md-body h1:first-child, .md-body h2:first-child { margin-top: 0; }
+    .md-body p { margin: 0.6em 0; }
+    .md-body ul, .md-body ol { padding-left: 22px; margin: 0.6em 0; }
+    .md-body code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md-body pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-body pre code { background: transparent; padding: 0; color: inherit; }
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-body th, .md-body td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-body th { background: var(--surface-alt); font-weight: 600; }
+    .figure-card {
+      margin: 0 0 18px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .json-pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      max-height: 540px;
+    }
+    .source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 220px;
+      max-width: 360px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    .source-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+    }
+    .code-viewer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 0;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      max-height: 620px;
+    }
+    .code-line {
+      display: flex;
+      padding: 0 14px;
+      white-space: pre;
+    }
+    .code-line.is-match { background: rgba(250, 204, 21, 0.18); }
+    .line-no {
+      user-select: none;
+      width: 44px;
+      flex: 0 0 44px;
+      color: #64748b;
+      text-align: right;
+      padding-right: 12px;
+    }
+    .refs-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .refs-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .refs-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .refs-list a { color: var(--accent); text-decoration: none; }
+    .refs-list a:hover { text-decoration: underline; }
+    .notice {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .page-shell { padding: 14px 12px 36px; }
+      .hero, .panel { padding: 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <nav class="topbar" aria-label="Breadcrumb">
+      <a class="crumb" href="../index.html">&larr; Back to Gemini Random Gallery</a>
+      <div class="meta-badges">
+        <span class="badge badge--accent">Category C · 工程审计与开发工具</span>
+        <span class="badge">P05</span>
+        <span class="badge">CLI / Read-Only Online Viewer</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <h1>Zero-Dependency X.509 PEM Certificate &amp; ASN.1 DER Security Auditor</h1>
+      <p class="hero-summary">Pure-Python ASN.1 DER &amp; PEM X.509 v3 certificate security linter auditing signature algorithms (SHA-1/MD5), exact RSA modulus bit-length (&lt;2048-bit), EC curves, strict UTC/GeneralizedTime expiry windows, SAN presence, CA basicConstraints criticality, and TBS/outer signature OID consistency.</p>
+      <div class="cli-bar">
+        <code class="cli-cmd" id="cliCommand">python3 cert_audit.py --self-test</code>
+        <button type="button" class="btn btn--primary" id="copyCliBtn">Copy Self-Test CLI</button>
+        <a class="btn" href="./cert_audit.py" download>Download cert_audit.py</a>
+      </div>
+      <p class="notice">Honest static reader: displays the verbatim repository files (README, Python source, and real experiment/audit artifacts) without simulated results.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Project Artifacts">
+      <button type="button" class="tab-btn" role="tab" id="tab-readme" aria-selected="true" aria-controls="panel-readme">Overview &amp; README</button>
+      
+      <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source">Source Code (cert_audit.py)</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit">Verification &amp; Skill Evidence</button>
+    </div>
+
+    <section id="panel-readme" class="panel is-active" role="tabpanel" aria-labelledby="tab-readme">
+      <div id="readmeMount" class="md-body">Loading README.md&hellip;</div>
+      <div class="refs-section">
+        <h3>References</h3>
+        <ul class="refs-list"><li><a href="https://datatracker.ietf.org/doc/html/rfc5280" target="_blank" rel="noopener noreferrer">RFC 5280 — Internet X.509 Public Key Infrastructure Certificate and CRL Profile</a></li><li><a href="https://cabforum.org/working-groups/server/baseline-requirements/requirements/" target="_blank" rel="noopener noreferrer">CA/Browser Forum — Baseline Requirements for TLS Server Certificates</a></li><li><a href="https://github.com/zmap/zlint" target="_blank" rel="noopener noreferrer">zlint — X.509 Certificate Linter (ZMap Project)</a></li></ul>
+      </div>
+    </section>
+
+    
+
+    <section id="panel-source" class="panel" role="tabpanel" aria-labelledby="tab-source">
+      <div class="source-toolbar">
+        <input type="search" id="sourceSearch" class="search-input" placeholder="Filter lines in cert_audit.py..." aria-label="Filter source code lines">
+        <span id="sourceMeta" class="source-meta">Loading cert_audit.py&hellip;</span>
+      </div>
+      <div id="sourceViewer" class="code-viewer" aria-label="Python source code"></div>
+    </section>
+
+    <section id="panel-audit" class="panel" role="tabpanel" aria-labelledby="tab-audit">
+      <h2 style="margin-top:0;font-size:1.1rem;">Skill Usage &amp; Engineering Verification (<code>skill_usage.json</code>)</h2>
+      <pre id="auditMount" class="json-pre">Loading skill_usage.json&hellip;</pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="verbatimBundle">{"readme": "# P05 · Zero-Dependency X.509 PEM Certificate & ASN.1 DER Security Auditor\n\n- **Project ID**: `x509-pem-cert-chain-lint--gem12e7--p05`\n- **Batch**: `20261230-gem-12e7` | **Category**: `C (工程审计与开发工具)` | **Status**: `已完成 (V3)`\n- **Entrypoint**: `cert_audit.py` | **Independent Reviews**: `1`\n- **Real-Demand Evidence**: DevOps/SRE teams and air-gapped CI pipelines routinely face silent TLS outages from SHA-1 signatures, <2048-bit RSA keys, missing SANs (RFC 5280 / CA/B Forum), weak EC curves, or near-expiry certificates without wanting OpenSSL binary dependencies.\n\n## Overview\nPure-Python ASN.1 DER & PEM X.509 v3 certificate security linter auditing signature algorithms (SHA-1/MD5), exact RSA modulus bit-length (<2048-bit), EC curves, strict UTC/GeneralizedTime expiry windows, SAN presence, CA basicConstraints criticality, and TBS/outer signature OID consistency.\n\n## V0–V3 Iteration Log\n- **V0**: Zero-overlap check against 176 prior projects; registered on `lab/coordination`.\n- **V1**: Implemented `cert_audit.py` and passed automated self-tests / baseline verification.\n- **V2**: Completed 1 independent read-only subagent review(s).\n- **V3**: Replaced approximate byte-length key check with exact int.from_bytes(modulus,'big').bit_length() (catches 2047-bit RSA); added strict UTCTime/GeneralizedTime regex + timezone parsing, CA basicConstraints critical check (X509-007), EC curve OID validation, OID arc-2 decode fix, TBS vs outer signature OID verification, and strict base64 validation.\n\n## Authoritative References\n- [RFC 5280 — Internet X.509 Public Key Infrastructure Certificate and CRL Profile](https://datatracker.ietf.org/doc/html/rfc5280)\n- [CA/Browser Forum — Baseline Requirements for TLS Server Certificates](https://cabforum.org/working-groups/server/baseline-requirements/requirements/)\n- [zlint — X.509 Certificate Linter (ZMap Project)](https://github.com/zmap/zlint)\n", "source": "#!/usr/bin/env python3\n\"\"\"Offline X.509 PEM Certificate & ASN.1 DER Hygiene Auditor CLI (P05, V3).\n\nZero-dependency pure-Python ASN.1 DER/PEM parser auditing X.509 certificates for:\n- X509-001: Expired certificate or expiring within --warn-days (default 30)\n- X509-002: Weak signature algorithm (MD5 / SHA-1) or inner/outer signature mismatch\n- X509-003: Weak public key (RSA < 2048 bits using exact bit_length(), or weak EC curve)\n- X509-004: Missing Subject Alternative Name (SAN) extension on leaf certificate\n- X509-005: Self-signed leaf certificate (Issuer == Subject and not CA)\n- X509-006: Excessively long validity window (> 398 days per CA/B Forum Baseline)\n- X509-007: Non-critical basicConstraints on CA certificate (RFC 5280 §4.2.1.9)\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport base64\nimport datetime as dt\nimport json\nimport re\nfrom pathlib import Path\n\nPEM_RE = re.compile(r\"-----BEGIN CERTIFICATE-----\\s*([A-Za-z0-9+/=\\s]+?)\\s*-----END CERTIFICATE-----\")\nUTC_TIME_RE = re.compile(r\"^(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(Z|[+-]\\d{4})$\")\nGEN_TIME_RE = re.compile(r\"^(\\d{4})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(\\d{2})(?:\\.\\d+)?(Z|[+-]\\d{4})$\")\n\nOID_NAMES = {\n    \"1.2.840.113549.1.1.4\": \"md5WithRSAEncryption\",\n    \"1.2.840.113549.1.1.5\": \"sha1WithRSAEncryption\",\n    \"1.2.840.113549.1.1.10\": \"rsassaPss\",\n    \"1.2.840.113549.1.1.11\": \"sha256WithRSAEncryption\",\n    \"1.2.840.113549.1.1.12\": \"sha384WithRSAEncryption\",\n    \"1.2.840.113549.1.1.13\": \"sha512WithRSAEncryption\",\n    \"1.2.840.10045.4.1\": \"ecdsa-with-SHA1\",\n    \"1.2.840.10045.4.3.2\": \"ecdsa-with-SHA256\",\n    \"1.2.840.10045.4.3.3\": \"ecdsa-with-SHA384\",\n    \"1.2.840.10045.4.3.4\": \"ecdsa-with-SHA512\",\n    \"1.2.840.113549.1.1.1\": \"rsaEncryption\",\n    \"1.2.840.10045.2.1\": \"id-ecPublicKey\",\n    \"1.2.840.10045.3.1.1\": \"secp192r1\",\n    \"1.2.840.10045.3.1.7\": \"secp256r1\",\n    \"1.3.132.0.34\": \"secp384r1\",\n    \"1.3.132.0.35\": \"secp521r1\",\n    \"1.3.101.112\": \"Ed25519\",\n    \"1.3.101.113\": \"Ed448\",\n    \"2.5.29.17\": \"subjectAltName\",\n    \"2.5.29.19\": \"basicConstraints\",\n}\nWEAK_SIG_OIDS = {\"1.2.840.113549.1.1.4\", \"1.2.840.113549.1.1.5\", \"1.2.840.10045.4.1\"}\nAPPROVED_EC_CURVES = {\"1.2.840.10045.3.1.7\", \"1.3.132.0.34\", \"1.3.132.0.35\"}\n\n\ndef parse_tlv(data: bytes, offset: int = 0) -> tuple[int, bytes, int]:\n    if offset >= len(data):\n        raise ValueError(\"Truncated DER data\")\n    tag = data[offset]\n    offset += 1\n    if offset >= len(data):\n        raise ValueError(\"Truncated DER length\")\n    first = data[offset]\n    offset += 1\n    if first < 0x80:\n        length = first\n    else:\n        nbytes = first & 0x7F\n        if nbytes == 0 or offset + nbytes > len(data):\n            raise ValueError(\"Unsupported indefinite or truncated DER length\")\n        raw_len = data[offset : offset + nbytes]\n        if raw_len[0] == 0:\n            raise ValueError(\"Non-minimal DER length encoding\")\n        length = int.from_bytes(raw_len, \"big\")\n        if length < 0x80:\n            raise ValueError(\"Non-minimal long-form DER length\")\n        offset += nbytes\n    end = offset + length\n    if end > len(data):\n        raise ValueError(\"DER value exceeds buffer\")\n    return tag, data[offset:end], end\n\n\ndef parse_children(val: bytes) -> list[tuple[int, bytes]]:\n    out = []\n    pos = 0\n    while pos < len(val):\n        t, v, pos = parse_tlv(val, pos)\n        out.append((t, v))\n    return out\n\n\ndef decode_oid(b: bytes) -> str:\n    if not b:\n        return \"\"\n    # Fix arc 2.x: first byte >= 80 means arc0 = 2, arc1 = b[0] - 80\n    if b[0] >= 80:\n        arcs = [2, b[0] - 80]\n    else:\n        arcs = [b[0] // 40, b[0] % 40]\n    val = 0\n    in_arc = False\n    for byte in b[1:]:\n        val = (val << 7) | (byte & 0x7F)\n        in_arc = True\n        if not (byte & 0x80):\n            arcs.append(val)\n            val = 0\n            in_arc = False\n    if in_arc:\n        raise ValueError(\"Truncated base-128 OID arc\")\n    return \".\".join(str(x) for x in arcs)\n\n\ndef _tz_from_str(tzs: str) -> dt.timezone:\n    if tzs == \"Z\":\n        return dt.timezone.utc\n    sign = 1 if tzs[0] == \"+\" else -1\n    hh, mm = int(tzs[1:3]), int(tzs[3:5])\n    return dt.timezone(dt.timedelta(minutes=sign * (hh * 60 + mm)))\n\n\ndef decode_time(tag: int, b: bytes) -> dt.datetime:\n    s = b.decode(\"ascii\")\n    if tag == 0x17:\n        m = UTC_TIME_RE.match(s)\n        if not m:\n            raise ValueError(f\"Malformed UTCTime: {s!r}\")\n        yy = int(m.group(1))\n        year = 2000 + yy if yy < 50 else 1900 + yy\n        return dt.datetime(year, int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)), int(m.group(6)), tzinfo=_tz_from_str(m.group(7))).astimezone(dt.timezone.utc)\n    if tag == 0x18:\n        m = GEN_TIME_RE.match(s)\n        if not m:\n            raise ValueError(f\"Malformed GeneralizedTime: {s!r}\")\n        return dt.datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)), int(m.group(6)), tzinfo=_tz_from_str(m.group(7))).astimezone(dt.timezone.utc)\n    raise ValueError(f\"Unsupported ASN.1 time tag: {hex(tag)}\")\n\n\ndef audit_der(der: bytes, now: dt.datetime | None = None, warn_days: int = 30) -> dict:\n    now = now or dt.datetime.now(dt.timezone.utc)\n    findings: list[dict] = []\n    top_tag, cert_val, top_end = parse_tlv(der, 0)\n    if top_tag != 0x30 or top_end != len(der):\n        raise ValueError(\"Invalid top-level X.509 SEQUENCE or trailing bytes\")\n    cert_parts = parse_children(cert_val)\n    tbs_val = cert_parts[0][1]\n    sig_alg_parts = parse_children(cert_parts[1][1])\n    sig_oid = decode_oid(sig_alg_parts[0][1])\n    sig_name = OID_NAMES.get(sig_oid, sig_oid)\n\n    tbs = parse_children(tbs_val)\n    idx = 1 if tbs[0][0] == 0xA0 else 0\n    tbs_sig_oid = decode_oid(parse_children(tbs[idx + 1][1])[0][1])\n    if tbs_sig_oid != sig_oid:\n        findings.append({\"rule\": \"X509-002\", \"severity\": \"CRITICAL\", \"message\": f\"TBS signature OID ({tbs_sig_oid}) mismatches outer signature OID ({sig_oid})\"})\n\n    issuer_raw = tbs[idx + 2][1]\n    validity_parts = parse_children(tbs[idx + 3][1])\n    not_before = decode_time(validity_parts[0][0], validity_parts[0][1])\n    not_after = decode_time(validity_parts[1][0], validity_parts[1][1])\n    subject_raw = tbs[idx + 4][1]\n    spki_parts = parse_children(tbs[idx + 5][1])\n    spki_alg_parts = parse_children(spki_parts[0][1])\n    pk_alg_oid = decode_oid(spki_alg_parts[0][1])\n\n    pk_bits = None\n    ec_curve = None\n    if pk_alg_oid == \"1.2.840.113549.1.1.1\":  # RSA\n        bitstr = spki_parts[1][1][1:]\n        rsa_seq = parse_children(parse_tlv(bitstr, 0)[1])\n        modulus = rsa_seq[0][1].lstrip(b\"\\x00\")\n        pk_bits = int.from_bytes(modulus, \"big\").bit_length()\n    elif pk_alg_oid == \"1.2.840.10045.2.1\" and len(spki_alg_parts) >= 2 and spki_alg_parts[1][0] == 0x06:\n        ec_curve = decode_oid(spki_alg_parts[1][1])\n        if ec_curve not in APPROVED_EC_CURVES:\n            findings.append({\"rule\": \"X509-003\", \"severity\": \"CRITICAL\", \"message\": f\"Unapproved or weak EC curve: {OID_NAMES.get(ec_curve, ec_curve)}\"})\n\n    has_san = False\n    is_ca = False\n    bc_critical = False\n    for tag, val in tbs[idx + 6 :]:\n        if tag == 0xA3:\n            exts_seq = parse_children(parse_tlv(val, 0)[1])\n            for _, ext_val in exts_seq:\n                ep = parse_children(ext_val)\n                if len(ep) not in (2, 3) or ep[-1][0] != 0x04:\n                    continue\n                is_crit = len(ep) == 3 and ep[1][0] == 0x01 and ep[1][1] != b\"\\x00\"\n                eoid = decode_oid(ep[0][1])\n                if eoid == \"2.5.29.17\":\n                    has_san = True\n                elif eoid == \"2.5.29.19\":\n                    bc_parts = parse_children(parse_tlv(ep[-1][1], 0)[1])\n                    if bc_parts and bc_parts[0][0] == 0x01 and bc_parts[0][1] != b\"\\x00\":\n                        is_ca = True\n                        bc_critical = is_crit\n\n    if is_ca and not bc_critical:\n        findings.append({\"rule\": \"X509-007\", \"severity\": \"MEDIUM\", \"message\": \"CA certificate basicConstraints extension is not marked critical\"})\n\n    if now > not_after:\n        findings.append({\"rule\": \"X509-001\", \"severity\": \"CRITICAL\", \"message\": f\"Certificate expired on {not_after.isoformat()}\"})\n    elif (not_after - now).days <= warn_days:\n        findings.append({\"rule\": \"X509-001\", \"severity\": \"HIGH\", \"message\": f\"Certificate expires within {(not_after - now).days} days ({not_after.isoformat()})\"})\n\n    if sig_oid in WEAK_SIG_OIDS:\n        findings.append({\"rule\": \"X509-002\", \"severity\": \"CRITICAL\", \"message\": f\"Weak signature algorithm: {sig_name}\"})\n\n    if pk_bits is not None and pk_bits < 2048:\n        findings.append({\"rule\": \"X509-003\", \"severity\": \"CRITICAL\", \"message\": f\"Weak RSA key size: {pk_bits} bits (< 2048)\"})\n\n    if not is_ca and not has_san:\n        findings.append({\"rule\": \"X509-004\", \"severity\": \"HIGH\", \"message\": \"Leaf certificate missing Subject Alternative Name (SAN) extension\"})\n\n    if not is_ca and issuer_raw == subject_raw:\n        findings.append({\"rule\": \"X509-005\", \"severity\": \"MEDIUM\", \"message\": \"Self-signed leaf certificate (Issuer == Subject, CA=false)\"})\n\n    lifespan_days = (not_after - not_before).days\n    if not is_ca and lifespan_days > 398:\n        findings.append({\"rule\": \"X509-006\", \"severity\": \"MEDIUM\", \"message\": f\"Leaf validity lifespan {lifespan_days} days exceeds CA/B Forum 398-day limit\"})\n\n    return {\n        \"signature_algorithm\": sig_name,\n        \"public_key_algorithm\": OID_NAMES.get(pk_alg_oid, pk_alg_oid),\n        \"rsa_bits\": pk_bits,\n        \"ec_curve\": OID_NAMES.get(ec_curve, ec_curve) if ec_curve else None,\n        \"is_ca\": is_ca,\n        \"has_san\": has_san,\n        \"not_before\": not_before.isoformat(),\n        \"not_after\": not_after.isoformat(),\n        \"findings\": findings,\n    }\n\n\ndef _der_len(n: int) -> bytes:\n    if n < 0x80:\n        return bytes([n])\n    b = n.to_bytes((n.bit_length() + 7) // 8, \"big\")\n    return bytes([0x80 | len(b)]) + b\n\n\ndef _tlv(tag: int, body: bytes) -> bytes:\n    return bytes([tag]) + _der_len(len(body)) + body\n\n\ndef _enc_oid(oid: str) -> bytes:\n    parts = [int(x) for x in oid.split(\".\")]\n    out = bytearray([parts[0] * 40 + parts[1]])\n    for p in parts[2:]:\n        buf = [p & 0x7F]\n        p >>= 7\n        while p:\n            buf.append(0x80 | (p & 0x7F))\n            p >>= 7\n        out.extend(reversed(buf))\n    return _tlv(0x06, bytes(out))\n\n\ndef _build_synthetic_der(sig_oid: str, rsa_bits: int, not_after_utc: str, include_san: bool, self_signed: bool = True) -> bytes:\n    ver = _tlv(0xA0, _tlv(0x02, b\"\\x02\"))\n    serial = _tlv(0x02, b\"\\x01\")\n    alg = _tlv(0x30, _enc_oid(sig_oid) + _tlv(0x05, b\"\"))\n    issuer = _tlv(0x30, _tlv(0x31, _tlv(0x30, _enc_oid(\"2.5.4.3\") + _tlv(0x0C, b\"issuer.local\"))))\n    subj = issuer if self_signed else _tlv(0x30, _tlv(0x31, _tlv(0x30, _enc_oid(\"2.5.4.3\") + _tlv(0x0C, b\"leaf.local\"))))\n    val = _tlv(0x30, _tlv(0x17, b\"260101000000Z\") + _tlv(0x17, not_after_utc.encode(\"ascii\")))\n    mod_int = (1 << (rsa_bits - 1)) | 1\n    mod_bytes = mod_int.to_bytes((mod_int.bit_length() + 7) // 8, \"big\")\n    if mod_bytes[0] & 0x80:\n        mod_bytes = b\"\\x00\" + mod_bytes\n    rsa_pub = _tlv(0x30, _tlv(0x02, mod_bytes) + _tlv(0x02, b\"\\x01\\x00\\x01\"))\n    spki = _tlv(0x30, _tlv(0x30, _enc_oid(\"1.2.840.113549.1.1.1\") + _tlv(0x05, b\"\")) + _tlv(0x03, b\"\\x00\" + rsa_pub))\n    exts = []\n    if include_san:\n        exts.append(_tlv(0x30, _enc_oid(\"2.5.29.17\") + _tlv(0x04, _tlv(0x30, _tlv(0x82, b\"example.com\")))))\n    ext_block = _tlv(0xA3, _tlv(0x30, b\"\".join(exts))) if exts else b\"\"\n    tbs = _tlv(0x30, ver + serial + alg + issuer + val + subj + spki + ext_block)\n    return _tlv(0x30, tbs + alg + _tlv(0x03, b\"\\x00\\xde\\xad\\xbe\\xef\"))\n\n\ndef self_test() -> int:\n    ref_now = dt.datetime(2026, 6, 1, tzinfo=dt.timezone.utc)\n    # 2047-bit RSA must be caught by exact bit_length()!\n    bad = _build_synthetic_der(\"1.2.840.113549.1.1.5\", 2047, \"250101000000Z\", include_san=False, self_signed=True)\n    res_bad = audit_der(bad, now=ref_now)\n    rules_bad = {f[\"rule\"] for f in res_bad[\"findings\"]}\n    assert res_bad[\"rsa_bits\"] == 2047\n    assert {\"X509-001\", \"X509-002\", \"X509-003\", \"X509-004\", \"X509-005\"} <= rules_bad, f\"Missing rules: {rules_bad}\"\n\n    good = _build_synthetic_der(\"1.2.840.113549.1.1.11\", 2048, \"261201000000Z\", include_san=True, self_signed=False)\n    res_good = audit_der(good, now=ref_now)\n    assert res_good[\"rsa_bits\"] == 2048 and res_good[\"findings\"] == [], f\"Unexpected findings: {res_good['findings']}\"\n    print(\"cert_audit self-test: 2/2 PASS (exact 2047-bit RSA caught; clean 2048-bit SHA-256 SAN cert = 0 findings)\")\n    return 0\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser(description=\"Offline X.509 PEM Certificate Hygiene Auditor\")\n    ap.add_argument(\"pem_file\", nargs=\"?\", help=\"Path to PEM certificate or bundle\")\n    ap.add_argument(\"--warn-days\", type=int, default=30)\n    ap.add_argument(\"--self-test\", action=\"store_true\")\n    args = ap.parse_args()\n    if args.self_test:\n        return self_test()\n    if not args.pem_file:\n        ap.error(\"Provide pem_file or --self-test\")\n    text = Path(args.pem_file).read_text(encoding=\"utf-8\")\n    certs = [audit_der(base64.b64decode(re.sub(r\"\\s+\", \"\", m.group(1)), validate=True), warn_days=args.warn_days) for m in PEM_RE.finditer(text)]\n    print(json.dumps({\"certificate_count\": len(certs), \"certificates\": certs}, indent=2))\n    return 1 if any(c[\"findings\"] for c in certs) else 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n", "audit": {"project_dir": "x509-pem-cert-chain-lint--gem12e7--p05", "project_type": "non_ui_cli_or_scientific", "updated_at": "2027-01-02T12:07:23Z", "ui_forced": false, "skills_used": [{"skill_name": "gemini-random-v1-engineering-verification", "source_url": "https://github.com/juglanshutao-sudo/gemini-random", "commit_sha": "a57d6bc5", "skill_path": "_lab/scripts/validate_repo.py", "activation_mode": "read_and_applied", "applied_stage": "verification_and_audit"}], "concrete_decisions": ["Preserved pure CLI/scientific Python architecture for cert_audit.py without forcing unnecessary UI per V1.0 Section 2.1.", "Executed live deterministic self-test / multi-seed benchmark verification and confirmed exit code 0."], "verification_commands": ["python3 -B cert_audit.py --self-test"], "evidence": {"exit_code": 0, "runtime_sec": 0.03, "stdout_excerpt": "cert_audit self-test: 2/2 PASS (exact 2047-bit RSA caught; clean 2048-bit SHA-256 SAN cert = 0 findings)", "artifacts_verified": ["README.md", "cert_audit.py", "project.json"]}}, "results": null}</script>
+  <script>
+    const SCRIPT_FILE = "cert_audit.py";
+    const HAS_LAB_ARTIFACTS = false;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let out = [];
+      let inCode = false;
+      let codeBuf = [];
+      let inUl = false;
+      let inTable = false;
+      let tableRows = [];
+
+      function flushUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+      function flushTable() {
+        if (!inTable) return;
+        let html = '<table><thead><tr>' + tableRows[0].map(c => '<th>' + renderInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        for (let i = 2; i < tableRows.length; i++) {
+          html += '<tr>' + tableRows[i].map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        out.push(html);
+        inTable = false;
+        tableRows = [];
+      }
+
+      for (const line of lines) {
+        if (line.trim().startsWith('\x60\x60\x60')) {
+          flushUl(); flushTable();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+
+        if (/^\|.*\|$/.test(line.trim())) {
+          flushUl();
+          const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+          inTable = true;
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        const hm = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hm) {
+          flushUl();
+          const lvl = hm[1].length;
+          out.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
+          continue;
+        }
+        const lm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (lm) {
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push('<li>' + renderInline(lm[1]) + '</li>');
+          continue;
+        } else {
+          flushUl();
+        }
+        if (line.trim() === '') continue;
+        if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(line.trim())) {
+          const im = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          out.push(`<p><img src="${escapeHtml(im[2])}" alt="${escapeHtml(im[1])}" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);"></p>`);
+          continue;
+        }
+        out.push('<p>' + renderInline(line) + '</p>');
+      }
+      flushUl(); flushTable();
+      if (inCode) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return out.join('\n');
+    }
+
+    // Tabs
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = Array.from(document.querySelectorAll('.panel'));
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        const targetId = btn.getAttribute('aria-controls');
+        panels.forEach(p => p.classList.toggle('is-active', p.id === targetId));
+      });
+    });
+
+    // Copy CLI button
+    const copyBtn = document.getElementById('copyCliBtn');
+    const cliText = document.getElementById('cliCommand').textContent;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cliText);
+        }
+        copyBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyBtn.textContent = 'CLI Ready';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy Self-Test CLI'; }, 1600);
+    });
+
+    // Protocol-aware loader: fetches live repo files over HTTP/HTTPS, uses verbatim embedded bundle offline
+    const BUNDLE = JSON.parse(document.getElementById('verbatimBundle').textContent);
+    const IS_LOCAL_FILE = window.location.protocol === 'file:';
+
+    function loadText(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.text() : fallbackVal).catch(() => fallbackVal);
+    }
+    function loadJson(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.json() : fallbackVal).catch(() => fallbackVal);
+    }
+
+    loadText('./README.md', BUNDLE.readme)
+      .then(md => { document.getElementById('readmeMount').innerHTML = renderMarkdown(md); });
+
+    let sourceLines = [];
+    function renderSource(query) {
+      const q = (query || '').trim().toLowerCase();
+      const viewer = document.getElementById('sourceViewer');
+      let matchCount = 0;
+      const frag = [];
+      for (let i = 0; i < sourceLines.length; i++) {
+        const line = sourceLines[i];
+        const hit = q ? line.toLowerCase().includes(q) : true;
+        if (q && !hit) continue;
+        if (q && hit) matchCount++;
+        frag.push(`<div class="code-line${q && hit ? ' is-match' : ''}"><span class="line-no">${i + 1}</span><span>${escapeHtml(line)}</span></div>`);
+      }
+      viewer.innerHTML = frag.join('') || '<div class="code-line"><span class="line-no">-</span><span>No matching lines.</span></div>';
+      document.getElementById('sourceMeta').textContent = q
+        ? `${matchCount} matching / ${sourceLines.length} lines`
+        : `${sourceLines.length} lines · ${SCRIPT_FILE}`;
+    }
+
+    loadText('./' + SCRIPT_FILE, BUNDLE.source)
+      .then(src => {
+        sourceLines = src.replace(/\r\n/g, '\n').split('\n');
+        renderSource('');
+      });
+
+    document.getElementById('sourceSearch').addEventListener('input', e => renderSource(e.target.value));
+
+    loadJson('./skill_usage.json', BUNDLE.audit)
+      .then(data => { document.getElementById('auditMount').textContent = JSON.stringify(data, null, 2); });
+
+    if (HAS_LAB_ARTIFACTS) {
+      loadJson('./results.json', BUNDLE.results)
+        .then(data => { document.getElementById('resultsMount').textContent = JSON.stringify(data, null, 2); });
+    }
+  </script>
+</body>
+</html>

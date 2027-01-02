@@ -5,43 +5,334 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
 <title>Offline Binary, Hexdump, Base64URL &amp; Checksum Workbench</title>
 <style>
-  :root { --bg:#0b1120; --panel:#111c33; --fg:#e2e8f0; --muted:#94a3b8; --accent:#22d3ee; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:20px; max-width:1040px; margin-inline:auto; }
-  h1 { margin:0 0 6px; font-size:1.3rem; color:var(--accent); }
-  p.sub { margin:0 0 16px; color:var(--muted); font-size:0.88rem; }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px; }
-  .card { background:var(--panel); border:1px solid #1e293b; border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
-  label { font-size:0.82rem; color:#cbd5e1; font-weight:600; }
-  textarea, select { width:100%; background:#070d1a; color:var(--fg); border:1px solid #334155; border-radius:6px; padding:8px; font-family:ui-monospace,monospace; font-size:0.82rem; }
-  textarea { min-height:110px; resize:vertical; }
-  pre { margin:0; background:#070d1a; border:1px solid #1e293b; border-radius:6px; padding:10px; font-family:ui-monospace,monospace; font-size:0.78rem; overflow-x:auto; line-height:1.45; }
-  .kv { font-family:ui-monospace,monospace; font-size:0.8rem; line-height:1.65; word-break:break-all; }
+  :root {
+    --bg: #f5f5f2;
+    --surface: #ffffff;
+    --well: #f1f2f5;
+    --ink: #12151c;
+    --muted: #596170;
+    --rule: #d8dbe2;
+    --rule-strong: #bfc4cf;
+    --orange: #c84b18;
+    --cobalt: #1d4ed8;
+    --ok: #157347;
+    --err: #b91c1c;
+    --console-bg: #151922;
+    --console-fg: #e5e9f0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    min-height: 100vh;
+  }
+  .shell {
+    max-width: 1220px;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 16px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 10px;
+  }
+  .kicker {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--orange);
+  }
+  h1 {
+    margin: 2px 0 0;
+    font-size: 1.32rem;
+    letter-spacing: -0.02em;
+    line-height: 1.18;
+    color: var(--ink);
+  }
+  .sub {
+    margin: 3px 0 0;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+  .status-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #b7dfc9;
+    background: #eaf7f0;
+    color: var(--ok);
+    white-space: nowrap;
+  }
+  .status-pill.err {
+    border-color: #f3c1c1;
+    background: #fef2f2;
+    color: var(--err);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    padding: 13px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 7px;
+  }
+  .card-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .chip-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .chip {
+    background: var(--well);
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 5px;
+    padding: 3px 8px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .chip:hover {
+    border-color: var(--cobalt);
+    color: var(--cobalt);
+  }
+  .field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field-row.grow {
+    flex: 1;
+  }
+  label {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  select, textarea {
+    width: 100%;
+    background: var(--well);
+    color: var(--ink);
+    border: 1px solid var(--rule-strong);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.79rem;
+  }
+  select {
+    cursor: pointer;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-weight: 600;
+  }
+  select:focus, textarea:focus {
+    outline: 2px solid var(--cobalt);
+    outline-offset: 1px;
+    background: #ffffff;
+  }
+  textarea {
+    flex: 1;
+    min-height: 158px;
+    resize: none;
+    line-height: 1.52;
+  }
+  .kv-list {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 6px 10px;
+    align-items: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.74rem;
+    line-height: 1.44;
+  }
+  .kv-k {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+  .kv-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .kv-v {
+    flex: 1;
+    min-width: 0;
+    background: var(--well);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    padding: 4px 8px;
+    word-break: break-all;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+  .kv-v.accent { color: var(--orange); font-weight: 700; }
+  .kv-v.hash { color: var(--cobalt); }
+  .copy-btn {
+    flex-shrink: 0;
+    background: #ffffff;
+    border: 1px solid var(--rule-strong);
+    border-radius: 4px;
+    padding: 3px 7px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .copy-btn:hover {
+    border-color: var(--cobalt);
+    color: var(--cobalt);
+  }
+  .err-box {
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #fef2f2;
+    border: 1px solid #f3c1c1;
+    color: var(--err);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+  }
+  .console-card {
+    flex: 1;
+    background: var(--console-bg);
+    border: 1px solid #262e3d;
+    border-radius: 8px;
+    padding: 12px 15px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 172px;
+  }
+  .console-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid #262e3d;
+    padding-bottom: 6px;
+  }
+  .console-title {
+    font-size: 0.71rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #9aa5b8;
+  }
+  .console-meta {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.71rem;
+    color: #7eb6ff;
+    font-variant-numeric: tabular-nums;
+  }
+  pre {
+    margin: 0;
+    color: var(--console-fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.56;
+    overflow-x: auto;
+  }
+  @media (max-width: 860px) {
+    .shell { padding: 12px 12px 20px; min-height: auto; }
+    header { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .grid { grid-template-columns: 1fr; }
+    .card-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+    .console-head { flex-direction: column; align-items: flex-start; gap: 3px; }
+    .kv-list { grid-template-columns: 1fr; gap: 3px; }
+    .kv-k { margin-top: 5px; }
+    textarea { min-height: 98px; }
+  }
 </style>
 </head>
 <body>
-<h1>Offline Binary Encoding, Hexdump &amp; Checksum Workbench</h1>
-<p class="sub">100% browser-local decoding/encoding across UTF-8, Base64, Base64URL, and Hex — with strict RFC 4648 validation, canonical 16-byte hexdump, CRC-32, and WebCrypto SHA-256.</p>
-<div class="row">
-  <div class="card">
-    <label>Input Format</label>
-    <select id="inFmt">
-      <option value="utf8">UTF-8 Text</option>
-      <option value="b64">Base64 / Base64URL</option>
-      <option value="hex">Hexadecimal</option>
-    </select>
-    <label>Input Payload</label>
-    <textarea id="inp">Hello, Gemini Random Lab! 🚀</textarea>
+<div class="shell">
+  <header>
+    <div>
+      <div class="kicker">RFC 4648 &middot; FIPS 180-4 &middot; Offline Inspector</div>
+      <h1>Binary Encoding, Hexdump &amp; Checksum Workbench</h1>
+      <p class="sub">Browser-local UTF-8, Base64, Base64URL, and Hex codec with strict validation, canonical 16-byte hexdump, CRC-32, and SHA-256.</p>
+    </div>
+    <div class="status-pill" id="statusPill">VALID &middot; 0 B</div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Input Buffer</span>
+        <div class="chip-row">
+          <button type="button" class="chip" data-sample="utf8">JWT Claims</button>
+          <button type="button" class="chip" data-sample="hex">COSE Bytes</button>
+          <button type="button" class="chip" data-sample="b64">Base64URL</button>
+        </div>
+      </div>
+      <div class="field-row">
+        <label for="inFmt">Input Format</label>
+        <select id="inFmt">
+          <option value="utf8">UTF-8 Text</option>
+          <option value="b64">Base64 / Base64URL (Strict RFC 4648)</option>
+          <option value="hex">Hexadecimal</option>
+        </select>
+      </div>
+      <div class="field-row grow">
+        <label for="inp">Input Payload</label>
+        <textarea id="inp">{"alg":"ES256","typ":"JWT","kid":"gem-12e7","iss":"gemini-random-lab","sub":"binary-inspector","iat":1767312000}</textarea>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Encoded Representations &amp; Digests</span>
+        <span class="card-title" id="digestMode">SHA-256 Ready</span>
+      </div>
+      <div id="outputs">Computing...</div>
+    </section>
   </div>
-  <div class="card">
-    <label>Encoded Representations &amp; Digests</label>
-    <div class="kv" id="outputs">Computing...</div>
-  </div>
+
+  <section class="console-card">
+    <div class="console-head">
+      <span class="console-title">Canonical 16-Byte Hexdump (Offset &middot; Hex Bytes &middot; ASCII)</span>
+      <span class="console-meta" id="hexMeta">0 rows</span>
+    </div>
+    <pre id="hexdump"></pre>
+  </section>
 </div>
-<div class="card">
-  <label>Canonical 16-Byte Hexdump (Offset | Hex Bytes | ASCII)</label>
-  <pre id="hexdump"></pre>
-</div>
+
 <script>
 const CRC_TABLE = new Uint32Array(256);
 for (let i = 0; i < 256; i++) {
@@ -65,6 +356,58 @@ function crc32(bytes) {
   return ((c ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0');
 }
 
+const SHA_K = new Uint32Array([
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+]);
+
+function sha256Pure(bytes) {
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  const l = bytes.length;
+  const padLen = ((l + 9 + 63) & ~63);
+  const buf = new Uint8Array(padLen);
+  buf.set(bytes);
+  buf[l] = 0x80;
+  const bitHi = Math.floor(l / 0x20000000);
+  const bitLo = (l << 3) >>> 0;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(padLen - 8, bitHi, false);
+  dv.setUint32(padLen - 4, bitLo, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < padLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ ((~e) & g);
+      const t1 = (h + S1 + ch + SHA_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map(v => v.toString(16).padStart(8, '0')).join('');
+}
+
 function parseInput(text, fmt) {
   if (fmt === 'utf8') return new TextEncoder().encode(text);
   if (fmt === 'hex') {
@@ -74,10 +417,9 @@ function parseInput(text, fmt) {
     }
     if (stripped.length % 2 !== 0) throw new Error('Odd number of hex digits');
     const out = new Uint8Array(stripped.length / 2);
-    for (let i = 0; i < out.length; i++) out[i] = parseInt(stripped.slice(i*2, i*2+2), 16);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(stripped.slice(i * 2, i * 2 + 2), 16);
     return out;
   }
-  // Strict Base64 or Base64URL (RFC 4648): disallow mixed alphabets & len % 4 === 1
   const raw = text.replace(/\s+/g, '');
   if (!raw.length) return new Uint8Array(0);
   const hasStd = /[+/]/.test(raw);
@@ -122,38 +464,85 @@ function formatHexdump(bytes) {
     const ascii = Array.from(slice, b => (b >= 32 && b <= 126) ? String.fromCharCode(b) : '.').join('');
     lines.push(`${off.toString(16).padStart(8, '0')}  ${hexLeft}  ${hexRight}  |${ascii}|`);
   }
-  return lines.join('\n') || '(0 bytes)';
+  return { text: lines.join('\n') || '(0 bytes)', rows: lines.length };
+}
+
+let lastValues = {};
+
+function wireCopyButtons() {
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const val = lastValues[btn.dataset.key] || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).catch(() => {});
+      }
+      const prev = btn.textContent;
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = prev; }, 900);
+    });
+  });
 }
 
 async function update() {
   const text = document.getElementById('inp').value;
   const fmt = document.getElementById('inFmt').value;
+  const pill = document.getElementById('statusPill');
   try {
     const bytes = parseInput(text, fmt);
     const b64 = toBase64(bytes);
     const b64u = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const hex = toHex(bytes);
     const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
-    let sha = '(WebCrypto unavailable in insecure context)';
+    let sha, modeLabel;
     if (typeof crypto !== 'undefined' && crypto.subtle) {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       sha = toHex(new Uint8Array(digest));
+      modeLabel = 'WebCrypto SHA-256';
+    } else {
+      sha = sha256Pure(bytes);
+      modeLabel = 'Pure-JS FIPS 180-4';
     }
+    const crc = '0x' + crc32(bytes);
+    lastValues = { b64, b64u, hex, crc, sha };
+    const dump = formatHexdump(bytes);
+    pill.classList.remove('err');
+    pill.textContent = `VALID · ${bytes.length} B · ${fmt.toUpperCase()}`;
+    document.getElementById('digestMode').textContent = modeLabel;
+    document.getElementById('hexMeta').textContent = `${dump.rows} line${dump.rows === 1 ? '' : 's'} · 16 B/row`;
     document.getElementById('outputs').innerHTML =
-      `<b>Length:</b> ${bytes.length} bytes<br>` +
-      `<b>UTF-8:</b> ${escapeHtml(utf8)}<br>` +
-      `<b>Base64:</b> ${escapeHtml(b64)}<br>` +
-      `<b>Base64URL:</b> ${escapeHtml(b64u)}<br>` +
-      `<b>Hex:</b> ${escapeHtml(hex)}<br>` +
-      `<b>CRC-32:</b> ${escapeHtml(crc32(bytes))}<br>` +
-      `<b>SHA-256:</b> ${escapeHtml(sha)}`;
-    document.getElementById('hexdump').textContent = formatHexdump(bytes);
+      `<div class="kv-list">` +
+      `<div class="kv-k">Length</div><div class="kv-v accent">${bytes.length} bytes (${bytes.length * 8} bits)</div>` +
+      `<div class="kv-k">Base64</div><div class="kv-row"><div class="kv-v">${escapeHtml(b64)}</div><button type="button" class="copy-btn" data-key="b64">Copy</button></div>` +
+      `<div class="kv-k">Base64URL</div><div class="kv-row"><div class="kv-v">${escapeHtml(b64u)}</div><button type="button" class="copy-btn" data-key="b64u">Copy</button></div>` +
+      `<div class="kv-k">Hex</div><div class="kv-row"><div class="kv-v">${escapeHtml(hex)}</div><button type="button" class="copy-btn" data-key="hex">Copy</button></div>` +
+      `<div class="kv-k">CRC-32</div><div class="kv-row"><div class="kv-v accent">${escapeHtml(crc)}</div><button type="button" class="copy-btn" data-key="crc">Copy</button></div>` +
+      `<div class="kv-k">SHA-256</div><div class="kv-row"><div class="kv-v hash">${escapeHtml(sha)}</div><button type="button" class="copy-btn" data-key="sha">Copy</button></div>` +
+      `</div>`;
+    wireCopyButtons();
+    document.getElementById('hexdump').textContent = dump.text;
   } catch (err) {
-    document.getElementById('outputs').textContent = 'Parse error: ' + err.message;
+    pill.classList.add('err');
+    pill.textContent = 'PARSE ERROR';
+    document.getElementById('outputs').innerHTML = `<div class="err-box">Parse error: ${escapeHtml(err.message)}</div>`;
     document.getElementById('hexdump').textContent = '';
+    document.getElementById('hexMeta').textContent = '0 lines';
   }
 }
 
+const SAMPLES = {
+  utf8: { fmt: 'utf8', val: '{"alg":"ES256","typ":"JWT","kid":"gem-12e7","iss":"gemini-random-lab","sub":"binary-inspector","iat":1767312000}' },
+  hex: { fmt: 'hex', val: 'd28443a10126a054546869732069732074686520636f6e74656e742e' },
+  b64: { fmt: 'b64', val: 'eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImdlbS0xMmU3In0' }
+};
+
+document.querySelectorAll('.chip').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const s = SAMPLES[btn.dataset.sample];
+    document.getElementById('inFmt').value = s.fmt;
+    document.getElementById('inp').value = s.val;
+    update();
+  });
+});
 document.getElementById('inp').addEventListener('input', update);
 document.getElementById('inFmt').addEventListener('change', update);
 update();

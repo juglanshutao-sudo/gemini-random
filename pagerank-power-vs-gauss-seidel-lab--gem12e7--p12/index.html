@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Exploratory Lab: PageRank Iterative Solvers (Power vs Gauss-Seidel vs Aitken Extrapolation) — Online Reader &amp; Artifact Viewer</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #ccfbf1;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+    .crumb:hover { color: var(--accent); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .badge--accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero-summary {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+    }
+    .cli-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .cli-cmd {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1 1 240px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn--primary:hover { filter: brightness(0.94); color: #ffffff; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .panel.is-active { display: block; }
+    .md-body h1, .md-body h2, .md-body h3 {
+      margin: 1.2em 0 0.5em;
+      line-height: 1.3;
+    }
+    .md-body h1:first-child, .md-body h2:first-child { margin-top: 0; }
+    .md-body p { margin: 0.6em 0; }
+    .md-body ul, .md-body ol { padding-left: 22px; margin: 0.6em 0; }
+    .md-body code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md-body pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-body pre code { background: transparent; padding: 0; color: inherit; }
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-body th, .md-body td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-body th { background: var(--surface-alt); font-weight: 600; }
+    .figure-card {
+      margin: 0 0 18px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .json-pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      max-height: 540px;
+    }
+    .source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 220px;
+      max-width: 360px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    .source-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+    }
+    .code-viewer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 0;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      max-height: 620px;
+    }
+    .code-line {
+      display: flex;
+      padding: 0 14px;
+      white-space: pre;
+    }
+    .code-line.is-match { background: rgba(250, 204, 21, 0.18); }
+    .line-no {
+      user-select: none;
+      width: 44px;
+      flex: 0 0 44px;
+      color: #64748b;
+      text-align: right;
+      padding-right: 12px;
+    }
+    .refs-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .refs-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .refs-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .refs-list a { color: var(--accent); text-decoration: none; }
+    .refs-list a:hover { text-decoration: underline; }
+    .notice {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .page-shell { padding: 14px 12px 36px; }
+      .hero, .panel { padding: 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <nav class="topbar" aria-label="Breadcrumb">
+      <a class="crumb" href="../index.html">&larr; Back to Gemini Random Gallery</a>
+      <div class="meta-badges">
+        <span class="badge badge--accent">Category E · 探索研发与对照实验</span>
+        <span class="badge">P12</span>
+        <span class="badge">CLI / Read-Only Online Viewer</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <h1>Exploratory Lab: PageRank Iterative Solvers (Power vs Gauss-Seidel vs Aitken Extrapolation)</h1>
+      <p class="hero-summary">12-seed reproducible PageRank solver benchmark on N=600 directed preferential-attachment web graphs (5% dangling nodes) comparing Power Iteration, Gauss-Seidel, and Aitken-Extrapolated Power under a uniform true operator L1 residual &lt;= 1e-8 stopping criterion.</p>
+      <div class="cli-bar">
+        <code class="cli-cmd" id="cliCommand">python3 pagerank_lab.py --self-test</code>
+        <button type="button" class="btn btn--primary" id="copyCliBtn">Copy Self-Test CLI</button>
+        <a class="btn" href="./pagerank_lab.py" download>Download pagerank_lab.py</a>
+      </div>
+      <p class="notice">Honest static reader: displays the verbatim repository files (README, Python source, and real experiment/audit artifacts) without simulated results.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Project Artifacts">
+      <button type="button" class="tab-btn" role="tab" id="tab-readme" aria-selected="true" aria-controls="panel-readme">Overview &amp; README</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-lab" aria-selected="false" aria-controls="panel-lab">Benchmark Plot &amp; results.json</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source">Source Code (pagerank_lab.py)</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit">Verification &amp; Skill Evidence</button>
+    </div>
+
+    <section id="panel-readme" class="panel is-active" role="tabpanel" aria-labelledby="tab-readme">
+      <div id="readmeMount" class="md-body">Loading README.md&hellip;</div>
+      <div class="refs-section">
+        <h3>References</h3>
+        <ul class="refs-list"><li><a href="http://ilpubs.stanford.edu:8090/422/" target="_blank" rel="noopener noreferrer">Page, Brin, Motwani &amp; Winograd (1999) The PageRank Citation Ranking — Stanford InfoLab</a></li><li><a href="https://dl.acm.org/doi/10.1145/511446.511461" target="_blank" rel="noopener noreferrer">Arasu et al. (2002) PageRank Computation and the Structure of the Web — WWW</a></li><li><a href="https://doi.org/10.1145/775152.775190" target="_blank" rel="noopener noreferrer">Kamvar et al. (2003) Extrapolation Methods for Accelerating PageRank Computations — WWW</a></li></ul>
+      </div>
+    </section>
+
+    <section id="panel-lab" class="panel" role="tabpanel" aria-labelledby="tab-lab">
+      <figure class="figure-card">
+        <img src="./benchmark_plot.png" alt="Reproducible benchmark plot">
+        <figcaption class="figure-caption">Generated directly from the reproducible experiment script (<code>benchmark_plot.png</code>).</figcaption>
+      </figure>
+      <h2 style="margin:0 0 10px;font-size:1.1rem;">Raw Experimental Data (<code>results.json</code>)</h2>
+      <pre id="resultsMount" class="json-pre">Loading results.json&hellip;</pre>
+    </section>
+
+    <section id="panel-source" class="panel" role="tabpanel" aria-labelledby="tab-source">
+      <div class="source-toolbar">
+        <input type="search" id="sourceSearch" class="search-input" placeholder="Filter lines in pagerank_lab.py..." aria-label="Filter source code lines">
+        <span id="sourceMeta" class="source-meta">Loading pagerank_lab.py&hellip;</span>
+      </div>
+      <div id="sourceViewer" class="code-viewer" aria-label="Python source code"></div>
+    </section>
+
+    <section id="panel-audit" class="panel" role="tabpanel" aria-labelledby="tab-audit">
+      <h2 style="margin-top:0;font-size:1.1rem;">Skill Usage &amp; Engineering Verification (<code>skill_usage.json</code>)</h2>
+      <pre id="auditMount" class="json-pre">Loading skill_usage.json&hellip;</pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="verbatimBundle">{"readme": "# P12 · Exploratory Lab: PageRank Iterative Solvers (Power vs Gauss-Seidel vs Aitken Extrapolation)\n\n- **Project ID**: `pagerank-power-vs-gauss-seidel-lab--gem12e7--p12`\n- **Batch**: `20261230-gem-12e7` | **Category**: `E (探索研发与对照实验)` | **Status**: `已完成 (V3)`\n- **Entrypoint**: `pagerank_lab.py` | **Independent Reviews**: `3`\n- **Exploratory Verdict**: **`部分成立`**\n\n## Overview\n12-seed reproducible PageRank solver benchmark on N=600 directed preferential-attachment web graphs (5% dangling nodes) comparing Power Iteration, Gauss-Seidel, and Aitken-Extrapolated Power under a uniform true operator L1 residual <= 1e-8 stopping criterion.\n\n## V0–V3 Iteration Log\n- **V0**: Zero-overlap check against 176 prior projects; registered on `lab/coordination`.\n- **V1**: Implemented `pagerank_lab.py` and passed automated self-tests / baseline verification.\n- **V2**: Completed 3 independent read-only subagent review(s).\n- **V3**: Standardized stopping across all 3 solvers to true operator residual ||T(r)-r||_1 <= 1e-8; removed dead denom in Aitken solver with 5-step residual-guarded extrapolation; padded plot ylim to 1.28× max for clean label spacing.\n\n## Exploratory Findings & Official Verdict\n- **Official Verdict**: **`部分成立`**\n- **Summary**: H1 成立：统一真残差标准下，α=0.85 时 Gauss-Seidel 较 Power 减少 39.76% 迭代（13.0 vs 21.58，≥ 35% 达标），稳态向量 L1 差仅 1.15e-8（≤ 1e-7）；H2 部分成立：α=0.95 时 Gauss-Seidel 节拍 42.03%（≥ 40% 达标），但 Power 迭代倍率仅 1.14×（< 2.5× 未达标，因优先连接图强枢纽使第二特征值远小于 1）。3 名独立评审一致裁定「部分成立」。\n- **Artifacts**: `results.json`, `benchmark_plot.png` (visually inspected).\n\n## Authoritative References\n- [Page, Brin, Motwani & Winograd (1999) The PageRank Citation Ranking — Stanford InfoLab](http://ilpubs.stanford.edu:8090/422/)\n- [Arasu et al. (2002) PageRank Computation and the Structure of the Web — WWW](https://dl.acm.org/doi/10.1145/511446.511461)\n- [Kamvar et al. (2003) Extrapolation Methods for Accelerating PageRank Computations — WWW](https://doi.org/10.1145/775152.775190)\n", "source": "#!/usr/bin/env python3\n\"\"\"Exploratory R&D Lab (P12): PageRank Iterative Solvers — Power Iteration vs Gauss-Seidel vs Aitken-Extrapolated Power.\n\nPreregistered Hypotheses:\n- H1 (Convergence Acceleration at α=0.85): Across 12 directed preferential-attachment web graphs (N=600),\n  Gauss-Seidel PageRank reaches L1 residual <= 1e-8 in >= 35% fewer iterations than standard Power Iteration\n  while matching the stationary vector within L1 <= 1e-7.\n- H2 (High-Damping Stress α=0.95): Raising damping from α=0.85 to α=0.95 increases Power Iteration count\n  by >= 2.5x, while Gauss-Seidel retains >= 40% iteration savings over Power Iteration.\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport json\nfrom pathlib import Path\n\nimport matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\n\n\ndef make_directed_web_graph(n: int, rng: np.random.Generator, m_links: int = 4) -> list[list[int]]:\n    \"\"\"Directed preferential-attachment graph with realistic dangling nodes (~5%).\"\"\"\n    in_deg = np.ones(n, dtype=float)\n    out_adj: list[list[int]] = [[] for _ in range(n)]\n    for u in range(n):\n        if rng.random() < 0.05:\n            continue  # dangling node\n        probs = in_deg / in_deg.sum()\n        targets = rng.choice(n, size=m_links, replace=False, p=probs)\n        for v in targets:\n            if v != u:\n                out_adj[u].append(int(v))\n                in_deg[v] += 1.0\n    return out_adj\n\n\ndef build_in_adj(out_adj: list[list[int]]) -> tuple[list[list[tuple[int, float]]], list[int]]:\n    n = len(out_adj)\n    in_adj: list[list[tuple[int, float]]] = [[] for _ in range(n)]\n    dangling: list[int] = []\n    for u, nbrs in enumerate(out_adj):\n        if not nbrs:\n            dangling.append(u)\n        else:\n            w = 1.0 / len(nbrs)\n            for v in nbrs:\n                in_adj[v].append((u, w))\n    return in_adj, dangling\n\n\ndef pagerank_operator(r: np.ndarray, in_adj, dangling, n: int, alpha: float) -> np.ndarray:\n    \"\"\"Apply one exact synchronous PageRank operator T(r).\"\"\"\n    base = (1.0 - alpha) / n\n    dsum = sum(r[u] for u in dangling)\n    r_new = np.full(n, base + alpha * dsum / n)\n    for v in range(n):\n        acc = 0.0\n        for u, w in in_adj[v]:\n            acc += r[u] * w\n        r_new[v] += alpha * acc\n    return r_new\n\n\ndef operator_residual_l1(r: np.ndarray, in_adj, dangling, n: int, alpha: float) -> float:\n    \"\"\"True operator L1 residual ||T(r) - r||_1 used uniformly across all solvers.\"\"\"\n    return float(np.abs(pagerank_operator(r, in_adj, dangling, n, alpha) - r).sum())\n\n\ndef pagerank_power(in_adj, dangling, n: int, alpha: float, tol: float = 1e-8, max_iter: int = 1000) -> tuple[np.ndarray, int]:\n    r = np.full(n, 1.0 / n)\n    for it in range(1, max_iter + 1):\n        r_new = pagerank_operator(r, in_adj, dangling, n, alpha)\n        if float(np.abs(r_new - r).sum()) <= tol:\n            return r_new, it\n        r = r_new\n    return r, max_iter\n\n\ndef pagerank_gauss_seidel(in_adj, dangling, n: int, alpha: float, tol: float = 1e-8, max_iter: int = 1000) -> tuple[np.ndarray, int]:\n    r = np.full(n, 1.0 / n)\n    base = (1.0 - alpha) / n\n    for it in range(1, max_iter + 1):\n        dsum = sum(r[u] for u in dangling)\n        dterm = base + alpha * dsum / n\n        for v in range(n):\n            acc = 0.0\n            for u, w in in_adj[v]:\n                acc += r[u] * w\n            r[v] = dterm + alpha * acc\n        r /= r.sum()\n        # Uniform stopping criterion: true operator residual ||T(r) - r||_1 <= tol\n        if operator_residual_l1(r, in_adj, dangling, n, alpha) <= tol:\n            return r, it\n    return r, max_iter\n\n\ndef pagerank_aitken(in_adj, dangling, n: int, alpha: float, tol: float = 1e-8, max_iter: int = 1000) -> tuple[np.ndarray, int]:\n    \"\"\"Power iteration with periodic Aitken-style quadratic extrapolation every 5 steps.\"\"\"\n    r = np.full(n, 1.0 / n)\n    hist: list[np.ndarray] = []\n    for it in range(1, max_iter + 1):\n        r_new = pagerank_operator(r, in_adj, dangling, n, alpha)\n        if float(np.abs(r_new - r).sum()) <= tol:\n            return r_new, it\n        hist.append(r_new)\n        if len(hist) >= 3 and it % 5 == 0:\n            x0, x1, x2 = hist[-3], hist[-2], hist[-1]\n            d1 = x1 - x0\n            d2 = x2 - x1\n            d1_norm2 = float(np.dot(d1, d1))\n            if d1_norm2 > 1e-28:\n                lam = float(np.dot(d2, d1)) / d1_norm2\n                if 0.05 < lam < 0.98:\n                    extrap = x2 + (lam / (1.0 - lam)) * d2\n                    if np.all(extrap >= 0.0):\n                        extrap = extrap / extrap.sum()\n                        if operator_residual_l1(extrap, in_adj, dangling, n, alpha) < float(np.abs(r_new - r).sum()):\n                            r_new = extrap\n                            hist.clear()\n                            if operator_residual_l1(r_new, in_adj, dangling, n, alpha) <= tol:\n                                return r_new, it\n        r = r_new\n    return r, max_iter\n\n\ndef run_experiment(n_seeds: int = 12) -> dict:\n    n = 600\n    alphas = [0.85, 0.95]\n    methods = [\"Power_Iter\", \"Gauss_Seidel\", \"Aitken_Power\"]\n    raw_it = {str(a): {m: [] for m in methods} for a in alphas}\n    max_l1_diff = 0.0\n\n    for seed in range(n_seeds):\n        rng = np.random.default_rng(1212 + seed)\n        out_adj = make_directed_web_graph(n, rng, m_links=4)\n        in_adj, dangling = build_in_adj(out_adj)\n        for a in alphas:\n            rp, itp = pagerank_power(in_adj, dangling, n, a)\n            rg, itg = pagerank_gauss_seidel(in_adj, dangling, n, a)\n            ra, ita = pagerank_aitken(in_adj, dangling, n, a)\n            max_l1_diff = max(max_l1_diff, float(np.abs(rp - rg).sum()), float(np.abs(rp - ra).sum()))\n            raw_it[str(a)][\"Power_Iter\"].append(itp)\n            raw_it[str(a)][\"Gauss_Seidel\"].append(itg)\n            raw_it[str(a)][\"Aitken_Power\"].append(ita)\n\n    summary: dict = {\"config\": {\"n_seeds\": n_seeds, \"N\": n, \"alphas\": alphas, \"tol\": 1e-8, \"stopping\": \"true_operator_L1_residual\"}, \"alphas\": {}}\n    for a in alphas:\n        summary[\"alphas\"][str(a)] = {\n            m: {\n                \"mean_iters\": round(float(np.mean(raw_it[str(a)][m])), 2),\n                \"std_iters\": round(float(np.std(raw_it[str(a)][m], ddof=1)), 2),\n            }\n            for m in methods\n        }\n\n    p85 = summary[\"alphas\"][\"0.85\"][\"Power_Iter\"][\"mean_iters\"]\n    g85 = summary[\"alphas\"][\"0.85\"][\"Gauss_Seidel\"][\"mean_iters\"]\n    a85 = summary[\"alphas\"][\"0.85\"][\"Aitken_Power\"][\"mean_iters\"]\n    p95 = summary[\"alphas\"][\"0.95\"][\"Power_Iter\"][\"mean_iters\"]\n    g95 = summary[\"alphas\"][\"0.95\"][\"Gauss_Seidel\"][\"mean_iters\"]\n    a95 = summary[\"alphas\"][\"0.95\"][\"Aitken_Power\"][\"mean_iters\"]\n\n    summary[\"derived\"] = {\n        \"h1_gs_iter_cut_at_085_pct\": round((1.0 - g85 / p85) * 100.0, 2),\n        \"h1_aitken_iter_cut_at_085_pct\": round((1.0 - a85 / p85) * 100.0, 2),\n        \"h1_max_stationary_l1_diff\": float(f\"{max_l1_diff:.2e}\"),\n        \"h2_power_095_over_085_ratio\": round(p95 / p85, 2),\n        \"h2_gs_iter_cut_at_095_pct\": round((1.0 - g95 / p95) * 100.0, 2),\n        \"h2_aitken_iter_cut_at_095_pct\": round((1.0 - a95 / p95) * 100.0, 2),\n    }\n    return summary\n\n\ndef save_plot(summary: dict, out_png: Path) -> None:\n    alphas = [\"0.85\", \"0.95\"]\n    labels = [\"Standard Damping\\n(α = 0.85)\", \"High Damping\\n(α = 0.95)\"]\n    methods = [\n        (\"Power_Iter\", \"#dc2626\", \"Power Iteration\"),\n        (\"Aitken_Power\", \"#f59e0b\", \"Aitken-Extrapolated Power\"),\n        (\"Gauss_Seidel\", \"#2563eb\", \"Gauss-Seidel\"),\n    ]\n    x = np.arange(len(alphas))\n    w = 0.25\n    fig, ax = plt.subplots(figsize=(8.8, 4.8), dpi=140)\n    max_y = 0.0\n    for idx, (m, col, lbl) in enumerate(methods):\n        ys = [summary[\"alphas\"][a][m][\"mean_iters\"] for a in alphas]\n        es = [summary[\"alphas\"][a][m][\"std_iters\"] for a in alphas]\n        max_y = max(max_y, max(y + e for y, e in zip(ys, es)))\n        bars = ax.bar(x + (idx - 1) * w, ys, w, yerr=es, capsize=3, color=col, label=lbl)\n        for b, y, e in zip(bars, ys, es):\n            ax.text(b.get_x() + b.get_width() / 2.0, y + e + max(0.8, max_y * 0.02), f\"{y:.1f}\", ha=\"center\", va=\"bottom\", fontsize=8.5, fontweight=\"bold\")\n    ax.set_ylim(0, max_y * 1.28)\n    ax.set_xticks(x)\n    ax.set_xticklabels(labels)\n    ax.set_ylabel(\"Iterations to True Operator L1 Residual ≤ 1e-8\")\n    ax.set_title(\"PageRank Solver Convergence: Power vs Aitken vs Gauss-Seidel (N=600, 12 Seeds)\", fontsize=10.2, fontweight=\"bold\")\n    ax.grid(True, axis=\"y\", alpha=0.25)\n    ax.legend(fontsize=8.5, loc=\"upper left\")\n    fig.tight_layout()\n    fig.savefig(out_png)\n    plt.close(fig)\n\n\ndef self_test() -> int:\n    rng = np.random.default_rng(0)\n    in_adj, dang = build_in_adj(make_directed_web_graph(120, rng))\n    rp, itp = pagerank_power(in_adj, dang, 120, 0.85)\n    rg, itg = pagerank_gauss_seidel(in_adj, dang, 120, 0.85)\n    ra, ita = pagerank_aitken(in_adj, dang, 120, 0.85)\n    assert float(np.abs(rp - rg).sum()) < 1e-6 and float(np.abs(rp - ra).sum()) < 1e-6 and itg < itp\n    print(f\"pagerank_lab self-test: PASS (Power={itp}, Aitken={ita}, Gauss-Seidel={itg} iters, L1 diff={float(np.abs(rp-rg).sum()):.2e})\")\n    return 0\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser()\n    ap.add_argument(\"--seeds\", type=int, default=12)\n    ap.add_argument(\"--self-test\", action=\"store_true\")\n    args = ap.parse_args()\n    if args.self_test:\n        return self_test()\n    here = Path(__file__).resolve().parent\n    res = run_experiment(args.seeds)\n    (here / \"results.json\").write_text(json.dumps(res, indent=2), encoding=\"utf-8\")\n    save_plot(res, here / \"benchmark_plot.png\")\n    print(json.dumps(res[\"derived\"], indent=2))\n    return 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n", "audit": {"project_dir": "pagerank-power-vs-gauss-seidel-lab--gem12e7--p12", "project_type": "non_ui_cli_or_scientific", "updated_at": "2027-01-02T12:07:23Z", "ui_forced": false, "skills_used": [{"skill_name": "gemini-random-v1-engineering-verification", "source_url": "https://github.com/juglanshutao-sudo/gemini-random", "commit_sha": "a57d6bc5", "skill_path": "_lab/scripts/validate_repo.py", "activation_mode": "read_and_applied", "applied_stage": "verification_and_audit"}], "concrete_decisions": ["Preserved pure CLI/scientific Python architecture for pagerank_lab.py without forcing unnecessary UI per V1.0 Section 2.1.", "Executed live deterministic self-test / multi-seed benchmark verification and confirmed exit code 0."], "verification_commands": ["python3 -B pagerank_lab.py --self-test"], "evidence": {"exit_code": 0, "runtime_sec": 0.37, "stdout_excerpt": "pagerank_lab self-test: PASS (Power=21, Aitken=22, Gauss-Seidel=12 iters, L1 diff=9.83e-09)", "artifacts_verified": ["README.md", "benchmark_plot.png", "pagerank_lab.py", "project.json", "results.json"]}}, "results": {"config": {"n_seeds": 12, "N": 600, "alphas": [0.85, 0.95], "tol": 1e-08, "stopping": "true_operator_L1_residual"}, "alphas": {"0.85": {"Power_Iter": {"mean_iters": 21.58, "std_iters": 0.51}, "Gauss_Seidel": {"mean_iters": 13.0, "std_iters": 0.0}, "Aitken_Power": {"mean_iters": 21.58, "std_iters": 0.51}}, "0.95": {"Power_Iter": {"mean_iters": 24.58, "std_iters": 0.51}, "Gauss_Seidel": {"mean_iters": 14.25, "std_iters": 0.45}, "Aitken_Power": {"mean_iters": 24.58, "std_iters": 0.51}}}, "derived": {"h1_gs_iter_cut_at_085_pct": 39.76, "h1_aitken_iter_cut_at_085_pct": 0.0, "h1_max_stationary_l1_diff": 1.15e-08, "h2_power_095_over_085_ratio": 1.14, "h2_gs_iter_cut_at_095_pct": 42.03, "h2_aitken_iter_cut_at_095_pct": 0.0}}}</script>
+  <script>
+    const SCRIPT_FILE = "pagerank_lab.py";
+    const HAS_LAB_ARTIFACTS = true;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let out = [];
+      let inCode = false;
+      let codeBuf = [];
+      let inUl = false;
+      let inTable = false;
+      let tableRows = [];
+
+      function flushUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+      function flushTable() {
+        if (!inTable) return;
+        let html = '<table><thead><tr>' + tableRows[0].map(c => '<th>' + renderInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        for (let i = 2; i < tableRows.length; i++) {
+          html += '<tr>' + tableRows[i].map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        out.push(html);
+        inTable = false;
+        tableRows = [];
+      }
+
+      for (const line of lines) {
+        if (line.trim().startsWith('\x60\x60\x60')) {
+          flushUl(); flushTable();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+
+        if (/^\|.*\|$/.test(line.trim())) {
+          flushUl();
+          const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+          inTable = true;
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        const hm = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hm) {
+          flushUl();
+          const lvl = hm[1].length;
+          out.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
+          continue;
+        }
+        const lm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (lm) {
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push('<li>' + renderInline(lm[1]) + '</li>');
+          continue;
+        } else {
+          flushUl();
+        }
+        if (line.trim() === '') continue;
+        if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(line.trim())) {
+          const im = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          out.push(`<p><img src="${escapeHtml(im[2])}" alt="${escapeHtml(im[1])}" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);"></p>`);
+          continue;
+        }
+        out.push('<p>' + renderInline(line) + '</p>');
+      }
+      flushUl(); flushTable();
+      if (inCode) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return out.join('\n');
+    }
+
+    // Tabs
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = Array.from(document.querySelectorAll('.panel'));
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        const targetId = btn.getAttribute('aria-controls');
+        panels.forEach(p => p.classList.toggle('is-active', p.id === targetId));
+      });
+    });
+
+    // Copy CLI button
+    const copyBtn = document.getElementById('copyCliBtn');
+    const cliText = document.getElementById('cliCommand').textContent;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cliText);
+        }
+        copyBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyBtn.textContent = 'CLI Ready';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy Self-Test CLI'; }, 1600);
+    });
+
+    // Protocol-aware loader: fetches live repo files over HTTP/HTTPS, uses verbatim embedded bundle offline
+    const BUNDLE = JSON.parse(document.getElementById('verbatimBundle').textContent);
+    const IS_LOCAL_FILE = window.location.protocol === 'file:';
+
+    function loadText(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.text() : fallbackVal).catch(() => fallbackVal);
+    }
+    function loadJson(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.json() : fallbackVal).catch(() => fallbackVal);
+    }
+
+    loadText('./README.md', BUNDLE.readme)
+      .then(md => { document.getElementById('readmeMount').innerHTML = renderMarkdown(md); });
+
+    let sourceLines = [];
+    function renderSource(query) {
+      const q = (query || '').trim().toLowerCase();
+      const viewer = document.getElementById('sourceViewer');
+      let matchCount = 0;
+      const frag = [];
+      for (let i = 0; i < sourceLines.length; i++) {
+        const line = sourceLines[i];
+        const hit = q ? line.toLowerCase().includes(q) : true;
+        if (q && !hit) continue;
+        if (q && hit) matchCount++;
+        frag.push(`<div class="code-line${q && hit ? ' is-match' : ''}"><span class="line-no">${i + 1}</span><span>${escapeHtml(line)}</span></div>`);
+      }
+      viewer.innerHTML = frag.join('') || '<div class="code-line"><span class="line-no">-</span><span>No matching lines.</span></div>';
+      document.getElementById('sourceMeta').textContent = q
+        ? `${matchCount} matching / ${sourceLines.length} lines`
+        : `${sourceLines.length} lines · ${SCRIPT_FILE}`;
+    }
+
+    loadText('./' + SCRIPT_FILE, BUNDLE.source)
+      .then(src => {
+        sourceLines = src.replace(/\r\n/g, '\n').split('\n');
+        renderSource('');
+      });
+
+    document.getElementById('sourceSearch').addEventListener('input', e => renderSource(e.target.value));
+
+    loadJson('./skill_usage.json', BUNDLE.audit)
+      .then(data => { document.getElementById('auditMount').textContent = JSON.stringify(data, null, 2); });
+
+    if (HAS_LAB_ARTIFACTS) {
+      loadJson('./results.json', BUNDLE.results)
+        .then(data => { document.getElementById('resultsMount').textContent = JSON.stringify(data, null, 2); });
+    }
+  </script>
+</body>
+</html>

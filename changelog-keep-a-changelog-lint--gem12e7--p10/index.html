@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Keep a Changelog 1.1 &amp; SemVer 2.0.0 Compliance Linter — Online Reader &amp; Artifact Viewer</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --accent: #1d4ed8;
+      --accent-soft: #dbeafe;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page-shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .crumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-decoration: none;
+    }
+    .crumb:hover { color: var(--accent); }
+    .meta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+    }
+    .badge--accent {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero-summary {
+      margin: 0 0 16px;
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      max-width: 78ch;
+    }
+    .cli-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .cli-cmd {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--ink);
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1 1 240px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn--primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn--primary:hover { filter: brightness(0.94); color: #ffffff; }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .panel {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .panel.is-active { display: block; }
+    .md-body h1, .md-body h2, .md-body h3 {
+      margin: 1.2em 0 0.5em;
+      line-height: 1.3;
+    }
+    .md-body h1:first-child, .md-body h2:first-child { margin-top: 0; }
+    .md-body p { margin: 0.6em 0; }
+    .md-body ul, .md-body ol { padding-left: 22px; margin: 0.6em 0; }
+    .md-body code {
+      font-family: var(--mono);
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .md-body pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+    .md-body pre code { background: transparent; padding: 0; color: inherit; }
+    .md-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0;
+      font-size: 13.5px;
+      display: block;
+      overflow-x: auto;
+    }
+    .md-body th, .md-body td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    .md-body th { background: var(--surface-alt); font-weight: 600; }
+    .figure-card {
+      margin: 0 0 18px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+    }
+    .figure-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .json-pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      max-height: 540px;
+    }
+    .source-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 220px;
+      max-width: 360px;
+      padding: 7px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    .source-meta {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      font-family: var(--mono);
+    }
+    .code-viewer {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 0;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      max-height: 620px;
+    }
+    .code-line {
+      display: flex;
+      padding: 0 14px;
+      white-space: pre;
+    }
+    .code-line.is-match { background: rgba(250, 204, 21, 0.18); }
+    .line-no {
+      user-select: none;
+      width: 44px;
+      flex: 0 0 44px;
+      color: #64748b;
+      text-align: right;
+      padding-right: 12px;
+    }
+    .refs-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .refs-section h3 { margin: 0 0 8px; font-size: 14px; }
+    .refs-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+    }
+    .refs-list a { color: var(--accent); text-decoration: none; }
+    .refs-list a:hover { text-decoration: underline; }
+    .notice {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 10px;
+    }
+    @media (max-width: 600px) {
+      .page-shell { padding: 14px 12px 36px; }
+      .hero, .panel { padding: 16px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page-shell">
+    <nav class="topbar" aria-label="Breadcrumb">
+      <a class="crumb" href="../index.html">&larr; Back to Gemini Random Gallery</a>
+      <div class="meta-badges">
+        <span class="badge badge--accent">Category D · 创意与文档工作流</span>
+        <span class="badge">P10</span>
+        <span class="badge">CLI / Read-Only Online Viewer</span>
+      </div>
+    </nav>
+
+    <header class="hero">
+      <h1>Keep a Changelog 1.1 &amp; SemVer 2.0.0 Compliance Linter</h1>
+      <p class="hero-summary">Zero-dependency Python CLI validating CHANGELOG.md files against Keep a Changelog 1.1 and full SemVer 2.0.0 §11.4 prerelease precedence, strict YYYY-MM-DD dates, allowed change-type headings, [YANKED] exemptions, and duplicate reference link detection.</p>
+      <div class="cli-bar">
+        <code class="cli-cmd" id="cliCommand">python3 changelog_lint.py --self-test</code>
+        <button type="button" class="btn btn--primary" id="copyCliBtn">Copy Self-Test CLI</button>
+        <a class="btn" href="./changelog_lint.py" download>Download changelog_lint.py</a>
+      </div>
+      <p class="notice">Honest static reader: displays the verbatim repository files (README, Python source, and real experiment/audit artifacts) without simulated results.</p>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="Project Artifacts">
+      <button type="button" class="tab-btn" role="tab" id="tab-readme" aria-selected="true" aria-controls="panel-readme">Overview &amp; README</button>
+      
+      <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="panel-source">Source Code (changelog_lint.py)</button>
+      <button type="button" class="tab-btn" role="tab" id="tab-audit" aria-selected="false" aria-controls="panel-audit">Verification &amp; Skill Evidence</button>
+    </div>
+
+    <section id="panel-readme" class="panel is-active" role="tabpanel" aria-labelledby="tab-readme">
+      <div id="readmeMount" class="md-body">Loading README.md&hellip;</div>
+      <div class="refs-section">
+        <h3>References</h3>
+        <ul class="refs-list"><li><a href="https://keepachangelog.com/en/1.1.0/" target="_blank" rel="noopener noreferrer">Keep a Changelog 1.1.0 Specification</a></li><li><a href="https://semver.org/spec/v2.0.0.html" target="_blank" rel="noopener noreferrer">Semantic Versioning 2.0.0 Specification (Section 11 Precedence)</a></li><li><a href="https://github.com/googleapis/release-please" target="_blank" rel="noopener noreferrer">Conventional Changelog / release-please Ecosystem</a></li></ul>
+      </div>
+    </section>
+
+    
+
+    <section id="panel-source" class="panel" role="tabpanel" aria-labelledby="tab-source">
+      <div class="source-toolbar">
+        <input type="search" id="sourceSearch" class="search-input" placeholder="Filter lines in changelog_lint.py..." aria-label="Filter source code lines">
+        <span id="sourceMeta" class="source-meta">Loading changelog_lint.py&hellip;</span>
+      </div>
+      <div id="sourceViewer" class="code-viewer" aria-label="Python source code"></div>
+    </section>
+
+    <section id="panel-audit" class="panel" role="tabpanel" aria-labelledby="tab-audit">
+      <h2 style="margin-top:0;font-size:1.1rem;">Skill Usage &amp; Engineering Verification (<code>skill_usage.json</code>)</h2>
+      <pre id="auditMount" class="json-pre">Loading skill_usage.json&hellip;</pre>
+    </section>
+  </main>
+
+  <script type="application/json" id="verbatimBundle">{"readme": "# P10 · Keep a Changelog 1.1 & SemVer 2.0.0 Compliance Linter\n\n- **Project ID**: `changelog-keep-a-changelog-lint--gem12e7--p10`\n- **Batch**: `20261230-gem-12e7` | **Category**: `D (创意与文档工作流)` | **Status**: `已完成 (V3)`\n- **Entrypoint**: `changelog_lint.py` | **Independent Reviews**: `1`\n- **Real-Demand Evidence**: Open-source maintainers and release automation pipelines rely on Keep a Changelog 1.1 + SemVer 2.0.0 conventions, yet broken prerelease ordering, invalid dates, empty sections, and duplicate compare links routinely slip into release PRs.\n\n## Overview\nZero-dependency Python CLI validating CHANGELOG.md files against Keep a Changelog 1.1 and full SemVer 2.0.0 §11.4 prerelease precedence, strict YYYY-MM-DD dates, allowed change-type headings, [YANKED] exemptions, and duplicate reference link detection.\n\n## V0–V3 Iteration Log\n- **V0**: Zero-overlap check against 176 prior projects; registered on `lab/coordination`.\n- **V1**: Implemented `changelog_lint.py` and passed automated self-tests / baseline verification.\n- **V2**: Completed 1 independent read-only subagent review(s).\n- **V3**: Implemented exact SemVer 2.0.0 §11.4 prerelease precedence (e.g., alpha.10 > alpha.2), added duplicate reference-link detection (CHG-007), strict YYYY-MM-DD date validation, precedence-tuple duplicate release checks, and [YANKED] exemption on CHG-005.\n\n## Authoritative References\n- [Keep a Changelog 1.1.0 Specification](https://keepachangelog.com/en/1.1.0/)\n- [Semantic Versioning 2.0.0 Specification (Section 11 Precedence)](https://semver.org/spec/v2.0.0.html)\n- [Conventional Changelog / release-please Ecosystem](https://github.com/googleapis/release-please)\n", "source": "#!/usr/bin/env python3\n\"\"\"Offline Keep-a-Changelog (1.1.0) & SemVer (2.0.0) Release-Notes Linter CLI (P10, V3).\n\nAudits CHANGELOG.md files for:\n- CHG-001: Missing `## [Unreleased]` section\n- CHG-002: Invalid SemVer release heading or non-YYYY-MM-DD ISO-8601 date\n- CHG-003: Non-monotonic SemVer 2.0.0 §11.4 version ordering or duplicate precedence version\n- CHG-004: Unknown change-type subheading (must be Added/Changed/Deprecated/Removed/Fixed/Security)\n- CHG-005: Empty release section (no bullet items; [YANKED] releases exempted)\n- CHG-006: Version heading missing corresponding `[ver]: https://...` reference link at bottom\n- CHG-007: Duplicate bottom reference link definition\n\"\"\"\nfrom __future__ import annotations\n\nimport argparse\nimport datetime as dt\nimport json\nimport re\nfrom pathlib import Path\n\nVALID_TYPES = {\"Added\", \"Changed\", \"Deprecated\", \"Removed\", \"Fixed\", \"Security\"}\nH2_RE = re.compile(r\"^##\\s+\\[([^\\]]+)\\](?:\\s*-\\s*(\\S+))?(?:\\s+\\[YANKED\\])?\\s*$\", re.IGNORECASE)\nH3_RE = re.compile(r\"^###\\s+(.+?)\\s*$\")\nSEMVER_RE = re.compile(r\"^(\\d+)\\.(\\d+)\\.(\\d+)(?:-([0-9A-Za-z.-]+))?(?:\\+[0-9A-Za-z.-]+)?$\")\nISO_DATE_RE = re.compile(r\"^\\d{4}-\\d{2}-\\d{2}$\")\nLINK_DEF_RE = re.compile(r\"^\\[([^\\]]+)\\]:\\s*(\\S+)\\s*$\")\n\n\ndef parse_semver(ver: str) -> tuple[int, int, int, int, tuple[tuple[int, int | str], ...]] | None:\n    \"\"\"Parse SemVer 2.0.0 precedence tuple per §11.4 (numeric < alphanumeric, numeric compared as int).\"\"\"\n    m = SEMVER_RE.match(ver)\n    if not m:\n        return None\n    pre = m.group(4)\n    if not pre:\n        return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 1, ())\n    parts: list[tuple[int, int | str]] = []\n    for tok in pre.split(\".\"):\n        if tok.isdigit():\n            parts.append((0, int(tok)))\n        else:\n            parts.append((1, tok))\n    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), 0, tuple(parts))\n\n\ndef audit_changelog(text: str) -> list[dict]:\n    findings: list[dict] = []\n    lines = text.splitlines()\n    link_defs: dict[str, str] = {}\n    for lineno, ln in enumerate(lines, 1):\n        lm = LINK_DEF_RE.match(ln.strip())\n        if lm:\n            key = lm.group(1).lower()\n            if key in link_defs:\n                findings.append({\"rule\": \"CHG-007\", \"severity\": \"LOW\", \"line\": lineno, \"message\": f\"Duplicate reference link definition [{lm.group(1)}]\"})\n            link_defs[key] = lm.group(2)\n\n    has_unreleased = False\n    seen_semver: set[tuple] = set()\n    prev_semver: tuple | None = None\n    prev_ver_str = \"\"\n    cur_section: str | None = None\n    cur_bullets = 0\n    cur_skip_empty = False\n\n    def flush_section() -> None:\n        if cur_section is not None and not cur_skip_empty and cur_bullets == 0:\n            findings.append({\"rule\": \"CHG-005\", \"severity\": \"MEDIUM\", \"message\": f\"Release [{cur_section}] has no bullet items\"})\n\n    for lineno, raw in enumerate(lines, 1):\n        line = raw.rstrip()\n        if line.startswith(\"## \"):\n            flush_section()\n            m = H2_RE.match(line)\n            if not m:\n                findings.append({\"rule\": \"CHG-002\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Malformed release heading: {line}\"})\n                cur_section = None\n                continue\n            ver, date_str = m.group(1), m.group(2)\n            is_yanked = \"[yanked]\" in line.lower()\n            cur_section = ver\n            cur_bullets = 0\n            if ver.lower() == \"unreleased\":\n                has_unreleased = True\n                cur_skip_empty = True\n                continue\n            cur_skip_empty = is_yanked\n            sv = parse_semver(ver)\n            if sv is None:\n                findings.append({\"rule\": \"CHG-002\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Invalid SemVer version: [{ver}]\"})\n            else:\n                if sv in seen_semver:\n                    findings.append({\"rule\": \"CHG-003\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Duplicate SemVer precedence version: [{ver}]\"})\n                seen_semver.add(sv)\n                if prev_semver is not None and sv >= prev_semver:\n                    findings.append({\"rule\": \"CHG-003\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Non-descending version order: [{ver}] after [{prev_ver_str}]\"})\n                prev_semver = sv\n                prev_ver_str = ver\n            if not date_str:\n                findings.append({\"rule\": \"CHG-002\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Release [{ver}] missing ISO-8601 date\"})\n            elif not ISO_DATE_RE.match(date_str):\n                findings.append({\"rule\": \"CHG-002\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Date '{date_str}' on [{ver}] must be YYYY-MM-DD\"})\n            else:\n                try:\n                    dt.date.fromisoformat(date_str)\n                except ValueError:\n                    findings.append({\"rule\": \"CHG-002\", \"severity\": \"HIGH\", \"line\": lineno, \"message\": f\"Invalid calendar date '{date_str}' on [{ver}]\"})\n            if ver.lower() not in link_defs:\n                findings.append({\"rule\": \"CHG-006\", \"severity\": \"LOW\", \"line\": lineno, \"message\": f\"Missing bottom comparison link definition for [{ver}]\"})\n        elif line.startswith(\"### \") and cur_section is not None:\n            hm = H3_RE.match(line)\n            if hm and hm.group(1) not in VALID_TYPES:\n                findings.append({\"rule\": \"CHG-004\", \"severity\": \"MEDIUM\", \"line\": lineno, \"message\": f\"Non-standard change type '### {hm.group(1)}' (expected one of {sorted(VALID_TYPES)})\"})\n        elif cur_section is not None and line.lstrip().startswith((\"- \", \"* \")):\n            cur_bullets += 1\n\n    flush_section()\n    if not has_unreleased:\n        findings.append({\"rule\": \"CHG-001\", \"severity\": \"MEDIUM\", \"message\": \"Missing required `## [Unreleased]` section\"})\n    return findings\n\n\ndef self_test() -> int:\n    # Verify SemVer 2.0.0 §11.4 numeric prerelease ordering: alpha.10 > alpha.2\n    assert parse_semver(\"1.0.0-alpha.10\") > parse_semver(\"1.0.0-alpha.2\")\n    assert parse_semver(\"1.0.0-1\") < parse_semver(\"1.0.0-alpha\")\n\n    bad = \"\"\"# Changelog\n## [1.0.0-alpha.2] - 20261340\n### Stuff\n## [1.0.0-alpha.10] - 2026-12-01\n### Added\n- Out-of-order prerelease\n\n[1.0.0-alpha.10]: https://example.com/1\n[1.0.0-alpha.10]: https://example.com/dup\n\"\"\"\n    rules_bad = {f[\"rule\"] for f in audit_changelog(bad)}\n    expected = {\"CHG-001\", \"CHG-002\", \"CHG-003\", \"CHG-004\", \"CHG-005\", \"CHG-006\", \"CHG-007\"}\n    assert expected <= rules_bad, f\"Missing rules: {expected - rules_bad}\"\n\n    good = \"\"\"# Changelog\n## [Unreleased]\n### Added\n- Upcoming feature\n\n## [1.1.0] - 2026-12-30\n### Added\n- Added offline linter\n\n## [1.0.0-alpha.10] - 2026-11-20\n### Changed\n- Beta polish\n\n## [1.0.0-alpha.2] - 2026-11-15\n### Security\n- Initial prerelease\n\n[unreleased]: https://example.com/compare/v1.1.0...HEAD\n[1.1.0]: https://example.com/compare/v1.0.0-alpha.10...v1.1.0\n[1.0.0-alpha.10]: https://example.com/compare/v1.0.0-alpha.2...v1.0.0-alpha.10\n[1.0.0-alpha.2]: https://example.com/releases/tag/v1.0.0-alpha.2\n\"\"\"\n    assert audit_changelog(good) == [], f\"Unexpected findings: {audit_changelog(good)}\"\n    print(\"changelog_lint self-test: 2/2 PASS (SemVer §11.4 alpha.10 > alpha.2, YYYY-MM-DD, duplicate links verified)\")\n    return 0\n\n\ndef main() -> int:\n    ap = argparse.ArgumentParser(description=\"Offline Keep-a-Changelog & SemVer Linter\")\n    ap.add_argument(\"changelog\", nargs=\"?\", help=\"Path to CHANGELOG.md\")\n    ap.add_argument(\"--self-test\", action=\"store_true\")\n    args = ap.parse_args()\n    if args.self_test:\n        return self_test()\n    if not args.changelog:\n        ap.error(\"Provide changelog path or --self-test\")\n    findings = audit_changelog(Path(args.changelog).read_text(encoding=\"utf-8\"))\n    print(json.dumps({\"finding_count\": len(findings), \"findings\": findings}, indent=2))\n    return 1 if findings else 0\n\n\nif __name__ == \"__main__\":\n    raise SystemExit(main())\n", "audit": {"project_dir": "changelog-keep-a-changelog-lint--gem12e7--p10", "project_type": "non_ui_cli_or_scientific", "updated_at": "2027-01-02T12:07:23Z", "ui_forced": false, "skills_used": [{"skill_name": "gemini-random-v1-engineering-verification", "source_url": "https://github.com/juglanshutao-sudo/gemini-random", "commit_sha": "a57d6bc5", "skill_path": "_lab/scripts/validate_repo.py", "activation_mode": "read_and_applied", "applied_stage": "verification_and_audit"}], "concrete_decisions": ["Preserved pure CLI/scientific Python architecture for changelog_lint.py without forcing unnecessary UI per V1.0 Section 2.1.", "Executed live deterministic self-test / multi-seed benchmark verification and confirmed exit code 0."], "verification_commands": ["python3 -B changelog_lint.py --self-test"], "evidence": {"exit_code": 0, "runtime_sec": 0.03, "stdout_excerpt": "changelog_lint self-test: 2/2 PASS (SemVer §11.4 alpha.10 > alpha.2, YYYY-MM-DD, duplicate links verified)", "artifacts_verified": ["README.md", "changelog_lint.py", "project.json"]}}, "results": null}</script>
+  <script>
+    const SCRIPT_FILE = "changelog_lint.py";
+    const HAS_LAB_ARTIFACTS = false;
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return s;
+    }
+
+    function renderMarkdown(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
+      let out = [];
+      let inCode = false;
+      let codeBuf = [];
+      let inUl = false;
+      let inTable = false;
+      let tableRows = [];
+
+      function flushUl() { if (inUl) { out.push('</ul>'); inUl = false; } }
+      function flushTable() {
+        if (!inTable) return;
+        let html = '<table><thead><tr>' + tableRows[0].map(c => '<th>' + renderInline(c) + '</th>').join('') + '</tr></thead><tbody>';
+        for (let i = 2; i < tableRows.length; i++) {
+          html += '<tr>' + tableRows[i].map(c => '<td>' + renderInline(c) + '</td>').join('') + '</tr>';
+        }
+        html += '</tbody></table>';
+        out.push(html);
+        inTable = false;
+        tableRows = [];
+      }
+
+      for (const line of lines) {
+        if (line.trim().startsWith('\x60\x60\x60')) {
+          flushUl(); flushTable();
+          if (!inCode) { inCode = true; codeBuf = []; }
+          else { out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>'); inCode = false; }
+          continue;
+        }
+        if (inCode) { codeBuf.push(line); continue; }
+
+        if (/^\|.*\|$/.test(line.trim())) {
+          flushUl();
+          const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
+          inTable = true;
+          tableRows.push(cells);
+          continue;
+        } else {
+          flushTable();
+        }
+
+        const hm = line.match(/^(#{1,3})\s+(.*)$/);
+        if (hm) {
+          flushUl();
+          const lvl = hm[1].length;
+          out.push(`<h${lvl}>${renderInline(hm[2])}</h${lvl}>`);
+          continue;
+        }
+        const lm = line.match(/^\s*[-*]\s+(.*)$/);
+        if (lm) {
+          if (!inUl) { out.push('<ul>'); inUl = true; }
+          out.push('<li>' + renderInline(lm[1]) + '</li>');
+          continue;
+        } else {
+          flushUl();
+        }
+        if (line.trim() === '') continue;
+        if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(line.trim())) {
+          const im = line.trim().match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+          out.push(`<p><img src="${escapeHtml(im[2])}" alt="${escapeHtml(im[1])}" style="max-width:100%;height:auto;border-radius:8px;border:1px solid var(--border);"></p>`);
+          continue;
+        }
+        out.push('<p>' + renderInline(line) + '</p>');
+      }
+      flushUl(); flushTable();
+      if (inCode) out.push('<pre><code>' + escapeHtml(codeBuf.join('\n')) + '</code></pre>');
+      return out.join('\n');
+    }
+
+    // Tabs
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const panels = Array.from(document.querySelectorAll('.panel'));
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+        const targetId = btn.getAttribute('aria-controls');
+        panels.forEach(p => p.classList.toggle('is-active', p.id === targetId));
+      });
+    });
+
+    // Copy CLI button
+    const copyBtn = document.getElementById('copyCliBtn');
+    const cliText = document.getElementById('cliCommand').textContent;
+    copyBtn.addEventListener('click', async () => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(cliText);
+        }
+        copyBtn.textContent = 'Copied!';
+      } catch (_) {
+        copyBtn.textContent = 'CLI Ready';
+      }
+      setTimeout(() => { copyBtn.textContent = 'Copy Self-Test CLI'; }, 1600);
+    });
+
+    // Protocol-aware loader: fetches live repo files over HTTP/HTTPS, uses verbatim embedded bundle offline
+    const BUNDLE = JSON.parse(document.getElementById('verbatimBundle').textContent);
+    const IS_LOCAL_FILE = window.location.protocol === 'file:';
+
+    function loadText(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.text() : fallbackVal).catch(() => fallbackVal);
+    }
+    function loadJson(relPath, fallbackVal) {
+      if (IS_LOCAL_FILE) return Promise.resolve(fallbackVal);
+      return fetch(relPath).then(r => r.ok ? r.json() : fallbackVal).catch(() => fallbackVal);
+    }
+
+    loadText('./README.md', BUNDLE.readme)
+      .then(md => { document.getElementById('readmeMount').innerHTML = renderMarkdown(md); });
+
+    let sourceLines = [];
+    function renderSource(query) {
+      const q = (query || '').trim().toLowerCase();
+      const viewer = document.getElementById('sourceViewer');
+      let matchCount = 0;
+      const frag = [];
+      for (let i = 0; i < sourceLines.length; i++) {
+        const line = sourceLines[i];
+        const hit = q ? line.toLowerCase().includes(q) : true;
+        if (q && !hit) continue;
+        if (q && hit) matchCount++;
+        frag.push(`<div class="code-line${q && hit ? ' is-match' : ''}"><span class="line-no">${i + 1}</span><span>${escapeHtml(line)}</span></div>`);
+      }
+      viewer.innerHTML = frag.join('') || '<div class="code-line"><span class="line-no">-</span><span>No matching lines.</span></div>';
+      document.getElementById('sourceMeta').textContent = q
+        ? `${matchCount} matching / ${sourceLines.length} lines`
+        : `${sourceLines.length} lines · ${SCRIPT_FILE}`;
+    }
+
+    loadText('./' + SCRIPT_FILE, BUNDLE.source)
+      .then(src => {
+        sourceLines = src.replace(/\r\n/g, '\n').split('\n');
+        renderSource('');
+      });
+
+    document.getElementById('sourceSearch').addEventListener('input', e => renderSource(e.target.value));
+
+    loadJson('./skill_usage.json', BUNDLE.audit)
+      .then(data => { document.getElementById('auditMount').textContent = JSON.stringify(data, null, 2); });
+
+    if (HAS_LAB_ARTIFACTS) {
+      loadJson('./results.json', BUNDLE.results)
+        .then(data => { document.getElementById('resultsMount').textContent = JSON.stringify(data, null, 2); });
+    }
+  </script>
+</body>
+</html>
