@@ -1,0 +1,47 @@
+{
+  "id": "net-snmp-snmpd-hardening-auditor--g53c--p07",
+  "slug": "net-snmp-snmpd-hardening-auditor--g53c--p07",
+  "batch_id": "20270102-g53c",
+  "slot": "P07",
+  "title": "Net-SNMP snmpd.conf Hardening & 2026 CVE Static Auditor (JSON + SARIF 2.1.0)",
+  "category": "E",
+  "status": "V3",
+  "version": "V3",
+  "created_at": "2027-01-02",
+  "updated_at": "2027-01-02",
+  "is_exploration": false,
+  "is_real_demand": true,
+  "summary": "Zero-dependency static auditor for Net-SNMP snmpd.conf detecting default/weak v1/v2c communities, com2sec VACM mappings, wildcard agentAddress endpoints, weak rouser/rwuser secLevel, dangerous extend/sh/pass directives, and vulnerable 5.10 pre/rc versions (CVE-2026-151973, CVE-2026-151974).",
+  "key_finding": "Flags 7/7 critical/high issues on insecure_snmpd.conf (rc=2, SARIF 2.1.0), parsing multi-endpoint agentAddress lines, com2sec VACM rules, default rouser authNoPriv, sh/pass exec vectors, and 5.10-pre1/rc1 version formats without false positives on mydefault/noauth_view.",
+  "review_summary": "R4 caught multi-endpoint agentAddress wildcard bypass, com2sec VACM omission, rouser default secLevel, sh/pass directives, 5.10-rc1 version syntax, and substring FPs; V2 fixed all findings and verified 2/2 unittests + SARIF rc=2.",
+  "tests_passed": "2/2 unittest (-W error::ResourceWarning) + SARIF 2.1.0 rc=2",
+  "references": [
+    {
+      "name": "Net-SNMP snmpd.conf(5) Manual",
+      "url": "https://net-snmp.sourceforge.io/docs/man/snmpd.conf.html",
+      "gap": "Directive manual without automated security auditing or 2026 CVE version range checks."
+    },
+    {
+      "name": "nmap snmp-brute / snmp-info NSE",
+      "url": "https://nmap.org/nsedoc/scripts/snmp-brute.html",
+      "gap": "Runtime network prober rather than offline pre-deployment config linter with SARIF output."
+    },
+    {
+      "name": "OpenSCAP / ComplianceAsCode",
+      "url": "https://github.com/ComplianceAsCode/content",
+      "gap": "Heavy SCAP framework lacking granular com2sec/extend/CVE-2026-151974 checks."
+    }
+  ],
+  "cve_evidence": [
+    {
+      "cve": "CVE-2026-151973",
+      "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-151973",
+      "summary": "Net-SNMP 5.10.pre2 < 5.10.rc2 VACM access control drop."
+    },
+    {
+      "cve": "CVE-2026-151974",
+      "url": "https://www.cve.org/CVERecord?id=CVE-2026-151974",
+      "summary": "Net-SNMP 5.10.pre1 < 5.10.rc2 nsExtendConfigTable remote code execution."
+    }
+  ]
+}
